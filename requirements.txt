@@ -1,0 +1,13 @@
+pandas==2.2.3
+tqdm==4.67.1
+matplotlib==3.10.1
+ipython==8.34.0
+transformers
+datasets
+scikit-learn
+sentencepiece
+pyperclip
+huggingface-hub==0.31.2
+torch==2.7.0
+ipykernel==6.29.5
+ipywidgets==8.1.7
