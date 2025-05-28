@@ -1,0 +1,208 @@
+# Configuration Guide - ARC 2025 Solution
+
+## 🎯 Overview
+
+Your ARC 2025 solution now supports **dual configuration modes** to give you maximum flexibility:
+
+1. **Notebook Configuration** - Configure directly in Kaggle notebook (no re-uploads needed)
+2. **Local Configuration** - Use `config.py` for local development
+
+## 🚀 Kaggle Notebook Configuration (Recommended)
+
+### Quick Setup
+Simply edit the `NOTEBOOK_CONFIG` section at the top of your Kaggle notebook:
+
+```python
+NOTEBOOK_CONFIG = {
+    # Test Mode Settings
+    'TEST_MODE': False,  # Change to True for testing
+    'TEST_MODE_NUM_TASKS': 5,
+    'TEST_MODE_TTT_ITEMS': 1000,
+    'TEST_MODE_INFERENCE_ITEMS': 1000,
+    
+    # Model Configuration - UPDATE THESE PATHS
+    'MODEL_PATHS': [
+        '/kaggle/input/your-model-dataset/model1',
+        '/kaggle/input/your-other-model/model2',
+    ],
+    
+    # Global Settings
+    'GLOBAL_TTT_ENABLED': True,
+    'EXPAND_FACTOR': 0,
+    'PRUNE_FACTOR': 0,
+    
+    # Filtering Thresholds
+    'Z_SCORE_THRESHOLD': 1.5,
+    'MIN_VOTES_SINGLE_PRED': 7,   # Production: 7, Test: 2
+    'MIN_VOTES_AMBIGUOUS': 10,    # Production: 10, Test: 2
+}
+```
+
+### Benefits
+- ✅ **No Re-uploads Needed** - Change settings instantly
+- ✅ **Quick Testing** - Switch test/production mode easily
+- ✅ **Visible Configuration** - Settings are clear in notebook
+- ✅ **Model Path Updates** - Change model inputs without dataset changes
+
+### Configuration Options
+
+#### Test vs Production Mode
+```python
+# For quick testing with small dataset
+'TEST_MODE': True,
+'TEST_MODE_NUM_TASKS': 5,
+
+# For full competition run
+'TEST_MODE': False,
+```
+
+#### Model Configuration
+```python
+'MODEL_PATHS': [
+    '/kaggle/input/lt5-arc',              # Your LT5 model
+    '/kaggle/input/codet5-large',         # Your CodeT5 model
+    '/kaggle/input/your-custom-model',    # Any other models
+],
+```
+
+#### TTT (Test-Time Training) Settings
+```python
+'GLOBAL_TTT_ENABLED': True,    # Enable/disable TTT globally
+'TEST_MODE_TTT_ITEMS': 1000,   # TTT examples in test mode
+```
+
+#### Filtering Settings
+```python
+# Confidence filtering thresholds
+'Z_SCORE_THRESHOLD': 1.5,
+'MIN_VOTES_SINGLE_PRED': 7,    # Min votes to filter single prediction
+'MIN_VOTES_AMBIGUOUS': 10,     # Min votes for ambiguous predictions
+```
+
+## 🏠 Local Development Configuration
+
+### For Local Testing
+Edit `modules/config.py` directly:
+
+```python
+# Test mode for local development
+TEST_MODE = True
+TEST_MODE_NUM_TASKS = 3
+
+# Local model paths
+MODEL_PATHS = [
+    '/path/to/your/local/models/model1',
+]
+
+# Local data path (create test data)
+DATA_PATH = '/path/to/test_data.json'
+```
+
+### Running Locally
+```bash
+# Test imports and basic functionality
+python3 test_local_run.py
+
+# Run full solution locally (with proper environment)
+python3 main.py
+```
+
+## 🔄 Development Workflow
+
+### Typical Kaggle Workflow
+1. **Initial Setup**: Upload dataset once with `./update_dataset.sh`
+2. **Configuration**: Edit `NOTEBOOK_CONFIG` in Kaggle notebook
+3. **Testing**: Set `TEST_MODE: True`, run notebook
+4. **Production**: Set `TEST_MODE: False`, update model paths, run
+5. **Code Changes**: Only re-upload dataset when changing Python code
+
+### Typical Local Workflow  
+1. **Edit Code**: Modify modules in `modules/`
+2. **Configure**: Edit `modules/config.py` for local settings
+3. **Test**: Run `python3 test_local_run.py` or `python3 main.py`
+4. **Upload**: Use `./update_dataset.sh "description"` when ready
+
+## 📋 Configuration Reference
+
+### All Available Settings
+
+| Setting | Description | Default | Notes |
+|---------|-------------|---------|-------|
+| `TEST_MODE` | Enable test mode | `False` | Reduces dataset size |
+| `TEST_MODE_NUM_TASKS` | Tasks in test mode | `5` | Small number for testing |
+| `TEST_MODE_TTT_ITEMS` | TTT items in test | `1000` | Reduced for speed |
+| `TEST_MODE_INFERENCE_ITEMS` | Inference items in test | `1000` | Reduced for speed |
+| `MODEL_PATHS` | List of model paths | `['/kaggle/input/lt5-arc']` | **UPDATE THIS** |
+| `GLOBAL_TTT_ENABLED` | Enable TTT globally | `True` | Test-time training |
+| `EXPAND_FACTOR` | Augmentation expansion | `0` | Advanced setting |
+| `PRUNE_FACTOR` | Augmentation pruning | `0` | Advanced setting |
+| `Z_SCORE_THRESHOLD` | Confidence filtering | `1.5` | Statistical threshold |
+| `MIN_VOTES_SINGLE_PRED` | Single pred filter | `7` (prod), `2` (test) | Consensus threshold |
+| `MIN_VOTES_AMBIGUOUS` | Ambiguous filter | `10` (prod), `2` (test) | Ambiguity threshold |
+
+### Automatic Settings
+These are set automatically based on environment:
+
+| Setting | Kaggle | Local |
+|---------|--------|-------|
+| `DATA_PATH` | ARC competition data | `test_data.json` |
+| `RELOAD_PATH` | `/kaggle/working/model_fine_tuned` | Local path |
+| `SUBMISSION_PATH` | `/kaggle/working/submission.json` | Local path |
+
+## 🔍 How It Works
+
+### Configuration Priority
+1. **Kaggle**: Notebook config → overwrites → dataset config
+2. **Local**: Uses `modules/config.py` directly
+
+### Automatic Detection
+The system automatically detects:
+- **Kaggle Environment**: `/kaggle` directory exists
+- **Local Environment**: No `/kaggle` directory
+
+### Configuration Override Process
+1. **Copy**: Dataset files copied to `/kaggle/working/`
+2. **Override**: Notebook config applied to `config.py`
+3. **Import**: Modules imported with updated config
+4. **Execute**: Solution runs with effective configuration
+
+## 💡 Tips & Best Practices
+
+### For Kaggle Competitions
+- ✅ Set model paths to your actual Kaggle input datasets
+- ✅ Use test mode first to verify everything works
+- ✅ Check effective configuration output in notebook
+- ✅ Monitor GPU/memory usage in logs
+
+### For Local Development
+- ✅ Use smaller test datasets for faster iteration
+- ✅ Test with `test_local_run.py` before full runs
+- ✅ Keep `modules/config.py` in version control
+- ✅ Use virtual environments for dependencies
+
+### General
+- ✅ Always verify model paths are correct
+- ✅ Use descriptive update messages when uploading
+- ✅ Test both modes before important submissions
+- ✅ Keep configuration settings well-documented
+
+## 🆘 Troubleshooting
+
+### Common Issues
+
+#### "Config not applied"
+- ✓ Check notebook config syntax
+- ✓ Verify `apply_notebook_config()` runs successfully
+- ✓ Look for configuration override messages
+
+#### "Model not found"
+- ✓ Verify model paths in `MODEL_PATHS`
+- ✓ Check models are added as Kaggle inputs
+- ✓ Ensure model datasets are public/accessible
+
+#### "Import errors locally"
+- ✓ Install dependencies: `pip install -r requirements.txt`
+- ✓ Check Python path includes `modules/`
+- ✓ Use virtual environment
+
+You now have a flexible, powerful configuration system that adapts to both Kaggle and local development! 🚀

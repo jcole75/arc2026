@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Static training worker script for distributed training."""
+
+import os
+import sys
+import warnings
+import torch
+import argparse
+import signal
+import time
+import traceback
+from random import randint
+
+# Suppress warnings
+warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
+warnings.filterwarnings("ignore", category=FutureWarning, module="transformers") 
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
+
+from transformers import (
+    AutoModelForSeq2SeqLM,
+    Seq2SeqTrainingArguments,
+    Seq2SeqTrainer,
+    AutoTokenizer,
+    DataCollatorForSeq2Seq,
+)
+from datasets import load_from_disk, Dataset
+
+def timeout_handler(signum, frame):
+    rank = os.getenv('LOCAL_RANK', 'N/A')
+    print(f"[Rank {rank}] Training timeout reached, exiting...")
+    sys.exit(1)
+
+def setup_timeout(timeout_seconds):
+    signal.signal(signal.SIGALRM, timeout_handler)
+    signal.alarm(int(timeout_seconds))
+
+class CustomSeq2SeqTrainer(Seq2SeqTrainer):
+    def compute_loss(self, model, inputs, return_outputs=False, *args, **kwargs):
+        cleaned_inputs = inputs.copy()
+        if "num_items_in_batch" in cleaned_inputs:
+            cleaned_inputs.pop("num_items_in_batch")
+        return super().compute_loss(model, cleaned_inputs, return_outputs, *args, **kwargs)
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--model_path', required=True)
+    parser.add_argument('--dataset_path', required=True)
+    parser.add_argument('--output_dir', required=True)
+    parser.add_argument('--timeout', type=int, default=3600)
+    parser.add_argument('--num_train_epochs', type=float, default=3.0)
+    parser.add_argument('--per_device_train_batch_size', type=int, default=1)
+    parser.add_argument('--per_device_eval_batch_size', type=int, default=3)
+    parser.add_argument('--gradient_accumulation_steps', type=int, default=1)
+    parser.add_argument('--learning_rate', type=float, default=5e-5)
+    parser.add_argument('--weight_decay', type=float, default=0.01)
+    parser.add_argument('--warmup_ratio', type=float, default=0.1)
+    parser.add_argument('--save_steps', type=int, default=500)
+    parser.add_argument('--eval_steps', type=int, default=500)
+    parser.add_argument('--logging_steps', type=int, default=100)
+    parser.add_argument('--max_input_length', type=int, default=2048)
+    parser.add_argument('--max_target_length', type=int, default=600)
+    parser.add_argument('--use_mixed_precision', action='store_true')
+    parser.add_argument('--use_gradient_checkpointing', action='store_true')
+    
+    args = parser.parse_args()
+    
+    setup_timeout(args.timeout)
+    
+    try:
+        print(f"Loading model from {args.model_path}...")
+        model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
+        tokenizer = AutoTokenizer.from_pretrained(args.model_path)
+        
+        if args.use_gradient_checkpointing:
+            if hasattr(model, 'gradient_checkpointing_enable'):
+                model.gradient_checkpointing_enable()
+            if hasattr(model, 'encoder') and hasattr(model.encoder, 'gradient_checkpointing'):
+                model.encoder.gradient_checkpointing = True
+            if hasattr(model, 'decoder') and hasattr(model.decoder, 'gradient_checkpointing'):
+                model.decoder.gradient_checkpointing = True
+        
+        print(f"Loading dataset from {args.dataset_path}...")
+        full_dataset = load_from_disk(args.dataset_path)
+        
+        if 'train' in full_dataset:
+            train_dataset = full_dataset['train']
+            eval_dataset = full_dataset.get('test', full_dataset['train'])
+        else:
+            # Split the dataset if it's not already split
+            split_dataset = full_dataset.train_test_split(test_size=0.1, seed=42)
+            train_dataset = split_dataset['train']
+            eval_dataset = split_dataset['test']
+        
+        print(f"Train dataset size: {len(train_dataset)}")
+        print(f"Eval dataset size: {len(eval_dataset)}")
+        
+        def preprocess_function(examples):
+            inputs = examples["prompt"]
+            targets = examples["correct_answer"]
+            
+            # Ensure inputs and targets are strings, not lists
+            if isinstance(inputs, list):
+                # If inputs is a list, convert each element to string
+                inputs = [str(inp) if not isinstance(inp, str) else inp for inp in inputs]
+            else:
+                inputs = [str(inputs)]
+                
+            if isinstance(targets, list):
+                # If targets is a list, convert each element to string  
+                targets = [str(tgt) if not isinstance(tgt, str) else tgt for tgt in targets]
+            else:
+                targets = [str(targets)]
+            
+            model_inputs = tokenizer(
+                inputs, 
+                max_length=args.max_input_length, 
+                truncation=True,
+                padding=True
+            )
+            
+            with tokenizer.as_target_tokenizer():
+                labels = tokenizer(
+                    targets, 
+                    max_length=args.max_target_length, 
+                    truncation=True,
+                    padding=True
+                )
+            
+            model_inputs["labels"] = labels["input_ids"]
+            return model_inputs
+        
+        print("Preprocessing datasets...")
+        tokenized_train = train_dataset.map(preprocess_function, batched=True)
+        tokenized_eval = eval_dataset.map(preprocess_function, batched=True)
+        
+        data_collator = DataCollatorForSeq2Seq(
+            tokenizer=tokenizer,
+            model=model,
+            padding=True,
+            return_tensors="pt"
+        )
+        
+        training_args = Seq2SeqTrainingArguments(
+            output_dir=args.output_dir,
+            num_train_epochs=args.num_train_epochs,
+            per_device_train_batch_size=args.per_device_train_batch_size,
+            per_device_eval_batch_size=args.per_device_eval_batch_size,
+            gradient_accumulation_steps=args.gradient_accumulation_steps,
+            learning_rate=args.learning_rate,
+            weight_decay=args.weight_decay,
+            warmup_ratio=args.warmup_ratio,
+            logging_steps=args.logging_steps,
+            save_steps=args.save_steps,
+            eval_steps=args.eval_steps,
+            eval_strategy="steps",
+            save_strategy="steps",
+            save_total_limit=2,
+            load_best_model_at_end=True,
+            metric_for_best_model="eval_loss",
+            greater_is_better=False,
+            report_to="none",
+            dataloader_pin_memory=False,
+            fp16=args.use_mixed_precision and not torch.cuda.is_bf16_supported(),
+            bf16=args.use_mixed_precision and torch.cuda.is_bf16_supported(),
+            dataloader_num_workers=0,
+            remove_unused_columns=True,
+            seed=randint(1, 100),
+        )
+        
+        trainer = CustomSeq2SeqTrainer(
+            model=model,
+            args=training_args,
+            train_dataset=tokenized_train,
+            eval_dataset=tokenized_eval,
+            tokenizer=tokenizer,
+            data_collator=data_collator,
+        )
+        
+        print("Starting training...")
+        trainer.train()
+        
+        print(f"Saving final model to {args.output_dir}...")
+        trainer.save_model()
+        tokenizer.save_pretrained(args.output_dir)
+        
+        print("Training completed successfully!")
+        
+    except Exception as e:
+        print(f"Training failed: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        sys.exit(1)
+    finally:
+        signal.alarm(0)
+
+if __name__ == "__main__":
+    main()

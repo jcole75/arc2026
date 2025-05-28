@@ -1,0 +1,324 @@
+# ARC Technical Reference - Data Formats & Evaluation
+
+## 🎯 ARC-AGI-2 Dataset Overview
+
+### Dataset Characteristics
+- **Format**: Same structure as ARC-AGI-1 with improved task design
+- **Improvements**: Removed brute-force susceptible tasks, better difficulty calibration
+- **Size**: Undisclosed (competition security)
+- **Challenge**: Novel reasoning capabilities over pattern memorization
+
+## 📊 Data Structure Specification
+
+### Task Structure
+```json
+{
+  "task_id": {
+    "train": [
+      {
+        "input": [[int, int, ...], [int, int, ...], ...],
+        "output": [[int, int, ...], [int, int, ...], ...]
+      },
+      // Multiple training examples (typically 1-4)
+    ],
+    "test": [
+      {
+        "input": [[int, int, ...], [int, int, ...], ...]
+        // No output provided - this is what we predict
+      },
+      {
+        "input": [[int, int, ...], [int, int, ...], ...]
+        // IMPORTANT: Can have multiple test cases per task
+      }
+      // Multiple test cases possible (typically 1-2, sometimes more)
+    ]
+  }
+}
+```
+
+### Grid Constraints
+
+#### Original ARC Specifications
+- **Dimensions**: 1×1 to 30×30 grids
+- **Symbols**: Integers 0-9 (10 possible colors)
+- **Structure**: Rectangular grids (all rows same length)
+
+#### Evaluator Acceptance (Broader)
+- **Dimensions**: Up to 50×50 grids accepted
+- **Symbols**: Integers 0-15 accepted (16 possible colors)
+- **Validation**: Our solution validates against stricter original specs
+
+### Example Task (Single Test Case)
+```json
+{
+  "00d62c1b": {
+    "train": [
+      {
+        "input": [[0, 0, 0], [0, 1, 0], [0, 0, 0]],
+        "output": [[1, 1, 1], [1, 0, 1], [1, 1, 1]]
+      },
+      {
+        "input": [[0, 0], [0, 2]],
+        "output": [[2, 2], [2, 0]]
+      }
+    ],
+    "test": [
+      {
+        "input": [[0, 0, 0, 0], [0, 3, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+      }
+    ]
+  }
+}
+```
+
+### Example Task (Multiple Test Cases)
+```json
+{
+  "025d127b": {
+    "train": [
+      {
+        "input": [[1, 2], [3, 4]],
+        "output": [[4, 3], [2, 1]]
+      }
+    ],
+    "test": [
+      {
+        "input": [[5, 6], [7, 8]]
+      },
+      {
+        "input": [[9, 1], [2, 3]]
+      }
+    ]
+  }
+}
+```
+
+## 🎯 Submission Format
+
+### Required Structure
+```json
+{
+  "challenge_id": [
+    {
+      "attempt_1": [[int, int, ...], [int, int, ...], ...],
+      "attempt_2": [[int, int, ...], [int, int, ...], ...]
+    },
+    {
+      "attempt_1": [[int, int, ...], [int, int, ...], ...],
+      "attempt_2": [[int, int, ...], [int, int, ...], ...]
+    }
+    // IMPORTANT: One object per test case in the challenge
+    // If task has 2 test cases, submission needs 2 objects
+  ]
+}
+```
+
+### Submission Rules
+- **Attempts**: Exactly 2 attempts per test case
+- **Format**: Lists of lists of integers
+- **Validation**: Must be valid grids (rectangular, proper symbols)
+- **Fallback**: Invalid grids default to `[[0]]`
+
+### Example Submission (Single Test Case Per Task)
+```json
+{
+  "00d62c1b": [
+    {
+      "attempt_1": [[3, 3, 3, 3], [3, 0, 3, 3], [3, 3, 3, 3], [3, 3, 3, 3]],
+      "attempt_2": [[3, 3, 3, 3], [3, 1, 3, 3], [3, 3, 3, 3], [3, 3, 3, 3]]
+    }
+  ],
+  "025d127b": [
+    {
+      "attempt_1": [[8, 7], [6, 5]],
+      "attempt_2": [[7, 8], [5, 6]]
+    }
+  ]
+}
+```
+
+### Example Submission (Multiple Test Cases)
+```json
+{
+  "025d127b": [
+    {
+      "attempt_1": [[8, 7], [6, 5]],
+      "attempt_2": [[7, 8], [5, 6]]
+    },
+    {
+      "attempt_1": [[3, 2], [1, 9]],
+      "attempt_2": [[2, 3], [9, 1]]
+    }
+  ]
+}
+```
+
+### Key Points About Multiple Test Cases
+- **Task Processing**: Our solution processes each test case independently
+- **Task Keys**: Generated as `challenge_id_test_index` (e.g., `025d127b_0`, `025d127b_1`)
+- **Submission Assembly**: `make_submission()` groups predictions by challenge ID
+- **Ordering**: Test cases must be in same order as original task data
+
+## 🔍 Grid Processing Functions
+
+### Core Grid Operations
+```python
+# Grid validation
+def is_grid(grid: List[List[int]]) -> bool:
+    """Validates ARC grid format and constraints"""
+
+# Grid conversion
+def grid_to_string(grid: List[List[int]]) -> str:
+    """Converts grid to space-separated string format"""
+
+# String to grid
+def output_to_grid(output: str) -> List[List[int]]:
+    """Converts model output string back to grid format"""
+
+# Grid properties
+def shape(grid: List[List[int]]) -> Tuple[int, int]:
+    """Returns (height, width) of grid"""
+```
+
+### Model Input/Output Format
+
+#### Prompt Generation
+```python
+def makeprompt(task: Dict) -> str:
+    """
+    Generates model input prompt from task
+    Format: 'solve: train input1 <grid> output1 <size> <symbols> <grid>. test tinput1 <grid> toutput1 '
+    """
+```
+
+#### Example Prompt
+```
+solve: train input1 000 010 000 output1 11 3 3 01 111 101 111. input2 00 02 output2 5 2 2 02 22 20. test tinput1 0000 0300 0000 0000 toutput1 
+```
+
+#### Output Parsing
+```python
+def output_to_string(output: str) -> str:
+    """Extract grid string from model output after 'toutput1'"""
+
+def output_prefix(grid: List[List[int]]) -> str:
+    """Generate size and symbol prefix: '<total_size> <height> <width> <symbols> '"""
+```
+
+## 🔄 Geometric Transformations
+
+### Available Transformations
+```python
+GEOM_FUNCTIONS = {
+    'identity': identity,    # No change
+    'rot90': rot90,         # 90° clockwise rotation
+    'rot180': rot180,       # 180° rotation
+    'rot270': rot270,       # 270° clockwise rotation
+    'hmirror': hmirror,     # Horizontal mirror (flip vertically)
+    'vmirror': vmirror,     # Vertical mirror (flip horizontally)
+    'dmirror': dmirror,     # Diagonal mirror (transpose)
+    'cmirror': cmirror,     # Counter-diagonal mirror
+}
+```
+
+### Transformation Pairs
+Each encoding transformation has a corresponding decoding transformation:
+- `rot90` ↔ `rot270`
+- `rot180` ↔ `rot180` 
+- `hmirror` ↔ `hmirror`
+- `vmirror` ↔ `vmirror`
+- `dmirror` ↔ `dmirror`
+- `cmirror` ↔ `cmirror`
+
+### Color Transformations
+- **Permutations**: Random symbol remapping (0→3, 1→7, etc.)
+- **Reversible**: Inverse mapping stored for decoding
+- **Scope**: Applied to task symbols only, not all 0-9
+
+## 📈 Evaluation Metrics
+
+### Competition Scoring
+- **Metric**: Accuracy (exact match)
+- **Granularity**: Per test case (not per task)
+- **Threshold**: 85% accuracy for Grand Prize
+- **Evaluation**: Private dataset only visible at competition end
+
+### Our Internal Metrics
+- **Confidence Scoring**: Vote aggregation across augmentations
+- **Z-score Filtering**: Statistical significance of top predictions
+- **Consensus Thresholds**: Minimum votes for high-confidence filtering
+
+## 🧠 Reasoning Strategy
+
+### Test-Time Training (TTT)
+- **Objective**: Adapt model to task-specific patterns
+- **Method**: Leave-one-out training on augmented examples
+- **Data**: Generated from task's training examples
+- **Benefit**: Task-specific fine-tuning without overfitting
+
+### Augmentation Strategy
+- **Geometric**: 8-fold augmentation via transformations
+- **Color**: Symbol permutation for color-invariant reasoning
+- **Order**: Training example permutation for robustness
+- **Decoding**: Reverse all transformations for final prediction
+
+### Ensemble Approach
+- **Multi-Model**: Different architectures (LT5, CodeT5)
+- **Self-Ensemble**: Multiple runs per model
+- **Augmentation Ensemble**: Multiple transformed versions per task
+- **Vote Aggregation**: Consensus across all predictions
+
+## 🔧 Technical Implementation
+
+### Model Architecture Requirements
+- **Type**: Sequence-to-sequence (T5-style)
+- **Input**: Text prompt format
+- **Output**: Text grid representation
+- **Tokenization**: Standard T5 tokenizer
+- **Generation**: Beam search or sampling
+
+### Computational Constraints
+- **Kaggle Limits**: ~$50 compute budget per submission
+- **Hardware**: L4×4 GPU configuration
+- **Memory**: Limited by Kaggle environment
+- **Time**: Session timeout constraints
+
+### Efficiency Optimizations
+- **Dynamic Batching**: Token-based batch size optimization
+- **Gradient Checkpointing**: Memory vs compute tradeoff
+- **Mixed Precision**: BF16/FP16 for faster training/inference
+- **Early Stopping**: Confidence-based filtering
+
+## 🚨 Error Handling
+
+### Invalid Grid Handling
+- **Detection**: Comprehensive validation functions
+- **Fallback**: Default to `[[0]]` for invalid outputs
+- **Logging**: Record invalid cases for debugging
+- **Robustness**: Multiple parsing attempts
+
+### Model Failure Recovery
+- **Timeouts**: Signal handlers for stuck processes
+- **Memory**: GPU memory cleanup between runs
+- **Fallbacks**: Multiple execution methods in notebook
+- **Emergency**: Minimal submission creation if all fails
+
+## 📊 Data Flow Pipeline
+
+### Training Data Flow
+```
+Original Task → Augmentation → Leave-One-Out → TTT Dataset → Fine-tuning
+```
+
+### Inference Data Flow  
+```
+Original Task → Augmentation → Model Inference → Decoding → Vote Aggregation → Submission
+```
+
+### Quality Control
+- **Validation**: Grid format checks at each stage
+- **Logging**: Comprehensive progress tracking
+- **Fallbacks**: Default handling for edge cases
+- **Verification**: Submission format validation
+
+This technical reference provides the essential details for understanding ARC's data formats, evaluation system, and our solution's approach to the challenge.

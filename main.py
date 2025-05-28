@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""
+Main solution script for ARC Prize 2025
+Kaggle submission entry point
+"""
+
+import os
+import sys
+import time
+import json
+import shutil
+from pathlib import Path
+
+# Add modules directory to path
+modules_path = Path(__file__).parent / "modules"
+if str(modules_path) not in sys.path:
+    sys.path.append(str(modules_path))
+
+from config import *
+from data_loader import load_data
+from dataset_generator import make_datasets, prep_ttt_dataset
+from distributed_executor import train_distributed, predict_distributed
+from submission_handler import make_submission
+from confidence_filter import apply_confidence_filter
+from utils import setup_multiprocessing, cleanup_directories
+
+def main():
+    """Main execution function."""
+    start_time = time.time()
+    
+    # Detect environment
+    is_kaggle = os.path.exists('/kaggle')
+    is_local = not is_kaggle
+    
+    print(f"🌍 Environment: {'Kaggle' if is_kaggle else 'Local'}")
+    
+    # Setup
+    setup_multiprocessing()
+    if is_kaggle:
+        os.makedirs("/kaggle/working", exist_ok=True)
+    
+    # Load initial task data
+    task_limit_for_load = TEST_MODE_NUM_TASKS if TEST_MODE else None
+    all_task_data = load_data(DATA_PATH, limit=task_limit_for_load)
+    
+    if not all_task_data:
+        print("Critical Error: No data loaded. Submission cannot be generated. Exiting.", file=sys.stderr)
+        make_submission({}, [], SUBMISSION_PATH)
+        return
+    
+    all_task_keys_loaded = list(all_task_data.keys())
+    active_task_keys = list(all_task_keys_loaded)
+    aggregated_predictions = {key: [] for key in all_task_keys_loaded}
+    
+    print(f"Starting main execution loop with {len(MODEL_PATHS)} model(s).")
+    print(f"Total tasks loaded: {len(all_task_keys_loaded)}. Test mode: {TEST_MODE}.")
+    
+    # Process each model
+    for model_idx, model_path_current in enumerate(MODEL_PATHS):
+        # Check remaining time
+        if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
+            print(f"Time limit approaching before processing model {model_idx+1}. Stopping model iteration.", file=sys.stderr)
+            break
+        
+        model_basename = os.path.basename(model_path_current)
+        current_model_settings = MODEL_SETTINGS.get(model_path_current, {})
+        
+        is_ttt_enabled_for_model = current_model_settings.get('ttt_enabled', True) and GLOBAL_TTT_ENABLED
+        num_ensemble_runs = current_model_settings.get('self_ensemble_count', 1)
+        
+        print(f"\n{'='*70}")
+        print(f"Processing Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
+        print(f"  TTT Enabled: {is_ttt_enabled_for_model}, Ensemble Runs: {num_ensemble_runs}")
+        print(f"{'='*70}")
+        
+        # Perform multiple runs
+        for run_num in range(num_ensemble_runs):
+            # Check time limit
+            if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
+                print(f"Time limit approaching during run {run_num+1} for model {model_basename}. Stopping runs.", file=sys.stderr)
+                break
+            
+            run_start_time = time.time()
+            print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
+            
+            if not active_task_keys:
+                print("No active tasks remaining for this run. Skipping.", file=sys.stderr)
+                break
+            
+            # Prepare data for active tasks
+            data_for_active_tasks = {key: all_task_data[key] for key in active_task_keys if key in all_task_data}
+            
+            # Generate datasets
+            target_ttt_items_count = current_model_settings.get('target_total_ttt_items', 0) if is_ttt_enabled_for_model else 0
+            target_inference_items_count = current_model_settings.get('target_total_inference_items', 0)
+            
+            print(f"Generating TTT/Inference datasets for {len(data_for_active_tasks)} active tasks...")
+            active_keys = list(data_for_active_tasks.keys())
+            print(f"[DEBUG] Active task keys: {active_keys}")
+            
+            ttt_items_generated, inference_data_generated = make_datasets(
+                data_for_active_tasks, active_keys,
+                target_ttt_items_count, target_inference_items_count
+            )
+            
+            print(f"[DEBUG] Inference data keys after generation: {list(inference_data_generated.keys())}")
+            for key, data in list(inference_data_generated.items())[:3]:
+                print(f"[DEBUG] Task {key}: {len(data.get('tasks', []))} augmentations, {len(data.get('decs', []))} decoders")
+            
+            # Debug: Show sample TTT items
+            if ttt_items_generated:
+                print(f"[DEBUG] TTT Dataset Sample (first 2 items):")
+                for i, (prompt, answer) in enumerate(ttt_items_generated[:2]):
+                    print(f"  TTT Item {i+1}:")
+                    print(f"    Prompt: {prompt[:150]}...")
+                    print(f"    Answer: {answer}")
+            else:
+                print(f"[DEBUG] TTT Dataset is empty!")
+            
+            model_path_for_this_run = model_path_current
+            
+            # Test-Time Training phase
+            if is_ttt_enabled_for_model and ttt_items_generated:
+                print("Preparing TTT dataset for training...")
+                train_hf_dataset, _ = prep_ttt_dataset(ttt_items_generated, TEST_SIZE)
+                
+                if len(train_hf_dataset) > 0:
+                    print(f"Starting TTT (fine-tuning) with {len(train_hf_dataset)} examples...")
+                    
+                    training_arguments_for_script = {
+                        k: current_model_settings.get(k) for k in [
+                            'learning_rate', 'weight_decay', 'num_train_epochs',
+                            'gradient_accumulation_steps', 'gradient_checkpointing',
+                            'train_batch_size', 'max_input_length', 'max_target_length', 
+                            'logging_steps', 'dataloader_num_workers', 
+                            'trainable_layer_patterns'
+                        ] if current_model_settings.get(k) is not None
+                    }
+                    training_arguments_for_script.update({
+                        'bf16': current_model_settings.get('use_bf16', False),
+                        'fp16': current_model_settings.get('use_fp16', False),
+                        'use_torch_compile': current_model_settings.get('use_torch_compile', False),
+                        'seed': int(time.time() * 1000) % 100000
+                    })
+                    
+                    try:
+                        train_distributed(model_path_current, train_hf_dataset, RELOAD_PATH, training_arguments_for_script)
+                        model_path_for_this_run = RELOAD_PATH
+                        print("TTT successful. Using fine-tuned model from:", RELOAD_PATH)
+                    except Exception as e_train:
+                        print(f"TTT (fine-tuning) failed for model {model_basename}: {e_train}", file=sys.stderr)
+                        model_path_for_this_run = model_path_current
+                else:
+                    print("TTT dataset is empty. Skipping fine-tuning phase.", file=sys.stderr)
+            
+            # Inference phase
+            print(f"[DEBUG] Before filtering - inference_data_generated has {len(inference_data_generated)} tasks")
+            for key, val in inference_data_generated.items():
+                tasks = val.get('tasks', [])
+                print(f"[DEBUG] Key {key}: has {len(tasks)} tasks, bool(tasks)={bool(tasks)}")
+            
+            inference_data_for_active_tasks = {
+                key: val for key, val in inference_data_generated.items()
+                if key in active_task_keys and val.get('tasks')
+            }
+            
+            print(f"[DEBUG] After filtering - inference_data_for_active_tasks has {len(inference_data_for_active_tasks)} tasks")
+            
+            # Debug: Show sample inference prompts
+            if inference_data_for_active_tasks:
+                
+                # Show first task's inference prompt
+                first_key = list(inference_data_for_active_tasks.keys())[0]
+                first_data = inference_data_for_active_tasks[first_key]
+                tasks = first_data.get('tasks', [])
+                print(f"[DEBUG] Inference Dataset Sample (first task):")
+                from modules.grid_utils import makeprompt
+                if tasks:
+                    print(f"  Task {first_key}:")
+                    print(f"    Inference Prompt: {makeprompt(tasks[0])[:150]}...")
+                else:
+                    print(f"  Task {first_key}: NO TASKS FOUND!")
+                print(f"    Total inference tasks for this key: {len(tasks)}")                
+            
+            if inference_data_for_active_tasks:
+                print(f"Running inference on {len(inference_data_for_active_tasks)} active tasks...")
+                
+                # Debug: Trace what gets serialized to workers
+                print(f"[DEBUG] About to pass data to inference workers:")
+                print(f"  Data type: {type(inference_data_for_active_tasks)}")
+                print(f"  Data size: {len(inference_data_for_active_tasks)} keys")
+                total_tasks = sum(len(data.get('tasks', [])) for data in inference_data_for_active_tasks.values())
+                total_decoders = sum(len(data.get('decs', [])) for data in inference_data_for_active_tasks.values())
+                print(f"  Total tasks across all keys: {total_tasks}")
+                print(f"  Total decoders across all keys: {total_decoders}")
+                
+                prediction_script_settings = {
+                    k: current_model_settings.get(k) for k in [
+                        'eval_batch_size', 'num_beams', 'num_return_sequences',
+                        'top_k', 'top_p', 'temperature', 'max_generation_length',
+                        'max_input_length', 'use_mixed_precision_inference', 
+                        'use_dynamic_batching', 'max_tokens_per_batch'
+                    ] if current_model_settings.get(k) is not None
+                }
+                prediction_script_settings.update({
+                    'use_torch_compile': current_model_settings.get('use_torch_compile', False),
+                    'expand_factor': EXPAND_FACTOR,
+                    'prune_factor': PRUNE_FACTOR
+                })
+                
+                # Ensure num_return_sequences <= num_beams
+                if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
+                    prediction_script_settings['num_return_sequences'] = prediction_script_settings['num_beams']
+                
+                try:
+                    predictions_from_run = predict_distributed(
+                        model_path_for_this_run, inference_data_for_active_tasks,
+                        list(inference_data_for_active_tasks.keys()),
+                        prediction_script_settings
+                    )
+                    
+                    # Aggregate predictions
+                    for task_key, preds_list in predictions_from_run.items():
+                        if task_key in aggregated_predictions:
+                            aggregated_predictions[task_key].extend(preds_list)
+                    
+                    print(f"Inference complete for {len(predictions_from_run)} tasks in this run.")
+                    
+                except Exception as e_infer:
+                    print(f"Inference failed for model {model_basename}, run {run_num+1}: {e_infer}", file=sys.stderr)
+            else:
+                print("No inference data generated or no active tasks for inference. Skipping.", file=sys.stderr)
+
+            # Cleanup
+            cleanup_directories([RELOAD_PATH])
+            
+            # Update submission
+            print("Updating submission file with aggregated predictions...")
+            make_submission(aggregated_predictions, all_task_keys_loaded, SUBMISSION_PATH)
+            
+            # Apply confidence filtering
+            if active_task_keys:
+                active_task_keys = apply_confidence_filter(
+                    aggregated_predictions, active_task_keys, current_model_settings
+                )
+            
+            # Report timing
+            run_duration = time.time() - run_start_time
+            total_elapsed_time = time.time() - start_time
+            print(f"\nRun {run_num+1} for model '{model_basename}' completed in {run_duration:.1f}s.")
+            print(f"Total elapsed time: {total_elapsed_time:.1f}s. Active tasks remaining: {len(active_task_keys)}.")
+
+    # Final submission
+    print("\n" + "="*70)
+    print("ALL MODEL PROCESSING COMPLETE")
+    print("="*70)
+    final_total_time = time.time() - start_time
+    print(f"Total execution time: {final_total_time:.1f}s.")
+    print(f"Number of active tasks remaining at end: {len(active_task_keys)}.")
+    print(f"Generating final submission file at: {SUBMISSION_PATH}")
+    
+    make_submission(aggregated_predictions, all_task_keys_loaded, SUBMISSION_PATH)
+    print("Submission generation process finished.")
+
+if __name__ == "__main__":
+    main()
