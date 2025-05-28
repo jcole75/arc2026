@@ -125,8 +125,7 @@ def output_to_grid(output: str) -> List[List[int]]:
         grid_str = output_to_string(output)
         if not grid_str:
             # Debug: Print why grid_str is empty
-            if len(output) < 200:  # Only print for shorter outputs
-                print(f"[DEBUG] Empty grid_str from output: {output[:100]}...")
+            print(f"[DEBUG] Empty grid_str from output: {output[:200]}...")
             return [[0]]
         rows = []
         expected_len = -1
@@ -136,22 +135,22 @@ def output_to_grid(output: str) -> List[List[int]]:
             try:
                 row = [int(c) for c in row_str]
                 if not row:
-                    if expected_len == -1:
-                        return [[0]]
-                    else:
-                        return [[0]]
+                    print(f"[DEBUG] Empty row from row_str: '{row_str}'")
+                    return [[0]]
                 if expected_len == -1:
                     expected_len = len(row)
                 elif len(row) != expected_len:
+                    print(f"[DEBUG] Row length mismatch: expected {expected_len}, got {len(row)} from '{row_str}'")
                     return [[0]]
                 rows.append(row)
-            except ValueError:
+            except ValueError as ve:
+                print(f"[DEBUG] ValueError parsing row '{row_str}': {ve}")
                 return [[0]]
         if not rows:
             print(f"[DEBUG] No rows parsed from grid_str: '{grid_str}'")
             return [[0]]
         if not is_grid(rows):
-            print(f"[DEBUG] Invalid grid format: {rows[:2]}...")  # Show first 2 rows
+            print(f"[DEBUG] Invalid grid format: shape={len(rows)}x{len(rows[0]) if rows else 0}, sample={rows[0][:5] if rows else 'None'}...")
             return [[0]]
         return rows
     except Exception as e:

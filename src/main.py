@@ -115,7 +115,7 @@ def main():
             model_path_for_this_run = model_path_current
             
             # Test-Time Training phase
-            if is_ttt_enabled_for_model and ttt_items_generated:
+            if is_ttt_enabled_for_model and ttt_items_generated and not model_basename.startswith('local-dummy'):
                 print("Preparing TTT dataset for training...")
                 train_hf_dataset, _ = prep_ttt_dataset(ttt_items_generated, TEST_SIZE)
                 
@@ -147,6 +147,8 @@ def main():
                         model_path_for_this_run = model_path_current
                 else:
                     print("TTT dataset is empty. Skipping fine-tuning phase.", file=sys.stderr)
+            elif model_basename.startswith('local-dummy'):
+                print("Skipping TTT for local dummy model.")
             
             # Inference phase
             print(f"[DEBUG] Before filtering - inference_data_generated has {len(inference_data_generated)} tasks")
@@ -178,51 +180,66 @@ def main():
                 print(f"    Total inference tasks for this key: {len(tasks)}")                
             
             if inference_data_for_active_tasks:
-                print(f"Running inference on {len(inference_data_for_active_tasks)} active tasks...")
-                
-                # Debug: Trace what gets serialized to workers
-                print(f"[DEBUG] About to pass data to inference workers:")
-                print(f"  Data type: {type(inference_data_for_active_tasks)}")
-                print(f"  Data size: {len(inference_data_for_active_tasks)} keys")
-                total_tasks = sum(len(data.get('tasks', [])) for data in inference_data_for_active_tasks.values())
-                total_decoders = sum(len(data.get('decs', [])) for data in inference_data_for_active_tasks.values())
-                print(f"  Total tasks across all keys: {total_tasks}")
-                print(f"  Total decoders across all keys: {total_decoders}")
-                
-                prediction_script_settings = {
-                    k: current_model_settings.get(k) for k in [
-                        'eval_batch_size', 'num_beams', 'num_return_sequences',
-                        'top_k', 'top_p', 'temperature', 'max_generation_length',
-                        'max_input_length', 'use_mixed_precision_inference', 
-                        'use_dynamic_batching', 'max_tokens_per_batch'
-                    ] if current_model_settings.get(k) is not None
-                }
-                prediction_script_settings.update({
-                    'use_torch_compile': current_model_settings.get('use_torch_compile', False),
-                    'expand_factor': EXPAND_FACTOR,
-                    'prune_factor': PRUNE_FACTOR
-                })
-                
-                # Ensure num_return_sequences <= num_beams
-                if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
-                    prediction_script_settings['num_return_sequences'] = prediction_script_settings['num_beams']
-                
-                try:
-                    predictions_from_run = predict_distributed(
-                        model_path_for_this_run, inference_data_for_active_tasks,
-                        list(inference_data_for_active_tasks.keys()),
-                        prediction_script_settings
-                    )
+                if model_basename.startswith('local-dummy'):
+                    print(f"Skipping inference for local dummy model. Generating mock predictions for {len(inference_data_for_active_tasks)} tasks...")
+                    # Generate dummy predictions for local testing
+                    predictions_from_run = {}
+                    for task_key in inference_data_for_active_tasks.keys():
+                        # Create dummy grid predictions (all zeros)
+                        predictions_from_run[task_key] = [[[0]] for _ in range(2)]  # 2 dummy predictions per task
                     
                     # Aggregate predictions
                     for task_key, preds_list in predictions_from_run.items():
                         if task_key in aggregated_predictions:
                             aggregated_predictions[task_key].extend(preds_list)
                     
-                    print(f"Inference complete for {len(predictions_from_run)} tasks in this run.")
+                    print(f"Mock inference complete for {len(predictions_from_run)} tasks in this run.")
+                else:
+                    print(f"Running inference on {len(inference_data_for_active_tasks)} active tasks...")
                     
-                except Exception as e_infer:
-                    print(f"Inference failed for model {model_basename}, run {run_num+1}: {e_infer}", file=sys.stderr)
+                    # Debug: Trace what gets serialized to workers
+                    print(f"[DEBUG] About to pass data to inference workers:")
+                    print(f"  Data type: {type(inference_data_for_active_tasks)}")
+                    print(f"  Data size: {len(inference_data_for_active_tasks)} keys")
+                    total_tasks = sum(len(data.get('tasks', [])) for data in inference_data_for_active_tasks.values())
+                    total_decoders = sum(len(data.get('decs', [])) for data in inference_data_for_active_tasks.values())
+                    print(f"  Total tasks across all keys: {total_tasks}")
+                    print(f"  Total decoders across all keys: {total_decoders}")
+                    
+                    prediction_script_settings = {
+                        k: current_model_settings.get(k) for k in [
+                            'eval_batch_size', 'num_beams', 'num_return_sequences',
+                            'top_k', 'top_p', 'temperature', 'max_generation_length',
+                            'max_input_length', 'use_mixed_precision_inference', 
+                            'use_dynamic_batching', 'max_tokens_per_batch'
+                        ] if current_model_settings.get(k) is not None
+                    }
+                    prediction_script_settings.update({
+                        'use_torch_compile': current_model_settings.get('use_torch_compile', False),
+                        'expand_factor': EXPAND_FACTOR,
+                        'prune_factor': PRUNE_FACTOR
+                    })
+                    
+                    # Ensure num_return_sequences <= num_beams
+                    if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
+                        prediction_script_settings['num_return_sequences'] = prediction_script_settings['num_beams']
+                    
+                    try:
+                        predictions_from_run = predict_distributed(
+                            model_path_for_this_run, inference_data_for_active_tasks,
+                            list(inference_data_for_active_tasks.keys()),
+                            prediction_script_settings
+                        )
+                        
+                        # Aggregate predictions
+                        for task_key, preds_list in predictions_from_run.items():
+                            if task_key in aggregated_predictions:
+                                aggregated_predictions[task_key].extend(preds_list)
+                        
+                        print(f"Inference complete for {len(predictions_from_run)} tasks in this run.")
+                        
+                    except Exception as e_infer:
+                        print(f"Inference failed for model {model_basename}, run {run_num+1}: {e_infer}", file=sys.stderr)
             else:
                 print("No inference data generated or no active tasks for inference. Skipping.", file=sys.stderr)
 

@@ -9,6 +9,38 @@ The system automatically:
 2. Updates the dataset when you make changes
 3. Allows the notebook to download and run the latest code from the dataset
 
+## 📁 New Project Structure
+
+The solution has been refactored to use a proper Python package structure:
+
+```
+arc2025solution/
+├── src/                          # Main source package
+│   ├── __init__.py
+│   ├── main.py                   # Entry point
+│   ├── modules/                  # Core modules
+│   │   ├── __init__.py
+│   │   ├── config.py             # Configuration with notebook override support
+│   │   ├── data_loader.py        # Data loading utilities
+│   │   ├── dataset_generator.py  # TTT/inference dataset generation
+│   │   ├── distributed_executor.py # Training and inference orchestration
+│   │   ├── confidence_filter.py  # Prediction confidence filtering
+│   │   ├── submission_handler.py # Final submission processing
+│   │   ├── training_worker.py    # Distributed training worker
+│   │   ├── inference_worker.py   # Distributed inference worker
+│   │   ├── transformations.py    # Grid transformations
+│   │   ├── grid_utils.py         # Grid utility functions
+│   │   ├── utils.py              # General utilities
+│   │   └── worker_scripts.py     # Worker script utilities
+│   └── tests/                    # Test files
+│       ├── test_data.json
+│       └── *.py test files
+├── docs/                         # Documentation
+├── mindsai-2025.ipynb           # Kaggle submission notebook
+├── requirements.txt
+└── README.md
+```
+
 ## 🚀 Initial Setup
 
 ### 1. Install Kaggle CLI
@@ -25,7 +57,7 @@ python3 scripts/upload_to_kaggle.py
 This will:
 - Setup your Kaggle API credentials
 - Create a new dataset called `arc2025-solution-code`
-- Upload all code files (excluding the notebook)
+- Upload the entire `src/` directory and supporting files
 
 ## 📦 Dataset Contents
 

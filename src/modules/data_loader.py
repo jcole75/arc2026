@@ -23,9 +23,21 @@ def load_data(data_path: str, limit: Optional[int] = None) -> Dict[str, Dict]:
         print(f"Error: Invalid JSON format in {data_path}: {e}. Exiting.", file=sys.stderr)
         return {}
     
+    # First, determine which challenges to include
+    all_challenge_ids = sorted(raw_data.keys())
+    
+    if limit is not None and limit > 0:
+        # Sample at challenge level, not task level
+        num_challenges_to_sample = min(limit, len(all_challenge_ids))
+        sampled_challenge_ids = sample(all_challenge_ids, num_challenges_to_sample)
+        print(f"Limiting to {num_challenges_to_sample} randomly sampled challenges from {len(all_challenge_ids)} available.")
+    else:
+        sampled_challenge_ids = all_challenge_ids
+    
+    # Process all test cases for sampled challenges
     processed_tasks = {}
     
-    for challenge_id in sorted(raw_data.keys()):
+    for challenge_id in sampled_challenge_ids:
         challenge_content = raw_data[challenge_id]
         if not isinstance(challenge_content, dict):
             continue
@@ -38,6 +50,7 @@ def load_data(data_path: str, limit: Optional[int] = None) -> Dict[str, Dict]:
         if not isinstance(test_examples, list): 
             test_examples = []
             
+        # Process ALL test cases for this challenge
         for test_idx, test_ex_data in enumerate(test_examples):
             if not (isinstance(test_ex_data, dict) and 'input' in test_ex_data and \
                     is_grid(test_ex_data['input'])):
@@ -50,11 +63,6 @@ def load_data(data_path: str, limit: Optional[int] = None) -> Dict[str, Dict]:
                 'test': [{'input': test_ex_data['input']}]
             }
             processed_tasks[task_key] = task_dict_for_item
-            
-    if limit is not None and limit > 0 and len(processed_tasks) > limit:
-        print(f"Limiting to {limit} randomly sampled tasks from {len(processed_tasks)} available.")
-        sampled_task_keys = sample(list(processed_tasks.keys()), limit)
-        processed_tasks = {key: processed_tasks[key] for key in sampled_task_keys}
         
-    print(f"Data loading complete. {len(processed_tasks)} tasks processed.")
+    print(f"Data loading complete. {len(processed_tasks)} tasks processed from {len(sampled_challenge_ids)} challenges.")
     return processed_tasks

@@ -45,7 +45,9 @@ def train_distributed(model_path: str, dataset: Dataset, reload_path: str,
     os.makedirs(reload_path, exist_ok=True)
     
     # Construct accelerate command with static training worker
-    training_script = "/kaggle/working/training_worker.py"
+    # Use local path for training worker
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    training_script = os.path.join(current_dir, "training_worker.py")
     
     cmd = [
         sys.executable, "-m", "accelerate.commands.launch",

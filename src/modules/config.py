@@ -4,6 +4,37 @@ Contains all configuration constants and model settings
 """
 
 import time
+import os
+
+# =============================================================================
+# NOTEBOOK OVERRIDE MECHANISM
+# =============================================================================
+
+def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
+    """Apply configuration from Kaggle notebook to override defaults"""
+    global TEST_MODE, TEST_MODE_NUM_TASKS, TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
+    global GLOBAL_TTT_ENABLED, EXPAND_FACTOR, PRUNE_FACTOR
+    global MODEL_PATHS, MODEL_SETTINGS, DATA_PATH
+    
+    if notebook_config:
+        # Override main config values
+        TEST_MODE = notebook_config.get('TEST_MODE', TEST_MODE)
+        TEST_MODE_NUM_TASKS = notebook_config.get('TEST_MODE_NUM_TASKS', TEST_MODE_NUM_TASKS)
+        TEST_MODE_TTT_ITEMS = notebook_config.get('TEST_MODE_TTT_ITEMS', TEST_MODE_TTT_ITEMS)
+        TEST_MODE_INFERENCE_ITEMS = notebook_config.get('TEST_MODE_INFERENCE_ITEMS', TEST_MODE_INFERENCE_ITEMS)
+        GLOBAL_TTT_ENABLED = notebook_config.get('GLOBAL_TTT_ENABLED', GLOBAL_TTT_ENABLED)
+        EXPAND_FACTOR = notebook_config.get('EXPAND_FACTOR', EXPAND_FACTOR)
+        PRUNE_FACTOR = notebook_config.get('PRUNE_FACTOR', PRUNE_FACTOR)
+        
+        # Override paths
+        if 'MODEL_PATHS' in notebook_config:
+            MODEL_PATHS = notebook_config['MODEL_PATHS']
+        if 'DATA_PATH' in notebook_config:
+            DATA_PATH = notebook_config['DATA_PATH']
+    
+    if notebook_model_settings:
+        # Override model settings
+        MODEL_SETTINGS.update(notebook_model_settings)
 
 # =============================================================================
 # TIMING CONFIGURATION
@@ -26,25 +57,46 @@ TEST_MODE_TTT_ITEMS = 10
 TEST_MODE_INFERENCE_ITEMS = 5
 
 # =============================================================================
+# ENVIRONMENT DETECTION
+# =============================================================================
+
+IS_KAGGLE = os.path.exists('/kaggle')
+IS_LOCAL = not IS_KAGGLE
+
+# =============================================================================
 # FILE PATHS
 # =============================================================================
 
-DATA_PATH = (
-    '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json' 
-    if TEST_MODE else 
-    '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-)
-RELOAD_PATH = '/kaggle/working/model_fine_tuned'
-SUBMISSION_PATH = '/kaggle/working/submission.json'
-TRAIN_DATA_DISK_PATH = "/kaggle/working/train_dataset_prepared"
+if IS_KAGGLE:
+    DATA_PATH = (
+        '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json' 
+        if TEST_MODE else 
+        '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+    )
+    RELOAD_PATH = '/kaggle/working/model_fine_tuned'
+    SUBMISSION_PATH = '/kaggle/working/submission.json'
+    TRAIN_DATA_DISK_PATH = "/kaggle/working/train_dataset_prepared"
+else:
+    # Local development paths
+    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    DATA_PATH = os.path.join(PROJECT_ROOT, 'src', 'tests', 'test_data.json')
+    RELOAD_PATH = os.path.join(PROJECT_ROOT, 'model_fine_tuned')
+    SUBMISSION_PATH = os.path.join(PROJECT_ROOT, 'submission.json')
+    TRAIN_DATA_DISK_PATH = os.path.join(PROJECT_ROOT, 'train_dataset_prepared')
 
 # =============================================================================
 # MODEL CONFIGURATION
 # =============================================================================
 
-MODEL_PATHS = [
-    '/kaggle/input/lt5-arc',
-]
+if IS_KAGGLE:
+    MODEL_PATHS = [
+        '/kaggle/input/lt5-arc',
+    ]
+else:
+    # Local development - use dummy path or skip training
+    MODEL_PATHS = [
+        'local-dummy-model',  # Will skip actual model loading in local mode
+    ]
 
 # =============================================================================
 # GLOBAL DEFAULTS
@@ -102,7 +154,7 @@ MODEL_SETTINGS = {
         'temperature': 0.1,
         'max_input_length': 2100,
         'max_target_length': 550,
-        'max_generation_length': 550,
+        'max_generation_length': 1200,
         'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
         'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
         'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
@@ -134,7 +186,7 @@ MODEL_SETTINGS = {
         'temperature': 0.1,
         'max_input_length': 3400,
         'max_target_length': 600,
-        'max_generation_length': 600,
+        'max_generation_length': 1200,
         'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
         'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
         'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,

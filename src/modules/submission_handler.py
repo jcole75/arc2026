@@ -46,47 +46,29 @@ def make_submission(predictions: Dict[str, List], all_task_keys: List[str],
         for task_key in task_keys_for_cid:
             preds_for_task_key = predictions.get(task_key, [])
             
-            # Filter for valid grids and count occurrences
-            valid_grid_counts = {}
-            for pred_item_dict_or_grid in preds_for_task_key:
-                pred_grid = pred_item_dict_or_grid
-                if isinstance(pred_item_dict_or_grid, dict) and 'final_decoded_grid' in pred_item_dict_or_grid:
-                    pred_grid = pred_item_dict_or_grid['final_decoded_grid']
+            # Extract grids from predictions (handle both raw grids and dict format)
+            task_grids = []
+            for pred_item in preds_for_task_key:
+                if isinstance(pred_item, dict) and 'final_decoded_grid' in pred_item:
+                    grid = pred_item['final_decoded_grid']
+                else:
+                    grid = pred_item
                 
-                if not pred_grid:
-                    continue
-                
-                # Accept grids up to 50×50 and containing 0‑15 for ARC evaluator
-                is_potentially_valid_for_eval = False
-                if isinstance(pred_grid, list) and pred_grid and isinstance(pred_grid[0], list):
-                    h, w = len(pred_grid), len(pred_grid[0])
-                    if 0 < h <= 50 and 0 < w <= 50:
-                        all_rows_correct_len = all(isinstance(r, list) and len(r) == w for r in pred_grid)
-                        if all_rows_correct_len:
-                            all_symbols_valid = all(all(isinstance(x, int) and 0 <= x <= 15 for x in r) for r in pred_grid)
-                            if all_symbols_valid:
-                                is_potentially_valid_for_eval = True
-                
-                if not is_potentially_valid_for_eval:
-                    if not is_grid(pred_grid):
-                         h_orig, w_orig = (len(pred_grid), len(pred_grid[0])) if isinstance(pred_grid, list) and pred_grid and isinstance(pred_grid[0], list) else (0,0)
-                         if h_orig > 50 or w_orig > 50:
-                             continue
-
-                # Convert grid to hashable tuple for counting
-                grid_tuple = tuple(tuple(row) for row in pred_grid)
-                valid_grid_counts[grid_tuple] = valid_grid_counts.get(grid_tuple, 0) + 1
-        
-            # Sort unique valid predictions by frequency (most frequent first)
-            sorted_unique_preds = sorted(
-                [(list(list(row) for row in grid_tup), count) for grid_tup, count in valid_grid_counts.items()],
-                key=lambda item: item[1],
-                reverse=True
-            )
+                # Use simple validation like original solution
+                if grid and is_grid(grid):
+                    task_grids.append(grid)
+            
+            # Simple deduplication and counting (like original solution)
+            task_grids_unique = [p for i, p in enumerate(task_grids) if task_grids.index(p) == i]
+            attempts = sorted(task_grids_unique, key=lambda x: -task_grids.count(x))[:2]
+            
+            # Ensure we have 2 attempts, pad with [[0]] if needed
+            while len(attempts) < 2:
+                attempts.append([[0]])
             
             # Select top 2 predictions for attempt_1 and attempt_2
-            attempt1_grid = sorted_unique_preds[0][0] if len(sorted_unique_preds) > 0 else [[0]]
-            attempt2_grid = sorted_unique_preds[1][0] if len(sorted_unique_preds) > 1 else [[0]]
+            attempt1_grid = attempts[0]
+            attempt2_grid = attempts[1]
             
             final_submission_dict[cid].append({
                 'attempt_1': attempt1_grid,
