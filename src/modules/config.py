@@ -15,6 +15,8 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
     global TEST_MODE, TEST_MODE_NUM_TASKS, TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
     global GLOBAL_TTT_ENABLED, EXPAND_FACTOR, PRUNE_FACTOR
     global MODEL_PATHS, MODEL_SETTINGS, DATA_PATH
+    global DEBUG_MODE, VERBOSE_LOGGING
+    global TOTAL_TIME, BUFFER_TIME, START_TIME
     
     if notebook_config:
         # Override main config values
@@ -25,6 +27,23 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
         GLOBAL_TTT_ENABLED = notebook_config.get('GLOBAL_TTT_ENABLED', GLOBAL_TTT_ENABLED)
         EXPAND_FACTOR = notebook_config.get('EXPAND_FACTOR', EXPAND_FACTOR)
         PRUNE_FACTOR = notebook_config.get('PRUNE_FACTOR', PRUNE_FACTOR)
+        
+        # Override debug settings
+        DEBUG_MODE = notebook_config.get('DEBUG_MODE', DEBUG_MODE)
+        VERBOSE_LOGGING = notebook_config.get('VERBOSE_LOGGING', VERBOSE_LOGGING)
+        
+        # Override timing settings
+        if 'TOTAL_TIME_HOURS' in notebook_config:
+            TOTAL_TIME = notebook_config['TOTAL_TIME_HOURS'] * 60 * 60  # Convert hours to seconds
+        elif 'TOTAL_TIME_MINUTES' in notebook_config:
+            TOTAL_TIME = notebook_config['TOTAL_TIME_MINUTES'] * 60  # Convert minutes to seconds
+        
+        if 'BUFFER_TIME_MINUTES' in notebook_config:
+            BUFFER_TIME = notebook_config['BUFFER_TIME_MINUTES'] * 60  # Convert minutes to seconds
+        
+        # Reset start time if specified (useful for notebook restarts)
+        if 'RESET_START_TIME' in notebook_config and notebook_config['RESET_START_TIME']:
+            START_TIME = time.time()
         
         # Override paths
         if 'MODEL_PATHS' in notebook_config:
@@ -46,6 +65,23 @@ BUFFER_TIME = 15 * 60      # 15 minutes
 # For testing - override above
 TOTAL_TIME = 25 * 60       # 25 minutes for testing
 BUFFER_TIME = 2 * 60       # 2 minutes for testing
+
+# =============================================================================
+# DEBUG AND LOGGING CONFIGURATION
+# =============================================================================
+
+DEBUG_MODE = False  # Set to True to enable detailed debugging output
+VERBOSE_LOGGING = False  # Set to True for extra verbose logging
+
+def debug_print(*args, **kwargs):
+    """Print debug messages only if DEBUG_MODE is enabled"""
+    if DEBUG_MODE:
+        print("[DEBUG]", *args, **kwargs)
+
+def verbose_print(*args, **kwargs):
+    """Print verbose messages only if VERBOSE_LOGGING is enabled"""
+    if VERBOSE_LOGGING:
+        print("[VERBOSE]", *args, **kwargs)
 
 # =============================================================================
 # TEST MODE CONFIGURATION

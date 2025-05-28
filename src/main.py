@@ -125,17 +125,32 @@ def main():
                     training_arguments_for_script = {
                         k: current_model_settings.get(k) for k in [
                             'learning_rate', 'weight_decay', 'num_train_epochs',
-                            'gradient_accumulation_steps', 'gradient_checkpointing',
-                            'train_batch_size', 'max_input_length', 'max_target_length', 
+                            'gradient_accumulation_steps', 'max_input_length', 'max_target_length', 
                             'logging_steps', 'dataloader_num_workers', 
                             'trainable_layer_patterns'
                         ] if current_model_settings.get(k) is not None
                     }
+                    
+                    # Map model settings to training worker parameter names
                     training_arguments_for_script.update({
-                        'bf16': current_model_settings.get('use_bf16', False),
-                        'fp16': current_model_settings.get('use_fp16', False),
+                        # Mixed precision settings
+                        'use_mixed_precision': current_model_settings.get('use_bf16', False) or current_model_settings.get('use_fp16', False),
+                        
+                        # Gradient checkpointing
+                        'use_gradient_checkpointing': current_model_settings.get('gradient_checkpointing', False),
+                        
+                        # Batch size
+                        'per_device_train_batch_size': current_model_settings.get('train_batch_size', 1),
+                        'per_device_eval_batch_size': min(current_model_settings.get('train_batch_size', 1) * 2, 8),  # Use 2x train batch size for eval, max 8
+                        
+                        # Other settings
                         'use_torch_compile': current_model_settings.get('use_torch_compile', False),
-                        'seed': int(time.time() * 1000) % 100000
+                        'seed': int(time.time() * 1000) % 100000,
+                        
+                        # Training control settings for large models
+                        'warmup_ratio': 0.1,
+                        'save_steps': 10000,  # Don't save intermediate checkpoints
+                        'eval_steps': 10000,  # Don't eval during training (for speed)
                     })
                     
                     try:

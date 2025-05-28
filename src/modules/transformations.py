@@ -8,7 +8,7 @@ from typing import List, Dict, Tuple, Any
 from random import choice, randint, sample, seed, shuffle, uniform
 from itertools import permutations
 from .grid_utils import is_grid
-from .config import MAX_SYMBOLS, MAX_PERMUTATIONS_TO_SAMPLE
+from .config import MAX_SYMBOLS, MAX_PERMUTATIONS_TO_SAMPLE, debug_print
 
 # =============================================================================
 # GEOMETRIC TRANSFORMATIONS
@@ -185,6 +185,7 @@ def get_n_augs(task: Dict, n: int) -> Tuple[List[Dict], List[Dict]]:
     )
     
     if not has_valid_test_input:
+        debug_print(f"get_n_augs: Invalid test input structure - test_examples: {len(test_examples) if isinstance(test_examples, list) else 'not_list'}")
         return [], []
     
     # Setup geometric transformations
@@ -224,7 +225,9 @@ def get_n_augs(task: Dict, n: int) -> Tuple[List[Dict], List[Dict]]:
 
     # Setup color mappings
     task_symbols = get_symbols(task)
+    debug_print(f"get_n_augs: Task has {len(task_symbols)} unique symbols: {task_symbols}")
     color_map_list = get_colormaps(len(task_symbols), n) 
+    debug_print(f"get_n_augs: Generated {len(color_map_list)} color mappings for {n} requested augmentations")
     shuffle(color_map_list)
     
     augmented_tasks = []
@@ -270,20 +273,44 @@ def get_n_augs(task: Dict, n: int) -> Tuple[List[Dict], List[Dict]]:
                     ex = train_examples[original_idx]
                     if not (isinstance(ex, dict) and 'input' in ex and 'output' in ex and \
                             is_grid(ex['input']) and is_grid(ex['output'])):
+                        debug_print(f"get_n_augs: Skipping invalid training example at index {original_idx}")
                         continue
                     
-                    input_colored = [[color_map_forward.get(val, val) for val in r] for r in ex['input']]
-                    output_colored = [[color_map_forward.get(val, val) for val in r] for r in ex['output']]
-                    
-                    input_transformed = geom_encoder(input_colored)
-                    output_transformed = geom_encoder(output_colored)
-                    
-                    transformed_train_exs.append({'input': input_transformed, 'output': output_transformed})
+                    try:
+                        input_colored = [[color_map_forward.get(val, val) for val in r] for r in ex['input']]
+                        output_colored = [[color_map_forward.get(val, val) for val in r] for r in ex['output']]
+                        
+                        input_transformed = geom_encoder(input_colored)
+                        output_transformed = geom_encoder(output_colored)
+                        
+                        # Validate transformed grids
+                        if is_grid(input_transformed) and is_grid(output_transformed):
+                            transformed_train_exs.append({'input': input_transformed, 'output': output_transformed})
+                        else:
+                            debug_print(f"get_n_augs: Transformation produced invalid grid for training example {original_idx}")
+                    except Exception as e:
+                        debug_print(f"get_n_augs: Error transforming training example {original_idx}: {e}")
+                        continue
+            
+            # Skip this augmentation if no valid training examples
+            if not transformed_train_exs:
+                debug_print(f"get_n_augs: Skipping augmentation {i} - no valid transformed training examples")
+                continue
             
             # Transform test input
-            original_test_input = task['test'][0]['input']
-            test_input_colored = [[color_map_forward.get(val, val) for val in r] for r in original_test_input]
-            test_input_transformed = geom_encoder(test_input_colored)
+            try:
+                original_test_input = task['test'][0]['input']
+                test_input_colored = [[color_map_forward.get(val, val) for val in r] for r in original_test_input]
+                test_input_transformed = geom_encoder(test_input_colored)
+                
+                # Validate transformed test input
+                if not is_grid(test_input_transformed):
+                    debug_print(f"get_n_augs: Skipping augmentation {i} - invalid transformed test input")
+                    continue
+                    
+            except Exception as e:
+                debug_print(f"get_n_augs: Error transforming test input for augmentation {i}: {e}")
+                continue
             
             augmented_task_dict = {
                 'train': transformed_train_exs,

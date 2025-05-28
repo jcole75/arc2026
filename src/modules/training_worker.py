@@ -84,15 +84,19 @@ def main():
         
         if 'train' in full_dataset:
             train_dataset = full_dataset['train']
-            eval_dataset = full_dataset.get('test', full_dataset['train'])
+            eval_dataset = full_dataset.get('test', None)
         else:
-            # Split the dataset if it's not already split
-            split_dataset = full_dataset.train_test_split(test_size=0.1, seed=42)
-            train_dataset = split_dataset['train']
-            eval_dataset = split_dataset['test']
+            # Use the full dataset for training (TTT mode)
+            train_dataset = full_dataset
+            eval_dataset = None
+            
+        # For TTT, we typically don't need evaluation
+        if eval_dataset is None or len(eval_dataset) == 0:
+            # Create minimal eval dataset for trainer compatibility
+            eval_dataset = train_dataset.select(range(min(10, len(train_dataset))))
         
         print(f"Train dataset size: {len(train_dataset)}")
-        print(f"Eval dataset size: {len(eval_dataset)}")
+        print(f"Eval dataset size: {len(eval_dataset)} {'(minimal for TTT)' if len(eval_dataset) <= 10 else ''}")
         
         def preprocess_function(examples):
             inputs = examples["prompt"]

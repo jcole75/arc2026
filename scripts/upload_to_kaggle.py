@@ -42,8 +42,7 @@ def create_dataset_archive():
     # Files and directories to include
     # Source path relative to project root: Destination path in archive root
     include_mapping = {
-        'src/main.py': 'main.py',
-        'src/modules/': 'modules/',
+        'src/': 'src/',  # Keep the full src directory structure
         'requirements.txt': 'requirements.txt',
         'README.md': 'README.md',
         '.gitignore': '.gitignore',
@@ -56,8 +55,6 @@ def create_dataset_archive():
         'docs/READY_TO_UPLOAD.md': 'READY_TO_UPLOAD.md',
         'docs/TEST_RESULTS.md': 'TEST_RESULTS.md',
         'scripts/setup_kaggle.py': 'setup_kaggle.py',
-        'src/tests/test_imports.py': 'test_imports.py',
-        'src/tests/test_data.json': 'test_data.json',
     }
     
     # Files to exclude
@@ -132,10 +129,10 @@ def create_or_update_dataset(temp_path, is_update=False):
     
     if is_update:
         print("\n🔄 Updating existing dataset...")
-        cmd = ['kaggle', 'datasets', 'version', '-p', str(temp_path), '-m', 'Updated solution code']
+        cmd = ['kaggle', 'datasets', 'version', '-p', str(temp_path), '-m', 'Updated solution code', '--dir-mode', 'zip']
     else:
         print("\n🆕 Creating new dataset...")
-        cmd = ['kaggle', 'datasets', 'create', '-p', str(temp_path)]
+        cmd = ['kaggle', 'datasets', 'create', '-p', str(temp_path), '--dir-mode', 'zip']
     
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)
