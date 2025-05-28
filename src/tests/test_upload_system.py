@@ -15,32 +15,35 @@ def test_dataset_creation():
     print("🧪 Testing Dataset Creation System")
     print("=" * 50)
     
-    # Import the functions from upload script
-    sys.path.append(str(Path(__file__).parent))
-    
     try:
         # Import specific functions (simulating the upload script logic)
-        source_dir = Path(__file__).parent
+        source_dir = Path(__file__).resolve().parent.parent.parent # Project root
         temp_dir = tempfile.mkdtemp(prefix='arc2025_test_')
         temp_path = Path(temp_dir)
         
-        print(f"📁 Source directory: {source_dir}")
-        print(f"📁 Temp directory: {temp_path}")
+        print(f"📁 Source directory (project root): {source_dir}")
+        print(f"📁 Temp directory for archive: {temp_path}")
         
-        # Files and directories to include (same as upload script)
-        include_patterns = [
-            'main.py',
-            'modules/',
-            'requirements.txt',
-            'setup_kaggle.py',
-            'test_imports.py',
-            'test_run.py',
-            'test_run_simple.py',
-            'test_data.json',
-            'README.md',
-            'TEST_RESULTS.md',
-            '.gitignore'
-        ]
+        # Files and directories to include (mirroring upload_to_kaggle.py)
+        include_mapping = {
+            # Source path relative to project root : Destination path in temp_path (archive root)
+            'src/main.py': 'main.py',
+            'src/modules/': 'modules/',
+            'requirements.txt': 'requirements.txt',
+            'README.md': 'README.md',
+            '.gitignore': '.gitignore',
+            'docs/ARC_TECHNICAL_REFERENCE.md': 'ARC_TECHNICAL_REFERENCE.md',
+            'docs/CONFIGURATION_GUIDE.md': 'CONFIGURATION_GUIDE.md',
+            'docs/DOCUMENTATION_INDEX.md': 'DOCUMENTATION_INDEX.md',
+            'docs/INTERACTION_GUIDE.md': 'INTERACTION_GUIDE.md',
+            'docs/KAGGLE_SETUP_GUIDE.md': 'KAGGLE_SETUP_GUIDE.md',
+            'docs/PROJECT_DOCUMENTATION.md': 'PROJECT_DOCUMENTATION.md',
+            'docs/READY_TO_UPLOAD.md': 'READY_TO_UPLOAD.md',
+            'docs/TEST_RESULTS.md': 'TEST_RESULTS.md',
+            'scripts/setup_kaggle.py': 'setup_kaggle.py',
+            'src/tests/test_imports.py': 'test_imports.py',
+            'src/tests/test_data.json': 'test_data.json',
+        }
         
         # Files to exclude (same as upload script)
         exclude_patterns = [
@@ -62,23 +65,28 @@ def test_dataset_creation():
         missing_files = []
         
         # Test copying files and directories
-        for pattern in include_patterns:
-            source_path = source_dir / pattern
+        for source_pattern, dest_pattern in include_mapping.items():
+            source_path = source_dir / source_pattern
+            dest_path = temp_path / dest_pattern
             
+            if not source_path.exists():
+                missing_files.append(str(source_pattern))
+                print(f"  ⚠️  Source missing: {source_pattern}")
+                continue
+
             if source_path.is_file():
-                dest_path = temp_path / pattern
                 dest_path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source_path, dest_path)
-                copied_files.append(f"📄 {pattern}")
-                print(f"  ✓ Would copy file: {pattern}")
+                copied_files.append(f"📄 {dest_pattern} (from {source_pattern})")
+                print(f"  ✓ Would copy file: {source_pattern} to {dest_pattern}")
                 
             elif source_path.is_dir():
-                dest_path = temp_path / pattern
+                dest_path.parent.mkdir(parents=True, exist_ok=True) # Ensure parent of dest_path exists
                 shutil.copytree(source_path, dest_path, 
                               ignore=shutil.ignore_patterns(*exclude_patterns))
                 file_count = len([f for f in dest_path.rglob('*') if f.is_file()])
-                copied_files.append(f"📂 {pattern}/ ({file_count} files)")
-                print(f"  ✓ Would copy directory: {pattern}/ ({file_count} files)")
+                copied_files.append(f"📂 {dest_pattern}/ ({file_count} files from {source_pattern}/)")
+                print(f"  ✓ Would copy directory: {source_pattern}/ to {dest_pattern}/ ({file_count} files)")
                 
                 # List files in the directory
                 for file_path in sorted(dest_path.rglob('*')):
@@ -141,7 +149,7 @@ def test_dataset_creation():
         
         print(f"\n✅ Dataset creation test completed successfully!")
         print(f"📦 Test dataset created at: {temp_path}")
-        print(f"🚀 Ready for Kaggle upload with: python3 upload_to_kaggle.py")
+        print(f"🚀 Ready for Kaggle upload with: python3 scripts/upload_to_kaggle.py")
         
         return True, temp_path
         

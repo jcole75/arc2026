@@ -8,10 +8,10 @@ import sys
 import os
 from pathlib import Path
 
-# Add modules directory to path
-modules_path = Path(__file__).parent / "modules"
-if str(modules_path) not in sys.path:
-    sys.path.append(str(modules_path))
+# Get the project root directory (parent of 'src/')
+project_root_path = Path(__file__).resolve().parent.parent.parent
+if str(project_root_path) not in sys.path:
+    sys.path.insert(0, str(project_root_path))
 
 print("="*70)
 print("ARC Prize 2025 Solution - Test Run")
@@ -21,7 +21,7 @@ print("="*70)
 try:
     # Test configuration loading
     print("\n1. Testing configuration loading...")
-    from config import *
+    from src.modules.config import *
     print(f"✓ Configuration loaded successfully")
     print(f"  - TEST_MODE: {TEST_MODE}")
     print(f"  - DATA_PATH: {DATA_PATH}")
@@ -30,7 +30,7 @@ try:
     
     # Test data loading
     print("\n2. Testing data loading...")
-    from data_loader import load_data
+    from src.modules.data_loader import load_data
     
     all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS)
     print(f"✓ Data loaded successfully")
@@ -47,7 +47,7 @@ try:
     
     # Test grid utilities
     print("\n3. Testing grid utilities...")
-    from grid_utils import is_grid, grid_to_string, makeprompt
+    from src.modules.grid_utils import is_grid, grid_to_string, makeprompt
     
     test_grid = [[1, 2], [3, 4]]
     print(f"✓ Grid utilities working")
@@ -63,7 +63,7 @@ try:
     
     # Test transformations
     print("\n4. Testing transformations...")
-    from transformations import get_n_augs, GEOM_FUNCTIONS
+    from src.modules.transformations import get_n_augs, GEOM_FUNCTIONS
     
     print(f"✓ Transformations loaded")
     print(f"  - Available geometric functions: {len(GEOM_FUNCTIONS)}")
@@ -78,7 +78,7 @@ try:
     
     # Test dataset generation
     print("\n5. Testing dataset generation...")
-    from dataset_generator import make_datasets, prep_ttt_dataset
+    from src.modules.dataset_generator import make_datasets, prep_ttt_dataset
     
     print(f"✓ Dataset generator loaded")
     
@@ -99,7 +99,7 @@ try:
     
     # Test submission handler
     print("\n6. Testing submission handler...")
-    from submission_handler import make_submission
+    from src.modules.submission_handler import make_submission
     
     # Create mock predictions for testing
     mock_predictions = {}
@@ -114,7 +114,7 @@ try:
     
     # Test confidence filter
     print("\n7. Testing confidence filter...")
-    from confidence_filter import apply_confidence_filter
+    from src.modules.confidence_filter import apply_confidence_filter
     
     # Mock model settings for testing
     mock_settings = {

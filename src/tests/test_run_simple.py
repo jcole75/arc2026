@@ -8,10 +8,10 @@ import os
 import json
 from pathlib import Path
 
-# Add modules directory to path
-modules_path = Path(__file__).parent / "modules"
-if str(modules_path) not in sys.path:
-    sys.path.append(str(modules_path))
+# Get the project root directory (parent of 'src/')
+project_root_path = Path(__file__).resolve().parent.parent.parent
+if str(project_root_path) not in sys.path:
+    sys.path.insert(0, str(project_root_path))
 
 print("="*70)
 print("ARC Prize 2025 Solution - Simple Test Run")
@@ -21,10 +21,10 @@ print("="*70)
 try:
     # Test data loading manually
     print("\n1. Testing data loading...")
-    from data_loader import load_data
+    from src.modules.data_loader import load_data
     
     # Load the test data
-    data_path = "/home/jcole75/arc2025solution/test_data.json"
+    data_path = str(project_root_path / "src" / "tests" / "test_data.json") # Use relative path from project root
     with open(data_path, 'r') as f:
         raw_data = json.load(f)
     
@@ -37,7 +37,7 @@ try:
     
     # Test grid utilities
     print("\n2. Testing grid utilities...")
-    from grid_utils import is_grid, grid_to_string, makeprompt, output_to_grid
+    from src.modules.grid_utils import is_grid, grid_to_string, makeprompt, output_to_grid
     
     # Test with sample data
     sample_key = list(processed_data.keys())[0]
@@ -52,7 +52,7 @@ try:
     
     # Test transformations
     print("\n3. Testing transformations...")
-    from transformations import get_n_augs, identity, rot90
+    from src.modules.transformations import get_n_augs, identity, rot90
     
     # Test basic transformations
     test_grid = [[1, 2], [3, 4]]
@@ -69,7 +69,7 @@ try:
     
     # Test submission creation
     print("\n4. Testing submission creation...")
-    from submission_handler import make_submission
+    from src.modules.submission_handler import make_submission
     
     # Create mock predictions
     mock_predictions = {}

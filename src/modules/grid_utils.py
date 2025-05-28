@@ -4,7 +4,7 @@ Contains grid validation, conversion, and transformation functions
 """
 
 from typing import List, Tuple, Any
-from config import MAX_GRID_SIZE, MAX_SYMBOLS
+from .config import MAX_GRID_SIZE, MAX_SYMBOLS
 
 def shape(grid: List[List[int]]) -> Tuple[int, int]:
     """Returns (height, width) of a grid."""

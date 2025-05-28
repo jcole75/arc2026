@@ -7,7 +7,7 @@ import json
 import sys
 from typing import Dict, Optional
 from random import sample
-from grid_utils import is_grid
+from .grid_utils import is_grid
 
 def load_data(data_path: str, limit: Optional[int] = None) -> Dict[str, Dict]:
     """Loads and preprocesses data from JSON file."""

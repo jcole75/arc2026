@@ -6,8 +6,8 @@ Filters tasks based on prediction confidence
 import sys
 from typing import Dict, List
 import numpy as np
-from grid_utils import is_grid
-from config import Z_SCORE_THRESHOLD, MIN_VOTES_SINGLE_PRED, MIN_VOTES_AMBIGUOUS
+from .grid_utils import is_grid
+from .config import Z_SCORE_THRESHOLD, MIN_VOTES_SINGLE_PRED, MIN_VOTES_AMBIGUOUS
 
 def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List[str],
                            model_specific_settings: Dict) -> List[str]:

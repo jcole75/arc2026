@@ -8,9 +8,6 @@ import sys
 import json
 from pathlib import Path
 
-# Add modules to path
-sys.path.insert(0, str(Path(__file__).parent / 'modules'))
-
 def test_basic_grid_functions():
     """Test basic grid functions."""
     print("🧰 Testing Basic Grid Functions")

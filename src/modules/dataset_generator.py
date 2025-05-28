@@ -8,8 +8,8 @@ from typing import Dict, List, Tuple, Any
 from random import shuffle
 import tqdm
 from datasets import Dataset
-from transformations import get_n_augs
-from grid_utils import makeprompt, output_prefix, grid_to_string, is_grid
+from .transformations import get_n_augs
+from .grid_utils import makeprompt, output_prefix, grid_to_string, is_grid
 
 def make_datasets(train_data: Dict, keys: List[str], 
                   target_ttt: int, target_inference: int) -> Tuple[List, Dict]:

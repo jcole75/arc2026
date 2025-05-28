@@ -20,9 +20,8 @@ from transformers import AutoModelForSeq2SeqLM, AutoTokenizer, T5TokenizerFast, 
 from torch.cuda import empty_cache
 
 # Import project modules
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from modules.grid_utils import makeprompt, output_to_grid
-from modules.transformations import apply_decoder_description, mix_augms
+from .grid_utils import makeprompt, output_to_grid
+from .transformations import apply_decoder_description, mix_augms
 
 def timeout_handler(signum, frame):
     rank = os.getenv('LOCAL_RANK', 'N/A')

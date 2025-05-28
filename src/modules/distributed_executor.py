@@ -12,7 +12,7 @@ import torch
 import torch.multiprocessing as mp
 from datasets import Dataset
 from typing import Dict, List
-from config import (START_TIME, TOTAL_TIME, BUFFER_TIME, TRAIN_DATA_DISK_PATH)
+from .config import (START_TIME, TOTAL_TIME, BUFFER_TIME, TRAIN_DATA_DISK_PATH)
 
 
 def train_distributed(model_path: str, dataset: Dataset, reload_path: str, 
@@ -144,7 +144,7 @@ def predict_distributed(model_path: str, infer_data: Dict, keys: List[str],
         print(f"[DEBUG] Rank {rank_id} data prepared: {len(subset_for_this_rank)} keys, {total_tasks_for_rank} tasks, {total_decoders_for_rank} decoders")
         
     try:
-        import inference_worker
+        from . import inference_worker
         
         with mp.Manager() as manager:
             shared_return_dict = manager.dict()

@@ -7,8 +7,8 @@ import math
 from typing import List, Dict, Tuple, Any
 from random import choice, randint, sample, seed, shuffle, uniform
 from itertools import permutations
-from grid_utils import is_grid
-from config import MAX_SYMBOLS, MAX_PERMUTATIONS_TO_SAMPLE
+from .grid_utils import is_grid
+from .config import MAX_SYMBOLS, MAX_PERMUTATIONS_TO_SAMPLE
 
 # =============================================================================
 # GEOMETRIC TRANSFORMATIONS

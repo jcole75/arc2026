@@ -6,7 +6,7 @@ Creates and manages submission files
 import json
 import sys
 from typing import Dict, List, Tuple
-from grid_utils import is_grid
+from .grid_utils import is_grid
 
 def keysplit(key: str) -> Tuple[str, int]:
     """Splits key like '0000000b_0' into ('0000000b', 0)."""

@@ -29,7 +29,7 @@ echo "📋 Commit message: $COMMIT_MSG"
 
 # Run the upload script
 echo "🚀 Uploading to Kaggle..."
-python3 upload_to_kaggle.py
+python3 scripts/upload_to_kaggle.py
 
 if [ $? -eq 0 ]; then
     echo ""

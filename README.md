@@ -13,11 +13,11 @@ This repository contains our team's solution for the ARC Prize 2025 challenge. T
 The solution has been refactored into a modular architecture:
 
 ### Core Files
-- `main.py` - Main execution script following Kaggle naming conventions
+- `src/main.py` - Main local execution script.
 - `mindsai-2025.ipynb` - Jupyter notebook entry point (refactored to use modules)
 - `requirements.txt` - Python dependencies
 
-### Modules Directory (`modules/`)
+### Modules Directory (`src/modules/`)
 - `config.py` - Configuration constants and model settings
 - `grid_utils.py` - Grid validation, conversion, and transformation utilities
 - `transformations.py` - Geometric transformations and augmentation logic
@@ -66,15 +66,15 @@ For local testing and development:
 
 ```bash
 # Test module imports
-python test_imports.py
+python src/tests/test_imports.py
 
 # Run the main solution
-python main.py
+python -m src.main  # Run from the project root directory
 ```
 
 ### Configuration
 
-Edit `modules/config.py` to adjust:
+Edit `src/modules/config.py` to adjust:
 - Model paths and settings
 - Training hyperparameters
 - Inference parameters
@@ -85,37 +85,65 @@ Edit `modules/config.py` to adjust:
 
 ```
 arc2025solution/
-├── main.py                    # Main execution script
-├── mindsai-2025.ipynb        # Jupyter notebook entry point
+├── .gitignore
+├── mindsai-2025.ipynb        # Kaggle notebook entry point (remains in root)
+├── README.md                 # This file
 ├── requirements.txt          # Python dependencies
-├── setup_kaggle.py          # Kaggle environment setup script
-├── test_imports.py          # Module import testing script
-├── README.md               # This file
-└── modules/               # Core modules directory
-    ├── __init__.py
-    ├── config.py           # Configuration and settings
-    ├── grid_utils.py       # Grid manipulation utilities
-    ├── transformations.py  # Geometric transformations
-    ├── data_loader.py      # Data loading functions
-    ├── dataset_generator.py # Dataset generation logic
-    ├── distributed_executor.py # Distributed processing
-    ├── worker_scripts.py   # Dynamic worker script generation
-    ├── submission_handler.py # Submission file management
-    ├── confidence_filter.py # Confidence-based filtering
-    └── utils.py           # General utilities
+├── update_dataset.sh         # Script to update Kaggle dataset
+├── archive/                  # For archived/old files
+│   └── original_solution.py
+├── docs/                     # Documentation files
+│   ├── ARC_TECHNICAL_REFERENCE.md
+│   ├── CONFIGURATION_GUIDE.md
+│   ├── DOCUMENTATION_INDEX.md
+│   ├── INTERACTION_GUIDE.md
+│   ├── KAGGLE_SETUP_GUIDE.md
+│   ├── PROJECT_DOCUMENTATION.md
+│   ├── READY_TO_UPLOAD.md
+│   └── TEST_RESULTS.md
+├── scripts/                  # Utility scripts
+│   ├── setup_kaggle.py
+│   └── upload_to_kaggle.py
+└── src/                      # Source code
+    ├── __init__.py           # Makes 'src' a package (optional)
+    ├── main.py               # Main local execution script
+    ├── modules/              # Core library modules
+    │   ├── __init__.py
+    │   ├── config.py         # Configuration and settings
+    │   ├── data_loader.py
+    │   ├── dataset_generator.py
+    │   ├── distributed_executor.py
+    │   ├── grid_utils.py
+    │   ├── inference_worker.py
+    │   ├── submission_handler.py
+    │   ├── training_worker.py
+    │   ├── transformations.py
+    │   ├── confidence_filter.py
+    │   └── utils.py
+    │   └── worker_scripts.py
+    └── tests/                # Test scripts
+        ├── __init__.py       # Makes 'tests' a package (optional)
+        ├── test_data.json
+        ├── test_imports.py
+        ├── test_local_run.py
+        ├── test_run.py
+        ├── test_run_simple.py
+        ├── test_dataset_simple.py
+        ├── test_dataset_validation.py
+        └── test_upload_system.py
 ```
 
 ## Development
 
 ### Adding New Features
-1. Create new modules in the `modules/` directory
-2. Import them in `main.py`
-3. Update configuration in `config.py` as needed
-4. Test imports with `test_imports.py`
+1. Create new modules in the `src/modules/` directory
+2. Import them in `src/main.py`
+3. Update configuration in `src/modules/config.py` as needed
+4. Test imports with `src/tests/test_imports.py`
 
 ### Testing
-- Use `test_imports.py` to verify module imports
-- Set `TEST_MODE = True` in `config.py` for quick testing
+- Use `src/tests/test_imports.py` to verify module imports
+- Set `TEST_MODE = True` in `src/modules/config.py` for quick testing
 - Adjust `TEST_MODE_NUM_TASKS` for smaller test runs
 
 ### Debugging

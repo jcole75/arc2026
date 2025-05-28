@@ -19,7 +19,7 @@ def setup_kaggle_credentials():
     kaggle_dir.mkdir(exist_ok=True)
     
     # Copy credentials file
-    creds_source = Path(__file__).parent / 'kaggle_credentials.json'
+    creds_source = Path(__file__).parent.parent / 'kaggle_credentials.json'
     creds_dest = kaggle_dir / 'kaggle.json'
     
     if creds_source.exists():
@@ -33,32 +33,32 @@ def setup_kaggle_credentials():
 
 def create_dataset_archive():
     """Create a temporary directory with all files except the notebook"""
-    source_dir = Path(__file__).parent
+    source_dir = Path(__file__).parent.parent
     temp_dir = tempfile.mkdtemp(prefix='arc2025_dataset_')
     temp_path = Path(temp_dir)
     
     print(f"Creating dataset archive in {temp_path}")
     
     # Files and directories to include
-    include_patterns = [
-        'main.py',
-        'modules/',
-        'requirements.txt',
-        'setup_kaggle.py',
-        'test_imports.py',
-        'test_run.py',
-        'test_run_simple.py',
-        'test_local_run.py',
-        'test_data.json',
-        'README.md',
-        'TEST_RESULTS.md',
-        'PROJECT_DOCUMENTATION.md',
-        'ARC_TECHNICAL_REFERENCE.md',
-        'CONFIGURATION_GUIDE.md',
-        'INTERACTION_GUIDE.md',
-        'KAGGLE_SETUP_GUIDE.md',
-        '.gitignore'
-    ]
+    # Source path relative to project root: Destination path in archive root
+    include_mapping = {
+        'src/main.py': 'main.py',
+        'src/modules/': 'modules/',
+        'requirements.txt': 'requirements.txt',
+        'README.md': 'README.md',
+        '.gitignore': '.gitignore',
+        'docs/ARC_TECHNICAL_REFERENCE.md': 'ARC_TECHNICAL_REFERENCE.md',
+        'docs/CONFIGURATION_GUIDE.md': 'CONFIGURATION_GUIDE.md',
+        'docs/DOCUMENTATION_INDEX.md': 'DOCUMENTATION_INDEX.md',
+        'docs/INTERACTION_GUIDE.md': 'INTERACTION_GUIDE.md',
+        'docs/KAGGLE_SETUP_GUIDE.md': 'KAGGLE_SETUP_GUIDE.md',
+        'docs/PROJECT_DOCUMENTATION.md': 'PROJECT_DOCUMENTATION.md',
+        'docs/READY_TO_UPLOAD.md': 'READY_TO_UPLOAD.md',
+        'docs/TEST_RESULTS.md': 'TEST_RESULTS.md',
+        'scripts/setup_kaggle.py': 'setup_kaggle.py',
+        'src/tests/test_imports.py': 'test_imports.py',
+        'src/tests/test_data.json': 'test_data.json',
+    }
     
     # Files to exclude
     exclude_patterns = [
@@ -79,35 +79,33 @@ def create_dataset_archive():
     copied_files = []
     
     # Copy files and directories
-    for pattern in include_patterns:
-        source_path = source_dir / pattern
+    for source_pattern, dest_pattern in include_mapping.items():
+        source_path = source_dir / source_pattern
+        dest_path = temp_path / dest_pattern
         
         if source_path.is_file():
-            dest_path = temp_path / pattern
             dest_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source_path, dest_path)
-            copied_files.append(pattern)
-            print(f"  ✓ Copied file: {pattern}")
+            copied_files.append(dest_pattern)
+            print(f"  ✓ Copied file: {source_pattern} to {dest_pattern}")
             
         elif source_path.is_dir():
-            dest_path = temp_path / pattern
+            # Ensure the parent of the destination directory exists if dest_pattern includes subdirectories
+            # e.g. if dest_pattern is 'foo/bar/', mkdir for 'foo'
+            if '/' in dest_pattern.strip('/'): # Check if dest_pattern is like 'foo/bar/'
+                 dest_path.parent.mkdir(parents=True, exist_ok=True)
+
             shutil.copytree(source_path, dest_path, 
                           ignore=shutil.ignore_patterns(*exclude_patterns))
-            copied_files.append(f"{pattern}/ (directory)")
-            print(f"  ✓ Copied directory: {pattern}/")
+            copied_files.append(f"{dest_pattern}/ (directory)")
+            print(f"  ✓ Copied directory: {source_pattern}/ to {dest_pattern}/")
             
             # Count files in directory
             file_count = len([f for f in dest_path.rglob('*') if f.is_file()])
             print(f"    - Contains {file_count} files")
-            
-            # For Kaggle CLI compatibility, also copy individual files to root
-            if pattern == 'modules/':
-                for module_file in dest_path.glob('*.py'):
-                    root_dest = temp_path / f"modules_{module_file.name}"
-                    shutil.copy2(module_file, root_dest)
-                    print(f"    - Also copied as: modules_{module_file.name}")
     
     # Copy dataset metadata
+    # This assumes 'dataset-metadata.json' is in the project root (source_dir)
     metadata_source = source_dir / 'dataset-metadata.json'
     metadata_dest = temp_path / 'dataset-metadata.json'
     shutil.copy2(metadata_source, metadata_dest)

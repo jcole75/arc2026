@@ -8,13 +8,15 @@ import sys
 import json
 from pathlib import Path
 
-# Add modules to path
-sys.path.insert(0, str(Path(__file__).parent / 'modules'))
+# Get the project root directory (parent of 'src/')
+project_root_path = Path(__file__).resolve().parent.parent.parent
+if str(project_root_path) not in sys.path:
+    sys.path.insert(0, str(project_root_path))
 
 try:
-    from dataset_generator import create_ttt_dataset, create_inference_dataset
-    from grid_utils import makeprompt, is_grid, output_to_grid, output_prefix
-    from config import TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
+    from src.modules.dataset_generator import create_ttt_dataset, create_inference_dataset
+    from src.modules.grid_utils import makeprompt, is_grid, output_to_grid, output_prefix
+    from src.modules.config import TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
     MODULES_AVAILABLE = True
 except ImportError as e:
     print(f"⚠️  Module import failed: {e}")
@@ -25,7 +27,7 @@ except ImportError as e:
 
 def load_test_data():
     """Load test data for validation."""
-    test_data_path = Path(__file__).parent / 'test_data.json'
+    test_data_path = project_root_path / "src" / "tests" / 'test_data.json' # Use relative path from project root
     if not test_data_path.exists():
         print("❌ test_data.json not found")
         return None
@@ -195,9 +197,11 @@ def test_grid_utilities():
     
     # Test grid_to_string and output_prefix
     try:
-        from grid_utils import grid_to_string
+        # This import is within a function, so it needs to be updated too if it's a project module
+        # Assuming grid_utils was intended to be from src.modules
+        from src.modules.grid_utils import grid_to_string
         grid_str = grid_to_string(test_grid)
-        prefix = output_prefix(test_grid)
+        prefix = output_prefix(test_grid) # output_prefix is already imported at the top
         
         if grid_str and prefix:
             print(f"    ✓ Grid conversion: '{grid_str}', prefix: '{prefix}'")

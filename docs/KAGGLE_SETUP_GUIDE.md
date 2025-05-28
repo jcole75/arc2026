@@ -19,7 +19,7 @@ pip install kaggle
 ### 2. Run Initial Upload
 ```bash
 cd /path/to/arc2025solution
-python3 upload_to_kaggle.py
+python3 scripts/upload_to_kaggle.py
 ```
 
 This will:
@@ -30,12 +30,23 @@ This will:
 ## 📦 Dataset Contents
 
 The dataset includes:
-- ✅ `main.py` - Main execution script
-- ✅ `modules/` - All Python modules (11 files)
+- ✅ `main.py` - Main execution script (from `src/main.py`)
+- ✅ `modules/` - All Python modules (from `src/modules/`)
 - ✅ `requirements.txt` - Dependencies
-- ✅ `README.md` - Documentation
-- ✅ `test_*.py` - Test scripts
-- ✅ Supporting files
+- ✅ `README.md` - Main project README
+- ✅ `.gitignore` - Git ignore patterns
+- ✅ `ARC_TECHNICAL_REFERENCE.md` (from `docs/`)
+- ✅ `CONFIGURATION_GUIDE.md` (from `docs/`)
+- ✅ `DOCUMENTATION_INDEX.md` (from `docs/`)
+- ✅ `INTERACTION_GUIDE.md` (from `docs/`)
+- ✅ `KAGGLE_SETUP_GUIDE.md` (this file, from `docs/`)
+- ✅ `PROJECT_DOCUMENTATION.md` (from `docs/`)
+- ✅ `READY_TO_UPLOAD.md` (from `docs/`)
+- ✅ `TEST_RESULTS.md` (from `docs/`)
+- ✅ `setup_kaggle.py` (from `scripts/`)
+- ✅ `test_imports.py` (from `src/tests/`)
+- ✅ `test_data.json` (from `src/tests/`)
+*Note: The exact list of docs and test files depends on the `include_mapping` in `scripts/upload_to_kaggle.py`.*
 
 **Excluded from dataset:**
 - ❌ `*.ipynb` - Jupyter notebooks (stays in Kaggle notebooks)
@@ -51,7 +62,7 @@ The dataset includes:
 
 ### Manual Update
 ```bash
-python3 upload_to_kaggle.py
+python3 scripts/upload_to_kaggle.py
 ```
 
 The system automatically detects if the dataset exists and updates it with a new version.
@@ -87,13 +98,13 @@ The notebook will show:
 
 ### 1. Make Code Changes
 Edit any files in your local solution directory:
-- Update modules in `modules/`
-- Modify `main.py`
-- Update configuration in `modules/config.py`
+- Update modules in `src/modules/`
+- Modify `src/main.py`
+- Update configuration in `src/modules/config.py`
 
 ### 2. Test Locally (Optional)
 ```bash
-python3 test_run_simple.py
+python3 src/tests/test_run_simple.py
 ```
 
 ### 3. Upload Changes
@@ -109,14 +120,30 @@ The next time you run your Kaggle notebook, it will automatically use the update
 ```
 Local Development:
 arc2025solution/
-├── mindsai-2025.ipynb        # Notebook (stays in Kaggle)
-├── main.py                   # ↓ These go to dataset
-├── modules/
-│   ├── config.py
-│   ├── grid_utils.py
-│   └── ...
+├── mindsai-2025.ipynb      # Notebook (stays in Kaggle)
 ├── requirements.txt
-└── upload_to_kaggle.py       # Upload script
+├── README.md
+├── .gitignore
+├── update_dataset.sh         # Utility script for Kaggle dataset updates
+├── archive/                  # Archived files
+│   └── original_solution.py
+├── docs/                     # Documentation
+│   ├── KAGGLE_SETUP_GUIDE.md # This guide
+│   └── ...                   # Other documentation files
+├── scripts/                  # Helper scripts
+│   ├── upload_to_kaggle.py   # Kaggle dataset upload script
+│   └── setup_kaggle.py       # Kaggle environment setup script (if used)
+└── src/                      # All source code
+    ├── main.py               # Main script for local execution
+    ├── modules/              # Core library modules for the solution
+    │   ├── __init__.py
+    │   ├── config.py
+    │   └── ...               # Other module files
+    └── tests/                # Test scripts and data
+        ├── __init__.py
+        ├── test_data.json
+        └── ...               # Other test files (e.g., test_run_simple.py)
+```
 
 Kaggle Dataset:
 /kaggle/input/arc2025-solution-code/
@@ -171,7 +198,7 @@ NOTEBOOK_CONFIG = {
 - ✅ Clear visibility of settings in notebook
 
 #### Method 2: Local Configuration (For Local Development)
-Edit `modules/config.py` for local development and testing:
+Edit `src/modules/config.py` for local development and testing:
 
 ```python
 # For testing
@@ -194,7 +221,7 @@ MODEL_PATHS = [
 
 ### Configuration Priority
 1. **Kaggle Notebook**: Notebook config overrides dataset config
-2. **Local Development**: Uses `modules/config.py` directly
+2. **Local Development**: Uses `src/modules/config.py` directly
 
 ## 🔍 Troubleshooting
 
@@ -227,7 +254,7 @@ chmod 600 ~/.kaggle/kaggle.json
 
 ## 💡 Tips
 
-1. **Test First**: Always test changes locally with `test_run_simple.py`
+1. **Test First**: Always test changes locally with `python3 src/tests/test_run_simple.py` (or your primary local test script)
 2. **Small Updates**: Make frequent small updates rather than large changes
 3. **Descriptive Messages**: Use meaningful descriptions when updating
 4. **Version Control**: The dataset maintains version history automatically

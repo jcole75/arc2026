@@ -4,15 +4,15 @@ Creates training and inference worker scripts
 """
 
 import inspect
-from config import MAX_GRID_SIZE, MAX_SYMBOLS
+from .config import MAX_GRID_SIZE, MAX_SYMBOLS
 
 def create_inference_worker_script() -> str:
     """Returns the inference worker script content."""
     
     # Import the grid utility functions to embed them
-    from grid_utils import (shape, is_grid, grid_to_string, output_prefix, 
+    from .grid_utils import (shape, is_grid, grid_to_string, output_prefix, 
                            makeprompt, output_to_string, output_to_grid)
-    from transformations import (identity, rot90, rot180, rot270, hmirror, 
+    from .transformations import (identity, rot90, rot180, rot270, hmirror, 
                                 vmirror, dmirror, cmirror)
     
     preamble = f'''

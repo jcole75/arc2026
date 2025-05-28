@@ -11,18 +11,13 @@ import json
 import shutil
 from pathlib import Path
 
-# Add modules directory to path
-modules_path = Path(__file__).parent / "modules"
-if str(modules_path) not in sys.path:
-    sys.path.append(str(modules_path))
-
-from config import *
-from data_loader import load_data
-from dataset_generator import make_datasets, prep_ttt_dataset
-from distributed_executor import train_distributed, predict_distributed
-from submission_handler import make_submission
-from confidence_filter import apply_confidence_filter
-from utils import setup_multiprocessing, cleanup_directories
+from .modules.config import *
+from .modules.data_loader import load_data
+from .modules.dataset_generator import make_datasets, prep_ttt_dataset
+from .modules.distributed_executor import train_distributed, predict_distributed
+from .modules.submission_handler import make_submission
+from .modules.confidence_filter import apply_confidence_filter
+from .modules.utils import setup_multiprocessing, cleanup_directories
 
 def main():
     """Main execution function."""
@@ -174,7 +169,7 @@ def main():
                 first_data = inference_data_for_active_tasks[first_key]
                 tasks = first_data.get('tasks', [])
                 print(f"[DEBUG] Inference Dataset Sample (first task):")
-                from modules.grid_utils import makeprompt
+                from .modules.grid_utils import makeprompt
                 if tasks:
                     print(f"  Task {first_key}:")
                     print(f"    Inference Prompt: {makeprompt(tasks[0])[:150]}...")
