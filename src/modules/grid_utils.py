@@ -32,6 +32,19 @@ def is_grid(grid: Any) -> bool:
     except Exception:
         return False
 
+def is_valid_prediction(grid: Any) -> bool:
+    """Validates if a grid is a valid prediction (not None and not fallback patterns)."""
+    if grid is None:
+        return False
+    if not is_grid(grid):
+        return False
+    # Exclude common fallback patterns that indicate parsing failures
+    if grid == [[0]]:  # Single zero cell fallback
+        return False
+    if len(grid) == 1 and len(grid[0]) == 1 and grid[0][0] == 0:  # Another form of single zero
+        return False
+    return True
+
 def grid_to_string(grid: List[List[int]]) -> str:
     """Converts grid to string representation."""
     if not is_grid(grid):
@@ -119,14 +132,14 @@ def output_to_string(output: str) -> str:
     except Exception:
         return ""
 
-def output_to_grid(output: str) -> List[List[int]]:
-    """Converts model output to grid."""
+def output_to_grid(output: str) -> List[List[int]] | None:
+    """Converts model output to grid. Returns None for invalid parsing instead of [[0]]."""
     try:
         grid_str = output_to_string(output)
         if not grid_str:
             # Debug: Print why grid_str is empty
             print(f"[DEBUG] Empty grid_str from output: {output[:200]}...")
-            return [[0]]
+            return None
         rows = []
         expected_len = -1
         for row_str in grid_str.split(' '):
@@ -136,23 +149,23 @@ def output_to_grid(output: str) -> List[List[int]]:
                 row = [int(c) for c in row_str]
                 if not row:
                     print(f"[DEBUG] Empty row from row_str: '{row_str}'")
-                    return [[0]]
+                    return None
                 if expected_len == -1:
                     expected_len = len(row)
                 elif len(row) != expected_len:
                     print(f"[DEBUG] Row length mismatch: expected {expected_len}, got {len(row)} from '{row_str}'")
-                    return [[0]]
+                    return None
                 rows.append(row)
             except ValueError as ve:
                 print(f"[DEBUG] ValueError parsing row '{row_str}': {ve}")
-                return [[0]]
+                return None
         if not rows:
             print(f"[DEBUG] No rows parsed from grid_str: '{grid_str}'")
-            return [[0]]
+            return None
         if not is_grid(rows):
             print(f"[DEBUG] Invalid grid format: shape={len(rows)}x{len(rows[0]) if rows else 0}, sample={rows[0][:5] if rows else 'None'}...")
-            return [[0]]
+            return None
         return rows
     except Exception as e:
         print(f"[DEBUG] Exception in output_to_grid: {e}")
-        return [[0]]
+        return None

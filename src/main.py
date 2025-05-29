@@ -200,8 +200,8 @@ def main():
                     # Generate dummy predictions for local testing
                     predictions_from_run = {}
                     for task_key in inference_data_for_active_tasks.keys():
-                        # Create dummy grid predictions (all zeros)
-                        predictions_from_run[task_key] = [[[0]] for _ in range(2)]  # 2 dummy predictions per task
+                        # Create dummy grid predictions (realistic but obviously synthetic)
+                        predictions_from_run[task_key] = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]  # 2 dummy predictions per task
                     
                     # Aggregate predictions
                     for task_key, preds_list in predictions_from_run.items():

@@ -6,7 +6,7 @@ Creates and manages submission files
 import json
 import sys
 from typing import Dict, List, Tuple
-from .grid_utils import is_grid
+from .grid_utils import is_grid, is_valid_prediction
 
 def keysplit(key: str) -> Tuple[str, int]:
     """Splits key like '0000000b_0' into ('0000000b', 0)."""
@@ -54,8 +54,8 @@ def make_submission(predictions: Dict[str, List], all_task_keys: List[str],
                 else:
                     grid = pred_item
                 
-                # Use simple validation like original solution
-                if grid and is_grid(grid):
+                # Use validation that excludes fallback patterns
+                if is_valid_prediction(grid):
                     task_grids.append(grid)
             
             # Simple deduplication and counting (like original solution)

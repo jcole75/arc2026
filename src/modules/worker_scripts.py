@@ -260,6 +260,8 @@ def multipredict(model, tokenizer, device, input_tasks, num_beams=1, num_return_
                 print(f"[DEBUG] Sample raw model output: {texts_for_this_prompt[0][:200]}...")
             
             grids_for_this_prompt = [output_to_grid(txt) for txt in texts_for_this_prompt]
+            # Filter out None values from failed parsing
+            grids_for_this_prompt = [grid for grid in grids_for_this_prompt if grid is not None]
             generated_outputs_batched.append(grids_for_this_prompt)
             output_idx += actual_num_return_sequences
             

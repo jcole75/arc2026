@@ -6,7 +6,7 @@ Filters tasks based on prediction confidence
 import sys
 from typing import Dict, List
 import numpy as np
-from .grid_utils import is_grid
+from .grid_utils import is_grid, is_valid_prediction
 from .config import Z_SCORE_THRESHOLD, MIN_VOTES_SINGLE_PRED, MIN_VOTES_AMBIGUOUS
 
 def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List[str],
@@ -28,10 +28,10 @@ def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List
             remaining_task_keys_after_filter.append(task_key)
             continue
         
-        # Count occurrences of unique valid predictions
+        # Count occurrences of unique valid predictions (excluding fallback patterns)
         valid_pred_counts = {}
         for pred_grid in preds_for_task:
-            if is_grid(pred_grid):
+            if is_valid_prediction(pred_grid):
                 grid_tuple = tuple(tuple(row) for row in pred_grid)
                 valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
         

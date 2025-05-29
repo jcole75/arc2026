@@ -17,6 +17,7 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
     global MODEL_PATHS, MODEL_SETTINGS, DATA_PATH
     global DEBUG_MODE, VERBOSE_LOGGING
     global TOTAL_TIME, BUFFER_TIME, START_TIME
+    global USE_TPU
     
     if notebook_config:
         # Override main config values
@@ -31,6 +32,9 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
         # Override debug settings
         DEBUG_MODE = notebook_config.get('DEBUG_MODE', DEBUG_MODE)
         VERBOSE_LOGGING = notebook_config.get('VERBOSE_LOGGING', VERBOSE_LOGGING)
+        
+        # Override TPU setting
+        USE_TPU = notebook_config.get('USE_TPU', USE_TPU)
         
         # Override timing settings
         if 'TOTAL_TIME_HOURS' in notebook_config:
@@ -138,6 +142,7 @@ else:
 # GLOBAL DEFAULTS
 # =============================================================================
 
+USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
 GLOBAL_TTT_ENABLED = True
 MAX_GENERATION_LENGTH = 600
 MAX_INPUT_LENGTH = 2200
