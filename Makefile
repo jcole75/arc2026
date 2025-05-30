@@ -23,6 +23,10 @@ help:
 	@echo "  format        Format code with autopep8 (if available)"
 	@echo "  check         Check code syntax and imports"
 	@echo ""
+	@echo "Scoring Commands:"
+	@echo "  score         Score a submission file manually"
+	@echo "                Usage: make score SUBMISSION=path/to/submission.json"
+	@echo ""
 	@echo "Deployment Commands:"
 	@echo "  upload-kaggle Upload solution to Kaggle (requires setup)"
 	@echo "  clean         Clean temporary files and caches"
@@ -98,6 +102,20 @@ check:
 	python -m py_compile src/main.py
 	python -m py_compile src/modules/*.py
 	python -m src.tests.test_imports
+
+# Score a submission file manually
+score:
+	@if [ -z "$(SUBMISSION)" ]; then \
+		echo "Usage: make score SUBMISSION=path/to/submission.json [SOLUTIONS=path/to/solutions.json]"; \
+		echo "Example: make score SUBMISSION=submission.json"; \
+		echo "Example: make score SUBMISSION=submission.json SOLUTIONS=custom_solutions.json"; \
+		echo ""; \
+		echo "Or use the standalone script directly:"; \
+		echo "  python scripts/score_submission.py submission.json"; \
+		echo "  python scripts/score_submission.py submission.json solutions.json"; \
+	else \
+		$(if $(SOLUTIONS), python scripts/score_submission.py $(SUBMISSION) $(SOLUTIONS), python scripts/score_submission.py $(SUBMISSION)); \
+	fi
 
 # Upload to Kaggle (requires kaggle CLI setup)
 upload-kaggle:

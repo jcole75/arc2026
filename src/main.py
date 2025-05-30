@@ -18,6 +18,7 @@ from .modules.distributed_executor import train_distributed, predict_distributed
 from .modules.submission_handler import make_submission
 from .modules.confidence_filter import apply_confidence_filter
 from .modules.utils import setup_multiprocessing, cleanup_directories
+from .modules.scoring import score_if_solutions_available
 
 def main():
     """Main execution function."""
@@ -288,6 +289,9 @@ def main():
     
     make_submission(aggregated_predictions, all_task_keys_loaded, SUBMISSION_PATH)
     print("Submission generation process finished.")
+    
+    # Score the results if solutions are available
+    score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded)
 
 if __name__ == "__main__":
     main()
