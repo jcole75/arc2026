@@ -67,8 +67,8 @@ START_TIME = time.time()
 TOTAL_TIME = 12 * 60 * 60  # 12 hours
 BUFFER_TIME = 15 * 60      # 15 minutes
 # For testing - override above
-TOTAL_TIME = 25 * 60       # 25 minutes for testing
-BUFFER_TIME = 2 * 60       # 2 minutes for testing
+# TOTAL_TIME = 25 * 60       # 25 minutes for testing
+# BUFFER_TIME = 2 * 60       # 2 minutes for testing
 
 # =============================================================================
 # DEBUG AND LOGGING CONFIGURATION
@@ -91,7 +91,7 @@ def verbose_print(*args, **kwargs):
 # TEST MODE CONFIGURATION
 # =============================================================================
 
-TEST_MODE = True
+TEST_MODE = False
 TEST_MODE_NUM_TASKS = 3
 TEST_MODE_TTT_ITEMS = 10
 TEST_MODE_INFERENCE_ITEMS = 5
@@ -110,8 +110,9 @@ IS_LOCAL = not IS_KAGGLE
 if IS_KAGGLE:
     DATA_PATH = (
         '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json' 
-        if TEST_MODE else 
-        '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+        
+        #if TEST_MODE else 
+        #'/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
     )
     RELOAD_PATH = '/kaggle/working/model_fine_tuned'
     SUBMISSION_PATH = '/kaggle/working/submission.json'
@@ -130,7 +131,8 @@ else:
 
 if IS_KAGGLE:
     MODEL_PATHS = [
-        '/kaggle/input/lt5-arc',
+        '/kaggle/input/codet5-large',
+        # '/kaggle/input/lt5-arc',
     ]
 else:
     # Local development - use dummy path or skip training
@@ -174,8 +176,8 @@ MAX_PERMUTATIONS_TO_SAMPLE = 500
 
 MODEL_SETTINGS = {
     '/kaggle/input/codet5-large': {
-        'ttt_enabled': True,
-        'self_ensemble_count': 2,
+        'ttt_enabled': False,
+        'self_ensemble_count': 1,
         'learning_rate': 3e-5,
         'weight_decay': 0.0,
         'num_train_epochs': 1,
@@ -204,7 +206,7 @@ MODEL_SETTINGS = {
         'use_torch_compile': False,
         'use_mixed_precision_inference': True,
         'use_dynamic_batching': True,
-        'max_tokens_per_batch': 55000,
+        'max_tokens_per_batch': 25000,
     },
     '/kaggle/input/lt5-arc': {
         'ttt_enabled': True,
