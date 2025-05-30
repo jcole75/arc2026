@@ -157,9 +157,9 @@ def main():
             save_steps=args.save_steps,
             eval_steps=args.eval_steps,
             eval_strategy="steps",
-            save_strategy="steps",
-            save_total_limit=2,
-            load_best_model_at_end=True,
+            save_strategy="no",  # Don't save intermediate checkpoints
+            save_total_limit=0,  # Don't keep any intermediate checkpoints
+            load_best_model_at_end=False,  # No need since we're not saving checkpoints
             metric_for_best_model="eval_loss",
             greater_is_better=False,
             report_to="none",
@@ -186,6 +186,17 @@ def main():
         print(f"Saving final model to {args.output_dir}...")
         trainer.save_model()
         tokenizer.save_pretrained(args.output_dir)
+        
+        # Clean up any checkpoint directories that might have been created
+        import glob
+        checkpoint_dirs = glob.glob(os.path.join(args.output_dir, "checkpoint-*"))
+        for checkpoint_dir in checkpoint_dirs:
+            try:
+                import shutil
+                shutil.rmtree(checkpoint_dir)
+                print(f"Cleaned up checkpoint directory: {checkpoint_dir}")
+            except Exception as e:
+                print(f"Warning: Could not clean up {checkpoint_dir}: {e}")
         
         print("Training completed successfully!")
         
