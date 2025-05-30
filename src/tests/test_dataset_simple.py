@@ -196,6 +196,104 @@ def test_transformation_concepts():
     print(f"    📊 Transformations: {passed}/{len(transforms)} tests passed")
     return passed == len(transforms)
 
+def test_multi_test_item_conceptual_pipeline():
+    """Tests the conceptual pipeline for handling multiple test items from a single challenge."""
+    print("\n🧩 Testing Multiple Test Item Conceptual Pipeline")
+
+    # 1. Sample raw challenge data with multiple test inputs (up to 5)
+    sample_challenge_data = {
+        "train": [
+            {"input": [[0]], "output": [[1]]}
+        ],
+        "test": [
+            {"input": [[2, 2], [2, 2]], "output": [[3, 3], [3, 3]]}, # Test item 0
+            {"input": [[4, 4, 4], [4, 4, 4]], "output": [[5, 5, 5], [5, 5, 5]]},  # Test item 1
+            {"input": [[6]], "output": [[7]]}, # Test item 2
+            {"input": [[8, 8], [8, 8], [8, 8]], "output": [[9, 9], [9, 9], [9, 9]]}, # Test item 3
+            {"input": [[1, 2, 3, 4]], "output": [[5, 6, 7, 8]]} # Test item 4
+        ]
+    }
+
+    # 2. Mock function to simulate data_loader splitting the challenge
+    def mock_data_loader_split(challenge_data):
+        processed_tasks = []
+        original_train = challenge_data.get('train', [])
+        for idx, test_item in enumerate(challenge_data.get('test', [])):
+            # Each "task" gets the original training data but only one test item
+            task_dict = {
+                "train": original_train,
+                "test": [test_item]  # Contains only the current test_item
+            }
+            processed_tasks.append(task_dict)
+        return processed_tasks
+
+    # 3. Use the existing simple_makeprompt (defined in test_prompt_structure)
+    # Re-define simple_makeprompt here for clarity or ensure it's accessible
+    # For this example, let's assume simple_makeprompt from test_prompt_structure is available
+    # If not, it would be defined here:
+    def simple_makeprompt_local(task): # Renamed to avoid conflict if run in certain test runners
+        prompt = "solve: train"
+        for i, ex in enumerate(task.get('train', [])):
+            if 'input' in ex and 'output' in ex:
+                input_str = ' '.join(''.join(map(str, row)) for row in ex['input'])
+                output_str = ' '.join(''.join(map(str, row)) for row in ex['output'])
+                prompt += f" input{i+1} {input_str} output{i+1} 4 2 2 01 {output_str}."
+        prompt += " test"
+        if task.get('test') and task['test'][0].get('input'):
+            test_input = task['test'][0]['input']
+            test_str = ' '.join(''.join(map(str, row)) for row in test_input)
+            prompt += f" tinput1 {test_str} toutput1 "
+        return prompt
+
+    split_tasks = mock_data_loader_split(sample_challenge_data)
+    
+    num_test_items = len(sample_challenge_data['test'])
+    assert len(split_tasks) == num_test_items, f"Should split into {num_test_items} tasks"
+
+    prompts = []
+    for task_dict in split_tasks:
+        prompts.append(simple_makeprompt_local(task_dict))
+
+    # 4. Verify prompts
+    checks = []
+    for i in range(num_test_items):
+        current_test_input_str = ' '.join(''.join(map(str, row)) for row in sample_challenge_data['test'][i]['input'])
+        checks.append(
+            (f"Prompt for test item {i} contains its input '{current_test_input_str}'", f"tinput1 {current_test_input_str} toutput1" in prompts[i])
+        )
+        # Check that this prompt does NOT contain inputs from other test items
+        for j in range(num_test_items):
+            if i == j:
+                continue
+            other_test_input_str = ' '.join(''.join(map(str, row)) for row in sample_challenge_data['test'][j]['input'])
+            checks.append(
+                (f"Prompt for test item {i} does NOT contain item {j}'s input", other_test_input_str not in prompts[i])
+            )
+
+    passed = 0
+    for desc, check_result in checks:
+        if check_result:
+            print(f"    ✓ {desc}")
+            passed += 1
+        else:
+            print(f"    ❌ {desc}")
+            if "contains its input" in desc and "prompts[0]" in desc: print(f"      Prompt 0: {prompts[0]}")
+            if "contains its input" in desc and "prompts[1]" in desc: print(f"      Prompt 1: {prompts[1]}")
+            # Add more specific debug prints if needed for items 2, 3, 4
+            if "contains its input" in desc:
+                try:
+                    prompt_idx_str = desc.split("prompts[")[1].split("]")[0] # crude way to get index
+                    if prompt_idx_str.isdigit():
+                         prompt_idx = int(prompt_idx_str)
+                         if prompt_idx >= 2: # Already have 0 and 1
+                            print(f"      Prompt {prompt_idx}: {prompts[prompt_idx]}")
+                except IndexError:
+                    pass # Ignore if parsing fails, not critical for the logic
+
+
+    print(f"    📊 Multi-test item pipeline: {passed}/{len(checks)} checks passed")
+    return passed == len(checks)
+
 def main():
     """Run all validation tests."""
     print("=" * 60)
@@ -227,6 +325,7 @@ def main():
         ("Prompt Structure", test_prompt_structure), 
         ("Answer Parsing", test_answer_parsing),
         ("Transformations", test_transformation_concepts),
+        ("Multi-Test Item Pipeline (Conceptual)", test_multi_test_item_conceptual_pipeline),
     ]
     
     passed = 0
@@ -252,6 +351,7 @@ def main():
         print("  - Prompt generation structure") 
         print("  - Answer parsing logic")
         print("  - Transformation concepts")
+        print("  - Multi-test item processing concept")
         return True
     else:
         print("⚠️  Some validation tests FAILED!")

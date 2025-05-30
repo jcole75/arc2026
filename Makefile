@@ -1,0 +1,131 @@
+# Makefile for ARC Prize 2025 Solution
+# Provides common development and deployment commands
+
+.PHONY: help install test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle
+
+# Default target
+help:
+	@echo "ARC Prize 2025 Solution - Available Commands:"
+	@echo ""
+	@echo "Setup Commands:"
+	@echo "  setup-venv    Create and setup Python virtual environment"
+	@echo "  install       Install Python dependencies"
+	@echo ""
+	@echo "Development Commands:"
+	@echo "  run           Run the main solution (production mode)"
+	@echo "  run-test      Run the solution in test mode (faster, limited tasks)"
+	@echo "  test          Run basic import and simple tests"
+	@echo "  test-simple   Run simple dataset tests only"
+	@echo "  test-full     Run all available tests"
+	@echo ""
+	@echo "Code Quality Commands:"
+	@echo "  lint          Run basic Python linting (pyflakes if available)"
+	@echo "  format        Format code with autopep8 (if available)"
+	@echo "  check         Check code syntax and imports"
+	@echo ""
+	@echo "Deployment Commands:"
+	@echo "  upload-kaggle Upload solution to Kaggle (requires setup)"
+	@echo "  clean         Clean temporary files and caches"
+
+# Setup virtual environment
+setup-venv:
+	@echo "Setting up Python virtual environment..."
+	python3 -m venv .venv
+	@echo "Virtual environment created. Activate with: source .venv/bin/activate"
+
+# Install dependencies
+install:
+	@echo "Installing Python dependencies..."
+	pip install -r requirements.txt
+	@echo "Dependencies installed successfully"
+
+# Run main solution
+run:
+	@echo "Running ARC Prize 2025 Solution (Production Mode)..."
+	python -m src.main
+
+# Run solution in test mode
+run-test:
+	@echo "Running ARC Prize 2025 Solution (Test Mode)..."
+	TEST_MODE=true python -m src.main
+
+# Basic tests
+test:
+	@echo "Running basic tests..."
+	python -m src.tests.test_imports
+	python -m src.tests.test_dataset_simple
+
+# Simple dataset tests only
+test-simple:
+	@echo "Running simple dataset tests..."
+	python -m src.tests.test_dataset_simple
+
+# Run all tests
+test-full:
+	@echo "Running all available tests..."
+	python -m src.tests.test_imports
+	python -m src.tests.test_dataset_simple
+	python -m src.tests.test_dataset_validation
+	python -m src.tests.test_local_run
+	python -m src.tests.test_run_simple
+	python -m src.tests.test_run
+	python -m src.tests.test_upload_system
+
+# Basic linting (if pyflakes is available)
+lint:
+	@echo "Running basic code checks..."
+	@if command -v pyflakes >/dev/null 2>&1; then \
+		echo "Running pyflakes..."; \
+		pyflakes src/; \
+	else \
+		echo "pyflakes not available, running basic syntax check..."; \
+		python -m py_compile src/main.py; \
+		python -m py_compile src/modules/*.py; \
+	fi
+
+# Format code (if autopep8 is available)
+format:
+	@if command -v autopep8 >/dev/null 2>&1; then \
+		echo "Formatting code with autopep8..."; \
+		autopep8 --in-place --recursive src/; \
+	else \
+		echo "autopep8 not available. Install with: pip install autopep8"; \
+	fi
+
+# Check code syntax and imports
+check:
+	@echo "Checking code syntax and imports..."
+	python -m py_compile src/main.py
+	python -m py_compile src/modules/*.py
+	python -m src.tests.test_imports
+
+# Upload to Kaggle (requires kaggle CLI setup)
+upload-kaggle:
+	@if [ -f "scripts/upload_to_kaggle.py" ]; then \
+		echo "Uploading to Kaggle..."; \
+		python scripts/upload_to_kaggle.py; \
+	else \
+		echo "Kaggle upload script not found. Check scripts/ directory."; \
+	fi
+
+# Clean temporary files
+clean:
+	@echo "Cleaning temporary files..."
+	find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+	find . -type f -name "*.pyc" -delete 2>/dev/null || true
+	find . -type f -name "*.pyo" -delete 2>/dev/null || true
+	find . -type d -name "*.egg-info" -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name ".pytest_cache" -exec rm -rf {} + 2>/dev/null || true
+	rm -rf build/ dist/ .coverage htmlcov/ 2>/dev/null || true
+	@echo "Cleanup complete"
+
+# Development workflow shortcuts
+dev-setup: setup-venv install
+	@echo "Development environment setup complete!"
+	@echo "Activate with: source .venv/bin/activate"
+
+quick-test: test
+	@echo "Quick test completed"
+
+dev-check: check test
+	@echo "Development checks completed"

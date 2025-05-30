@@ -1,6 +1,30 @@
 """
-Dataset generation module for ARC Prize 2025 solution
-Handles TTT and inference dataset creation
+Dataset generation module for ARC Prize 2025 solution.
+
+This module is responsible for creating two primary types of datasets:
+1.  TTT (Test-Time Training) Dataset:
+    This dataset is designed for "meta-learning" or learning to transform.
+    It works as follows:
+    - For each original task, one augmentation (variant) is created.
+    - From this augmented task's training examples, a leave-one-out strategy is applied.
+    - One example is held out (its input becomes the test input, its output the target).
+    - The remaining examples from the augmented task are formatted into a prompt.
+    - The final TTT item consists of this prompt and the expected output string for the
+      held-out example.
+    - The goal is to train the model to infer the transformation rule from a few
+      examples and apply it to a new input.
+
+2.  Inference Dataset:
+    This dataset consists of multiple augmentations (variations) of the original
+    training tasks.
+    - For each original task, a specified number of augmentations are generated.
+    - The distribution of augmentations aims to meet a target total while ensuring
+      each task receives a minimum number of variations.
+    - Each augmented task (including its prompt and transformation description)
+      becomes an item in the inference dataset.
+
+The module also includes functionality to convert the generated TTT items into
+HuggingFace `Dataset` objects, suitable for training and evaluation pipelines.
 """
 
 import math
