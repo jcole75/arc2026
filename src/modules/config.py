@@ -168,12 +168,7 @@ else:
 # =============================================================================
 
 USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
-GLOBAL_TTT_ENABLED = True
-MAX_GENERATION_LENGTH = 600
-MAX_INPUT_LENGTH = 2200
-MAX_TARGET_LENGTH = 600
-BATCH_SIZE = 16
-TEST_SIZE = 0.0
+TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 EXPAND_FACTOR = 0
 PRUNE_FACTOR = 0
 

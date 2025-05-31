@@ -21,18 +21,21 @@ print("="*70)
 try:
     # Test configuration loading
     print("\n1. Testing configuration loading...")
-    from src.modules.config import *
+    from src.modules.config import APP_CONFIG
     print(f"✓ Configuration loaded successfully")
-    print(f"  - TEST_MODE: {TEST_MODE}")
-    print(f"  - DATA_PATH: {DATA_PATH}")
-    print(f"  - TEST_MODE_NUM_TASKS: {TEST_MODE_NUM_TASKS}")
-    print(f"  - TEST_MODE_TTT_ITEMS: {TEST_MODE_TTT_ITEMS}")
+    print(f"  - TEST_MODE: {APP_CONFIG.get('TEST_MODE', False)}")
+    print(f"  - DATA_PATH: {APP_CONFIG.get('DATA_PATH', 'src/tests/test_data.json')}") # Default from config.py for local
+    print(f"  - TEST_MODE_NUM_TASKS: {APP_CONFIG.get('TEST_MODE_NUM_TASKS', 3)}")
+    print(f"  - TEST_MODE_TTT_ITEMS: {APP_CONFIG.get('TEST_MODE_TTT_ITEMS', 10)}")
     
     # Test data loading
     print("\n2. Testing data loading...")
     from src.modules.data_loader import load_data
     
-    all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS)
+    # Define here for clarity or use .get directly in function calls
+    data_path_val = APP_CONFIG.get('DATA_PATH', 'src/tests/test_data.json')
+    test_mode_num_tasks_val = APP_CONFIG.get('TEST_MODE_NUM_TASKS', 3)
+    all_task_data = load_data(data_path_val, limit=test_mode_num_tasks_val)
     print(f"✓ Data loaded successfully")
     print(f"  - Number of tasks loaded: {len(all_task_data)}")
     print(f"  - Task keys: {list(all_task_data.keys())}")
@@ -83,11 +86,13 @@ try:
     print(f"✓ Dataset generator loaded")
     
     # Generate small test datasets
+    test_mode_ttt_items_val = APP_CONFIG.get('TEST_MODE_TTT_ITEMS', 10)
+    test_mode_inference_items_val = APP_CONFIG.get('TEST_MODE_INFERENCE_ITEMS', 5)
     ttt_items, inference_data = make_datasets(
         all_task_data, 
         list(all_task_data.keys()), 
-        target_ttt=TEST_MODE_TTT_ITEMS, 
-        target_inference=TEST_MODE_INFERENCE_ITEMS
+        target_ttt=test_mode_ttt_items_val,
+        target_inference=test_mode_inference_items_val
     )
     
     print(f"  - TTT items generated: {len(ttt_items)}")

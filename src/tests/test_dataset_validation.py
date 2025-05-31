@@ -16,8 +16,11 @@ if str(project_root_path) not in sys.path:
 try:
     from src.modules.dataset_generator import create_ttt_dataset, create_inference_dataset
     from src.modules.grid_utils import makeprompt, is_grid, output_to_grid, output_prefix
-    from src.modules.config import TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
+    from src.modules.config import APP_CONFIG
     MODULES_AVAILABLE = True
+    # Define these here using APP_CONFIG, with fallbacks similar to except block
+    TEST_MODE_TTT_ITEMS = APP_CONFIG.get('TEST_MODE_TTT_ITEMS', 10)
+    TEST_MODE_INFERENCE_ITEMS = APP_CONFIG.get('TEST_MODE_INFERENCE_ITEMS', 5)
 except ImportError as e:
     print(f"⚠️  Module import failed: {e}")
     print("Running basic validation tests only...")
