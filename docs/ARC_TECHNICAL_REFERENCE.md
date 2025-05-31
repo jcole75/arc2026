@@ -268,6 +268,53 @@ Each encoding transformation has a corresponding decoding transformation:
 - **Augmentation Ensemble**: Multiple transformed versions per task
 - **Vote Aggregation**: Consensus across all predictions
 
+### Confidence-Based Task Filtering in Ensemble Processing
+
+The solution employs a confidence-based filtering mechanism to optimize resource usage during ensemble and self-ensemble runs. Instead of processing every task with every configured model and run, this filter progressively removes tasks from the active processing list as sufficient confidence in their solution is achieved.
+
+**Progressive Filtering:**
+
+The core idea is that filtering is not a single, final step. Instead, it's applied **after each individual model execution cycle** (which includes a model's own self-ensemble runs if configured).
+
+1.  **Aggregated Predictions:** The system maintains a global collection of predictions for each task, accumulated from all models and runs processed so far.
+2.  **Filter Invocation:** After a model (or one of its self-ensemble iterations) completes its predictions, the `apply_confidence_filter` function is called.
+3.  **Input to Filter:** This function receives:
+    *   The current `aggregated_predictions` (containing all votes from all prior processing).
+    *   The list of `active_task_keys` (tasks still considered unsolved).
+    *   The specific filter settings for the model that just ran.
+4.  **Output of Filter:** The function returns an updated list of `active_task_keys`. Tasks for which high confidence is now met are removed from this list.
+5.  **Reduced Workload:** Subsequent models or ensemble runs will only process tasks remaining in the updated `active_task_keys` list, saving computation or increasing computation on more difficult items (depending on the settings).
+
+**Filtering Logic (`confidence_filter.py`):**
+
+The decision to filter out a task (i.e., consider it confidently solved) is based on the distribution of votes for its various predictions in the `aggregated_predictions`:
+
+1.  **Vote Counting:** For a given task, the filter first counts the occurrences of each unique, valid prediction grid. Fallback or invalid predictions are ignored.
+2.  **No Valid Predictions:** If a task has no valid predictions yet, it remains active.
+3.  **Filtering Criteria:**
+    *   **Case 1: Single Dominant Prediction:** If there's only one unique valid prediction for a task, and its vote count meets or exceeds a minimum threshold (`min_votes_for_single_pred_filter`), the task is filtered. This indicates a strong consensus on a single answer.
+    *   **Case 2: Multiple Predictions:** If there are multiple unique valid predictions:
+        *   **Z-Score Test:** The Z-score of the top-voted prediction relative to the mean of all vote counts is calculated. If this Z-score exceeds a threshold (`z_score_filtering_threshold`), the top prediction is considered significantly dominant, and the task is filtered. This helps identify a clear winner even if other, less popular predictions exist.
+        *   **Ambiguous Strong Agreement:** If the Z-score test doesn't pass, the filter checks for a specific ambiguous scenario: if the top two predictions have *identical* vote counts, and this count meets or exceeds `min_votes_for_ambiguous_filter`, the task is filtered. This applies if there are exactly two unique predictions, or if there are three or more but the top two are tied and clearly more popular than the third. This handles cases where the model is confidently narrowed down to two possibilities.
+
+**Configuration:**
+
+The thresholds for the filtering logic are configurable:
+
+*   **Global Defaults (`config.py`):**
+    *   `Z_SCORE_THRESHOLD`: Default Z-score for the dominance test.
+    *   `MIN_VOTES_SINGLE_PRED`: Default minimum votes for the single dominant prediction case.
+    *   `MIN_VOTES_AMBIGUOUS`: Default minimum votes for the ambiguous strong agreement case.
+*   **Per-Model Overrides (`MODEL_SETTINGS` in `config.py`):**
+    Each model defined in `MODEL_SETTINGS` can have its own set of these thresholds:
+    *   `z_score_filtering_threshold`
+    *   `min_votes_for_single_pred_filter`
+    *   `min_votes_for_ambiguous_filter`
+
+    This allows, for example, a generally weaker model to require a stronger consensus (higher thresholds) before its predictions contribute to filtering a task, or a very strong model to filter tasks more aggressively (lower thresholds). When `apply_confidence_filter` is called, it uses the specific settings of the model that just completed its run.
+
+This progressive, configurable filtering mechanism is crucial for managing the computational budget, especially with multiple models and extensive self-ensembling, by focusing resources on tasks that remain challenging.
+
 ## 🔧 Technical Implementation
 
 ### Model Architecture Requirements
@@ -305,14 +352,14 @@ Each encoding transformation has a corresponding decoding transformation:
 
 ## 📊 Data Flow Pipeline
 
-### Training Data Flow
+### Training Data Flow - TTT - Test-Time Training
 ```
 Original Task → Augmentation → Leave-One-Out → TTT Dataset → Fine-tuning
 ```
 
-### Inference Data Flow  
+### Inference Data Flow - AIRV - Augmentation, Inference, Reverse Augmentation, Vote
 ```
-Original Task → Augmentation → Model Inference → Decoding → Vote Aggregation → Submission
+Original Task → Augmentation → Model Inference → Decoding (Reverse Augmentation) → Vote Aggregation → Submission
 ```
 
 ### Quality Control
