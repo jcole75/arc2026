@@ -1,27 +1,26 @@
 #!/usr/bin/env python3
 """
 Simple Dataset Validation Test for ARC Prize 2025 Solution
-Tests core grid and prompt functions without external dependencies
+Tests core grid and prompt functions from actual codebase
 """
 
 import sys
 import json
 from pathlib import Path
 
+# Add project root to path for imports
+project_root = Path(__file__).resolve().parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+from src.modules.grid_utils import is_grid, makeprompt, output_to_grid, grid_to_string, output_prefix
+from src.modules.transformations import rot90, hmirror
+
 def test_basic_grid_functions():
-    """Test basic grid functions."""
+    """Test basic grid functions from actual codebase."""
     print("🧰 Testing Basic Grid Functions")
     
-    # Mock basic grid validation
-    def simple_is_grid(grid):
-        if not isinstance(grid, list) or not grid:
-            return False
-        if not all(isinstance(row, list) for row in grid):
-            return False
-        first_len = len(grid[0])
-        if not all(len(row) == first_len for row in grid):
-            return False
-        return True
+    # Import actual function - already done at top
     
     # Test grids
     test_cases = [
@@ -34,7 +33,7 @@ def test_basic_grid_functions():
     
     passed = 0
     for grid, expected, desc in test_cases:
-        result = simple_is_grid(grid)
+        result = is_grid(grid)
         if result == expected:
             print(f"    ✓ {desc}: {result}")
             passed += 1
@@ -45,7 +44,7 @@ def test_basic_grid_functions():
     return passed == len(test_cases)
 
 def test_prompt_structure():
-    """Test prompt generation structure."""
+    """Test prompt generation structure using actual codebase function."""
     print("\n📝 Testing Prompt Structure")
     
     # Sample task structure
@@ -63,28 +62,8 @@ def test_prompt_structure():
         ]
     }
     
-    # Mock prompt generation
-    def simple_makeprompt(task):
-        prompt = "solve: train"
-        
-        # Add training examples
-        for i, ex in enumerate(task.get('train', [])):
-            if 'input' in ex and 'output' in ex:
-                input_str = ' '.join(''.join(map(str, row)) for row in ex['input'])
-                output_str = ' '.join(''.join(map(str, row)) for row in ex['output'])
-                prompt += f" input{i+1} {input_str} output{i+1} 4 2 2 01 {output_str}."
-        
-        # Add test section
-        prompt += " test"
-        if task.get('test') and task['test'][0].get('input'):
-            test_input = task['test'][0]['input']
-            test_str = ' '.join(''.join(map(str, row)) for row in test_input)
-            prompt += f" tinput1 {test_str} toutput1 "
-        
-        return prompt
-    
-    # Test prompt generation
-    prompt = simple_makeprompt(sample_task)
+    # Test prompt generation using actual function
+    prompt = makeprompt(sample_task)
     
     checks = [
         ("starts with 'solve: train'", prompt.startswith("solve: train")),
@@ -110,36 +89,8 @@ def test_prompt_structure():
     return passed == len(checks)
 
 def test_answer_parsing():
-    """Test answer parsing logic."""
+    """Test answer parsing logic using actual codebase function."""
     print("\n🔍 Testing Answer Parsing")
-    
-    # Mock answer parsing
-    def simple_parse_answer(answer):
-        # Look for grid pattern in answer
-        try:
-            if not answer.strip():
-                return None
-            
-            # Simple parsing - look for space-separated sequences
-            parts = answer.strip().split()
-            if len(parts) < 4:
-                return None
-            
-            # Skip prefix (size info) and get grid data
-            grid_parts = parts[4:] if len(parts) > 4 else parts
-            
-            # Try to reconstruct grid
-            rows = []
-            for part in grid_parts:
-                if part.endswith('.'):
-                    part = part[:-1]
-                if part and all(c.isdigit() for c in part):
-                    row = [int(c) for c in part]
-                    rows.append(row)
-            
-            return rows if rows else None
-        except:
-            return None
     
     # Test cases
     test_answers = [
@@ -147,12 +98,13 @@ def test_answer_parsing():
         ("6 2 3 012 012 012.", [[0, 1, 2], [0, 1, 2]], "2x3 grid"),
         ("", None, "empty answer"),
         ("invalid", None, "invalid format"),
-        ("4 2 2 01 10 01 extra.", [[1, 0], [0, 1]], "answer with extra text"),
+        ("4 2 2 01 10 01 extra.",[[1, 0], [0, 1]], "answer with extra text (should remove extra text and pass)"),
+        ("4 2 2 01 10 01. extra after the period.", [[1, 0], [0, 1]], "answer with extra text after period (should pass)"),
     ]
     
     passed = 0
     for answer, expected, desc in test_answers:
-        result = simple_parse_answer(answer)
+        result = output_to_grid(answer)
         if result == expected:
             print(f"    ✓ {desc}: {result}")
             passed += 1
@@ -163,25 +115,15 @@ def test_answer_parsing():
     return passed == len(test_answers)
 
 def test_transformation_concepts():
-    """Test basic transformation concepts."""
+    """Test basic transformation concepts using actual codebase functions."""
     print("\n🔄 Testing Transformation Concepts")
-    
-    # Mock transformations
-    def rotate_90(grid):
-        if not grid or not grid[0]:
-            return grid
-        rows, cols = len(grid), len(grid[0])
-        return [[grid[rows-1-j][i] for j in range(rows)] for i in range(cols)]
-    
-    def mirror_horizontal(grid):
-        return [row[::-1] for row in grid]
     
     # Test grid
     test_grid = [[1, 2], [3, 4]]
     
     transforms = [
-        ("90° rotation", rotate_90(test_grid), [[3, 1], [4, 2]]),
-        ("horizontal mirror", mirror_horizontal(test_grid), [[2, 1], [4, 3]]),
+        ("90° rotation", rot90(test_grid), [[3, 1], [4, 2]]),
+        ("horizontal mirror", hmirror(test_grid), [[3, 4], [1, 2]]),
         ("identity", test_grid, [[1, 2], [3, 4]]),
     ]
     
@@ -227,24 +169,6 @@ def test_multi_test_item_conceptual_pipeline():
             processed_tasks.append(task_dict)
         return processed_tasks
 
-    # 3. Use the existing simple_makeprompt (defined in test_prompt_structure)
-    # Re-define simple_makeprompt here for clarity or ensure it's accessible
-    # For this example, let's assume simple_makeprompt from test_prompt_structure is available
-    # If not, it would be defined here:
-    def simple_makeprompt_local(task): # Renamed to avoid conflict if run in certain test runners
-        prompt = "solve: train"
-        for i, ex in enumerate(task.get('train', [])):
-            if 'input' in ex and 'output' in ex:
-                input_str = ' '.join(''.join(map(str, row)) for row in ex['input'])
-                output_str = ' '.join(''.join(map(str, row)) for row in ex['output'])
-                prompt += f" input{i+1} {input_str} output{i+1} 4 2 2 01 {output_str}."
-        prompt += " test"
-        if task.get('test') and task['test'][0].get('input'):
-            test_input = task['test'][0]['input']
-            test_str = ' '.join(''.join(map(str, row)) for row in test_input)
-            prompt += f" tinput1 {test_str} toutput1 "
-        return prompt
-
     split_tasks = mock_data_loader_split(sample_challenge_data)
     
     num_test_items = len(sample_challenge_data['test'])
@@ -252,7 +176,7 @@ def test_multi_test_item_conceptual_pipeline():
 
     prompts = []
     for task_dict in split_tasks:
-        prompts.append(simple_makeprompt_local(task_dict))
+        prompts.append(makeprompt(task_dict))
 
     # 4. Verify prompts
     checks = []

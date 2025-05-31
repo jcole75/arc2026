@@ -14,13 +14,10 @@ if str(project_root_path) not in sys.path:
     sys.path.insert(0, str(project_root_path))
 
 try:
-    from src.modules.dataset_generator import create_ttt_dataset, create_inference_dataset
+    from src.modules.dataset_generator import make_datasets, prep_ttt_dataset
     from src.modules.grid_utils import makeprompt, is_grid, output_to_grid, output_prefix
-    from src.modules.config import APP_CONFIG
+    from src.modules.config import TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
     MODULES_AVAILABLE = True
-    # Define these here using APP_CONFIG, with fallbacks similar to except block
-    TEST_MODE_TTT_ITEMS = APP_CONFIG.get('TEST_MODE_TTT_ITEMS', 10)
-    TEST_MODE_INFERENCE_ITEMS = APP_CONFIG.get('TEST_MODE_INFERENCE_ITEMS', 5)
 except ImportError as e:
     print(f"⚠️  Module import failed: {e}")
     print("Running basic validation tests only...")
@@ -47,7 +44,7 @@ def validate_ttt_dataset(tasks_data, target_items=10):
         return True
     
     try:
-        ttt_dataset = create_ttt_dataset(tasks_data, target_items)
+        ttt_dataset, _ = make_datasets(tasks_data, list(tasks_data.keys()), target_items, 0)
         
         print(f"✓ TTT dataset created with {len(ttt_dataset)} items")
         
@@ -60,13 +57,12 @@ def validate_ttt_dataset(tasks_data, target_items=10):
         for i, item in enumerate(ttt_dataset[:min(3, len(ttt_dataset))]):
             print(f"\n  📋 Validating TTT item {i+1}:")
             
-            # Check required fields
-            if 'prompt' not in item or 'correct_answer' not in item:
-                print(f"    ❌ Missing required fields: {list(item.keys())}")
+            # Check tuple structure (prompt, target)
+            if not isinstance(item, tuple) or len(item) != 2:
+                print(f"    ❌ Invalid item structure: {type(item)}")
                 continue
                 
-            prompt = item['prompt']
-            answer = item['correct_answer']
+            prompt, answer = item
             
             # Validate prompt structure
             if not prompt.startswith('solve: train'):
@@ -117,7 +113,7 @@ def validate_inference_dataset(tasks_data, target_augs=5):
         return True
         
     try:
-        inference_data = create_inference_dataset(tasks_data, target_augs)
+        _, inference_data = make_datasets(tasks_data, list(tasks_data.keys()), 0, target_augs)
         
         print(f"✓ Inference dataset created with {len(inference_data)} tasks")
         
@@ -278,8 +274,7 @@ def main():
     else:
         try:
             # Test that we can create both datasets from same data
-            ttt_data = create_ttt_dataset(tasks_data, 5)
-            inf_data = create_inference_dataset(tasks_data, 3)
+            ttt_data, inf_data = make_datasets(tasks_data, list(tasks_data.keys()), 5, 3)
             
             if len(ttt_data) > 0 and len(inf_data) > 0:
                 tests_passed += 1

@@ -114,24 +114,12 @@ def makeprompt(task: dict) -> str:
 
 def output_to_string(output: str) -> str:
     """Extracts grid string from model output."""
-    try:
-        output = output.replace('\n', ' ').strip()
-        if output.startswith("solve:"):
-            output_parts = output.split("toutput1", 1)
-            if len(output_parts) > 1:
-                output = output_parts[-1].strip()
-            else:
-                pass 
-        parts = output.strip().split('.')
-        if not parts:
-            return ""
-        main_part = parts[0].strip()
-        space_parts = [p for p in main_part.split(' ') if p]
-        if len(space_parts) < 4:
-            return ""
-        return ' '.join(space_parts[4:])
-    except Exception:
-        return ""
+    # remove anything non-numeric, non-space, or non-period
+    output = re.sub(r'[^0-9\s.]', '', output)
+    # take the part of the string before the period
+    output_parts = output.replace('\n', ' ').strip().split('.')[0].strip().split(' ')
+    return ' '.join([part for part in output_parts if part][4:])  # Skip first 4 parts (size, height, width, symbols)
+
 
 def output_to_grid(output: str) -> List[List[int]] | None:
     """Converts model output to grid. Returns None for invalid parsing instead of [[0]]."""
