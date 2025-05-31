@@ -5,10 +5,24 @@ Contains all configuration constants and model settings
 
 import time
 import os
+import collections.abc
 
 # =============================================================================
 # NOTEBOOK OVERRIDE MECHANISM
 # =============================================================================
+
+def deep_update(d, u):
+    """
+    Recursively update a dictionary.
+    If a key in u exists in d and both values are dicts, update d's value recursively.
+    Otherwise, set d's value to u's value.
+    """
+    for k, v in u.items():
+        if isinstance(v, collections.abc.Mapping):
+            d[k] = deep_update(d.get(k, {}), v)
+        else:
+            d[k] = v
+    return d
 
 def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
     """Apply configuration from Kaggle notebook to override defaults"""
@@ -56,8 +70,16 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
             DATA_PATH = notebook_config['DATA_PATH']
     
     if notebook_model_settings:
-        # Override model settings
-        MODEL_SETTINGS.update(notebook_model_settings)
+        # Override model settings using deep update
+        for model_key, notebook_settings_for_model in notebook_model_settings.items():
+            if model_key in MODEL_SETTINGS and \
+               isinstance(MODEL_SETTINGS[model_key], collections.abc.Mapping) and \
+               isinstance(notebook_settings_for_model, collections.abc.Mapping):
+                deep_update(MODEL_SETTINGS[model_key], notebook_settings_for_model)
+            else:
+                # If model_key not in MODEL_SETTINGS or types don't allow deep merge,
+                # replace entire model config
+                MODEL_SETTINGS[model_key] = notebook_settings_for_model
 
 # =============================================================================
 # TIMING CONFIGURATION
@@ -176,88 +198,102 @@ MAX_PERMUTATIONS_TO_SAMPLE = 500
 # =============================================================================
 
 MODEL_SETTINGS = {
-    '/kaggle/input/codet5-large': { #model_fine_tuned
-    # 'model_fine_tuned': {
-        'ttt_enabled': True,
-        'self_ensemble_count': 1,
-        'learning_rate': 3e-5,
-        'weight_decay': 0.0,
-        'num_train_epochs': 1,
-        'gradient_accumulation_steps': 16,
-        'gradient_checkpointing': True,
-        'use_bf16': True,
-        'use_fp16': False,
-        'train_batch_size': 3,
-        'trainable_layer_patterns': None,
-        'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 20000,
-        'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-        'eval_batch_size': 15,
-        'num_beams': 2,
-        'num_return_sequences': 2,
-        'top_k': 50,
-        'top_p': 0.95,
-        'temperature': 0.1,
-        'max_input_length': 2100,
-        'max_target_length': 550,
-        'max_generation_length': 550,
-        'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-        'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-        'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-        'logging_steps': 10,
-        'dataloader_num_workers': 0,
-        'use_torch_compile': False,
-        'use_mixed_precision_inference': True,
-        'use_dynamic_batching': True,
-        'max_tokens_per_batch': 40000,
-        'tokenizer_dropout': {
-            'train': {
-                'enabled': True,
-                'rate': 0.1,
+    '/kaggle/input/codet5-large': {
+        'general': {
+            'ttt_enabled': True,
+            'max_input_length': 2100,
+            'max_target_length': 550,
+            'max_generation_length': 550,
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': True,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': True,
+                    'rate': 0.1,
+                }
             },
-            'inference': {
-                'enabled': True,
-                'rate': 0.1,
-            }
         },
+        'training': {
+            'self_ensemble_count': 1,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.0,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': True,
+            'use_bf16': True,
+            'use_fp16': False,  # Keep this, was already in config.py
+            'train_batch_size': 3, # Keep fixed value from config.py
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 20000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 15,
+            'num_beams': 2,
+            'num_return_sequences': 2,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.1,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': True,
+            'max_tokens_per_batch': 40000,
+        }
     },
     '/kaggle/input/lt5-arc': {
-        'ttt_enabled': True,
-        'self_ensemble_count': 2,
-        'learning_rate': 3e-5,
-        'weight_decay': 0.03,
-        'num_train_epochs': 1,
-        'gradient_accumulation_steps': 16,
-        'gradient_checkpointing': False,
-        'use_bf16': True,
-        'train_batch_size': 10,
-        'trainable_layer_patterns': None,
-        'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
-        'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-        'eval_batch_size': 500,
-        'num_beams': 2,
-        'num_return_sequences': 2,
-        'top_k': 50,
-        'top_p': 0.95,
-        'temperature': 0.1,
-        'max_input_length': 3400,
-        'max_target_length': 600,
-        'max_generation_length': 600,
-        'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-        'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-        'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-        'use_torch_compile': False,
-        'use_mixed_precision_inference': True,
-        'use_dynamic_batching': True,
-        'max_tokens_per_batch': 300000,
-        'tokenizer_dropout': {
-            'train': {
-                'enabled': False,
-                'rate': 0.1,
+        'general': {
+            'ttt_enabled': True,
+            'max_input_length': 3400, # Value from existing config.py
+            'max_target_length': 600,
+            'max_generation_length': 600,
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': False,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': False,
+                    'rate': 0.1,
+                }
             },
-            'inference': {
-                'enabled': False,
-                'rate': 0.1,
-            }
         },
+        'training': {
+            'self_ensemble_count': 2,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.03,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': False,
+            'use_bf16': True,
+            # 'use_fp16': False, # Not present in original lt5-arc config.py, so not adding
+            'train_batch_size': 10, # Keep fixed value from config.py
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
+            'logging_steps': 10,  # Added for consistency with notebook
+            'dataloader_num_workers': 0, # Added for consistency with notebook
+            'use_torch_compile': False,
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 500,
+            'num_beams': 2,
+            'num_return_sequences': 2,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.1,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': True,
+            'max_tokens_per_batch': 300000,
+        }
     },
 }
