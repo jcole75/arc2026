@@ -37,13 +37,13 @@ def load_tokenizer(model_path):
             model_specific_settings = MODEL_SETTINGS[key]
             break
 
-    dropout_config = model_specific_settings.get('tokenizer_dropout', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}
+    dropout_inference_config = model_specific_settings.get('tokenizer_dropout', {}).get('inference', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}
 
     sp_model_kwargs = {}
-    if dropout_config.get('enabled', False) and dropout_config.get('rate') is not None:
-        sp_model_kwargs = {"enable_sampling": True, "alpha": dropout_config['rate']}
-        logger.info(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_config['rate']}")
-        print(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_config['rate']}")
+    if dropout_inference_config.get('enabled', False) and dropout_inference_config.get('rate') is not None:
+        sp_model_kwargs = {"enable_sampling": True, "alpha": dropout_inference_config['rate']}
+        logger.info(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_inference_config['rate']}")
+        print(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_inference_config['rate']}")
 
 
     try:

@@ -37,13 +37,13 @@ def train_for_epochs_tpu(
             model_specific_settings = MODEL_SETTINGS[key]
             break
 
-    tokenizer_dropout_config = model_specific_settings.get('tokenizer_dropout', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}
+    tokenizer_dropout_train_config = model_specific_settings.get('tokenizer_dropout', {}).get('train', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}
 
     config = {
         "model_args": {
             "model_name_or_path": model_name,
-            "tokenizer_dropout_enabled": tokenizer_dropout_config['enabled'],
-            "tokenizer_dropout_rate": tokenizer_dropout_config['rate'],
+            "tokenizer_dropout_enabled": tokenizer_dropout_train_config['enabled'],
+            "tokenizer_dropout_rate": tokenizer_dropout_train_config['rate'],
             "config_name": model_name,
             "tokenizer_name": model_name,
             "cache_dir": None,

@@ -210,8 +210,14 @@ MODEL_SETTINGS = {
         'use_dynamic_batching': True,
         'max_tokens_per_batch': 40000,
         'tokenizer_dropout': {
-            'enabled': False,
-            'rate': 0.1,
+            'train': {
+                'enabled': False,
+                'rate': 0.1,
+            },
+            'inference': {
+                'enabled': False,
+                'rate': 0.1,
+            }
         },
     },
     '/kaggle/input/lt5-arc': {
@@ -244,8 +250,14 @@ MODEL_SETTINGS = {
         'use_dynamic_batching': True,
         'max_tokens_per_batch': 300000,
         'tokenizer_dropout': {
-            'enabled': False,
-            'rate': 0.1,
+            'train': {
+                'enabled': False,
+                'rate': 0.1,
+            },
+            'inference': {
+                'enabled': False,
+                'rate': 0.1,
+            }
         },
     },
 }
