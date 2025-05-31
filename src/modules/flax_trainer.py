@@ -10,6 +10,7 @@ from typing import Callable, Optional
 
 import datasets
 import jax
+# import jax.distributed
 import jax.numpy as jnp
 import numpy as np
 import optax
@@ -249,6 +250,7 @@ data_args = None
 training_args = None
 
 def main():
+    # jax.distributed.initialize()
     global config, data_args, training_args
     parser = HfArgumentParser((ModelArguments, DataTrainingArguments, TrainingArguments))
 
