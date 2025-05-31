@@ -18,7 +18,7 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer, T5TokenizerFast, T5Tokenizer
 from torch.cuda import empty_cache
-from src.modules.config import APP_CONFIG
+from src.modules.config import MODEL_SETTINGS
 import logging
 
 # Import project modules
@@ -37,11 +37,10 @@ def setup_timeout(timeout_seconds):
     signal.alarm(int(timeout_seconds))
 
 def load_tokenizer(model_path):
-    model_settings_from_config = APP_CONFIG.get('MODEL_SETTINGS', {})
     model_specific_settings = None
-    for key in model_settings_from_config:
+    for key in MODEL_SETTINGS:
         if model_path == key or model_path in key or key in model_path:
-            model_specific_settings = model_settings_from_config[key]
+            model_specific_settings = MODEL_SETTINGS[key]
             break
 
     dropout_config = model_specific_settings.get('tokenizer_dropout', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}

@@ -22,7 +22,7 @@ from transformers import (
     T5Tokenizer,
     T5TokenizerFast
 )
-from src.modules.config import APP_CONFIG
+from src.modules.config import MODEL_SETTINGS
 import logging
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ os.environ['JAX_PLATFORMS'] = ''
 
 def load_tokenizer(model_path):
     """Attempt to load tokenizer with fallbacks and apply dropout if configured."""
-    model_settings_from_config = APP_CONFIG.get('MODEL_SETTINGS', {})
+    model_settings_from_config = MODEL_SETTINGS
     model_specific_settings = None
     for key in model_settings_from_config:
         if model_path == key or model_path in key or key in model_path:

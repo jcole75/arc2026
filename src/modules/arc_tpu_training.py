@@ -4,7 +4,7 @@ import os
 import time
 import json
 from typing import Optional, Dict, Any
-from src.modules.config import APP_CONFIG
+from src.modules.config import MODEL_SETTINGS
 
 def train_for_epochs_tpu(
     model_name: str,
@@ -31,7 +31,7 @@ def train_for_epochs_tpu(
     print(f"Training {model_name} for {epochs_to_train} epochs on TPU.")
 
     # Retrieve tokenizer dropout settings
-    model_settings_from_config = APP_CONFIG.get('MODEL_SETTINGS', {})
+    model_settings_from_config = MODEL_SETTINGS
     model_specific_settings = None
     for key in model_settings_from_config:
         if model_name == key or model_name in key or key in model_name:

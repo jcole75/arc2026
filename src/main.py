@@ -36,6 +36,18 @@ def main():
         import src.modules.config as config_module
         config_module.TEST_MODE = True
         globals()['TEST_MODE'] = True
+        
+        # Override model settings to use test mode values
+        for model_path in config_module.MODEL_SETTINGS:
+            if 'training' in config_module.MODEL_SETTINGS[model_path]:
+                config_module.MODEL_SETTINGS[model_path]['training']['target_total_ttt_items'] = config_module.TEST_MODE_TTT_ITEMS
+            if 'inference' in config_module.MODEL_SETTINGS[model_path]:
+                config_module.MODEL_SETTINGS[model_path]['inference']['target_total_inference_items'] = config_module.TEST_MODE_INFERENCE_ITEMS
+        
+        # Update DATA_PATH to reflect new TEST_MODE setting
+        config_module.DATA_PATH = config_module.get_data_path()
+        globals()['DATA_PATH'] = config_module.DATA_PATH
+        
         print("🧪 TEST_MODE enabled via environment variable")
     
     # Setup

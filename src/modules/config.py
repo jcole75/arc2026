@@ -129,19 +129,28 @@ IS_LOCAL = not IS_KAGGLE
 # FILE PATHS
 # =============================================================================
 
+def get_data_path():
+    """Get the appropriate data path based on current TEST_MODE setting"""
+    if IS_KAGGLE:
+        return (
+            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json' if TEST_MODE 
+            else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+        )
+    else:
+        # Local development paths
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        return os.path.join(project_root, 'src', 'tests', 'test_data.json')
+
+# Dynamic data path that respects current TEST_MODE
+DATA_PATH = get_data_path()
+
 if IS_KAGGLE:
-    DATA_PATH = (
-        '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json' 
-        if TEST_MODE else 
-        '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-    )
     RELOAD_PATH = '/kaggle/working/model_fine_tuned'
     SUBMISSION_PATH = '/kaggle/working/submission.json'
     TRAIN_DATA_DISK_PATH = "/kaggle/working/train_dataset_prepared"
 else:
     # Local development paths
     PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    DATA_PATH = os.path.join(PROJECT_ROOT, 'src', 'tests', 'test_data.json')
     RELOAD_PATH = os.path.join(PROJECT_ROOT, 'model_fine_tuned')
     SUBMISSION_PATH = os.path.join(PROJECT_ROOT, 'submission.json')
     TRAIN_DATA_DISK_PATH = os.path.join(PROJECT_ROOT, 'train_dataset_prepared')
