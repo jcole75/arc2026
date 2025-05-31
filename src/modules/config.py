@@ -132,9 +132,8 @@ IS_LOCAL = not IS_KAGGLE
 if IS_KAGGLE:
     DATA_PATH = (
         '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json' 
-        
-        #if TEST_MODE else 
-        #'/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+        if TEST_MODE else 
+        '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
     )
     RELOAD_PATH = '/kaggle/working/model_fine_tuned'
     SUBMISSION_PATH = '/kaggle/working/submission.json'
