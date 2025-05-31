@@ -61,6 +61,8 @@ def main():
     parser.add_argument('--max_target_length', type=int, default=600)
     parser.add_argument('--use_mixed_precision', action='store_true')
     parser.add_argument('--use_gradient_checkpointing', action='store_true')
+    parser.add_argument('--tokenizer_dropout_enabled', action='store_true', help="Enable tokenizer BPE dropout.")
+    parser.add_argument('--tokenizer_dropout_rate', type=float, default=0.1, help="Rate for tokenizer BPE dropout.")
     
     args = parser.parse_args()
     
@@ -69,7 +71,13 @@ def main():
     try:
         print(f"Loading model from {args.model_path}...")
         model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
-        tokenizer = AutoTokenizer.from_pretrained(args.model_path)
+
+        sp_model_kwargs = {}
+        if args.tokenizer_dropout_enabled:
+            sp_model_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
+            print(f"Tokenizer BPE dropout enabled with rate: {args.tokenizer_dropout_rate}")
+
+        tokenizer = AutoTokenizer.from_pretrained(args.model_path, **sp_model_kwargs)
         
         if args.use_gradient_checkpointing:
             if hasattr(model, 'gradient_checkpointing_enable'):

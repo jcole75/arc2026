@@ -154,6 +154,10 @@ def main():
                         'warmup_ratio': 0.1,
                         'save_steps': 10000,  # Don't save intermediate checkpoints
                         'eval_steps': 10000,  # Don't eval during training (for speed)
+
+                        # Tokenizer dropout settings
+                        'tokenizer_dropout_enabled': current_model_settings.get('tokenizer_dropout', {}).get('enabled', False),
+                        'tokenizer_dropout_rate': current_model_settings.get('tokenizer_dropout', {}).get('rate', 0.1),
                     })
                     
                     try:

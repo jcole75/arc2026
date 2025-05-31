@@ -18,10 +18,14 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer, T5TokenizerFast, T5Tokenizer
 from torch.cuda import empty_cache
+from src.modules.config import MODEL_SETTINGS
+import logging
 
 # Import project modules
 from .grid_utils import makeprompt, output_to_grid
 from .transformations import apply_decoder_description, mix_augms
+
+logger = logging.getLogger(__name__)
 
 def timeout_handler(signum, frame):
     rank = os.getenv('LOCAL_RANK', 'N/A')
@@ -33,9 +37,23 @@ def setup_timeout(timeout_seconds):
     signal.alarm(int(timeout_seconds))
 
 def load_tokenizer(model_path):
+    model_specific_settings = None
+    for key in MODEL_SETTINGS:
+        if model_path == key or model_path in key or key in model_path:
+            model_specific_settings = MODEL_SETTINGS[key]
+            break
+
+    dropout_config = model_specific_settings.get('tokenizer_dropout', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}
+
+    sp_model_kwargs = {}
+    if dropout_config.get('enabled', False) and dropout_config.get('rate') is not None:
+        sp_model_kwargs = {"enable_sampling": True, "alpha": dropout_config['rate']}
+        logger.info(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_config['rate']}")
+        print(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_config['rate']}")
+
     for tokenizer_class in [AutoTokenizer, T5Tokenizer, T5TokenizerFast]:
         try:
-            tokenizer = tokenizer_class.from_pretrained(model_path)
+            tokenizer = tokenizer_class.from_pretrained(model_path, **sp_model_kwargs)
             return tokenizer
         except:
             continue

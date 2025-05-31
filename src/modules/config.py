@@ -176,9 +176,9 @@ MAX_PERMUTATIONS_TO_SAMPLE = 500
 # =============================================================================
 
 MODEL_SETTINGS = {
-    # '/kaggle/input/codet5-large': { #model_fine_tuned
-    'model_fine_tuned': {
-        'ttt_enabled': False,
+    '/kaggle/input/codet5-large': { #model_fine_tuned
+    # 'model_fine_tuned': {
+        'ttt_enabled': True,
         'self_ensemble_count': 1,
         'learning_rate': 3e-5,
         'weight_decay': 0.0,
@@ -209,6 +209,16 @@ MODEL_SETTINGS = {
         'use_mixed_precision_inference': True,
         'use_dynamic_batching': True,
         'max_tokens_per_batch': 40000,
+        'tokenizer_dropout': {
+            'train': {
+                'enabled': True,
+                'rate': 0.1,
+            },
+            'inference': {
+                'enabled': True,
+                'rate': 0.1,
+            }
+        },
     },
     '/kaggle/input/lt5-arc': {
         'ttt_enabled': True,
@@ -239,5 +249,15 @@ MODEL_SETTINGS = {
         'use_mixed_precision_inference': True,
         'use_dynamic_batching': True,
         'max_tokens_per_batch': 300000,
+        'tokenizer_dropout': {
+            'train': {
+                'enabled': False,
+                'rate': 0.1,
+            },
+            'inference': {
+                'enabled': False,
+                'rate': 0.1,
+            }
+        },
     },
 }
