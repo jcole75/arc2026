@@ -344,8 +344,8 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
                             if pred_text and pred_text != 'nan':
                                 # Parse the prediction text into grid format
                                 try:
-                                    from .grid_utils import parse_prediction_to_grid
-                                    grid = parse_prediction_to_grid(pred_text)
+                                    from .grid_utils import output_to_grid
+                                    grid = output_to_grid(pred_text)
                                     if grid is not None:
                                         predictions.append(grid)
                                 except Exception as parse_e:

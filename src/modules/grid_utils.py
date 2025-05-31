@@ -120,7 +120,6 @@ def output_to_string(output: str) -> str:
     output_parts = output.replace('\n', ' ').strip().split('.')[0].strip().split(' ')
     return ' '.join([part for part in output_parts if part][4:])  # Skip first 4 parts (size, height, width, symbols)
 
-
 def output_to_grid(output: str) -> List[List[int]] | None:
     """Converts model output to grid. Returns None for invalid parsing instead of [[0]]."""
     try:
@@ -129,124 +128,69 @@ def output_to_grid(output: str) -> List[List[int]] | None:
             # Debug: Print why grid_str is empty
             print(f"[DEBUG] Empty grid_str from output: {output[:200]}...")
             return None
-        rows = []
-        expected_len = -1
+
+        parsed_rows_intermediate = []
+        # Split grid_str into potential row strings and parse each
         for row_str in grid_str.split(' '):
-            if row_str == '':
+            if not row_str:  # Skip empty strings that can result from multiple spaces
                 continue
             try:
+                # Convert character digits in row_str to integers
                 row = [int(c) for c in row_str]
-                if not row:
-                    print(f"[DEBUG] Empty row from row_str: '{row_str}'")
-                    return None
-                if expected_len == -1:
-                    expected_len = len(row)
-                elif len(row) != expected_len:
-                    print(f"[DEBUG] Row length mismatch: expected {expected_len}, got {len(row)} from '{row_str}'")
-                    return None
-                rows.append(row)
+                parsed_rows_intermediate.append(row)
             except ValueError as ve:
-                print(f"[DEBUG] ValueError parsing row '{row_str}': {ve}")
+                # Handle cases where a row_str contains non-digits
+                print(f"[DEBUG] ValueError parsing row string '{row_str}': {ve}")
                 return None
-        if not rows:
-            print(f"[DEBUG] No rows parsed from grid_str: '{grid_str}'")
+        
+        if not parsed_rows_intermediate:
+            # This means grid_str was non-empty but contained no valid row_str parts
+            print(f"[DEBUG] No valid rows parsed from grid_str: '{grid_str}'")
             return None
-        if not is_grid(rows):
-            print(f"[DEBUG] Invalid grid format: shape={len(rows)}x{len(rows[0]) if rows else 0}, sample={rows[0][:5] if rows else 'None'}...")
-            return None
-        return rows
-    except Exception as e:
-        print(f"[DEBUG] Exception in output_to_grid: {e}")
-        return None
 
-def parse_prediction_to_grid(prediction_text: str) -> Optional[List[List[int]]]:
-    """
-    Parse prediction text from TPU inference into grid format.
-    Handles various output formats from the flax_tpu_inference script.
-    """
-    try:
-        # Clean the prediction text
-        prediction_text = prediction_text.strip()
+        # Determine the maximum length among all successfully parsed rows
+        max_len = 0
+        for r_val in parsed_rows_intermediate:
+            if len(r_val) > max_len:
+                max_len = len(r_val)
         
-        if not prediction_text:
-            return None
-        
-        # Try to parse as grid format (space-separated numbers with rows)
-        # Look for patterns like "123 456 789" or multi-line grids
-        lines = prediction_text.split('\n')
-        grid_rows = []
-        
-        for line in lines:
-            line = line.strip()
-            if not line:
-                continue
+        # If max_len is 0 (e.g., all parsed rows were empty lists),
+        # is_grid will later invalidate it, as ARC grids must have width > 0.
+
+        final_rows = []
+        for p_row in parsed_rows_intermediate:
+            current_len = len(p_row)
+            
+            if current_len == max_len:
+                final_rows.append(p_row)
+            elif current_len < max_len:
+                # This row is shorter than the longest row and needs padding.
+                if not p_row: 
+                    # An empty row cannot be padded using its "last character".
+                    print(f"[DEBUG] Cannot pad an initially empty parsed row to meet max_len {max_len}. Original grid_str: '{grid_str}'")
+                    return None 
                 
-            # Try to parse line as row of digits
-            if re.match(r'^[\d\s]+$', line):
-                # Split by spaces and convert to integers
-                try:
-                    if ' ' in line:
-                        # Space-separated format
-                        row = [int(x) for x in line.split()]
-                    else:
-                        # Concatenated digits format
-                        row = [int(x) for x in line]
-                    
-                    if row and all(0 <= x < MAX_SYMBOLS for x in row):
-                        grid_rows.append(row)
-                except ValueError:
-                    continue
+                last_char = p_row[-1] # Get the character to use for padding
+                # Pad the row by appending the last_char
+                padded_row = p_row + [last_char] * (max_len - current_len)
+                final_rows.append(padded_row)
+                print(f"[DEBUG] Padded a row from length {current_len} to {max_len} using char '{last_char}'.")
+            else: # current_len > max_len
+                # This case should not be reached if max_len was correctly found.
+                print(f"[DEBUG] Row length {current_len} is unexpectedly greater than calculated max_len {max_len}. Row: {p_row}. Original grid_str: '{grid_str}'")
+                return None
         
-        # If we couldn't parse as multi-line, try as single string
-        if not grid_rows:
-            # Try parsing as concatenated digits or space-separated
-            if re.match(r'^[\d\s]+$', prediction_text):
-                try:
-                    if ' ' in prediction_text:
-                        # Space-separated format
-                        numbers = [int(x) for x in prediction_text.split()]
-                    else:
-                        # Concatenated digits format
-                        numbers = [int(x) for x in prediction_text]
-                    
-                    # Try to infer grid dimensions
-                    # Common square sizes: 1x1, 2x2, 3x3, etc.
-                    total_nums = len(numbers)
-                    for size in range(1, min(MAX_GRID_SIZE + 1, int(total_nums**0.5) + 2)):
-                        if size * size == total_nums:
-                            # Square grid
-                            grid_rows = []
-                            for i in range(size):
-                                row = numbers[i*size:(i+1)*size]
-                                grid_rows.append(row)
-                            break
-                    
-                    # If not square, try rectangular
-                    if not grid_rows and total_nums > 0:
-                        # Try common rectangular ratios
-                        for height in range(1, min(MAX_GRID_SIZE + 1, total_nums + 1)):
-                            if total_nums % height == 0:
-                                width = total_nums // height
-                                if width <= MAX_GRID_SIZE:
-                                    grid_rows = []
-                                    for i in range(height):
-                                        row = numbers[i*width:(i+1)*width]
-                                        grid_rows.append(row)
-                                    break
-                except ValueError:
-                    pass
-        
-        # Validate the parsed grid
-        if grid_rows and is_grid(grid_rows):
-            return grid_rows
-        
-        # Fallback: try using the existing output_to_grid function
-        result = output_to_grid(prediction_text)
-        if result is not None:
-            return result
-        
-        return None
+        # Validate the fully processed grid.
+        if not is_grid(final_rows):
+            h_debug = len(final_rows)
+            w_debug = len(final_rows[0]) if h_debug > 0 and final_rows[0] is not None else 0
+            sample_debug_str = "".join(map(str, final_rows[0][:5])) if h_debug > 0 and final_rows[0] else ("[]" if h_debug > 0 else "N/A")
+            print(f"[DEBUG] Final grid is invalid according to is_grid. Shape after processing: {h_debug}x{w_debug}, sample of first row: '{sample_debug_str}'. Original grid_str: '{grid_str}'")
+            return None
+            
+        return final_rows
         
     except Exception as e:
-        print(f"Error parsing prediction text '{prediction_text}': {e}")
+        # Catch-all for any other unexpected errors.
+        print(f"[DEBUG] Exception in output_to_grid: {e}. Output was: {output[:200]}...")
         return None
