@@ -283,7 +283,7 @@ The core idea is that filtering is not a single, final step. Instead, it's appli
     *   The list of `active_task_keys` (tasks still considered unsolved).
     *   The specific filter settings for the model that just ran.
 4.  **Output of Filter:** The function returns an updated list of `active_task_keys`. Tasks for which high confidence is now met are removed from this list.
-5.  **Reduced Workload:** Subsequent models or ensemble runs will only process tasks remaining in the updated `active_task_keys` list, saving computation.
+5.  **Reduced Workload:** Subsequent models or ensemble runs will only process tasks remaining in the updated `active_task_keys` list, saving computation or increasing computation on more difficult items (depending on the settings).
 
 **Filtering Logic (`confidence_filter.py`):**
 
@@ -352,14 +352,14 @@ This progressive, configurable filtering mechanism is crucial for managing the c
 
 ## 📊 Data Flow Pipeline
 
-### Training Data Flow
+### Training Data Flow - TTT - Test-Time Training
 ```
 Original Task → Augmentation → Leave-One-Out → TTT Dataset → Fine-tuning
 ```
 
-### Inference Data Flow  
+### Inference Data Flow - AIRV - Augmentation, Inference, Reverse Augmentation, Vote
 ```
-Original Task → Augmentation → Model Inference → Decoding → Vote Aggregation → Submission
+Original Task → Augmentation → Model Inference → Decoding (Reverse Augmentation) → Vote Aggregation → Submission
 ```
 
 ### Quality Control
