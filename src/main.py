@@ -30,6 +30,14 @@ def main():
     
     print(f"🌍 Environment: {'Kaggle' if is_kaggle else 'Local'}")
     
+    # Check for TEST_MODE environment variable override
+    if os.getenv('TEST_MODE', '').lower() in ('true', '1', 'yes'):
+        # Update both global and imported variables
+        import src.modules.config as config_module
+        config_module.TEST_MODE = True
+        globals()['TEST_MODE'] = True
+        print("🧪 TEST_MODE enabled via environment variable")
+    
     # Setup
     setup_multiprocessing()
     if is_kaggle:
@@ -61,8 +69,24 @@ def main():
         model_basename = os.path.basename(model_path_current)
         current_model_settings = MODEL_SETTINGS.get(model_path_current, {})
         
-        is_ttt_enabled_for_model = current_model_settings.get('ttt_enabled', True) and GLOBAL_TTT_ENABLED
-        num_ensemble_runs = current_model_settings.get('self_ensemble_count', 1)
+        # Helper function to get nested config values with fallback to top level
+        def get_nested_setting(setting_name, section=None, default=None):
+            """Get setting from nested config structure with fallback"""
+            # First try the nested structure
+            if section and section in current_model_settings:
+                section_settings = current_model_settings[section]
+                if setting_name in section_settings:
+                    return section_settings[setting_name]
+            
+            # Fallback to top level
+            if setting_name in current_model_settings:
+                return current_model_settings[setting_name]
+                
+            # Return default
+            return default
+        
+        is_ttt_enabled_for_model = get_nested_setting('ttt_enabled', 'general', True) and GLOBAL_TTT_ENABLED
+        num_ensemble_runs = get_nested_setting('self_ensemble_count', 'training', 1)
         
         print(f"\n{'='*70}")
         print(f"Processing Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
@@ -87,8 +111,8 @@ def main():
             data_for_active_tasks = {key: all_task_data[key] for key in active_task_keys if key in all_task_data}
             
             # Generate datasets
-            target_ttt_items_count = current_model_settings.get('target_total_ttt_items', 0) if is_ttt_enabled_for_model else 0
-            target_inference_items_count = current_model_settings.get('target_total_inference_items', 0)
+            target_ttt_items_count = get_nested_setting('target_total_ttt_items', 'training', 0) if is_ttt_enabled_for_model else 0
+            target_inference_items_count = get_nested_setting('target_total_inference_items', 'inference', 0)
             
             print(f"Generating TTT/Inference datasets for {len(data_for_active_tasks)} active tasks...")
             active_keys = list(data_for_active_tasks.keys())
@@ -123,31 +147,41 @@ def main():
                 if len(train_hf_dataset) > 0:
                     print(f"Starting TTT (fine-tuning) with {len(train_hf_dataset)} examples...")
                     
-                    training_arguments_for_script = {
-                        k: current_model_settings.get(k) for k in [
-                            'learning_rate', 'weight_decay', 'num_train_epochs',
-                            'gradient_accumulation_steps', 'max_input_length', 'max_target_length', 
-                            'logging_steps', 'dataloader_num_workers', 
-                            'trainable_layer_patterns'
-                        ] if current_model_settings.get(k) is not None
-                    }
+                    training_arguments_for_script = {}
+                    # Get training settings from nested structure
+                    for k in ['learning_rate', 'weight_decay', 'num_train_epochs',
+                              'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 
+                              'trainable_layer_patterns']:
+                        value = get_nested_setting(k, 'training')
+                        if value is not None:
+                            training_arguments_for_script[k] = value
+                    
+                    # Get general settings that are used in training
+                    for k in ['max_input_length', 'max_target_length']:
+                        value = get_nested_setting(k, 'general')
+                        if value is not None:
+                            training_arguments_for_script[k] = value
                     
                     # Map model settings to training worker parameter names
+                    use_bf16 = get_nested_setting('use_bf16', 'training', False)
+                    use_fp16 = get_nested_setting('use_fp16', 'training', False)
+                    train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
+                    
                     training_arguments_for_script.update({
                         # Mixed precision settings
-                        'use_mixed_precision': current_model_settings.get('use_bf16', False) or current_model_settings.get('use_fp16', False),
-                        'use_bf16': current_model_settings.get('use_bf16', False),
-                        'use_fp16': current_model_settings.get('use_fp16', False),
+                        'use_mixed_precision': use_bf16 or use_fp16,
+                        'use_bf16': use_bf16,
+                        'use_fp16': use_fp16,
                         
                         # Gradient checkpointing
-                        'use_gradient_checkpointing': current_model_settings.get('gradient_checkpointing', False),
+                        'use_gradient_checkpointing': get_nested_setting('gradient_checkpointing', 'training', False),
                         
                         # Batch size
-                        'per_device_train_batch_size': current_model_settings.get('train_batch_size', 1),
-                        'per_device_eval_batch_size': min(current_model_settings.get('train_batch_size', 1) * 2, 8),  # Use 2x train batch size for eval, max 8
+                        'per_device_train_batch_size': train_batch_size,
+                        'per_device_eval_batch_size': min(train_batch_size * 2, 8),  # Use 2x train batch size for eval, max 8
                         
                         # Other settings
-                        'use_torch_compile': current_model_settings.get('use_torch_compile', False),
+                        'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
                         'seed': int(time.time() * 1000) % 100000,
                         
                         # Training control settings for large models
@@ -156,8 +190,8 @@ def main():
                         'eval_steps': 10000,  # Don't eval during training (for speed)
 
                         # Tokenizer dropout settings
-                        'tokenizer_dropout_enabled': current_model_settings.get('tokenizer_dropout', {}).get('enabled', False),
-                        'tokenizer_dropout_rate': current_model_settings.get('tokenizer_dropout', {}).get('rate', 0.1),
+                        'tokenizer_dropout_enabled': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
+                        'tokenizer_dropout_rate': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
                     })
                     
                     try:
@@ -228,16 +262,21 @@ def main():
                     print(f"  Total tasks across all keys: {total_tasks}")
                     print(f"  Total decoders across all keys: {total_decoders}")
                     
-                    prediction_script_settings = {
-                        k: current_model_settings.get(k) for k in [
-                            'eval_batch_size', 'num_beams', 'num_return_sequences',
-                            'top_k', 'top_p', 'temperature', 'max_generation_length',
-                            'max_input_length', 'use_mixed_precision_inference', 
-                            'use_dynamic_batching', 'max_tokens_per_batch'
-                        ] if current_model_settings.get(k) is not None
-                    }
+                    prediction_script_settings = {}
+                    # Get inference settings from nested structure
+                    for k in ['eval_batch_size', 'num_beams', 'num_return_sequences',
+                              'top_k', 'top_p', 'temperature', 'max_generation_length',
+                              'use_mixed_precision_inference', 'use_dynamic_batching', 'max_tokens_per_batch']:
+                        value = get_nested_setting(k, 'inference')
+                        if value is not None:
+                            prediction_script_settings[k] = value
+                    
+                    # Get general settings that are used in inference
+                    max_input_length = get_nested_setting('max_input_length', 'general')
+                    if max_input_length is not None:
+                        prediction_script_settings['max_input_length'] = max_input_length
                     prediction_script_settings.update({
-                        'use_torch_compile': current_model_settings.get('use_torch_compile', False),
+                        'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
                         'expand_factor': EXPAND_FACTOR,
                         'prune_factor': PRUNE_FACTOR
                     })

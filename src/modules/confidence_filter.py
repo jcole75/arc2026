@@ -14,10 +14,25 @@ def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List
     """Filters tasks based on prediction confidence, returning keys that still need processing."""
     print("\n--- Applying Confidence-Based Task Filtering ---")
     
-    # Get filter thresholds from model settings
-    z_score_filter_thresh = model_specific_settings.get('z_score_filtering_threshold', Z_SCORE_THRESHOLD)
-    min_votes_single = model_specific_settings.get('min_votes_for_single_pred_filter', MIN_VOTES_SINGLE_PRED)
-    min_votes_ambiguous_pair = model_specific_settings.get('min_votes_for_ambiguous_filter', MIN_VOTES_AMBIGUOUS)
+    # Get filter thresholds from model settings (with support for nested structure)
+    def get_nested_setting(setting_name, section=None, default=None):
+        """Get setting from nested config structure with fallback"""
+        # First try the nested structure
+        if section and section in model_specific_settings:
+            section_settings = model_specific_settings[section]
+            if setting_name in section_settings:
+                return section_settings[setting_name]
+        
+        # Fallback to top level
+        if setting_name in model_specific_settings:
+            return model_specific_settings[setting_name]
+            
+        # Return default
+        return default
+    
+    z_score_filter_thresh = get_nested_setting('z_score_filtering_threshold', 'inference', Z_SCORE_THRESHOLD)
+    min_votes_single = get_nested_setting('min_votes_for_single_pred_filter', 'inference', MIN_VOTES_SINGLE_PRED)
+    min_votes_ambiguous_pair = get_nested_setting('min_votes_for_ambiguous_filter', 'inference', MIN_VOTES_AMBIGUOUS)
     
     remaining_task_keys_after_filter = []
     num_tasks_filtered_out = 0
