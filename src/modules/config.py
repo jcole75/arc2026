@@ -168,6 +168,7 @@ else:
 
 USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
+GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
 EXPAND_FACTOR = 0
 PRUNE_FACTOR = 0
 

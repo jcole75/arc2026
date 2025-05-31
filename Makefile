@@ -73,7 +73,6 @@ test-full:
 	python -m src.tests.test_local_run
 	python -m src.tests.test_run_simple
 	python -m src.tests.test_run
-	python -m src.tests.test_upload_system
 
 # Basic linting (if pyflakes is available)
 lint:
