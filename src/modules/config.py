@@ -209,6 +209,10 @@ MODEL_SETTINGS = {
         'use_mixed_precision_inference': True,
         'use_dynamic_batching': True,
         'max_tokens_per_batch': 40000,
+        'tokenizer_dropout': {
+            'enabled': False,
+            'rate': 0.1,
+        },
     },
     '/kaggle/input/lt5-arc': {
         'ttt_enabled': True,
@@ -239,5 +243,9 @@ MODEL_SETTINGS = {
         'use_mixed_precision_inference': True,
         'use_dynamic_batching': True,
         'max_tokens_per_batch': 300000,
+        'tokenizer_dropout': {
+            'enabled': False,
+            'rate': 0.1,
+        },
     },
 }

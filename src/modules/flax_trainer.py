@@ -82,6 +82,12 @@ class ModelArguments:
         default="float32",
         metadata={"help": "Floating-point format for model weights and training. Choose from [float32, float16, bfloat16]."}
     )
+    tokenizer_dropout_enabled: Optional[bool] = field(
+        default=None, metadata={"help": "Whether to enable tokenizer dropout."}
+    )
+    tokenizer_dropout_rate: Optional[float] = field(
+        default=None, metadata={"help": "Tokenizer dropout rate."}
+    )
 
 @dataclass
 class DataTrainingArguments:
@@ -269,7 +275,14 @@ def main():
     logger.info(f"Training parameters {training_args}")
 
     config = AutoConfig.from_pretrained(model_args.config_name)
-    tokenizer = AutoTokenizer.from_pretrained(model_args.tokenizer_name)
+
+    sp_model_kwargs = {}
+    if hasattr(model_args, 'tokenizer_dropout_enabled') and model_args.tokenizer_dropout_enabled and \
+       hasattr(model_args, 'tokenizer_dropout_rate') and model_args.tokenizer_dropout_rate is not None:
+        sp_model_kwargs = {"enable_sampling": True, "alpha": model_args.tokenizer_dropout_rate}
+        logger.info(f"Tokenizer BPE dropout enabled with rate: {model_args.tokenizer_dropout_rate}")
+
+    tokenizer = AutoTokenizer.from_pretrained(model_args.tokenizer_name, **sp_model_kwargs)
 
     # Check if flax_model.msgpack exists
     flax_model_path = os.path.join(model_args.model_name_or_path, "flax_model.msgpack")
