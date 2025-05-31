@@ -55,20 +55,16 @@ def grid_to_string(grid: List[List[int]]) -> str:
     except Exception:
         return ""
 
-def output_prefix(grid: List[List[int]]) -> str:
-    """Generates output prefix (size, symbols) for a grid."""
-    if not is_grid(grid):
-        return "0 0 0 0 "
-    try:
-        unique_symbols = set()
-        for row in grid:
-            unique_symbols.update(row)
-        symbols_str = ''.join(map(str, sorted(unique_symbols)))
-        h, w = shape(grid)
-        total_size = w * h + max(0, h - 1)
-        return f'{total_size} {h} {w} {symbols_str} '
-    except Exception:
-        return "0 0 0 0 "
+def output_prefix(grid):
+    outputnums = []
+    for r in grid:
+        for sym in r:
+            if sym not in outputnums:
+                outputnums.append(sym)
+    outputnums = ''.join([str(sym) for sym in outputnums])
+    h, w = shape(grid)
+    totsiz = w * h + h - 1
+    return f'{totsiz} {h} {w} {outputnums} '
 
 def makeprompt(task: dict) -> str:
     """Generates prompt string for a task."""
