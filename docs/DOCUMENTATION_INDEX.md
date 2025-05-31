@@ -9,6 +9,7 @@ This project now includes comprehensive documentation for all aspects of develop
 | Document | Purpose | When to Read |
 |----------|---------|--------------|
 | **`INTERACTION_GUIDE.md`** | Quick start for future sessions | **START HERE** for any future work |
+| `agents.md` | Guide for AI agents working with the codebase | **START HERE (for AI Agents)** |
 | **`PROJECT_DOCUMENTATION.md`** | Complete project overview | Understanding the full system |
 | **`CONFIGURATION_GUIDE.md`** | Configuration system guide | Changing settings/models |
 
