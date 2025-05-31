@@ -131,8 +131,8 @@ else:
 
 if IS_KAGGLE:
     MODEL_PATHS = [
-        'model_fine_tuned',  # Fine-tuned model path
-        # '/kaggle/input/codet5-large',
+        # 'model_fine_tuned',  # Fine-tuned model path
+        '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
     ]
 else:
