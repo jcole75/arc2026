@@ -23,6 +23,8 @@ from transformers import (
     T5TokenizerFast
 )
 
+os.environ['JAX_PLATFORMS'] = ''
+
 def load_tokenizer(model_path):
     """Attempt to load tokenizer with fallbacks"""
     try:
@@ -252,7 +254,11 @@ def main():
     args = parser.parse_args()
 
     print(f"Loading model from {args.model_path}")
-    model = FlaxAutoModelForSeq2SeqLM.from_pretrained(args.model_path)
+    # Check if flax_model.msgpack exists
+    flax_model_path = os.path.join(args.model_path, "flax_model.msgpack")
+    use_from_pt = not os.path.exists(flax_model_path)
+
+    model = FlaxAutoModelForSeq2SeqLM.from_pretrained(args.model_path, from_pt=use_from_pt)
     tokenizer = load_tokenizer(args.model_path)
 
     print(f"Reading input file: {args.input_file}")

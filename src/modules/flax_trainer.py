@@ -270,8 +270,13 @@ def main():
 
     config = AutoConfig.from_pretrained(model_args.config_name)
     tokenizer = AutoTokenizer.from_pretrained(model_args.tokenizer_name)
+
+    # Check if flax_model.msgpack exists
+    flax_model_path = os.path.join(model_args.model_name_or_path, "flax_model.msgpack")
+    use_from_pt = not os.path.exists(flax_model_path)
+
     model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
-        model_args.model_name_or_path, seed=42, dtype=getattr(jnp, model_args.dtype)
+        model_args.model_name_or_path, seed=42, dtype=getattr(jnp, model_args.dtype), from_pt=use_from_pt
     )
 
     if training_args.gradient_checkpointing:

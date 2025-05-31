@@ -136,6 +136,8 @@ def main():
                     training_arguments_for_script.update({
                         # Mixed precision settings
                         'use_mixed_precision': current_model_settings.get('use_bf16', False) or current_model_settings.get('use_fp16', False),
+                        'use_bf16': current_model_settings.get('use_bf16', False),
+                        'use_fp16': current_model_settings.get('use_fp16', False),
                         
                         # Gradient checkpointing
                         'use_gradient_checkpointing': current_model_settings.get('gradient_checkpointing', False),
@@ -260,7 +262,10 @@ def main():
                 print("No inference data generated or no active tasks for inference. Skipping.", file=sys.stderr)
 
             # Cleanup
-            cleanup_directories([RELOAD_PATH])
+            if model_path_for_this_run != RELOAD_PATH:
+                cleanup_directories([RELOAD_PATH])
+            else:
+                print(f"Skipping cleanup of {RELOAD_PATH} as it contains the model used for the current run.")
             
             # Update submission
             print("Updating submission file with aggregated predictions...")

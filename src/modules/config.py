@@ -131,7 +131,8 @@ else:
 
 if IS_KAGGLE:
     MODEL_PATHS = [
-        '/kaggle/input/codet5-large',
+        'model_fine_tuned',  # Fine-tuned model path
+        # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
     ]
 else:
@@ -175,7 +176,8 @@ MAX_PERMUTATIONS_TO_SAMPLE = 500
 # =============================================================================
 
 MODEL_SETTINGS = {
-    '/kaggle/input/codet5-large': {
+    # '/kaggle/input/codet5-large': { #model_fine_tuned
+    'model_fine_tuned': {
         'ttt_enabled': False,
         'self_ensemble_count': 1,
         'learning_rate': 3e-5,
@@ -197,7 +199,7 @@ MODEL_SETTINGS = {
         'temperature': 0.1,
         'max_input_length': 2100,
         'max_target_length': 550,
-        'max_generation_length': 1200,
+        'max_generation_length': 550,
         'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
         'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
         'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
@@ -206,7 +208,7 @@ MODEL_SETTINGS = {
         'use_torch_compile': False,
         'use_mixed_precision_inference': True,
         'use_dynamic_batching': True,
-        'max_tokens_per_batch': 25000,
+        'max_tokens_per_batch': 40000,
     },
     '/kaggle/input/lt5-arc': {
         'ttt_enabled': True,
@@ -229,7 +231,7 @@ MODEL_SETTINGS = {
         'temperature': 0.1,
         'max_input_length': 3400,
         'max_target_length': 600,
-        'max_generation_length': 1200,
+        'max_generation_length': 600,
         'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
         'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
         'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
