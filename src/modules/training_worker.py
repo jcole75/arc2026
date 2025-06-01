@@ -1,3 +1,5 @@
+# File: ./src/modules/training_worker.py
+
 #!/usr/bin/env python3
 """Static training worker script for distributed training."""
 
@@ -17,7 +19,7 @@ sys.stderr.reconfigure(line_buffering=True)
 
 # Suppress warnings
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
-warnings.filterwarnings("ignore", category=FutureWarning, module="transformers") 
+warnings.filterwarnings("ignore", category=FutureWarning, module="transformers")
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 
 from transformers import (
@@ -86,13 +88,16 @@ def main():
 
         tokenizer = AutoTokenizer.from_pretrained(args.model_path, **sp_model_kwargs)
         
-        if args.use_gradient_checkpointing:
-            if hasattr(model, 'gradient_checkpointing_enable'):
-                model.gradient_checkpointing_enable()
-            if hasattr(model, 'encoder') and hasattr(model.encoder, 'gradient_checkpointing'):
-                model.encoder.gradient_checkpointing = True
-            if hasattr(model, 'decoder') and hasattr(model.decoder, 'gradient_checkpointing'):
-                model.decoder.gradient_checkpointing = True
+        # Trainer will handle enabling gradient checkpointing on the model based on TrainingArguments
+        # Manual enabling here can sometimes conflict if not perfectly aligned.
+        # if args.use_gradient_checkpointing:
+        #     if hasattr(model, 'gradient_checkpointing_enable'):
+        #         model.gradient_checkpointing_enable()
+        #         print("Enabled model.gradient_checkpointing_enable()", flush=True)
+        #     if hasattr(model, 'encoder') and hasattr(model.encoder, 'gradient_checkpointing'):
+        #         model.encoder.gradient_checkpointing = True
+        #     if hasattr(model, 'decoder') and hasattr(model.decoder, 'gradient_checkpointing'):
+        #         model.decoder.gradient_checkpointing = True
         
         print(f"Loading dataset from {args.train_data_path}...", flush=True)
         full_dataset = load_from_disk(args.train_data_path)
@@ -101,13 +106,10 @@ def main():
             train_dataset = full_dataset['train']
             eval_dataset = full_dataset.get('test', None)
         else:
-            # Use the full dataset for training (TTT mode)
             train_dataset = full_dataset
             eval_dataset = None
             
-        # For TTT, we typically don't need evaluation
         if eval_dataset is None or len(eval_dataset) == 0:
-            # Create minimal eval dataset for trainer compatibility
             eval_dataset = train_dataset.select(range(min(10, len(train_dataset))))
         
         print(f"Train dataset size: {len(train_dataset)}", flush=True)
@@ -117,15 +119,12 @@ def main():
             inputs = examples["prompt"]
             targets = examples["correct_answer"]
             
-            # Ensure inputs and targets are strings, not lists
             if isinstance(inputs, list):
-                # If inputs is a list, convert each element to string
                 inputs = [str(inp) if not isinstance(inp, str) else inp for inp in inputs]
             else:
                 inputs = [str(inputs)]
                 
             if isinstance(targets, list):
-                # If targets is a list, convert each element to string  
                 targets = [str(tgt) if not isinstance(tgt, str) else tgt for tgt in targets]
             else:
                 targets = [str(targets)]
@@ -134,7 +133,7 @@ def main():
                 inputs, 
                 max_length=args.max_input_length, 
                 truncation=True,
-                padding=True
+                padding=True # Trainer will handle padding if collator needs it
             )
             
             with tokenizer.as_target_tokenizer():
@@ -142,7 +141,7 @@ def main():
                     targets, 
                     max_length=args.max_target_length, 
                     truncation=True,
-                    padding=True
+                    padding=True # Trainer will handle padding if collator needs it
                 )
             
             model_inputs["labels"] = labels["input_ids"]
@@ -154,45 +153,55 @@ def main():
         
         data_collator = DataCollatorForSeq2Seq(
             tokenizer=tokenizer,
-            model=model,
+            model=model, # Model is optional here if tokenizer knows about padding
             padding=True,
             return_tensors="pt"
         )
         
-        training_args = Seq2SeqTrainingArguments(
-            output_dir=args.reload_path,
-            num_train_epochs=args.num_train_epochs,
-            per_device_train_batch_size=args.per_device_train_batch_size,
-            per_device_eval_batch_size=args.per_device_eval_batch_size,
-            gradient_accumulation_steps=args.gradient_accumulation_steps,
-            learning_rate=args.learning_rate,
-            weight_decay=args.weight_decay,
-            warmup_ratio=args.warmup_ratio,
-            logging_steps=args.logging_steps,
-            save_steps=args.save_steps,
-            eval_steps=args.eval_steps,
-            eval_strategy="steps",
-            save_strategy="no",  # Don't save intermediate checkpoints
-            save_total_limit=0,  # Don't keep any intermediate checkpoints
-            load_best_model_at_end=False,  # No need since we're not saving checkpoints
-            metric_for_best_model="eval_loss",
-            greater_is_better=False,
-            report_to="none",
-            dataloader_pin_memory=False,
-            fp16=args.use_mixed_precision and not args.use_bf16 and not torch.cuda.is_bf16_supported(),
-            bf16=args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported()),
-            dataloader_num_workers=args.dataloader_num_workers,
-            remove_unused_columns=True,
-            seed=args.seed,
-            ddp_find_unused_parameters=True if args.use_gradient_checkpointing else None,
-        )
+        training_args_dict = {
+            "output_dir": args.reload_path,
+            "num_train_epochs": args.num_train_epochs,
+            "per_device_train_batch_size": args.per_device_train_batch_size,
+            "per_device_eval_batch_size": args.per_device_eval_batch_size,
+            "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "learning_rate": args.learning_rate,
+            "weight_decay": args.weight_decay,
+            "warmup_ratio": args.warmup_ratio,
+            "logging_steps": args.logging_steps,
+            "save_steps": args.save_steps,
+            "eval_steps": args.eval_steps,
+            "eval_strategy": "steps",
+            "save_strategy": "no",
+            "save_total_limit": 0,
+            "load_best_model_at_end": False,
+            "metric_for_best_model": "eval_loss",
+            "greater_is_better": False,
+            "report_to": "none",
+            "dataloader_pin_memory": False,
+            "fp16": args.use_mixed_precision and not args.use_bf16 and not torch.cuda.is_bf16_supported(),
+            "bf16": args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported()),
+            "dataloader_num_workers": args.dataloader_num_workers,
+            "remove_unused_columns": True, # Important for custom trainer
+            "seed": args.seed,
+            "gradient_checkpointing": args.use_gradient_checkpointing,
+            # Force ddp_find_unused_parameters=True as suggested by the current error.
+            # This overrides previous attempts to set it to False.
+            "ddp_find_unused_parameters": True,
+        }
+        
+        # Print final settings for these critical args
+        print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Final TrainingArguments settings:", flush=True)
+        print(f"  gradient_checkpointing: {training_args_dict['gradient_checkpointing']}", flush=True)
+        print(f"  ddp_find_unused_parameters: {training_args_dict['ddp_find_unused_parameters']}", flush=True)
+
+        training_args = Seq2SeqTrainingArguments(**training_args_dict)
         
         trainer = CustomSeq2SeqTrainer(
             model=model,
             args=training_args,
             train_dataset=tokenized_train,
             eval_dataset=tokenized_eval,
-            tokenizer=tokenizer,
+            tokenizer=tokenizer, # This will show a FutureWarning, it's fine for now
             data_collator=data_collator,
         )
         
@@ -203,7 +212,6 @@ def main():
         trainer.save_model()
         tokenizer.save_pretrained(args.reload_path)
         
-        # Clean up any checkpoint directories that might have been created
         import glob
         checkpoint_dirs = glob.glob(os.path.join(args.reload_path, "checkpoint-*"))
         for checkpoint_dir in checkpoint_dirs:

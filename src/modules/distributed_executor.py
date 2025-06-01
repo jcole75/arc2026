@@ -155,125 +155,136 @@ def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str,
                     print(f"Warning: Failed to remove temp file {temp_file}: {e}", file=sys.stderr)
 
 
-def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str, 
+def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
                          train_args: Dict) -> None:
     """Launches distributed training using accelerate."""
     world_size = torch.cuda.device_count()
     if world_size == 0:
-        raise RuntimeError("No CUDA GPUs available for distributed training.")
-    
-    print(f"Launching distributed training for {os.path.basename(model_path)} on {world_size} GPU(s)...")
-    
-    elapsed_time = time.time() - START_TIME
-    subprocess_timeout = max(300, TOTAL_TIME - elapsed_time - BUFFER_TIME - 60)
-    train_args['timeout'] = int(max(240, subprocess_timeout - 120))
+        print("Warning: No CUDA GPUs detected by torch.cuda.device_count(). Training might fail or run on CPU.")
 
-    # Save dataset to disk
+    num_processes_to_launch = train_args.get("num_processes", world_size if world_size > 0 else 1)
+
+    print(f"Launching distributed training for {os.path.basename(model_path)} on {num_processes_to_launch} process(es)...")
+
+    elapsed_time = time.time() - START_TIME
+    subprocess_timeout_seconds = max(300, TOTAL_TIME - elapsed_time - BUFFER_TIME - 120)
+    train_args['timeout'] = int(max(240, subprocess_timeout_seconds - 60))
+
     if os.path.exists(TRAIN_DATA_DISK_PATH):
         try:
             shutil.rmtree(TRAIN_DATA_DISK_PATH)
         except OSError as e:
             print(f"Warning: Could not remove existing dataset path {TRAIN_DATA_DISK_PATH}: {e}", file=sys.stderr)
     dataset.save_to_disk(TRAIN_DATA_DISK_PATH)
-    
-    # Prepare output directory
+
     if os.path.exists(reload_path):
         try:
             shutil.rmtree(reload_path)
         except OSError as e:
             print(f"Warning: Could not remove existing reload path {reload_path}: {e}", file=sys.stderr)
     os.makedirs(reload_path, exist_ok=True)
-    
-    # Construct accelerate command with static training worker
-    # Use local path for training worker
+
     current_dir = os.path.dirname(os.path.abspath(__file__))
     training_script = os.path.join(current_dir, "training_worker.py")
-    
+
     cmd = [
         sys.executable, "-m", "accelerate.commands.launch",
-        "--num_processes", str(world_size),
+        "--num_processes", str(num_processes_to_launch),
         "--num_machines", "1",
         "--machine_rank", "0",
     ]
-    
-    # Add mixed precision
+
+    mixed_precision_setting = "no"
     if train_args.get('use_mixed_precision'):
-        if torch.cuda.is_bf16_supported():
-            cmd.extend(["--mixed_precision", "bf16"])
+        if train_args.get('use_bf16') and torch.cuda.is_bf16_supported():
+            mixed_precision_setting = "bf16"
+        elif torch.cuda.is_bf16_supported():
+            mixed_precision_setting = "bf16"
+            if not train_args.get('use_bf16'):
+                 print("Note: --use_mixed_precision is True and bfloat16 is supported, using 'bf16'. Explicitly pass --use_bf16 to confirm or --use_fp16 for float16.")
         else:
-            cmd.extend(["--mixed_precision", "fp16"])
-    else:
-        cmd.extend(["--mixed_precision", "no"])
-    
+            mixed_precision_setting = "fp16"
+    cmd.extend(["--mixed_precision", mixed_precision_setting])
+
     cmd.append(training_script)
-    
-    # Add script arguments
+
     cmd.extend(["--model_path", model_path])
-    cmd.extend(["--train_data_path", TRAIN_DATA_DISK_PATH]) # Renamed from --dataset_path
-    cmd.extend(["--reload_path", reload_path]) # Renamed from --output_dir
-    
-    # Convert train_args to command line flags
+    cmd.extend(["--train_data_path", TRAIN_DATA_DISK_PATH])
+    cmd.extend(["--reload_path", reload_path])
+
     for arg_key, arg_value in train_args.items():
-        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled']: # Include tokenizer_dropout
+        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled']:
             if arg_value:
                 cmd.append(f"--{arg_key}")
-        elif arg_key in ['timeout', 'num_train_epochs', 'per_device_train_batch_size', 
+        elif arg_key in ['timeout', 'num_train_epochs', 'per_device_train_batch_size',
                         'per_device_eval_batch_size', 'gradient_accumulation_steps',
                         'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps',
                         'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length',
-                        'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate']: # Include tokenizer_dropout_rate
+                        'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate']:
             if arg_value is not None:
                 cmd.extend([f"--{arg_key}", str(arg_value)])
         elif arg_key == 'trainable_layer_patterns' and arg_value is not None:
-            # Handle list of strings
             for pattern in arg_value:
                 cmd.extend([f"--trainable_layer_patterns", pattern])
-            
-    # Execute command
-    print(f"Executing training command: {' '.join(cmd)}")
+
     try:
         env_vars = os.environ.copy()
         env_vars["OMP_NUM_THREADS"] = "1"
-        
-        # Run with real-time output streaming
-        process = subprocess.Popen(cmd, text=True, cwd='/kaggle/working', env=env_vars,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, 
-                                  bufsize=1, universal_newlines=True)
-        
-        # Stream output in real-time
-        print("Training process started, streaming output:")
-        sys.stdout.flush()
-        
-        try:
-            for line in process.stdout:
-                print(f"[Training] {line.rstrip()}", flush=True)
-            
-            # Wait for process to complete with timeout
-            return_code = process.wait(timeout=subprocess_timeout)
-            
-            if return_code != 0:
-                raise subprocess.CalledProcessError(return_code, cmd)
-                
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
-            raise RuntimeError(f"Distributed training timed out after {subprocess_timeout}s.")
-            
+        env_vars["NCCL_DEBUG"] = "INFO" 
+        env_vars["PYTHONUNBUFFERED"] = "1"
+        env_vars["TORCH_DISTRIBUTED_DEBUG"] = "DETAIL" # Enable detailed DDP debugging
+
+        print(f"Executing training command (with subprocess.run): {' '.join(cmd)}", flush=True)
+        print(f"Environment for subprocess will include: TORCH_DISTRIBUTED_DEBUG={env_vars['TORCH_DISTRIBUTED_DEBUG']}", flush=True)
+
+        completed_process = subprocess.run(
+            cmd,
+            text=True,
+            cwd=os.getcwd(),
+            env=env_vars,
+            timeout=subprocess_timeout_seconds,
+            capture_output=True
+        )
+
+        if completed_process.stdout:
+            print(f"--- Training Worker STDOUT ---\n{completed_process.stdout}\n------------------------------", flush=True)
+        if completed_process.stderr:
+            print(f"--- Training Worker STDERR ---\n{completed_process.stderr}\n------------------------------", flush=True)
+
+        if completed_process.returncode != 0:
+            raise subprocess.CalledProcessError(
+                completed_process.returncode,
+                completed_process.args,
+                output=completed_process.stdout,
+                stderr=completed_process.stderr
+            )
+
+        print("Training process completed successfully via subprocess.run.", flush=True)
+
+    except subprocess.TimeoutExpired as e_timeout:
+        print(f"Distributed training subprocess timed out after {e_timeout.timeout}s.")
+        if e_timeout.stdout:
+            print(f"--- Training Worker STDOUT (Timeout) ---\n{e_timeout.stdout.decode(errors='ignore') if isinstance(e_timeout.stdout, bytes) else e_timeout.stdout}\n------------------------------", flush=True)
+        if e_timeout.stderr:
+            print(f"--- Training Worker STDERR (Timeout) ---\n{e_timeout.stderr.decode(errors='ignore') if isinstance(e_timeout.stderr, bytes) else e_timeout.stderr}\n------------------------------", flush=True)
+        raise RuntimeError(f"Distributed training timed out after {e_timeout.timeout}s.") from e_timeout
+
     except subprocess.CalledProcessError as e:
         print(f"Distributed training failed with return code {e.returncode}.")
         print(f"Command: {' '.join(e.cmd)}")
         raise RuntimeError(f"Distributed training failed. Command: {' '.join(e.cmd)}") from e
-    except RuntimeError:
-        # Re-raise timeout errors from inner try block
-        raise
+
+    except Exception as e_generic:
+        print(f"An unexpected error occurred in train_distributed_gpu: {e_generic}")
+        traceback.print_exc(file=sys.stderr)
+        raise RuntimeError(f"Unexpected error during distributed training setup/execution: {e_generic}") from e_generic
+
     finally:
-        # Cleanup
         if os.path.exists(TRAIN_DATA_DISK_PATH):
             try:
                 shutil.rmtree(TRAIN_DATA_DISK_PATH)
             except OSError as e:
                 print(f"Warning: Failed to remove temp dataset {TRAIN_DATA_DISK_PATH}: {e}", file=sys.stderr)
-
 
 def predict_distributed(model_path: str, infer_data: Dict, keys: List[str], 
                        settings: Dict) -> Dict[str, List[Dict[str, Any]]]: # Return type updated

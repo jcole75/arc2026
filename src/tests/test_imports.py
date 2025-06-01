@@ -66,11 +66,6 @@ try:
 except Exception as e:
     print(f"✗ Failed to import confidence_filter: {e}")
 
-try:
-    from src.modules import worker_scripts
-    print("✓ worker_scripts module imported successfully")
-except Exception as e:
-    print(f"✗ Failed to import worker_scripts: {e}")
 
 try:
     from src.modules import utils
