@@ -53,9 +53,20 @@ def load_tokenizer(model_path):
 
     for tokenizer_class in [AutoTokenizer, T5Tokenizer, T5TokenizerFast]:
         try:
-            tokenizer = tokenizer_class.from_pretrained(model_path, **sp_model_kwargs)
+            current_call_args = {**sp_model_kwargs} # Start with dropout args if any
+
+            # Apply legacy=False and use_fast=True consistently, similar to inference_worker_old.py
+            if tokenizer_class == AutoTokenizer:
+                current_call_args['legacy'] = False
+                current_call_args['use_fast'] = True
+            elif tokenizer_class in [T5Tokenizer, T5TokenizerFast]:
+                current_call_args['legacy'] = False
+            
+            tokenizer = tokenizer_class.from_pretrained(model_path, **current_call_args)
+            logger.info(f"Successfully loaded tokenizer for {model_path} with {tokenizer_class.__name__} and args: {current_call_args}")
             return tokenizer
-        except:
+        except Exception as e:
+            logger.debug(f"Failed to load tokenizer for {model_path} with {tokenizer_class.__name__} and args {current_call_args}: {e}")
             continue
     raise RuntimeError(f"Could not load tokenizer for {model_path}")
 
@@ -145,6 +156,7 @@ def multipredict(model, tokenizer, device, input_tasks, num_beams=1, num_return_
         "do_sample": use_sampling,
         "pad_token_id": tokenizer.pad_token_id,
         "eos_token_id": tokenizer.eos_token_id,
+        "early_stopping": True, # Added to match old behavior more closely
     }
     
     if use_sampling:
@@ -264,21 +276,20 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                                     for i in range(0, len(mixed_tasks_list), eval_batch_size)]
                 
                 for current_task_batch in task_batches:
-                    if not current_task_batch: continue
-                    
-                    batch_pred_groups = multipredict(
+                    predictions_for_batch = multipredict(
                         model, tokenizer, device, current_task_batch,
-                        worker_settings.get('num_beams', 1),
-                        worker_settings.get('num_return_sequences', 1),
-                        worker_settings.get('top_k'),
-                        worker_settings.get('top_p'),
-                        worker_settings.get('temperature', 1.0),
-                        worker_settings.get('max_generation_length', 600),
-                        worker_settings.get('max_input_length', 2048),
-                        worker_settings.get('use_mixed_precision_inference', False)
+                        num_beams=worker_settings.get('num_beams', 1),
+                        num_return_sequences=worker_settings.get('num_return_sequences', 1),
+                        top_k=worker_settings.get('top_k', 50),  # Changed default from None
+                        top_p=worker_settings.get('top_p', 0.95),  # Changed default from None
+                        temperature=worker_settings.get('temperature', 0.8),  # Changed default from 1.0
+                        max_generation_length=worker_settings.get('max_generation_length', 600),
+                        max_input_length=worker_settings.get('max_input_length', 2048),
+                        use_mixed_precision=worker_settings.get('use_mixed_precision', False)
                     )
                     
-                    all_prediction_groups_for_key.extend(batch_pred_groups)
+                    # Post-process predictions for this batch
+                    all_prediction_groups_for_key.extend(predictions_for_batch)
                 
                 flat_decoded_predictions_for_key = []
                 for i, pred_group_for_one_aug_task in enumerate(all_prediction_groups_for_key):
