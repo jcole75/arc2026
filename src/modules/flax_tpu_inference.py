@@ -24,11 +24,15 @@ from transformers import (
 )
 try:
     from src.modules.config import MODEL_SETTINGS
+    from src.modules.grid_utils import output_to_grid
+    from src.modules.transformations import apply_decoder_description
 except ImportError:
     import sys
     import os
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     from src.modules.config import MODEL_SETTINGS
+    from src.modules.grid_utils import output_to_grid
+    from src.modules.transformations import apply_decoder_description
 import logging
 
 logger = logging.getLogger(__name__)
@@ -207,7 +211,9 @@ def run_inference_df_flax(
         pred_loader = data_loader(input_rng, pred_dataset, eval_batch_size, drop_last=False)
         pred_steps = math.ceil(len(pred_dataset) / eval_batch_size)
 
-        predictions = []
+        all_predictions = []  # Store all predictions for proper organization
+        current_dataset_index = 0
+        
         pbar = tqdm(total=pred_steps, desc=f'Predicting for {dataset_file}')
 
         for _ in range(pred_steps):
@@ -220,13 +226,23 @@ def run_inference_df_flax(
                 else:
                     generated_ids = outputs
 
-                batch_size = generated_ids.shape[0]
-                pred_generations = jax.device_get(generated_ids.reshape(batch_size, gen_kwargs["max_length"]))
+                batch_size = generated_ids.shape[0] // gen_kwargs["num_return_sequences"]
+                pred_generations = jax.device_get(generated_ids.reshape(batch_size, gen_kwargs["num_return_sequences"], gen_kwargs["max_length"]))
 
-                for pred in pred_generations:
-                    decoded_text = tokenizer.decode(pred, skip_special_tokens=True)
-                    trimmed_text = ' '.join(decoded_text.strip().split(' ')[grid_starting_index if arc_challenge else 0:])
-                    predictions.append(trimmed_text)
+                for batch_idx in range(batch_size):
+                    predictions_for_this_input = []
+                    for seq_idx in range(gen_kwargs["num_return_sequences"]):
+                        pred = pred_generations[batch_idx, seq_idx]
+                        decoded_text = tokenizer.decode(pred, skip_special_tokens=True)
+                        trimmed_text = ' '.join(decoded_text.strip().split(' ')[grid_starting_index if arc_challenge else 0:])
+                        
+                        # Convert text to grid
+                        grid = output_to_grid(trimmed_text)
+                        if grid is not None:
+                            predictions_for_this_input.append(grid)
+                    
+                    all_predictions.append(predictions_for_this_input)
+                    current_dataset_index += 1
 
                 pbar.update(1)
 
@@ -236,20 +252,52 @@ def run_inference_df_flax(
 
         pbar.close()
 
-        # Create predictions DataFrame
-        column_names = [f"predictions{i}" for i in range(1, gen_kwargs["num_return_sequences"] + 1)]
-        predictions_df = pd.DataFrame([predictions[i:i + len(column_names)] for i in range(0, len(predictions), len(column_names))],
-                                    columns=column_names)
+        # Read original CSV to get decoder information
+        original_df = pd.read_csv(dataset_file)
+        
+        # Apply decoder transformations and create final predictions
+        final_predictions = []
+        for i, predictions_for_input in enumerate(all_predictions):
+            if i < len(original_df):
+                # Get decoder for this input
+                decoder_str = original_df.iloc[i].get('decoder', '[]')
+                try:
+                    import ast
+                    decoder = ast.literal_eval(decoder_str) if decoder_str != '[]' else []
+                except:
+                    decoder = []
+                
+                # Apply decoder transformation to each prediction
+                decoded_predictions = []
+                for grid in predictions_for_input:
+                    decoded_grid = apply_decoder_description(grid, decoder)
+                    decoded_predictions.append(decoded_grid)
+                
+                final_predictions.append(decoded_predictions)
+            else:
+                final_predictions.append(predictions_for_input)
 
-        # Remove blank predictions
-        predictions_df = predictions_df[predictions_df[column_names[0]].astype(str).str.strip() != '']
-
+        # Create predictions DataFrame with proper column structure
+        max_predictions = max(len(preds) for preds in final_predictions) if final_predictions else gen_kwargs["num_return_sequences"]
+        column_names = [f"predictions{i}" for i in range(1, max_predictions + 1)]
+        
+        predictions_data = []
+        for predictions_for_input in final_predictions:
+            row = []
+            for i in range(max_predictions):
+                if i < len(predictions_for_input):
+                    row.append(str(predictions_for_input[i]))
+                else:
+                    row.append("")  # Empty string for missing predictions
+            predictions_data.append(row)
+        
+        predictions_df = pd.DataFrame(predictions_data, columns=column_names)
+        
         # Combine with original data
-        test_df = pd.read_csv(dataset_file)
-        test_df = pd.concat([test_df, predictions_df], axis=1)
-        test_df = test_df.reset_index(drop=True)
+        result_df = pd.concat([original_df, predictions_df], axis=1)
+        result_df = result_df.reset_index(drop=True)
 
-        return test_df
+        return result_df
 
     results_df = get_predictions_dataset(encoded_dataset, dataset_file, prompt_field, eval_batch_size)
 

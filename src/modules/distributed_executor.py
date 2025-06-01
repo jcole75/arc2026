@@ -268,21 +268,27 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         # Convert inference data to list of prompts
         inference_prompts = []
         task_key_mapping = []  # Keep track of which prompt belongs to which task
+        decoder_mapping = []   # Keep track of decoder for each prompt
         
         for key in keys:
             if key in infer_data:
                 data = infer_data[key]
                 tasks = data.get('tasks', [])
+                decoders = data.get('decs', [])
                 
-                for task in tasks:
+                for i, task in enumerate(tasks):
                     prompt = makeprompt(task)
                     inference_prompts.append(prompt)
                     task_key_mapping.append(key)
+                    # Get corresponding decoder, or default empty list if not enough decoders
+                    decoder = decoders[i] if i < len(decoders) else []
+                    decoder_mapping.append(str(decoder))  # Convert to string for CSV
         
         # Create DataFrame for CSV
         df = pd.DataFrame({
             'prompt': inference_prompts,
-            'task_key': task_key_mapping  # Include task key for mapping results back
+            'task_key': task_key_mapping,  # Include task key for mapping results back
+            'decoder': decoder_mapping     # Include decoder for reversal step
         })
         
         # Save as CSV
