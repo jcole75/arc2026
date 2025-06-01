@@ -1,8 +1,4 @@
-"""
-Distributed execution module for ARC Prize 2025 solution
-Handles distributed training and inference
-"""
-
+### File: ./src/modules/distributed_executor.py ###
 import os
 import sys
 import subprocess
@@ -75,7 +71,7 @@ def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str,
         print(f"  {key}: {value}")
     
     # Create JSON config for flax_trainer.py
-    config = {
+    flax_config_dict = { # Renamed to avoid conflict with global config
         "model_args": {
             "model_name_or_path": model_path,
             "config_name": model_path,
@@ -97,7 +93,7 @@ def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str,
             "learning_rate": train_args.get('learning_rate', 3e-5),
             "weight_decay": train_args.get('weight_decay', 0.0),
             "num_train_epochs": train_args.get('num_train_epochs', 1),
-            "warmup_steps": int(train_args.get('warmup_ratio', 0.1) * len(dataset)),
+            "warmup_steps": int(train_args.get('warmup_ratio', 0.1) * len(dataset)), # Ensure dataset is the HF Dataset object
             "logging_steps": train_args.get('logging_steps', 10),
             "save_steps": train_args.get('save_steps', 500),
             "gradient_checkpointing": train_args.get('use_gradient_checkpointing', False),
@@ -107,52 +103,74 @@ def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str,
     }
     
     print(f"[DEBUG] Generated TPU config:")
-    print(f"  dtype: {config['model_args']['dtype']}")
-    print(f"  batch_size: {config['training_args']['per_device_train_batch_size']}")
-    print(f"  gradient_checkpointing: {config['training_args']['gradient_checkpointing']}")
+    print(f"  dtype: {flax_config_dict['model_args']['dtype']}")
+    print(f"  batch_size: {flax_config_dict['training_args']['per_device_train_batch_size']}")
+    print(f"  gradient_checkpointing: {flax_config_dict['training_args']['gradient_checkpointing']}")
     
     # Save config to temporary file
-    config_path = os.path.join(reload_path, "flax_config.json")
-    with open(config_path, 'w') as f:
-        json.dump(config, f, indent=2)
+    config_path_tpu = os.path.join(reload_path, "flax_config.json") # Renamed variable
+    with open(config_path_tpu, 'w') as f:
+        json.dump(flax_config_dict, f, indent=2)
     
     # Use local path for flax training script
     current_dir = os.path.dirname(os.path.abspath(__file__))
     training_script = os.path.join(current_dir, "flax_trainer.py")
     
-    cmd = [sys.executable, training_script, config_path]
+    cmd = [sys.executable, training_script, config_path_tpu]
     
     # Execute command
     print(f"Executing TPU training command: {' '.join(cmd)}")
+    process = None
     try:
         env_vars = os.environ.copy()
         env_vars["OMP_NUM_THREADS"] = "1"
-        
-        process = subprocess.run(cmd, text=True, cwd='/kaggle/working', env=env_vars,
-                                timeout=subprocess_timeout, check=True, capture_output=True)
-        print("TPU training script stdout:\n", process.stdout)
-        if process.stderr:
-            print("TPU training script stderr:\n", process.stderr)
+        env_vars["PYTHONUNBUFFERED"] = "1" # Ensure Python output is unbuffered
+
+        process = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, # Combine stdout and stderr
+            text=True,
+            cwd='/kaggle/working',
+            env=env_vars,
+            bufsize=1, # Line buffering
+            universal_newlines=True # For text mode
+        )
+
+        if process.stdout:
+            for line in iter(process.stdout.readline, ''):
+                print(line, end='', flush=True) # Print line by line
+            process.stdout.close()
+
+        process.wait(timeout=subprocess_timeout) # Wait with timeout
+
+        if process.returncode != 0:
+            raise RuntimeError(f"TPU training script failed with return code {process.returncode}.")
         
         print("TPU training completed successfully!")
         
     except subprocess.TimeoutExpired:
         print(f"TPU training subprocess timed out after {subprocess_timeout}s. Terminating.")
+        if process:
+            process.kill()
+            process.wait()
         raise RuntimeError(f"TPU training timed out after {subprocess_timeout}s.")
-    except subprocess.CalledProcessError as e:
-        print(f"TPU training failed with return code {e.returncode}.")
-        print(f"Command: {' '.join(e.cmd)}")
-        print(f"Stdout: {e.stdout}")
-        print(f"Stderr: {e.stderr}")
-        raise RuntimeError(f"TPU training failed. Command: {' '.join(e.cmd)}") from e
+    except Exception as e: # Catch other errors like CalledProcessError or general exceptions
+        print(f"TPU training failed: {e}.")
+        if process and process.returncode is None: # If process is still running
+            process.kill()
+            process.wait()
+        # If it was a CalledProcessError, e.cmd, e.stdout, e.stderr would be available if captured_output=True
+        # With Popen and manual readline, we've already printed stdout/stderr
+        raise RuntimeError(f"TPU training failed. Error: {e}") from e
     finally:
         # Cleanup files
-        for temp_file in [train_csv_path, config_path]:
+        for temp_file in [train_csv_path, config_path_tpu]:
             if os.path.exists(temp_file):
                 try:
                     os.remove(temp_file)
-                except OSError as e:
-                    print(f"Warning: Failed to remove temp file {temp_file}: {e}", file=sys.stderr)
+                except OSError as e_rm: # Renamed variable
+                    print(f"Warning: Failed to remove temp file {temp_file}: {e_rm}", file=sys.stderr)
 
 
 def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
@@ -168,7 +186,9 @@ def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
 
     elapsed_time = time.time() - START_TIME
     subprocess_timeout_seconds = max(300, TOTAL_TIME - elapsed_time - BUFFER_TIME - 120)
+    # Pass the script-internal timeout to the worker script
     train_args['timeout'] = int(max(240, subprocess_timeout_seconds - 60))
+
 
     if os.path.exists(TRAIN_DATA_DISK_PATH):
         try:
@@ -198,11 +218,11 @@ def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
     if train_args.get('use_mixed_precision'):
         if train_args.get('use_bf16') and torch.cuda.is_bf16_supported():
             mixed_precision_setting = "bf16"
-        elif torch.cuda.is_bf16_supported():
+        elif torch.cuda.is_bf16_supported(): # Default to bf16 if supported and mixed precision is on
             mixed_precision_setting = "bf16"
-            if not train_args.get('use_bf16'):
+            if not train_args.get('use_bf16'): # Only print if it wasn't explicitly bf16
                  print("Note: --use_mixed_precision is True and bfloat16 is supported, using 'bf16'. Explicitly pass --use_bf16 to confirm or --use_fp16 for float16.")
-        else:
+        else: # Fallback to fp16 if bf16 not supported
             mixed_precision_setting = "fp16"
     cmd.extend(["--mixed_precision", mixed_precision_setting])
 
@@ -214,77 +234,74 @@ def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
 
     for arg_key, arg_value in train_args.items():
         if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled']:
-            if arg_value:
+            if arg_value: # If True, add the flag
                 cmd.append(f"--{arg_key}")
         elif arg_key in ['timeout', 'num_train_epochs', 'per_device_train_batch_size',
                         'per_device_eval_batch_size', 'gradient_accumulation_steps',
                         'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps',
                         'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length',
                         'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate']:
-            if arg_value is not None:
+            if arg_value is not None: # Only add if value is provided
                 cmd.extend([f"--{arg_key}", str(arg_value)])
         elif arg_key == 'trainable_layer_patterns' and arg_value is not None:
-            for pattern in arg_value:
+            for pattern in arg_value: # Add multiple times if it's a list
                 cmd.extend([f"--trainable_layer_patterns", pattern])
-
+        # Other args are ignored or handled by `num_processes_to_launch` etc.
+    
+    process = None
     try:
         env_vars = os.environ.copy()
         env_vars["OMP_NUM_THREADS"] = "1"
         env_vars["NCCL_DEBUG"] = "INFO" 
-        env_vars["PYTHONUNBUFFERED"] = "1"
-        env_vars["TORCH_DISTRIBUTED_DEBUG"] = "DETAIL" # Enable detailed DDP debugging
+        env_vars["PYTHONUNBUFFERED"] = "1" # Crucial for accelerate to not buffer child output
+        env_vars["TORCH_DISTRIBUTED_DEBUG"] = "DETAIL"
 
-        print(f"Executing training command (with subprocess.run): {' '.join(cmd)}", flush=True)
-        print(f"Environment for subprocess will include: TORCH_DISTRIBUTED_DEBUG={env_vars['TORCH_DISTRIBUTED_DEBUG']}", flush=True)
-
-        completed_process = subprocess.run(
+        print(f"Executing training command: {' '.join(cmd)}", flush=True)
+        
+        process = subprocess.Popen(
             cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, # Combine stdout and stderr
             text=True,
             cwd=os.getcwd(),
             env=env_vars,
-            timeout=subprocess_timeout_seconds,
-            capture_output=True
+            bufsize=1, # Line buffering
+            universal_newlines=True # For text mode
         )
 
-        if completed_process.stdout:
-            print(f"--- Training Worker STDOUT ---\n{completed_process.stdout}\n------------------------------", flush=True)
-        if completed_process.stderr:
-            print(f"--- Training Worker STDERR ---\n{completed_process.stderr}\n------------------------------", flush=True)
+        if process.stdout:
+            for line in iter(process.stdout.readline, ''):
+                print(line, end='', flush=True) # Print line by line
+            process.stdout.close()
+        
+        process.wait(timeout=subprocess_timeout_seconds)
 
-        if completed_process.returncode != 0:
-            raise subprocess.CalledProcessError(
-                completed_process.returncode,
-                completed_process.args,
-                output=completed_process.stdout,
-                stderr=completed_process.stderr
-            )
+        if process.returncode != 0:
+            # Output has already been streamed.
+            raise RuntimeError(f"Distributed training script failed with return code {process.returncode}.")
 
-        print("Training process completed successfully via subprocess.run.", flush=True)
+        print("Training process completed successfully.", flush=True)
 
-    except subprocess.TimeoutExpired as e_timeout:
-        print(f"Distributed training subprocess timed out after {e_timeout.timeout}s.")
-        if e_timeout.stdout:
-            print(f"--- Training Worker STDOUT (Timeout) ---\n{e_timeout.stdout.decode(errors='ignore') if isinstance(e_timeout.stdout, bytes) else e_timeout.stdout}\n------------------------------", flush=True)
-        if e_timeout.stderr:
-            print(f"--- Training Worker STDERR (Timeout) ---\n{e_timeout.stderr.decode(errors='ignore') if isinstance(e_timeout.stderr, bytes) else e_timeout.stderr}\n------------------------------", flush=True)
-        raise RuntimeError(f"Distributed training timed out after {e_timeout.timeout}s.") from e_timeout
-
-    except subprocess.CalledProcessError as e:
-        print(f"Distributed training failed with return code {e.returncode}.")
-        print(f"Command: {' '.join(e.cmd)}")
-        raise RuntimeError(f"Distributed training failed. Command: {' '.join(e.cmd)}") from e
-
-    except Exception as e_generic:
-        print(f"An unexpected error occurred in train_distributed_gpu: {e_generic}")
-        traceback.print_exc(file=sys.stderr)
-        raise RuntimeError(f"Unexpected error during distributed training setup/execution: {e_generic}") from e_generic
-
+    except subprocess.TimeoutExpired:
+        print(f"Distributed training subprocess timed out after {subprocess_timeout_seconds}s. Terminating.")
+        if process:
+            process.kill()
+            process.wait()
+        raise RuntimeError(f"Distributed training timed out after {subprocess_timeout_seconds}s.")
+    except Exception as e: # Catch other errors like CalledProcessError or general exceptions
+        print(f"Distributed training failed: {e}.")
+        if process and process.returncode is None:
+            process.kill()
+            process.wait()
+        # Detailed error already printed by streaming output
+        raise RuntimeError(f"Distributed training failed. Error: {e}") from e
     finally:
         if os.path.exists(TRAIN_DATA_DISK_PATH):
             try:
                 shutil.rmtree(TRAIN_DATA_DISK_PATH)
-            except OSError as e:
-                print(f"Warning: Failed to remove temp dataset {TRAIN_DATA_DISK_PATH}: {e}", file=sys.stderr)
+            except OSError as e_rm_ds: # Renamed variable
+                print(f"Warning: Failed to remove temp dataset {TRAIN_DATA_DISK_PATH}: {e_rm_ds}", file=sys.stderr)
+
 
 def predict_distributed(model_path: str, infer_data: Dict, keys: List[str], 
                        settings: Dict) -> Dict[str, List[Dict[str, Any]]]: # Return type updated
@@ -355,15 +372,32 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
     ]
     
     print(f"Executing TPU inference command: {' '.join(cmd)}")
+    process = None # Initialize process variable
     try:
         env_vars = os.environ.copy()
         env_vars["OMP_NUM_THREADS"] = "1" # Often good for performance with JAX/XLA
+        env_vars["PYTHONUNBUFFERED"] = "1"
+
+        process = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            cwd='/kaggle/working',
+            env=env_vars,
+            bufsize=1,
+            universal_newlines=True
+        )
+
+        if process.stdout:
+            for line in iter(process.stdout.readline, ''):
+                print(line, end='', flush=True)
+            process.stdout.close()
         
-        process = subprocess.run(cmd, text=True, cwd='/kaggle/working', env=env_vars,
-                                timeout=remaining_script_time, check=True, capture_output=True)
-        print("TPU inference script stdout:\n", process.stdout)
-        if process.stderr:
-            print("TPU inference script stderr:\n", process.stderr)
+        process.wait(timeout=remaining_script_time)
+
+        if process.returncode != 0:
+            raise RuntimeError(f"TPU inference script failed with return code {process.returncode}.")
 
         # Load and process results from temp_output_path
         # Expected CSV columns: task_key, decoder, raw_prediction_text_1, raw_prediction_text_2, ...
@@ -403,24 +437,28 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
             
     except subprocess.TimeoutExpired:
         print(f"TPU inference subprocess timed out after {remaining_script_time}s. Terminating.")
+        if process:
+            process.kill()
+            process.wait()
         raise RuntimeError(f"TPU inference timed out after {remaining_script_time}s.")
-    except subprocess.CalledProcessError as e:
-        print(f"TPU inference script failed with return code {e.returncode}.")
-        print(f"Command: {' '.join(e.cmd)}")
-        print(f"Stdout: {e.stdout}")
-        print(f"Stderr: {e.stderr}")
-        raise RuntimeError(f"TPU inference script failed.") from e
-    except FileNotFoundError:
-        print(f"TPU inference output file not found: {temp_output_path}. Assuming empty results.")
-        return {key: [] for key in keys}
-    except Exception as e_proc:
-        print(f"Failed to process TPU inference results: {e_proc}", file=sys.stderr)
-        return {key: [] for key in keys}
+    except Exception as e: # Catch other errors
+        print(f"TPU inference script failed: {e}.")
+        if process and process.returncode is None:
+            process.kill()
+            process.wait()
+        # Check if it's an error from the script itself (e.g. file not found after execution)
+        if isinstance(e, FileNotFoundError) and str(e) == temp_output_path:
+             print(f"TPU inference output file not found: {temp_output_path}. Assuming empty results.")
+             return {key: [] for key in keys}
+        # For other errors, including if the script failed and didn't produce the file
+        if isinstance(e, RuntimeError) and "failed with return code" in str(e): # Already a runtime error from subprocess
+            raise
+        raise RuntimeError(f"TPU inference script or post-processing failed. Error: {e}") from e
     finally:
         for temp_file in [temp_csv_path, temp_output_path]:
             if os.path.exists(temp_file):
                 try: os.remove(temp_file)
-                except OSError as e_rm: print(f"Warning: Failed to remove temp file {temp_file}: {e_rm}", file=sys.stderr)
+                except OSError as e_rm_tpu: print(f"Warning: Failed to remove temp file {temp_file}: {e_rm_tpu}", file=sys.stderr)
 
 
 def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str], 
@@ -429,26 +467,16 @@ def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str],
     world_size = torch.cuda.device_count()
     if world_size == 0:
         print("Warning: No CUDA GPUs available for distributed inference. Running on CPU (if model supports).")
-        # This path might be slow or not work if CPU is not intended.
-        # For now, let's assume it proceeds but user should be aware.
-        # world_size = 1 # Effectively run on CPU if no GPUs
     
-    # If no GPUs, should ideally not use mp.spawn with nprocs > 1 targeting CUDA devices.
-    # However, the worker script's get_model already falls back to CPU.
-    # For simplicity, if world_size is 0 from torch.cuda.device_count(), we might run a single process.
-    # Let's stick to mp.spawn for now assuming it can handle device="cpu" if no CUDA.
+    num_workers_to_spawn = max(1, world_size) 
 
-    print(f"Launching {world_size if world_size > 0 else 1} GPU/CPU inference worker(s) for model: {os.path.basename(model_path)}...")
+    print(f"Launching {num_workers_to_spawn} GPU/CPU inference worker(s) for model: {os.path.basename(model_path)}...")
     print(f"Total original task keys to process: {len(keys)}")
     
     elapsed_time = time.time() - START_TIME
     remaining_script_time = max(120, TOTAL_TIME - elapsed_time - BUFFER_TIME - 60)
-    # Ensure 'timeout' is in settings for the worker, if not, add a default
     settings['timeout'] = settings.get('timeout', int(remaining_script_time))
 
-    
-    # Distribute keys among workers (even if world_size is 0, implies 1 worker for CPU)
-    num_workers_to_spawn = max(1, world_size) # Spawn at least one worker (for CPU if no GPUs)
     keys_for_each_rank = [[] for _ in range(num_workers_to_spawn)]
     for i, key_item in enumerate(keys):
         keys_for_each_rank[i % num_workers_to_spawn].append(key_item)
@@ -456,23 +484,18 @@ def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str],
     for rank_idx in range(num_workers_to_spawn):
         print(f"  Rank {rank_idx} (Worker {rank_idx+1}/{num_workers_to_spawn}): {len(keys_for_each_rank[rank_idx])} tasks assigned")
     
-    data_subsets_for_spawn = {} # rank_id -> data_for_this_rank
+    data_subsets_for_spawn = {} 
     for rank_id in range(num_workers_to_spawn):
-        subset_for_this_rank = {} # task_key -> {'tasks': [...], 'decs': [...]}
+        subset_for_this_rank = {} 
         for task_key_assigned in keys_for_each_rank[rank_id]:
-            if task_key_assigned in infer_data: # infer_data is the full set for all keys
+            if task_key_assigned in infer_data: 
                 subset_for_this_rank[task_key_assigned] = infer_data[task_key_assigned]
         data_subsets_for_spawn[rank_id] = subset_for_this_rank
         
-        # ... (debug print for data prepared for each rank)
-        
     try:
-        from . import inference_worker # This should be the updated worker
+        from . import inference_worker 
         
         with mp.Manager() as manager:
-            # shared_return_dict stores: rank_id -> rank_results_dict
-            # rank_results_dict stores: task_key -> list_of_aug_results
-            # where aug_result is {'texts': [...], 'decoder': ...}
             shared_return_dict = manager.dict()
             
             print("Starting distributed GPU/CPU inference...")
@@ -482,33 +505,31 @@ def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str],
                     args=(num_workers_to_spawn, data_subsets_for_spawn, model_path, settings, shared_return_dict),
                     nprocs=num_workers_to_spawn,
                     join=True,
-                    daemon=False # Important for processes that might create sub-processes or use CUDA
+                    daemon=False 
                 )
-            else: # Should not happen due to num_workers_to_spawn = max(1, ...)
+            else: 
                 print("Warning: No workers to spawn.")
-
 
             print("Distributed GPU/CPU inference completed. Collecting results...")
             
-            aggregated_results_complex = {} # task_key -> list_of_aug_results
+            aggregated_results_complex = {} 
             
-            for rank_id_processed in range(num_workers_to_spawn): # Iterate over expected ranks
+            for rank_id_processed in range(num_workers_to_spawn): 
                 rank_specific_output = shared_return_dict.get(rank_id_processed, {}) 
                 if isinstance(rank_specific_output, dict):
                     for task_key, aug_results_list_from_worker in rank_specific_output.items():
                         if task_key not in aggregated_results_complex:
                             aggregated_results_complex[task_key] = []
-                        if isinstance(aug_results_list_from_worker, list): # Ensure it's a list
+                        if isinstance(aug_results_list_from_worker, list): 
                              aggregated_results_complex[task_key].extend(aug_results_list_from_worker)
                         else:
                             print(f"Warning: Expected list of aug results for task {task_key} from rank {rank_id_processed}, got {type(aug_results_list_from_worker)}")
                 else:
                      print(f"Warning: Expected dict of results from rank {rank_id_processed}, got {type(rank_specific_output)}")
 
-            # Ensure all original keys (from input `keys` list) have entries in the final result
             for key_item in keys:
                 if key_item not in aggregated_results_complex:
-                    aggregated_results_complex[key_item] = [] # Empty list of augmentations if no results found
+                    aggregated_results_complex[key_item] = [] 
             
             total_aug_results_count = sum(len(augs) for augs in aggregated_results_complex.values())
             print(f"GPU/CPU Inference aggregation complete. Total augmented results: {total_aug_results_count} across {len(aggregated_results_complex)} task keys.")
@@ -516,8 +537,7 @@ def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str],
             
     except ImportError as e_import:
         raise RuntimeError(f"Failed to import inference_worker module: {e_import}") from e_import
-    except Exception as e_spawn: # Catch errors from mp.spawn or during result aggregation
+    except Exception as e_spawn: 
         print(f"Error during distributed GPU/CPU inference execution: {e_spawn}", file=sys.stderr)
         traceback.print_exc(file=sys.stderr)
-        # Return empty structure on major error
         return {key_item: [] for key_item in keys}
