@@ -32,7 +32,7 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
     global DEBUG_MODE, VERBOSE_LOGGING
     global TOTAL_TIME, BUFFER_TIME, START_TIME
     global USE_TPU
-    
+
     if notebook_config:
         # Override main config values
         TEST_MODE = notebook_config.get('TEST_MODE', TEST_MODE)
@@ -42,33 +42,33 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
         GLOBAL_TTT_ENABLED = notebook_config.get('GLOBAL_TTT_ENABLED', GLOBAL_TTT_ENABLED)
         EXPAND_FACTOR = notebook_config.get('EXPAND_FACTOR', EXPAND_FACTOR)
         PRUNE_FACTOR = notebook_config.get('PRUNE_FACTOR', PRUNE_FACTOR)
-        
+
         # Override debug settings
         DEBUG_MODE = notebook_config.get('DEBUG_MODE', DEBUG_MODE)
         VERBOSE_LOGGING = notebook_config.get('VERBOSE_LOGGING', VERBOSE_LOGGING)
-        
+
         # Override TPU setting
         USE_TPU = notebook_config.get('USE_TPU', USE_TPU)
-        
+
         # Override timing settings
         if 'TOTAL_TIME_HOURS' in notebook_config:
             TOTAL_TIME = notebook_config['TOTAL_TIME_HOURS'] * 60 * 60  # Convert hours to seconds
         elif 'TOTAL_TIME_MINUTES' in notebook_config:
             TOTAL_TIME = notebook_config['TOTAL_TIME_MINUTES'] * 60  # Convert minutes to seconds
-        
+
         if 'BUFFER_TIME_MINUTES' in notebook_config:
             BUFFER_TIME = notebook_config['BUFFER_TIME_MINUTES'] * 60  # Convert minutes to seconds
-        
+
         # Reset start time if specified (useful for notebook restarts)
         if 'RESET_START_TIME' in notebook_config and notebook_config['RESET_START_TIME']:
             START_TIME = time.time()
-        
+
         # Override paths
         if 'MODEL_PATHS' in notebook_config:
             MODEL_PATHS = notebook_config['MODEL_PATHS']
         if 'DATA_PATH' in notebook_config:
             DATA_PATH = notebook_config['DATA_PATH']
-    
+
     if notebook_model_settings:
         # Override model settings using deep update
         for model_key, notebook_settings_for_model in notebook_model_settings.items():
@@ -133,7 +133,7 @@ def get_data_path():
     """Get the appropriate data path based on current TEST_MODE setting"""
     if IS_KAGGLE:
         return (
-            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json' if TEST_MODE 
+            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json' if TEST_MODE
             else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
         )
     else:
@@ -162,8 +162,9 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        '/kaggle/input/codet5-large',
+        # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
+        '/kaggle/input/arc-lt5-large', # Added new model
     ]
 else:
     # Local development - use dummy path or skip training
@@ -298,6 +299,54 @@ MODEL_SETTINGS = {
             'use_mixed_precision_inference': True,
             'use_dynamic_batching': True,
             'max_tokens_per_batch': 300000,
+        }
+    },
+    # New model settings for /kaggle/input/arc-lt5-large
+    '/kaggle/input/arc-lt5-large': {
+        'general': {
+            'ttt_enabled': True,
+            'max_input_length': 2000,
+            'max_target_length': 500,
+            'max_generation_length': 500,
+            'tokenizer_dropout': {
+                'train': { 'enabled': False, 'rate': 0.1 },
+                'inference': { 'enabled': False, 'rate': 0.1 }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 2,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.03,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': True,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 1,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 40000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'min_ttt_augmentations': 4 if TEST_MODE else 90,
+            'max_ttt_augmentations': 4 if TEST_MODE else 100,
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 15,
+            'num_beams': 2,
+            'num_return_sequences': 2,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.1,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': True,
+            'max_tokens_per_batch': 55000,
+            'min_inference_augmentations': 4 if TEST_MODE else 90,
+            'max_inference_augmentations': 4 if TEST_MODE else 100,
         }
     },
 }
