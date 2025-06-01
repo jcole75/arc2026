@@ -110,8 +110,8 @@ def makeprompt(task: dict) -> str:
 
 def output_to_string(output: str) -> str:
     """Extracts grid string from model output."""
-    # remove anything non-numeric, non-space, or non-period
-    output = re.sub(r'[^0-9\\s.]', '', output)
+    # remove anything non-numeric, non-literal-space, or non-period
+    output = re.sub(r'[^0-9 .]', '', output)
     # take the part of the string before the period
     output_parts = output.replace('\\n', ' ').strip().split('.')[0].strip().split(' ')
     return ' '.join([part for part in output_parts if part][4:])  # Skip first 4 parts (size, height, width, symbols)
