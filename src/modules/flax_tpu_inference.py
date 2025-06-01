@@ -22,7 +22,13 @@ from transformers import (
     T5Tokenizer,
     T5TokenizerFast
 )
-from src.modules.config import MODEL_SETTINGS
+try:
+    from src.modules.config import MODEL_SETTINGS
+except ImportError:
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    from src.modules.config import MODEL_SETTINGS
 import logging
 
 logger = logging.getLogger(__name__)

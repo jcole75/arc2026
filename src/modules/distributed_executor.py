@@ -312,6 +312,8 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         "--temperature", str(settings.get('temperature', 0.1)),
         "--max_input_length", str(settings.get('max_input_length', 3000)),
         "--max_output_length", str(settings.get('max_generation_length', 600)),
+        # since we remove first 4 downstream, we need to leave them at this point
+        "--grid_starting_index", str(settings.get('grid_starting_index', 0)),
     ]
     
     # Execute command
@@ -345,6 +347,7 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
                                 # Parse the prediction text into grid format
                                 try:
                                     from .grid_utils import output_to_grid
+                                    print(f"Processing prediction: {pred_text}")
                                     grid = output_to_grid(pred_text)
                                     if grid is not None:
                                         predictions.append(grid)
@@ -373,14 +376,14 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
     except subprocess.CalledProcessError as e:
         print(f"TPU inference failed with return code {e.returncode}.")
         raise RuntimeError(f"TPU inference failed. Command: {' '.join(e.cmd)}") from e
-    finally:
-        # Cleanup
-        for temp_file in [temp_csv_path, temp_output_path]:
-            if os.path.exists(temp_file):
-                try:
-                    os.remove(temp_file)
-                except OSError as e:
-                    print(f"Warning: Failed to remove temp file {temp_file}: {e}", file=sys.stderr)
+    # finally:
+    #     # Cleanup
+    #     for temp_file in [temp_csv_path, temp_output_path]:
+    #         if os.path.exists(temp_file):
+    #             try:
+    #                 os.remove(temp_file)
+    #             except OSError as e:
+    #                 print(f"Warning: Failed to remove temp file {temp_file}: {e}", file=sys.stderr)
 
 
 def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str], 

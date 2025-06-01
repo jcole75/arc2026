@@ -51,7 +51,7 @@ run:
 # Run solution in test mode
 run-test:
 	@echo "Running ARC Prize 2025 Solution (Test Mode)..."
-	TEST_MODE=true python -m src.main
+	TEST_MODE=true python3 -m src.main
 
 # Basic tests
 test:
