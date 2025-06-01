@@ -11,6 +11,10 @@ import time
 import traceback
 from random import randint
 
+# Disable output buffering for real-time logs
+sys.stdout.reconfigure(line_buffering=True)
+sys.stderr.reconfigure(line_buffering=True)
+
 # Suppress warnings
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers") 
@@ -44,8 +48,8 @@ class CustomSeq2SeqTrainer(Seq2SeqTrainer):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model_path', required=True)
-    parser.add_argument('--dataset_path', required=True)
-    parser.add_argument('--output_dir', required=True)
+    parser.add_argument('--train_data_path', required=True)
+    parser.add_argument('--reload_path', required=True)
     parser.add_argument('--timeout', type=int, default=3600)
     parser.add_argument('--num_train_epochs', type=float, default=3.0)
     parser.add_argument('--per_device_train_batch_size', type=int, default=1)
@@ -63,19 +67,22 @@ def main():
     parser.add_argument('--use_gradient_checkpointing', action='store_true')
     parser.add_argument('--tokenizer_dropout_enabled', action='store_true', help="Enable tokenizer BPE dropout.")
     parser.add_argument('--tokenizer_dropout_rate', type=float, default=0.1, help="Rate for tokenizer BPE dropout.")
+    parser.add_argument('--dataloader_num_workers', type=int, default=0)
+    parser.add_argument('--use_bf16', action='store_true')
+    parser.add_argument('--seed', type=int, default=42)
     
     args = parser.parse_args()
     
     setup_timeout(args.timeout)
     
     try:
-        print(f"Loading model from {args.model_path}...")
+        print(f"Loading model from {args.model_path}...", flush=True)
         model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
 
         sp_model_kwargs = {}
         if args.tokenizer_dropout_enabled:
             sp_model_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
-            print(f"Tokenizer BPE dropout enabled with rate: {args.tokenizer_dropout_rate}")
+            print(f"Tokenizer BPE dropout enabled with rate: {args.tokenizer_dropout_rate}", flush=True)
 
         tokenizer = AutoTokenizer.from_pretrained(args.model_path, **sp_model_kwargs)
         
@@ -87,8 +94,8 @@ def main():
             if hasattr(model, 'decoder') and hasattr(model.decoder, 'gradient_checkpointing'):
                 model.decoder.gradient_checkpointing = True
         
-        print(f"Loading dataset from {args.dataset_path}...")
-        full_dataset = load_from_disk(args.dataset_path)
+        print(f"Loading dataset from {args.train_data_path}...", flush=True)
+        full_dataset = load_from_disk(args.train_data_path)
         
         if 'train' in full_dataset:
             train_dataset = full_dataset['train']
@@ -103,8 +110,8 @@ def main():
             # Create minimal eval dataset for trainer compatibility
             eval_dataset = train_dataset.select(range(min(10, len(train_dataset))))
         
-        print(f"Train dataset size: {len(train_dataset)}")
-        print(f"Eval dataset size: {len(eval_dataset)} {'(minimal for TTT)' if len(eval_dataset) <= 10 else ''}")
+        print(f"Train dataset size: {len(train_dataset)}", flush=True)
+        print(f"Eval dataset size: {len(eval_dataset)} {'(minimal for TTT)' if len(eval_dataset) <= 10 else ''}", flush=True)
         
         def preprocess_function(examples):
             inputs = examples["prompt"]
@@ -141,7 +148,7 @@ def main():
             model_inputs["labels"] = labels["input_ids"]
             return model_inputs
         
-        print("Preprocessing datasets...")
+        print("Preprocessing datasets...", flush=True)
         tokenized_train = train_dataset.map(preprocess_function, batched=True)
         tokenized_eval = eval_dataset.map(preprocess_function, batched=True)
         
@@ -153,7 +160,7 @@ def main():
         )
         
         training_args = Seq2SeqTrainingArguments(
-            output_dir=args.output_dir,
+            output_dir=args.reload_path,
             num_train_epochs=args.num_train_epochs,
             per_device_train_batch_size=args.per_device_train_batch_size,
             per_device_eval_batch_size=args.per_device_eval_batch_size,
@@ -172,11 +179,12 @@ def main():
             greater_is_better=False,
             report_to="none",
             dataloader_pin_memory=False,
-            fp16=args.use_mixed_precision and not torch.cuda.is_bf16_supported(),
-            bf16=args.use_mixed_precision and torch.cuda.is_bf16_supported(),
-            dataloader_num_workers=0,
+            fp16=args.use_mixed_precision and not args.use_bf16 and not torch.cuda.is_bf16_supported(),
+            bf16=args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported()),
+            dataloader_num_workers=args.dataloader_num_workers,
             remove_unused_columns=True,
-            seed=randint(1, 100),
+            seed=args.seed,
+            ddp_find_unused_parameters=True if args.use_gradient_checkpointing else None,
         )
         
         trainer = CustomSeq2SeqTrainer(
@@ -188,25 +196,25 @@ def main():
             data_collator=data_collator,
         )
         
-        print("Starting training...")
+        print("Starting training...", flush=True)
         trainer.train()
         
-        print(f"Saving final model to {args.output_dir}...")
+        print(f"Saving final model to {args.reload_path}...", flush=True)
         trainer.save_model()
-        tokenizer.save_pretrained(args.output_dir)
+        tokenizer.save_pretrained(args.reload_path)
         
         # Clean up any checkpoint directories that might have been created
         import glob
-        checkpoint_dirs = glob.glob(os.path.join(args.output_dir, "checkpoint-*"))
+        checkpoint_dirs = glob.glob(os.path.join(args.reload_path, "checkpoint-*"))
         for checkpoint_dir in checkpoint_dirs:
             try:
                 import shutil
                 shutil.rmtree(checkpoint_dir)
-                print(f"Cleaned up checkpoint directory: {checkpoint_dir}")
+                print(f"Cleaned up checkpoint directory: {checkpoint_dir}", flush=True)
             except Exception as e:
-                print(f"Warning: Could not clean up {checkpoint_dir}: {e}")
+                print(f"Warning: Could not clean up {checkpoint_dir}: {e}", flush=True)
         
-        print("Training completed successfully!")
+        print("Training completed successfully!", flush=True)
         
     except Exception as e:
         print(f"Training failed: {e}", file=sys.stderr)

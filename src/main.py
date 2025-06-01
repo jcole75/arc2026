@@ -10,6 +10,7 @@ import time
 import json
 import shutil
 from pathlib import Path
+import traceback # For detailed error printing
 
 from .modules.config import *
 from .modules.data_loader import load_data
@@ -19,6 +20,10 @@ from .modules.submission_handler import make_submission
 from .modules.confidence_filter import apply_confidence_filter
 from .modules.utils import setup_multiprocessing, cleanup_directories
 from .modules.scoring import score_if_solutions_available
+
+# Ensure these are available for the new post-processing logic
+from .modules.grid_utils import output_to_grid, is_valid_prediction # is_valid_prediction for filtering
+from .modules.transformations import apply_decoder_description
 
 def main():
     """Main execution function."""
@@ -66,7 +71,8 @@ def main():
     
     all_task_keys_loaded = list(all_task_data.keys())
     active_task_keys = list(all_task_keys_loaded)
-    aggregated_predictions = {key: [] for key in all_task_keys_loaded}
+    # aggregated_predictions will store the final, processed grids for each original task key
+    aggregated_predictions = {key: [] for key in all_task_keys_loaded} 
     
     print(f"Starting main execution loop with {len(MODEL_PATHS)} model(s).")
     print(f"Total tasks loaded: {len(all_task_keys_loaded)}. Test mode: {TEST_MODE}.")
@@ -128,16 +134,16 @@ def main():
             
             print(f"Generating TTT/Inference datasets for {len(data_for_active_tasks)} active tasks...")
             active_keys = list(data_for_active_tasks.keys())
-            print(f"[DEBUG] Active task keys: {active_keys}")
+            # print(f"[DEBUG] Active task keys: {active_keys}") # Can be very long, moved to verbose_logging
             
             ttt_items_generated, inference_data_generated = make_datasets(
                 data_for_active_tasks, active_keys,
                 target_ttt_items_count, target_inference_items_count
             )
             
-            print(f"[DEBUG] Inference data keys after generation: {list(inference_data_generated.keys())}")
-            for key, data in list(inference_data_generated.items())[:3]:
-                print(f"[DEBUG] Task {key}: {len(data.get('tasks', []))} augmentations, {len(data.get('decs', []))} decoders")
+            # print(f"[DEBUG] Inference data keys after generation: {list(inference_data_generated.keys())}") # Moved to verbose_logging
+            # for key, data in list(inference_data_generated.items())[:3]: # Moved to verbose_logging
+            #     print(f"[DEBUG] Task {key}: {len(data.get('tasks', []))} augmentations, {len(data.get('decs', []))} decoders")
             
             # Debug: Show sample TTT items
             if ttt_items_generated:
@@ -190,7 +196,7 @@ def main():
                         
                         # Batch size
                         'per_device_train_batch_size': train_batch_size,
-                        'per_device_eval_batch_size': min(train_batch_size * 2, 8),  # Use 2x train batch size for eval, max 8
+                        # 'per_device_eval_batch_size': min(train_batch_size * 2, 8),  # Not directly passed to TPU
                         
                         # Other settings
                         'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
@@ -212,6 +218,7 @@ def main():
                         print("TTT successful. Using fine-tuned model from:", RELOAD_PATH)
                     except Exception as e_train:
                         print(f"TTT (fine-tuning) failed for model {model_basename}: {e_train}", file=sys.stderr)
+                        traceback.print_exc(file=sys.stderr)
                         model_path_for_this_run = model_path_current
                 else:
                     print("TTT dataset is empty. Skipping fine-tuning phase.", file=sys.stderr)
@@ -219,27 +226,20 @@ def main():
                 print("Skipping TTT for local dummy model.")
             
             # Inference phase
-            print(f"[DEBUG] Before filtering - inference_data_generated has {len(inference_data_generated)} tasks")
-            for key, val in inference_data_generated.items():
-                tasks = val.get('tasks', [])
-                print(f"[DEBUG] Key {key}: has {len(tasks)} tasks, bool(tasks)={bool(tasks)}")
-            
-            inference_data_for_active_tasks = {
+            # Filter inference_data_generated to only include active_task_keys
+            inference_data_for_active_tasks_current_run = {
                 key: val for key, val in inference_data_generated.items()
-                if key in active_task_keys and val.get('tasks')
+                if key in active_task_keys and val.get('tasks') # Ensure there are augmentations
             }
             
-            print(f"[DEBUG] After filtering - inference_data_for_active_tasks has {len(inference_data_for_active_tasks)} tasks")
-            
             # Debug: Show sample inference prompts
-            if inference_data_for_active_tasks:
-                
+            if inference_data_for_active_tasks_current_run:
                 # Show first task's inference prompt
-                first_key = list(inference_data_for_active_tasks.keys())[0]
-                first_data = inference_data_for_active_tasks[first_key]
+                first_key = list(inference_data_for_active_tasks_current_run.keys())[0]
+                first_data = inference_data_for_active_tasks_current_run[first_key]
                 tasks = first_data.get('tasks', [])
                 print(f"[DEBUG] Inference Dataset Sample (first task):")
-                from .modules.grid_utils import makeprompt
+                from .modules.grid_utils import makeprompt # Re-importing locally to ensure this file's version
                 if tasks:
                     print(f"  Task {first_key}:")
                     print(f"    Inference Prompt: {makeprompt(tasks[0])[:150]}...")
@@ -247,30 +247,49 @@ def main():
                     print(f"  Task {first_key}: NO TASKS FOUND!")
                 print(f"    Total inference tasks for this key: {len(tasks)}")                
             
-            if inference_data_for_active_tasks:
+            if inference_data_for_active_tasks_current_run:
                 if model_basename.startswith('local-dummy'):
-                    print(f"Skipping inference for local dummy model. Generating mock predictions for {len(inference_data_for_active_tasks)} tasks...")
+                    print(f"Skipping inference for local dummy model. Generating mock predictions for {len(inference_data_for_active_tasks_current_run)} tasks...")
                     # Generate dummy predictions for local testing
-                    predictions_from_run = {}
-                    for task_key in inference_data_for_active_tasks.keys():
-                        # Create dummy grid predictions (realistic but obviously synthetic)
-                        predictions_from_run[task_key] = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]  # 2 dummy predictions per task
+                    # This mock logic needs to be updated to produce raw_predictions_from_run_complex structure.
+                    # For now, it bypasses the new structure.
+                    mock_raw_predictions_complex = {}
+                    for task_key_dummy in inference_data_for_active_tasks_current_run.keys():
+                        # Simulate 2 raw text predictions for 2 augmented versions of the task
+                        mock_raw_predictions_complex[task_key_dummy] = [
+                            {'texts': ["4 2 2 01 10 01", "4 2 2 01 01 10"], 'decoder': {'geom_name': 'identity', 'colmap_inv': {0:0, 1:1}}},
+                            {'texts': ["4 2 2 01 10 01", "4 2 2 01 01 10"], 'decoder': {'geom_name': 'rot180', 'colmap_inv': {0:0, 1:1}}}
+                        ]
                     
-                    # Aggregate predictions
-                    for task_key, preds_list in predictions_from_run.items():
-                        if task_key in aggregated_predictions:
-                            aggregated_predictions[task_key].extend(preds_list)
-                    
-                    print(f"Mock inference complete for {len(predictions_from_run)} tasks in this run.")
-                else:
-                    print(f"Running inference on {len(inference_data_for_active_tasks)} active tasks...")
+                    # Process mock_raw_predictions_complex through the new post-processing
+                    print(f"Post-processing {sum(len(v) for v in mock_raw_predictions_complex.values())} augmented predictions from mock run...")
+                    for task_key, list_of_aug_results in mock_raw_predictions_complex.items():
+                        if task_key not in aggregated_predictions:
+                            aggregated_predictions[task_key] = []
+                        
+                        final_grids_for_task_key_this_run = []
+                        for aug_result_item in list_of_aug_results:
+                            raw_texts_for_one_aug = aug_result_item.get('texts', [])
+                            decoder_desc_for_one_aug = aug_result_item.get('decoder', {})
+                            
+                            for raw_text_output in raw_texts_for_one_aug:
+                                initial_parsed_grid = output_to_grid(raw_text_output)
+                                if initial_parsed_grid is not None:
+                                    final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
+                                    if is_valid_prediction(final_decoded_grid):
+                                        final_grids_for_task_key_this_run.append(final_decoded_grid)
+                        aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
+                    print(f"Mock inference and post-processing complete for {len(mock_raw_predictions_complex)} tasks in this run.")
+
+                else: # Actual model inference
+                    print(f"Running inference on {len(inference_data_for_active_tasks_current_run)} active tasks...")
                     
                     # Debug: Trace what gets serialized to workers
                     print(f"[DEBUG] About to pass data to inference workers:")
-                    print(f"  Data type: {type(inference_data_for_active_tasks)}")
-                    print(f"  Data size: {len(inference_data_for_active_tasks)} keys")
-                    total_tasks = sum(len(data.get('tasks', [])) for data in inference_data_for_active_tasks.values())
-                    total_decoders = sum(len(data.get('decs', [])) for data in inference_data_for_active_tasks.values())
+                    print(f"  Data type: {type(inference_data_for_active_tasks_current_run)}")
+                    print(f"  Data size: {len(inference_data_for_active_tasks_current_run)} keys")
+                    total_tasks = sum(len(data.get('tasks', [])) for data in inference_data_for_active_tasks_current_run.values())
+                    total_decoders = sum(len(data.get('decs', [])) for data in inference_data_for_active_tasks_current_run.values())
                     print(f"  Total tasks across all keys: {total_tasks}")
                     print(f"  Total decoders across all keys: {total_decoders}")
                     
@@ -289,8 +308,8 @@ def main():
                         prediction_script_settings['max_input_length'] = max_input_length
                     prediction_script_settings.update({
                         'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
-                        'expand_factor': EXPAND_FACTOR,
-                        'prune_factor': PRUNE_FACTOR
+                        'expand_factor': EXPAND_FACTOR, # Passed to inference worker's mix_augs
+                        'prune_factor': PRUNE_FACTOR    # Passed to inference worker's mix_augs
                     })
                     
                     # Ensure num_return_sequences <= num_beams
@@ -298,23 +317,53 @@ def main():
                         prediction_script_settings['num_return_sequences'] = prediction_script_settings['num_beams']
                     
                     try:
-                        predictions_from_run = predict_distributed(
-                            model_path_for_this_run, inference_data_for_active_tasks,
-                            list(inference_data_for_active_tasks.keys()),
+                        # predict_distributed returns:
+                        # task_key -> list of {'texts': [raw_text_for_seq1, ...], 'decoder': decoder_desc_for_this_aug}
+                        raw_predictions_from_run_complex = predict_distributed(
+                            model_path_for_this_run, 
+                            inference_data_for_active_tasks_current_run, # Pass filtered data
+                            list(inference_data_for_active_tasks_current_run.keys()), # Pass filtered keys
                             prediction_script_settings
                         )
                         
-                        # Aggregate predictions
-                        for task_key, preds_list in predictions_from_run.items():
-                            if task_key in aggregated_predictions:
-                                aggregated_predictions[task_key].extend(preds_list)
+                        # **** NEW POST-PROCESSING LOGIC ****
+                        print(f"Post-processing {sum(len(v) for v in raw_predictions_from_run_complex.values())} augmented predictions from run...")
+                        for task_key, list_of_aug_results in raw_predictions_from_run_complex.items():
+                            if task_key not in aggregated_predictions: # Should be pre-initialized
+                                aggregated_predictions[task_key] = []
+                            
+                            # Accumulate final grids for THIS task_key from THIS run's predictions
+                            final_grids_for_task_key_this_run = [] 
+                            for aug_result_item in list_of_aug_results: # aug_result_item is {'texts': [...], 'decoder': ...}
+                                raw_texts_for_one_aug = aug_result_item.get('texts', [])
+                                decoder_desc_for_one_aug = aug_result_item.get('decoder', {})
+                                
+                                for raw_text_output in raw_texts_for_one_aug:
+                                    # 1. Convert raw text to grid
+                                    initial_parsed_grid = output_to_grid(raw_text_output) # Returns None if invalid
+                                    
+                                    if initial_parsed_grid is not None: 
+                                        # 2. Apply decoder transformation
+                                        final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
+                                        
+                                        # Optional: Validate final_decoded_grid before adding
+                                        if is_valid_prediction(final_decoded_grid): # is_valid_prediction checks for [[0]] etc.
+                                            final_grids_for_task_key_this_run.append(final_decoded_grid)
+                                        # else:
+                                        #     debug_print(f"Post-TTT/decoder grid {final_decoded_grid} invalid for task {task_key}")
+                                    # else:
+                                        # debug_print(f"Raw text to grid conversion failed for task {task_key}: {raw_text_output[:60]}...")
+                            
+                            # Extend the global aggregated_predictions with results from this run
+                            aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
                         
-                        print(f"Inference complete for {len(predictions_from_run)} tasks in this run.")
+                        print(f"Inference and post-processing complete for {len(raw_predictions_from_run_complex)} tasks in this run.")
                         
-                    except Exception as e_infer:
-                        print(f"Inference failed for model {model_basename}, run {run_num+1}: {e_infer}", file=sys.stderr)
+                    except Exception as e_infer_main:
+                        print(f"Inference or main post-processing failed for model {model_basename}, run {run_num+1}: {e_infer_main}", file=sys.stderr)
+                        traceback.print_exc(file=sys.stderr)
             else:
-                print("No inference data generated or no active tasks for inference. Skipping.", file=sys.stderr)
+                print("No inference data generated or no active tasks for inference in this run. Skipping inference.", file=sys.stderr)
 
             # Cleanup
             if model_path_for_this_run != RELOAD_PATH:

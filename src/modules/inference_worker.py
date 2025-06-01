@@ -8,7 +8,7 @@ import torch
 import signal
 import time
 import traceback
-import tqdm
+import tqdm # Keep for rank 0 progress display
 from random import randint
 
 # Suppress warnings
@@ -18,12 +18,15 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer, T5TokenizerFast, T5Tokenizer
 from torch.cuda import empty_cache
-from src.modules.config import MODEL_SETTINGS
+from src.modules.config import MODEL_SETTINGS # For tokenizer dropout config
 import logging
 
-# Import project modules
-from .grid_utils import makeprompt, output_to_grid
-from .transformations import apply_decoder_description, mix_augms
+# Import project modules - grid_utils for makeprompt, transformations for mix_augms
+from .grid_utils import makeprompt 
+# apply_decoder_description and output_to_grid are NOT used here anymore for final processing
+from .transformations import mix_augms 
+# We need transformations.identity for the default if mix_augms or other parts expect it.
+# However, mix_augms itself does not use geometric transformations.
 
 logger = logging.getLogger(__name__)
 
@@ -38,29 +41,42 @@ def setup_timeout(timeout_seconds):
 
 def load_tokenizer(model_path):
     model_specific_settings = None
-    for key in MODEL_SETTINGS:
+    # Use MODEL_SETTINGS from config.py for tokenizer dropout
+    # This assumes MODEL_SETTINGS is available in the worker's environment
+    # or that this worker is part of the same package.
+    # from src.modules.config import MODEL_SETTINGS # Already imported
+
+    for key in MODEL_SETTINGS: # MODEL_SETTINGS is from the imported config
         if model_path == key or model_path in key or key in model_path:
             model_specific_settings = MODEL_SETTINGS[key]
             break
 
-    dropout_config = model_specific_settings.get('tokenizer_dropout', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}
+    # Get the 'inference' part of tokenizer_dropout settings
+    dropout_config = {}
+    if model_specific_settings and 'tokenizer_dropout' in model_specific_settings.get('general', {}):
+        dropout_config = model_specific_settings['general']['tokenizer_dropout'].get('inference', {'enabled': False, 'rate': 0.1})
+    else: # Fallback if structure is slightly different or missing
+        dropout_config = model_specific_settings.get('tokenizer_dropout', {}).get('inference', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}
+
 
     sp_model_kwargs = {}
     if dropout_config.get('enabled', False) and dropout_config.get('rate') is not None:
         sp_model_kwargs = {"enable_sampling": True, "alpha": dropout_config['rate']}
         logger.info(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_config['rate']}")
-        print(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_config['rate']}")
+        # print(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_config['rate']}") # Can be noisy
 
     for tokenizer_class in [AutoTokenizer, T5Tokenizer, T5TokenizerFast]:
         try:
-            current_call_args = {**sp_model_kwargs} # Start with dropout args if any
+            current_call_args = {**sp_model_kwargs} 
 
-            # Apply legacy=False and use_fast=True consistently, similar to inference_worker_old.py
             if tokenizer_class == AutoTokenizer:
                 current_call_args['legacy'] = False
                 current_call_args['use_fast'] = True
             elif tokenizer_class in [T5Tokenizer, T5TokenizerFast]:
-                current_call_args['legacy'] = False
+                # T5Tokenizer/Fast don't typically use legacy=False in the same way,
+                # but ensure consistency if specific behaviors are desired.
+                # Often, use_fast=True is implicit or handled by AutoTokenizer.
+                 pass # No specific extra args for T5Tokenizers here unless needed
             
             tokenizer = tokenizer_class.from_pretrained(model_path, **current_call_args)
             logger.info(f"Successfully loaded tokenizer for {model_path} with {tokenizer_class.__name__} and args: {current_call_args}")
@@ -70,137 +86,155 @@ def load_tokenizer(model_path):
             continue
     raise RuntimeError(f"Could not load tokenizer for {model_path}")
 
+
 def get_model(model_path, rank, use_torch_compile=False):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
-    tokenizer = load_tokenizer(model_path)
+    tokenizer = load_tokenizer(model_path) # Uses the updated load_tokenizer
     model = AutoModelForSeq2SeqLM.from_pretrained(model_path)
     model.to(device)
-    model.eval()
+    model.eval() # Set to evaluation mode
     
     if use_torch_compile and hasattr(torch, 'compile'):
         try:
-            model = torch.compile(model)
+            # Using mode="reduce-overhead" for inference if applicable, or default.
+            model = torch.compile(model, mode="reduce-overhead")
+            logger.info(f"[Rank {rank}] Model compiled with torch.compile(mode='reduce-overhead').")
         except Exception as e:
-            print(f"[Rank {rank}] Warning: torch.compile failed: {e}")
+            logger.warning(f"[Rank {rank}] torch.compile failed: {e}. Proceeding without compilation.")
     
     return model, tokenizer, device
 
-def dynamic_batch_worker(task_list, max_tokens_per_batch):
+def dynamic_batch_worker(task_list_with_prompts, max_tokens_per_batch):
+    """
+    Batches tasks based on estimated prompt token lengths.
+    task_list_with_prompts: list of (task_item_dict, prompt_string, original_index)
+    Returns: list of batches, where each batch is [(task_item_dict, prompt_string, original_index), ...]
+    """
     batches = []
-    current_batch_tasks = []
+    current_batch_items = []
     current_batch_tokens = 0
     
-    for task_item in task_list:
-        task_prompt = makeprompt(task_item)
-        if not task_prompt or "[prompt_error]" in task_prompt:
-            continue
-            
-        estimated_tokens = len(task_prompt.split())
+    # Sort by prompt length to potentially improve packing (shortest first)
+    # This might interact with cache locality if prompts are very different.
+    # For ARC, prompt structure is somewhat similar, so this might be okay.
+    # sorted_tasks_with_prompts = sorted(task_list_with_prompts, key=lambda x: len(x[1])) # x[1] is prompt string
+
+    # No sorting, process in given order:
+    sorted_tasks_with_prompts = task_list_with_prompts
+
+    for task_item_dict, prompt_str, original_idx in sorted_tasks_with_prompts:
+        # Using actual token count would be better but slower. Split by space is a rough estimate.
+        estimated_tokens = len(prompt_str.split()) 
         
-        if current_batch_tokens + estimated_tokens > max_tokens_per_batch and current_batch_tasks:
-            batches.append(current_batch_tasks)
-            current_batch_tasks = [task_item]
+        if current_batch_tokens + estimated_tokens > max_tokens_per_batch and current_batch_items:
+            batches.append(current_batch_items)
+            current_batch_items = [(task_item_dict, prompt_str, original_idx)]
             current_batch_tokens = estimated_tokens
         else:
-            current_batch_tasks.append(task_item)
+            current_batch_items.append((task_item_dict, prompt_str, original_idx))
             current_batch_tokens += estimated_tokens
     
-    if current_batch_tasks:
-        batches.append(current_batch_tasks)
+    if current_batch_items:
+        batches.append(current_batch_items)
         
     return batches
 
-def multipredict(model, tokenizer, device, input_tasks, num_beams=1, num_return_sequences=1,
+
+def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of prompt strings
+                 num_beams=1, num_return_sequences=1,
                  top_k=None, top_p=None, temperature=1.0, max_generation_length=600,
                  max_input_length=2048, use_mixed_precision=False):
-    if not input_tasks:
-        return []
-        
-    prompts_to_process = []
-    valid_task_indices = []
-    for i, task_dict in enumerate(input_tasks):
-        prompt = makeprompt(task_dict)
-        if prompt and "[prompt_error]" not in prompt and "[no_valid_train_examples]" not in prompt and "[missing_input]" not in prompt:
-            prompts_to_process.append(prompt)
-            valid_task_indices.append(i)
-            # Debug: Show sample prompt
-            if i == 0:
-                print(f"[DEBUG] Sample prompt: {prompt[:300]}...")
-        else:
-            print(f"[DEBUG] Invalid prompt for task {i}: {prompt[:100]}...")
-
-    default_grid_output = [[[0]] for _ in range(max(1, num_return_sequences))]
     
-    if not prompts_to_process:
-        return [list(default_grid_output) for _ in input_tasks] 
+    if not prompts_for_batch:
+        return [] # Return empty list if no prompts
+
+    # Default output for each prompt if generation fails for it
+    actual_num_return_sequences = min(num_return_sequences, num_beams)
+    default_text_outputs_for_one_prompt = [""] * actual_num_return_sequences
     
     try:
         tokenized_inputs = tokenizer(
-            prompts_to_process, return_tensors="pt", padding=True, 
+            prompts_for_batch, return_tensors="pt", padding=True, 
             truncation=True, max_length=max_input_length
         )
         input_ids = tokenized_inputs.input_ids.to(device)
         attention_mask = tokenized_inputs.attention_mask.to(device)
     except Exception as e:
-        return [list(default_grid_output) for _ in input_tasks]
+        logger.error(f"Tokenization failed in multipredict: {e}")
+        # Return default (empty strings) for all prompts in this batch
+        return [list(default_text_outputs_for_one_prompt) for _ in prompts_for_batch]
 
-    actual_num_return_sequences = min(num_return_sequences, num_beams)
     
-    use_sampling = bool((top_k is not None and top_k > 0) or 
-                        (top_p is not None and 0.0 < top_p < 1.0))
-
     gen_kwargs = {
-        "max_length": max_generation_length,
-        "num_beams": num_beams,
-        "num_return_sequences": actual_num_return_sequences,
-        "do_sample": use_sampling,
         "pad_token_id": tokenizer.pad_token_id,
         "eos_token_id": tokenizer.eos_token_id,
-        "early_stopping": True, # Added to match old behavior more closely
+        "early_stopping": True,
+        # attention_mask is passed directly to model.generate
     }
-    
-    if use_sampling:
+
+    # Determine if sampling should be performed
+    # If temperature is explicitly 0 or less, it implies greedy/beam search, so do_sample should be False.
+    if temperature is not None and temperature <= 0.0:
+        gen_kwargs["do_sample"] = False
+    else:
+        # Sample if top_k/top_p are set, or if temperature is set for sampling (e.g., >0 and <1.0),
+        # and typically when num_beams is 1.
+        is_sampling_params_set = (top_k is not None and top_k > 0) or \
+                                 (top_p is not None and 0.0 < top_p < 1.0)
+        is_valid_sampling_temp = (temperature is not None and temperature > 0.0)
+
+        if num_beams == 1 and (is_sampling_params_set or is_valid_sampling_temp):
+            gen_kwargs["do_sample"] = True
+        else: # Multi-beam search or no clear sampling intent / invalid sampling temperature
+            gen_kwargs["do_sample"] = False
+
+    gen_kwargs["max_length"] = max_generation_length
+    gen_kwargs["num_beams"] = num_beams
+    gen_kwargs["num_return_sequences"] = actual_num_return_sequences
+
+    if gen_kwargs["do_sample"]:
+        if temperature is not None and temperature > 0.0: # Temperature must be positive for sampling
+             gen_kwargs["temperature"] = float(temperature)
         if top_k is not None and top_k > 0:
             gen_kwargs["top_k"] = top_k
         if top_p is not None and 0.0 < top_p < 1.0:
             gen_kwargs["top_p"] = top_p
-        if temperature != 1.0:
-            gen_kwargs["temperature"] = temperature
 
-    generated_outputs_batched = []
+
+    raw_text_outputs_for_batch = [] # List of lists: [[texts_for_prompt1], [texts_for_prompt2], ...]
     
     try:
-        if use_mixed_precision:
-            with torch.autocast(device_type="cuda", dtype=torch.float16):
-                model_outputs = model.generate(input_ids, **gen_kwargs)
-        else:
-            model_outputs = model.generate(input_ids, **gen_kwargs)
+        with torch.no_grad(): 
+            if use_mixed_precision and torch.cuda.is_available(): 
+                compute_dtype = torch.float16
+                if hasattr(torch.cuda, 'is_bf16_supported') and torch.cuda.is_bf16_supported():
+                    compute_dtype = torch.bfloat16
+                with torch.amp.autocast(device_type="cuda", dtype=compute_dtype):
+                    model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+            else:
+                model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
         
-        decoded_texts = tokenizer.batch_decode(model_outputs, skip_special_tokens=True)
+        # model_outputs shape: (batch_size * num_return_sequences, seq_len)
+        decoded_texts_flat = tokenizer.batch_decode(model_outputs, skip_special_tokens=True)
         
-        output_idx = 0
-        for batch_idx in range(len(prompts_to_process)):
-            texts_for_this_prompt = decoded_texts[output_idx : output_idx + actual_num_return_sequences]
+        # Group decoded texts by original prompt
+        num_prompts_in_batch = len(prompts_for_batch)
+        for i in range(num_prompts_in_batch):
+            start_idx = i * actual_num_return_sequences
+            end_idx = start_idx + actual_num_return_sequences
+            texts_for_this_prompt = decoded_texts_flat[start_idx:end_idx]
+            raw_text_outputs_for_batch.append(texts_for_this_prompt)
             
-            # Debug: Show sample raw model outputs
-            if batch_idx == 0 and len(texts_for_this_prompt) > 0:
-                print(f"[DEBUG] Sample raw model output: {texts_for_this_prompt[0][:200]}...")
-            
-            grids_for_this_prompt = [output_to_grid(txt) for txt in texts_for_this_prompt]
-            # Filter out None values from failed parsing
-            grids_for_this_prompt = [grid for grid in grids_for_this_prompt if grid is not None]
-            generated_outputs_batched.append(grids_for_this_prompt)
-            output_idx += actual_num_return_sequences
+            if i == 0 and os.getenv('LOCAL_RANK', '0') == '0': # Debug for rank 0
+                if texts_for_this_prompt:
+                     logger.debug(f"Sample raw model output text (rank 0): {texts_for_this_prompt[0][:200]}...")
             
     except Exception as e:
-        generated_outputs_batched = [list(default_grid_output) for _ in prompts_to_process]
-    
-    final_results_mapped = [list(default_grid_output) for _ in input_tasks]
-    for i, original_task_idx in enumerate(valid_task_indices):
-        if i < len(generated_outputs_batched):
-            final_results_mapped[original_task_idx] = generated_outputs_batched[i]
+        logger.error(f"model.generate failed in multipredict: {e}", exc_info=True)
+        raw_text_outputs_for_batch = [list(default_text_outputs_for_one_prompt) for _ in prompts_for_batch]
             
-    return final_results_mapped
+    return raw_text_outputs_for_batch
+
 
 def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_worker, worker_settings, return_dict_mp):
     timeout_duration = worker_settings.get('timeout', 3600)
@@ -210,120 +244,134 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         use_torch_compile_setting = worker_settings.get('use_torch_compile', False)
         model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting)
         
-        eval_batch_size = worker_settings.get('eval_batch_size', 16)
+        eval_batch_size = worker_settings.get('eval_batch_size', 16) # This is max batch size for fixed batching
         use_dynamic_batching_setting = worker_settings.get('use_dynamic_batching', False)
-        max_tokens_batch = worker_settings.get('max_tokens_per_batch', 8192)
+        max_tokens_batch = worker_settings.get('max_tokens_per_batch', 8192) # For dynamic batching
         
-        worker_predictions_map = {}
+        worker_predictions_map = {} 
         
-        # Extract data for this rank
         infer_data_for_rank = data_subsets_for_spawn.get(rank, {})
         
-        # Debug: Show what data was received by this worker
-        print(f"[DEBUG Rank {rank}] Received data_subsets_for_spawn type: {type(data_subsets_for_spawn)}")
-        print(f"[DEBUG Rank {rank}] Available ranks: {list(data_subsets_for_spawn.keys()) if isinstance(data_subsets_for_spawn, dict) else 'Not a dict'}")
-        print(f"[DEBUG Rank {rank}] Data for rank {rank}: {type(infer_data_for_rank)}")
-        print(f"[DEBUG Rank {rank}] Task keys for rank {rank}: {list(infer_data_for_rank.keys()) if isinstance(infer_data_for_rank, dict) else 'Not a dict'}")
-        
-        if isinstance(infer_data_for_rank, dict) and infer_data_for_rank:
-            first_key = list(infer_data_for_rank.keys())[0]
-            first_data = infer_data_for_rank[first_key]
-            print(f"[DEBUG Rank {rank}] First task data structure: {type(first_data)}")
-            if isinstance(first_data, dict):
-                tasks = first_data.get('tasks', [])
-                decs = first_data.get('decs', [])
-                print(f"[DEBUG Rank {rank}] First task contents: {len(tasks)} tasks, {len(decs)} decoders")
-        
+        # ... (debug logging for data_subsets_for_spawn and infer_data_for_rank)
+
         task_iterator = list(infer_data_for_rank.items())
         
-        print(f"[Rank {rank}] Starting inference on {len(task_iterator)} tasks...")
-        
         if rank == 0:
-            task_iterator = tqdm.tqdm(task_iterator, desc=f"Rank {rank} Processing", unit="task")
-        
-        for task_idx, (task_key, data_for_task_key) in enumerate(task_iterator):
-            if rank == 0 and task_idx % 5 == 0:  # Progress every 5 tasks for rank 0
-                print(f"[Rank {rank}] Processing task {task_idx + 1}/{len(list(infer_data_for_rank.items()))}: {task_key}")
-            elif rank != 0 and task_idx % 10 == 0:  # Less frequent for other ranks
-                print(f"[Rank {rank}] Processing task {task_idx + 1}/{len(list(infer_data_for_rank.items()))}: {task_key}")
+            logger.info(f"[Rank 0] Starting inference on {len(task_iterator)} tasks...")
+            task_iterator_progress = tqdm.tqdm(task_iterator, desc=f"Rank 0 Processing", unit="task", disable=not (rank==0))
+        else:
+            logger.info(f"[Rank {rank}] Starting inference on {len(task_iterator)} tasks...")
+            task_iterator_progress = task_iterator # No tqdm for other ranks to reduce noise
+
+        for task_idx, (task_key, data_for_task_key) in enumerate(task_iterator_progress):
+            # ... (progress logging)
             try:
-                task_augmentations = data_for_task_key.get('tasks', [])
-                decoder_descriptions = data_for_task_key.get('decs', [])
+                task_augmentations_from_data = data_for_task_key.get('tasks', []) # List of aug_task_dicts
+                decoder_descriptions_from_data = data_for_task_key.get('decs', []) # List of decoder_dicts
                 
-                # Debug: Show data structure for first task on rank 0
-                if rank == 0 and task_idx == 0:
-                    print(f"[DEBUG Rank {rank}] Task data structure: tasks={len(task_augmentations)}, decoders={len(decoder_descriptions)}")
-                    if task_augmentations:
-                        print(f"[DEBUG Rank {rank}] Sample task keys: {list(task_augmentations[0].keys()) if task_augmentations[0] else 'empty'}")
+                # ... (debug logging for specific task structure)
                 
                 expand_f = worker_settings.get('expand_factor', 0.0)
                 prune_f = worker_settings.get('prune_factor', 0.0)
                 
+                # mixed_tasks_list: list of aug_task_dicts
+                # mixed_decoders_list: list of corresponding decoder_dicts
                 mixed_tasks_list, mixed_decoders_list = mix_augms(
-                    task_augmentations, decoder_descriptions, expand_f, prune_f
+                    task_augmentations_from_data, decoder_descriptions_from_data, expand_f, prune_f
                 )
                 
                 if not mixed_tasks_list:
-                    worker_predictions_map[task_key] = []
+                    worker_predictions_map[task_key] = [] 
                     continue
                 
-                all_prediction_groups_for_key = []
+                results_for_this_task_key = [] # To store {'texts': [...], 'decoder': ...} for each aug
                 
+                # Prepare data for batching: (aug_task_dict, prompt_string, original_aug_index)
+                # This helps re-associate decoders after batching if order changes.
+                items_to_batch = []
+                for i, aug_task_dict in enumerate(mixed_tasks_list):
+                    prompt = makeprompt(aug_task_dict)
+                    if prompt and "[prompt_error]" not in prompt: # Filter invalid prompts early
+                        items_to_batch.append((aug_task_dict, prompt, i)) # i is original index in mixed_tasks_list
+                    else:
+                        logger.warning(f"[Rank {rank}] Invalid prompt for task {task_key}, aug {i}. Skipping this aug.")
+                        # Need to handle this skipped aug if we want to keep decoder list aligned.
+                        # For now, if prompt is bad, that aug is skipped.
+                
+                if not items_to_batch:
+                    worker_predictions_map[task_key] = []
+                    continue
+
+                task_batches_for_inference_with_indices = []
                 if use_dynamic_batching_setting:
-                    task_batches = dynamic_batch_worker(mixed_tasks_list, max_tokens_batch)
-                else:
-                    task_batches = [mixed_tasks_list[i : i + eval_batch_size] 
-                                    for i in range(0, len(mixed_tasks_list), eval_batch_size)]
-                
-                for current_task_batch in task_batches:
-                    predictions_for_batch = multipredict(
-                        model, tokenizer, device, current_task_batch,
+                    # dynamic_batch_worker input: list of (task_item_dict, prompt_string, original_index)
+                    task_batches_for_inference_with_indices = dynamic_batch_worker(items_to_batch, max_tokens_batch)
+                else: # Fixed batching
+                    for i in range(0, len(items_to_batch), eval_batch_size):
+                        task_batches_for_inference_with_indices.append(items_to_batch[i : i + eval_batch_size])
+
+                # Process batches
+                # This will store raw_text_lists, ordered according to items_to_batch
+                all_raw_text_groups_ordered = [None] * len(mixed_tasks_list) # Initialize with None for all augs
+
+                for batch_with_indices in task_batches_for_inference_with_indices:
+                    if not batch_with_indices: continue
+                    
+                    # Extract only prompts for the model
+                    prompts_in_current_batch = [item[1] for item in batch_with_indices] # item[1] is prompt_str
+                    original_indices_in_current_batch = [item[2] for item in batch_with_indices] # item[2] is original_aug_index
+
+                    # multipredict returns list of [texts_for_task1_in_batch], [texts_for_task2_in_batch], ...
+                    raw_text_predictions_for_batch = multipredict(
+                        model, tokenizer, device, prompts_in_current_batch,
                         num_beams=worker_settings.get('num_beams', 1),
                         num_return_sequences=worker_settings.get('num_return_sequences', 1),
-                        top_k=worker_settings.get('top_k', 50),  # Changed default from None
-                        top_p=worker_settings.get('top_p', 0.95),  # Changed default from None
-                        temperature=worker_settings.get('temperature', 0.8),  # Changed default from 1.0
+                        top_k=worker_settings.get('top_k', 50),
+                        top_p=worker_settings.get('top_p', 0.95),
+                        temperature=worker_settings.get('temperature', 0.1),
                         max_generation_length=worker_settings.get('max_generation_length', 600),
                         max_input_length=worker_settings.get('max_input_length', 2048),
-                        use_mixed_precision=worker_settings.get('use_mixed_precision', False)
+                        use_mixed_precision=worker_settings.get('use_mixed_precision_inference', False)
                     )
                     
-                    # Post-process predictions for this batch
-                    all_prediction_groups_for_key.extend(predictions_for_batch)
-                
-                flat_decoded_predictions_for_key = []
-                for i, pred_group_for_one_aug_task in enumerate(all_prediction_groups_for_key):
-                    if i < len(mixed_decoders_list):
-                        current_decoder = mixed_decoders_list[i]
-                        for single_predicted_grid in pred_group_for_one_aug_task:
-                            decoded_grid = apply_decoder_description(single_predicted_grid, current_decoder)
-                            flat_decoded_predictions_for_key.append(decoded_grid)
+                    # Place results back into all_raw_text_groups_ordered using original_indices
+                    for i_batch, orig_idx in enumerate(original_indices_in_current_batch):
+                        if i_batch < len(raw_text_predictions_for_batch):
+                             all_raw_text_groups_ordered[orig_idx] = raw_text_predictions_for_batch[i_batch]
+                        else: # Should not happen if multipredict returns result for every prompt
+                             all_raw_text_groups_ordered[orig_idx] = [""] * min(worker_settings.get('num_return_sequences', 1), worker_settings.get('num_beams', 1))
 
-                worker_predictions_map[task_key] = flat_decoded_predictions_for_key
+
+                # Combine raw texts with their decoders
+                # Iterate based on the original mixed_tasks_list order
+                for i in range(len(mixed_tasks_list)): # i is original_aug_index
+                    # Check if this aug (index i) was processed and has results
+                    raw_texts_for_one_aug = all_raw_text_groups_ordered[i]
+                    if raw_texts_for_one_aug is None: # This aug was skipped due to bad prompt
+                        continue
+
+                    current_decoder = mixed_decoders_list[i]
+                    results_for_this_task_key.append({
+                        'texts': raw_texts_for_one_aug, 
+                        'decoder': current_decoder
+                    })
+
+                worker_predictions_map[task_key] = results_for_this_task_key
                 
-                # Debug: Show sample predictions for first few tasks on rank 0
-                if rank == 0 and task_idx < 3:
-                    sample_count = min(2, len(flat_decoded_predictions_for_key))
-                    print(f"[Rank {rank}] Task {task_key}: {len(flat_decoded_predictions_for_key)} predictions, sample: {flat_decoded_predictions_for_key[:sample_count]}")
-                
-                # Show completion for certain tasks
-                if rank == 0 and (task_idx + 1) % 5 == 0:
-                    print(f"[Rank {rank}] Completed {task_idx + 1}/{len(task_iterator)} tasks")
+                # ... (debug prints for sample predictions)
                 
             except Exception as e_task:
-                print(f"[Worker Rank {rank}] Error processing task_key {task_key}: {e_task}", file=sys.stderr)
-                traceback.print_exc(file=sys.stderr)
-                worker_predictions_map[task_key] = []
+                logger.error(f"[Worker Rank {rank}] Error processing task_key {task_key}: {e_task}", exc_info=True)
+                worker_predictions_map[task_key] = [] 
             finally:
                 if torch.cuda.is_available():
                     empty_cache()
         
-        print(f"[Rank {rank}] Inference completed. Processed {len(worker_predictions_map)} tasks successfully.")
+        logger.info(f"[Rank {rank}] Inference completed. Processed {len(worker_predictions_map)} task keys successfully.")
         return_dict_mp[rank] = worker_predictions_map
         
     except Exception as e_worker_main:
-        print(f"[Worker Rank {rank}] General error in predict_worker: {e_worker_main}", file=sys.stderr)
-        traceback.print_exc(file=sys.stderr)
+        logger.error(f"[Worker Rank {rank}] General error in predict_worker: {e_worker_main}", exc_info=True)
         return_dict_mp[rank] = {} 
     finally:
         signal.alarm(0)

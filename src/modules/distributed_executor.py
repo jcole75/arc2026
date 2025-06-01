@@ -11,11 +11,15 @@ import time
 import torch
 import torch.multiprocessing as mp
 from datasets import Dataset
-from typing import Dict, List
+from typing import Dict, List, Any
 import json
+import pandas as pd # For TPU CSV processing
+import ast # For parsing decoder string from CSV
+
 from .config import (START_TIME, TOTAL_TIME, BUFFER_TIME, TRAIN_DATA_DISK_PATH)
 from . import config
-
+from .grid_utils import makeprompt # For TPU input prep
+import traceback
 
 def train_distributed(model_path: str, dataset: Dataset, reload_path: str, 
                      train_args: Dict) -> None:
@@ -125,7 +129,10 @@ def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str,
         env_vars["OMP_NUM_THREADS"] = "1"
         
         process = subprocess.run(cmd, text=True, cwd='/kaggle/working', env=env_vars,
-                                timeout=subprocess_timeout, check=True)
+                                timeout=subprocess_timeout, check=True, capture_output=True)
+        print("TPU training script stdout:\n", process.stdout)
+        if process.stderr:
+            print("TPU training script stderr:\n", process.stderr)
         
         print("TPU training completed successfully!")
         
@@ -134,6 +141,9 @@ def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str,
         raise RuntimeError(f"TPU training timed out after {subprocess_timeout}s.")
     except subprocess.CalledProcessError as e:
         print(f"TPU training failed with return code {e.returncode}.")
+        print(f"Command: {' '.join(e.cmd)}")
+        print(f"Stdout: {e.stdout}")
+        print(f"Stderr: {e.stderr}")
         raise RuntimeError(f"TPU training failed. Command: {' '.join(e.cmd)}") from e
     finally:
         # Cleanup files
@@ -199,20 +209,25 @@ def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
     
     # Add script arguments
     cmd.extend(["--model_path", model_path])
-    cmd.extend(["--dataset_path", TRAIN_DATA_DISK_PATH])
-    cmd.extend(["--output_dir", reload_path])
+    cmd.extend(["--train_data_path", TRAIN_DATA_DISK_PATH]) # Renamed from --dataset_path
+    cmd.extend(["--reload_path", reload_path]) # Renamed from --output_dir
     
     # Convert train_args to command line flags
     for arg_key, arg_value in train_args.items():
-        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision']:
+        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled']: # Include tokenizer_dropout
             if arg_value:
                 cmd.append(f"--{arg_key}")
         elif arg_key in ['timeout', 'num_train_epochs', 'per_device_train_batch_size', 
                         'per_device_eval_batch_size', 'gradient_accumulation_steps',
                         'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps',
-                        'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length']:
+                        'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length',
+                        'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate']: # Include tokenizer_dropout_rate
             if arg_value is not None:
                 cmd.extend([f"--{arg_key}", str(arg_value)])
+        elif arg_key == 'trainable_layer_patterns' and arg_value is not None:
+            # Handle list of strings
+            for pattern in arg_value:
+                cmd.extend([f"--trainable_layer_patterns", pattern])
             
     # Execute command
     print(f"Executing training command: {' '.join(cmd)}")
@@ -220,16 +235,37 @@ def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
         env_vars = os.environ.copy()
         env_vars["OMP_NUM_THREADS"] = "1"
         
-        # Run with real-time output
-        process = subprocess.run(cmd, text=True, cwd='/kaggle/working', env=env_vars,
-                                timeout=subprocess_timeout, check=True)
+        # Run with real-time output streaming
+        process = subprocess.Popen(cmd, text=True, cwd='/kaggle/working', env=env_vars,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, 
+                                  bufsize=1, universal_newlines=True)
+        
+        # Stream output in real-time
+        print("Training process started, streaming output:")
+        sys.stdout.flush()
+        
+        try:
+            for line in process.stdout:
+                print(f"[Training] {line.rstrip()}", flush=True)
             
-    except subprocess.TimeoutExpired:
-        print(f"Training subprocess timed out after {subprocess_timeout}s. Terminating.")
-        raise RuntimeError(f"Distributed training timed out after {subprocess_timeout}s.")
+            # Wait for process to complete with timeout
+            return_code = process.wait(timeout=subprocess_timeout)
+            
+            if return_code != 0:
+                raise subprocess.CalledProcessError(return_code, cmd)
+                
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            raise RuntimeError(f"Distributed training timed out after {subprocess_timeout}s.")
+            
     except subprocess.CalledProcessError as e:
         print(f"Distributed training failed with return code {e.returncode}.")
+        print(f"Command: {' '.join(e.cmd)}")
         raise RuntimeError(f"Distributed training failed. Command: {' '.join(e.cmd)}") from e
+    except RuntimeError:
+        # Re-raise timeout errors from inner try block
+        raise
     finally:
         # Cleanup
         if os.path.exists(TRAIN_DATA_DISK_PATH):
@@ -238,8 +274,9 @@ def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
             except OSError as e:
                 print(f"Warning: Failed to remove temp dataset {TRAIN_DATA_DISK_PATH}: {e}", file=sys.stderr)
 
+
 def predict_distributed(model_path: str, infer_data: Dict, keys: List[str], 
-                       settings: Dict) -> Dict[str, List]:
+                       settings: Dict) -> Dict[str, List[Dict[str, Any]]]: # Return type updated
     """Launches distributed inference across GPUs or TPUs."""
     if config.USE_TPU:
         return predict_distributed_tpu(model_path, infer_data, keys, settings)
@@ -248,62 +285,47 @@ def predict_distributed(model_path: str, infer_data: Dict, keys: List[str],
 
 
 def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str], 
-                           settings: Dict) -> Dict[str, List]:
+                           settings: Dict) -> Dict[str, List[Dict[str, Any]]]:
     """Launches TPU inference using JAX/Flax."""
     print(f"Launching TPU inference for model: {os.path.basename(model_path)}...")
-    print(f"Total tasks to process: {len(keys)}")
+    print(f"Total original task keys to process: {len(keys)}")
     
     elapsed_time = time.time() - START_TIME
     remaining_script_time = max(120, TOTAL_TIME - elapsed_time - BUFFER_TIME - 60)
     
-    # Convert inference data to CSV format required by flax_tpu_inference
-    import pandas as pd
-    from .grid_utils import makeprompt
-    
-    # Create temporary CSV file for TPU inference
     temp_csv_path = "/kaggle/working/tpu_inference_input.csv"
     temp_output_path = "/kaggle/working/tpu_inference_output.csv"
     
     try:
-        # Convert inference data to list of prompts
-        inference_prompts = []
-        task_key_mapping = []  # Keep track of which prompt belongs to which task
-        decoder_mapping = []   # Keep track of decoder for each prompt
+        inference_prompts_data = [] # List of dicts for DataFrame
         
-        for key in keys:
+        for key in keys: # Iterate over original task keys
             if key in infer_data:
-                data = infer_data[key]
-                tasks = data.get('tasks', [])
-                decoders = data.get('decs', [])
+                data_for_one_original_task = infer_data[key] # {'tasks': [aug_task1,...], 'decs': [dec1,...]}
+                augmented_tasks_list = data_for_one_original_task.get('tasks', [])
+                decoders_list = data_for_one_original_task.get('decs', [])
                 
-                for i, task in enumerate(tasks):
-                    prompt = makeprompt(task)
-                    inference_prompts.append(prompt)
-                    task_key_mapping.append(key)
-                    # Get corresponding decoder, or default empty list if not enough decoders
-                    decoder = decoders[i] if i < len(decoders) else []
-                    decoder_mapping.append(str(decoder))  # Convert to string for CSV
+                for i, aug_task_dict in enumerate(augmented_tasks_list):
+                    prompt = makeprompt(aug_task_dict)
+                    decoder_desc_for_aug = decoders_list[i] if i < len(decoders_list) else {}
+                    inference_prompts_data.append({
+                        'prompt': prompt,
+                        'task_key': key, # Original task key
+                        'decoder': str(decoder_desc_for_aug) # Store decoder as string
+                    })
         
-        # Create DataFrame for CSV
-        df = pd.DataFrame({
-            'prompt': inference_prompts,
-            'task_key': task_key_mapping,  # Include task key for mapping results back
-            'decoder': decoder_mapping     # Include decoder for reversal step
-        })
-        
-        # Save as CSV
-        df.to_csv(temp_csv_path, index=False)
-        print(f"Converted {len(inference_prompts)} inference prompts to CSV format: {temp_csv_path}")
-        
-        if len(inference_prompts) == 0:
-            print("No inference prompts generated. Returning empty results.")
+        if not inference_prompts_data:
+            print("No valid inference prompts generated for TPU. Returning empty results.")
             return {key: [] for key in keys}
+
+        df_input = pd.DataFrame(inference_prompts_data)
+        df_input.to_csv(temp_csv_path, index=False)
+        print(f"Converted {len(df_input)} augmented inference items to CSV for TPU: {temp_csv_path}")
         
     except Exception as e:
-        print(f"Failed to convert inference data to CSV: {e}", file=sys.stderr)
-        raise RuntimeError(f"Inference data conversion failed: {e}") from e
+        print(f"Failed to convert inference data to CSV for TPU: {e}", file=sys.stderr)
+        raise RuntimeError(f"TPU Inference data conversion failed: {e}") from e
     
-    # Use local path for flax inference script
     current_dir = os.path.dirname(os.path.abspath(__file__))
     inference_script = os.path.join(current_dir, "flax_tpu_inference.py")
     
@@ -312,158 +334,179 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         "--model_path", model_path,
         "--input_file", temp_csv_path,
         "--output_file", temp_output_path,
-        "--batch_size", str(settings.get('eval_batch_size', 32)),
+        "--batch_size", str(settings.get('eval_batch_size', 32)), # Per-device batch size
         "--num_generations", str(settings.get('num_return_sequences', 2)),
         "--num_beams", str(settings.get('num_beams', 2)),
         "--temperature", str(settings.get('temperature', 0.1)),
         "--max_input_length", str(settings.get('max_input_length', 3000)),
         "--max_output_length", str(settings.get('max_generation_length', 600)),
-        # since we remove first 4 downstream, we need to leave them at this point
-        "--grid_starting_index", str(settings.get('grid_starting_index', 0)),
+        "--grid_starting_index", str(settings.get('grid_starting_index', 4)), # Model-specific text trimming
     ]
     
-    # Execute command
     print(f"Executing TPU inference command: {' '.join(cmd)}")
     try:
         env_vars = os.environ.copy()
-        env_vars["OMP_NUM_THREADS"] = "1"
+        env_vars["OMP_NUM_THREADS"] = "1" # Often good for performance with JAX/XLA
         
         process = subprocess.run(cmd, text=True, cwd='/kaggle/working', env=env_vars,
-                                timeout=remaining_script_time, check=True)
+                                timeout=remaining_script_time, check=True, capture_output=True)
+        print("TPU inference script stdout:\n", process.stdout)
+        if process.stderr:
+            print("TPU inference script stderr:\n", process.stderr)
+
+        # Load and process results from temp_output_path
+        # Expected CSV columns: task_key, decoder, raw_prediction_text_1, raw_prediction_text_2, ...
+        results_df = pd.read_csv(temp_output_path)
+            
+        aggregated_results_complex = {key: [] for key in keys} # task_key -> list_of_aug_results
         
-        # Load and process results
-        try:
-            results_df = pd.read_csv(temp_output_path)
-            
-            # Group predictions by task_key
-            aggregated_results = {key: [] for key in keys}
-            
-            if 'task_key' in results_df.columns:
-                # Get prediction columns (predictions1, predictions2, etc.)
-                pred_columns = [col for col in results_df.columns if col.startswith('predictions')]
+        if 'task_key' in results_df.columns and 'decoder' in results_df.columns:
+            pred_text_columns = [col for col in results_df.columns if col.startswith('raw_prediction_text_')]
                 
-                for _, row in results_df.iterrows():
-                    task_key = row['task_key']
-                    if task_key in aggregated_results:
-                        # Collect all non-empty predictions for this row
-                        predictions = []
-                        for col in pred_columns:
-                            pred_text = str(row[col]).strip()
-                            if pred_text and pred_text != 'nan':
-                                # Parse the prediction text into grid format
-                                try:
-                                    from .grid_utils import output_to_grid
-                                    print(f"Processing prediction: {pred_text}")
-                                    grid = output_to_grid(pred_text)
-                                    if grid is not None:
-                                        predictions.append(grid)
-                                except Exception as parse_e:
-                                    print(f"Failed to parse prediction '{pred_text}': {parse_e}")
-                        
-                        aggregated_results[task_key].extend(predictions)
+            for _, row in results_df.iterrows():
+                original_task_key = row['task_key']
+                decoder_str = row['decoder']
+                
+                try:
+                    decoder_desc = ast.literal_eval(decoder_str) if decoder_str and decoder_str not in ['[]', '{}'] else {}
+                    if not isinstance(decoder_desc, dict): decoder_desc = {}
+                except (ValueError, SyntaxError) as e_ast:
+                    print(f"Warning: Failed to parse decoder string '{decoder_str}': {e_ast}. Using empty decoder.")
+                    decoder_desc = {}
+
+                raw_texts_for_this_aug = []
+                for col in pred_text_columns:
+                    text_val = str(row.get(col, "")).strip()
+                    if text_val and text_val.lower() != 'nan':
+                        raw_texts_for_this_aug.append(text_val)
+                
+                if original_task_key in aggregated_results_complex: # Should always be true due to pre-initialization
+                    aggregated_results_complex[original_task_key].append({
+                        'texts': raw_texts_for_this_aug,
+                        'decoder': decoder_desc
+                    })
             
-            # Ensure all keys have entries
-            for key_item in keys:
-                if key_item not in aggregated_results:
-                    aggregated_results[key_item] = []
-            
-            total_predictions = sum(len(preds) for preds in aggregated_results.values())
-            print(f"TPU inference complete. Total predictions: {total_predictions} across {len(keys)} tasks")
-            return aggregated_results
-            
-        except Exception as e:
-            print(f"Failed to process TPU inference results: {e}", file=sys.stderr)
-            # Return empty results rather than failing completely
-            return {key: [] for key in keys}
+        total_aug_results = sum(len(augs) for augs in aggregated_results_complex.values())
+        print(f"TPU inference post-processing complete. Total augmented results: {total_aug_results} across {len(keys)} original tasks")
+        return aggregated_results_complex
             
     except subprocess.TimeoutExpired:
         print(f"TPU inference subprocess timed out after {remaining_script_time}s. Terminating.")
         raise RuntimeError(f"TPU inference timed out after {remaining_script_time}s.")
     except subprocess.CalledProcessError as e:
-        print(f"TPU inference failed with return code {e.returncode}.")
-        raise RuntimeError(f"TPU inference failed. Command: {' '.join(e.cmd)}") from e
-    # finally:
-    #     # Cleanup
-    #     for temp_file in [temp_csv_path, temp_output_path]:
-    #         if os.path.exists(temp_file):
-    #             try:
-    #                 os.remove(temp_file)
-    #             except OSError as e:
-    #                 print(f"Warning: Failed to remove temp file {temp_file}: {e}", file=sys.stderr)
+        print(f"TPU inference script failed with return code {e.returncode}.")
+        print(f"Command: {' '.join(e.cmd)}")
+        print(f"Stdout: {e.stdout}")
+        print(f"Stderr: {e.stderr}")
+        raise RuntimeError(f"TPU inference script failed.") from e
+    except FileNotFoundError:
+        print(f"TPU inference output file not found: {temp_output_path}. Assuming empty results.")
+        return {key: [] for key in keys}
+    except Exception as e_proc:
+        print(f"Failed to process TPU inference results: {e_proc}", file=sys.stderr)
+        return {key: [] for key in keys}
+    finally:
+        for temp_file in [temp_csv_path, temp_output_path]:
+            if os.path.exists(temp_file):
+                try: os.remove(temp_file)
+                except OSError as e_rm: print(f"Warning: Failed to remove temp file {temp_file}: {e_rm}", file=sys.stderr)
 
 
 def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str], 
-                           settings: Dict) -> Dict[str, List]:
+                           settings: Dict) -> Dict[str, List[Dict[str, Any]]]:
     """Launches distributed inference across GPUs."""
     world_size = torch.cuda.device_count()
     if world_size == 0:
-        raise RuntimeError("No CUDA GPUs available for distributed inference.")
+        print("Warning: No CUDA GPUs available for distributed inference. Running on CPU (if model supports).")
+        # This path might be slow or not work if CPU is not intended.
+        # For now, let's assume it proceeds but user should be aware.
+        # world_size = 1 # Effectively run on CPU if no GPUs
     
-    print(f"Launching {world_size} inference worker(s) for model: {os.path.basename(model_path)}...")
-    print(f"Total tasks to process: {len(keys)}")
+    # If no GPUs, should ideally not use mp.spawn with nprocs > 1 targeting CUDA devices.
+    # However, the worker script's get_model already falls back to CPU.
+    # For simplicity, if world_size is 0 from torch.cuda.device_count(), we might run a single process.
+    # Let's stick to mp.spawn for now assuming it can handle device="cpu" if no CUDA.
+
+    print(f"Launching {world_size if world_size > 0 else 1} GPU/CPU inference worker(s) for model: {os.path.basename(model_path)}...")
+    print(f"Total original task keys to process: {len(keys)}")
     
     elapsed_time = time.time() - START_TIME
     remaining_script_time = max(120, TOTAL_TIME - elapsed_time - BUFFER_TIME - 60)
-    settings['timeout'] = int(remaining_script_time)
+    # Ensure 'timeout' is in settings for the worker, if not, add a default
+    settings['timeout'] = settings.get('timeout', int(remaining_script_time))
+
     
-    # Distribute keys among workers
-    keys_for_each_rank = [[] for _ in range(world_size)]
+    # Distribute keys among workers (even if world_size is 0, implies 1 worker for CPU)
+    num_workers_to_spawn = max(1, world_size) # Spawn at least one worker (for CPU if no GPUs)
+    keys_for_each_rank = [[] for _ in range(num_workers_to_spawn)]
     for i, key_item in enumerate(keys):
-        keys_for_each_rank[i % world_size].append(key_item)
+        keys_for_each_rank[i % num_workers_to_spawn].append(key_item)
     
-    # Show task distribution
-    for rank_idx in range(world_size):
-        print(f"  Rank {rank_idx}: {len(keys_for_each_rank[rank_idx])} tasks")
+    for rank_idx in range(num_workers_to_spawn):
+        print(f"  Rank {rank_idx} (Worker {rank_idx+1}/{num_workers_to_spawn}): {len(keys_for_each_rank[rank_idx])} tasks assigned")
     
-    # Create data subsets for each worker
-    data_subsets_for_spawn = {}
-    for rank_id in range(world_size):
-        subset_for_this_rank = {}
+    data_subsets_for_spawn = {} # rank_id -> data_for_this_rank
+    for rank_id in range(num_workers_to_spawn):
+        subset_for_this_rank = {} # task_key -> {'tasks': [...], 'decs': [...]}
         for task_key_assigned in keys_for_each_rank[rank_id]:
-            if task_key_assigned in infer_data:
+            if task_key_assigned in infer_data: # infer_data is the full set for all keys
                 subset_for_this_rank[task_key_assigned] = infer_data[task_key_assigned]
         data_subsets_for_spawn[rank_id] = subset_for_this_rank
         
-        # Debug: Show what data gets assigned to each worker
-        total_tasks_for_rank = sum(len(data.get('tasks', [])) for data in subset_for_this_rank.values())
-        total_decoders_for_rank = sum(len(data.get('decs', [])) for data in subset_for_this_rank.values())
-        print(f"[DEBUG] Rank {rank_id} data prepared: {len(subset_for_this_rank)} keys, {total_tasks_for_rank} tasks, {total_decoders_for_rank} decoders")
+        # ... (debug print for data prepared for each rank)
         
     try:
-        from . import inference_worker
+        from . import inference_worker # This should be the updated worker
         
         with mp.Manager() as manager:
+            # shared_return_dict stores: rank_id -> rank_results_dict
+            # rank_results_dict stores: task_key -> list_of_aug_results
+            # where aug_result is {'texts': [...], 'decoder': ...}
             shared_return_dict = manager.dict()
             
-            print("Starting distributed inference...")
-            mp.spawn(
-                inference_worker.predict_worker,
-                args=(world_size, data_subsets_for_spawn, model_path, settings, shared_return_dict),
-                nprocs=world_size,
-                join=True,
-                daemon=False
-            )
-            print("Distributed inference completed. Collecting results...")
+            print("Starting distributed GPU/CPU inference...")
+            if num_workers_to_spawn > 0 :
+                 mp.spawn(
+                    inference_worker.predict_worker,
+                    args=(num_workers_to_spawn, data_subsets_for_spawn, model_path, settings, shared_return_dict),
+                    nprocs=num_workers_to_spawn,
+                    join=True,
+                    daemon=False # Important for processes that might create sub-processes or use CUDA
+                )
+            else: # Should not happen due to num_workers_to_spawn = max(1, ...)
+                print("Warning: No workers to spawn.")
+
+
+            print("Distributed GPU/CPU inference completed. Collecting results...")
             
-            # Collect results
-            aggregated_results = {}
-            total_results_collected = 0
-            for rank_id in range(world_size):
-                rank_specific_results = shared_return_dict.get(rank_id, {}) 
-                if isinstance(rank_specific_results, dict):
-                    aggregated_results.update(rank_specific_results)
-                    total_results_collected += len(rank_specific_results)
-                    print(f"  Collected {len(rank_specific_results)} results from rank {rank_id}")
+            aggregated_results_complex = {} # task_key -> list_of_aug_results
             
-            # Ensure all keys have entries
+            for rank_id_processed in range(num_workers_to_spawn): # Iterate over expected ranks
+                rank_specific_output = shared_return_dict.get(rank_id_processed, {}) 
+                if isinstance(rank_specific_output, dict):
+                    for task_key, aug_results_list_from_worker in rank_specific_output.items():
+                        if task_key not in aggregated_results_complex:
+                            aggregated_results_complex[task_key] = []
+                        if isinstance(aug_results_list_from_worker, list): # Ensure it's a list
+                             aggregated_results_complex[task_key].extend(aug_results_list_from_worker)
+                        else:
+                            print(f"Warning: Expected list of aug results for task {task_key} from rank {rank_id_processed}, got {type(aug_results_list_from_worker)}")
+                else:
+                     print(f"Warning: Expected dict of results from rank {rank_id_processed}, got {type(rank_specific_output)}")
+
+            # Ensure all original keys (from input `keys` list) have entries in the final result
             for key_item in keys:
-                if key_item not in aggregated_results:
-                    aggregated_results[key_item] = []
+                if key_item not in aggregated_results_complex:
+                    aggregated_results_complex[key_item] = [] # Empty list of augmentations if no results found
             
-            print(f"Inference complete. Total results: {total_results_collected}/{len(keys)} tasks")
-            return aggregated_results
+            total_aug_results_count = sum(len(augs) for augs in aggregated_results_complex.values())
+            print(f"GPU/CPU Inference aggregation complete. Total augmented results: {total_aug_results_count} across {len(aggregated_results_complex)} task keys.")
+            return aggregated_results_complex
             
     except ImportError as e_import:
         raise RuntimeError(f"Failed to import inference_worker module: {e_import}") from e_import
-    except Exception as e_spawn:
-        raise RuntimeError(f"Error during distributed inference execution: {e_spawn}") from e_spawn
+    except Exception as e_spawn: # Catch errors from mp.spawn or during result aggregation
+        print(f"Error during distributed GPU/CPU inference execution: {e_spawn}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        # Return empty structure on major error
+        return {key_item: [] for key_item in keys}
