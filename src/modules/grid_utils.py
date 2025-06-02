@@ -5,7 +5,14 @@ Contains grid validation, conversion, and transformation functions
 
 import re
 from typing import List, Tuple, Any, Optional
-from .config import MAX_GRID_SIZE, MAX_SYMBOLS
+try:
+    from .config import MAX_GRID_SIZE, MAX_SYMBOLS
+except ImportError:
+    # Fallback for when script is run directly (e.g., in Kaggle)
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from config import MAX_GRID_SIZE, MAX_SYMBOLS
 
 def shape(grid: List[List[int]]) -> Tuple[int, int]:
     """Returns (height, width) of a grid."""

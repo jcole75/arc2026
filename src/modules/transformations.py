@@ -7,8 +7,16 @@ import math
 from typing import List, Dict, Tuple, Any
 from random import choice, randint, sample, seed, shuffle, uniform
 from itertools import permutations
-from .grid_utils import is_grid
-from .config import MAX_SYMBOLS, MAX_PERMUTATIONS_TO_SAMPLE, debug_print
+try:
+    from .grid_utils import is_grid
+    from .config import MAX_SYMBOLS, MAX_PERMUTATIONS_TO_SAMPLE, debug_print
+except ImportError:
+    # Fallback for when script is run directly (e.g., in Kaggle)
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from grid_utils import is_grid
+    from config import MAX_SYMBOLS, MAX_PERMUTATIONS_TO_SAMPLE, debug_print
 
 # =============================================================================
 # GEOMETRIC TRANSFORMATIONS
