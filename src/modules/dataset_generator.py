@@ -35,7 +35,14 @@ from datasets import Dataset
 from .transformations import get_n_augs
 from .grid_utils import makeprompt, output_prefix, grid_to_string, is_grid
 from .config import debug_print, verbose_print
-from transformers import AutoTokenizer
+try:
+    from .tokenizer_utils import load_tokenizer_with_fallback
+except ImportError:
+    # Fallback for when script is run directly (e.g., in Kaggle)
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from tokenizer_utils import load_tokenizer_with_fallback
 
 def get_token_count_estimate(text: str, tokenizer=None) -> int:
     """Get rough token count estimate. Use actual tokenizer if provided, else word count * 1.3"""
@@ -58,11 +65,11 @@ def make_datasets(train_data: Dict, keys: List[str],
     # Initialize tokenizer for accurate token counting (if possible)
     tokenizer = None
     if model_path and not model_path.startswith('local-dummy'):
-        try:
-            tokenizer = AutoTokenizer.from_pretrained(model_path, legacy=False)
+        tokenizer = load_tokenizer_with_fallback(model_path, mode='inference')
+        if tokenizer:
             debug_print(f"Loaded tokenizer for token filtering: {model_path}")
-        except Exception as e:
-            debug_print(f"Could not load tokenizer for {model_path}: {e}. Using word-count estimation.")
+        else:
+            debug_print(f"Could not load tokenizer for {model_path}. Using word-count estimation.")
     
     # Track filtering statistics
     ttt_total_generated = 0
