@@ -7,6 +7,8 @@ import json
 import os
 from typing import List, Dict, Tuple, Optional
 from pathlib import Path
+import matplotlib.pyplot as plt
+from .visuals import plot_riddle_two_rows
 
 
 def flatten(matrix: List[List[int]]) -> List[int]:
@@ -287,6 +289,229 @@ def print_scoring_summary(scoring_results: Dict):
             print(f"    - Top-2: {pos_data['top2_accuracy']:.3f} ({pos_data['top2_accuracy']*100:.1f}%)")
 
 
+def plot_grid_with_errors(ax, grid, correct_grid, title="", gridlines=True):
+    """
+    Plot a grid with error indicators (red X) overlaid on incorrect pixels.
+    
+    Args:
+        ax: matplotlib Axes object
+        grid: The predicted grid to display
+        correct_grid: The correct grid for comparison
+        title: Title for the subplot
+        gridlines: Whether to show grid lines
+    """
+    import numpy as np
+    from matplotlib import pyplot as plt
+    from .visuals import draw_grid, cmap_values, norm
+    
+    # Ensure grids are numpy arrays for comparison
+    grid = np.array(grid, dtype=int)
+    correct_grid = np.array(correct_grid, dtype=int)
+    
+    # Plot the predicted grid
+    ax.imshow(grid, cmap=cmap_values, norm=norm, origin='upper')
+    ax.set_title(title)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    if gridlines:
+        draw_grid(ax, grid, 0.5)
+    ax.set_aspect('equal', adjustable='box')
+    
+    # Add error indicators for mismatched pixels
+    if grid.shape == correct_grid.shape:
+        rows, cols = grid.shape
+        for i in range(rows):
+            for j in range(cols):
+                if grid[i, j] != correct_grid[i, j]:
+                    # Add red X overlay on incorrect pixels
+                    ax.plot([j-0.3, j+0.3], [i-0.3, i+0.3], 'r-', linewidth=1.5, alpha=0.8)
+                    ax.plot([j-0.3, j+0.3], [i+0.3, i-0.3], 'r-', linewidth=1.5, alpha=0.8)
+
+
+def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict, solutions_data: Dict, pixel_acc: float, rank: int):
+    """
+    Plot a task with training examples and test cases showing attempts with error indicators.
+    Layout: 2 rows only
+    Row 1: Train inputs + Test inputs + Attempt 1 (with error indicators)
+    Row 2: Train outputs + Test outputs (correct) + Attempt 2 (with error indicators)
+    Each input/output pair is displayed in the same column (input in row 1, output in row 2)
+    
+    Args:
+        task_data: The task data from challenges file
+        task_id: Task identifier
+        submission_data: Submission data for this task
+        solutions_data: Solutions data for this task
+        pixel_acc: Pixel accuracy score
+        rank: Task rank
+    """
+    import numpy as np
+    from matplotlib import pyplot as plt
+    from .visuals import plot_grid
+    
+    train_examples = task_data.get('train', [])
+    test_examples = task_data.get('test', [])
+    
+    n_train = len(train_examples)
+    n_test = len(test_examples)
+    
+    if n_train == 0 and n_test == 0:
+        print(f"   ⚠️ No examples found for task {task_id}")
+        return
+    
+    # Calculate total columns: train examples (1 col per example) + test examples (1 col for input/output + 1 col for attempts)
+    train_cols = n_train  # 1 column per train example (input in row 1, output in row 2)
+    test_cols = n_test * 2 if n_test > 0 else 0  # input/output + attempts (attempt_1 in row 1, attempt_2 in row 2)
+    total_cols = train_cols + test_cols
+    
+    if total_cols == 0:
+        print(f"   ⚠️ No examples to display for task {task_id}")
+        return
+    
+    fig, axs = plt.subplots(2, total_cols, figsize=(total_cols * 2.5, 5))
+    
+    # Handle single column case
+    if total_cols == 1:
+        axs = axs.reshape(2, 1)
+    
+    plt.subplots_adjust(wspace=0.1, hspace=0.3, left=0.05, right=0.95, top=0.85, bottom=0.1)
+    
+    col_idx = 0
+    
+    # Plot training examples (input/output pairs in same column)
+    for i, example in enumerate(train_examples):
+        # Train input in row 1, train output in row 2
+        plot_grid(axs[0, col_idx], example['input'], title=f"Train {i+1} Input", gridlines=True)
+        plot_grid(axs[1, col_idx], example['output'], title=f"Train {i+1} Output", gridlines=True)
+        col_idx += 1
+    
+    # Plot test examples with attempts
+    if n_test > 0 and task_id in submission_data and task_id in solutions_data:
+        predictions = submission_data[task_id]
+        correct_outputs = solutions_data[task_id]
+        
+        for i, (example, pred, correct) in enumerate(zip(test_examples, predictions, correct_outputs)):
+            # Test input/output in same column (input in row 1, output in row 2)
+            plot_grid(axs[0, col_idx], example['input'], title=f"Test {i+1} Input", gridlines=True)
+            plot_grid(axs[1, col_idx], correct, title=f"Test {i+1} Output", gridlines=True)
+            col_idx += 1
+            
+            # Attempts (attempt 1 in row 1, attempt 2 in row 2)
+            attempt_1 = pred.get("attempt_1", [])
+            attempt_2 = pred.get("attempt_2", [])
+            
+            if attempt_1:
+                plot_grid_with_errors(axs[0, col_idx], attempt_1, correct, title=f"Attempt 1", gridlines=True)
+            else:
+                axs[0, col_idx].text(0.5, 0.5, 'No Attempt 1', ha='center', va='center', transform=axs[0, col_idx].transAxes)
+                axs[0, col_idx].set_xticks([])
+                axs[0, col_idx].set_yticks([])
+            
+            if attempt_2:
+                plot_grid_with_errors(axs[1, col_idx], attempt_2, correct, title=f"Attempt 2", gridlines=True)
+            else:
+                axs[1, col_idx].text(0.5, 0.5, 'No Attempt 2', ha='center', va='center', transform=axs[1, col_idx].transAxes)
+                axs[1, col_idx].set_xticks([])
+                axs[1, col_idx].set_yticks([])
+            col_idx += 1
+            
+    elif n_test > 0:
+        # Show test examples without attempts (no submission/solutions data)
+        for i, example in enumerate(test_examples):
+            # Test input/output in same column (input in row 1, output in row 2)
+            plot_grid(axs[0, col_idx], example['input'], title=f"Test {i+1} Input", gridlines=True)
+            
+            if 'output' in example:
+                plot_grid(axs[1, col_idx], example['output'], title=f"Test {i+1} Output", gridlines=True)
+            else:
+                axs[1, col_idx].text(0.5, 0.5, 'Unknown Output', ha='center', va='center', transform=axs[1, col_idx].transAxes)
+                axs[1, col_idx].set_xticks([])
+                axs[1, col_idx].set_yticks([])
+            col_idx += 1
+            
+            # Empty column for attempt placeholders
+            axs[0, col_idx].axis('off')
+            axs[1, col_idx].axis('off')
+            col_idx += 1
+    
+    fig.suptitle(f"Rank {rank}: {task_id} (Pixel Acc: {pixel_acc:.3f})", fontsize=14, y=0.95)
+    plt.show()
+    plt.close(fig)
+
+
+def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: str, submission_path: str, top_n: int = 10):
+    """
+    Display tasks sorted by pixel accuracy (descending) with visualizations.
+    
+    Args:
+        scoring_results: Results from score_submission
+        data_path: Path to the challenges data file
+        submission_path: Path to submission.json file
+        top_n: Number of top tasks to display
+    """
+    if "error" in scoring_results:
+        print(f"❌ Cannot visualize due to scoring error: {scoring_results['error']}")
+        return
+    
+    # Load challenges data
+    try:
+        with open(data_path, 'r') as f:
+            challenges_data = json.load(f)
+    except Exception as e:
+        print(f"❌ Failed to load challenges data: {e}")
+        return
+    
+    # Load submission data
+    try:
+        with open(submission_path, 'r') as f:
+            submission_data = json.load(f)
+    except Exception as e:
+        print(f"❌ Failed to load submission data: {e}")
+        submission_data = {}
+    
+    # Load solutions data
+    solutions_path = get_solutions_path(data_path)
+    if solutions_path:
+        try:
+            with open(solutions_path, 'r') as f:
+                solutions_data = json.load(f)
+        except Exception as e:
+            print(f"❌ Failed to load solutions data: {e}")
+            solutions_data = {}
+    else:
+        solutions_data = {}
+    
+    # Sort tasks by pixel accuracy (descending)
+    task_results = scoring_results["task_results"]
+    sorted_tasks = sorted(task_results, key=lambda x: x["pixel_accuracy_top2"], reverse=True)
+    
+    print(f"\n🎨 TOP {min(top_n, len(sorted_tasks))} TASKS BY PIXEL ACCURACY")
+    print("=" * 80)
+    
+    for i, task_result in enumerate(sorted_tasks[:top_n]):
+        task_id = task_result["task_id"]
+        pixel_acc = task_result["pixel_accuracy_top2"]
+        top2_score = task_result["top2_score"]
+        attempted = task_result["attempted"]
+        
+        print(f"\n📋 Rank {i+1}: {task_id}")
+        print(f"   Pixel Accuracy: {pixel_acc:.3f} | Top-2 Score: {top2_score:.3f} | Attempted: {'✓' if attempted else '✗'}")
+        
+        # Get task data for visualization
+        if task_id in challenges_data:
+            task_data = challenges_data[task_id]
+            
+            # Create enhanced visualization with attempts
+            try:
+                plot_task_with_attempts(
+                    task_data, task_id, submission_data, solutions_data, 
+                    pixel_acc, i+1
+                )
+            except Exception as e:
+                print(f"   ⚠️ Failed to visualize task {task_id}: {e}")
+        else:
+            print(f"   ⚠️ Task {task_id} not found in challenges data")
+
+
 def score_if_solutions_available(submission_path: str, data_path: str, attempted_task_keys: List[str]):
     """
     Score the submission if solutions are available.
@@ -311,5 +536,8 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
     
     scoring_results = score_submission(submission_path, solutions_path, attempted_task_keys)
     print_scoring_summary(scoring_results)
+    
+    # Display sorted task visualizations
+    visualize_sorted_tasks_by_pixel_accuracy(scoring_results, data_path, submission_path, top_n=10)
     
     return scoring_results
