@@ -78,6 +78,9 @@ def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str,
             "tokenizer_name": model_path,
             "cache_dir": None,
             "dtype": "bfloat16" if train_args.get('use_bf16', False) else "float32",
+            # Add tokenizer dropout settings to fix TPU training
+            "tokenizer_dropout_enabled": train_args.get('tokenizer_dropout_enabled', False),
+            "tokenizer_dropout_rate": train_args.get('tokenizer_dropout_rate', 0.1),
         },
         "data_args": {
             "train_file": train_csv_path,
@@ -106,6 +109,8 @@ def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str,
     print(f"  dtype: {flax_config_dict['model_args']['dtype']}")
     print(f"  batch_size: {flax_config_dict['training_args']['per_device_train_batch_size']}")
     print(f"  gradient_checkpointing: {flax_config_dict['training_args']['gradient_checkpointing']}")
+    print(f"  tokenizer_dropout_enabled: {flax_config_dict['model_args']['tokenizer_dropout_enabled']}")
+    print(f"  tokenizer_dropout_rate: {flax_config_dict['model_args']['tokenizer_dropout_rate']}")
     
     # Save config to temporary file
     config_path_tpu = os.path.join(reload_path, "flax_config.json") # Renamed variable
@@ -334,7 +339,7 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
                 decoders_list = data_for_one_original_task.get('decs', [])
                 
                 for i, aug_task_dict in enumerate(augmented_tasks_list):
-                    prompt = makeprompt(aug_task_dict)
+                    prompt = makeprompt(aug_task_dict).rstrip() + ' '  # Ensure prompt ends with space
                     decoder_desc_for_aug = decoders_list[i] if i < len(decoders_list) else {}
                     inference_prompts_data.append({
                         'prompt': prompt,
@@ -426,7 +431,9 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
                         raw_texts_for_this_aug.append(text_val)
                 
                 if original_task_key in aggregated_results_complex: # Should always be true due to pre-initialization
+                    prompt_str_from_csv = row.get('prompt', 'PROMPT_NOT_AVAILABLE_IN_CSV')
                     aggregated_results_complex[original_task_key].append({
+                        'prompt': prompt_str_from_csv,
                         'texts': raw_texts_for_this_aug,
                         'decoder': decoder_desc
                     })
@@ -499,6 +506,13 @@ def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str],
             shared_return_dict = manager.dict()
             
             print("Starting distributed GPU/CPU inference...")
+            print(f"[DEBUG] GPU inference worker setup:")
+            print(f"  Function: inference_worker.predict_worker")
+            print(f"  Model path: {model_path}")
+            print(f"  Number of processes: {num_workers_to_spawn}")
+            print(f"  Settings: {settings}")
+            print(f"  Data keys per rank: {[len(data_subsets_for_spawn[i]) for i in range(num_workers_to_spawn)]}")
+            
             if num_workers_to_spawn > 0 :
                  mp.spawn(
                     inference_worker.predict_worker,

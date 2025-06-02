@@ -55,6 +55,20 @@ def grid_to_string(grid: List[List[int]]) -> str:
     except Exception:
         return ""
 
+def format_grid_display(grid: List[List[int]]) -> str:
+    """Formats grid for human-readable display with newlines and visual separation."""
+    if not is_grid(grid):
+        return "INVALID_GRID"
+    try:
+        # Create visual grid with spaces between digits and newlines between rows
+        formatted_rows = []
+        for row in grid:
+            formatted_row = ' '.join(str(cell) for cell in row)
+            formatted_rows.append(formatted_row)
+        return '\n'.join(formatted_rows)
+    except Exception as e:
+        return f"GRID_FORMAT_ERROR: {e}"
+
 def output_prefix(grid):
     outputnums = []
     for r in grid:

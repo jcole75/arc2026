@@ -162,9 +162,9 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        # '/kaggle/input/codet5-large',
+        '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
-        '/kaggle/input/arc-lt5-large', # Added new model
+        # '/kaggle/input/arc-lt5-large', # Added new model
     ]
 else:
     # Local development - use dummy path or skip training
@@ -194,7 +194,7 @@ MIN_VOTES_AMBIGUOUS = 2 if TEST_MODE else 10
 # GRID CONSTANTS
 # =============================================================================
 
-MAX_GRID_SIZE = 32
+MAX_GRID_SIZE = 50
 MAX_SYMBOLS = 10
 MAX_PERMUTATIONS_TO_SAMPLE = 500
 

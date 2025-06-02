@@ -17,7 +17,7 @@ from .config import MAX_SYMBOLS, MAX_PERMUTATIONS_TO_SAMPLE, debug_print
 def identity(grid): return grid
 def rot90(grid): return [list(r) for r in zip(*grid[::-1])]
 def rot180(grid): return [row[::-1] for row in grid[::-1]]
-def rot270(grid): return [row[::-1] for row in zip(*grid[::-1])][::-1]
+def rot270(grid): return [list(row[::-1]) for row in zip(*grid[::-1])][::-1]
 def hmirror(grid): return grid[::-1]
 def vmirror(grid): return [row[::-1] for row in grid]
 def dmirror(grid): return [list(row) for row in zip(*grid)]
@@ -35,24 +35,57 @@ GEOM_FUNCTION_NAMES = {v: k for k, v in GEOM_FUNCTIONS.items()}
 
 def apply_decoder_description(grid_to_decode, decoder_desc):
     """Apply decoder description to reverse transformations on a grid."""
-    if not is_grid(grid_to_decode):
-        return [[0]]
+    import sys
+    import traceback
+    from .config import debug_print
     
+    if grid_to_decode is None:  # Explicit check for None input
+        debug_print(f"apply_decoder_description received None grid. Decoder: {decoder_desc}")
+        return [[0]]  # Consistent fallback for invalid input
+
+    # This check is for grids that are structurally lists of lists but fail ARC rules
+    if not is_grid(grid_to_decode):
+        debug_print(f"apply_decoder_description received an invalid grid structure (pre-decode). Grid: {str(grid_to_decode)[:200]}, Decoder: {decoder_desc}")
+        return [[0]]
+
     try:
         geom_name = decoder_desc.get('geom_name')
         colmap_inv = decoder_desc.get('colmap_inv', {})
+
+        # If decoder info is minimal/missing, return grid as is (if valid) or fallback
+        if not geom_name and not colmap_inv:  # If both are missing, no transformation intended
+            return grid_to_decode if is_grid(grid_to_decode) else [[0]]
         
-        if not geom_name or not isinstance(colmap_inv, dict):
-            return grid_to_decode
-        
+        # Handle cases where only one part of the decoder is present
+        if not geom_name:  # geom_name missing but colmap_inv might be present
+            geom_name = 'identity'  # Assume identity if geom_name is missing but colmap_inv is there
+        if not isinstance(colmap_inv, dict):
+            colmap_inv = {}  # Default to empty colmap if it's not a dict
+
         geom_dec_func = GEOM_FUNCTIONS.get(geom_name, identity)
-        
+
+        # Apply color mapping
         grid_color_mapped = [[colmap_inv.get(symbol, symbol) for symbol in r] for r in grid_to_decode]
         
-        decoded_grid = geom_dec_func(grid_color_mapped)
-        
-        return decoded_grid if is_grid(decoded_grid) else [[0]]
+        # Check if color mapping resulted in an invalid grid
+        if not is_grid(grid_color_mapped):
+            debug_print(f"Grid became invalid after color mapping. Orig: {str(grid_to_decode)[:100]}, Mapped: {str(grid_color_mapped)[:100]}, Colmap: {colmap_inv}")
+            return [[0]]
+
+        # Apply geometric transformation
+        decoded_grid_geom = geom_dec_func(grid_color_mapped)
+
+        # Final check on the fully decoded grid
+        if is_grid(decoded_grid_geom):
+            return decoded_grid_geom
+        else:
+            # This is where the original log indicated failure
+            debug_print(f"Grid became invalid after geometric transformation. ColorMapped: {str(grid_color_mapped)[:100]}, GeomDecoded: {str(decoded_grid_geom)[:100]}, GeomFunc: {geom_name}")
+            return [[0]]
+
     except Exception as e:
+        debug_print(f"Exception in apply_decoder_description for grid {str(grid_to_decode)[:100]}... and decoder {decoder_desc}: {e}")
+        traceback.print_exc(file=sys.stderr)  # Print full traceback to stderr
         return [[0]]
 
 def mix_augms(items1_list, items2_list, expansion_factor, pruning_factor):

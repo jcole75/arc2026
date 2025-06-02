@@ -288,9 +288,12 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                 
                 # Prepare data for batching: (aug_task_dict, prompt_string, original_aug_index)
                 # This helps re-associate decoders after batching if order changes.
+                # Also store prompts for later inclusion in results
                 items_to_batch = []
+                prompts_by_index = {}  # Store prompts by original aug index
                 for i, aug_task_dict in enumerate(mixed_tasks_list):
-                    prompt = makeprompt(aug_task_dict)
+                    prompt = makeprompt(aug_task_dict).rstrip() + ' '  # Ensure prompt ends with space
+                    prompts_by_index[i] = prompt  # Store regardless of validity for debug purposes
                     if prompt and "[prompt_error]" not in prompt: # Filter invalid prompts early
                         items_to_batch.append((aug_task_dict, prompt, i)) # i is original index in mixed_tasks_list
                     else:
@@ -351,7 +354,9 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                         continue
 
                     current_decoder = mixed_decoders_list[i]
+                    prompt_for_this_aug = prompts_by_index.get(i, "PROMPT_NOT_AVAILABLE")
                     results_for_this_task_key.append({
+                        'prompt': prompt_for_this_aug,
                         'texts': raw_texts_for_one_aug, 
                         'decoder': current_decoder
                     })

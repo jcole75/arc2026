@@ -80,24 +80,25 @@ def main():
     try:
         print(f"Loading model from {args.model_path}...", flush=True)
         model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
-
         sp_model_kwargs = {}
         if args.tokenizer_dropout_enabled:
             sp_model_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
             print(f"Tokenizer BPE dropout enabled with rate: {args.tokenizer_dropout_rate}", flush=True)
 
-        tokenizer = AutoTokenizer.from_pretrained(args.model_path, **sp_model_kwargs)
-        
+        tokenizer = AutoTokenizer.from_pretrained(args.model_path, legacy=False,**sp_model_kwargs)
+        print(f"Tokenizer pad token ID: {tokenizer.pad_token_id}")
+        print(f"Tokenizer EOS token ID: {tokenizer.eos_token_id}")
+        print(f"Model decoder start token ID: {model.config.decoder_start_token_id}")        
         # Trainer will handle enabling gradient checkpointing on the model based on TrainingArguments
         # Manual enabling here can sometimes conflict if not perfectly aligned.
-        # if args.use_gradient_checkpointing:
-        #     if hasattr(model, 'gradient_checkpointing_enable'):
-        #         model.gradient_checkpointing_enable()
-        #         print("Enabled model.gradient_checkpointing_enable()", flush=True)
-        #     if hasattr(model, 'encoder') and hasattr(model.encoder, 'gradient_checkpointing'):
-        #         model.encoder.gradient_checkpointing = True
-        #     if hasattr(model, 'decoder') and hasattr(model.decoder, 'gradient_checkpointing'):
-        #         model.decoder.gradient_checkpointing = True
+        if args.use_gradient_checkpointing:
+            if hasattr(model, 'gradient_checkpointing_enable'):
+                model.gradient_checkpointing_enable()
+                print("Enabled model.gradient_checkpointing_enable()", flush=True)
+            if hasattr(model, 'encoder') and hasattr(model.encoder, 'gradient_checkpointing'):
+                model.encoder.gradient_checkpointing = True
+            if hasattr(model, 'decoder') and hasattr(model.decoder, 'gradient_checkpointing'):
+                model.decoder.gradient_checkpointing = True
         
         print(f"Loading dataset from {args.train_data_path}...", flush=True)
         full_dataset = load_from_disk(args.train_data_path)
@@ -133,7 +134,7 @@ def main():
                 inputs, 
                 max_length=args.max_input_length, 
                 truncation=True,
-                padding=True # Trainer will handle padding if collator needs it
+                padding=False
             )
             
             with tokenizer.as_target_tokenizer():
@@ -141,7 +142,7 @@ def main():
                     targets, 
                     max_length=args.max_target_length, 
                     truncation=True,
-                    padding=True # Trainer will handle padding if collator needs it
+                    padding=False
                 )
             
             model_inputs["labels"] = labels["input_ids"]
@@ -151,11 +152,16 @@ def main():
         tokenized_train = train_dataset.map(preprocess_function, batched=True)
         tokenized_eval = eval_dataset.map(preprocess_function, batched=True)
         
+        actual_fp16_enabled = args.use_mixed_precision and not args.use_bf16 and not torch.cuda.is_bf16_supported()
+        actual_bf16_enabled = args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported())
+
         data_collator = DataCollatorForSeq2Seq(
             tokenizer=tokenizer,
-            model=model, # Model is optional here if tokenizer knows about padding
-            padding=True,
-            return_tensors="pt"
+            model=model,
+            label_pad_token_id=tokenizer.pad_token_id, # Good addition
+            # Use the actual flags that will be passed to TrainingArguments
+            pad_to_multiple_of=8 if actual_bf16_enabled or actual_fp16_enabled else None,
+            # return_tensors="pt"
         )
         
         training_args_dict = {
@@ -183,16 +189,16 @@ def main():
             "dataloader_num_workers": args.dataloader_num_workers,
             "remove_unused_columns": True, # Important for custom trainer
             "seed": args.seed,
-            "gradient_checkpointing": args.use_gradient_checkpointing,
+            # "gradient_checkpointing": False,
             # Force ddp_find_unused_parameters=True as suggested by the current error.
             # This overrides previous attempts to set it to False.
-            "ddp_find_unused_parameters": True,
+            # "ddp_find_unused_parameters": True,
         }
         
         # Print final settings for these critical args
         print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Final TrainingArguments settings:", flush=True)
-        print(f"  gradient_checkpointing: {training_args_dict['gradient_checkpointing']}", flush=True)
-        print(f"  ddp_find_unused_parameters: {training_args_dict['ddp_find_unused_parameters']}", flush=True)
+        # print(f"  gradient_checkpointing: {training_args_dict['gradient_checkpointing']}", flush=True)
+        # print(f"  ddp_find_unused_parameters: {training_args_dict['ddp_find_unused_parameters']}", flush=True)
 
         training_args = Seq2SeqTrainingArguments(**training_args_dict)
         

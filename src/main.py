@@ -29,6 +29,11 @@ def main():
     """Main execution function."""
     start_time = time.time()
     
+    # Initialize global statistics counters
+    total_raw_model_outputs_all_runs = 0
+    total_successfully_parsed_initial_all_runs = 0
+    total_successfully_decoded_final_all_runs = 0
+    
     # Detect environment
     is_kaggle = os.path.exists('/kaggle')
     is_local = not is_kaggle
@@ -136,9 +141,14 @@ def main():
             active_keys = list(data_for_active_tasks.keys())
             # print(f"[DEBUG] Active task keys: {active_keys}") # Can be very long, moved to verbose_logging
             
+            # Get token limits from model settings
+            max_input_tokens = get_nested_setting('max_input_length', 'general', 2048)
+            max_target_tokens = get_nested_setting('max_target_length', 'general', 512)
+            
             ttt_items_generated, inference_data_generated = make_datasets(
                 data_for_active_tasks, active_keys,
-                target_ttt_items_count, target_inference_items_count
+                target_ttt_items_count, target_inference_items_count,
+                max_input_tokens, max_target_tokens, model_path_current
             )
             
             # print(f"[DEBUG] Inference data keys after generation: {list(inference_data_generated.keys())}") # Moved to verbose_logging
@@ -334,30 +344,114 @@ def main():
                             
                             # Accumulate final grids for THIS task_key from THIS run's predictions
                             final_grids_for_task_key_this_run = [] 
-                            for aug_result_item in list_of_aug_results: # aug_result_item is {'texts': [...], 'decoder': ...}
+                            for aug_idx, aug_result_item in enumerate(list_of_aug_results): # aug_result_item is {'texts': [...], 'decoder': ...}
                                 raw_texts_for_one_aug = aug_result_item.get('texts', [])
                                 decoder_desc_for_one_aug = aug_result_item.get('decoder', {})
+                                prompt_for_this_aug = aug_result_item.get('prompt', "PROMPT_NOT_AVAILABLE_IN_AUG_RESULT")
                                 
-                                for raw_text_output in raw_texts_for_one_aug:
+                                for text_idx, raw_text_output in enumerate(raw_texts_for_one_aug):
+                                    total_raw_model_outputs_all_runs += 1  # STATS
+                                    
                                     # 1. Convert raw text to grid
                                     initial_parsed_grid = output_to_grid(raw_text_output) # Returns None if invalid
                                     
-                                    if initial_parsed_grid is not None: 
-                                        # 2. Apply decoder transformation
-                                        final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
-                                        
-                                        # Optional: Validate final_decoded_grid before adding
-                                        if is_valid_prediction(final_decoded_grid): # is_valid_prediction checks for [[0]] etc.
-                                            final_grids_for_task_key_this_run.append(final_decoded_grid)
-                                        # else:
-                                        #     debug_print(f"Post-TTT/decoder grid {final_decoded_grid} invalid for task {task_key}")
-                                    # else:
-                                        # debug_print(f"Raw text to grid conversion failed for task {task_key}: {raw_text_output[:60]}...")
+                                    if initial_parsed_grid is None:
+                                        debug_print(f"output_to_grid for task {task_key} (aug {aug_idx}, text {text_idx}) returned None.")
+                                        debug_print(f"  Associated Prompt: {prompt_for_this_aug[:250]}...")
+                                        debug_print(f"  Raw Model Output: {raw_text_output[:300]}...")
+                                        continue  # Skip to next raw_text_output
+                                    
+                                    total_successfully_parsed_initial_all_runs += 1  # STATS
+                                    
+                                    # 2. Apply decoder transformation
+                                    final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
+                                    
+                                    # Validate final_decoded_grid before adding
+                                    if not is_valid_prediction(final_decoded_grid):  # is_valid_prediction also checks against [[0]]
+                                        debug_print(f"Final decoded grid invalid for task {task_key} (aug {aug_idx}, text {text_idx}).")
+                                        debug_print(f"  Associated Prompt: {prompt_for_this_aug[:250]}...")
+                                        debug_print(f"  Raw Model Output: {raw_text_output[:300]}...")
+                                        debug_print(f"  Initial Parsed Grid (before decode): {str(initial_parsed_grid)[:200]}...")
+                                        debug_print(f"  Decoder Description: {decoder_desc_for_one_aug}")
+                                        debug_print(f"  Final (Invalid) Decoded Grid: {str(final_decoded_grid)[:200]}...")
+                                    else:
+                                        total_successfully_decoded_final_all_runs += 1  # STATS
+                                        # Only add valid, decoded grids
+                                        final_grids_for_task_key_this_run.append(final_decoded_grid)
                             
                             # Extend the global aggregated_predictions with results from this run
                             aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
                         
                         print(f"Inference and post-processing complete for {len(raw_predictions_from_run_complex)} tasks in this run.")
+                        
+                        # Write inference results to CSV when DEBUG_MODE is True
+                        if DEBUG_MODE:
+                            import pandas as pd
+                            from .modules.grid_utils import format_grid_display
+                            from .modules.scoring import get_solutions_path, load_solutions
+                            
+                            # Load solutions if available
+                            solutions_path = get_solutions_path(DATA_PATH)
+                            solutions = load_solutions(solutions_path) if solutions_path else None
+                            
+                            inference_results_data = []
+                            for task_key, list_of_aug_results in raw_predictions_from_run_complex.items():
+                                # Get solution for this task if available
+                                task_solution = None
+                                if solutions:
+                                    # Handle both task_id and task_id_0 format
+                                    base_task_key = task_key.split('_')[0] if '_' in task_key else task_key
+                                    if base_task_key in solutions:
+                                        task_solution = solutions[base_task_key]
+                                        # If it's a list, take the first test case solution
+                                        if isinstance(task_solution, list) and task_solution:
+                                            task_solution = task_solution[0]
+                                
+                                for aug_idx, aug_result_item in enumerate(list_of_aug_results):
+                                    raw_texts_for_one_aug = aug_result_item.get('texts', [])
+                                    decoder_desc_for_one_aug = aug_result_item.get('decoder', {})
+                                    prompt_for_this_aug = aug_result_item.get('prompt', "PROMPT_NOT_AVAILABLE")
+                                    
+                                    for text_idx, raw_text_output in enumerate(raw_texts_for_one_aug):
+                                        # Parse and decode the raw output
+                                        initial_parsed_grid = output_to_grid(raw_text_output)
+                                        if initial_parsed_grid is not None:
+                                            final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
+                                            is_valid = is_valid_prediction(final_decoded_grid)
+                                            decoded_result = str(final_decoded_grid) if is_valid else "INVALID_GRID"
+                                            formatted_grid = format_grid_display(final_decoded_grid) if is_valid else "INVALID_GRID"
+                                        else:
+                                            decoded_result = "PARSING_FAILED"
+                                            formatted_grid = "PARSING_FAILED"
+                                            is_valid = False
+                                        
+                                        # Format solution if available
+                                        formatted_solution = ""
+                                        if task_solution:
+                                            formatted_solution = format_grid_display(task_solution)
+                                        
+                                        inference_results_data.append({
+                                            'task_key': task_key,
+                                            'aug_idx': aug_idx,
+                                            'text_idx': text_idx,
+                                            'prompt': prompt_for_this_aug,
+                                            'decoder': str(decoder_desc_for_one_aug),
+                                            'raw_model_output': raw_text_output,
+                                            'decoded_result': decoded_result,
+                                            'formatted_grid': formatted_grid,
+                                            'formatted_solution': formatted_solution,
+                                            'is_valid': is_valid,
+                                            'model': model_basename,
+                                            'run': run_num + 1
+                                        })
+                            
+                            if inference_results_data:
+                                results_df = pd.DataFrame(inference_results_data)
+                                results_csv_path = f'/kaggle/working/debug_inference_results_{model_basename}_run{run_num+1}.csv' if os.path.exists('/kaggle') else f'debug_inference_results_{model_basename}_run{run_num+1}.csv'
+                                results_df.to_csv(results_csv_path, index=False)
+                                print(f"[DEBUG] Enhanced inference results written to {results_csv_path} ({len(inference_results_data)} items)")
+                                if solutions:
+                                    print(f"[DEBUG] Solutions included for available tasks")
                         
                     except Exception as e_infer_main:
                         print(f"Inference or main post-processing failed for model {model_basename}, run {run_num+1}: {e_infer_main}", file=sys.stderr)
@@ -398,6 +492,27 @@ def main():
     
     make_submission(aggregated_predictions, all_task_keys_loaded, SUBMISSION_PATH)
     print("Submission generation process finished.")
+    
+    # Print final post-processing statistics
+    print(f"\n--- Final Post-processing Stats (All Runs) ---")
+    print(f"Total raw model outputs processed: {total_raw_model_outputs_all_runs}")
+    if total_raw_model_outputs_all_runs > 0:
+        parse_perc = (total_successfully_parsed_initial_all_runs / total_raw_model_outputs_all_runs * 100)
+        print(f"Successfully parsed by output_to_grid: {total_successfully_parsed_initial_all_runs} ({parse_perc:.2f}%)")
+    else:
+        print(f"Successfully parsed by output_to_grid: {total_successfully_parsed_initial_all_runs}")
+
+    if total_successfully_parsed_initial_all_runs > 0:
+        decode_perc_of_parsed = (total_successfully_decoded_final_all_runs / total_successfully_parsed_initial_all_runs * 100)
+        print(f"Successfully decoded & validated (of parsed): {total_successfully_decoded_final_all_runs} ({decode_perc_of_parsed:.2f}%)")
+    else:
+        print(f"Successfully decoded & validated (of parsed): {total_successfully_decoded_final_all_runs}")
+        
+    if total_raw_model_outputs_all_runs > 0:
+        decode_perc_of_total = (total_successfully_decoded_final_all_runs / total_raw_model_outputs_all_runs * 100)
+        print(f"Successfully decoded & validated (of total raw): {total_successfully_decoded_final_all_runs} ({decode_perc_of_total:.2f}%)")
+    else:
+        print(f"Successfully decoded & validated (of total raw): {total_successfully_decoded_final_all_runs}")
     
     # Score the results if solutions are available
     score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded)

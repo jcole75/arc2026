@@ -284,8 +284,8 @@ def run_inference_df_flax(
                     for seq_idx in range(gen_kwargs["num_return_sequences"]):
                         pred_ids_one_sequence = generated_ids_padded[i, seq_idx]
                         decoded_text = tokenizer.decode(pred_ids_one_sequence, skip_special_tokens=True)
-                        trimmed_text = ' '.join(decoded_text.strip().split(' ')[grid_starting_index if arc_challenge else 0:])
-                        raw_texts_for_this_input.append(trimmed_text)
+                        # Don't trim here - let output_to_grid handle prefix removal
+                        raw_texts_for_this_input.append(decoded_text)
                     all_raw_text_predictions_grouped.append(raw_texts_for_this_input)
                 
                 pbar.update(1)
@@ -324,8 +324,9 @@ def run_inference_df_flax(
         for i in range(len(original_input_df)):
             task_key = original_input_df.iloc[i]['task_key']
             decoder_str = original_input_df.iloc[i]['decoder']
+            prompt_str = original_input_df.iloc[i].get('prompt', 'PROMPT_NOT_AVAILABLE')  # Get prompt from input
             
-            row_data = {'task_key': task_key, 'decoder': decoder_str}
+            row_data = {'task_key': task_key, 'decoder': decoder_str, 'prompt': prompt_str}
             raw_texts = all_raw_text_predictions_grouped[i]
             for j in range(max_preds_per_input):
                 row_data[pred_text_cols[j]] = raw_texts[j] if j < len(raw_texts) else ""

@@ -48,6 +48,23 @@ def get_solutions_path(data_path: str) -> Optional[str]:
     
     return str(solutions_path) if solutions_path.exists() else None
 
+def load_solutions(solutions_path: str) -> Optional[Dict]:
+    """
+    Load solutions from a JSON file.
+    
+    Args:
+        solutions_path: Path to solutions.json file
+        
+    Returns:
+        Dictionary containing solutions or None if loading fails
+    """
+    try:
+        with open(solutions_path, 'r') as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"Warning: Could not load solutions from {solutions_path}: {e}")
+        return None
+
 
 def score_submission(submission_path: str, solutions_path: str, attempted_task_keys: List[str]) -> Dict:
     """
