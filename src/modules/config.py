@@ -114,9 +114,9 @@ def verbose_print(*args, **kwargs):
 # =============================================================================
 
 TEST_MODE = False
-TEST_MODE_NUM_TASKS = 3
-TEST_MODE_TTT_ITEMS = 10
-TEST_MODE_INFERENCE_ITEMS = 5
+TEST_MODE_NUM_TASKS = 10
+TEST_MODE_TTT_ITEMS = 1000
+TEST_MODE_INFERENCE_ITEMS = 1000
 
 # =============================================================================
 # ENVIRONMENT DETECTION
@@ -133,7 +133,7 @@ def get_data_path():
     """Get the appropriate data path based on current TEST_MODE setting"""
     if IS_KAGGLE:
         return (
-            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json' if TEST_MODE
+            "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
             else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
         )
     else:
@@ -162,9 +162,10 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        '/kaggle/input/codet5-large',
+        # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
-        # '/kaggle/input/arc-lt5-large', # Added new model
+        # '/kaggle/input/arc-lt5-large',
+        '/kaggle/input/codet5-small',
     ]
 else:
     # Local development - use dummy path or skip training
@@ -301,7 +302,55 @@ MODEL_SETTINGS = {
             'max_tokens_per_batch': 300000,
         }
     },
-    # New model settings for /kaggle/input/arc-lt5-large
+    '/kaggle/input/codet5-small': {
+        'general': {
+            'ttt_enabled': True,
+            'max_input_length': 2600,
+            'max_target_length': 600,
+            'max_generation_length': 600,
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': False,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': False,
+                    'rate': 0.1,
+                }
+            }
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.03,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': False,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 5 if not USE_TPU else 16,  # Larger batch size for TPU
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
+            'logging_steps': 10,  # Added default
+            'dataloader_num_workers': 0,  # Added default
+            'use_torch_compile': False,
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 80 if not USE_TPU else 64,  # Adjust for TPU
+            'num_beams': 1,
+            'num_return_sequences': 1,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.1,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': False,
+            'max_tokens_per_batch': 1500000,
+        }
+    },     
     '/kaggle/input/arc-lt5-large': {
         'general': {
             'ttt_enabled': True,
