@@ -16,58 +16,21 @@ from flax.training import train_state
 from flax.training.common_utils import get_metrics, onehot, shard, shard_prng_key
 from datasets import load_dataset, Dataset
 from tqdm import tqdm
-from transformers import (
-    FlaxAutoModelForSeq2SeqLM,
-    AutoTokenizer,
-    T5Tokenizer,
-    T5TokenizerFast
-)
+from transformers import FlaxAutoModelForSeq2SeqLM
 try:
-    from src.modules.config import MODEL_SETTINGS
-    # Output_to_grid and apply_decoder_description are no longer used here directly for final output.
-    # Grid_utils might still be needed if grid_starting_index logic depends on specific parsing rules.
+    from .tokenizer_utils import load_tokenizer
 except ImportError:
     import sys
     import os
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-    from src.modules.config import MODEL_SETTINGS
+    from src.modules.tokenizer_utils import load_tokenizer
 import logging
 
 logger = logging.getLogger(__name__)
 
 os.environ['JAX_PLATFORMS'] = ''
 
-def load_tokenizer(model_path):
-    """Attempt to load tokenizer with fallbacks and apply dropout if configured."""
-    model_settings_from_config = MODEL_SETTINGS
-    model_specific_settings = None
-    for key in model_settings_from_config:
-        if model_path == key or model_path in key or key in model_path:
-            model_specific_settings = model_settings_from_config[key]
-            break
-
-    dropout_inference_config = model_specific_settings.get('tokenizer_dropout', {}).get('inference', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}
-
-    sp_model_kwargs = {}
-    if dropout_inference_config.get('enabled', False) and dropout_inference_config.get('rate') is not None:
-        sp_model_kwargs = {"enable_sampling": True, "alpha": dropout_inference_config['rate']}
-        logger.info(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_inference_config['rate']}")
-        print(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_inference_config['rate']}")
-
-
-    try:
-        return AutoTokenizer.from_pretrained(model_path, **sp_model_kwargs)
-    except Exception as e:
-        print(f"Error loading AutoTokenizer: {e}")
-        try:
-            return T5Tokenizer.from_pretrained(model_path, **sp_model_kwargs)
-        except Exception as e:
-            print(f"Error loading T5Tokenizer: {e}")
-            try:
-                return T5TokenizerFast.from_pretrained(model_path, **sp_model_kwargs)
-            except Exception as e:
-                print(f"Error loading T5TokenizerFast: {e}")
-                raise ValueError("Failed to load any tokenizer.")
+# load_tokenizer function removed - now using centralized tokenizer_utils.load_tokenizer
 
 def run_inference_df_flax(
     df, # Not used directly, dataset_file is used to load
@@ -377,7 +340,7 @@ def main():
         print(f"Warning: Neither flax_model.msgpack nor pytorch_model.bin found in {args.model_path}. Load might fail.")
 
     model = FlaxAutoModelForSeq2SeqLM.from_pretrained(args.model_path, from_pt=use_from_pt)
-    tokenizer = load_tokenizer(args.model_path)
+    tokenizer = load_tokenizer(args.model_path, mode='inference')  # Use centralized utility
 
     print(f"Reading input file: {args.input_file}")
     # df is passed but not directly used by run_inference_df_flax; dataset_file is used instead.

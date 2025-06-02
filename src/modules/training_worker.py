@@ -26,9 +26,17 @@ from transformers import (
     AutoModelForSeq2SeqLM,
     Seq2SeqTrainingArguments,
     Seq2SeqTrainer,
-    AutoTokenizer,
     DataCollatorForSeq2Seq,
 )
+from torch.optim import AdamW
+try:
+    from .tokenizer_utils import load_tokenizer
+except ImportError:
+    # Fallback for when script is run directly (e.g., in Kaggle)
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from tokenizer_utils import load_tokenizer
 from datasets import load_from_disk, Dataset
 
 def timeout_handler(signum, frame):
@@ -46,6 +54,36 @@ class CustomSeq2SeqTrainer(Seq2SeqTrainer):
         if "num_items_in_batch" in cleaned_inputs:
             cleaned_inputs.pop("num_items_in_batch")
         return super().compute_loss(model, cleaned_inputs, return_outputs, *args, **kwargs)
+    
+    def create_optimizer(self):
+        """Create AdamW optimizer with custom beta parameters."""
+        if self.optimizer is None:
+            decay_parameters = self.get_decay_parameter_names(self.model)
+            optimizer_grouped_parameters = [
+                {
+                    "params": [
+                        p for n, p in self.model.named_parameters()
+                        if (n in decay_parameters and p.requires_grad)
+                    ],
+                    "weight_decay": self.args.weight_decay,
+                },
+                {
+                    "params": [
+                        p for n, p in self.model.named_parameters()
+                        if (n not in decay_parameters and p.requires_grad)
+                    ],
+                    "weight_decay": 0.0,
+                },
+            ]
+            
+            self.optimizer = AdamW(
+                optimizer_grouped_parameters,
+                lr=self.args.learning_rate,
+                betas=(0.95, 0.95),  # Custom beta parameters
+                eps=self.args.adam_epsilon,
+                weight_decay=self.args.weight_decay,
+            )
+        return self.optimizer
 
 def main():
     parser = argparse.ArgumentParser()
@@ -80,12 +118,14 @@ def main():
     try:
         print(f"Loading model from {args.model_path}...", flush=True)
         model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
-        sp_model_kwargs = {}
+        
+        # Load tokenizer using centralized utility
+        # Override dropout settings if provided via command line args
+        override_kwargs = {}
         if args.tokenizer_dropout_enabled:
-            sp_model_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
-            print(f"Tokenizer BPE dropout enabled with rate: {args.tokenizer_dropout_rate}", flush=True)
-
-        tokenizer = AutoTokenizer.from_pretrained(args.model_path, legacy=False,**sp_model_kwargs)
+            override_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
+        
+        tokenizer = load_tokenizer(args.model_path, mode='train', **override_kwargs)
         print(f"Tokenizer pad token ID: {tokenizer.pad_token_id}")
         print(f"Tokenizer EOS token ID: {tokenizer.eos_token_id}")
         print(f"Model decoder start token ID: {model.config.decoder_start_token_id}")        

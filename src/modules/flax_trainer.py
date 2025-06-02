@@ -23,10 +23,16 @@ from flax.training import train_state
 from flax.training.common_utils import get_metrics, onehot, shard, shard_prng_key
 from transformers import (
     AutoConfig,
-    AutoTokenizer,
     FlaxAutoModelForSeq2SeqLM,
     HfArgumentParser,
 )
+try:
+    from .tokenizer_utils import load_tokenizer
+except ImportError:
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    from src.modules.tokenizer_utils import load_tokenizer
 from transformers.utils import send_example_telemetry
 
 os.environ['JAX_PLATFORMS'] = ''
@@ -201,8 +207,8 @@ def create_optimizer(learning_rate_fn, weight_decay):
 
     return optax.adamw(
         learning_rate=learning_rate_fn,
-        b1=0.9,
-        b2=0.999,
+        b1=0.95,
+        b2=0.95,
         eps=1e-8,
         weight_decay=weight_decay,
         mask=decay_mask_fn,
@@ -278,13 +284,15 @@ def main():
 
     config = AutoConfig.from_pretrained(model_args.config_name)
 
-    sp_model_kwargs = {}
+    # Load tokenizer using centralized utility
+    # Override dropout settings if provided via model args
+    override_kwargs = {}
     if hasattr(model_args, 'tokenizer_dropout_enabled') and model_args.tokenizer_dropout_enabled and \
        hasattr(model_args, 'tokenizer_dropout_rate') and model_args.tokenizer_dropout_rate is not None:
-        sp_model_kwargs = {"enable_sampling": True, "alpha": model_args.tokenizer_dropout_rate}
+        override_kwargs = {"enable_sampling": True, "alpha": model_args.tokenizer_dropout_rate}
         logger.info(f"Tokenizer BPE dropout enabled with rate: {model_args.tokenizer_dropout_rate}")
 
-    tokenizer = AutoTokenizer.from_pretrained(model_args.tokenizer_name, **sp_model_kwargs)
+    tokenizer = load_tokenizer(model_args.tokenizer_name or model_args.model_name_or_path, mode='train', **override_kwargs)
 
     # Check if flax_model.msgpack exists
     flax_model_path = os.path.join(model_args.model_name_or_path, "flax_model.msgpack")

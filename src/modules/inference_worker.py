@@ -16,15 +16,29 @@ warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers") 
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 
-from transformers import AutoModelForSeq2SeqLM, AutoTokenizer, T5TokenizerFast, T5Tokenizer
+from transformers import AutoModelForSeq2SeqLM
 from torch.cuda import empty_cache
-from src.modules.config import MODEL_SETTINGS # For tokenizer dropout config
+try:
+    from .tokenizer_utils import load_tokenizer
+except ImportError:
+    # Fallback for when script is run directly (e.g., in Kaggle)
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from tokenizer_utils import load_tokenizer
 import logging
 
 # Import project modules - grid_utils for makeprompt, transformations for mix_augms
-from .grid_utils import makeprompt 
-# apply_decoder_description and output_to_grid are NOT used here anymore for final processing
-from .transformations import mix_augms 
+try:
+    from .grid_utils import makeprompt 
+    from .transformations import mix_augms
+except ImportError:
+    # Fallback for when script is run directly (e.g., in Kaggle)
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from grid_utils import makeprompt
+    from transformations import mix_augms 
 # We need transformations.identity for the default if mix_augms or other parts expect it.
 # However, mix_augms itself does not use geometric transformations.
 
@@ -39,57 +53,12 @@ def setup_timeout(timeout_seconds):
     signal.signal(signal.SIGALRM, timeout_handler)
     signal.alarm(int(timeout_seconds))
 
-def load_tokenizer(model_path):
-    model_specific_settings = None
-    # Use MODEL_SETTINGS from config.py for tokenizer dropout
-    # This assumes MODEL_SETTINGS is available in the worker's environment
-    # or that this worker is part of the same package.
-    # from src.modules.config import MODEL_SETTINGS # Already imported
-
-    for key in MODEL_SETTINGS: # MODEL_SETTINGS is from the imported config
-        if model_path == key or model_path in key or key in model_path:
-            model_specific_settings = MODEL_SETTINGS[key]
-            break
-
-    # Get the 'inference' part of tokenizer_dropout settings
-    dropout_config = {}
-    if model_specific_settings and 'tokenizer_dropout' in model_specific_settings.get('general', {}):
-        dropout_config = model_specific_settings['general']['tokenizer_dropout'].get('inference', {'enabled': False, 'rate': 0.1})
-    else: # Fallback if structure is slightly different or missing
-        dropout_config = model_specific_settings.get('tokenizer_dropout', {}).get('inference', {'enabled': False, 'rate': 0.1}) if model_specific_settings else {'enabled': False, 'rate': 0.1}
-
-
-    sp_model_kwargs = {}
-    if dropout_config.get('enabled', False) and dropout_config.get('rate') is not None:
-        sp_model_kwargs = {"enable_sampling": True, "alpha": dropout_config['rate']}
-        logger.info(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_config['rate']}")
-        # print(f"Tokenizer BPE dropout enabled for {model_path} with rate: {dropout_config['rate']}") # Can be noisy
-
-    for tokenizer_class in [AutoTokenizer, T5Tokenizer, T5TokenizerFast]:
-        try:
-            current_call_args = {**sp_model_kwargs} 
-
-            if tokenizer_class == AutoTokenizer:
-                current_call_args['legacy'] = False
-                current_call_args['use_fast'] = True
-            elif tokenizer_class in [T5Tokenizer, T5TokenizerFast]:
-                # T5Tokenizer/Fast don't typically use legacy=False in the same way,
-                # but ensure consistency if specific behaviors are desired.
-                # Often, use_fast=True is implicit or handled by AutoTokenizer.
-                 pass # No specific extra args for T5Tokenizers here unless needed
-            
-            tokenizer = tokenizer_class.from_pretrained(model_path, **current_call_args)
-            logger.info(f"Successfully loaded tokenizer for {model_path} with {tokenizer_class.__name__} and args: {current_call_args}")
-            return tokenizer
-        except Exception as e:
-            logger.debug(f"Failed to load tokenizer for {model_path} with {tokenizer_class.__name__} and args {current_call_args}: {e}")
-            continue
-    raise RuntimeError(f"Could not load tokenizer for {model_path}")
+# load_tokenizer function removed - now using centralized tokenizer_utils.load_tokenizer
 
 
 def get_model(model_path, rank, use_torch_compile=False):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
-    tokenizer = load_tokenizer(model_path) # Uses the updated load_tokenizer
+    tokenizer = load_tokenizer(model_path, mode='inference')  # Uses centralized utility
     model = AutoModelForSeq2SeqLM.from_pretrained(model_path)
     model.to(device)
     model.eval() # Set to evaluation mode
