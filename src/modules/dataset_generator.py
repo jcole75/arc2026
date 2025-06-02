@@ -35,12 +35,41 @@ from datasets import Dataset
 from .transformations import get_n_augs
 from .grid_utils import makeprompt, output_prefix, grid_to_string, is_grid
 from .config import debug_print, verbose_print
+from transformers import AutoTokenizer
+
+def get_token_count_estimate(text: str, tokenizer=None) -> int:
+    """Get rough token count estimate. Use actual tokenizer if provided, else word count * 1.3"""
+    if tokenizer is not None:
+        try:
+            return len(tokenizer.encode(text, add_special_tokens=False))
+        except:
+            pass
+    # Fallback: rough estimate (words * 1.3 to account for subword tokenization)
+    return max(1, int(len(text.split()) * 1.3))
 
 def make_datasets(train_data: Dict, keys: List[str], 
-                  target_ttt: int, target_inference: int) -> Tuple[List, Dict]:
-    """Generates TTT and inference datasets."""
+                  target_ttt: int, target_inference: int, 
+                  max_input_tokens: int = 2048, max_target_tokens: int = 512,
+                  model_path: str = None) -> Tuple[List, Dict]:
+    """Generates TTT and inference datasets with token length filtering."""
     ttt_items = []
     inference_data_dict = {key: {'tasks': [], 'decs': []} for key in keys}
+    
+    # Initialize tokenizer for accurate token counting (if possible)
+    tokenizer = None
+    if model_path and not model_path.startswith('local-dummy'):
+        try:
+            tokenizer = AutoTokenizer.from_pretrained(model_path, legacy=False)
+            debug_print(f"Loaded tokenizer for token filtering: {model_path}")
+        except Exception as e:
+            debug_print(f"Could not load tokenizer for {model_path}: {e}. Using word-count estimation.")
+    
+    # Track filtering statistics
+    ttt_total_generated = 0
+    ttt_filtered_prompt = 0
+    ttt_filtered_answer = 0
+    inference_total_generated = 0
+    inference_filtered_prompt = 0
     
     # Generate TTT dataset
     if target_ttt > 0:
@@ -93,10 +122,36 @@ def make_datasets(train_data: Dict, keys: List[str],
                         }
                         
                         prompt_str = makeprompt(prompt_gen_task_dict)
+                        
+                        # Skip TTT items with invalid prompts
+                        if "[prompt_error]" in prompt_str or "[missing_input]" in prompt_str or \
+                           "[no_valid_train_examples]" in prompt_str or "[no_test_data]" in prompt_str:
+                            debug_print(f"TTT generation: Skipping item due to prompt error for task {task_key} (LOO idx {loo_idx}). Prompt: {prompt_str[:100]}...")
+                            continue
+                        
                         target_str = ' ' + output_prefix(held_out_example['output']) + \
                                      grid_to_string(held_out_example['output']) + '.'
                         
-                        ttt_items.append((prompt_str, target_str))
+                        # Ensure prompt ends with space and answer starts with space
+                        prompt_formatted = prompt_str.rstrip() + ' '  # Remove trailing whitespace, add single space
+                        
+                        ttt_total_generated += 1
+                        
+                        # Token length filtering for TTT items
+                        prompt_tokens = get_token_count_estimate(prompt_formatted, tokenizer)
+                        answer_tokens = get_token_count_estimate(target_str, tokenizer)
+                        
+                        if prompt_tokens > max_input_tokens:
+                            ttt_filtered_prompt += 1
+                            debug_print(f"TTT: Filtering prompt too long ({prompt_tokens} > {max_input_tokens}) for task {task_key}")
+                            continue
+                        
+                        if answer_tokens > max_target_tokens:
+                            ttt_filtered_answer += 1
+                            debug_print(f"TTT: Filtering answer too long ({answer_tokens} > {max_target_tokens}) for task {task_key}")
+                            continue
+                        
+                        ttt_items.append((prompt_formatted, target_str))
                         items_generated_this_pass += 1
                         pbar.update(1)
                 
@@ -142,10 +197,20 @@ def make_datasets(train_data: Dict, keys: List[str],
                 if augmented_task_dicts_list:
                     valid_aug_tasks, valid_decs = [], []
                     for aug, dec in zip(augmented_task_dicts_list, decoder_descs_list):
-                        pr = makeprompt(aug)
+                        pr = makeprompt(aug).rstrip() + ' '  # Ensure prompt ends with space
+                        inference_total_generated += 1
+                        
                         if "[prompt_error]" in pr or "[missing_input]" in pr:
                             debug_print(f"Skipping invalid augmentation for {task_key}: prompt error")
                             continue
+                        
+                        # Token length filtering for inference prompts
+                        prompt_tokens = get_token_count_estimate(pr, tokenizer)
+                        if prompt_tokens > max_input_tokens:
+                            inference_filtered_prompt += 1
+                            debug_print(f"Inference: Filtering prompt too long ({prompt_tokens} > {max_input_tokens}) for task {task_key}")
+                            continue
+                        
                         valid_aug_tasks.append(aug)
                         valid_decs.append(dec)
 
@@ -180,6 +245,67 @@ def make_datasets(train_data: Dict, keys: List[str],
     
     num_inference_augs = sum(len(d['tasks']) for d in inference_data_dict.values())
     print(f"Generated {len(ttt_items)} TTT items and {num_inference_augs} inference augmentations.")
+    
+    # Print token filtering statistics
+    if ttt_total_generated > 0:
+        print(f"TTT Token Filtering: {ttt_total_generated} generated, {ttt_filtered_prompt} filtered (prompt too long), {ttt_filtered_answer} filtered (answer too long)")
+        print(f"TTT Final: {len(ttt_items)}/{ttt_total_generated} items kept ({len(ttt_items)/ttt_total_generated*100:.1f}%)")
+    
+    if inference_total_generated > 0:
+        print(f"Inference Token Filtering: {inference_total_generated} generated, {inference_filtered_prompt} filtered (prompt too long)")
+        print(f"Inference Final: {num_inference_augs}/{inference_total_generated} items kept ({num_inference_augs/inference_total_generated*100:.1f}%)")
+    
+    # Write datasets to CSV files when DEBUG_MODE is True
+    from .config import DEBUG_MODE
+    if DEBUG_MODE and ttt_items:
+        import pandas as pd
+        import os
+        
+        # Write TTT dataset to CSV
+        ttt_data = []
+        for i, (prompt, answer) in enumerate(ttt_items):
+            ttt_data.append({
+                'key': f'ttt_item_{i}',
+                'prompt': prompt,
+                'correct_answer': answer
+            })
+        
+        ttt_df = pd.DataFrame(ttt_data)
+        ttt_csv_path = '/kaggle/working/debug_ttt_dataset.csv' if os.path.exists('/kaggle') else 'debug_ttt_dataset.csv'
+        ttt_df.to_csv(ttt_csv_path, index=False)
+        print(f"[DEBUG] TTT dataset written to {ttt_csv_path} ({len(ttt_data)} items)")
+    
+    # Write inference dataset to CSV when DEBUG_MODE is True
+    if DEBUG_MODE and inference_data_dict:
+        import pandas as pd
+        import os
+        
+        inference_data = []
+        for task_key, data in inference_data_dict.items():
+            augmented_tasks = data.get('tasks', [])
+            decoders = data.get('decs', [])
+            
+            for i, (aug_task, decoder) in enumerate(zip(augmented_tasks, decoders)):
+                try:
+                    prompt = makeprompt(aug_task).rstrip() + ' '  # Ensure consistent formatting
+                    inference_data.append({
+                        'key': f'{task_key}_aug_{i}',
+                        'prompt': prompt,
+                        'decoder': str(decoder)
+                    })
+                except Exception as e:
+                    # Skip problematic augmentations
+                    inference_data.append({
+                        'key': f'{task_key}_aug_{i}',
+                        'prompt': f'[ERROR_GENERATING_PROMPT]: {e}',
+                        'decoder': str(decoder)
+                    })
+        
+        if inference_data:
+            inference_df = pd.DataFrame(inference_data)
+            inference_csv_path = '/kaggle/working/debug_inference_dataset.csv' if os.path.exists('/kaggle') else 'debug_inference_dataset.csv'
+            inference_df.to_csv(inference_csv_path, index=False)
+            print(f"[DEBUG] Inference dataset written to {inference_csv_path} ({len(inference_data)} items)")
     
     # Debug final state
     debug_print("Final inference_data_dict:")
