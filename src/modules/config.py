@@ -133,8 +133,9 @@ def get_data_path():
     """Get the appropriate data path based on current TEST_MODE setting"""
     if IS_KAGGLE:
         return (
-            "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
-            else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+            # "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
+            # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     else:
         # Local development paths
@@ -162,10 +163,10 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        # '/kaggle/input/codet5-large',
+        '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        '/kaggle/input/codet5-small',
+        # '/kaggle/input/codet5-small',
     ]
 else:
     # Local development - use dummy path or skip training
@@ -177,7 +178,7 @@ else:
 # GLOBAL DEFAULTS
 # =============================================================================
 
-USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
+USE_TPU = True  # Set to True to use JAX/Flax TPU training and inference
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
 EXPAND_FACTOR = 0
@@ -239,9 +240,9 @@ MODEL_SETTINGS = {
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 15,
-            'num_beams': 2,
-            'num_return_sequences': 2,
+            'eval_batch_size': 5,
+            'num_beams': 1,
+            'num_return_sequences': 1,
             'top_k': 50,
             'top_p': 0.95,
             'temperature': 0.1,
@@ -249,7 +250,7 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': True,
+            'use_dynamic_batching': False,
             'max_tokens_per_batch': 40000,
         }
     },
