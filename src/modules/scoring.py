@@ -7,6 +7,9 @@ import json
 import os
 from typing import List, Dict, Tuple, Optional
 from pathlib import Path
+import matplotlib
+# Set non-interactive backend for headless environments
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from .visuals import plot_riddle_two_rows
 
@@ -353,7 +356,7 @@ def plot_grid_with_errors(ax, grid, correct_grid, title="", gridlines=True):
                     ax.plot([j-0.3, j+0.3], [i+0.3, i-0.3], 'r-', linewidth=1.5, alpha=0.8)
 
 
-def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict, solutions_data: Dict, pixel_acc: float, rank: int):
+def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict, solutions_data: Dict, pixel_acc: float, rank: int, save_location: Optional[str] = None):
     """
     Plot a task with training examples and test cases showing attempts with error indicators.
     Layout: 2 rows only
@@ -368,6 +371,7 @@ def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict
         solutions_data: Solutions data for this task
         pixel_acc: Pixel accuracy score
         rank: Task rank
+        save_location: Optional path to save the plot as a file instead of displaying
     """
     import numpy as np
     from matplotlib import pyplot as plt
@@ -459,8 +463,18 @@ def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict
             col_idx += 1
     
     fig.suptitle(f"Rank {rank}: {task_id} (Pixel Acc: {pixel_acc:.3f})", fontsize=14, y=0.95)
-    plt.show()
-    plt.close(fig)
+    
+    if save_location:
+        try:
+            fig.savefig(save_location, dpi=150, bbox_inches='tight')
+            plt.close(fig)  # Close the figure to free memory and prevent display
+        except Exception as e_save:
+            print(f"   ⚠️ Failed to save plot to {save_location}: {e_save}")
+            plt.close(fig)
+    else:
+        # Fallback to original behavior if no save_location is given
+        plt.show()
+        plt.close(fig)
 
 
 def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: str, submission_path: str, top_n: int = 10):
@@ -477,6 +491,20 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
         print(f"❌ Cannot visualize due to scoring error: {scoring_results['error']}")
         return
     
+    # Setup plot saving directory
+    plot_output_dir = "scoring_visualizations"
+    # In Kaggle, save to /kaggle/working for persistence across sessions if notebook is saved
+    if os.path.exists("/kaggle/working"):
+        plot_output_dir = "/kaggle/working/scoring_visualizations"
+    
+    try:
+        os.makedirs(plot_output_dir, exist_ok=True)
+        print(f"\n🖼️ Saving task visualizations to: {os.path.abspath(plot_output_dir)}")
+        can_save_plots = True
+    except OSError as e:
+        print(f"\n⚠️ Could not create directory for plots '{plot_output_dir}': {e}. Plots will not be saved.")
+        can_save_plots = False
+
     # Load challenges data
     try:
         with open(data_path, 'r') as f:
@@ -525,14 +553,22 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
         if task_id in challenges_data:
             task_data = challenges_data[task_id]
             
+            # Construct save_location and pass it
+            save_location_for_plot = None
+            if can_save_plots:
+                save_location_for_plot = os.path.join(plot_output_dir, f"rank_{i+1}_task_{task_id}.png")
+            
             # Create enhanced visualization with attempts
             try:
                 plot_task_with_attempts(
                     task_data, task_id, submission_data, solutions_data, 
-                    pixel_acc, i+1
+                    pixel_acc, i+1,
+                    save_location=save_location_for_plot
                 )
             except Exception as e:
-                print(f"   ⚠️ Failed to visualize task {task_id}: {e}")
+                print(f"   ⚠️ Failed to visualize or save task {task_id}: {e}")
+                if "no display name" in str(e).lower() or "could not connect to display" in str(e).lower():
+                    print("      Hint: This might be a headless environment. Plots are saved if possible.")
         else:
             print(f"   ⚠️ Task {task_id} not found in challenges data")
 
