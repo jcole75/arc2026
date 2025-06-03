@@ -115,8 +115,8 @@ def verbose_print(*args, **kwargs):
 
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TTT_ITEMS = 1000
-TEST_MODE_INFERENCE_ITEMS = 1000
+TEST_MODE_TTT_ITEMS = 500
+TEST_MODE_INFERENCE_ITEMS = 100
 
 # =============================================================================
 # ENVIRONMENT DETECTION
@@ -328,7 +328,7 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 5 if not USE_TPU else 16,  # Larger batch size for TPU
+            'train_batch_size': 3 if not USE_TPU else 16,  # Larger batch size for TPU
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
             'logging_steps': 10,  # Added default

@@ -165,15 +165,19 @@ def run_inference_df_flax(
 
     dataframe = pd.read_csv(dataset_file, compression='gzip' if dataset_file.endswith('.gz') else None)
     dataset = Dataset.from_pandas(dataframe)
-    
+
     # Keep original columns for final output, remove them after tokenization for model input
-    columns_to_keep_for_output = ['task_key', 'decoder'] 
-    columns_for_model = [col for col in dataset.column_names if col not in columns_to_keep_for_output]
-    
+    # The columns_to_keep_for_output are used later for reconstructing the output CSV,
+    # they should not be part of the dataset fed to the model.
+    # columns_to_keep_for_output = ['task_key', 'decoder'] # This definition is fine for later.
+
+    # The preprocess_function returns {'input_ids': ..., 'attention_mask': ...}
+    # We want the encoded_dataset to *only* contain these.
+    # So, we remove all columns from the original `dataset`.
     encoded_dataset = dataset.map(
         preprocess_function,
         batched=True,
-        remove_columns=columns_for_model # Remove text columns, keep only tokenized fields
+        remove_columns=dataset.column_names
     )
 
     optimizer = optax.adam(learning_rate=0.001) # Dummy optimizer, not used for inference
