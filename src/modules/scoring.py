@@ -17,19 +17,44 @@ def flatten(matrix: List[List[int]]) -> List[int]:
 
 
 def rowwise_pixel_accuracy(pred: List[List[int]], true: List[List[int]]) -> float:
-    """Calculate pixel accuracy on a row-by-row basis."""
-    if len(pred) != len(true):
+    """
+    Calculate pixel accuracy on a row-by-row basis.
+    Handles mismatched dimensions by comparing only overlapping regions.
+    """
+    if not true:  # Empty true grid
         return 0.0
     
     row_accuracies = []
-    for p_row, t_row in zip(pred, true):
-        if len(p_row) != len(t_row):
-            row_accuracies.append(0.0)
+    # Compare each row up to the minimum of both grid heights
+    for i in range(len(true)):
+        if i < len(pred):
+            # Calculate accuracy for this row
+            row_accuracy = calculate_row_pixel_accuracy(pred[i], true[i])
+            row_accuracies.append(row_accuracy)
         else:
-            matches = sum(p == t for p, t in zip(p_row, t_row))
-            row_accuracies.append(matches / len(t_row))
+            # Predicted grid has fewer rows, treat missing rows as 0% accurate
+            row_accuracies.append(0.0)
     
     return sum(row_accuracies) / len(row_accuracies) if row_accuracies else 0.0
+
+
+def calculate_row_pixel_accuracy(pred_row: List[int], true_row: List[int]) -> float:
+    """
+    Calculate pixel accuracy for a single row.
+    Handles mismatched lengths by comparing only overlapping positions.
+    """
+    if not true_row:  # Empty true row
+        return 0.0
+    
+    matches = 0
+    # Compare each pixel up to the minimum of both row lengths
+    for i in range(len(true_row)):
+        if i < len(pred_row):
+            if pred_row[i] == true_row[i]:
+                matches += 1
+        # If predicted row is shorter, missing pixels are automatically incorrect (no match)
+    
+    return matches / len(true_row)
 
 
 def get_solutions_path(data_path: str) -> Optional[str]:
@@ -367,7 +392,7 @@ def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict
         print(f"   ⚠️ No examples to display for task {task_id}")
         return
     
-    fig, axs = plt.subplots(2, total_cols, figsize=(total_cols * 2.5, 5))
+    fig, axs = plt.subplots(2, total_cols, figsize=(total_cols * 2.5, 6.5))
     
     # Handle single column case
     if total_cols == 1:
@@ -480,11 +505,11 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
     else:
         solutions_data = {}
     
-    # Sort tasks by pixel accuracy (descending)
+    # Sort tasks by attempted status first (attempted=True first), then by pixel accuracy (descending)
     task_results = scoring_results["task_results"]
-    sorted_tasks = sorted(task_results, key=lambda x: x["pixel_accuracy_top2"], reverse=True)
+    sorted_tasks = sorted(task_results, key=lambda x: (not x["attempted"], -x["pixel_accuracy_top2"]))
     
-    print(f"\n🎨 TOP {min(top_n, len(sorted_tasks))} TASKS BY PIXEL ACCURACY")
+    print(f"\n🎨 TOP {min(top_n, len(sorted_tasks))} TASKS (ATTEMPTED FIRST, THEN BY PIXEL ACCURACY)")
     print("=" * 80)
     
     for i, task_result in enumerate(sorted_tasks[:top_n]):
