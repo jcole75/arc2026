@@ -105,15 +105,20 @@ check:
 # Score a submission file manually
 score:
 	@if [ -z "$(SUBMISSION)" ]; then \
-		echo "Usage: make score SUBMISSION=path/to/submission.json [SOLUTIONS=path/to/solutions.json]"; \
+		echo "Usage: make score SUBMISSION=path/to/submission.json [SOLUTIONS=path/to/solutions.json] [PLOTS=N]"; \
 		echo "Example: make score SUBMISSION=submission.json"; \
 		echo "Example: make score SUBMISSION=submission.json SOLUTIONS=custom_solutions.json"; \
+		echo "Example: make score SUBMISSION=submission.json PLOTS=20"; \
 		echo ""; \
 		echo "Or use the standalone script directly:"; \
 		echo "  python scripts/score_submission.py submission.json"; \
-		echo "  python scripts/score_submission.py submission.json solutions.json"; \
+		echo "  python scripts/score_submission.py submission.json --plots 5"; \
+		echo "  python scripts/score_submission.py submission.json solutions.json --plots 20"; \
+		echo "  python scripts/score_submission.py submission.json --no-html"; \
 	else \
-		$(if $(SOLUTIONS), python scripts/score_submission.py $(SUBMISSION) $(SOLUTIONS), python scripts/score_submission.py $(SUBMISSION)); \
+		$(if $(PLOTS), \
+			$(if $(SOLUTIONS), python scripts/score_submission.py $(SUBMISSION) $(SOLUTIONS) --plots $(PLOTS), python scripts/score_submission.py $(SUBMISSION) --plots $(PLOTS)), \
+			$(if $(SOLUTIONS), python scripts/score_submission.py $(SUBMISSION) $(SOLUTIONS), python scripts/score_submission.py $(SUBMISSION))); \
 	fi
 
 # Upload to Kaggle (requires kaggle CLI setup)

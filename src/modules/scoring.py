@@ -7,6 +7,7 @@ import json
 import os
 from typing import List, Dict, Tuple, Optional
 from pathlib import Path
+from datetime import datetime
 import matplotlib
 # Set non-interactive backend for headless environments
 matplotlib.use('Agg')
@@ -427,7 +428,7 @@ def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict
             # Attempts (attempt 1 in row 1, attempt 2 in row 2)
             attempt_1 = pred.get("attempt_1", [])
             attempt_2 = pred.get("attempt_2", [])
-            
+
             if attempt_1:
                 plot_grid_with_errors(axs[0, col_idx], attempt_1, correct, title=f"Attempt 1", gridlines=True)
             else:
@@ -572,6 +573,12 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
         else:
             print(f"   ⚠️ Task {task_id} not found in challenges data")
 
+    # Generate HTML report after all plots are saved
+    if can_save_plots:
+        html_path = generate_html_report(scoring_results, data_path, submission_path, plot_output_dir, top_n)
+        if html_path:
+            print(f"📄 Open the HTML report in your browser: file://{os.path.abspath(html_path)}")
+
 
 def score_if_solutions_available(submission_path: str, data_path: str, attempted_task_keys: List[str]):
     """
@@ -602,3 +609,403 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
     visualize_sorted_tasks_by_pixel_accuracy(scoring_results, data_path, submission_path, top_n=10)
     
     return scoring_results
+
+def generate_html_report(scoring_results: Dict, data_path: str, submission_path: str, plot_output_dir: str, top_n: int = 10) -> str:
+    """
+    Generate an HTML report with plots and statistics.
+    
+    Args:
+        scoring_results: Results from score_submission
+        data_path: Path to the challenges data file
+        submission_path: Path to submission.json file
+        plot_output_dir: Directory where plots are saved
+        top_n: Number of top tasks to include
+        
+    Returns:
+        Path to the generated HTML file
+    """
+    if "error" in scoring_results:
+        print(f"❌ Cannot generate HTML report due to scoring error: {scoring_results['error']}")
+        return None
+    
+    # Get statistics
+    stats = scoring_results["overall_stats"]
+    position_stats = scoring_results.get("position_stats", {})
+    task_results = scoring_results["task_results"]
+    
+    # Sort tasks by attempted status first, then by pixel accuracy
+    sorted_tasks = sorted(task_results, key=lambda x: (not x["attempted"], -x["pixel_accuracy_top2"]))
+    
+    # Generate HTML content
+    html_content = f"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARC Prize 2025 - Scoring Results</title>
+    <style>
+        body {{
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+            color: #333;
+        }}
+        .container {{
+            max-width: 1400px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }}
+        .header {{
+            text-align: center;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }}
+        .header h1 {{
+            color: #2E7D32;
+            margin: 0;
+            font-size: 2.5em;
+        }}
+        .stats-grid {{
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }}
+        .stats-card {{
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }}
+        .stats-card h3 {{
+            margin: 0 0 15px 0;
+            font-size: 1.3em;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.3);
+            padding-bottom: 10px;
+        }}
+        .stats-card .metric {{
+            display: flex;
+            justify-content: space-between;
+            margin: 8px 0;
+            font-size: 1.1em;
+        }}
+        .stats-card .metric .value {{
+            font-weight: bold;
+        }}
+        .position-stats {{
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }}
+        .task-grid {{
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 30px;
+            margin-top: 30px;
+        }}
+        .task-card {{
+            background: white;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s ease;
+        }}
+        .task-card:hover {{
+            transform: translateY(-5px);
+            box-shadow: 0 8px 15px rgba(0, 0, 0, 0.2);
+        }}
+        .task-header {{
+            background: linear-gradient(135deg, #74b9ff, #0984e3);
+            color: white;
+            padding: 15px;
+            font-weight: bold;
+            font-size: 1.2em;
+        }}
+        .task-stats {{
+            padding: 15px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #eee;
+        }}
+        .task-stats .stat {{
+            display: inline-block;
+            margin-right: 20px;
+            margin-bottom: 5px;
+        }}
+        .task-stats .stat .label {{
+            font-weight: bold;
+            color: #666;
+        }}
+        .task-stats .stat .value {{
+            color: #333;
+            margin-left: 5px;
+        }}
+        .task-image {{
+            text-align: center;
+            padding: 20px;
+        }}
+        .task-image img {{
+            max-width: 100%;
+            height: auto;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }}
+        .attempted {{
+            background: linear-gradient(135deg, #00b894, #55a3ff);
+        }}
+        .not-attempted {{
+            background: linear-gradient(135deg, #fd79a8, #fdcb6e);
+        }}
+        .score-high {{ color: #00b894; font-weight: bold; }}
+        .score-medium {{ color: #f39c12; font-weight: bold; }}
+        .score-low {{ color: #e74c3c; font-weight: bold; }}
+        .summary-section {{
+            margin: 30px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-left: 5px solid #4CAF50;
+            border-radius: 0 10px 10px 0;
+        }}
+        .navigation {{
+            position: sticky;
+            top: 20px;
+            background: white;
+            padding: 15px;
+            border: 2px solid #4CAF50;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }}
+        .navigation a {{
+            color: #4CAF50;
+            text-decoration: none;
+            margin-right: 15px;
+            font-weight: bold;
+        }}
+        .navigation a:hover {{
+            text-decoration: underline;
+        }}
+        .footer {{
+            text-align: center;
+            margin-top: 40px;
+            padding: 20px;
+            border-top: 2px solid #ddd;
+            color: #666;
+            font-size: 0.9em;
+        }}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎯 ARC Prize 2025 - Scoring Results</h1>
+            <p>Generated on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
+        </div>
+        
+        <div class="navigation">
+            <a href="#overall-stats">📊 Overall Statistics</a>
+            <a href="#position-stats">📈 Position Statistics</a>
+            <a href="#task-details">🎨 Task Details</a>
+        </div>
+        
+        <div id="overall-stats" class="stats-grid">
+            <div class="stats-card">
+                <h3>📊 Task Coverage</h3>
+                <div class="metric">
+                    <span class="label">Total tasks in solutions:</span>
+                    <span class="value">{stats['total_tasks']}</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Tasks attempted:</span>
+                    <span class="value">{stats['attempted_tasks']}</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Coverage:</span>
+                    <span class="value">{stats['attempted_percentage']:.1f}%</span>
+                </div>
+            </div>
+            
+            <div class="stats-card">
+                <h3>🎯 Attempted Tasks Accuracy</h3>
+                <div class="metric">
+                    <span class="label">Top-1 Accuracy:</span>
+                    <span class="value">{stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Top-2 Accuracy:</span>
+                    <span class="value">{stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-1):</span>
+                    <span class="value">{stats['attempted_pixel_accuracy_top1']:.3f}</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-2):</span>
+                    <span class="value">{stats['attempted_pixel_accuracy_top2']:.3f}</span>
+                </div>
+            </div>
+            
+            <div class="stats-card">
+                <h3>🌍 Overall Accuracy (All Tasks)</h3>
+                <div class="metric">
+                    <span class="label">Top-1 Accuracy:</span>
+                    <span class="value">{stats['overall_top1_score']:.3f} ({stats['overall_top1_score']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Top-2 Accuracy:</span>
+                    <span class="value">{stats['overall_top2_score']:.3f} ({stats['overall_top2_score']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-1):</span>
+                    <span class="value">{stats['overall_pixel_accuracy_top1']:.3f}</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-2):</span>
+                    <span class="value">{stats['overall_pixel_accuracy_top2']:.3f}</span>
+                </div>
+            </div>
+        </div>
+"""
+    
+    # Add position statistics if available
+    if position_stats:
+        html_content += f"""
+        <div id="position-stats" class="stats-grid">
+            <div class="stats-card position-stats">
+                <h3>📈 Accuracy by Test Item Position</h3>
+"""
+        for pos_key in sorted(position_stats.keys(), key=lambda x: int(x.split('_')[1])):
+            pos_data = position_stats[pos_key]
+            pos_num = pos_key.split('_')[1]
+            html_content += f"""
+                <div class="metric">
+                    <span class="label">Position {pos_num} ({pos_data['count']} items):</span>
+                    <span class="value">Top-1: {pos_data['top1_accuracy']:.3f} | Top-2: {pos_data['top2_accuracy']:.3f}</span>
+                </div>
+"""
+        html_content += """
+            </div>
+        </div>
+"""
+
+    # Add task details section
+    html_content += f"""
+        <div class="summary-section">
+            <h2 id="task-details">🎨 Top {min(top_n, len(sorted_tasks))} Tasks (Attempted First, Then By Pixel Accuracy)</h2>
+            <p>Click on any image to view it in full size. Tasks are sorted by attempted status first (attempted tasks shown first), then by pixel accuracy (highest first).</p>
+        </div>
+        
+        <div class="task-grid">
+"""
+    
+    # Add individual task cards
+    for i, task_result in enumerate(sorted_tasks[:top_n]):
+        task_id = task_result["task_id"]
+        pixel_acc = task_result["pixel_accuracy_top2"]
+        pixel_acc_top1 = task_result["pixel_accuracy_top1"]
+        top1_score = task_result["top1_score"]
+        top2_score = task_result["top2_score"]
+        attempted = task_result["attempted"]
+        
+        # Determine score class for styling
+        if top2_score >= 0.8:
+            score_class = "score-high"
+        elif top2_score >= 0.4:
+            score_class = "score-medium"
+        else:
+            score_class = "score-low"
+        
+        # Get image path
+        image_filename = f"rank_{i+1}_task_{task_id}.png"
+        image_path = os.path.join(plot_output_dir, image_filename)
+        
+        # Check if image exists
+        image_exists = os.path.exists(image_path)
+        
+        attempted_class = "attempted" if attempted else "not-attempted"
+        
+        html_content += f"""
+            <div class="task-card">
+                <div class="task-header {attempted_class}">
+                    Rank {i+1}: {task_id}
+                    <span style="float: right;">{'✓ Attempted' if attempted else '✗ Not Attempted'}</span>
+                </div>
+                <div class="task-stats">
+                    <div class="stat">
+                        <span class="label">Pixel Accuracy (Top-2):</span>
+                        <span class="value {score_class}">{pixel_acc:.3f}</span>
+                    </div>
+                    <div class="stat">
+                        <span class="label">Pixel Accuracy (Top-1):</span>
+                        <span class="value">{pixel_acc_top1:.3f}</span>
+                    </div>
+                    <div class="stat">
+                        <span class="label">Top-1 Score:</span>
+                        <span class="value">{top1_score:.3f}</span>
+                    </div>
+                    <div class="stat">
+                        <span class="label">Top-2 Score:</span>
+                        <span class="value {score_class}">{top2_score:.3f}</span>
+                    </div>
+                </div>
+                <div class="task-image">
+"""
+        
+        if image_exists:
+            # Use relative path for the HTML
+            relative_image_path = image_filename
+            html_content += f"""
+                    <a href="{relative_image_path}" target="_blank">
+                        <img src="{relative_image_path}" alt="Task {task_id} visualization" 
+                             title="Click to view full size">
+                    </a>
+                    <p style="margin-top: 10px; font-size: 0.9em; color: #666;">
+                        Click image to view full size
+                    </p>
+"""
+        else:
+            html_content += f"""
+                    <p style="color: #e74c3c; font-style: italic;">
+                        ⚠️ Visualization not available for this task
+                    </p>
+"""
+        
+        html_content += """
+                </div>
+            </div>
+"""
+    
+    # Close the HTML
+    html_content += f"""
+        </div>
+        
+        <div class="footer">
+            <p>
+                <strong>ARC Prize 2025 Solution</strong><br>
+                Data Path: {data_path}<br>
+                Submission Path: {submission_path}<br>
+                Plot Directory: {os.path.abspath(plot_output_dir)}
+            </p>
+        </div>
+    </div>
+</body>
+</html>
+"""
+    
+    # Save HTML file
+    html_filename = "scoring_report.html"
+    html_path = os.path.join(plot_output_dir, html_filename)
+    
+    try:
+        with open(html_path, 'w', encoding='utf-8') as f:
+            f.write(html_content)
+        print(f"\n📄 HTML report generated: {os.path.abspath(html_path)}")
+        return html_path
+    except Exception as e:
+        print(f"\n⚠️ Failed to generate HTML report: {e}")
+        return None
