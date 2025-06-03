@@ -35,12 +35,12 @@ def find_matching_solutions_file(submission_task_ids):
     # Known solutions file locations (in order of preference)
     potential_solutions_files = [
         "/kaggle/input/arc-prize-2025/arc-agi_evaluation_solutions.json",
-        "/kaggle/input/arc-agi-evaluation/arc-agi_evaluation_solutions.json",
+        "/kaggle/input/arc-prize-2024/arc-agi_evaluation_solutions.json",
         "arc-agi_evaluation_solutions.json",
         "/kaggle/input/arc-prize-2025/arc-agi_training_solutions.json", 
-        "/kaggle/input/arc-agi-training/arc-agi_training_solutions.json",
+        "/kaggle/input/arc-prize-2024/arc-agi_training_solutions.json",
         "arc-agi_training_solutions.json",
-        "solutions.json",
+        "/kaggle/input/arc-1-5-json/solutions.json",
         "src/tests/test_data.json"  # fallback for local testing
     ]
     
