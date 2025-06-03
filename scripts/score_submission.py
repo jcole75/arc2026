@@ -87,6 +87,7 @@ def main():
 Examples:
   python score_submission.py submission.json
   python score_submission.py submission.json --plots 5
+  python score_submission.py submission.json --plots all
   python score_submission.py submission.json solutions.json --plots 20
   python score_submission.py submission.json --no-html
         """
@@ -94,10 +95,22 @@ Examples:
     
     parser.add_argument('submission', help='Path to the submission.json file')
     parser.add_argument('solutions', nargs='?', help='Path to the solutions.json file (auto-detected if not specified)')
-    parser.add_argument('--plots', type=int, default=10, help='Number of task visualizations to generate (default: 10)')
+    parser.add_argument('--plots', default=10, help='Number of task visualizations to generate (default: 10, use "all" or 0 for all tasks)')
     parser.add_argument('--no-html', action='store_true', help='Skip HTML report generation')
     
     args = parser.parse_args()
+    
+    # Handle plots argument
+    if args.plots == "all" or args.plots == "0":
+        plots_count = None  # None means all tasks
+        plots_display = "all"
+    else:
+        try:
+            plots_count = int(args.plots)
+            plots_display = str(plots_count)
+        except ValueError:
+            print(f"❌ Error: --plots must be a number, 'all', or '0', got: {args.plots}")
+            sys.exit(1)
     
     submission_path = args.submission
     
@@ -132,7 +145,7 @@ Examples:
     
     print(f"\n🎯 Scoring submission: {submission_path}")
     print(f"📊 Using solutions: {solutions_path}")
-    print(f"🎨 Generating {args.plots} task visualizations")
+    print(f"🎨 Generating {plots_display} task visualizations")
     if args.no_html:
         print("📄 HTML report generation disabled")
     print()
@@ -167,7 +180,16 @@ Examples:
             if data_path and os.path.exists(data_path):
                 print(f"🎨 Generating visualizations and HTML report...")
                 print(f"📁 Using challenges data: {data_path}")
-                visualize_sorted_tasks_by_pixel_accuracy(results, data_path, submission_path, top_n=args.plots)
+                
+                # If plots_count is None, use the total number of tasks
+                if plots_count is None:
+                    total_tasks = len(results.get("task_results", []))
+                    final_plots_count = total_tasks
+                    print(f"📊 Plotting all {total_tasks} tasks")
+                else:
+                    final_plots_count = plots_count
+                
+                visualize_sorted_tasks_by_pixel_accuracy(results, data_path, submission_path, top_n=final_plots_count)
             else:
                 print("⚠️ Could not find challenges data file for visualizations")
                 print(f"   Looked for: {data_path}")

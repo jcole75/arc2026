@@ -109,10 +109,12 @@ score:
 		echo "Example: make score SUBMISSION=submission.json"; \
 		echo "Example: make score SUBMISSION=submission.json SOLUTIONS=custom_solutions.json"; \
 		echo "Example: make score SUBMISSION=submission.json PLOTS=20"; \
+		echo "Example: make score SUBMISSION=submission.json PLOTS=all"; \
 		echo ""; \
 		echo "Or use the standalone script directly:"; \
 		echo "  python scripts/score_submission.py submission.json"; \
 		echo "  python scripts/score_submission.py submission.json --plots 5"; \
+		echo "  python scripts/score_submission.py submission.json --plots all"; \
 		echo "  python scripts/score_submission.py submission.json solutions.json --plots 20"; \
 		echo "  python scripts/score_submission.py submission.json --no-html"; \
 	else \
