@@ -160,3 +160,5 @@ archive/mindsai-2025-no-beam-OLD-WORKING-TRAINER.ipynb:Zone.Identifier
 archive/mindsai-2025-no-beam-OLD-WORKING-TRAINER.ipynb
 submission.csv
 scoring_visualizations
+dataset_visualizations
+debug*.csv

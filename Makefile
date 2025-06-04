@@ -17,6 +17,8 @@ help:
 	@echo "  test          Run basic import and simple tests"
 	@echo "  test-simple   Run simple dataset tests only"
 	@echo "  test-full     Run all available tests"
+	@echo "  visualize     Generate and visualize TTT/Inference datasets"
+	@echo "                Usage: make visualize [PLOTS=N] [PORT=N]"
 	@echo ""
 	@echo "Code Quality Commands:"
 	@echo "  lint          Run basic Python linting (pyflakes if available)"
@@ -153,3 +155,14 @@ quick-test: test
 
 dev-check: check test
 	@echo "Development checks completed"
+
+# Dataset visualization
+visualize:
+	@if [ -z "$(PLOTS)" ] && [ -z "$(PORT)" ]; then \
+		echo "Generating dataset visualizations with default settings..."; \
+		python -m src.tests.test_dataset_visualization; \
+	else \
+		$(if $(PLOTS), \
+			$(if $(PORT), python -m src.tests.test_dataset_visualization --plots $(PLOTS) --port $(PORT), python -m src.tests.test_dataset_visualization --plots $(PLOTS)), \
+			$(if $(PORT), python -m src.tests.test_dataset_visualization --port $(PORT), python -m src.tests.test_dataset_visualization)); \
+	fi

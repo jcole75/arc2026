@@ -96,7 +96,7 @@ BUFFER_TIME = 15 * 60      # 15 minutes
 # DEBUG AND LOGGING CONFIGURATION
 # =============================================================================
 
-DEBUG_MODE = False  # Set to True to enable detailed debugging output
+DEBUG_MODE = True  # Set to True to enable detailed debugging output
 VERBOSE_LOGGING = False  # Set to True for extra verbose logging
 
 def debug_print(*args, **kwargs):
@@ -135,7 +135,8 @@ def get_data_path():
         return (
             # "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
+            '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json'
+            # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     else:
         # Local development paths
@@ -178,7 +179,7 @@ else:
 # GLOBAL DEFAULTS
 # =============================================================================
 
-USE_TPU = True  # Set to True to use JAX/Flax TPU training and inference
+USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
 EXPAND_FACTOR = 0
