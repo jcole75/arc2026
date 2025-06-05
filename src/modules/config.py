@@ -135,7 +135,8 @@ def get_data_path():
         return (
             # "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json'
+            '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
+            else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     else:
@@ -164,10 +165,10 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        '/kaggle/input/codet5-large',
+        # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        # '/kaggle/input/codet5-small',
+        '/kaggle/input/codet5-small',
     ]
 else:
     # Local development - use dummy path or skip training
@@ -194,6 +195,86 @@ MIN_VOTES_SINGLE_PRED = 2 if TEST_MODE else 7
 MIN_VOTES_AMBIGUOUS = 2 if TEST_MODE else 10
 
 # =============================================================================
+# AUGMENTATION CONFIGURATION
+# =============================================================================
+
+AUGMENTATION_CONFIG = {
+    'combined': {
+        'enabled': False,
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,
+        'description': 'Combined geometric + color augmentation (like original system)'
+    },
+    'geometric': {
+        'enabled': False,  # Disabled in favor of combined
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,
+        'description': 'Geometric transformations only'
+    },
+    'color': {
+        'enabled': False,  # Disabled in favor of combined
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,
+        'description': 'Color permutations only'
+    },
+    'order': {
+        'enabled': False,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 1.0,
+        'description': 'Training example order permutation (non-reversible)'
+    },
+    'noise': {
+        'enabled': False,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.2,
+        'description': 'Add random noise to grids (non-reversible)'
+    },
+    'crop': {
+        'enabled': False,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.3,
+        'description': 'Random cropping augmentation (non-reversible)'
+    },
+    'duplicate': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
+        'description': 'Duplicate augmentation that creates extra copies of the same riddle'
+    },
+    'mixup': {
+        'enabled': False,  # Disabled by default, requires task pool
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.4,
+        'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
+    },
+    'input_output_swap': {
+        'enabled': False,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.6,
+        'swap_probability': 0.3,
+        'description': 'Input-output swap augmentation with configurable probability'
+    }
+}
+
+# =============================================================================
 # GRID CONSTANTS
 # =============================================================================
 
@@ -208,6 +289,7 @@ MAX_PERMUTATIONS_TO_SAMPLE = 500
 MODEL_SETTINGS = {
     '/kaggle/input/codet5-large': {
         'general': {
+            'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
             'ttt_enabled': True,
             'max_input_length': 2100,
             'max_target_length': 550,
@@ -231,8 +313,8 @@ MODEL_SETTINGS = {
             'gradient_accumulation_steps': 16,
             'gradient_checkpointing': True,
             'use_bf16': True,
-            'use_fp16': False,  # Keep this, was already in config.py
-            'train_batch_size': 3, # Keep fixed value from config.py
+            'use_fp16': False,
+            'train_batch_size': 3,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 20000,
             'logging_steps': 10,
@@ -257,8 +339,9 @@ MODEL_SETTINGS = {
     },
     '/kaggle/input/lt5-arc': {
         'general': {
+            'airv_enabled': True,
             'ttt_enabled': True,
-            'max_input_length': 3400, # Value from existing config.py
+            'max_input_length': 3400,
             'max_target_length': 600,
             'max_generation_length': 600,
             'tokenizer_dropout': {
@@ -280,12 +363,11 @@ MODEL_SETTINGS = {
             'gradient_accumulation_steps': 16,
             'gradient_checkpointing': False,
             'use_bf16': True,
-            # 'use_fp16': False, # Not present in original lt5-arc config.py, so not adding
-            'train_batch_size': 10, # Keep fixed value from config.py
+            'train_batch_size': 10,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
-            'logging_steps': 10,  # Added for consistency with notebook
-            'dataloader_num_workers': 0, # Added for consistency with notebook
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
             'use_torch_compile': False,
         },
         'inference': {
@@ -306,7 +388,8 @@ MODEL_SETTINGS = {
     },
     '/kaggle/input/codet5-small': {
         'general': {
-            'ttt_enabled': True,
+            'airv_enabled': True,
+            'ttt_enabled': False,
             'max_input_length': 2600,
             'max_target_length': 600,
             'max_generation_length': 600,
@@ -316,7 +399,7 @@ MODEL_SETTINGS = {
                     'rate': 0.1,
                 },
                 'inference': {
-                    'enabled': False,
+                    'enabled': True,
                     'rate': 0.1,
                 }
             }
@@ -330,16 +413,16 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 3 if not USE_TPU else 16,  # Larger batch size for TPU
+            'train_batch_size': 3 if not USE_TPU else 16,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
-            'logging_steps': 10,  # Added default
-            'dataloader_num_workers': 0,  # Added default
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
             'use_torch_compile': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 80 if not USE_TPU else 64,  # Adjust for TPU
+            'eval_batch_size': 80 if not USE_TPU else 64,
             'num_beams': 1,
             'num_return_sequences': 1,
             'top_k': 50,
@@ -355,6 +438,7 @@ MODEL_SETTINGS = {
     },     
     '/kaggle/input/arc-lt5-large': {
         'general': {
+            'airv_enabled': True,
             'ttt_enabled': True,
             'max_input_length': 2000,
             'max_target_length': 500,
@@ -400,4 +484,21 @@ MODEL_SETTINGS = {
             'max_inference_augmentations': 4 if TEST_MODE else 100,
         }
     },
+    'local-dummy-model': { # Example for local testing
+        'general': {
+            'airv_enabled': False, # Test 0-shot locally
+            'ttt_enabled': False,
+            'max_input_length': 512,
+            'max_target_length': 256,
+            'max_generation_length': 256,
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'target_total_ttt_items': 10,
+        },
+        'inference': {
+            'target_total_inference_items': 10,
+            'eval_batch_size': 2,
+        }
+    }
 }

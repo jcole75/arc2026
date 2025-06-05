@@ -56,6 +56,17 @@ def apply_decoder_description(grid_to_decode, decoder_desc):
         debug_print(f"apply_decoder_description received an invalid grid structure (pre-decode). Grid: {str(grid_to_decode)[:200]}, Decoder: {decoder_desc}")
         return [[0]]
 
+    # Check if this is a new-style decoder description
+    decoder_type = decoder_desc.get('type')
+    if decoder_type:
+        try:
+            from .augmentation_framework import apply_decoder_description_flexible
+            return apply_decoder_description_flexible(grid_to_decode, decoder_desc)
+        except ImportError:
+            debug_print("Could not import flexible decoder, falling back to legacy decoder")
+        except Exception as e:
+            debug_print(f"Error in flexible decoder: {e}, falling back to legacy decoder")
+
     try:
         geom_name = decoder_desc.get('geom_name')
         colmap_inv = decoder_desc.get('colmap_inv', {})
