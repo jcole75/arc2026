@@ -1,7 +1,7 @@
 # Makefile for ARC Prize 2025 Solution
 # Provides common development and deployment commands
 
-.PHONY: help install test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle
+.PHONY: help install test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle serve
 
 # Default target
 help:
@@ -28,6 +28,8 @@ help:
 	@echo "Scoring Commands:"
 	@echo "  score         Score a submission file manually"
 	@echo "                Usage: make score SUBMISSION=path/to/submission.json"
+	@echo "  serve         Start web server for scoring visualization"
+	@echo "                Usage: make serve [PORT=8000]"
 	@echo ""
 	@echo "Deployment Commands:"
 	@echo "  upload-kaggle Upload solution to Kaggle (requires setup)"
@@ -165,4 +167,19 @@ visualize:
 		$(if $(PLOTS), \
 			$(if $(PORT), python -m src.tests.test_dataset_visualization --plots $(PLOTS) --port $(PORT), python -m src.tests.test_dataset_visualization --plots $(PLOTS)), \
 			$(if $(PORT), python -m src.tests.test_dataset_visualization --port $(PORT), python -m src.tests.test_dataset_visualization)); \
+	fi
+
+# Start web server for scoring visualization
+serve:
+	@if [ -f "scoring_visualizations/scoring_report.html" ]; then \
+		PORT_NUM=$${PORT:-8000}; \
+		echo "Starting web server on port $$PORT_NUM..."; \
+		echo "Serving scoring visualization at: http://localhost:$$PORT_NUM/scoring_report.html"; \
+		echo "Press Ctrl+C to stop the server"; \
+		cd scoring_visualizations && python -m http.server $$PORT_NUM; \
+	else \
+		echo "Error: scoring_visualizations/scoring_report.html not found"; \
+		echo "Run scoring first to generate the visualization:"; \
+		echo "  make score SUBMISSION=your_submission.json"; \
+		echo "Or check if the file exists in a different location."; \
 	fi
