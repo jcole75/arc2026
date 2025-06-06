@@ -160,37 +160,46 @@ def main():
             inputs = examples["prompt"]
             targets = examples["correct_answer"]
             
-            if isinstance(inputs, list):
-                inputs = [str(inp) if not isinstance(inp, str) else inp for inp in inputs]
-            else:
-                inputs = [str(inputs)]
-                
-            if isinstance(targets, list):
-                targets = [str(tgt) if not isinstance(tgt, str) else tgt for tgt in targets]
-            else:
-                targets = [str(targets)]
-            
-            model_inputs = tokenizer(
-                inputs, 
-                max_length=args.max_input_length, 
-                truncation=True,
-                padding=False
-            )
-            
-            with tokenizer.as_target_tokenizer():
-                labels = tokenizer(
-                    targets, 
-                    max_length=args.max_target_length, 
+            try:
+                model_inputs = tokenizer(
+                    inputs,
+                    max_length=args.max_input_length,
                     truncation=True,
                     padding=False
                 )
-            
-            model_inputs["labels"] = labels["input_ids"]
-            return model_inputs
+
+                # Use text_target parameter for seq2seq tokenization (key difference!)
+                labels = tokenizer(
+                    text_target=targets,
+                    max_length=args.max_target_length,
+                    truncation=True,
+                    padding=False
+                )["input_ids"]
+
+                model_inputs["labels"] = labels
+                return model_inputs
+            except Exception as e:
+                print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Error during tokenization: {e}", file=sys.stderr)
+                print(f"Input sample: {inputs[0][:500] if inputs else 'N/A'}", file=sys.stderr)
+                print(f"Target sample: {targets[0][:500] if targets else 'N/A'}", file=sys.stderr)
+                raise
         
         print("Preprocessing datasets...", flush=True)
-        tokenized_train = train_dataset.map(preprocess_function, batched=True)
-        tokenized_eval = eval_dataset.map(preprocess_function, batched=True)
+        train_remove_cols = [col for col in ["prompt", "correct_answer"] if col in train_dataset.column_names]
+        eval_remove_cols = [col for col in ["prompt", "correct_answer"] if col in eval_dataset.column_names]
+        
+        tokenized_train = train_dataset.map(
+            preprocess_function, 
+            batched=True,
+            remove_columns=train_remove_cols,
+            desc="Preprocessing Train Data"
+        )
+        tokenized_eval = eval_dataset.map(
+            preprocess_function, 
+            batched=True,
+            remove_columns=eval_remove_cols,
+            desc="Preprocessing Eval Data"
+        )
         
         actual_fp16_enabled = args.use_mixed_precision and not args.use_bf16 and not torch.cuda.is_bf16_supported()
         actual_bf16_enabled = args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported())
@@ -204,36 +213,41 @@ def main():
             # return_tensors="pt"
         )
         
+        # Training Arguments matching the working notebook structure
+        use_gc = args.use_gradient_checkpointing
+        use_bf16 = actual_bf16_enabled
+        use_fp16 = actual_fp16_enabled
+
+        gc_kwargs = {}
+        if use_gc:
+            # DDP requires non-reentrant gradient checkpointing
+            gc_kwargs['use_reentrant'] = False
+            print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Enabling non-reentrant gradient checkpointing.", flush=True)
+
         training_args_dict = {
             "output_dir": args.reload_path,
             "num_train_epochs": args.num_train_epochs,
-            "per_device_train_batch_size": args.per_device_train_batch_size,
-            "per_device_eval_batch_size": args.per_device_eval_batch_size,
-            "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "learning_rate": args.learning_rate,
             "weight_decay": args.weight_decay,
-            "warmup_ratio": args.warmup_ratio,
+            "per_device_train_batch_size": args.per_device_train_batch_size,
+            "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "gradient_checkpointing": use_gc,
+            "fp16": use_fp16,
+            "bf16": use_bf16,
+            # DDP settings usually handled by accelerate
+            "ddp_find_unused_parameters": False if use_gc else None,
+            "logging_strategy": "steps",
             "logging_steps": args.logging_steps,
-            "save_steps": args.save_steps,
-            "eval_steps": args.eval_steps,
-            "eval_strategy": "steps",
-            "save_strategy": "no",
-            "save_total_limit": 0,
-            "load_best_model_at_end": False,
-            "metric_for_best_model": "eval_loss",
-            "greater_is_better": False,
-            "report_to": "none",
-            "dataloader_pin_memory": False,
-            "fp16": args.use_mixed_precision and not args.use_bf16 and not torch.cuda.is_bf16_supported(),
-            "bf16": args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported()),
-            "dataloader_num_workers": args.dataloader_num_workers,
-            "remove_unused_columns": True, # Important for custom trainer
+            "save_strategy": "no",      # Don't save checkpoints during training
+            "save_total_limit": 0,      # Keep no checkpoints
+            "report_to": "none",        # Disable reporting to wandb/etc.
             "seed": args.seed,
-            # "gradient_checkpointing": False,
-            # Force ddp_find_unused_parameters=True as suggested by the current error.
-            # This overrides previous attempts to set it to False.
-            # "ddp_find_unused_parameters": True,
+            "dataloader_num_workers": args.dataloader_num_workers,
+            "remove_unused_columns": False,  # We removed them manually
         }
+        
+        if use_gc:
+            training_args_dict["gradient_checkpointing_kwargs"] = gc_kwargs
         
         # Print final settings for these critical args
         print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Final TrainingArguments settings:", flush=True)
@@ -246,17 +260,27 @@ def main():
             model=model,
             args=training_args,
             train_dataset=tokenized_train,
-            eval_dataset=tokenized_eval,
-            tokenizer=tokenizer, # This will show a FutureWarning, it's fine for now
+            eval_dataset=None,  # Explicitly None like in working notebook
+            tokenizer=tokenizer,
             data_collator=data_collator,
         )
         
         print("Starting training...", flush=True)
-        trainer.train()
+        train_result = trainer.train()
+        print("Finished training.", flush=True)
         
-        print(f"Saving final model to {args.reload_path}...", flush=True)
-        trainer.save_model()
-        tokenizer.save_pretrained(args.reload_path)
+        # Save Final Model (Trainer handles saving only on rank 0 in DDP)
+        print(f"Saving final model to {args.reload_path} (only on rank 0)...", flush=True)
+        trainer.save_model()  # Saves to args.output_dir (which is args.reload_path)
+
+        # Save tokenizer separately only on main process (rank 0)
+        if hasattr(trainer, 'is_world_process_zero') and trainer.is_world_process_zero():
+            print(f"Saving tokenizer to {args.reload_path} (rank 0)...", flush=True)
+            tokenizer.save_pretrained(args.reload_path)
+            print("Tokenizer saved (rank 0).", flush=True)
+        elif not hasattr(trainer, 'is_world_process_zero'):
+            # Fallback for non-distributed case
+            tokenizer.save_pretrained(args.reload_path)
         
         import glob
         checkpoint_dirs = glob.glob(os.path.join(args.reload_path, "checkpoint-*"))

@@ -24,14 +24,14 @@ def deep_update(d, u):
             d[k] = v
     return d
 
-def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
+def apply_notebook_config(notebook_config=None, notebook_model_settings=None, notebook_augmentation_config=None):
     """Apply configuration from Kaggle notebook to override defaults"""
     global TEST_MODE, TEST_MODE_NUM_TASKS, TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
     global GLOBAL_TTT_ENABLED, EXPAND_FACTOR, PRUNE_FACTOR
     global MODEL_PATHS, MODEL_SETTINGS, DATA_PATH
     global DEBUG_MODE, VERBOSE_LOGGING
     global TOTAL_TIME, BUFFER_TIME, START_TIME
-    global USE_TPU
+    global USE_TPU, AUGMENTATION_CONFIG
 
     if notebook_config:
         # Override main config values
@@ -81,6 +81,18 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None):
                 # replace entire model config
                 MODEL_SETTINGS[model_key] = notebook_settings_for_model
 
+    if notebook_augmentation_config:
+        # Override augmentation settings using deep update
+        for aug_key, notebook_aug_settings in notebook_augmentation_config.items():
+            if aug_key in AUGMENTATION_CONFIG and \
+               isinstance(AUGMENTATION_CONFIG[aug_key], collections.abc.Mapping) and \
+               isinstance(notebook_aug_settings, collections.abc.Mapping):
+                deep_update(AUGMENTATION_CONFIG[aug_key], notebook_aug_settings)
+            else:
+                # If aug_key not in AUGMENTATION_CONFIG or types don't allow deep merge,
+                # replace entire augmentation config
+                AUGMENTATION_CONFIG[aug_key] = notebook_aug_settings
+
 # =============================================================================
 # TIMING CONFIGURATION
 # =============================================================================
@@ -115,7 +127,7 @@ def verbose_print(*args, **kwargs):
 
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TTT_ITEMS = 500
+TEST_MODE_TTT_ITEMS = 1000
 TEST_MODE_INFERENCE_ITEMS = 100
 
 # =============================================================================
@@ -135,9 +147,9 @@ def get_data_path():
         return (
             # "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
-            else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
+            # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
+            # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     else:
         # Local development paths
@@ -200,7 +212,7 @@ MIN_VOTES_AMBIGUOUS = 2 if TEST_MODE else 10
 
 AUGMENTATION_CONFIG = {
     'combined': {
-        'enabled': False,
+        'enabled': True,
         'reversible': True,
         'use_for_ttt': True,
         'use_for_inference': True,
@@ -248,7 +260,7 @@ AUGMENTATION_CONFIG = {
         'description': 'Random cropping augmentation (non-reversible)'
     },
     'duplicate': {
-        'enabled': True,
+        'enabled': False, 
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': True,
@@ -256,7 +268,7 @@ AUGMENTATION_CONFIG = {
         'description': 'Duplicate augmentation that creates extra copies of the same riddle'
     },
     'mixup': {
-        'enabled': False,  # Disabled by default, requires task pool
+        'enabled': False,
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
@@ -333,7 +345,7 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
+            'use_dynamic_batching': True if not USE_TPU else False,
             'max_tokens_per_batch': 40000,
         }
     },
@@ -382,14 +394,14 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': True,
+            'use_dynamic_batching': True if not USE_TPU else False,
             'max_tokens_per_batch': 300000,
         }
     },
     '/kaggle/input/codet5-small': {
         'general': {
             'airv_enabled': True,
-            'ttt_enabled': False,
+            'ttt_enabled': True,
             'max_input_length': 2600,
             'max_target_length': 600,
             'max_generation_length': 600,
@@ -413,7 +425,7 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 3 if not USE_TPU else 16,
+            'train_batch_size': 3 if not USE_TPU else 14,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
             'logging_steps': 10,
@@ -422,7 +434,7 @@ MODEL_SETTINGS = {
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 80 if not USE_TPU else 64,
+            'eval_batch_size': 80 if not USE_TPU else 18,
             'num_beams': 1,
             'num_return_sequences': 1,
             'top_k': 50,
@@ -432,7 +444,7 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
+            'use_dynamic_batching': True if not USE_TPU else False,
             'max_tokens_per_batch': 1500000,
         }
     },     
@@ -478,7 +490,7 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': True,
+            'use_dynamic_batching': True if not USE_TPU else False,
             'max_tokens_per_batch': 55000,
             'min_inference_augmentations': 4 if TEST_MODE else 90,
             'max_inference_augmentations': 4 if TEST_MODE else 100,
