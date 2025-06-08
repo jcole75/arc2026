@@ -192,10 +192,10 @@ def run_inference_df_flax(
 
     # Determine if sampling should be enabled based on num_beams, and (top_k/top_p)
     # If temperature is non-positive, force greedy decoding (do_sample=False)
-    should_try_sampling = bool((num_beams == 1) and ((num_generations > 1) or \
-                               (temperature > 0.0) or \
-                               (top_k is not None and top_k > 0) or \
-                               (top_p is not None and 0.0 < top_p < 1.0)))
+    # should_try_sampling = bool((num_beams == 1) and ((num_generations > 1) or \
+    #                            (temperature > 0.0) or \
+    #                            (top_k is not None and top_k > 0) or \
+    #                            (top_p is not None and 0.0 < top_p < 1.0)))
 
     # Initialize gen_kwargs with common parameters
     gen_kwargs = {
@@ -209,7 +209,7 @@ def run_inference_df_flax(
         gen_kwargs["do_sample"] = False
         # Do NOT set `temperature` in gen_kwargs if it's 0.0 as it's not a valid parameter for greedy decoding
     else:
-        gen_kwargs["do_sample"] = should_try_sampling
+        gen_kwargs["do_sample"] = float(temperature) > 0.0 and num_beams > 1
         gen_kwargs["temperature"] = float(temperature)
         
         # If do_sample is False (e.g., only num_beams > 1 for beam search, or simple greedy),
