@@ -85,16 +85,16 @@ def load_tokenizer(model_path: str, mode: str = 'inference', **override_kwargs) 
     
     # Prepare tokenizer kwargs
     sp_model_kwargs = {}
-    # if dropout_config.get('enabled', False) and dropout_config.get('rate') is not None:
-    #     sp_model_kwargs = {
-    #         "enable_sampling": True, 
-    #         "alpha": dropout_config['rate']
-    #     }
-    #     logger.info(f"Tokenizer BPE dropout enabled for {model_path} ({mode}) with rate: {dropout_config['rate']}")
-    #     print(f"Tokenizer BPE dropout enabled for {model_path} ({mode}) with rate: {dropout_config['rate']}")
+    if dropout_config.get('enabled', False) and dropout_config.get('rate') is not None:
+        sp_model_kwargs = {
+            "enable_sampling": True, 
+            "alpha": dropout_config['rate']
+        }
+        logger.info(f"Tokenizer BPE dropout enabled for {model_path} ({mode}) with rate: {dropout_config['rate']}")
+        print(f"Tokenizer BPE dropout enabled for {model_path} ({mode}) with rate: {dropout_config['rate']}")
     
-    # # Apply any override kwargs
-    # sp_model_kwargs.update(override_kwargs)
+    # Apply any override kwargs
+    sp_model_kwargs.update(override_kwargs)
     
     # Try loading with different tokenizer classes in order of preference
     tokenizer_classes = [
