@@ -155,10 +155,13 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
     # Parse attempted task keys to get base task IDs
     attempted_base_tasks = set()
     for task_key in attempted_task_keys:
-        # Handle both regular task IDs and split task IDs (e.g., "task_123_0")
-        if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
-            base_task = task_key.rsplit('_', 1)[0]
+        # Handle split task IDs (e.g., "task_123_0" -> "task_123")
+        # Only split if the last part is a single digit (0-9) indicating test item index
+        parts = task_key.rsplit('_', 1)
+        if len(parts) == 2 and parts[1].isdigit() and len(parts[1]) == 1 and parts[0].startswith('task_'):
+            base_task = parts[0]
         else:
+            # Regular task ID like "task_123" or "task_2"
             base_task = task_key
         attempted_base_tasks.add(base_task)
 
@@ -218,8 +221,13 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
         top2_pixel_acc = []
 
         for idx, (pred, correct_output) in enumerate(zip(predictions, correct_outputs)):
-            attempt_1 = pred.get("attempt_1", [])
-            attempt_2 = pred.get("attempt_2", [])
+            if not isinstance(pred, dict):
+                # Handle case where pred is not a dictionary
+                attempt_1 = []
+                attempt_2 = []
+            else:
+                attempt_1 = pred.get("attempt_1", [])
+                attempt_2 = pred.get("attempt_2", [])
 
             is_top1 = attempt_1 == correct_output
             is_top2 = is_top1 or attempt_2 == correct_output
@@ -419,8 +427,19 @@ def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict
     from matplotlib import pyplot as plt
     from .visuals import plot_grid
     
+    # Defensive programming: ensure task_data is a dictionary
+    if not isinstance(task_data, dict):
+        print(f"   ⚠️ Invalid task_data for {task_id}: expected dict, got {type(task_data).__name__}")
+        return
+    
     train_examples = task_data.get('train', [])
     test_examples = task_data.get('test', [])
+    
+    # Ensure we have lists
+    if not isinstance(train_examples, list):
+        train_examples = []
+    if not isinstance(test_examples, list):
+        test_examples = []
     
     n_train = len(train_examples)
     n_test = len(test_examples)
@@ -456,9 +475,27 @@ def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict
         col_idx += 1
     
     # Plot test examples with attempts
-    if n_test > 0 and task_id in submission_data and task_id in solutions_data:
-        predictions = submission_data[task_id]
-        correct_outputs = solutions_data[task_id]
+    # Check for submission and solutions data using both full task_id and base task ID
+    submission_key = None
+    solutions_key = None
+    
+    if task_id in submission_data:
+        submission_key = task_id
+    elif '_' in task_id and task_id.rsplit('_', 1)[-1].isdigit():
+        base_task_id = task_id.rsplit('_', 1)[0]
+        if base_task_id in submission_data:
+            submission_key = base_task_id
+    
+    if task_id in solutions_data:
+        solutions_key = task_id
+    elif '_' in task_id and task_id.rsplit('_', 1)[-1].isdigit():
+        base_task_id = task_id.rsplit('_', 1)[0]
+        if base_task_id in solutions_data:
+            solutions_key = base_task_id
+    
+    if n_test > 0 and submission_key and solutions_key:
+        predictions = submission_data[submission_key]
+        correct_outputs = solutions_data[solutions_key]
         
         for i, (example, pred, correct) in enumerate(zip(test_examples, predictions, correct_outputs)):
             # Test input/output in same column (input in row 1, output in row 2)
@@ -467,8 +504,12 @@ def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict
             col_idx += 1
             
             # Attempts (attempt 1 in row 1, attempt 2 in row 2)
-            attempt_1 = pred.get("attempt_1", [])
-            attempt_2 = pred.get("attempt_2", [])
+            if not isinstance(pred, dict):
+                attempt_1 = []
+                attempt_2 = []
+            else:
+                attempt_1 = pred.get("attempt_1", [])
+                attempt_2 = pred.get("attempt_2", [])
 
             if attempt_1:
                 plot_grid_with_errors(axs[0, col_idx], attempt_1, correct, title=f"Attempt 1", gridlines=True)
@@ -592,9 +633,30 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
         print(f"   Pixel Accuracy: {pixel_acc:.3f} | Top-2 Score: {top2_score:.3f} | Attempted: {'✓' if attempted else '✗'}")
         
         # Get task data for visualization
+        # Handle both processed task keys (e.g., "task_96_0") and base task keys (e.g., "task_96")
+        task_data = None
+        base_task_id = task_id
+        
+        # First try with the full task_id
         if task_id in challenges_data:
             task_data = challenges_data[task_id]
-            
+        else:
+            # Try extracting base task ID by removing the last "_N" suffix if present
+            if '_' in task_id and task_id.rsplit('_', 1)[-1].isdigit():
+                base_task_id = task_id.rsplit('_', 1)[0]
+                if base_task_id in challenges_data:
+                    task_data = challenges_data[base_task_id]
+        
+        if task_data is not None:
+            # Ensure task_data is a dictionary with expected structure
+            if not isinstance(task_data, dict):
+                print(f"   ⚠️ Task {task_id} (base: {base_task_id}) has invalid data structure (expected dict, got {type(task_data).__name__})")
+                task_data = None
+            elif 'train' not in task_data and 'test' not in task_data:
+                print(f"   ⚠️ Task {task_id} (base: {base_task_id}) missing required 'train' or 'test' keys")
+                task_data = None
+        
+        if task_data is not None:
             # Construct save_location and pass it
             save_location_for_plot = None
             if can_save_plots:
@@ -612,7 +674,7 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
                 if "no display name" in str(e).lower() or "could not connect to display" in str(e).lower():
                     print("      Hint: This might be a headless environment. Plots are saved if possible.")
         else:
-            print(f"   ⚠️ Task {task_id} not found in challenges data")
+            print(f"   ⚠️ Task {task_id} not found in challenges data (tried both {task_id} and {base_task_id})")
 
     # Generate HTML report after all plots are saved
     if can_save_plots:

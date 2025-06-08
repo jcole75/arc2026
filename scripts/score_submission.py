@@ -159,6 +159,10 @@ Examples:
         if not args.no_html:
             # We need a data_path for the visualizations. Try to infer it from the solutions path
             data_path = solutions_path.replace('_solutions.json', '_challenges.json')
+            # If no replacement happened (path unchanged), try simple pattern replacement
+            if data_path == solutions_path:
+                data_path = solutions_path.replace('solutions.json', 'challenges.json')
+            
             if not os.path.exists(data_path):
                 # Try some common alternative locations
                 potential_data_paths = [
@@ -168,6 +172,7 @@ Examples:
                     "/kaggle/input/arc-prize-2025/arc-agi_training_challenges.json",
                     "/kaggle/input/arc-agi-training/arc-agi_training_challenges.json",
                     "arc-agi_training_challenges.json",
+                    "/kaggle/input/arc-1-5-json/challenges.json",
                     "src/tests/test_data.json"
                 ]
                 
