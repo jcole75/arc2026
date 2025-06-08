@@ -29,6 +29,11 @@ def main():
     """Main execution function."""
     start_time = time.time()
     
+    # Initialize run logging system
+    global current_run_logger
+    current_run_logger = RunLogger()
+    print(f"🆔 Run ID: {current_run_logger.run_id}")
+    
     # Initialize global statistics counters
     total_raw_model_outputs_all_runs = 0
     total_successfully_parsed_initial_all_runs = 0
@@ -92,6 +97,9 @@ def main():
         model_basename = os.path.basename(model_path_current)
         current_model_settings = MODEL_SETTINGS.get(model_path_current, {})
         
+        # Log model start
+        logged_model_idx = current_run_logger.log_model_start(model_path_current, current_model_settings)
+        
         # Helper function to get nested config values with fallback to top level
         def get_nested_setting(setting_name, section=None, default=None):
             """Get setting from nested config structure with fallback"""
@@ -122,6 +130,17 @@ def main():
             run_start_time = time.time()
             print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
             
+            # Initialize run statistics
+            run_stats = {
+                "start_time": run_start_time,
+                "ttt_items": 0,
+                "inference_items": 0,
+                "active_tasks_before": len(active_task_keys),
+                "raw_outputs": 0,
+                "parsed_outputs": 0,
+                "valid_outputs": 0
+            }
+            
             if not active_task_keys:
                 print("No active tasks remaining for this run. Skipping.", file=sys.stderr)
                 break
@@ -145,6 +164,11 @@ def main():
                 max_input_tokens, max_target_tokens, model_path_current,
                 airv_enabled_for_model=is_airv_enabled_for_model # Pass AIRV setting
             )
+            
+            # Update run stats
+            run_stats["ttt_items"] = len(ttt_items_generated) if ttt_items_generated else 0
+            total_inference_tasks = sum(len(data.get('tasks', [])) for data in inference_data_generated.values())
+            run_stats["inference_items"] = total_inference_tasks
             
             if ttt_items_generated and DEBUG_MODE:
                 print(f"[DEBUG] TTT Dataset Sample (first 2 items):")
@@ -269,6 +293,7 @@ def main():
                         
                         for text_idx, raw_text_output in enumerate(raw_texts_for_one_aug):
                             total_raw_model_outputs_all_runs += 1
+                            run_stats["raw_outputs"] += 1
                             initial_parsed_grid = output_to_grid(raw_text_output)
                             
                             if initial_parsed_grid is None:
@@ -277,6 +302,7 @@ def main():
                                     debug_print(f"  Prompt: {prompt_for_this_aug[:150]}... Raw: {raw_text_output[:150]}...")
                                 continue
                             total_successfully_parsed_initial_all_runs += 1
+                            run_stats["parsed_outputs"] += 1
                             
                             final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
                             
@@ -288,6 +314,7 @@ def main():
                                     debug_print(f"  Final (Invalid): {str(final_decoded_grid)[:100]}...")
                             else:
                                 total_successfully_decoded_final_all_runs += 1
+                                run_stats["valid_outputs"] += 1
                                 final_grids_for_task_key_this_run.append(final_decoded_grid)
                     aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
                 
@@ -356,8 +383,19 @@ def main():
             
             run_duration = time.time() - run_start_time
             total_elapsed_time = time.time() - start_time
+            
+            # Complete run statistics
+            run_stats["duration"] = run_duration
+            run_stats["active_tasks_after"] = len(active_task_keys)
+            
+            # Log the run
+            current_run_logger.log_model_run(logged_model_idx, run_num + 1, run_stats)
+            
             print(f"\nRun {run_num+1} for model '{model_basename}' completed in {run_duration:.1f}s.")
             print(f"Total elapsed time: {total_elapsed_time:.1f}s. Active tasks remaining: {len(active_task_keys)}.")
+
+        # Log model end
+        current_run_logger.log_model_end(logged_model_idx)
 
     # Final submission
     print("\n" + "="*70 + "\nALL MODEL PROCESSING COMPLETE\n" + "="*70)
@@ -385,7 +423,66 @@ def main():
         print(f"Successfully decoded & validated (of parsed): {total_successfully_decoded_final_all_runs}")
         print(f"Successfully decoded & validated (of total raw): {total_successfully_decoded_final_all_runs}")
     
-    score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded)
+    # Log overall statistics
+    overall_stats = {
+        "total_raw_outputs": total_raw_model_outputs_all_runs,
+        "total_parsed_outputs": total_successfully_parsed_initial_all_runs,
+        "total_valid_outputs": total_successfully_decoded_final_all_runs,
+        "parsing_success_rate": parse_perc if total_raw_model_outputs_all_runs > 0 else 0,
+        "validation_success_rate": decode_perc_total if total_raw_model_outputs_all_runs > 0 else 0
+    }
+    current_run_logger.log_overall_stats(overall_stats)
+    
+    # Log task statistics
+    task_stats = {
+        "total_tasks_loaded": len(all_task_keys_loaded),
+        "active_tasks_remaining": len(active_task_keys),
+        "tasks_processed": len(all_task_keys_loaded) - len(active_task_keys)
+    }
+    current_run_logger.log_task_stats(task_stats)
+    
+    # Prepare augmentation metadata for scoring
+    augmentation_metadata = {
+        "total_model_outputs": total_raw_model_outputs_all_runs,
+        "unparseable_outputs": total_raw_model_outputs_all_runs - total_successfully_parsed_initial_all_runs,
+        "total_augmentations_generated": 0,  # This would need to be tracked separately
+        "successful_augmentations": 0,  # This would need to be tracked separately
+        "failed_augmentations": 0,  # This would need to be tracked separately
+        "parsing_error_breakdown": {
+            "empty_output": total_raw_model_outputs_all_runs - total_successfully_parsed_initial_all_runs,
+            "invalid_format": 0,  # Would need to be tracked separately
+            "grid_validation_failed": total_successfully_parsed_initial_all_runs - total_successfully_decoded_final_all_runs
+        }
+    }
+    
+    scoring_results = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, augmentation_metadata)
+    
+    # Log scoring results if available
+    if scoring_results:
+        current_run_logger.log_scoring_results(scoring_results)
+    
+    # Finalize the run
+    current_run_logger.finalize_run("completed")
+    
+    # Print run summary and web server commands
+    print(f"\n{'='*70}")
+    print(f"🆔 RUN COMPLETED: {current_run_logger.run_id}")
+    print(f"📁 Run logs saved to: {current_run_logger.run_log_file}")
+    
+    # Print web server command if scoring visualizations exist
+    scoring_vis_dir = "scoring_visualizations"
+    if IS_KAGGLE:
+        scoring_vis_dir = "/kaggle/working/scoring_visualizations"
+    
+    if os.path.exists(os.path.join(scoring_vis_dir, "scoring_report.html")):
+        port = 8000
+        print(f"\n🌐 START WEB SERVER FOR SCORING VISUALIZATIONS:")
+        print(f"   cd {scoring_vis_dir}")
+        print(f"   python -m http.server {port}")
+        print(f"   Then open: http://localhost:{port}/scoring_report.html")
+        print(f"\n📝 Or use: make serve PORT={port}")
+    
+    print(f"{'='*70}")
 
 if __name__ == "__main__":
     main()

@@ -190,6 +190,21 @@ Examples:
                     final_plots_count = plots_count
                 
                 visualize_sorted_tasks_by_pixel_accuracy(results, data_path, submission_path, top_n=final_plots_count)
+                
+                # Print web server commands
+                scoring_vis_dir = "scoring_visualizations"
+                if os.path.exists("/kaggle/working"):
+                    scoring_vis_dir = "/kaggle/working/scoring_visualizations"
+                
+                if os.path.exists(os.path.join(scoring_vis_dir, "scoring_report.html")):
+                    port = 8000
+                    print(f"\n🌐 START WEB SERVER FOR VISUALIZATIONS:")
+                    print(f"   cd {scoring_vis_dir}")
+                    print(f"   python -m http.server {port}")
+                    print(f"   Then open: http://localhost:{port}/scoring_report.html")
+                    print(f"   Or open: http://localhost:{port}/leaderboard.html for run comparison")
+                    print(f"\n📝 Or use: make serve PORT={port}")
+                
             else:
                 print("⚠️ Could not find challenges data file for visualizations")
                 print(f"   Looked for: {data_path}")

@@ -1,6 +1,39 @@
 """
 Scoring module for ARC Prize 2025 solution.
 Evaluates submission against ground truth solutions when available.
+
+# SCORING SYSTEM REFERENCE GUIDE
+
+## Key Files for Scoring System Development:
+1. `src/modules/scoring.py` - Main scoring logic, HTML report generation (THIS FILE)
+2. `src/modules/grid_utils.py` - Grid parsing and validation functions
+3. `src/modules/inference_worker.py` - Prediction collection and processing
+4. `src/modules/submission_handler.py` - Final submission creation
+5. `src/main.py` - Integration point where scoring is called
+
+## Key Functions for Scoring Features:
+- `score_submission()` - Core scoring logic, accepts augmentation_metadata parameter
+- `generate_html_report()` - HTML visualization with augmentation stats
+- `print_scoring_summary()` - Console output summary
+- `score_if_solutions_available()` - Main entry point called from main.py
+
+## Data Flow for Augmentation Tracking:
+1. Inference worker processes augmentations and tracks metadata in inference_worker.py:300+
+2. Main.py collects overall stats and parsing errors in main.py:350+
+3. Augmentation metadata passed to scoring via score_if_solutions_available()
+4. HTML report displays augmentation grid and non-parseable statistics
+
+## Adding New Scoring Features:
+- Extend `augmentation_metadata` dict structure for new statistics
+- Update HTML generation in `generate_html_report()` around line 1160+
+- Add navigation links around line 1096+
+- Consider updating `print_scoring_summary()` for console output
+
+## HTML Report Sections:
+- Overall Stats (#overall-stats)
+- Augmentation Stats (#augmentation-stats) - ADDED
+- Position Stats (#position-stats)  
+- Task Details (#task-details)
 """
 
 import json
@@ -97,7 +130,8 @@ def load_solutions(solutions_path: str) -> Optional[Dict]:
         return None
 
 
-def score_submission(submission_path: str, solutions_path: str, attempted_task_keys: List[str]) -> Dict:
+def score_submission(submission_path: str, solutions_path: str, attempted_task_keys: List[str], 
+                    augmentation_metadata: Optional[Dict] = None) -> Dict:
     """
     Score a submission against ground truth solutions.
     
@@ -105,6 +139,7 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
         submission_path: Path to submission.json file
         solutions_path: Path to solutions.json file
         attempted_task_keys: List of task keys that were attempted in this run
+        augmentation_metadata: Optional dict with augmentation statistics and non-parseable info
         
     Returns:
         Dictionary containing scoring results and statistics
@@ -270,12 +305,18 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
             "pixel_accuracy_top2": sum(stats['pixel_top2']) / len(stats['pixel_top2']) if stats['pixel_top2'] else 0.0,
         }
 
-    return {
+    # Add augmentation metadata if provided
+    result = {
         "task_results": task_results,
         "item_results": item_results,
         "overall_stats": overall_stats,
         "position_stats": position_stats
     }
+    
+    if augmentation_metadata:
+        result["augmentation_stats"] = augmentation_metadata
+    
+    return result
 
 
 def print_scoring_summary(scoring_results: Dict):
@@ -580,7 +621,8 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
             print(f"📄 Open the HTML report in your browser: file://{os.path.abspath(html_path)}")
 
 
-def score_if_solutions_available(submission_path: str, data_path: str, attempted_task_keys: List[str]):
+def score_if_solutions_available(submission_path: str, data_path: str, attempted_task_keys: List[str], 
+                               augmentation_metadata: Optional[Dict] = None):
     """
     Score the submission if solutions are available.
     
@@ -588,6 +630,7 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
         submission_path: Path to submission.json file
         data_path: Path to the challenges data file
         attempted_task_keys: List of task keys that were attempted
+        augmentation_metadata: Optional dict with augmentation statistics and non-parseable info
     """
     solutions_path = get_solutions_path(data_path)
     
@@ -602,13 +645,291 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
     print(f"\n🔍 Solutions file found: {solutions_path}")
     print(f"📊 Scoring submission: {submission_path}")
     
-    scoring_results = score_submission(submission_path, solutions_path, attempted_task_keys)
+    scoring_results = score_submission(submission_path, solutions_path, attempted_task_keys, augmentation_metadata)
     print_scoring_summary(scoring_results)
     
     # Display sorted task visualizations
     visualize_sorted_tasks_by_pixel_accuracy(scoring_results, data_path, submission_path, top_n=10)
     
     return scoring_results
+
+def generate_leaderboard_html(run_logs_list: List[Dict], output_dir: str) -> str:
+    """
+    Generate an HTML leaderboard page showing all runs.
+    
+    Args:
+        run_logs_list: List of run log dictionaries
+        output_dir: Directory to save the HTML file
+        
+    Returns:
+        Path to the generated HTML file
+    """
+    if not run_logs_list:
+        print("⚠️ No run logs found for leaderboard generation")
+        return None
+    
+    # Sort runs by performance - use scoring results if available, otherwise by completion time
+    def get_run_score(run_log):
+        scoring = run_log.get('scoring_results', {})
+        if scoring and 'overall_stats' in scoring:
+            return scoring['overall_stats'].get('overall_top2_score', 0)
+        return 0
+    
+    sorted_runs = sorted(run_logs_list, key=get_run_score, reverse=True)
+    
+    # Generate HTML content
+    html_content = f"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARC Prize 2025 - Run Leaderboard</title>
+    <style>
+        body {{
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+            color: #333;
+        }}
+        .container {{
+            max-width: 1600px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }}
+        .header {{
+            text-align: center;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }}
+        .header h1 {{
+            color: #2E7D32;
+            margin: 0;
+            font-size: 2.5em;
+        }}
+        .leaderboard {{
+            margin: 20px 0;
+        }}
+        .run-card {{
+            background: white;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            margin: 15px 0;
+            overflow: hidden;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }}
+        .run-card:hover {{
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+        }}
+        .run-header {{
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            font-weight: bold;
+            font-size: 1.1em;
+            cursor: pointer;
+        }}
+        .run-header:hover {{
+            background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
+        }}
+        .run-stats {{
+            padding: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }}
+        .stat-item {{
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background: #f8f9fa;
+            border-radius: 5px;
+            border-left: 4px solid #4CAF50;
+        }}
+        .stat-label {{
+            font-weight: bold;
+            color: #666;
+        }}
+        .stat-value {{
+            color: #333;
+            font-weight: 500;
+        }}
+        .rank-1 .run-header {{ background: linear-gradient(135deg, #ffd700 0%, #ffb300 100%); color: #333; }}
+        .rank-2 .run-header {{ background: linear-gradient(135deg, #c0c0c0 0%, #a0a0a0 100%); color: #333; }}
+        .rank-3 .run-header {{ background: linear-gradient(135deg, #cd7f32 0%, #a0522d 100%); color: white; }}
+        .status-completed {{ border-left-color: #4CAF50; }}
+        .status-running {{ border-left-color: #ff9800; }}
+        .status-failed {{ border-left-color: #f44336; }}
+        .model-list {{
+            margin: 10px 0;
+            font-size: 0.9em;
+        }}
+        .model-badge {{
+            display: inline-block;
+            background: #e3f2fd;
+            color: #1565c0;
+            padding: 2px 8px;
+            border-radius: 12px;
+            margin: 2px;
+            font-size: 0.8em;
+        }}
+        .navigation {{
+            text-align: center;
+            margin: 20px 0;
+        }}
+        .nav-button {{
+            display: inline-block;
+            padding: 10px 20px;
+            background: #4CAF50;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            margin: 0 5px;
+            transition: background 0.2s ease;
+        }}
+        .nav-button:hover {{
+            background: #45a049;
+        }}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏆 ARC Prize 2025 - Run Leaderboard</h1>
+            <p>All runs sorted by performance (Top-2 accuracy)</p>
+            <p style="font-size: 0.9em; color: #666;">Generated on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
+        </div>
+        
+        <div class="navigation">
+            <a href="#" onclick="location.reload()" class="nav-button">🔄 Refresh</a>
+            <a href="scoring_report.html" class="nav-button">📊 Latest Run Details</a>
+        </div>
+        
+        <div class="leaderboard">
+"""
+    
+    # Add run cards
+    for i, run_log in enumerate(sorted_runs):
+        run_id = run_log.get('run_id', 'unknown')
+        status = run_log.get('status', 'unknown')
+        start_time = run_log.get('start_time_formatted', 'Unknown')
+        
+        # Get performance metrics
+        scoring = run_log.get('scoring_results', {})
+        overall_stats = scoring.get('overall_stats', {}) if scoring else {}
+        
+        top2_score = overall_stats.get('overall_top2_score', 0)
+        top1_score = overall_stats.get('overall_top1_score', 0)
+        attempted_tasks = overall_stats.get('attempted_tasks', 0)
+        total_tasks = overall_stats.get('total_tasks', 0)
+        
+        # Get run statistics
+        task_stats = run_log.get('task_stats', {})
+        run_overall_stats = run_log.get('overall_stats', {})
+        
+        # Duration
+        duration = run_log.get('total_duration', 0)
+        duration_str = f"{duration/60:.1f} min" if duration else "Unknown"
+        
+        # Environment info
+        environment = run_log.get('environment', 'unknown')
+        test_mode = run_log.get('test_mode', False)
+        
+        # Models used
+        models = run_log.get('models', [])
+        model_names = [os.path.basename(m.get('model_path', '')) for m in models]
+        
+        # Rank styling
+        rank_class = ""
+        if i == 0:
+            rank_class = "rank-1"
+        elif i == 1:
+            rank_class = "rank-2"
+        elif i == 2:
+            rank_class = "rank-3"
+        
+        # Status styling
+        status_class = f"status-{status}"
+        
+        html_content += f"""
+            <div class="run-card {rank_class} {status_class}">
+                <div class="run-header" onclick="window.open('run_details_{run_id}.html', '_blank')">
+                    Rank {i+1}: {run_id}
+                    <span style="float: right;">
+                        📅 {start_time[:16] if start_time != 'Unknown' else 'Unknown'} | 
+                        🎯 {top2_score:.3f} | 
+                        ⏱️ {duration_str}
+                    </span>
+                </div>
+                <div class="run-stats">
+                    <div class="stat-item">
+                        <span class="stat-label">Top-2 Score:</span>
+                        <span class="stat-value">{top2_score:.3f} ({top2_score*100:.1f}%)</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Top-1 Score:</span>
+                        <span class="stat-value">{top1_score:.3f} ({top1_score*100:.1f}%)</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Tasks Attempted:</span>
+                        <span class="stat-value">{attempted_tasks}/{total_tasks}</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Status:</span>
+                        <span class="stat-value">{status.title()}</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Environment:</span>
+                        <span class="stat-value">{environment.title()} {'(Test Mode)' if test_mode else '(Production)'}</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Duration:</span>
+                        <span class="stat-value">{duration_str}</span>
+                    </div>
+                </div>
+                <div style="padding: 0 20px 20px;">
+                    <div class="model-list">
+                        <strong>Models:</strong>
+                        {"".join([f'<span class="model-badge">{name}</span>' for name in model_names]) if model_names else '<span class="model-badge">None</span>'}
+                    </div>
+                </div>
+            </div>
+        """
+    
+    # Close HTML
+    html_content += """
+        </div>
+    </div>
+    
+    <script>
+        // Auto-refresh every 30 seconds
+        setTimeout(function() {
+            location.reload();
+        }, 30000);
+    </script>
+</body>
+</html>
+"""
+    
+    # Save HTML file
+    html_filename = "leaderboard.html"
+    html_path = os.path.join(output_dir, html_filename)
+    
+    try:
+        with open(html_path, 'w', encoding='utf-8') as f:
+            f.write(html_content)
+        print(f"\n🏆 Leaderboard generated: {os.path.abspath(html_path)}")
+        return html_path
+    except Exception as e:
+        print(f"\n⚠️ Failed to generate leaderboard: {e}")
+        return None
 
 def generate_html_report(scoring_results: Dict, data_path: str, submission_path: str, plot_output_dir: str, top_n: int = 10) -> str:
     """
@@ -808,7 +1129,9 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
         </div>
         
         <div class="navigation">
+            <a href="leaderboard.html">🏆 Run Leaderboard</a>
             <a href="#overall-stats">📊 Overall Statistics</a>
+            <a href="#augmentation-stats">🔄 Augmentation Stats</a>
             <a href="#position-stats">📈 Position Statistics</a>
             <a href="#task-details">🎨 Task Details</a>
         </div>
@@ -872,7 +1195,111 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
         </div>
 """
     
-    # Add position statistics if available
+    # Add augmentation statistics if available
+    augmentation_stats = scoring_results.get("augmentation_stats", {})
+    if augmentation_stats:
+        html_content += f"""
+        <div id="augmentation-stats" class="stats-grid">
+            <div class="stats-card">
+                <h3>🔄 Augmentation Statistics</h3>
+"""
+        
+        # Overall augmentation stats
+        total_augs = augmentation_stats.get('total_augmentations_generated', 0)
+        successful_augs = augmentation_stats.get('successful_augmentations', 0)
+        failed_augs = augmentation_stats.get('failed_augmentations', 0)
+        
+        # Calculate percentages safely
+        success_pct = (successful_augs/total_augs*100) if total_augs > 0 else 0.0
+        failed_pct = (failed_augs/total_augs*100) if total_augs > 0 else 0.0
+        
+        html_content += f"""
+                <div class="metric">
+                    <span class="label">Total Augmentations Generated:</span>
+                    <span class="value">{total_augs}</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Successful Augmentations:</span>
+                    <span class="value">{successful_augs} ({success_pct:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Failed Augmentations:</span>
+                    <span class="value">{failed_augs} ({failed_pct:.1f}%)</span>
+                </div>
+"""
+        
+        # Augmentation type breakdown if available
+        aug_breakdown = augmentation_stats.get('augmentation_type_breakdown', {})
+        if aug_breakdown:
+            html_content += """
+                <div style="margin-top: 15px;">
+                    <strong>By Augmentation Type:</strong>
+"""
+            for aug_type, stats in aug_breakdown.items():
+                success_rate = stats.get('success_rate', 0)
+                count = stats.get('count', 0)
+                html_content += f"""
+                    <div class="metric">
+                        <span class="label">{aug_type.replace('_', ' ').title()}:</span>
+                        <span class="value">{count} items ({success_rate:.1f}% success)</span>
+                    </div>
+"""
+            html_content += "</div>"
+        
+        html_content += """
+            </div>
+            
+            <div class="stats-card">
+                <h3>🚫 Non-Parseable Output Statistics</h3>
+"""
+        
+        # Non-parseable statistics
+        total_outputs = augmentation_stats.get('total_model_outputs', 0)
+        unparseable_outputs = augmentation_stats.get('unparseable_outputs', 0)
+        parsing_errors = augmentation_stats.get('parsing_error_breakdown', {})
+        
+        # Calculate percentages safely
+        unparseable_pct = (unparseable_outputs/total_outputs*100) if total_outputs > 0 else 0.0
+        parsed_outputs = total_outputs - unparseable_outputs
+        parsed_pct = (parsed_outputs/total_outputs*100) if total_outputs > 0 else 0.0
+        
+        html_content += f"""
+                <div class="metric">
+                    <span class="label">Total Model Outputs:</span>
+                    <span class="value">{total_outputs}</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Non-Parseable Outputs:</span>
+                    <span class="value">{unparseable_outputs} ({unparseable_pct:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Successfully Parsed:</span>
+                    <span class="value">{parsed_outputs} ({parsed_pct:.1f}%)</span>
+                </div>
+"""
+        
+        # Parsing error breakdown
+        if parsing_errors:
+            html_content += """
+                <div style="margin-top: 15px;">
+                    <strong>Parsing Error Types:</strong>
+"""
+            for error_type, count in parsing_errors.items():
+                percentage = count / total_outputs * 100 if total_outputs > 0 else 0
+                html_content += f"""
+                    <div class="metric">
+                        <span class="label">{error_type.replace('_', ' ').title()}:</span>
+                        <span class="value">{count} ({percentage:.1f}%)</span>
+                    </div>
+"""
+            html_content += "</div>"
+        
+        html_content += """
+            </div>
+        </div>
+"""
+
+    # Add position statistics if available  
     if position_stats:
         html_content += f"""
         <div id="position-stats" class="stats-grid">
@@ -1005,6 +1432,18 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
         with open(html_path, 'w', encoding='utf-8') as f:
             f.write(html_content)
         print(f"\n📄 HTML report generated: {os.path.abspath(html_path)}")
+        
+        # Generate leaderboard if run logs are available
+        try:
+            from .config import get_all_run_logs
+            run_logs = get_all_run_logs()
+            if run_logs:
+                generate_leaderboard_html(run_logs, plot_output_dir)
+            else:
+                print("📊 No run logs found for leaderboard generation")
+        except Exception as e:
+            print(f"⚠️ Failed to generate leaderboard: {e}")
+        
         return html_path
     except Exception as e:
         print(f"\n⚠️ Failed to generate HTML report: {e}")

@@ -1,7 +1,7 @@
 # File: ./src/modules/training_worker.py
 
 #!/usr/bin/env python3
-"""Static training worker script for distributed training."""
+"""Improved training worker script for distributed training with best practices."""
 
 import os
 import sys
@@ -11,7 +11,8 @@ import argparse
 import signal
 import time
 import traceback
-from random import randint
+import logging
+from typing import Optional
 
 # Disable output buffering for real-time logs
 sys.stdout.reconfigure(line_buffering=True)
@@ -27,8 +28,10 @@ from transformers import (
     Seq2SeqTrainingArguments,
     Seq2SeqTrainer,
     DataCollatorForSeq2Seq,
+    get_linear_schedule_with_warmup
 )
 from torch.optim import AdamW
+import torch.nn as nn
 try:
     from .tokenizer_utils import load_tokenizer
 except ImportError:
@@ -37,7 +40,11 @@ except ImportError:
     import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from tokenizer_utils import load_tokenizer
-from datasets import load_from_disk, Dataset
+from datasets import load_from_disk
+
+# Set up logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
 def timeout_handler(signum, frame):
     rank = os.getenv('LOCAL_RANK', 'N/A')
@@ -48,15 +55,40 @@ def setup_timeout(timeout_seconds):
     signal.signal(signal.SIGALRM, timeout_handler)
     signal.alarm(int(timeout_seconds))
 
-class CustomSeq2SeqTrainer(Seq2SeqTrainer):
+class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
+    """Enhanced trainer with improved loss computation and optimization."""
+    
+    def __init__(self, label_smoothing: float = 0.1, max_grad_norm: float = 1.0, **kwargs):
+        super().__init__(**kwargs)
+        self.label_smoothing = label_smoothing
+        self.max_grad_norm = max_grad_norm
+        
     def compute_loss(self, model, inputs, return_outputs=False, *args, **kwargs):
-        cleaned_inputs = inputs.copy()
-        if "num_items_in_batch" in cleaned_inputs:
-            cleaned_inputs.pop("num_items_in_batch")
+        """Compute loss with label smoothing and proper input handling."""
+        # Clean inputs of any non-standard keys
+        cleaned_inputs = {k: v for k, v in inputs.items() 
+                         if k in ['input_ids', 'attention_mask', 'labels', 'decoder_input_ids']}
+        
+        # Handle label smoothing
+        if 'labels' in cleaned_inputs and self.label_smoothing > 0:
+            labels = cleaned_inputs['labels']
+            # Apply label smoothing
+            outputs = model(**{k: v for k, v in cleaned_inputs.items() if k != 'labels'})
+            logits = outputs.logits
+            
+            # Compute smoothed loss
+            loss_fct = nn.CrossEntropyLoss(ignore_index=-100, label_smoothing=self.label_smoothing)
+            loss = loss_fct(logits.view(-1, logits.size(-1)), labels.view(-1))
+            
+            if return_outputs:
+                outputs.loss = loss
+                return (loss, outputs)
+            return loss
+        
         return super().compute_loss(model, cleaned_inputs, return_outputs, *args, **kwargs)
     
     def create_optimizer(self):
-        """Create AdamW optimizer with custom beta parameters."""
+        """Create AdamW optimizer with proper beta parameters and weight decay."""
         if self.optimizer is None:
             decay_parameters = self.get_decay_parameter_names(self.model)
             optimizer_grouped_parameters = [
@@ -76,14 +108,60 @@ class CustomSeq2SeqTrainer(Seq2SeqTrainer):
                 },
             ]
             
+            # Use standard AdamW parameters instead of aggressive ones
             self.optimizer = AdamW(
                 optimizer_grouped_parameters,
                 lr=self.args.learning_rate,
-                betas=(0.95, 0.95),  # Custom beta parameters
+                betas=(0.9, 0.999),  # Standard AdamW betas
                 eps=self.args.adam_epsilon,
                 weight_decay=self.args.weight_decay,
             )
         return self.optimizer
+        
+    def create_scheduler(self, num_training_steps: int, optimizer: torch.optim.Optimizer = None):
+        """Create learning rate scheduler with warmup."""
+        if self.lr_scheduler is None:
+            warmup_steps = int(num_training_steps * self.args.warmup_ratio)
+            self.lr_scheduler = get_linear_schedule_with_warmup(
+                optimizer if optimizer is not None else self.optimizer,
+                num_warmup_steps=warmup_steps,
+                num_training_steps=num_training_steps,
+            )
+        return self.lr_scheduler
+        
+    def training_step(self, model, inputs, num_items_in_batch=None):
+        """Training step with gradient clipping."""
+        model.train()
+        inputs = self._prepare_inputs(inputs)
+        
+        with self.compute_loss_context_manager():
+            loss = self.compute_loss(model, inputs)
+            
+        if self.args.n_gpu > 1:
+            loss = loss.mean()  # mean() to average on multi-gpu parallel training
+            
+        if self.args.gradient_accumulation_steps > 1 and not self.deepspeed:
+            loss = loss / self.args.gradient_accumulation_steps
+            
+        if hasattr(self, 'use_apex') and self.use_apex:
+            # Handle apex mixed precision if available
+            try:
+                from apex import amp
+                with amp.scale_loss(loss, self.optimizer) as scaled_loss:
+                    scaled_loss.backward()
+            except ImportError:
+                self.accelerator.backward(loss)
+        else:
+            self.accelerator.backward(loss)
+            
+        # Apply gradient clipping
+        if self.max_grad_norm > 0:
+            if hasattr(self.accelerator, 'clip_grad_norm_'):
+                self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
+            else:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
+                
+        return loss.detach() / self.args.gradient_accumulation_steps
 
 def main():
     parser = argparse.ArgumentParser()
@@ -99,7 +177,6 @@ def main():
     parser.add_argument('--weight_decay', type=float, default=0.01)
     parser.add_argument('--warmup_ratio', type=float, default=0.1)
     parser.add_argument('--save_steps', type=int, default=500)
-    parser.add_argument('--eval_steps', type=int, default=500)
     parser.add_argument('--logging_steps', type=int, default=100)
     parser.add_argument('--max_input_length', type=int, default=2048)
     parser.add_argument('--max_target_length', type=int, default=600)
@@ -110,6 +187,11 @@ def main():
     parser.add_argument('--dataloader_num_workers', type=int, default=0)
     parser.add_argument('--use_bf16', action='store_true')
     parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--label_smoothing', type=float, default=0.1, help="Label smoothing factor")
+    parser.add_argument('--max_grad_norm', type=float, default=1.0, help="Maximum gradient norm for clipping")
+    parser.add_argument('--eval_strategy', type=str, default='no', choices=['steps', 'epoch', 'no'])
+    parser.add_argument('--eval_steps', type=int, default=500, help="Evaluation frequency")
+    parser.add_argument('--save_strategy', type=str, default='no', choices=['steps', 'epoch', 'no'])
     
     args = parser.parse_args()
     
@@ -150,17 +232,31 @@ def main():
             train_dataset = full_dataset
             eval_dataset = None
             
-        if eval_dataset is None or len(eval_dataset) == 0:
-            eval_dataset = train_dataset.select(range(min(10, len(train_dataset))))
+        # Create proper validation split if needed (only if eval_strategy != 'no')
+        if args.eval_strategy != 'no' and (eval_dataset is None or len(eval_dataset) == 0):
+            # Use 5-10% of training data for validation, minimum 50 samples
+            eval_size = max(50, min(int(0.1 * len(train_dataset)), 500))
+            eval_indices = list(range(min(eval_size, len(train_dataset))))
+            eval_dataset = train_dataset.select(eval_indices)
+            # Remove eval samples from training set to prevent data leakage
+            train_indices = list(range(len(eval_indices), len(train_dataset)))
+            train_dataset = train_dataset.select(train_indices)
+        elif args.eval_strategy == 'no':
+            eval_dataset = None
         
         print(f"Train dataset size: {len(train_dataset)}", flush=True)
-        print(f"Eval dataset size: {len(eval_dataset)} {'(minimal for TTT)' if len(eval_dataset) <= 10 else ''}", flush=True)
+        if eval_dataset is not None:
+            print(f"Eval dataset size: {len(eval_dataset)} {'(minimal for TTT)' if len(eval_dataset) <= 10 else ''}", flush=True)
+        else:
+            print("Eval dataset: None (evaluation disabled)", flush=True)
         
         def preprocess_function(examples):
+            """Preprocess function with proper seq2seq tokenization."""
             inputs = examples["prompt"]
             targets = examples["correct_answer"]
             
             try:
+                # Tokenize inputs
                 model_inputs = tokenizer(
                     inputs,
                     max_length=args.max_input_length,
@@ -168,25 +264,31 @@ def main():
                     padding=False
                 )
 
-                # Use text_target parameter for seq2seq tokenization (key difference!)
-                labels = tokenizer(
-                    text_target=targets,
-                    max_length=args.max_target_length,
-                    truncation=True,
-                    padding=False
-                )["input_ids"]
+                # Tokenize targets properly - use the targets directly, not text_target
+                # text_target is for models with separate encoder/decoder vocabularies
+                with tokenizer.as_target_tokenizer():
+                    labels = tokenizer(
+                        targets,
+                        max_length=args.max_target_length,
+                        truncation=True,
+                        padding=False
+                    )["input_ids"]
 
+                # Replace padding token id's in labels with -100 for proper loss computation
+                labels = [[(l if l != tokenizer.pad_token_id else -100) for l in label] for label in labels]
                 model_inputs["labels"] = labels
                 return model_inputs
+                
             except Exception as e:
-                print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Error during tokenization: {e}", file=sys.stderr)
-                print(f"Input sample: {inputs[0][:500] if inputs else 'N/A'}", file=sys.stderr)
-                print(f"Target sample: {targets[0][:500] if targets else 'N/A'}", file=sys.stderr)
+                logger.error(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Error during tokenization: {e}")
+                if inputs:
+                    logger.error(f"Input sample: {inputs[0][:500]}")
+                if targets:
+                    logger.error(f"Target sample: {targets[0][:500]}")
                 raise
         
         print("Preprocessing datasets...", flush=True)
         train_remove_cols = [col for col in ["prompt", "correct_answer"] if col in train_dataset.column_names]
-        eval_remove_cols = [col for col in ["prompt", "correct_answer"] if col in eval_dataset.column_names]
         
         tokenized_train = train_dataset.map(
             preprocess_function, 
@@ -194,12 +296,17 @@ def main():
             remove_columns=train_remove_cols,
             desc="Preprocessing Train Data"
         )
-        tokenized_eval = eval_dataset.map(
-            preprocess_function, 
-            batched=True,
-            remove_columns=eval_remove_cols,
-            desc="Preprocessing Eval Data"
-        )
+        
+        if eval_dataset is not None:
+            eval_remove_cols = [col for col in ["prompt", "correct_answer"] if col in eval_dataset.column_names]
+            tokenized_eval = eval_dataset.map(
+                preprocess_function, 
+                batched=True,
+                remove_columns=eval_remove_cols,
+                desc="Preprocessing Eval Data"
+            )
+        else:
+            tokenized_eval = None
         
         actual_fp16_enabled = args.use_mixed_precision and not args.use_bf16 and not torch.cuda.is_bf16_supported()
         actual_bf16_enabled = args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported())
@@ -207,10 +314,9 @@ def main():
         data_collator = DataCollatorForSeq2Seq(
             tokenizer=tokenizer,
             model=model,
-            label_pad_token_id=tokenizer.pad_token_id, # Good addition
-            # Use the actual flags that will be passed to TrainingArguments
+            label_pad_token_id=-100,  # Use -100 for proper loss computation
             pad_to_multiple_of=8 if actual_bf16_enabled or actual_fp16_enabled else None,
-            # return_tensors="pt"
+            return_tensors="pt"
         )
         
         # Training Arguments matching the working notebook structure
@@ -229,21 +335,31 @@ def main():
             "num_train_epochs": args.num_train_epochs,
             "learning_rate": args.learning_rate,
             "weight_decay": args.weight_decay,
+            "warmup_ratio": args.warmup_ratio,
             "per_device_train_batch_size": args.per_device_train_batch_size,
+            "per_device_eval_batch_size": args.per_device_eval_batch_size,
             "gradient_accumulation_steps": args.gradient_accumulation_steps,
             "gradient_checkpointing": use_gc,
             "fp16": use_fp16,
             "bf16": use_bf16,
-            # DDP settings usually handled by accelerate
             "ddp_find_unused_parameters": False if use_gc else None,
             "logging_strategy": "steps",
             "logging_steps": args.logging_steps,
-            "save_strategy": "no",      # Don't save checkpoints during training
-            "save_total_limit": 0,      # Keep no checkpoints
-            "report_to": "none",        # Disable reporting to wandb/etc.
+            "eval_strategy": args.eval_strategy,
+            "eval_steps": args.eval_steps if args.eval_strategy == 'steps' else None,
+            "save_strategy": args.save_strategy,
+            "save_steps": args.save_steps if args.save_strategy == 'steps' else None,
+            "save_total_limit": 2 if args.save_strategy != 'no' else 0,
+            "load_best_model_at_end": args.eval_strategy != 'no' and args.save_strategy != 'no',
+            "metric_for_best_model": "eval_loss",
+            "greater_is_better": False,
+            "report_to": "none",
             "seed": args.seed,
+            "data_seed": args.seed,
             "dataloader_num_workers": args.dataloader_num_workers,
-            "remove_unused_columns": False,  # We removed them manually
+            "dataloader_pin_memory": True,
+            "remove_unused_columns": False,
+            "prediction_loss_only": True,  # Only compute loss during evaluation
         }
         
         if use_gc:
@@ -256,18 +372,37 @@ def main():
 
         training_args = Seq2SeqTrainingArguments(**training_args_dict)
         
-        trainer = CustomSeq2SeqTrainer(
+        trainer = EnhancedSeq2SeqTrainer(
             model=model,
             args=training_args,
             train_dataset=tokenized_train,
-            eval_dataset=None,  # Explicitly None like in working notebook
+            eval_dataset=tokenized_eval,  # Will be None if eval_strategy is 'no'
             tokenizer=tokenizer,
             data_collator=data_collator,
+            label_smoothing=args.label_smoothing,
+            max_grad_norm=args.max_grad_norm,
         )
         
-        print("Starting training...", flush=True)
-        train_result = trainer.train()
-        print("Finished training.", flush=True)
+        logger.info("Starting training...")
+        
+        # Set random seeds for reproducibility
+        torch.manual_seed(args.seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(args.seed)
+            
+        try:
+            train_result = trainer.train()
+            logger.info("Training completed successfully")
+            
+            # Log training metrics
+            if hasattr(train_result, 'metrics'):
+                for key, value in train_result.metrics.items():
+                    logger.info(f"{key}: {value}")
+                    
+        except Exception as e:
+            logger.error(f"Training failed: {e}")
+            traceback.print_exc()
+            raise
         
         # Save Final Model (Trainer handles saving only on rank 0 in DDP)
         print(f"Saving final model to {args.reload_path} (only on rank 0)...", flush=True)
