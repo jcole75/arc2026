@@ -162,3 +162,5 @@ submission.csv
 scoring_visualizations
 dataset_visualizations
 debug*.csv
+run_logs
+docs/TRAINING_IMPROVEMENTS.md

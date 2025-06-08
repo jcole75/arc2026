@@ -30,6 +30,7 @@ help:
 	@echo "                Usage: make score SUBMISSION=path/to/submission.json"
 	@echo "  serve         Start web server for scoring visualization"
 	@echo "                Usage: make serve [PORT=8000]"
+	@echo "  logs          View recent run logs and generate leaderboard"
 	@echo ""
 	@echo "Deployment Commands:"
 	@echo "  upload-kaggle Upload solution to Kaggle (requires setup)"
@@ -174,12 +175,40 @@ serve:
 	@if [ -f "scoring_visualizations/scoring_report.html" ]; then \
 		PORT_NUM=$${PORT:-8000}; \
 		echo "Starting web server on port $$PORT_NUM..."; \
-		echo "Serving scoring visualization at: http://localhost:$$PORT_NUM/scoring_report.html"; \
-		echo "Press Ctrl+C to stop the server"; \
+		echo ""; \
+		echo "🌐 Available Pages:"; \
+		echo "  📊 Latest Run Details: http://localhost:$$PORT_NUM/scoring_report.html"; \
+		echo "  🏆 Run Leaderboard:   http://localhost:$$PORT_NUM/leaderboard.html"; \
+		echo ""; \
+		echo "📁 Serving from: $$(pwd)/scoring_visualizations"; \
+		echo "⏹️  Press Ctrl+C to stop the server"; \
+		echo ""; \
 		cd scoring_visualizations && python -m http.server $$PORT_NUM; \
 	else \
 		echo "Error: scoring_visualizations/scoring_report.html not found"; \
-		echo "Run scoring first to generate the visualization:"; \
+		echo ""; \
+		echo "🚀 To generate scoring visualizations:"; \
 		echo "  make score SUBMISSION=your_submission.json"; \
-		echo "Or check if the file exists in a different location."; \
+		echo "  python scripts/score_submission.py submission.json"; \
+		echo ""; \
+		echo "📂 Or check if the file exists in a different location:"; \
+		echo "  ls -la scoring_visualizations/"; \
+		echo "  ls -la /kaggle/working/scoring_visualizations/ 2>/dev/null || true"; \
 	fi
+
+# View run logs and generate leaderboard
+logs:
+	@echo "📋 Recent Run Logs:"
+	@echo ""
+	@if [ -d "run_logs" ]; then \
+		ls -la run_logs/*.json 2>/dev/null | head -10 || echo "No run logs found in run_logs/"; \
+	elif [ -d "/kaggle/working/run_logs" ]; then \
+		ls -la /kaggle/working/run_logs/*.json 2>/dev/null | head -10 || echo "No run logs found in /kaggle/working/run_logs/"; \
+	else \
+		echo "No run logs directory found. Run the solution first to generate logs."; \
+	fi
+	@echo ""
+	@echo "🏆 To view the run leaderboard:"
+	@echo "  1. Generate scoring visualizations: make score SUBMISSION=submission.json"
+	@echo "  2. Start web server: make serve"
+	@echo "  3. Open: http://localhost:8000/leaderboard.html"
