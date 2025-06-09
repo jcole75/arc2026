@@ -62,7 +62,7 @@ def get_token_count_estimate(text: str, tokenizer=None) -> int:
 def make_datasets(train_data: Dict, keys: List[str],
                   target_ttt: int, target_inference: int,
                   max_input_tokens: int = 2048, max_target_tokens: int = 512,
-                  model_path: str = None, airv_enabled_for_model: bool = True) -> Tuple[List, Dict]:
+                  model_path: str = None, airv_enabled_for_model: bool = True) -> Tuple[List, Dict, Dict]:
     """Generates TTT and inference datasets with token length filtering."""
     ttt_items = []
     inference_data_dict = {key: {'tasks': [], 'decs': []} for key in keys}
@@ -82,6 +82,14 @@ def make_datasets(train_data: Dict, keys: List[str],
     ttt_filtered_answer = 0
     inference_total_generated = 0
     inference_filtered_prompt = 0
+    
+    # Track augmentation statistics
+    augmentation_stats = {
+        'total_augmentations_generated': 0,
+        'successful_augmentations': 0,
+        'failed_augmentations': 0,
+        'augmentation_type_breakdown': {}
+    }
 
     # Generate TTT dataset
     if target_ttt > 0:
@@ -103,7 +111,24 @@ def make_datasets(train_data: Dict, keys: List[str],
 
                     original_task = train_data[task_key]
 
-                    augmented_tasks_list, _ = get_n_augs_flexible(original_task, 1, 'ttt')
+                    augmented_tasks_list, _, ttt_aug_stats = get_n_augs_flexible(original_task, 1, 'ttt')
+                    
+                    # Update augmentation statistics for TTT
+                    augmentation_stats['total_augmentations_generated'] += ttt_aug_stats.get('total_requested', 0)
+                    augmentation_stats['successful_augmentations'] += ttt_aug_stats.get('successful', 0)
+                    augmentation_stats['failed_augmentations'] += ttt_aug_stats.get('failed', 0)
+                    
+                    # Update type breakdown
+                    for aug_type, type_stats in ttt_aug_stats.get('by_type', {}).items():
+                        if aug_type not in augmentation_stats['augmentation_type_breakdown']:
+                            augmentation_stats['augmentation_type_breakdown'][aug_type] = {
+                                'count': 0,
+                                'success_rate': 0
+                            }
+                        count = type_stats.get('generated', 0) + type_stats.get('failed', 0)
+                        success_rate = (type_stats.get('generated', 0) / count * 100) if count > 0 else 0
+                        augmentation_stats['augmentation_type_breakdown'][aug_type]['count'] += count
+                        augmentation_stats['augmentation_type_breakdown'][aug_type]['success_rate'] = success_rate
                     if not augmented_tasks_list:
                         continue
 
@@ -234,7 +259,31 @@ def make_datasets(train_data: Dict, keys: List[str],
                         continue
                     
                     original_task = train_data[task_key]
-                    augmented_task_dicts_list, decoder_descs_list = get_n_augs_flexible(original_task, augs_for_this_task, 'inference')
+                    augmented_task_dicts_list, decoder_descs_list, inf_aug_stats = get_n_augs_flexible(original_task, augs_for_this_task, 'inference')
+                    
+                    # Update augmentation statistics for inference
+                    augmentation_stats['total_augmentations_generated'] += inf_aug_stats.get('total_requested', 0)
+                    augmentation_stats['successful_augmentations'] += inf_aug_stats.get('successful', 0)
+                    augmentation_stats['failed_augmentations'] += inf_aug_stats.get('failed', 0)
+                    
+                    # Update type breakdown
+                    for aug_type, type_stats in inf_aug_stats.get('by_type', {}).items():
+                        if aug_type not in augmentation_stats['augmentation_type_breakdown']:
+                            augmentation_stats['augmentation_type_breakdown'][aug_type] = {
+                                'count': 0,
+                                'success_rate': 0
+                            }
+                        count = type_stats.get('generated', 0) + type_stats.get('failed', 0)
+                        success_rate = (type_stats.get('generated', 0) / count * 100) if count > 0 else 0
+                        prev_count = augmentation_stats['augmentation_type_breakdown'][aug_type]['count']
+                        prev_rate = augmentation_stats['augmentation_type_breakdown'][aug_type]['success_rate']
+                        
+                        # Weighted average for success rate
+                        total_count = prev_count + count
+                        if total_count > 0:
+                            augmentation_stats['augmentation_type_breakdown'][aug_type]['success_rate'] = \
+                                (prev_rate * prev_count + success_rate * count) / total_count
+                        augmentation_stats['augmentation_type_breakdown'][aug_type]['count'] = total_count
                     
                     if augmented_task_dicts_list:
                         valid_aug_tasks, valid_decs = [], []
@@ -337,7 +386,7 @@ def make_datasets(train_data: Dict, keys: List[str],
             test_ex_count = len(original_task_debug.get('test', []))
             debug_print(f"    Original task has {train_ex_count} train examples, {test_ex_count} test examples. Filtered out?")
 
-    return ttt_items, inference_data_dict
+    return ttt_items, inference_data_dict, augmentation_stats
 
 def prep_ttt_dataset(ttt_items: List[Tuple[str, str]], test_size: float) -> Tuple[Dataset, Dataset]:
     """Converts TTT items to HuggingFace datasets."""

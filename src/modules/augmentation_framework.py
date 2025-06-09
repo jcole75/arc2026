@@ -918,7 +918,7 @@ class AugmentationManager:
         if 'mixup' in self.augmentations:
             self.augmentations['mixup'].set_task_pool(tasks)
     
-    def generate_augmentations(self, task: Dict, num_augmentations: int, use_case: str, task_pool: Optional[List[Dict]] = None) -> Tuple[List[Dict], List[Dict]]:
+    def generate_augmentations(self, task: Dict, num_augmentations: int, use_case: str, task_pool: Optional[List[Dict]] = None) -> Tuple[List[Dict], List[Dict], Dict]:
         """
         Generate augmentations for a task based on use case.
         
@@ -929,8 +929,17 @@ class AugmentationManager:
             task_pool: Optional pool of tasks for mixup augmentation
         
         Returns:
-            Tuple of (augmented_tasks, decoder_descriptions)
+            Tuple of (augmented_tasks, decoder_descriptions, statistics)
         """
+        # Initialize statistics tracking
+        stats = {
+            'total_requested': num_augmentations,
+            'total_generated': 0,
+            'successful': 0,
+            'failed': 0,
+            'by_type': {}
+        }
+        
         # Set task pool for mixup if provided
         if task_pool:
             self.set_task_pool_for_mixup(task_pool)
@@ -938,7 +947,7 @@ class AugmentationManager:
         
         if not enabled_augs:
             debug_print(f"No augmentations enabled for use case: {use_case}")
-            return [], []
+            return [], [], stats
         
         # Calculate weights
         weights = []
@@ -961,22 +970,37 @@ class AugmentationManager:
         
         for aug, count in zip(enabled_augs, aug_counts):
             if count > 0:
+                aug_stats = {
+                    'requested': count,
+                    'generated': 0,
+                    'failed': 0
+                }
+                
                 try:
                     aug_tasks, aug_decoders = aug.augment(task, count)
+                    aug_stats['generated'] = len(aug_tasks)
+                    stats['successful'] += len(aug_tasks)
                     all_augmented_tasks.extend(aug_tasks)
                     all_decoder_descriptions.extend(aug_decoders)
                 except Exception as e:
                     debug_print(f"Error in {aug.name} augmentation: {e}")
+                    aug_stats['failed'] = count
+                    stats['failed'] += count
                     continue
+                
+                stats['by_type'][aug.name] = aug_stats
+        
+        stats['total_generated'] = len(all_augmented_tasks)
         
         # Shuffle results
         combined = list(zip(all_augmented_tasks, all_decoder_descriptions))
         shuffle(combined)
         
         if combined:
-            return list(zip(*combined))
+            tasks, decoders = zip(*combined)
+            return list(tasks), list(decoders), stats
         else:
-            return [], []
+            return [], [], stats
     
     def apply_decoder(self, grid: List[List[int]], decoder_desc: Dict) -> List[List[int]]:
         """Apply appropriate decoder based on type."""
@@ -1005,7 +1029,7 @@ class AugmentationManager:
 
 
 # Backward compatibility functions
-def get_n_augs_flexible(task: Dict, n: int, use_case: str = 'inference', task_pool: Optional[List[Dict]] = None) -> Tuple[List[Dict], List[Dict]]:
+def get_n_augs_flexible(task: Dict, n: int, use_case: str = 'inference', task_pool: Optional[List[Dict]] = None) -> Tuple[List[Dict], List[Dict], Dict]:
     """
     Flexible replacement for the original get_n_augs function.
     
@@ -1016,7 +1040,7 @@ def get_n_augs_flexible(task: Dict, n: int, use_case: str = 'inference', task_po
         task_pool: Optional pool of tasks for mixup augmentation
     
     Returns:
-        Tuple of (augmented_tasks, decoder_descriptions)
+        Tuple of (augmented_tasks, decoder_descriptions, statistics)
     """
     manager = AugmentationManager()
     return manager.generate_augmentations(task, n, use_case, task_pool)

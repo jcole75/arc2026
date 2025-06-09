@@ -155,13 +155,13 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
     # Parse attempted task keys to get base task IDs
     attempted_base_tasks = set()
     for task_key in attempted_task_keys:
-        # Handle split task IDs (e.g., "task_123_0" -> "task_123")
-        # Only split if the last part is a single digit (0-9) indicating test item index
+        # Handle split task IDs (e.g., "0000000b_0" -> "0000000b")
+        # Split on the last underscore if it's followed by a digit
         parts = task_key.rsplit('_', 1)
-        if len(parts) == 2 and parts[1].isdigit() and len(parts[1]) == 1 and parts[0].startswith('task_'):
+        if len(parts) == 2 and parts[1].isdigit():
             base_task = parts[0]
         else:
-            # Regular task ID like "task_123" or "task_2"
+            # Regular task ID without test item index
             base_task = task_key
         attempted_base_tasks.add(base_task)
 
@@ -346,25 +346,31 @@ def print_scoring_summary(scoring_results: Dict):
     print(f"  • Coverage: {stats['attempted_percentage']:.1f}%")
     
     print(f"\n🎯 Accuracy (Attempted Tasks Only):")
-    print(f"  • Top-1 Accuracy: {stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score']*100:.1f}%)")
-    print(f"  • Top-2 Accuracy: {stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score']*100:.1f}%)")
-    print(f"  • Pixel Accuracy (Top-1): {stats['attempted_pixel_accuracy_top1']:.3f}")
-    print(f"  • Pixel Accuracy (Top-2): {stats['attempted_pixel_accuracy_top2']:.3f}")
+    attempted_top1_raw = int(stats['attempted_top1_score'] * stats['attempted_tasks'])
+    attempted_top2_raw = int(stats['attempted_top2_score'] * stats['attempted_tasks'])
+    print(f"  • Top-1 Accuracy: {stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score']*100:.1f}%) - {attempted_top1_raw}/{stats['attempted_tasks']} tasks")
+    print(f"  • Top-2 Accuracy: {stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score']*100:.1f}%) - {attempted_top2_raw}/{stats['attempted_tasks']} tasks")
+    print(f"  • Pixel Accuracy (Top-1): {stats['attempted_pixel_accuracy_top1']:.3f} ({stats['attempted_pixel_accuracy_top1']*100:.1f}%)")
+    print(f"  • Pixel Accuracy (Top-2): {stats['attempted_pixel_accuracy_top2']:.3f} ({stats['attempted_pixel_accuracy_top2']*100:.1f}%)")
     
     print(f"\n🌍 Overall Accuracy (All Tasks):")
-    print(f"  • Top-1 Accuracy: {stats['overall_top1_score']:.3f} ({stats['overall_top1_score']*100:.1f}%)")
-    print(f"  • Top-2 Accuracy: {stats['overall_top2_score']:.3f} ({stats['overall_top2_score']*100:.1f}%)")
-    print(f"  • Pixel Accuracy (Top-1): {stats['overall_pixel_accuracy_top1']:.3f}")
-    print(f"  • Pixel Accuracy (Top-2): {stats['overall_pixel_accuracy_top2']:.3f}")
+    overall_top1_raw = int(stats['overall_top1_score'] * stats['total_tasks'])
+    overall_top2_raw = int(stats['overall_top2_score'] * stats['total_tasks'])
+    print(f"  • Top-1 Accuracy: {stats['overall_top1_score']:.3f} ({stats['overall_top1_score']*100:.1f}%) - {overall_top1_raw}/{stats['total_tasks']} tasks")
+    print(f"  • Top-2 Accuracy: {stats['overall_top2_score']:.3f} ({stats['overall_top2_score']*100:.1f}%) - {overall_top2_raw}/{stats['total_tasks']} tasks")
+    print(f"  • Pixel Accuracy (Top-1): {stats['overall_pixel_accuracy_top1']:.3f} ({stats['overall_pixel_accuracy_top1']*100:.1f}%)")
+    print(f"  • Pixel Accuracy (Top-2): {stats['overall_pixel_accuracy_top2']:.3f} ({stats['overall_pixel_accuracy_top2']*100:.1f}%)")
     
     if position_stats:
         print(f"\n📈 Accuracy by Test Item Position:")
         for pos_key in sorted(position_stats.keys(), key=lambda x: int(x.split('_')[1])):
             pos_data = position_stats[pos_key]
             pos_num = pos_key.split('_')[1]
+            pos_top1_raw = int(pos_data['top1_accuracy'] * pos_data['count'])
+            pos_top2_raw = int(pos_data['top2_accuracy'] * pos_data['count'])
             print(f"  • Position {pos_num} ({pos_data['count']} items):")
-            print(f"    - Top-1: {pos_data['top1_accuracy']:.3f} ({pos_data['top1_accuracy']*100:.1f}%)")
-            print(f"    - Top-2: {pos_data['top2_accuracy']:.3f} ({pos_data['top2_accuracy']*100:.1f}%)")
+            print(f"    - Top-1: {pos_data['top1_accuracy']:.3f} ({pos_data['top1_accuracy']*100:.1f}%) - {pos_top1_raw}/{pos_data['count']} items")
+            print(f"    - Top-2: {pos_data['top2_accuracy']:.3f} ({pos_data['top2_accuracy']*100:.1f}%) - {pos_top2_raw}/{pos_data['count']} items")
 
 
 def plot_grid_with_errors(ax, grid, correct_grid, title="", gridlines=True):
@@ -1219,19 +1225,19 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                 <h3>🎯 Attempted Tasks Accuracy</h3>
                 <div class="metric">
                     <span class="label">Top-1 Accuracy:</span>
-                    <span class="value">{stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score']*100:.1f}%)</span>
+                    <span class="value">{stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score']*100:.1f}%) - {int(stats['attempted_top1_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
                 </div>
                 <div class="metric">
                     <span class="label">Top-2 Accuracy:</span>
-                    <span class="value">{stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score']*100:.1f}%)</span>
+                    <span class="value">{stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score']*100:.1f}%) - {int(stats['attempted_top2_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
                 </div>
                 <div class="metric">
                     <span class="label">Pixel Accuracy (Top-1):</span>
-                    <span class="value">{stats['attempted_pixel_accuracy_top1']:.3f}</span>
+                    <span class="value">{stats['attempted_pixel_accuracy_top1']:.3f} ({stats['attempted_pixel_accuracy_top1']*100:.1f}%)</span>
                 </div>
                 <div class="metric">
                     <span class="label">Pixel Accuracy (Top-2):</span>
-                    <span class="value">{stats['attempted_pixel_accuracy_top2']:.3f}</span>
+                    <span class="value">{stats['attempted_pixel_accuracy_top2']:.3f} ({stats['attempted_pixel_accuracy_top2']*100:.1f}%)</span>
                 </div>
             </div>
             
@@ -1239,19 +1245,19 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                 <h3>🌍 Overall Accuracy (All Tasks)</h3>
                 <div class="metric">
                     <span class="label">Top-1 Accuracy:</span>
-                    <span class="value">{stats['overall_top1_score']:.3f} ({stats['overall_top1_score']*100:.1f}%)</span>
+                    <span class="value">{stats['overall_top1_score']:.3f} ({stats['overall_top1_score']*100:.1f}%) - {int(stats['overall_top1_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
                 </div>
                 <div class="metric">
                     <span class="label">Top-2 Accuracy:</span>
-                    <span class="value">{stats['overall_top2_score']:.3f} ({stats['overall_top2_score']*100:.1f}%)</span>
+                    <span class="value">{stats['overall_top2_score']:.3f} ({stats['overall_top2_score']*100:.1f}%) - {int(stats['overall_top2_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
                 </div>
                 <div class="metric">
                     <span class="label">Pixel Accuracy (Top-1):</span>
-                    <span class="value">{stats['overall_pixel_accuracy_top1']:.3f}</span>
+                    <span class="value">{stats['overall_pixel_accuracy_top1']:.3f} ({stats['overall_pixel_accuracy_top1']*100:.1f}%)</span>
                 </div>
                 <div class="metric">
                     <span class="label">Pixel Accuracy (Top-2):</span>
-                    <span class="value">{stats['overall_pixel_accuracy_top2']:.3f}</span>
+                    <span class="value">{stats['overall_pixel_accuracy_top2']:.3f} ({stats['overall_pixel_accuracy_top2']*100:.1f}%)</span>
                 </div>
             </div>
         </div>
@@ -1374,7 +1380,7 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
             html_content += f"""
                 <div class="metric">
                     <span class="label">Position {pos_num} ({pos_data['count']} items):</span>
-                    <span class="value">Top-1: {pos_data['top1_accuracy']:.3f} | Top-2: {pos_data['top2_accuracy']:.3f}</span>
+                    <span class="value">Top-1: {pos_data['top1_accuracy']:.3f} ({int(pos_data['top1_accuracy'] * pos_data['count'])}/{pos_data['count']}) | Top-2: {pos_data['top2_accuracy']:.3f} ({int(pos_data['top2_accuracy'] * pos_data['count'])}/{pos_data['count']})</span>
                 </div>
 """
         html_content += """
