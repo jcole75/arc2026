@@ -39,6 +39,14 @@ def main():
     total_successfully_parsed_initial_all_runs = 0
     total_successfully_decoded_final_all_runs = 0
     
+    # Initialize global augmentation statistics
+    global_augmentation_stats = {
+        'total_augmentations_generated': 0,
+        'successful_augmentations': 0,
+        'failed_augmentations': 0,
+        'augmentation_type_breakdown': {}
+    }
+    
     # Detect environment
     is_kaggle = os.path.exists('/kaggle')
     is_local = not is_kaggle
@@ -70,19 +78,49 @@ def main():
     if is_kaggle:
         os.makedirs("/kaggle/working", exist_ok=True)
     
-    # Load initial task data
-    task_limit_for_load = TEST_MODE_NUM_TASKS if TEST_MODE else None
-    all_task_data = load_data(DATA_PATH, limit=task_limit_for_load)
+    # Load task data
+    if TEST_MODE:
+        # In TEST_MODE: Load all data for complete submission, but only process a subset
+        print(f"TEST_MODE: Loading all challenges for complete submission generation...")
+        all_task_data_complete = load_data(DATA_PATH, limit=None)  # Load all challenges
+        
+        print(f"TEST_MODE: Sampling {TEST_MODE_NUM_TASKS} challenges for processing...")
+        all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS)  # Load subset for processing
+        
+        if not all_task_data_complete:
+            print("Critical Error: No complete data loaded. Submission cannot be generated. Exiting.", file=sys.stderr)
+            make_submission({}, [], SUBMISSION_PATH)
+            return
+        
+        if not all_task_data:
+            print("Critical Error: No processing data loaded. Cannot process tasks. Exiting.", file=sys.stderr)
+            make_submission({}, [], SUBMISSION_PATH)
+            return
+        
+        # Use complete data for submission, subset for processing
+        all_task_keys_for_submission = list(all_task_data_complete.keys())
+        all_task_keys_loaded = list(all_task_data.keys())  # Only the subset for processing
+        active_task_keys = list(all_task_keys_loaded)
+        
+        print(f"TEST_MODE: Will generate submission for {len(all_task_keys_for_submission)} total tasks")
+        print(f"TEST_MODE: Will process {len(all_task_keys_loaded)} tasks for predictions")
+        
+    else:
+        # In production mode: Load all data and process all
+        all_task_data = load_data(DATA_PATH, limit=None)
+        
+        if not all_task_data:
+            print("Critical Error: No data loaded. Submission cannot be generated. Exiting.", file=sys.stderr)
+            make_submission({}, [], SUBMISSION_PATH)
+            return
+        
+        all_task_keys_for_submission = list(all_task_data.keys())
+        all_task_keys_loaded = list(all_task_data.keys())
+        active_task_keys = list(all_task_keys_loaded)
     
-    if not all_task_data:
-        print("Critical Error: No data loaded. Submission cannot be generated. Exiting.", file=sys.stderr)
-        make_submission({}, [], SUBMISSION_PATH)
-        return
-    
-    all_task_keys_loaded = list(all_task_data.keys())
-    active_task_keys = list(all_task_keys_loaded)
-    # aggregated_predictions will store the final, processed grids for each original task key
-    aggregated_predictions = {key: [] for key in all_task_keys_loaded} 
+    # aggregated_predictions will store the final, processed grids for each task key
+    # Initialize with all submission task keys, but only processing tasks will get predictions
+    aggregated_predictions = {key: [] for key in all_task_keys_for_submission} 
     
     print(f"Starting main execution loop with {len(MODEL_PATHS)} model(s).")
     print(f"Total tasks loaded: {len(all_task_keys_loaded)}. Test mode: {TEST_MODE}.")
@@ -158,7 +196,7 @@ def main():
             max_input_tokens = get_nested_setting('max_input_length', 'general', 2048)
             max_target_tokens = get_nested_setting('max_target_length', 'general', 512)
             
-            ttt_items_generated, inference_data_generated = make_datasets(
+            ttt_items_generated, inference_data_generated, dataset_augmentation_stats = make_datasets(
                 data_for_active_tasks, active_keys,
                 target_ttt_items_count, target_inference_items_count,
                 max_input_tokens, max_target_tokens, model_path_current,
@@ -169,6 +207,30 @@ def main():
             run_stats["ttt_items"] = len(ttt_items_generated) if ttt_items_generated else 0
             total_inference_tasks = sum(len(data.get('tasks', [])) for data in inference_data_generated.values())
             run_stats["inference_items"] = total_inference_tasks
+            
+            # Update global augmentation statistics
+            global_augmentation_stats['total_augmentations_generated'] += dataset_augmentation_stats.get('total_augmentations_generated', 0)
+            global_augmentation_stats['successful_augmentations'] += dataset_augmentation_stats.get('successful_augmentations', 0)
+            global_augmentation_stats['failed_augmentations'] += dataset_augmentation_stats.get('failed_augmentations', 0)
+            
+            # Update type breakdown with weighted averages
+            for aug_type, type_stats in dataset_augmentation_stats.get('augmentation_type_breakdown', {}).items():
+                if aug_type not in global_augmentation_stats['augmentation_type_breakdown']:
+                    global_augmentation_stats['augmentation_type_breakdown'][aug_type] = {
+                        'count': 0,
+                        'success_rate': 0
+                    }
+                prev_count = global_augmentation_stats['augmentation_type_breakdown'][aug_type]['count']
+                prev_rate = global_augmentation_stats['augmentation_type_breakdown'][aug_type]['success_rate']
+                new_count = type_stats.get('count', 0)
+                new_rate = type_stats.get('success_rate', 0)
+                
+                # Weighted average for success rate
+                total_count = prev_count + new_count
+                if total_count > 0:
+                    global_augmentation_stats['augmentation_type_breakdown'][aug_type]['success_rate'] = \
+                        (prev_rate * prev_count + new_rate * new_count) / total_count
+                global_augmentation_stats['augmentation_type_breakdown'][aug_type]['count'] = total_count
             
             if ttt_items_generated and DEBUG_MODE:
                 print(f"[DEBUG] TTT Dataset Sample (first 2 items):")
@@ -374,7 +436,7 @@ def main():
                  cleanup_directories([RELOAD_PATH])
             
             print("Updating submission file with aggregated predictions...")
-            make_submission(aggregated_predictions, all_task_keys_loaded, SUBMISSION_PATH)
+            make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
             
             if active_task_keys:
                 active_task_keys = apply_confidence_filter(
@@ -403,7 +465,7 @@ def main():
     print(f"Total execution time: {final_total_time:.1f}s.")
     print(f"Number of active tasks remaining at end: {len(active_task_keys)}.")
     print(f"Generating final submission file at: {SUBMISSION_PATH}")
-    make_submission(aggregated_predictions, all_task_keys_loaded, SUBMISSION_PATH)
+    make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
     print("Submission generation process finished.")
     
     print(f"\n--- Final Post-processing Stats (All Runs) ---")
@@ -445,9 +507,10 @@ def main():
     augmentation_metadata = {
         "total_model_outputs": total_raw_model_outputs_all_runs,
         "unparseable_outputs": total_raw_model_outputs_all_runs - total_successfully_parsed_initial_all_runs,
-        "total_augmentations_generated": 0,  # This would need to be tracked separately
-        "successful_augmentations": 0,  # This would need to be tracked separately
-        "failed_augmentations": 0,  # This would need to be tracked separately
+        "total_augmentations_generated": global_augmentation_stats['total_augmentations_generated'],
+        "successful_augmentations": global_augmentation_stats['successful_augmentations'],
+        "failed_augmentations": global_augmentation_stats['failed_augmentations'],
+        "augmentation_type_breakdown": global_augmentation_stats['augmentation_type_breakdown'],
         "parsing_error_breakdown": {
             "empty_output": total_raw_model_outputs_all_runs - total_successfully_parsed_initial_all_runs,
             "invalid_format": 0,  # Would need to be tracked separately

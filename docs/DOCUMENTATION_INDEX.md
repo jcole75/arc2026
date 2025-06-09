@@ -26,6 +26,7 @@ This project now includes comprehensive documentation for all aspects of develop
 | Document | Purpose | When to Read |
 |----------|---------|--------------|
 | **`README.md`** | Project overview & basic usage | First-time project introduction |
+| **`DIVERSE_BEAM_SEARCH.md`** | Diverse beam search implementation | Configuring advanced generation |
 | **`READY_TO_UPLOAD.md`** | Upload readiness status | Before uploading to Kaggle |
 
 ## 🎯 Documentation by Use Case

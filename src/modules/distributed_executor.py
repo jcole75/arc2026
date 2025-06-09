@@ -368,7 +368,7 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         "--input_file", temp_csv_path,
         "--output_file", temp_output_path,
         "--batch_size", str(settings.get('eval_batch_size', 32)), # Per-device batch size
-        "--num_generations", str(settings.get('num_return_sequences', 2)),
+        "--num_return_sequences", str(settings.get('num_return_sequences', 2)),
         "--num_beams", str(settings.get('num_beams', 2)),
         "--temperature", str(settings.get('temperature', 0.1)),
         "--max_input_length", str(settings.get('max_input_length', 3000)),
@@ -376,6 +376,17 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         "--grid_starting_index", str(settings.get('grid_starting_index', 4)), # Model-specific text trimming
     ]
     
+    # Add diverse beam search parameters if enabled
+    use_dbs = settings.get('use_diverse_beam_search', False)
+    num_beams = settings.get('num_beams', 1)
+    if use_dbs and num_beams > 1:
+        num_groups = settings.get('diverse_num_groups', 2)
+        penalty = settings.get('diverse_penalty', 0.5)
+        print(f"INFO: Enabling Diverse Beam Search for TPU with {num_groups} groups, penalty {penalty}.")
+        cmd.append("--use_diverse_beam_search")
+        cmd.extend(["--num_beam_groups", str(num_groups)])
+        cmd.extend(["--diversity_penalty", str(penalty)])
+
     print(f"Executing TPU inference command: {' '.join(cmd)}")
     process = None # Initialize process variable
     try:

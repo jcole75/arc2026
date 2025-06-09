@@ -93,7 +93,13 @@ arc2025solution/
 - **Consensus**: Minimum vote thresholds for single/ambiguous cases
 - **Adaptive**: Reduces compute on high-confidence tasks
 
-### 5. Submission Generation
+### 5. Diverse Beam Search
+- **Purpose**: Generate diverse, high-quality solutions via enhanced beam search
+- **Method**: Multiple groups with diversity penalties to encourage varied outputs
+- **Configuration**: Per-model settings for groups, penalty strength, and activation
+- **Benefits**: Improved solution diversity and ensemble performance
+
+### 6. Submission Generation
 - **Format**: Kaggle-compliant JSON structure
 - **Attempts**: Top 2 predictions per test case
 - **Validation**: Grid size/symbol constraints for ARC evaluator

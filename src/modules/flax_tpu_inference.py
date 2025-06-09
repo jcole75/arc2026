@@ -1,3 +1,4 @@
+### File: ./src/modules/flax_tpu_inference.py ###
 #!/usr/bin/env python3
 """
 flax_tpu_inference.py - Run inference using Flax model on TPU
@@ -39,7 +40,7 @@ def run_inference_df_flax(
     tokenizer,
     total_items=None, # Not used
     batch_size=2,
-    num_generations=3,
+    num_return_sequences=3,
     num_beams=3,
     temperature=1,
     max_input_length=3000,
@@ -48,7 +49,10 @@ def run_inference_df_flax(
     verbose=False, # Not used
     arc_challenge=True, # Used for grid_starting_index
     release_tpu=True,
-    return_generation_probs=True # For model.generate options
+    return_generation_probs=True, # For model.generate options
+    use_diverse_beam_search=False,
+    num_beam_groups=1,
+    diversity_penalty=0.0
 ):
     class TrainState(train_state.TrainState):
         dropout_rng: jnp.ndarray
@@ -155,7 +159,6 @@ def run_inference_df_flax(
         return model_inputs
 
     prompt_field = "prompt" # Assuming the input CSV has a "prompt" column
-    num_return_sequences = num_generations # For clarity
     num_devices = jax.local_device_count()
 
     # Ensure batch_size is per device for TPU
@@ -190,32 +193,38 @@ def run_inference_df_flax(
     )
     state = state.replicate() # Replicate model state for all devices
 
-    # Determine if sampling should be enabled based on num_beams, and (top_k/top_p)
-    # If temperature is non-positive, force greedy decoding (do_sample=False)
-    # should_try_sampling = bool((num_beams == 1) and ((num_generations > 1) or \
-    #                            (temperature > 0.0) or \
-    #                            (top_k is not None and top_k > 0) or \
-    #                            (top_p is not None and 0.0 < top_p < 1.0)))
-
     # Initialize gen_kwargs with common parameters
     gen_kwargs = {
         "max_length": max_output_length,
         "num_beams": num_beams,
-        "num_return_sequences": num_generations,
+        "num_return_sequences": num_return_sequences,
     }
-
-    # Explicitly handle temperature and do_sample interaction
-    if temperature <= 0.0:
-        gen_kwargs["do_sample"] = False
-        # Do NOT set `temperature` in gen_kwargs if it's 0.0 as it's not a valid parameter for greedy decoding
-    else:
-        gen_kwargs["do_sample"] = float(temperature) > 0.0 and num_beams > 1
-        gen_kwargs["temperature"] = float(temperature)
+    
+    # Check for diverse beam search configuration
+    if use_diverse_beam_search and num_beams > 1:
+        logger.info(f"✅ Using Diverse Beam Search on TPU with {num_beam_groups} groups and penalty {diversity_penalty}.")
+        if num_beams % num_beam_groups != 0:
+            raise ValueError(f"For diverse beam search, num_beams ({num_beams}) must be divisible by num_beam_groups ({num_beam_groups}).")
         
-        # If do_sample is False (e.g., only num_beams > 1 for beam search, or simple greedy),
-        # then temperature is not used for `generate` method, so it can be omitted.
-        if not gen_kwargs["do_sample"]:
-            gen_kwargs.pop("temperature", None) # Remove temperature if not sampling
+        # In diverse beam search, num_return_sequences must equal num_beams.
+        if num_return_sequences != num_beams:
+            logger.warning(f"⚠️ For diverse beam search, num_return_sequences ({num_return_sequences}) must be equal to num_beams ({num_beams}). Adjusting.")
+            gen_kwargs["num_return_sequences"] = num_beams
+
+        gen_kwargs["num_beam_groups"] = num_beam_groups
+        gen_kwargs["diversity_penalty"] = diversity_penalty
+        gen_kwargs["do_sample"] = False  # Diverse beam search is not compatible with sampling
+    else:
+        # Standard beam search or sampling logic
+        if temperature <= 0.0:
+            gen_kwargs["do_sample"] = False
+        else:
+            is_sampling_params_set = (temperature is not None and temperature > 0.0)
+            if num_beams == 1 and is_sampling_params_set:
+                gen_kwargs["do_sample"] = True
+                gen_kwargs["temperature"] = float(temperature)
+            else:  # Beam search or greedy
+                gen_kwargs["do_sample"] = False
 
     # p_generate_step needs to be defined after gen_kwargs are constructed
     p_generate_step = jax.pmap(generate_step, axis_name="batch")
@@ -285,7 +294,7 @@ def run_inference_df_flax(
 
         # Create DataFrame for raw text predictions
         max_preds_per_input = gen_kwargs["num_return_sequences"]
-        pred_text_cols = [f"raw_prediction_text_{j+1}" for j in range(1, max_preds_per_input + 1)]
+        pred_text_cols = [f"raw_prediction_text_{j+1}" for j in range(max_preds_per_input)]
         
         output_rows = []
         for i in range(len(original_input_df)):
@@ -321,7 +330,7 @@ def main():
     parser.add_argument('--input_file', required=True, help='Input CSV file with prompts')
     parser.add_argument('--output_file', required=True, help='Output file to save results (raw texts)')
     parser.add_argument('--batch_size', type=int, default=2, help='Batch size per device')
-    parser.add_argument('--num_generations', type=int, default=3, help='Number of sequences to generate per input')
+    parser.add_argument('--num_return_sequences', type=int, default=3, help='Number of sequences to generate per input')
     parser.add_argument('--num_beams', type=int, default=3, help='Number of beams for beam search')
     parser.add_argument('--temperature', type=float, default=1.0, help='Temperature for generation')
     parser.add_argument('--max_input_length', type=int, default=3000, help='Maximum input sequence length')
@@ -330,6 +339,9 @@ def main():
     parser.add_argument('--verbose', action='store_true', help='Enable verbose output (currently unused)')
     parser.add_argument('--no_arc_challenge', action='store_true', help='Disable ARC challenge mode for grid_starting_index')
     parser.add_argument('--keep_tpu', action='store_true', help='Keep TPU resources after completion')
+    parser.add_argument('--use_diverse_beam_search', action='store_true', help='Enable diverse beam search for Flax/TPU inference')
+    parser.add_argument('--num_beam_groups', type=int, default=1, help='Number of groups for diverse beam search')
+    parser.add_argument('--diversity_penalty', type=float, default=0.0, help='Diversity penalty for diverse beam search')
     
     args = parser.parse_args()
 
@@ -357,14 +369,17 @@ def main():
         model=model,
         tokenizer=tokenizer,
         batch_size=args.batch_size,
-        num_generations=args.num_generations,
+        num_return_sequences=args.num_return_sequences,
         num_beams=args.num_beams,
         temperature=args.temperature,
         max_input_length=args.max_input_length,
         max_output_length=args.max_output_length,
         grid_starting_index=args.grid_starting_index,
         arc_challenge=not args.no_arc_challenge,
-        release_tpu=not args.keep_tpu
+        release_tpu=not args.keep_tpu,
+        use_diverse_beam_search=args.use_diverse_beam_search,
+        num_beam_groups=args.num_beam_groups,
+        diversity_penalty=args.diversity_penalty
     )
 
     print(f"Saving raw text results to {args.output_file}")

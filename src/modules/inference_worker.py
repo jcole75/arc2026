@@ -20,12 +20,14 @@ from transformers import AutoModelForSeq2SeqLM
 from torch.cuda import empty_cache
 try:
     from .tokenizer_utils import load_tokenizer
+    from .diverse_beam_search import diverse_beam_search_generate, DiverseBeamSearchConfig, DiverseBeamSearch
 except ImportError:
     # Fallback for when script is run directly (e.g., in Kaggle)
     import sys
     import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from tokenizer_utils import load_tokenizer
+    from diverse_beam_search import diverse_beam_search_generate, DiverseBeamSearchConfig, DiverseBeamSearch
 import logging
 
 # Import project modules - grid_utils for makeprompt, transformations for mix_augms
@@ -112,7 +114,8 @@ def dynamic_batch_worker(task_list_with_prompts, max_tokens_per_batch):
 def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of prompt strings
                  num_beams=1, num_return_sequences=1,
                  top_k=None, top_p=None, temperature=1.0, max_generation_length=600,
-                 max_input_length=2048, use_mixed_precision=False):
+                 max_input_length=2048, use_mixed_precision=False,
+                 use_diverse_beam_search=False, diverse_num_groups=2, diverse_penalty=0.5):
     
     if not prompts_for_batch:
         return [] # Return empty list if no prompts
@@ -174,14 +177,55 @@ def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of 
     
     try:
         with torch.no_grad(): 
-            if use_mixed_precision and torch.cuda.is_available(): 
-                compute_dtype = torch.float16
-                if hasattr(torch.cuda, 'is_bf16_supported') and torch.cuda.is_bf16_supported():
-                    compute_dtype = torch.bfloat16
-                with torch.amp.autocast(device_type="cuda", dtype=compute_dtype):
-                    model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+            if use_diverse_beam_search and num_beams > 1:
+                # Use diverse beam search
+                if use_mixed_precision and torch.cuda.is_available(): 
+                    compute_dtype = torch.float16
+                    if hasattr(torch.cuda, 'is_bf16_supported') and torch.cuda.is_bf16_supported():
+                        compute_dtype = torch.bfloat16
+                    with torch.amp.autocast(device_type="cuda", dtype=compute_dtype):
+                        model_outputs = diverse_beam_search_generate(
+                            model=model,
+                            input_ids=input_ids,
+                            attention_mask=attention_mask,
+                            num_groups=diverse_num_groups,
+                            num_return_sequences=actual_num_return_sequences,
+                            diversity_penalty=diverse_penalty,
+                            max_length=max_generation_length,
+                            min_length=gen_kwargs.get('min_length', 1),
+                            early_stopping=gen_kwargs.get('early_stopping', True),
+                            length_penalty=gen_kwargs.get('length_penalty', 1.0),
+                            no_repeat_ngram_size=gen_kwargs.get('no_repeat_ngram_size', 0)
+                        )
+                else:
+                    model_outputs = diverse_beam_search_generate(
+                        model=model,
+                        input_ids=input_ids,
+                        attention_mask=attention_mask,
+                        num_groups=diverse_num_groups,
+                        num_return_sequences=actual_num_return_sequences,
+                        diversity_penalty=diverse_penalty,
+                        max_length=max_generation_length,
+                        min_length=gen_kwargs.get('min_length', 1),
+                        early_stopping=gen_kwargs.get('early_stopping', True),
+                        length_penalty=gen_kwargs.get('length_penalty', 1.0),
+                        no_repeat_ngram_size=gen_kwargs.get('no_repeat_ngram_size', 0)
+                    )
+                
+                # Reshape output to match expected format
+                batch_size, beam_size, seq_len = model_outputs.shape
+                model_outputs = model_outputs.view(-1, seq_len)  # (batch_size * beam_size, seq_len)
+                
             else:
-                model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+                # Use standard generation
+                if use_mixed_precision and torch.cuda.is_available(): 
+                    compute_dtype = torch.float16
+                    if hasattr(torch.cuda, 'is_bf16_supported') and torch.cuda.is_bf16_supported():
+                        compute_dtype = torch.bfloat16
+                    with torch.amp.autocast(device_type="cuda", dtype=compute_dtype):
+                        model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+                else:
+                    model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
         
         # model_outputs shape: (batch_size * num_return_sequences, seq_len)
         decoded_texts_flat = tokenizer.batch_decode(model_outputs, skip_special_tokens=True)
@@ -303,7 +347,10 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                         temperature=worker_settings.get('temperature', 0.1),
                         max_generation_length=worker_settings.get('max_generation_length', 600),
                         max_input_length=worker_settings.get('max_input_length', 2048),
-                        use_mixed_precision=worker_settings.get('use_mixed_precision_inference', False)
+                        use_mixed_precision=worker_settings.get('use_mixed_precision_inference', False),
+                        use_diverse_beam_search=worker_settings.get('use_diverse_beam_search', False),
+                        diverse_num_groups=worker_settings.get('diverse_num_groups', 2),
+                        diverse_penalty=worker_settings.get('diverse_penalty', 0.5)
                     )
                     
                     # Place results back into all_raw_text_groups_ordered using original_indices

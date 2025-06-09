@@ -8,6 +8,425 @@ import os
 import collections.abc
 
 # =============================================================================
+# CORE CONFIGURATION
+# =============================================================================
+
+# TIMING CONFIGURATION
+START_TIME = time.time()
+TOTAL_TIME = 12 * 60 * 60  # 12 hours
+BUFFER_TIME = 15 * 60      # 15 minutes
+# For testing - override above
+# TOTAL_TIME = 25 * 60       # 25 minutes for testing
+# BUFFER_TIME = 2 * 60       # 2 minutes for testing
+
+# DEBUG AND LOGGING CONFIGURATION
+DEBUG_MODE = True  # Set to True to enable detailed debugging output
+VERBOSE_LOGGING = False  # Set to True for extra verbose logging
+
+# TEST MODE CONFIGURATION
+TEST_MODE = False
+TEST_MODE_NUM_TASKS = 100
+TEST_MODE_TTT_ITEMS = 5000
+TEST_MODE_INFERENCE_ITEMS = 2000
+
+# ENVIRONMENT DETECTION
+IS_KAGGLE = os.path.exists('/kaggle')
+IS_LOCAL = not IS_KAGGLE
+
+# GLOBAL DEFAULTS
+USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
+                 # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
+TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
+GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
+EXPAND_FACTOR = 0
+PRUNE_FACTOR = 0
+
+# FILTERING THRESHOLDS
+Z_SCORE_THRESHOLD = 1.5
+MIN_VOTES_SINGLE_PRED = 2 if TEST_MODE else 7
+MIN_VOTES_AMBIGUOUS = 2 if TEST_MODE else 10
+
+# GRID CONSTANTS
+MAX_GRID_SIZE = 50
+MAX_SYMBOLS = 10
+MAX_PERMUTATIONS_TO_SAMPLE = 500
+
+# FILE PATHS
+def get_data_path():
+    """Get the appropriate data path based on current TEST_MODE setting"""
+    if IS_KAGGLE:
+        return (
+            # "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
+            # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+            # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
+            # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+            "/kaggle/input/arc-1-5-json/challenges.json"
+            # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
+        )
+    else:
+        # Local development paths
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        return os.path.join(project_root, 'src', 'tests', 'test_data.json')
+
+# Dynamic data path that respects current TEST_MODE
+DATA_PATH = get_data_path()
+
+if IS_KAGGLE:
+    RELOAD_PATH = '/kaggle/working/model_fine_tuned'
+    SUBMISSION_PATH = '/kaggle/working/submission.json'
+    TRAIN_DATA_DISK_PATH = "/kaggle/working/train_dataset_prepared"
+else:
+    # Local development paths
+    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    RELOAD_PATH = os.path.join(PROJECT_ROOT, 'model_fine_tuned')
+    SUBMISSION_PATH = os.path.join(PROJECT_ROOT, 'submission.json')
+    TRAIN_DATA_DISK_PATH = os.path.join(PROJECT_ROOT, 'train_dataset_prepared')
+
+# MODEL CONFIGURATION
+if IS_KAGGLE:
+    MODEL_PATHS = [
+        # 'model_fine_tuned',  # Fine-tuned model path
+        '/kaggle/input/codet5-large',
+        # '/kaggle/input/lt5-arc',
+        # '/kaggle/input/arc-lt5-large',
+        # '/kaggle/input/codet5-small',
+    ]
+else:
+    # Local development - use dummy path or skip training
+    MODEL_PATHS = [
+        'local-dummy-model',  # Will skip actual model loading in local mode
+    ]
+
+# AUGMENTATION CONFIGURATION
+AUGMENTATION_CONFIG = {
+    'combined': {
+        'enabled': True,
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,
+        'description': 'Combined geometric + color augmentation (like original system)'
+    },
+    'geometric': {
+        'enabled': False,  # Disabled in favor of combined
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,
+        'description': 'Geometric transformations only'
+    },
+    'color': {
+        'enabled': False,  # Disabled in favor of combined
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,
+        'description': 'Color permutations only'
+    },
+    'order': {
+        'enabled': False,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 1.0,
+        'description': 'Training example order permutation (non-reversible)'
+    },
+    'noise': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.2,
+        'description': 'Add random noise to grids (non-reversible)'
+    },
+    'crop': {
+        'enabled': False,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.3,
+        'description': 'Random cropping augmentation (non-reversible)'
+    },
+    'duplicate': {
+        'enabled': False, 
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
+        'description': 'Duplicate augmentation that creates extra copies of the same riddle'
+    },
+    'mixup': {
+        'enabled': False,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.4,
+        'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
+    },
+    'input_output_swap': {
+        'enabled': False,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.6,
+        'swap_probability': 0.3,
+        'description': 'Input-output swap augmentation with configurable probability'
+    }
+}
+
+# PER-MODEL SETTINGS
+MODEL_SETTINGS = {
+    '/kaggle/input/codet5-large': {
+        'general': {
+            'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
+            'ttt_enabled': False,
+            'max_input_length': 2100,
+            'max_target_length': 550,
+            'max_generation_length': 550,
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': True,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': True,
+                    'rate': 0.1,
+                }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.0,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': True,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 1 if not USE_TPU else 3,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 20000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 20 if not USE_TPU else 5,
+            'num_beams': 2,
+            'num_return_sequences': 2,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': False, #True if not USE_TPU else False,
+            'max_tokens_per_batch': 40000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Enable diverse beam search
+            'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
+            'diverse_penalty': 0.5,            # Diversity penalty strength (lambda in paper)
+        }
+    },
+    '/kaggle/input/lt5-arc': {
+        'general': {
+            'airv_enabled': True,
+            'ttt_enabled': True,
+            'max_input_length': 3400,
+            'max_target_length': 600,
+            'max_generation_length': 600,
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': False,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': False,
+                    'rate': 0.1,
+                }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 2,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.03,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': False,
+            'use_bf16': True,
+            'train_batch_size': 10,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 500,
+            'num_beams': 2,
+            'num_return_sequences': 2,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': True if not USE_TPU else False,
+            'max_tokens_per_batch': 300000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': True,   # Enable diverse beam search for this model
+            'diverse_num_groups': 2,           # Number of diverse groups
+            'diverse_penalty': 0.8,            # Higher penalty for more diversity
+        }
+    },
+    '/kaggle/input/codet5-small': {
+        'general': {
+            'airv_enabled': True,
+            'ttt_enabled': True,
+            'max_input_length': 2600,
+            'max_target_length': 600,
+            'max_generation_length': 600,
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': False,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': True,
+                    'rate': 0.1,
+                }
+            }
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.03,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': False,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 3 if not USE_TPU else 14,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 80 if not USE_TPU else 18,
+            'num_beams': 1,
+            'num_return_sequences': 1,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': True if not USE_TPU else False,
+            'max_tokens_per_batch': 1500000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
+            'diverse_num_groups': 2,
+            'diverse_penalty': 0.5,
+        }
+    },     
+    '/kaggle/input/arc-lt5-large': {
+        'general': {
+            'airv_enabled': True,
+            'ttt_enabled': True,
+            'max_input_length': 2000,
+            'max_target_length': 500,
+            'max_generation_length': 500,
+            'tokenizer_dropout': {
+                'train': { 'enabled': False, 'rate': 0.1 },
+                'inference': { 'enabled': False, 'rate': 0.1 }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 2,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.03,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': True,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 1,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 40000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'min_ttt_augmentations': 4 if TEST_MODE else 90,
+            'max_ttt_augmentations': 4 if TEST_MODE else 100,
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 15,
+            'num_beams': 2,
+            'num_return_sequences': 2,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': True if not USE_TPU else False,
+            'max_tokens_per_batch': 55000,
+            'min_inference_augmentations': 4 if TEST_MODE else 90,
+            'max_inference_augmentations': 4 if TEST_MODE else 100,
+            # Diverse beam search settings
+            'use_diverse_beam_search': True,   # Enable for this large model
+            'diverse_num_groups': 2,
+            'diverse_penalty': 0.6,            # Moderate diversity penalty
+        }
+    },
+    'local-dummy-model': { # Example for local testing
+        'general': {
+            'airv_enabled': False, # Test 0-shot locally
+            'ttt_enabled': False,
+            'max_input_length': 512,
+            'max_target_length': 256,
+            'max_generation_length': 256,
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'target_total_ttt_items': 10,
+        },
+        'inference': {
+            'target_total_inference_items': 10,
+            'eval_batch_size': 2,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Disabled for dummy model
+            'diverse_num_groups': 2,
+            'diverse_penalty': 0.5,
+        }
+    }
+}
+
+# =============================================================================
+# UTILITY FUNCTIONS
+# =============================================================================
+
+def debug_print(*args, **kwargs):
+    """Print debug messages only if DEBUG_MODE is enabled"""
+    if DEBUG_MODE:
+        print("[DEBUG]", *args, **kwargs)
+
+def verbose_print(*args, **kwargs):
+    """Print verbose messages only if VERBOSE_LOGGING is enabled"""
+    if VERBOSE_LOGGING:
+        print("[VERBOSE]", *args, **kwargs)
+
+# =============================================================================
 # NOTEBOOK OVERRIDE MECHANISM
 # =============================================================================
 
@@ -93,33 +512,335 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None, no
                 # replace entire augmentation config
                 AUGMENTATION_CONFIG[aug_key] = notebook_aug_settings
 
-# =============================================================================
-# TIMING CONFIGURATION
-# =============================================================================
-
-START_TIME = time.time()
-TOTAL_TIME = 12 * 60 * 60  # 12 hours
-BUFFER_TIME = 15 * 60      # 15 minutes
-# For testing - override above
-# TOTAL_TIME = 25 * 60       # 25 minutes for testing
-# BUFFER_TIME = 2 * 60       # 2 minutes for testing
 
 # =============================================================================
-# DEBUG AND LOGGING CONFIGURATION
+# GRID SEARCH SYSTEM
 # =============================================================================
 
-DEBUG_MODE = True  # Set to True to enable detailed debugging output
-VERBOSE_LOGGING = False  # Set to True for extra verbose logging
+import itertools
+import copy
 
-def debug_print(*args, **kwargs):
-    """Print debug messages only if DEBUG_MODE is enabled"""
-    if DEBUG_MODE:
-        print("[DEBUG]", *args, **kwargs)
+class GridSearch:
+    """
+    Grid search system for hyperparameter optimization
+    Allows testing different combinations of parameters with test_mode overrides
+    """
+    
+    def __init__(self, test_mode_overrides=None):
+        """
+        Initialize grid search
+        
+        Args:
+            test_mode_overrides (dict): Override test mode settings
+                - num_tasks: Number of tasks to test on
+                - ttt_items: Number of TTT items per run  
+                - inference_items: Number of inference items per run
+        """
+        self.test_mode_overrides = test_mode_overrides or {}
+        self.parameter_grids = {}
+        self.fixed_parameters = {}
+        self.current_combination = None
+        self.results = []
+        
+    def add_parameter_grid(self, grid_name, parameters):
+        """
+        Add a parameter grid for search
+        
+        Args:
+            grid_name (str): Name of the parameter grid
+            parameters (dict): Dictionary of parameter names to lists of values
+                               e.g., {'learning_rate': [1e-5, 3e-5, 5e-5]}
+        """
+        self.parameter_grids[grid_name] = parameters
+        
+    def add_fixed_parameters(self, parameters):
+        """
+        Add fixed parameters that won't be searched over
+        
+        Args:
+            parameters (dict): Fixed parameter values
+        """
+        self.fixed_parameters.update(parameters)
+        
+    def generate_combinations(self):
+        """
+        Generate all parameter combinations from the grids
+        
+        Returns:
+            list: List of parameter combination dictionaries
+        """
+        combinations = []
+        
+        for grid_name, grid_params in self.parameter_grids.items():
+            # Get all parameter names and their value lists
+            param_names = list(grid_params.keys())
+            param_values = [grid_params[name] for name in param_names]
+            
+            # Generate all combinations using itertools.product
+            for combination in itertools.product(*param_values):
+                combo_dict = {
+                    'grid_name': grid_name,
+                    'combination_id': len(combinations),
+                    'parameters': dict(zip(param_names, combination))
+                }
+                
+                # Add fixed parameters
+                combo_dict['parameters'].update(self.fixed_parameters)
+                
+                # Add test mode overrides if specified
+                if self.test_mode_overrides:
+                    combo_dict['test_mode_overrides'] = self.test_mode_overrides.copy()
+                
+                combinations.append(combo_dict)
+                
+        return combinations
+    
+    def apply_combination(self, combination, model_settings=None, augmentation_config=None):
+        """
+        Apply a parameter combination to model settings and config
+        
+        Args:
+            combination (dict): Parameter combination from generate_combinations()
+            model_settings (dict): Model settings to modify (optional)
+            augmentation_config (dict): Augmentation config to modify (optional)
+            
+        Returns:
+            tuple: (modified_config, modified_model_settings, modified_augmentation_config)
+        """
+        self.current_combination = combination
+        
+        # Create deep copies to avoid modifying originals
+        if model_settings is None:
+            model_settings = copy.deepcopy(MODEL_SETTINGS)
+        else:
+            model_settings = copy.deepcopy(model_settings)
+            
+        if augmentation_config is None:
+            augmentation_config = copy.deepcopy(AUGMENTATION_CONFIG)
+        else:
+            augmentation_config = copy.deepcopy(augmentation_config)
+        
+        # Apply parameter combination
+        params = combination['parameters']
+        
+        # Handle test mode overrides
+        config_overrides = {}
+        if 'test_mode_overrides' in combination:
+            overrides = combination['test_mode_overrides']
+            config_overrides['TEST_MODE'] = True
+            config_overrides['TEST_MODE_NUM_TASKS'] = overrides.get('num_tasks', TEST_MODE_NUM_TASKS)
+            config_overrides['TEST_MODE_TTT_ITEMS'] = overrides.get('ttt_items', TEST_MODE_TTT_ITEMS)
+            config_overrides['TEST_MODE_INFERENCE_ITEMS'] = overrides.get('inference_items', TEST_MODE_INFERENCE_ITEMS)
+        
+        # Apply parameters to model settings
+        for param_name, param_value in params.items():
+            self._apply_parameter_to_models(param_name, param_value, model_settings, config_overrides)
+        
+        # Apply parameters to augmentation config
+        for param_name, param_value in params.items():
+            if param_name.startswith('aug_'):
+                # Extract augmentation name and property
+                if param_name.endswith('_enabled'):
+                    aug_name = param_name[4:-8]  # Remove 'aug_' prefix and '_enabled' suffix
+                    if aug_name in augmentation_config:
+                        augmentation_config[aug_name]['enabled'] = param_value
+                elif param_name.endswith('_weight'):
+                    aug_name = param_name[4:-7]  # Remove 'aug_' prefix and '_weight' suffix
+                    if aug_name in augmentation_config:
+                        augmentation_config[aug_name]['weight'] = param_value
+        
+        return config_overrides, model_settings, augmentation_config
+    
+    def _apply_parameter_to_models(self, param_name, param_value, model_settings, config_overrides):
+        """Apply parameter to all models or specific sections"""
+        
+        # Handle test mode overrides for model settings
+        if param_name in ['num_tasks', 'ttt_items', 'inference_items']:
+            if param_name == 'ttt_items':
+                for model_path in model_settings:
+                    if 'training' in model_settings[model_path]:
+                        model_settings[model_path]['training']['target_total_ttt_items'] = param_value
+            elif param_name == 'inference_items':
+                for model_path in model_settings:
+                    if 'inference' in model_settings[model_path]:
+                        model_settings[model_path]['inference']['target_total_inference_items'] = param_value
+            return
+        
+        # Apply to all models
+        for model_path in model_settings:
+            model_config = model_settings[model_path]
+            
+            # Try to apply to appropriate section
+            if param_name in ['learning_rate', 'weight_decay', 'num_train_epochs', 
+                             'gradient_accumulation_steps', 'train_batch_size', 'use_bf16', 'use_fp16']:
+                if 'training' in model_config:
+                    model_config['training'][param_name] = param_value
+                    
+            elif param_name in ['eval_batch_size', 'num_beams', 'num_return_sequences',
+                               'top_k', 'top_p', 'temperature', 'use_diverse_beam_search',
+                               'diverse_num_groups', 'diverse_penalty']:
+                if 'inference' in model_config:
+                    model_config['inference'][param_name] = param_value
+                    
+            elif param_name in ['max_input_length', 'max_target_length', 'max_generation_length',
+                               'ttt_enabled', 'airv_enabled']:
+                if 'general' in model_config:
+                    model_config['general'][param_name] = param_value
+            
+            else:
+                # Try to find the parameter in any section
+                for section in ['general', 'training', 'inference']:
+                    if section in model_config and param_name in model_config[section]:
+                        model_config[section][param_name] = param_value
+                        break
+    
+    def log_result(self, combination, metrics, metadata=None):
+        """
+        Log results for a parameter combination
+        
+        Args:
+            combination (dict): Parameter combination that was tested
+            metrics (dict): Performance metrics (score, accuracy, etc.)
+            metadata (dict): Additional metadata (timing, etc.)
+        """
+        result = {
+            'combination_id': combination['combination_id'],
+            'grid_name': combination['grid_name'],
+            'parameters': combination['parameters'],
+            'metrics': metrics,
+            'metadata': metadata or {},
+            'timestamp': time.time()
+        }
+        
+        if 'test_mode_overrides' in combination:
+            result['test_mode_overrides'] = combination['test_mode_overrides']
+            
+        self.results.append(result)
+    
+    def get_best_combination(self, metric_name='score', maximize=True):
+        """
+        Get the best parameter combination based on a metric
+        
+        Args:
+            metric_name (str): Name of the metric to optimize
+            maximize (bool): Whether to maximize (True) or minimize (False) the metric
+            
+        Returns:
+            dict: Best parameter combination and its results
+        """
+        if not self.results:
+            return None
+            
+        best_result = None
+        best_value = float('-inf') if maximize else float('inf')
+        
+        for result in self.results:
+            if metric_name in result['metrics']:
+                value = result['metrics'][metric_name]
+                if maximize and value > best_value:
+                    best_value = value
+                    best_result = result
+                elif not maximize and value < best_value:
+                    best_value = value
+                    best_result = result
+        
+        return best_result
+    
+    def save_results(self, filepath):
+        """Save grid search results to file"""
+        with open(filepath, 'w') as f:
+            json.dump({
+                'parameter_grids': self.parameter_grids,
+                'fixed_parameters': self.fixed_parameters,
+                'test_mode_overrides': self.test_mode_overrides,
+                'results': self.results,
+                'summary': {
+                    'total_combinations': len(self.results),
+                    'best_result': self.get_best_combination() if self.results else None
+                }
+            }, f, indent=2, default=str)
+    
+    def load_results(self, filepath):
+        """Load grid search results from file"""
+        with open(filepath, 'r') as f:
+            data = json.load(f)
+            self.parameter_grids = data['parameter_grids']
+            self.fixed_parameters = data['fixed_parameters']
+            self.test_mode_overrides = data.get('test_mode_overrides', {})
+            self.results = data['results']
 
-def verbose_print(*args, **kwargs):
-    """Print verbose messages only if VERBOSE_LOGGING is enabled"""
-    if VERBOSE_LOGGING:
-        print("[VERBOSE]", *args, **kwargs)
+# Pre-defined parameter grids for common use cases
+STANDARD_PARAMETER_GRIDS = {
+    'learning_rate_sweep': {
+        'learning_rate': [1e-5, 3e-5, 5e-5, 1e-4]
+    },
+    
+    'batch_size_sweep': {
+        'train_batch_size': [1, 2, 4],
+        'eval_batch_size': [5, 10, 20]
+    },
+    
+    'beam_search_sweep': {
+        'num_beams': [1, 2, 4],
+        'num_return_sequences': [1, 2, 4],
+        'diverse_num_groups': [1, 2, 3],
+        'diverse_penalty': [0.3, 0.5, 0.8]
+    },
+    
+    'generation_params_sweep': {
+        'top_k': [20, 50, 100],
+        'top_p': [0.8, 0.9, 0.95],
+        'temperature': [0.0, 0.1, 0.3]
+    },
+    
+    'augmentation_sweep': {
+        'aug_combined_enabled': [True, False],
+        'aug_noise_enabled': [True, False],
+        'aug_noise_weight': [0.1, 0.2, 0.3],
+        'aug_crop_enabled': [True, False],
+        'aug_mixup_enabled': [True, False]
+    },
+    
+    'ttt_inference_items_sweep': {
+        'ttt_items': [500, 1000, 2000],
+        'inference_items': [100, 200, 500]
+    },
+    
+    'mixed_precision_sweep': {
+        'use_bf16': [True, False],
+        'use_fp16': [True, False],
+        'use_mixed_precision_inference': [True, False]
+    }
+}
+
+def create_grid_search(grid_names=None, test_mode_overrides=None, custom_grids=None):
+    """
+    Create a grid search instance with predefined or custom parameter grids
+    
+    Args:
+        grid_names (list): Names of predefined grids to use
+        test_mode_overrides (dict): Test mode overrides
+        custom_grids (dict): Custom parameter grids
+        
+    Returns:
+        GridSearch: Configured grid search instance
+    """
+    gs = GridSearch(test_mode_overrides=test_mode_overrides)
+    
+    # Add predefined grids
+    if grid_names:
+        for grid_name in grid_names:
+            if grid_name in STANDARD_PARAMETER_GRIDS:
+                gs.add_parameter_grid(grid_name, STANDARD_PARAMETER_GRIDS[grid_name])
+            else:
+                print(f"Warning: Unknown predefined grid '{grid_name}'")
+    
+    # Add custom grids
+    if custom_grids:
+        for grid_name, grid_params in custom_grids.items():
+            gs.add_parameter_grid(grid_name, grid_params)
+    
+    return gs
 
 # =============================================================================
 # RUN TRACKING AND LOGGING SYSTEM
@@ -283,397 +1004,3 @@ def get_all_run_logs():
 # Global run logger instance (will be initialized in main.py)
 current_run_logger = None
 
-# =============================================================================
-# TEST MODE CONFIGURATION
-# =============================================================================
-
-TEST_MODE = False
-TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TTT_ITEMS = 1000
-TEST_MODE_INFERENCE_ITEMS = 200
-
-# =============================================================================
-# ENVIRONMENT DETECTION
-# =============================================================================
-
-IS_KAGGLE = os.path.exists('/kaggle')
-IS_LOCAL = not IS_KAGGLE
-
-# =============================================================================
-# FILE PATHS
-# =============================================================================
-
-def get_data_path():
-    """Get the appropriate data path based on current TEST_MODE setting"""
-    if IS_KAGGLE:
-        return (
-            # "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
-            # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
-            # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            "/kaggle/input/arc-1-5-json/challenges.json"
-            # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
-        )
-    else:
-        # Local development paths
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        return os.path.join(project_root, 'src', 'tests', 'test_data.json')
-
-# Dynamic data path that respects current TEST_MODE
-DATA_PATH = get_data_path()
-
-if IS_KAGGLE:
-    RELOAD_PATH = '/kaggle/working/model_fine_tuned'
-    SUBMISSION_PATH = '/kaggle/working/submission.json'
-    TRAIN_DATA_DISK_PATH = "/kaggle/working/train_dataset_prepared"
-else:
-    # Local development paths
-    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    RELOAD_PATH = os.path.join(PROJECT_ROOT, 'model_fine_tuned')
-    SUBMISSION_PATH = os.path.join(PROJECT_ROOT, 'submission.json')
-    TRAIN_DATA_DISK_PATH = os.path.join(PROJECT_ROOT, 'train_dataset_prepared')
-
-# =============================================================================
-# MODEL CONFIGURATION
-# =============================================================================
-
-if IS_KAGGLE:
-    MODEL_PATHS = [
-        # 'model_fine_tuned',  # Fine-tuned model path
-        '/kaggle/input/codet5-large',
-        # '/kaggle/input/lt5-arc',
-        # '/kaggle/input/arc-lt5-large',
-        # '/kaggle/input/codet5-small',
-    ]
-else:
-    # Local development - use dummy path or skip training
-    MODEL_PATHS = [
-        'local-dummy-model',  # Will skip actual model loading in local mode
-    ]
-
-# =============================================================================
-# GLOBAL DEFAULTS
-# =============================================================================
-
-USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
-TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
-GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
-EXPAND_FACTOR = 0
-PRUNE_FACTOR = 0
-
-# =============================================================================
-# FILTERING THRESHOLDS
-# =============================================================================
-
-Z_SCORE_THRESHOLD = 1.5
-MIN_VOTES_SINGLE_PRED = 2 if TEST_MODE else 7
-MIN_VOTES_AMBIGUOUS = 2 if TEST_MODE else 10
-
-# =============================================================================
-# AUGMENTATION CONFIGURATION
-# =============================================================================
-
-AUGMENTATION_CONFIG = {
-    'combined': {
-        'enabled': True,
-        'reversible': True,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,
-        'description': 'Combined geometric + color augmentation (like original system)'
-    },
-    'geometric': {
-        'enabled': False,  # Disabled in favor of combined
-        'reversible': True,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,
-        'description': 'Geometric transformations only'
-    },
-    'color': {
-        'enabled': False,  # Disabled in favor of combined
-        'reversible': True,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,
-        'description': 'Color permutations only'
-    },
-    'order': {
-        'enabled': False,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 1.0,
-        'description': 'Training example order permutation (non-reversible)'
-    },
-    'noise': {
-        'enabled': False,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.2,
-        'description': 'Add random noise to grids (non-reversible)'
-    },
-    'crop': {
-        'enabled': False,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.3,
-        'description': 'Random cropping augmentation (non-reversible)'
-    },
-    'duplicate': {
-        'enabled': False, 
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
-        'description': 'Duplicate augmentation that creates extra copies of the same riddle'
-    },
-    'mixup': {
-        'enabled': False,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.4,
-        'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
-    },
-    'input_output_swap': {
-        'enabled': False,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.6,
-        'swap_probability': 0.3,
-        'description': 'Input-output swap augmentation with configurable probability'
-    }
-}
-
-# =============================================================================
-# GRID CONSTANTS
-# =============================================================================
-
-MAX_GRID_SIZE = 50
-MAX_SYMBOLS = 10
-MAX_PERMUTATIONS_TO_SAMPLE = 500
-
-# =============================================================================
-# PER-MODEL SETTINGS
-# =============================================================================
-
-MODEL_SETTINGS = {
-    '/kaggle/input/codet5-large': {
-        'general': {
-            'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
-            'ttt_enabled': True,
-            'max_input_length': 2100,
-            'max_target_length': 550,
-            'max_generation_length': 550,
-            'tokenizer_dropout': {
-                'train': {
-                    'enabled': True,
-                    'rate': 0.1,
-                },
-                'inference': {
-                    'enabled': True,
-                    'rate': 0.1,
-                }
-            },
-        },
-        'training': {
-            'self_ensemble_count': 1,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.0,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 16,
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'use_fp16': False,
-            'train_batch_size': 1 if not USE_TPU else 3,
-            'trainable_layer_patterns': None,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 20000,
-            'logging_steps': 10,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-        },
-        'inference': {
-            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 10 if not USE_TPU else 5,
-            'num_beams': 1,
-            'num_return_sequences': 1,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.0,
-            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False, #True if not USE_TPU else False,
-            'max_tokens_per_batch': 40000,
-        }
-    },
-    '/kaggle/input/lt5-arc': {
-        'general': {
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_input_length': 3400,
-            'max_target_length': 600,
-            'max_generation_length': 600,
-            'tokenizer_dropout': {
-                'train': {
-                    'enabled': False,
-                    'rate': 0.1,
-                },
-                'inference': {
-                    'enabled': False,
-                    'rate': 0.1,
-                }
-            },
-        },
-        'training': {
-            'self_ensemble_count': 2,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.03,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 16,
-            'gradient_checkpointing': False,
-            'use_bf16': True,
-            'train_batch_size': 10,
-            'trainable_layer_patterns': None,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
-            'logging_steps': 10,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-        },
-        'inference': {
-            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 500,
-            'num_beams': 2,
-            'num_return_sequences': 2,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.0,
-            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
-            'use_dynamic_batching': True if not USE_TPU else False,
-            'max_tokens_per_batch': 300000,
-        }
-    },
-    '/kaggle/input/codet5-small': {
-        'general': {
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_input_length': 2600,
-            'max_target_length': 600,
-            'max_generation_length': 600,
-            'tokenizer_dropout': {
-                'train': {
-                    'enabled': False,
-                    'rate': 0.1,
-                },
-                'inference': {
-                    'enabled': True,
-                    'rate': 0.1,
-                }
-            }
-        },
-        'training': {
-            'self_ensemble_count': 1,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.03,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 16,
-            'gradient_checkpointing': False,
-            'use_bf16': True,
-            'use_fp16': False,
-            'train_batch_size': 3 if not USE_TPU else 14,
-            'trainable_layer_patterns': None,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
-            'logging_steps': 10,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-        },
-        'inference': {
-            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 80 if not USE_TPU else 18,
-            'num_beams': 1,
-            'num_return_sequences': 1,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.0,
-            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
-            'use_dynamic_batching': True if not USE_TPU else False,
-            'max_tokens_per_batch': 1500000,
-        }
-    },     
-    '/kaggle/input/arc-lt5-large': {
-        'general': {
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_input_length': 2000,
-            'max_target_length': 500,
-            'max_generation_length': 500,
-            'tokenizer_dropout': {
-                'train': { 'enabled': False, 'rate': 0.1 },
-                'inference': { 'enabled': False, 'rate': 0.1 }
-            },
-        },
-        'training': {
-            'self_ensemble_count': 2,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.03,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 16,
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'use_fp16': False,
-            'train_batch_size': 1,
-            'trainable_layer_patterns': None,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 40000,
-            'logging_steps': 10,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'min_ttt_augmentations': 4 if TEST_MODE else 90,
-            'max_ttt_augmentations': 4 if TEST_MODE else 100,
-        },
-        'inference': {
-            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 15,
-            'num_beams': 2,
-            'num_return_sequences': 2,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.0,
-            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
-            'use_dynamic_batching': True if not USE_TPU else False,
-            'max_tokens_per_batch': 55000,
-            'min_inference_augmentations': 4 if TEST_MODE else 90,
-            'max_inference_augmentations': 4 if TEST_MODE else 100,
-        }
-    },
-    'local-dummy-model': { # Example for local testing
-        'general': {
-            'airv_enabled': False, # Test 0-shot locally
-            'ttt_enabled': False,
-            'max_input_length': 512,
-            'max_target_length': 256,
-            'max_generation_length': 256,
-        },
-        'training': {
-            'self_ensemble_count': 1,
-            'target_total_ttt_items': 10,
-        },
-        'inference': {
-            'target_total_inference_items': 10,
-            'eval_batch_size': 2,
-        }
-    }
-}
