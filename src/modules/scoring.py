@@ -46,6 +46,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from .visuals import plot_riddle_two_rows
+from . import config
 
 
 def flatten(matrix: List[List[int]]) -> List[int]:
@@ -807,6 +808,16 @@ def generate_leaderboard_html(run_logs_list: List[Dict], output_dir: str) -> str
         .run-header:hover {{
             background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
         }}
+        .run-title {{
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }}
+        .run-id {{
+            font-size: 0.9em;
+            opacity: 0.8;
+            font-weight: normal;
+        }}
         .run-stats {{
             padding: 20px;
             display: grid;
@@ -870,8 +881,8 @@ def generate_leaderboard_html(run_logs_list: List[Dict], output_dir: str) -> str
 <body>
     <div class="container">
         <div class="header">
-            <h1>🏆 ARC Prize 2025 - Run Leaderboard</h1>
-            <p>All runs sorted by performance (Top-2 accuracy)</p>
+            <h1>🏆 Run Leaderboard</h1>
+            <p class="subtitle">ARC Prize 2025 - All runs sorted by performance (Top-2 accuracy)</p>
             <p style="font-size: 0.9em; color: #666;">Generated on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
         </div>
         
@@ -886,6 +897,7 @@ def generate_leaderboard_html(run_logs_list: List[Dict], output_dir: str) -> str
     # Add run cards
     for i, run_log in enumerate(sorted_runs):
         run_id = run_log.get('run_id', 'unknown')
+        run_title = run_log.get('run_title', 'Unknown Run')
         status = run_log.get('status', 'unknown')
         start_time = run_log.get('start_time_formatted', 'Unknown')
         
@@ -929,7 +941,8 @@ def generate_leaderboard_html(run_logs_list: List[Dict], output_dir: str) -> str
         html_content += f"""
             <div class="run-card {rank_class} {status_class}">
                 <div class="run-header" onclick="window.open('run_details_{run_id}.html', '_blank')">
-                    Rank {i+1}: {run_id}
+                    <div class="run-title">Rank {i+1}: {run_title}</div>
+                    <div class="run-id">ID: {run_id}</div>
                     <span style="float: right;">
                         📅 {start_time[:16] if start_time != 'Unknown' else 'Unknown'} | 
                         🎯 {top2_score:.3f} | 
@@ -972,7 +985,15 @@ def generate_leaderboard_html(run_logs_list: List[Dict], output_dir: str) -> str
         """
     
     # Close HTML
-    html_content += """
+    html_content += f"""
+        </div>
+        
+        <div class="footer">
+            <p>
+                <strong>Run Leaderboard</strong><br>
+                <em>ARC Prize 2025 Solution</em><br>
+                Auto-refreshes every 30 seconds
+            </p>
         </div>
     </div>
     
@@ -1059,6 +1080,12 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
             color: #2E7D32;
             margin: 0;
             font-size: 2.5em;
+        }}
+        .header .subtitle {{
+            color: #666;
+            font-size: 1.2em;
+            margin: 10px 0 5px 0;
+            font-style: italic;
         }}
         .stats-grid {{
             display: grid;
@@ -1192,7 +1219,8 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
 <body>
     <div class="container">
         <div class="header">
-            <h1>🎯 ARC Prize 2025 - Scoring Results</h1>
+            <h1>🎯 {config.RUN_TITLE}</h1>
+            <p class="subtitle">ARC Prize 2025 - Scoring Results</p>
             <p>Generated on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
         </div>
         
@@ -1481,7 +1509,8 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
         
         <div class="footer">
             <p>
-                <strong>ARC Prize 2025 Solution</strong><br>
+                <strong>{config.RUN_TITLE}</strong><br>
+                <em>ARC Prize 2025 Solution</em><br>
                 Data Path: {data_path}<br>
                 Submission Path: {submission_path}<br>
                 Plot Directory: {os.path.abspath(plot_output_dir)}

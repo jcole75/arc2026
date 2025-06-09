@@ -32,6 +32,7 @@ def main():
     # Initialize run logging system
     global current_run_logger
     current_run_logger = RunLogger()
+    print(f"🎯 Starting: {RUN_TITLE}")
     print(f"🆔 Run ID: {current_run_logger.run_id}")
     
     # Initialize global statistics counters
@@ -154,7 +155,8 @@ def main():
         num_ensemble_runs = get_nested_setting('self_ensemble_count', 'training', 1)
         
         print(f"\n{'='*70}")
-        print(f"Processing Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
+        print(f"🚀 {RUN_TITLE}")
+        print(f"📍 Processing Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
         print(f"  TTT Enabled: {is_ttt_enabled_for_model}, AIRV Enabled: {is_airv_enabled_for_model}, Ensemble Runs: {num_ensemble_runs}")
         print(f"{'='*70}")
         
@@ -529,7 +531,8 @@ def main():
     
     # Print run summary and web server commands
     print(f"\n{'='*70}")
-    print(f"🆔 RUN COMPLETED: {current_run_logger.run_id}")
+    print(f"✅ COMPLETED: {RUN_TITLE}")
+    print(f"🆔 Run ID: {current_run_logger.run_id}")
     print(f"📁 Run logs saved to: {current_run_logger.run_log_file}")
     
     # Print web server command if scoring visualizations exist

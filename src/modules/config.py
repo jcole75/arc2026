@@ -23,6 +23,9 @@ BUFFER_TIME = 15 * 60      # 15 minutes
 DEBUG_MODE = True  # Set to True to enable detailed debugging output
 VERBOSE_LOGGING = False  # Set to True for extra verbose logging
 
+# RUN IDENTIFICATION
+RUN_TITLE = "ARC2025 Solution Run"  # Title for this run (used in HTML reports and logs)
+
 # TEST MODE CONFIGURATION
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 100
@@ -448,7 +451,7 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None, no
     global TEST_MODE, TEST_MODE_NUM_TASKS, TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
     global GLOBAL_TTT_ENABLED, EXPAND_FACTOR, PRUNE_FACTOR
     global MODEL_PATHS, MODEL_SETTINGS, DATA_PATH
-    global DEBUG_MODE, VERBOSE_LOGGING
+    global DEBUG_MODE, VERBOSE_LOGGING, RUN_TITLE
     global TOTAL_TIME, BUFFER_TIME, START_TIME
     global USE_TPU, AUGMENTATION_CONFIG
 
@@ -465,6 +468,7 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None, no
         # Override debug settings
         DEBUG_MODE = notebook_config.get('DEBUG_MODE', DEBUG_MODE)
         VERBOSE_LOGGING = notebook_config.get('VERBOSE_LOGGING', VERBOSE_LOGGING)
+        RUN_TITLE = notebook_config.get('RUN_TITLE', RUN_TITLE)
 
         # Override TPU setting
         USE_TPU = notebook_config.get('USE_TPU', USE_TPU)
@@ -882,6 +886,7 @@ class RunLogger:
         # Initialize run log structure
         self.run_data = {
             "run_id": self.run_id,
+            "run_title": RUN_TITLE,
             "start_time": self.start_time,
             "start_time_formatted": datetime.fromtimestamp(self.start_time).isoformat(),
             "environment": "kaggle" if IS_KAGGLE else "local",
