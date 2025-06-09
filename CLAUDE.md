@@ -130,6 +130,7 @@ The notebook can override config.py settings using the `apply_notebook_config()`
 3. **Verify distributed workers** can find required files
 4. **Update documentation** when changing structure
 5. **Test configuration overrides** work from notebook
+6. **Keep notebook synchronized** - When making changes to `config.py`, always update the notebook configuration to match. The notebook represents the actual Kaggle submission and must reflect the latest settings.
 
 ## 📚 Additional Resources
 
