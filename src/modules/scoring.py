@@ -999,9 +999,9 @@ def generate_leaderboard_html(run_logs_list: List[Dict], output_dir: str) -> str
     
     <script>
         // Auto-refresh every 30 seconds
-        setTimeout(function() {
+        setTimeout(function() {{
             location.reload();
-        }, 30000);
+        }}, 30000);
     </script>
 </body>
 </html>
