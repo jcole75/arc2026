@@ -89,10 +89,10 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        '/kaggle/input/codet5-large',
+        # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        # '/kaggle/input/codet5-small',
+        '/kaggle/input/codet5-small',
     ]
 else:
     # Local development - use dummy path or skip training
@@ -420,7 +420,7 @@ MODEL_SETTINGS = {
     '/kaggle/input/codet5-small': {
         'general': {
             'airv_enabled': True,
-            'ttt_enabled': True,
+            'ttt_enabled': False,
             'max_input_length': 3200,
             'max_target_length': 600,
             'max_generation_length': 600,
