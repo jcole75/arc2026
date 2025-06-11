@@ -1,5 +1,21 @@
 #!/usr/bin/env python3
-"""Static inference worker script for distributed processing."""
+"""
+Static inference worker script for distributed processing.
+
+CHANGELOG - GPU OOM Handling Implementation:
+- Added automatic GPU Out-of-Memory (OOM) error detection and handling
+- Implements adaptive batch sizing that automatically reduces batch size when GPU OOM occurs
+- Includes exponential backoff retry mechanism with GPU memory clearing
+- Configurable OOM parameters: reduction_factor, min_batch_size, max_retries
+- Comprehensive logging for OOM events and batch size adjustments
+- Graceful fallback with error placeholders when retries exhausted
+
+Key Features:
+- is_gpu_oom_error(): Detects GPU OOM-related errors from CUDA/PyTorch
+- calculate_reduced_batch_size_gpu(): Smart batch size reduction logic
+- wait_and_clear_gpu_memory(): Clears GPU cache and waits with exponential backoff
+- multipredict_adaptive(): Main adaptive processing function that replaces multipredict
+"""
 
 import os
 import sys
@@ -45,6 +61,72 @@ except ImportError:
 # However, mix_augms itself does not use geometric transformations.
 
 logger = logging.getLogger(__name__)
+
+# =============================================================================
+# OOM HANDLING UTILITIES
+# =============================================================================
+
+def is_gpu_oom_error(error):
+    """
+    Detect if an error is related to GPU Out of Memory (OOM).
+    
+    Args:
+        error: Exception object to check
+        
+    Returns:
+        bool: True if the error is likely a GPU OOM error
+    """
+    error_str = str(error).lower()
+    oom_keywords = [
+        'out of memory',
+        'oom',
+        'cuda out of memory',
+        'cuda error: out of memory',
+        'memory allocation',
+        'insufficient memory',
+        'memory error',
+        'device memory',
+        'gpu memory',
+        'failed to allocate',
+        'memory limit exceeded',
+        'torch.cuda.outofmemoryerror',
+        'resource exhausted'
+    ]
+    return any(keyword in error_str for keyword in oom_keywords)
+
+def calculate_reduced_batch_size_gpu(current_batch_size, reduction_factor=0.5, min_batch_size=1):
+    """
+    Calculate a reduced batch size for GPU retry after OOM.
+    
+    Args:
+        current_batch_size: Current batch size that caused OOM
+        reduction_factor: Factor to reduce batch size by (default 0.5 = 50% reduction)
+        min_batch_size: Minimum allowable batch size
+        
+    Returns:
+        int: New reduced batch size
+    """
+    new_batch_size = max(int(current_batch_size * reduction_factor), min_batch_size)
+    return new_batch_size
+
+def wait_and_clear_gpu_memory(attempt, base_wait=1.0, max_wait=30.0):
+    """
+    Wait with exponential backoff and clear GPU memory before retrying.
+    
+    Args:
+        attempt: Current attempt number (0-indexed)
+        base_wait: Base wait time in seconds
+        max_wait: Maximum wait time in seconds
+    """
+    wait_time = min(base_wait * (2 ** attempt), max_wait)
+    logger.info(f"Clearing GPU memory and waiting {wait_time:.1f}s before retry (attempt {attempt + 1})")
+    
+    # Clear GPU cache to free memory
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize()
+    
+    time.sleep(wait_time)
 
 def timeout_handler(signum, frame):
     rank = os.getenv('LOCAL_RANK', 'N/A')
@@ -199,18 +281,18 @@ def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of 
                         )
                 else:
                     model_outputs = diverse_beam_search_generate(
-                        model=model,
-                        input_ids=input_ids,
-                        attention_mask=attention_mask,
-                        num_groups=diverse_num_groups,
-                        num_return_sequences=actual_num_return_sequences,
-                        diversity_penalty=diverse_penalty,
-                        max_length=max_generation_length,
-                        min_length=gen_kwargs.get('min_length', 1),
-                        early_stopping=gen_kwargs.get('early_stopping', True),
-                        length_penalty=gen_kwargs.get('length_penalty', 1.0),
-                        no_repeat_ngram_size=gen_kwargs.get('no_repeat_ngram_size', 0)
-                    )
+                    model=model,
+                    input_ids=input_ids,
+                    attention_mask=attention_mask,
+                    num_groups=diverse_num_groups,
+                    num_return_sequences=actual_num_return_sequences,
+                    diversity_penalty=diverse_penalty,
+                    max_length=max_generation_length,
+                    min_length=gen_kwargs.get('min_length', 1),
+                    early_stopping=gen_kwargs.get('early_stopping', True),
+                    length_penalty=gen_kwargs.get('length_penalty', 1.0),
+                    no_repeat_ngram_size=gen_kwargs.get('no_repeat_ngram_size', 0)
+                )
                 
                 # Reshape output to match expected format
                 batch_size, beam_size, seq_len = model_outputs.shape
@@ -224,11 +306,20 @@ def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of 
                         compute_dtype = torch.bfloat16
                     with torch.amp.autocast(device_type="cuda", dtype=compute_dtype):
                         model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+                        # Debug: Log when using mixed precision
+                        rank = os.getenv('LOCAL_RANK', 'N/A')
+                        logger.debug(f"[Rank {rank}] Generated with mixed precision (dtype: {compute_dtype})")
                 else:
                     model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
         
         # model_outputs shape: (batch_size * num_return_sequences, seq_len)
         decoded_texts_flat = tokenizer.batch_decode(model_outputs, skip_special_tokens=True)
+        
+        # Enhanced debugging: Track empty outputs from inference
+        empty_count = sum(1 for text in decoded_texts_flat if len(text.strip()) == 0)
+        if empty_count > 0:
+            rank = os.getenv('LOCAL_RANK', 'N/A')
+            logger.warning(f"[Rank {rank}] Generated {empty_count}/{len(decoded_texts_flat)} empty outputs (mixed_precision={use_mixed_precision})")
         
         # Group decoded texts by original prompt
         num_prompts_in_batch = len(prompts_for_batch)
@@ -247,6 +338,119 @@ def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of 
         raw_text_outputs_for_batch = [list(default_text_outputs_for_one_prompt) for _ in prompts_for_batch]
             
     return raw_text_outputs_for_batch
+
+
+def multipredict_adaptive(model, tokenizer, device, prompts_for_batch,
+                         num_beams=1, num_return_sequences=1,
+                         top_k=None, top_p=None, temperature=1.0, max_generation_length=600,
+                         max_input_length=2048, use_mixed_precision=False,
+                         use_diverse_beam_search=False, diverse_num_groups=2, diverse_penalty=0.5,
+                         # OOM handling parameters
+                         oom_reduction_factor=0.5, min_batch_size=1, max_oom_retries=3):
+    """
+    Adaptive version of multipredict that handles OOM by splitting batches.
+    Automatically reduces batch size and retries when GPU OOM occurs.
+    """
+    if not prompts_for_batch:
+        return []
+    
+    current_batch_size = len(prompts_for_batch)
+    actual_num_return_sequences = min(num_return_sequences, num_beams)
+    default_text_outputs_for_one_prompt = [""] * actual_num_return_sequences
+    
+    # If batch size is already at minimum, use regular multipredict
+    if current_batch_size <= min_batch_size:
+        return multipredict(
+            model, tokenizer, device, prompts_for_batch,
+            num_beams=num_beams, num_return_sequences=num_return_sequences,
+            top_k=top_k, top_p=top_p, temperature=temperature,
+            max_generation_length=max_generation_length,
+            max_input_length=max_input_length,
+            use_mixed_precision=use_mixed_precision,
+            use_diverse_beam_search=use_diverse_beam_search,
+            diverse_num_groups=diverse_num_groups,
+            diverse_penalty=diverse_penalty
+        )
+    
+    all_results = []
+    processed_prompts = 0
+    retry_count = 0
+    
+    while processed_prompts < len(prompts_for_batch):
+        remaining_prompts = len(prompts_for_batch) - processed_prompts
+        actual_batch_size = min(current_batch_size, remaining_prompts)
+        
+        # Get current batch slice
+        batch_start = processed_prompts
+        batch_end = processed_prompts + actual_batch_size
+        current_prompts = prompts_for_batch[batch_start:batch_end]
+        
+        try:
+            logger.debug(f"Processing GPU batch {batch_start}-{batch_end-1} (size: {actual_batch_size})")
+            
+            # Try processing this batch
+            batch_results = multipredict(
+                model, tokenizer, device, current_prompts,
+                num_beams=num_beams, num_return_sequences=num_return_sequences,
+                top_k=top_k, top_p=top_p, temperature=temperature,
+                max_generation_length=max_generation_length,
+                max_input_length=max_input_length,
+                use_mixed_precision=use_mixed_precision,
+                use_diverse_beam_search=use_diverse_beam_search,
+                diverse_num_groups=diverse_num_groups,
+                diverse_penalty=diverse_penalty
+            )
+            
+            # Success! Add results and move to next batch
+            all_results.extend(batch_results)
+            processed_prompts += actual_batch_size
+            retry_count = 0  # Reset retry count on success
+            logger.debug(f"✅ GPU batch completed successfully. Progress: {processed_prompts}/{len(prompts_for_batch)}")
+            
+        except Exception as e:
+            if is_gpu_oom_error(e):
+                logger.warning(f"🔴 GPU OOM error detected on batch {batch_start}-{batch_end-1}: {e}")
+                
+                if current_batch_size <= min_batch_size:
+                    logger.error(f"❌ Cannot reduce batch size below {min_batch_size}. Failing batch.")
+                    # Add error placeholders for this batch
+                    for _ in range(actual_batch_size):
+                        all_results.append(["GPU_OOM_ERROR"] * actual_num_return_sequences)
+                    processed_prompts += actual_batch_size
+                    retry_count = 0
+                else:
+                    # Reduce batch size and retry
+                    old_batch_size = current_batch_size
+                    current_batch_size = calculate_reduced_batch_size_gpu(
+                        current_batch_size, oom_reduction_factor, min_batch_size
+                    )
+                    logger.info(f"🔄 Reducing GPU batch size from {old_batch_size} to {current_batch_size}")
+                    
+                    retry_count += 1
+                    if retry_count <= max_oom_retries:
+                        wait_and_clear_gpu_memory(retry_count - 1)
+                    else:
+                        logger.error(f"Max OOM retries exceeded for batch {batch_start}-{batch_end-1}")
+                        # Add error placeholders and move on
+                        for _ in range(actual_batch_size):
+                            all_results.append(["MAX_RETRIES_EXCEEDED"] * actual_num_return_sequences)
+                        processed_prompts += actual_batch_size
+                        retry_count = 0
+            else:
+                logger.error(f"❌ Non-OOM error in GPU batch {batch_start}-{batch_end-1}: {e}", exc_info=True)
+                retry_count += 1
+                if retry_count <= max_oom_retries:
+                    logger.info(f"Retrying GPU batch due to error (attempt {retry_count}/{max_oom_retries})")
+                    wait_and_clear_gpu_memory(retry_count - 1)
+                else:
+                    logger.error(f"Max retries exceeded for batch {batch_start}-{batch_end-1}")
+                    # Add error placeholders
+                    for _ in range(actual_batch_size):
+                        all_results.append(["ERROR_GENERATING"] * actual_num_return_sequences)
+                    processed_prompts += actual_batch_size
+                    retry_count = 0
+    
+    return all_results
 
 
 def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_worker, worker_settings, return_dict_mp):
@@ -337,8 +541,8 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                     prompts_in_current_batch = [item[1] for item in batch_with_indices] # item[1] is prompt_str
                     original_indices_in_current_batch = [item[2] for item in batch_with_indices] # item[2] is original_aug_index
 
-                    # multipredict returns list of [texts_for_task1_in_batch], [texts_for_task2_in_batch], ...
-                    raw_text_predictions_for_batch = multipredict(
+                    # Use adaptive multipredict with OOM handling
+                    raw_text_predictions_for_batch = multipredict_adaptive(
                         model, tokenizer, device, prompts_in_current_batch,
                         num_beams=worker_settings.get('num_beams', 1),
                         num_return_sequences=worker_settings.get('num_return_sequences', 1),
@@ -350,7 +554,11 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                         use_mixed_precision=worker_settings.get('use_mixed_precision_inference', False),
                         use_diverse_beam_search=worker_settings.get('use_diverse_beam_search', False),
                         diverse_num_groups=worker_settings.get('diverse_num_groups', 2),
-                        diverse_penalty=worker_settings.get('diverse_penalty', 0.5)
+                        diverse_penalty=worker_settings.get('diverse_penalty', 0.5),
+                        # OOM handling parameters
+                        oom_reduction_factor=worker_settings.get('oom_reduction_factor', 0.5),
+                        min_batch_size=worker_settings.get('min_batch_size', 1),
+                        max_oom_retries=worker_settings.get('max_oom_retries', 3)
                     )
                     
                     # Place results back into all_raw_text_groups_ordered using original_indices
@@ -392,8 +600,31 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         return_dict_mp[rank] = worker_predictions_map
         
     except Exception as e_worker_main:
-        logger.error(f"[Worker Rank {rank}] General error in predict_worker: {e_worker_main}", exc_info=True)
-        return_dict_mp[rank] = {} 
+        error_type = type(e_worker_main).__name__
+        error_msg = str(e_worker_main)
+        
+        logger.error(f"🔴 [Worker Rank {rank}] CRITICAL FAILURE in predict_worker: {e_worker_main}", exc_info=True)
+        logger.error(f"🔴 [Worker Rank {rank}] Worker failed completely - will return empty results")
+        logger.error(f"🔴 [Worker Rank {rank}] This causes SILENT EMPTY OUTPUTS for assigned tasks")
+        
+        # Identify specific error types that commonly cause multi-GPU issues
+        if "CUDA" in error_msg or "out of memory" in error_msg.lower():
+            logger.error(f"🔴 [Worker Rank {rank}] GPU/CUDA ERROR detected - likely multi-GPU coordination issue")
+        elif "NCCL" in error_msg or "distributed" in error_msg.lower():
+            logger.error(f"🔴 [Worker Rank {rank}] DISTRIBUTED PROCESSING ERROR - multi-GPU communication failure")
+        elif "timeout" in error_msg.lower() or "signal" in error_msg.lower():
+            logger.error(f"🔴 [Worker Rank {rank}] TIMEOUT ERROR - worker process hung or killed")
+        elif "spawn" in error_msg.lower() or "process" in error_msg.lower():
+            logger.error(f"🔴 [Worker Rank {rank}] PROCESS ERROR - multi-processing coordination failure")
+        
+        # Still return empty dict but log it as a critical failure
+        return_dict_mp[rank] = {
+            "__worker_failure__": True,
+            "__error_message__": error_msg,
+            "__error_type__": error_type,
+            "__rank__": rank,
+            "__gpu_count__": torch.cuda.device_count() if torch.cuda.is_available() else 0
+        } 
     finally:
         signal.alarm(0)
         if torch.cuda.is_available():

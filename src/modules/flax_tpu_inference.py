@@ -2,6 +2,20 @@
 #!/usr/bin/env python3
 """
 flax_tpu_inference.py - Run inference using Flax model on TPU
+
+CHANGELOG - OOM Handling Implementation:
+- Added automatic Out-of-Memory (OOM) error detection and handling
+- Implements adaptive batch sizing that automatically reduces batch size when OOM occurs
+- Includes exponential backoff retry mechanism for failed batches
+- Configurable OOM parameters: reduction_factor, min_batch_size, max_retries
+- Comprehensive logging for OOM events and batch size adjustments
+- Graceful fallback with error placeholders when retries exhausted
+
+Key Features:
+- is_oom_error(): Detects OOM-related errors from various backends
+- calculate_reduced_batch_size(): Smart batch size reduction logic
+- wait_with_exponential_backoff(): Prevents resource contention
+- get_predictions_dataset_texts_with_adaptive_batching(): Main adaptive processing loop
 """
 import math
 import argparse
@@ -18,6 +32,7 @@ from flax.training.common_utils import get_metrics, onehot, shard, shard_prng_ke
 from datasets import load_dataset, Dataset
 from tqdm import tqdm
 from transformers import FlaxAutoModelForSeq2SeqLM
+import time
 try:
     from .tokenizer_utils import load_tokenizer
 except ImportError:
@@ -32,6 +47,60 @@ logger = logging.getLogger(__name__)
 os.environ['JAX_PLATFORMS'] = ''
 
 # load_tokenizer function removed - now using centralized tokenizer_utils.load_tokenizer
+
+def is_oom_error(error):
+    """
+    Detect if an error is related to Out of Memory (OOM).
+    
+    Args:
+        error: Exception object to check
+        
+    Returns:
+        bool: True if the error is likely an OOM error
+    """
+    error_str = str(error).lower()
+    oom_keywords = [
+        'out of memory',
+        'oom',
+        'memory allocation',
+        'insufficient memory',
+        'memory error',
+        'cuda out of memory',
+        'device memory',
+        'xla::client_library_error',
+        'resource exhausted',
+        'failed to allocate',
+        'memory limit exceeded'
+    ]
+    return any(keyword in error_str for keyword in oom_keywords)
+
+def calculate_reduced_batch_size(current_batch_size, reduction_factor=0.5, min_batch_size=1):
+    """
+    Calculate a reduced batch size for retry after OOM.
+    
+    Args:
+        current_batch_size: Current batch size that caused OOM
+        reduction_factor: Factor to reduce batch size by (default 0.5 = 50% reduction)
+        min_batch_size: Minimum allowable batch size
+        
+    Returns:
+        int: New reduced batch size
+    """
+    new_batch_size = max(int(current_batch_size * reduction_factor), min_batch_size)
+    return new_batch_size
+
+def wait_with_exponential_backoff(attempt, base_wait=1.0, max_wait=30.0):
+    """
+    Wait with exponential backoff before retrying.
+    
+    Args:
+        attempt: Current attempt number (0-indexed)
+        base_wait: Base wait time in seconds
+        max_wait: Maximum wait time in seconds
+    """
+    wait_time = min(base_wait * (2 ** attempt), max_wait)
+    logger.info(f"Waiting {wait_time:.1f}s before retry (attempt {attempt + 1})")
+    time.sleep(wait_time)
 
 def run_inference_df_flax(
     df, # Not used directly, dataset_file is used to load
@@ -52,7 +121,11 @@ def run_inference_df_flax(
     return_generation_probs=True, # For model.generate options
     use_diverse_beam_search=False,
     num_beam_groups=1,
-    diversity_penalty=0.0
+    diversity_penalty=0.0,
+    # OOM handling parameters
+    oom_reduction_factor=0.5,
+    min_batch_size=1,
+    max_oom_retries=3
 ):
     class TrainState(train_state.TrainState):
         dropout_rng: jnp.ndarray
@@ -229,58 +302,106 @@ def run_inference_df_flax(
     # p_generate_step needs to be defined after gen_kwargs are constructed
     p_generate_step = jax.pmap(generate_step, axis_name="batch")
 
-    def get_predictions_dataset_texts(pred_dataset_tokenized, original_input_df, eval_batch_size_total):
-        input_rng = jax.random.PRNGKey(0) # RNG for data loader if shuffling (not used here)
-        # Use eval_batch_size_total for the data_loader, as it expects total batch size
-        pred_loader = data_loader(input_rng, pred_dataset_tokenized, eval_batch_size_total, drop_last=False)
-        pred_steps = math.ceil(len(pred_dataset_tokenized) / eval_batch_size_total)
-
-        all_raw_text_predictions_grouped = [] # List of lists: [[texts_for_prompt1], [texts_for_prompt2], ...]
+    def get_predictions_dataset_texts_with_adaptive_batching(pred_dataset_tokenized, original_input_df, initial_batch_size):
+        """
+        Run inference with adaptive batch sizing to handle OOM errors.
+        Automatically reduces batch size and retries when OOM occurs.
+        """
+        current_batch_size = initial_batch_size
+        min_batch_size_param = min_batch_size
+        max_retries = max_oom_retries
+        all_raw_text_predictions_grouped = []
         
-        pbar = tqdm(total=pred_steps, desc=f'TPU Predicting for {dataset_file}')
+        # Process data in chunks with current batch size
+        total_samples = len(pred_dataset_tokenized)
+        processed_samples = 0
+        
+        logger.info(f"Starting inference with initial batch size: {current_batch_size}")
+        
+        while processed_samples < total_samples:
+            remaining_samples = total_samples - processed_samples
+            actual_batch_size = min(current_batch_size, remaining_samples)
+            
+            # Create batch slice
+            batch_start = processed_samples
+            batch_end = processed_samples + actual_batch_size
+            batch_dataset = pred_dataset_tokenized.select(range(batch_start, batch_end))
+            
+            # Create data loader for this batch
+            input_rng = jax.random.PRNGKey(0)
+            batch_loader = data_loader(input_rng, batch_dataset, actual_batch_size, drop_last=False)
+            
+            retry_count = 0
+            batch_success = False
+            
+            while retry_count <= max_retries and not batch_success:
+                try:
+                    logger.info(f"Processing batch {batch_start}-{batch_end-1} (size: {actual_batch_size})")
+                    
+                    # Get the batch data
+                    batch = next(batch_loader)
+                    
+                    # Run inference with OOM protection
+                    outputs_dict = custom_pad_shard_unpad(state.params, batch, num_devices, min_device_batch=1)
+                    
+                    # Process the results
+                    generated_ids_padded = outputs_dict['sequences']
+                    num_prompts_in_this_batch_output = generated_ids_padded.shape[0]
 
-        for batch_num in range(pred_steps):
-            try:
-                batch = next(pred_loader) # batch contains 'input_ids', 'attention_mask'
-                # custom_pad_shard_unpad expects model.params, batch, num_devices, min_device_batch
-                outputs_dict = custom_pad_shard_unpad(state.params, batch, num_devices, min_device_batch=1)
-                
-                generated_ids_padded = outputs_dict['sequences'] # Shape: (batch_size_in_step, num_return_sequences, seq_len)
-                                                              # batch_size_in_step is the actual number of prompts processed (after padding removal)
-                
-                # Reshape generated_ids for easier decoding if it's flat
-                # Assuming generated_ids_padded is (num_prompts_in_batch * num_return_sequences, seq_len)
-                # This should be (num_prompts_in_batch, num_return_sequences, seq_len)
-                # The custom_pad_shard_unpad should ensure this shape.
-
-                num_prompts_in_this_batch_output = generated_ids_padded.shape[0]
-
-                for i in range(num_prompts_in_this_batch_output):
-                    raw_texts_for_this_input = []
-                    for seq_idx in range(gen_kwargs["num_return_sequences"]):
-                        pred_ids_one_sequence = generated_ids_padded[i, seq_idx]
-                        decoded_text = tokenizer.decode(pred_ids_one_sequence, skip_special_tokens=True)
-                        # Don't trim here - let output_to_grid handle prefix removal
-                        raw_texts_for_this_input.append(decoded_text)
-                    all_raw_text_predictions_grouped.append(raw_texts_for_this_input)
-                
-                pbar.update(1)
-
-            except StopIteration:
-                logger.warning("StopIteration encountered in pred_loader. This might mean dataset size issues.")
-                break # Should not happen if pred_steps is correct
-            except Exception as e:
-                logger.error(f"Error processing batch {batch_num + 1}: {e}", exc_info=True)
-                # Add placeholders for failed batch to maintain length alignment
-                # Determine how many items were expected in this batch
-                start_idx = batch_num * eval_batch_size_total
-                end_idx = min((batch_num + 1) * eval_batch_size_total, len(pred_dataset_tokenized))
-                num_items_in_failed_batch = end_idx - start_idx
-                empty_preds_for_one_input = ["ERROR_GENERATING"] * gen_kwargs["num_return_sequences"]
-                for _ in range(num_items_in_failed_batch):
-                    all_raw_text_predictions_grouped.append(empty_preds_for_one_input)
-                continue
-        pbar.close()
+                    for i in range(num_prompts_in_this_batch_output):
+                        raw_texts_for_this_input = []
+                        for seq_idx in range(gen_kwargs["num_return_sequences"]):
+                            pred_ids_one_sequence = generated_ids_padded[i, seq_idx]
+                            decoded_text = tokenizer.decode(pred_ids_one_sequence, skip_special_tokens=True)
+                            raw_texts_for_this_input.append(decoded_text)
+                        all_raw_text_predictions_grouped.append(raw_texts_for_this_input)
+                    
+                    # Success! Move to next batch
+                    processed_samples += actual_batch_size
+                    batch_success = True
+                    logger.info(f"✅ Batch completed successfully. Progress: {processed_samples}/{total_samples}")
+                    
+                except Exception as e:
+                    if is_oom_error(e):
+                        logger.warning(f"🔴 OOM error detected on batch {batch_start}-{batch_end-1}: {e}")
+                        
+                        if current_batch_size <= min_batch_size_param:
+                            logger.error(f"❌ Cannot reduce batch size below {min_batch_size_param}. Failing batch.")
+                            # Add error placeholders for this batch
+                            empty_preds_for_one_input = ["OOM_ERROR"] * gen_kwargs["num_return_sequences"]
+                            for _ in range(actual_batch_size):
+                                all_raw_text_predictions_grouped.append(empty_preds_for_one_input)
+                            processed_samples += actual_batch_size
+                            batch_success = True
+                        else:
+                            # Reduce batch size and retry
+                            old_batch_size = current_batch_size
+                            current_batch_size = calculate_reduced_batch_size(current_batch_size, oom_reduction_factor, min_batch_size_param)
+                            logger.info(f"🔄 Reducing batch size from {old_batch_size} to {current_batch_size}")
+                            
+                            # Recalculate actual batch size and recreate loader
+                            actual_batch_size = min(current_batch_size, remaining_samples)
+                            batch_end = processed_samples + actual_batch_size
+                            batch_dataset = pred_dataset_tokenized.select(range(batch_start, batch_end))
+                            batch_loader = data_loader(input_rng, batch_dataset, actual_batch_size, drop_last=False)
+                            
+                            retry_count += 1
+                            if retry_count <= max_retries:
+                                wait_with_exponential_backoff(retry_count - 1)
+                    else:
+                        logger.error(f"❌ Non-OOM error in batch {batch_start}-{batch_end-1}: {e}", exc_info=True)
+                        retry_count += 1
+                        if retry_count <= max_retries:
+                            logger.info(f"Retrying batch due to error (attempt {retry_count}/{max_retries})")
+                            wait_with_exponential_backoff(retry_count - 1)
+                        else:
+                            logger.error(f"Max retries exceeded for batch {batch_start}-{batch_end-1}")
+                            # Add error placeholders for this batch
+                            empty_preds_for_one_input = ["ERROR_GENERATING"] * gen_kwargs["num_return_sequences"]
+                            for _ in range(actual_batch_size):
+                                all_raw_text_predictions_grouped.append(empty_preds_for_one_input)
+                            processed_samples += actual_batch_size
+                            batch_success = True
 
         # Align predictions with original_input_df
         if len(all_raw_text_predictions_grouped) != len(original_input_df):
@@ -311,9 +432,9 @@ def run_inference_df_flax(
         results_df = pd.DataFrame(output_rows)
         return results_df
 
-    # Call the modified prediction function
+    # Call the adaptive batching prediction function
     # Pass original dataframe (`dataframe`) to get 'task_key' and 'decoder'
-    results_df = get_predictions_dataset_texts(encoded_dataset, dataframe, eval_batch_size_for_loader)
+    results_df = get_predictions_dataset_texts_with_adaptive_batching(encoded_dataset, dataframe, eval_batch_size_for_loader)
 
     if release_tpu:
         print("Releasing TPU resources...")
@@ -342,6 +463,10 @@ def main():
     parser.add_argument('--use_diverse_beam_search', action='store_true', help='Enable diverse beam search for Flax/TPU inference')
     parser.add_argument('--num_beam_groups', type=int, default=1, help='Number of groups for diverse beam search')
     parser.add_argument('--diversity_penalty', type=float, default=0.0, help='Diversity penalty for diverse beam search')
+    # OOM handling arguments
+    parser.add_argument('--oom_reduction_factor', type=float, default=0.5, help='Factor to reduce batch size by when OOM occurs (default: 0.5)')
+    parser.add_argument('--min_batch_size', type=int, default=1, help='Minimum batch size before giving up (default: 1)')
+    parser.add_argument('--max_oom_retries', type=int, default=3, help='Maximum number of retries for OOM errors (default: 3)')
     
     args = parser.parse_args()
 
@@ -379,7 +504,10 @@ def main():
         release_tpu=not args.keep_tpu,
         use_diverse_beam_search=args.use_diverse_beam_search,
         num_beam_groups=args.num_beam_groups,
-        diversity_penalty=args.diversity_penalty
+        diversity_penalty=args.diversity_penalty,
+        oom_reduction_factor=args.oom_reduction_factor,
+        min_batch_size=args.min_batch_size,
+        max_oom_retries=args.max_oom_retries
     )
 
     print(f"Saving raw text results to {args.output_file}")

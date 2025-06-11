@@ -539,18 +539,80 @@ def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str],
             
             aggregated_results_complex = {} 
             
+            # Enhanced distributed worker failure detection
+            total_workers_failed = 0
+            total_workers_empty = 0
+            worker_failure_details = []
+            
             for rank_id_processed in range(num_workers_to_spawn): 
-                rank_specific_output = shared_return_dict.get(rank_id_processed, {}) 
-                if isinstance(rank_specific_output, dict):
-                    for task_key, aug_results_list_from_worker in rank_specific_output.items():
-                        if task_key not in aggregated_results_complex:
-                            aggregated_results_complex[task_key] = []
-                        if isinstance(aug_results_list_from_worker, list): 
-                             aggregated_results_complex[task_key].extend(aug_results_list_from_worker)
-                        else:
-                            print(f"Warning: Expected list of aug results for task {task_key} from rank {rank_id_processed}, got {type(aug_results_list_from_worker)}")
-                else:
-                     print(f"Warning: Expected dict of results from rank {rank_id_processed}, got {type(rank_specific_output)}")
+                rank_specific_output = shared_return_dict.get(rank_id_processed, None)
+                
+                # Check for complete worker failure
+                if rank_specific_output is None:
+                    total_workers_failed += 1
+                    worker_failure_details.append(f"Worker {rank_id_processed}: Complete failure (no output)")
+                    print(f"🔴 CRITICAL: Worker {rank_id_processed} failed completely - no output in shared_return_dict")
+                    continue
+                    
+                if not isinstance(rank_specific_output, dict):
+                    total_workers_failed += 1
+                    worker_failure_details.append(f"Worker {rank_id_processed}: Invalid output type ({type(rank_specific_output)})")
+                    print(f"🔴 ERROR: Worker {rank_id_processed} returned invalid type: {type(rank_specific_output)} instead of dict")
+                    continue
+                
+                # Check for worker failure markers
+                if "__worker_failure__" in rank_specific_output:
+                    total_workers_failed += 1
+                    error_msg = rank_specific_output.get("__error_message__", "Unknown error")
+                    error_type = rank_specific_output.get("__error_type__", "Unknown")
+                    worker_failure_details.append(f"Worker {rank_id_processed}: {error_type} - {error_msg}")
+                    print(f"🔴 CRITICAL: Worker {rank_id_processed} reported failure: {error_type} - {error_msg}")
+                    continue
+                
+                # Check for empty worker output
+                if len(rank_specific_output) == 0:
+                    total_workers_empty += 1
+                    worker_failure_details.append(f"Worker {rank_id_processed}: Empty results dict")
+                    print(f"⚠️  WARNING: Worker {rank_id_processed} returned empty results dict")
+                    continue
+                
+                # Process valid worker output
+                worker_task_count = 0
+                worker_empty_task_count = 0
+                for task_key, aug_results_list_from_worker in rank_specific_output.items():
+                    if task_key not in aggregated_results_complex:
+                        aggregated_results_complex[task_key] = []
+                    
+                    if isinstance(aug_results_list_from_worker, list): 
+                        aggregated_results_complex[task_key].extend(aug_results_list_from_worker)
+                        worker_task_count += 1
+                        if len(aug_results_list_from_worker) == 0:
+                            worker_empty_task_count += 1
+                    else:
+                        print(f"🔴 ERROR: Worker {rank_id_processed} task {task_key}: Expected list, got {type(aug_results_list_from_worker)}")
+                
+                if worker_empty_task_count > 0:
+                    worker_failure_details.append(f"Worker {rank_id_processed}: {worker_empty_task_count}/{worker_task_count} tasks returned empty results")
+                    print(f"⚠️  Worker {rank_id_processed}: {worker_empty_task_count}/{worker_task_count} tasks returned empty results")
+            
+            # Report distributed processing health
+            successful_workers = num_workers_to_spawn - total_workers_failed - total_workers_empty
+            print(f"\n📊 DISTRIBUTED PROCESSING SUMMARY:")
+            print(f"   Total workers spawned: {num_workers_to_spawn}")
+            print(f"   Workers successful: {successful_workers}")
+            print(f"   Workers failed: {total_workers_failed}")
+            print(f"   Workers empty: {total_workers_empty}")
+            
+            if worker_failure_details:
+                print(f"🔍 WORKER FAILURE DETAILS:")
+                for detail in worker_failure_details:
+                    print(f"   {detail}")
+            
+            # Critical failure check
+            if total_workers_failed > 0 or total_workers_empty > num_workers_to_spawn // 2:
+                print(f"🚨 CRITICAL: Distributed processing severely degraded!")
+                print(f"   This may be causing silent empty outputs!")
+                print(f"   Consider reducing batch sizes or using single-GPU fallback.")
 
             for key_item in keys:
                 if key_item not in aggregated_results_complex:

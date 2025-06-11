@@ -12,6 +12,12 @@ import shutil
 from pathlib import Path
 import traceback # For detailed error printing
 
+# Import torch for GPU detection
+try:
+    import torch
+except ImportError:
+    torch = None
+
 from .modules.config import *
 from .modules.data_loader import load_data
 from .modules.dataset_generator import make_datasets, prep_ttt_dataset
@@ -40,6 +46,17 @@ def main():
     total_successfully_parsed_initial_all_runs = 0
     total_successfully_decoded_final_all_runs = 0
     
+    # Empty output tracking
+    empty_output_stats = {
+        'total_empty_outputs': 0,
+        'zero_length_outputs': 0,
+        'parsing_failed_outputs': 0,
+        'empty_outputs_by_task': {},
+        'mixed_precision_correlation': {'with_mp': 0, 'without_mp': 0, 'empty_with_mp': 0, 'empty_without_mp': 0}
+    }
+    empty_output_samples_logged = 0  # Counter for sample logging
+    MAX_EMPTY_OUTPUT_SAMPLES = 5   # Maximum number of detailed samples to log
+    
     # Initialize global augmentation statistics
     global_augmentation_stats = {
         'total_augmentations_generated': 0,
@@ -53,6 +70,31 @@ def main():
     is_local = not is_kaggle
     
     print(f"🌍 Environment: {'Kaggle' if is_kaggle else 'Local'}")
+    
+    # Check for persistent notebook config (survives process restarts)
+    config_override_file = '/kaggle/working/notebook_config.json' if is_kaggle else 'notebook_config.json'
+    if os.path.exists(config_override_file):
+        try:
+            with open(config_override_file, 'r') as f:
+                persistent_config = json.load(f)
+            print(f"📁 Found persistent config file: {config_override_file}")
+            
+            # Apply persistent overrides
+            if 'DATA_PATH' in persistent_config:
+                import src.modules.config as config_module
+                config_module.DATA_PATH = persistent_config['DATA_PATH']
+                globals()['DATA_PATH'] = persistent_config['DATA_PATH']
+                print(f"📁 Applied persistent DATA_PATH: {persistent_config['DATA_PATH']}")
+                
+        except Exception as e:
+            print(f"⚠️  Failed to load persistent config: {e}")
+    
+    # Check for environment variable overrides (survive process restarts)
+    if os.getenv('ARC_DATA_PATH'):
+        import src.modules.config as config_module
+        config_module.DATA_PATH = os.getenv('ARC_DATA_PATH')
+        globals()['DATA_PATH'] = os.getenv('ARC_DATA_PATH')
+        print(f"🌍 Applied environment DATA_PATH: {os.getenv('ARC_DATA_PATH')}")
     
     # Check for TEST_MODE environment variable override
     if os.getenv('TEST_MODE', '').lower() in ('true', '1', 'yes'):
@@ -167,6 +209,14 @@ def main():
                 print(f"Time limit approaching during run {run_num+1} for model {model_basename}. Stopping runs.", file=sys.stderr)
                 break
             
+            # Check early termination condition based on low item threshold
+            scaling_config = get_nested_setting('augmentation_scaling', 'training', {})
+            low_threshold = scaling_config.get('low_item_threshold', 10)
+            if len(active_task_keys) <= low_threshold:
+                print(f"🎯 Early termination: Active tasks ({len(active_task_keys)}) at or below threshold ({low_threshold})")
+                print(f"   Ending ensemble runs for model {model_basename} and proceeding to submission.")
+                break
+            
             run_start_time = time.time()
             print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
             
@@ -188,9 +238,38 @@ def main():
             # Prepare data for active tasks
             data_for_active_tasks = {key: all_task_data[key] for key in active_task_keys if key in all_task_data}
             
-            # Generate datasets
+            # Calculate dynamic targets and augmentation caps
             target_ttt_items_count = get_nested_setting('target_total_ttt_items', 'training', 0) if is_ttt_enabled_for_model else 0
             target_inference_items_count = get_nested_setting('target_total_inference_items', 'inference', 0)
+            
+            # Apply progressive multipliers for per-task caps
+            ttt_multiplier = scaling_config.get('ttt_aug_item_max_multiplier', 1.0)
+            inference_multiplier = scaling_config.get('inference_aug_item_max_multiplier', 1.0)
+            
+            # Calculate progressive caps (run_num is 0-indexed)
+            base_ttt_cap = scaling_config.get('max_ttt_augs_per_task', 100)
+            base_inference_cap = scaling_config.get('max_inference_augs_per_task', 50)
+            
+            current_ttt_cap = int(base_ttt_cap * (ttt_multiplier ** run_num))
+            current_inference_cap = int(base_inference_cap * (inference_multiplier ** run_num))
+            
+            print(f"Run {run_num+1} augmentation caps: TTT={current_ttt_cap}, Inference={current_inference_cap}")
+            
+            # Scale down targets if configured and not first run
+            if run_num > 0 and scaling_config.get('scale_targets_with_tasks', True):
+                task_ratio = len(active_task_keys) / len(all_task_keys_loaded)
+                scaling_factor = scaling_config.get('target_scaling_factor', 0.7)
+                
+                target_ttt_items_count = max(
+                    scaling_config.get('min_total_targets', 1000),
+                    int(target_ttt_items_count * task_ratio * scaling_factor)
+                )
+                target_inference_items_count = max(
+                    scaling_config.get('min_total_targets', 1000),
+                    int(target_inference_items_count * task_ratio * scaling_factor)
+                )
+                
+                print(f"Scaled targets for run {run_num+1}: TTT={target_ttt_items_count}, Inference={target_inference_items_count}")
             
             print(f"Generating TTT/Inference datasets for {len(data_for_active_tasks)} active tasks...")
             active_keys = list(data_for_active_tasks.keys())
@@ -198,11 +277,18 @@ def main():
             max_input_tokens = get_nested_setting('max_input_length', 'general', 2048)
             max_target_tokens = get_nested_setting('max_target_length', 'general', 512)
             
+            # Pass augmentation limits to dataset generator
+            augmentation_limits = {
+                'max_ttt_augs_per_task': current_ttt_cap,
+                'max_inference_augs_per_task': current_inference_cap
+            }
+            
             ttt_items_generated, inference_data_generated, dataset_augmentation_stats = make_datasets(
                 data_for_active_tasks, active_keys,
                 target_ttt_items_count, target_inference_items_count,
                 max_input_tokens, max_target_tokens, model_path_current,
-                airv_enabled_for_model=is_airv_enabled_for_model # Pass AIRV setting
+                airv_enabled_for_model=is_airv_enabled_for_model, # Pass AIRV setting
+                augmentation_limits=augmentation_limits # New parameter
             )
             
             # Update run stats
@@ -358,9 +444,71 @@ def main():
                         for text_idx, raw_text_output in enumerate(raw_texts_for_one_aug):
                             total_raw_model_outputs_all_runs += 1
                             run_stats["raw_outputs"] += 1
+                            
+                            # Track mixed precision correlation
+                            use_mixed_precision_inf = get_nested_setting('use_mixed_precision_inference', 'inference', False)
+                            if use_mixed_precision_inf:
+                                empty_output_stats['mixed_precision_correlation']['with_mp'] += 1
+                            else:
+                                empty_output_stats['mixed_precision_correlation']['without_mp'] += 1
+                            
+                            # Check for batch-level failure indicators
+                            is_batch_failure = raw_text_output.strip() in ['', 'GPU_OOM_ERROR', 'MAX_RETRIES_EXCEEDED', 'ERROR_GENERATING']
+                            is_zero_length = len(raw_text_output.strip()) == 0
+                            
+                            if is_zero_length:
+                                empty_output_stats['zero_length_outputs'] += 1
+                            
                             initial_parsed_grid = output_to_grid(raw_text_output)
                             
                             if initial_parsed_grid is None:
+                                empty_output_stats['total_empty_outputs'] += 1
+                                if not is_zero_length:
+                                    empty_output_stats['parsing_failed_outputs'] += 1
+                                
+                                # Track per-task empty outputs
+                                if task_key not in empty_output_stats['empty_outputs_by_task']:
+                                    empty_output_stats['empty_outputs_by_task'][task_key] = 0
+                                empty_output_stats['empty_outputs_by_task'][task_key] += 1
+                                
+                                # Track mixed precision correlation for empty outputs
+                                if use_mixed_precision_inf:
+                                    empty_output_stats['mixed_precision_correlation']['empty_with_mp'] += 1
+                                else:
+                                    empty_output_stats['mixed_precision_correlation']['empty_without_mp'] += 1
+                                
+                                # Log detailed info for first few empty outputs with batch failure analysis
+                                if empty_output_samples_logged < MAX_EMPTY_OUTPUT_SAMPLES:
+                                    # Check if this might be part of a batch failure
+                                    total_outputs_this_aug = len(raw_texts_for_one_aug)
+                                    empty_outputs_this_aug = sum(1 for text in raw_texts_for_one_aug if output_to_grid(text) is None)
+                                    batch_failure_likely = (empty_outputs_this_aug == total_outputs_this_aug and total_outputs_this_aug > 1)
+                                    
+                                    print(f"\n=== EMPTY OUTPUT SAMPLE #{empty_output_samples_logged + 1} ===")
+                                    print(f"Task: {task_key} (aug {aug_idx}, text {text_idx})")
+                                    print(f"Model: {model_basename}")
+                                    print(f"Mixed precision inference: {use_mixed_precision_inf}")
+                                    print(f"Raw output length: {len(raw_text_output)}")
+                                    print(f"Raw output (full): '{raw_text_output}'")
+                                    print(f"Batch failure indicators: {is_batch_failure}")
+                                    print(f"Empty outputs in this aug: {empty_outputs_this_aug}/{total_outputs_this_aug}")
+                                    print(f"Likely batch failure: {batch_failure_likely}")
+                                    
+                                    # Add distributed processing context
+                                    if torch and torch.cuda.is_available():
+                                        num_gpus = torch.cuda.device_count()
+                                        is_distributed = num_gpus > 1
+                                        print(f"GPU setup: {num_gpus} GPUs available, distributed: {is_distributed}")
+                                    else:
+                                        print(f"GPU setup: No CUDA available or torch not imported")
+                                    
+                                    if len(prompt_for_this_aug) > 500:
+                                        print(f"Prompt length: {len(prompt_for_this_aug)} chars (showing first 500): {prompt_for_this_aug[:500]}...")
+                                    else:
+                                        print(f"Full prompt: {prompt_for_this_aug}")
+                                    print("=" * 60)
+                                    empty_output_samples_logged += 1
+                                
                                 if DEBUG_MODE or VERBOSE_LOGGING:
                                     debug_print(f"output_to_grid for task {task_key} (aug {aug_idx}, text {text_idx}) returned None.")
                                     debug_print(f"  Prompt: {prompt_for_this_aug[:150]}... Raw: {raw_text_output[:150]}...")
@@ -472,6 +620,7 @@ def main():
     
     print(f"\n--- Final Post-processing Stats (All Runs) ---")
     print(f"Total raw model outputs processed: {total_raw_model_outputs_all_runs}")
+    
     if total_raw_model_outputs_all_runs > 0:
         parse_perc = (total_successfully_parsed_initial_all_runs / total_raw_model_outputs_all_runs * 100)
         print(f"Successfully parsed by output_to_grid: {total_successfully_parsed_initial_all_runs} ({parse_perc:.2f}%)")
@@ -487,13 +636,79 @@ def main():
         print(f"Successfully decoded & validated (of parsed): {total_successfully_decoded_final_all_runs}")
         print(f"Successfully decoded & validated (of total raw): {total_successfully_decoded_final_all_runs}")
     
+    # Empty output statistics
+    print(f"\n--- Empty Output Analysis ---")
+    print(f"Total empty outputs (failed to parse): {empty_output_stats['total_empty_outputs']}")
+    print(f"Zero-length outputs: {empty_output_stats['zero_length_outputs']}")
+    print(f"Non-zero but parsing failed: {empty_output_stats['parsing_failed_outputs']}")
+    
+    if total_raw_model_outputs_all_runs > 0:
+        empty_perc = (empty_output_stats['total_empty_outputs'] / total_raw_model_outputs_all_runs * 100)
+        zero_perc = (empty_output_stats['zero_length_outputs'] / total_raw_model_outputs_all_runs * 100)
+        print(f"Empty output rate: {empty_perc:.2f}%")
+        print(f"Zero-length output rate: {zero_perc:.2f}%")
+        
+        # Add context about multi-GPU setup
+        if torch and torch.cuda.is_available():
+            num_gpus = torch.cuda.device_count()
+            if num_gpus > 1:
+                print(f"🖥️  Multi-GPU setup detected: {num_gpus} GPUs")
+                if empty_output_stats['total_empty_outputs'] > 0:
+                    print(f"💡 High empty output rate with multi-GPU may indicate distributed worker failures")
+                    print(f"💡 Check logs above for worker failure details and consider reducing batch sizes")
+        else:
+            print(f"🖥️  No CUDA GPUs detected or torch not available")
+    
+    # Mixed precision correlation
+    mp_corr = empty_output_stats['mixed_precision_correlation']
+    print(f"\n--- Mixed Precision Correlation ---")
+    print(f"Total outputs with mixed precision: {mp_corr['with_mp']}")
+    print(f"Total outputs without mixed precision: {mp_corr['without_mp']}")
+    print(f"Empty outputs with mixed precision: {mp_corr['empty_with_mp']}")
+    print(f"Empty outputs without mixed precision: {mp_corr['empty_without_mp']}")
+    
+    if mp_corr['with_mp'] > 0:
+        mp_empty_rate = (mp_corr['empty_with_mp'] / mp_corr['with_mp'] * 100)
+        print(f"Empty rate with mixed precision: {mp_empty_rate:.2f}%")
+    if mp_corr['without_mp'] > 0:
+        no_mp_empty_rate = (mp_corr['empty_without_mp'] / mp_corr['without_mp'] * 100)
+        print(f"Empty rate without mixed precision: {no_mp_empty_rate:.2f}%")
+    
+    # Per-task empty output breakdown with batch failure analysis
+    if empty_output_stats['empty_outputs_by_task']:
+        print(f"\n--- Empty Outputs Per Task (Top 10) ---")
+        sorted_tasks = sorted(empty_output_stats['empty_outputs_by_task'].items(), 
+                             key=lambda x: x[1], reverse=True)
+        
+        # Analyze potential batch failures
+        likely_batch_failures = 0
+        for task_key, count in sorted_tasks:
+            # Check if this task had complete augmentation set failures
+            if task_key in aggregated_predictions:
+                total_predictions = len(aggregated_predictions[task_key])
+                # If no successful predictions but had empty outputs, likely batch failure
+                if total_predictions == 0 and count > 0:
+                    likely_batch_failures += 1
+        
+        print(f"Tasks with likely batch failures: {likely_batch_failures}/{len(sorted_tasks)}")
+        for i, (task_key, count) in enumerate(sorted_tasks[:10]):
+            total_preds = len(aggregated_predictions.get(task_key, []))
+            batch_failure_indicator = " (likely batch failure)" if total_preds == 0 and count > 0 else ""
+            print(f"{task_key}: {count} empty outputs, {total_preds} successful predictions{batch_failure_indicator}")
+        if len(sorted_tasks) > 10:
+            print(f"... and {len(sorted_tasks) - 10} more tasks with empty outputs")
+    
     # Log overall statistics
     overall_stats = {
         "total_raw_outputs": total_raw_model_outputs_all_runs,
         "total_parsed_outputs": total_successfully_parsed_initial_all_runs,
         "total_valid_outputs": total_successfully_decoded_final_all_runs,
+        "total_empty_outputs": empty_output_stats['total_empty_outputs'],
+        "total_zero_length_outputs": empty_output_stats['zero_length_outputs'],
         "parsing_success_rate": parse_perc if total_raw_model_outputs_all_runs > 0 else 0,
-        "validation_success_rate": decode_perc_total if total_raw_model_outputs_all_runs > 0 else 0
+        "validation_success_rate": decode_perc_total if total_raw_model_outputs_all_runs > 0 else 0,
+        "empty_output_rate": (empty_output_stats['total_empty_outputs'] / total_raw_model_outputs_all_runs * 100) if total_raw_model_outputs_all_runs > 0 else 0,
+        "zero_length_rate": (empty_output_stats['zero_length_outputs'] / total_raw_model_outputs_all_runs * 100) if total_raw_model_outputs_all_runs > 0 else 0
     }
     current_run_logger.log_overall_stats(overall_stats)
     
