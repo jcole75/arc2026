@@ -165,6 +165,15 @@ def main():
     # Initialize with all submission task keys, but only processing tasks will get predictions
     aggregated_predictions = {key: [] for key in all_task_keys_for_submission} 
     
+    # Create initial empty submission file for safety
+    print("Creating initial submission file...")
+    make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
+    
+    # Track scoring progress for delta calculations
+    last_score = 0.0
+    last_solved = 0
+    progress_log = []  # Store progress for summary table
+    
     print(f"Starting main execution loop with {len(MODEL_PATHS)} model(s).")
     print(f"Total tasks loaded: {len(all_task_keys_loaded)}. Test mode: {TEST_MODE}.")
     
@@ -219,6 +228,11 @@ def main():
             
             run_start_time = time.time()
             print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
+            
+            # Ensure submission file exists before this run (safety check)
+            if not os.path.exists(SUBMISSION_PATH):
+                print("⚠️  Submission file missing, recreating...")
+                make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
             
             # Initialize run statistics
             run_stats = {
@@ -588,6 +602,52 @@ def main():
             print("Updating submission file with aggregated predictions...")
             make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
             
+            # Score intermediate submission to track progress
+            print(f"\n📊 Scoring progress after Run {run_num+1}...")
+            run_augmentation_metadata = {
+                "total_model_outputs": total_raw_model_outputs_all_runs,
+                "unparseable_outputs": total_raw_model_outputs_all_runs - total_successfully_parsed_initial_all_runs,
+                "run_info": f"Model {model_basename}, Run {run_num+1}/{num_ensemble_runs}"
+            }
+            
+            intermediate_scoring_results = score_if_solutions_available(
+                SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, run_augmentation_metadata
+            )
+            
+            # Print brief score summary with progress delta
+            if intermediate_scoring_results:
+                overall_score = intermediate_scoring_results.get('overall_score', 0)
+                solved_tasks = intermediate_scoring_results.get('solved_tasks', 0)
+                total_tasks = intermediate_scoring_results.get('total_tasks', len(all_task_keys_loaded))
+                
+                # Calculate progress deltas
+                score_delta = overall_score - last_score
+                solved_delta = solved_tasks - last_solved
+                
+                # Format delta indicators
+                score_indicator = f"(+{score_delta:.3f})" if score_delta > 0 else f"({score_delta:.3f})" if score_delta < 0 else "(+0.000)"
+                solved_indicator = f"(+{solved_delta})" if solved_delta > 0 else f"({solved_delta})" if solved_delta < 0 else "(+0)"
+                
+                print(f"🎯 Current Score: {overall_score:.3f} {score_indicator} | Solved: {solved_tasks}/{total_tasks} {solved_indicator} tasks ({solved_tasks/total_tasks*100:.1f}%)")
+                
+                # Log progress for summary
+                progress_log.append({
+                    'checkpoint': f"Model {model_basename} Run {run_num+1}",
+                    'score': overall_score,
+                    'score_delta': score_delta,
+                    'solved': solved_tasks,
+                    'solved_delta': solved_delta,
+                    'total': total_tasks,
+                    'active_remaining': len(active_task_keys),
+                    'time_elapsed': time.time() - start_time
+                })
+                
+                # Update tracking variables
+                last_score = overall_score
+                last_solved = solved_tasks
+            else:
+                print("📝 No scoring available (no solutions file)")
+            
             if active_task_keys:
                 active_task_keys = apply_confidence_filter(
                     aggregated_predictions, active_task_keys, current_model_settings
@@ -600,6 +660,12 @@ def main():
             run_stats["duration"] = run_duration
             run_stats["active_tasks_after"] = len(active_task_keys)
             
+            # Add scoring results to run stats if available
+            if intermediate_scoring_results:
+                run_stats["score"] = intermediate_scoring_results.get('overall_score', 0)
+                run_stats["solved_tasks"] = intermediate_scoring_results.get('solved_tasks', 0)
+                run_stats["total_tasks"] = intermediate_scoring_results.get('total_tasks', 0)
+            
             # Log the run
             current_run_logger.log_model_run(logged_model_idx, run_num + 1, run_stats)
             
@@ -608,6 +674,30 @@ def main():
 
         # Log model end
         current_run_logger.log_model_end(logged_model_idx)
+        
+        # Score progress after completing all runs for this model
+        print(f"\n🎯 SCORING SUMMARY AFTER MODEL {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
+        print("=" * 60)
+        model_augmentation_metadata = {
+            "total_model_outputs": total_raw_model_outputs_all_runs,
+            "unparseable_outputs": total_raw_model_outputs_all_runs - total_successfully_parsed_initial_all_runs,
+            "model_info": f"After completing all runs for {model_basename}"
+        }
+        
+        model_scoring_results = score_if_solutions_available(
+            SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, model_augmentation_metadata
+        )
+        
+        if model_scoring_results:
+            overall_score = model_scoring_results.get('overall_score', 0)
+            solved_tasks = model_scoring_results.get('solved_tasks', 0)
+            total_tasks = model_scoring_results.get('total_tasks', len(all_task_keys_loaded))
+            print(f"🏆 Model {model_basename} Final Score: {overall_score:.3f}")
+            print(f"✅ Tasks Solved: {solved_tasks}/{total_tasks} ({solved_tasks/total_tasks*100:.1f}%)")
+            print(f"🔄 Active Tasks Remaining: {len(active_task_keys)}")
+        else:
+            print(f"📝 No scoring available for model {model_basename}")
+        print("=" * 60)
 
     # Final submission
     print("\n" + "="*70 + "\nALL MODEL PROCESSING COMPLETE\n" + "="*70)
@@ -740,6 +830,34 @@ def main():
     # Log scoring results if available
     if scoring_results:
         current_run_logger.log_scoring_results(scoring_results)
+    
+    # Print progress summary table
+    if progress_log:
+        print(f"\n{'='*80}")
+        print(f"📊 PROGRESS SUMMARY TABLE")
+        print(f"{'='*80}")
+        print(f"{'Checkpoint':<25} {'Score':<8} {'Delta':<8} {'Solved':<8} {'Delta':<6} {'Active':<7} {'Time(s)':<8}")
+        print(f"{'-'*80}")
+        
+        for entry in progress_log:
+            checkpoint = entry['checkpoint'][:24]  # Truncate if too long
+            score = f"{entry['score']:.3f}"
+            score_delta = f"{entry['score_delta']:+.3f}" if entry['score_delta'] != 0 else "+0.000"
+            solved = f"{entry['solved']}/{entry['total']}"
+            solved_delta = f"{entry['solved_delta']:+d}" if entry['solved_delta'] != 0 else "+0"
+            active = str(entry['active_remaining'])
+            time_elapsed = f"{entry['time_elapsed']:.1f}"
+            
+            print(f"{checkpoint:<25} {score:<8} {score_delta:<8} {solved:<8} {solved_delta:<6} {active:<7} {time_elapsed:<8}")
+        
+        print(f"{'='*80}")
+        
+        # Summary statistics
+        if len(progress_log) > 1:
+            total_score_gain = progress_log[-1]['score'] - progress_log[0]['score']
+            total_solved_gain = progress_log[-1]['solved'] - progress_log[0]['solved']
+            print(f"🚀 Total Progress: Score +{total_score_gain:.3f} | Tasks +{total_solved_gain} | Time {progress_log[-1]['time_elapsed']:.1f}s")
+        print(f"{'='*80}")
     
     # Finalize the run
     current_run_logger.finalize_run("completed")
