@@ -164,3 +164,5 @@ dataset_visualizations
 debug*.csv
 run_logs
 docs/TRAINING_IMPROVEMENTS.md
+src/modules/config.py
+tpu_train_data.csv

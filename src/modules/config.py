@@ -89,10 +89,10 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        # '/kaggle/input/codet5-large',
+        '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        '/kaggle/input/codet5-small',
+        # '/kaggle/input/codet5-small',
     ]
 else:
     # Local development - use dummy path or skip training
@@ -316,14 +316,14 @@ MODEL_SETTINGS = {
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'augmentation_scaling': {
-                'max_ttt_augs_per_task': 100,
-                'max_inference_augs_per_task': 50,
-                'scale_targets_with_tasks': True,
-                'target_scaling_factor': 0.7,
-                'min_total_targets': 1000,
-                'ttt_aug_item_max_multiplier': 0.8,
-                'inference_aug_item_max_multiplier': 0.8,
-                'low_item_threshold': 10
+                'max_ttt_augs_per_task': 290,
+                'max_inference_augs_per_task': 116,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 2000,
+                'ttt_aug_item_max_multiplier': 1.2,
+                'inference_aug_item_max_multiplier': 1.1,
+                'low_item_threshold': 15
             },
         },
         'inference': {
@@ -345,9 +345,9 @@ MODEL_SETTINGS = {
             'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
             'diverse_penalty': 0.5,            # Diversity penalty strength (lambda in paper)
             # GPU OOM handling settings
-            'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM (0.5 = 50% reduction)
+            'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
-            'max_oom_retries': 3,              # Maximum number of OOM retry attempts
+            'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         }
     },
     '/kaggle/input/lt5-arc': {
@@ -383,14 +383,14 @@ MODEL_SETTINGS = {
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'augmentation_scaling': {
-                'max_ttt_augs_per_task': 150,
-                'max_inference_augs_per_task': 75,
-                'scale_targets_with_tasks': True,
+                'max_ttt_augs_per_task': 290,
+                'max_inference_augs_per_task': 116,
+                'scale_targets_with_tasks': False,
                 'target_scaling_factor': 0.6,
                 'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 0.7,
-                'inference_aug_item_max_multiplier': 0.9,
-                'low_item_threshold': 8
+                'ttt_aug_item_max_multiplier': 1.2,
+                'inference_aug_item_max_multiplier': 1.1,
+                'low_item_threshold': 15
             },
         },
         'inference': {
@@ -412,9 +412,9 @@ MODEL_SETTINGS = {
             'diverse_num_groups': 2,           # Number of diverse groups
             'diverse_penalty': 0.8,            # Higher penalty for more diversity
             # GPU OOM handling settings
-            'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM
+            'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
-            'max_oom_retries': 3,              # Maximum number of OOM retry attempts
+            'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         }
     },
     '/kaggle/input/codet5-small': {
@@ -451,13 +451,13 @@ MODEL_SETTINGS = {
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'augmentation_scaling': {
-                'max_ttt_augs_per_task': 80,
-                'max_inference_augs_per_task': 40,
-                'scale_targets_with_tasks': True,
-                'target_scaling_factor': 0.8,
-                'min_total_targets': 500,
-                'ttt_aug_item_max_multiplier': 0.9,
-                'inference_aug_item_max_multiplier': 0.8,
+                'max_ttt_augs_per_task': 290,
+                'max_inference_augs_per_task': 116,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 2000,
+                'ttt_aug_item_max_multiplier': 1.2,
+                'inference_aug_item_max_multiplier': 1.1,
                 'low_item_threshold': 15
             },
         },
@@ -480,9 +480,9 @@ MODEL_SETTINGS = {
             'diverse_num_groups': 4,
             'diverse_penalty': 0.5,
             # GPU OOM handling settings
-            'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM
+            'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
-            'max_oom_retries': 3,              # Maximum number of OOM retry attempts
+            'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         }
     },     
     '/kaggle/input/arc-lt5-large': {
@@ -515,14 +515,14 @@ MODEL_SETTINGS = {
             'min_ttt_augmentations': 4 if TEST_MODE else 90,
             'max_ttt_augmentations': 4 if TEST_MODE else 100,
             'augmentation_scaling': {
-                'max_ttt_augs_per_task': 120,
-                'max_inference_augs_per_task': 60,
-                'scale_targets_with_tasks': True,
+                'max_ttt_augs_per_task': 290,
+                'max_inference_augs_per_task': 116,
+                'scale_targets_with_tasks': False,
                 'target_scaling_factor': 0.6,
-                'min_total_targets': 1500,
-                'ttt_aug_item_max_multiplier': 0.75,
-                'inference_aug_item_max_multiplier': 0.85,
-                'low_item_threshold': 12
+                'min_total_targets': 2000,
+                'ttt_aug_item_max_multiplier': 1.2,
+                'inference_aug_item_max_multiplier': 1.1,
+                'low_item_threshold': 15
             },
         },
         'inference': {
