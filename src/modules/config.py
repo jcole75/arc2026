@@ -27,17 +27,17 @@ VERBOSE_LOGGING = False  # Set to True for extra verbose logging
 RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 
 # TEST MODE CONFIGURATION
-TEST_MODE = True
+TEST_MODE = False
 TEST_MODE_NUM_TASKS = 100
-TEST_MODE_TTT_ITEMS = 500
-TEST_MODE_INFERENCE_ITEMS = 500
+TEST_MODE_TTT_ITEMS = 5000
+TEST_MODE_INFERENCE_ITEMS = 2000
 
 # ENVIRONMENT DETECTION
 IS_KAGGLE = os.path.exists('/kaggle')
 IS_LOCAL = not IS_KAGGLE
 
 # GLOBAL DEFAULTS
-USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
+USE_TPU = True  # Set to True to use JAX/Flax TPU training and inference
                  # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
@@ -45,9 +45,9 @@ EXPAND_FACTOR = 0
 PRUNE_FACTOR = 0
 
 # FILTERING THRESHOLDS
-Z_SCORE_THRESHOLD = 1.5
-MIN_VOTES_SINGLE_PRED = 2 if TEST_MODE else 7
-MIN_VOTES_AMBIGUOUS = 2 if TEST_MODE else 10
+Z_SCORE_THRESHOLD = 5
+MIN_VOTES_SINGLE_PRED = 2 if TEST_MODE else 30
+MIN_VOTES_AMBIGUOUS = 2 if TEST_MODE else 30
 
 # GRID CONSTANTS
 MAX_GRID_SIZE = 50
@@ -128,6 +128,82 @@ if RUN_TITLE is None:
     RUN_TITLE = generate_auto_run_title()
 
 # AUGMENTATION CONFIGURATION
+# AUGMENTATION_CONFIG = {
+#     'combined': {
+#         'enabled': True,
+#         'reversible': True,
+#         'use_for_ttt': True,
+#         'use_for_inference': True,
+#         'weight': 1.0,
+#         'description': 'Combined geometric + color augmentation (like original system)'
+#     },
+#     'geometric': {
+#         'enabled': False,  # Disabled in favor of combined
+#         'reversible': True,
+#         'use_for_ttt': True,
+#         'use_for_inference': True,
+#         'weight': 1.0,
+#         'description': 'Geometric transformations only'
+#     },
+#     'color': {
+#         'enabled': False,  # Disabled in favor of combined
+#         'reversible': True,
+#         'use_for_ttt': True,
+#         'use_for_inference': True,
+#         'weight': 1.0,
+#         'description': 'Color permutations only'
+#     },
+#     'order': {
+#         'enabled': False,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 1.0,
+#         'description': 'Training example order permutation (non-reversible)'
+#     },
+#     'noise': {
+#         'enabled': True,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 0.2,
+#         'description': 'Add random noise to grids (non-reversible)'
+#     },
+#     'crop': {
+#         'enabled': False,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 0.3,
+#         'description': 'Random cropping augmentation (non-reversible)'
+#     },
+#     'duplicate': {
+#         'enabled': False, 
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': True,
+#         'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
+#         'description': 'Duplicate augmentation that creates extra copies of the same riddle'
+#     },
+#     'mixup': {
+#         'enabled': False,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 0.4,
+#         'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
+#     },
+#     'input_output_swap': {
+#         'enabled': False,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 0.6,
+#         'swap_probability': 0.3,
+#         'description': 'Input-output swap augmentation with configurable probability'
+#     }
+# }
+
 AUGMENTATION_CONFIG = {
     'combined': {
         'enabled': True,
@@ -154,7 +230,7 @@ AUGMENTATION_CONFIG = {
         'description': 'Color permutations only'
     },
     'order': {
-        'enabled': False,
+        'enabled': True,
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
@@ -162,19 +238,19 @@ AUGMENTATION_CONFIG = {
         'description': 'Training example order permutation (non-reversible)'
     },
     'noise': {
-        'enabled': True,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.2,
-        'description': 'Add random noise to grids (non-reversible)'
-    },
-    'crop': {
         'enabled': False,
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
-        'weight': 0.3,
+        'weight': 0.1,
+        'description': 'Add random noise to grids (non-reversible)'
+    },
+    'crop': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.1,
         'description': 'Random cropping augmentation (non-reversible)'
     },
     'duplicate': {
@@ -186,19 +262,19 @@ AUGMENTATION_CONFIG = {
         'description': 'Duplicate augmentation that creates extra copies of the same riddle'
     },
     'mixup': {
-        'enabled': False,
+        'enabled': True,
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
-        'weight': 0.4,
+        'weight': 0.1,
         'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
     },
     'input_output_swap': {
-        'enabled': False,
+        'enabled': True,
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
-        'weight': 0.6,
+        'weight': 0.2,
         'swap_probability': 0.3,
         'description': 'Input-output swap augmentation with configurable probability'
     }
@@ -210,7 +286,7 @@ MODEL_SETTINGS = {
         'general': {
             'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
             'ttt_enabled': True,
-            'max_input_length': 2100,
+            'max_input_length': 2600,
             'max_target_length': 550,
             'max_generation_length': 550,
             'tokenizer_dropout': {
@@ -225,7 +301,7 @@ MODEL_SETTINGS = {
             },
         },
         'training': {
-            'self_ensemble_count': 1,
+            'self_ensemble_count': 3,
             'learning_rate': 3e-5,
             'weight_decay': 0.0,
             'num_train_epochs': 1,
@@ -235,7 +311,7 @@ MODEL_SETTINGS = {
             'use_fp16': False,
             'train_batch_size': 1 if not USE_TPU else 3,
             'trainable_layer_patterns': None,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 20000,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
@@ -252,9 +328,9 @@ MODEL_SETTINGS = {
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 20 if not USE_TPU else 5,
-            'num_beams': 2,
-            'num_return_sequences': 2,
+            'eval_batch_size': 20 if not USE_TPU else 4,
+            'num_beams': 4,
+            'num_return_sequences': 4,
             'top_k': 50,
             'top_p': 0.95,
             'temperature': 0.0,
@@ -344,13 +420,13 @@ MODEL_SETTINGS = {
     '/kaggle/input/codet5-small': {
         'general': {
             'airv_enabled': True,
-            'ttt_enabled': False,
-            'max_input_length': 2600,
+            'ttt_enabled': True,
+            'max_input_length': 3200,
             'max_target_length': 600,
             'max_generation_length': 600,
             'tokenizer_dropout': {
                 'train': {
-                    'enabled': False,
+                    'enabled': True,
                     'rate': 0.1,
                 },
                 'inference': {
@@ -396,7 +472,7 @@ MODEL_SETTINGS = {
             'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
+            'use_mixed_precision_inference': False,
             'use_dynamic_batching': True if not USE_TPU else False,
             'max_tokens_per_batch': 200000,
             # Diverse beam search settings
