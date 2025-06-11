@@ -24,7 +24,7 @@ from .modules.dataset_generator import make_datasets, prep_ttt_dataset
 from .modules.distributed_executor import train_distributed, predict_distributed
 from .modules.submission_handler import make_submission
 from .modules.confidence_filter import apply_confidence_filter
-from .modules.utils import setup_multiprocessing, cleanup_directories
+from .modules.utils import setup_multiprocessing, cleanup_directories, setup_kaggle_environment, display_working_directory_contents
 from .modules.scoring import score_if_solutions_available
 
 # Ensure these are available for the new post-processing logic
@@ -33,8 +33,19 @@ from .modules.transformations import apply_decoder_description
 
 def main():
     """Main execution function."""
+    print("="*70)
+    print("ARC Prize 2025 Solution - MindsAI Team")
+    print("Authors: Jack Cole, Dries Smit")
+    print("="*70)
+    
     start_time = time.time()
     
+    # Setup Kaggle environment and code first
+    code_setup_success, is_kaggle = setup_kaggle_environment()
+    
+    if is_kaggle:
+        display_working_directory_contents()
+        
     # Initialize run logging system
     global current_run_logger
     current_run_logger = RunLogger()
@@ -64,12 +75,6 @@ def main():
         'failed_augmentations': 0,
         'augmentation_type_breakdown': {}
     }
-    
-    # Detect environment
-    is_kaggle = os.path.exists('/kaggle')
-    is_local = not is_kaggle
-    
-    print(f"🌍 Environment: {'Kaggle' if is_kaggle else 'Local'}")
     
     # Check for persistent notebook config (survives process restarts)
     config_override_file = '/kaggle/working/notebook_config.json' if is_kaggle else 'notebook_config.json'
