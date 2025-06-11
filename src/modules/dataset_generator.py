@@ -62,10 +62,18 @@ def get_token_count_estimate(text: str, tokenizer=None) -> int:
 def make_datasets(train_data: Dict, keys: List[str],
                   target_ttt: int, target_inference: int,
                   max_input_tokens: int = 2048, max_target_tokens: int = 512,
-                  model_path: str = None, airv_enabled_for_model: bool = True) -> Tuple[List, Dict, Dict]:
+                  model_path: str = None, airv_enabled_for_model: bool = True,
+                  augmentation_limits: Dict = None) -> Tuple[List, Dict, Dict]:
     """Generates TTT and inference datasets with token length filtering."""
     ttt_items = []
     inference_data_dict = {key: {'tasks': [], 'decs': []} for key in keys}
+    
+    # Default limits if not provided (maintains backward compatibility)
+    if augmentation_limits is None:
+        augmentation_limits = {
+            'max_ttt_augs_per_task': 100,
+            'max_inference_augs_per_task': 50
+        }
 
     # Initialize tokenizer for accurate token counting (if possible)
     tokenizer = None
@@ -230,7 +238,19 @@ def make_datasets(train_data: Dict, keys: List[str],
             num_tasks = len(keys)
             min_augs_per_task = max(1, target_inference // (num_tasks * 2) if num_tasks > 0 else target_inference)
             base_augs_per_task = max(min_augs_per_task, target_inference // num_tasks if num_tasks > 0 else target_inference)
-            extra_augs_needed = target_inference % num_tasks if num_tasks > 0 else 0
+            
+            # Apply per-task cap
+            max_augs_per_task = augmentation_limits.get('max_inference_augs_per_task', 50)
+            base_augs_per_task = min(base_augs_per_task, max_augs_per_task)
+            
+            print(f"  Augmentation distribution: {base_augs_per_task} base augs per task (capped at {max_augs_per_task})")
+            
+            # Recalculate effective total and extra augs with caps applied
+            effective_total = min(target_inference, num_tasks * max_augs_per_task)
+            extra_augs_needed = effective_total % num_tasks if num_tasks > 0 else 0
+            
+            if effective_total < target_inference:
+                print(f"  Reduced target from {target_inference} to {effective_total} due to per-task caps")
             
             debug_print(f"Distribution plan: {base_augs_per_task} base augs per task, {extra_augs_needed} tasks get +1 extra")
             debug_print(f"Minimum guaranteed per task: {min_augs_per_task}")

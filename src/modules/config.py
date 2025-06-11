@@ -24,13 +24,13 @@ DEBUG_MODE = True  # Set to True to enable detailed debugging output
 VERBOSE_LOGGING = False  # Set to True for extra verbose logging
 
 # RUN IDENTIFICATION
-RUN_TITLE = "ARC2025 Solution Run"  # Title for this run (used in HTML reports and logs)
+RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 
 # TEST MODE CONFIGURATION
-TEST_MODE = False
-TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TTT_ITEMS = 50
-TEST_MODE_INFERENCE_ITEMS = 20
+TEST_MODE = True
+TEST_MODE_NUM_TASKS = 100
+TEST_MODE_TTT_ITEMS = 500
+TEST_MODE_INFERENCE_ITEMS = 500
 
 # ENVIRONMENT DETECTION
 IS_KAGGLE = os.path.exists('/kaggle')
@@ -63,8 +63,8 @@ def get_data_path():
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            "/kaggle/input/arc-1-5-json/challenges.json"
-            # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
+            # "/kaggle/input/arc-1-5-json/challenges.json"
+            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     else:
         # Local development paths
@@ -89,16 +89,43 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        '/kaggle/input/codet5-large',
+        # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        # '/kaggle/input/codet5-small',
+        '/kaggle/input/codet5-small',
     ]
 else:
     # Local development - use dummy path or skip training
     MODEL_PATHS = [
         'local-dummy-model',  # Will skip actual model loading in local mode
     ]
+
+# Generate auto run title now that MODEL_PATHS and DATA_PATH are defined
+def generate_auto_run_title():
+    """Generate automatic run title based on current configuration"""
+    from datetime import datetime
+    
+    timestamp = datetime.now().strftime("%m%d_%H%M")
+    mode = "TEST" if TEST_MODE else "PROD"
+    
+    # Extract model name from path
+    if len(MODEL_PATHS) > 1:
+        model_name = "Mixed"
+    else:
+        model_path = MODEL_PATHS[0]
+        model_name = os.path.basename(model_path).replace('/kaggle/input/', '').replace('-', '').replace('_', '')
+    
+    # Extract dataset info
+    dataset_name = "challenges" if "challenges.json" in DATA_PATH else "eval"
+    
+    # TTT status
+    ttt_suffix = "TTT" if GLOBAL_TTT_ENABLED else "NoTTT"
+    
+    return f"ARC_{timestamp}_{mode}_{model_name}_{dataset_name}_{ttt_suffix}"
+
+# Set the auto-generated run title
+if RUN_TITLE is None:
+    RUN_TITLE = generate_auto_run_title()
 
 # AUGMENTATION CONFIGURATION
 AUGMENTATION_CONFIG = {
@@ -182,7 +209,7 @@ MODEL_SETTINGS = {
     '/kaggle/input/codet5-large': {
         'general': {
             'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
-            'ttt_enabled': False,
+            'ttt_enabled': True,
             'max_input_length': 2100,
             'max_target_length': 550,
             'max_generation_length': 550,
@@ -212,6 +239,16 @@ MODEL_SETTINGS = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 100,
+                'max_inference_augs_per_task': 50,
+                'scale_targets_with_tasks': True,
+                'target_scaling_factor': 0.7,
+                'min_total_targets': 1000,
+                'ttt_aug_item_max_multiplier': 0.8,
+                'inference_aug_item_max_multiplier': 0.8,
+                'low_item_threshold': 10
+            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -224,13 +261,17 @@ MODEL_SETTINGS = {
             'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
+            'use_mixed_precision_inference': False,
             'use_dynamic_batching': False, #True if not USE_TPU else False,
             'max_tokens_per_batch': 40000,
             # Diverse beam search settings
-            'use_diverse_beam_search': False,  # Enable diverse beam search
+            'use_diverse_beam_search': True,  # Enable diverse beam search
             'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
             'diverse_penalty': 0.5,            # Diversity penalty strength (lambda in paper)
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM (0.5 = 50% reduction)
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 3,              # Maximum number of OOM retry attempts
         }
     },
     '/kaggle/input/lt5-arc': {
@@ -265,6 +306,16 @@ MODEL_SETTINGS = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 150,
+                'max_inference_augs_per_task': 75,
+                'scale_targets_with_tasks': True,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 2000,
+                'ttt_aug_item_max_multiplier': 0.7,
+                'inference_aug_item_max_multiplier': 0.9,
+                'low_item_threshold': 8
+            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -284,12 +335,16 @@ MODEL_SETTINGS = {
             'use_diverse_beam_search': True,   # Enable diverse beam search for this model
             'diverse_num_groups': 2,           # Number of diverse groups
             'diverse_penalty': 0.8,            # Higher penalty for more diversity
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 3,              # Maximum number of OOM retry attempts
         }
     },
     '/kaggle/input/codet5-small': {
         'general': {
             'airv_enabled': True,
-            'ttt_enabled': True,
+            'ttt_enabled': False,
             'max_input_length': 2600,
             'max_target_length': 600,
             'max_generation_length': 600,
@@ -307,7 +362,7 @@ MODEL_SETTINGS = {
         'training': {
             'self_ensemble_count': 1,
             'learning_rate': 3e-5,
-            'weight_decay': 0.03,
+            'weight_decay': 0.01,
             'num_train_epochs': 1,
             'gradient_accumulation_steps': 16,
             'gradient_checkpointing': False,
@@ -319,12 +374,22 @@ MODEL_SETTINGS = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 80,
+                'max_inference_augs_per_task': 40,
+                'scale_targets_with_tasks': True,
+                'target_scaling_factor': 0.8,
+                'min_total_targets': 500,
+                'ttt_aug_item_max_multiplier': 0.9,
+                'inference_aug_item_max_multiplier': 0.8,
+                'low_item_threshold': 15
+            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
             'eval_batch_size': 80 if not USE_TPU else 18,
-            'num_beams': 1,
-            'num_return_sequences': 1,
+            'num_beams': 4,
+            'num_return_sequences': 4,
             'top_k': 50,
             'top_p': 0.95,
             'temperature': 0.0,
@@ -333,11 +398,15 @@ MODEL_SETTINGS = {
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
             'use_dynamic_batching': True if not USE_TPU else False,
-            'max_tokens_per_batch': 1500000,
+            'max_tokens_per_batch': 200000,
             # Diverse beam search settings
-            'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
-            'diverse_num_groups': 2,
+            'use_diverse_beam_search': True,  # Disabled for this model (num_beams=1)
+            'diverse_num_groups': 4,
             'diverse_penalty': 0.5,
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 3,              # Maximum number of OOM retry attempts
         }
     },     
     '/kaggle/input/arc-lt5-large': {
@@ -369,6 +438,16 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'min_ttt_augmentations': 4 if TEST_MODE else 90,
             'max_ttt_augmentations': 4 if TEST_MODE else 100,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 120,
+                'max_inference_augs_per_task': 60,
+                'scale_targets_with_tasks': True,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 1500,
+                'ttt_aug_item_max_multiplier': 0.75,
+                'inference_aug_item_max_multiplier': 0.85,
+                'low_item_threshold': 12
+            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -390,6 +469,10 @@ MODEL_SETTINGS = {
             'use_diverse_beam_search': True,   # Enable for this large model
             'diverse_num_groups': 2,
             'diverse_penalty': 0.6,            # Moderate diversity penalty
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 3,              # Maximum number of OOM retry attempts
         }
     },
     'local-dummy-model': { # Example for local testing
@@ -403,6 +486,16 @@ MODEL_SETTINGS = {
         'training': {
             'self_ensemble_count': 1,
             'target_total_ttt_items': 10,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 5,
+                'max_inference_augs_per_task': 3,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 1.0,
+                'min_total_targets': 5,
+                'ttt_aug_item_max_multiplier': 1.0,
+                'inference_aug_item_max_multiplier': 1.0,
+                'low_item_threshold': 2
+            },
         },
         'inference': {
             'target_total_inference_items': 10,
@@ -411,6 +504,10 @@ MODEL_SETTINGS = {
             'use_diverse_beam_search': False,  # Disabled for dummy model
             'diverse_num_groups': 2,
             'diverse_penalty': 0.5,
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 3,              # Maximum number of OOM retry attempts
         }
     }
 }
@@ -491,6 +588,10 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None, no
             MODEL_PATHS = notebook_config['MODEL_PATHS']
         if 'DATA_PATH' in notebook_config:
             DATA_PATH = notebook_config['DATA_PATH']
+            
+        # Regenerate RUN_TITLE if not explicitly overridden
+        if 'RUN_TITLE' not in notebook_config:
+            RUN_TITLE = generate_auto_run_title()
 
     if notebook_model_settings:
         # Override model settings using deep update

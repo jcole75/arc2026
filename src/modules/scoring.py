@@ -248,13 +248,19 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
                     'top1_scores': [],
                     'top2_scores': [],
                     'pixel_top1': [],
-                    'pixel_top2': []
+                    'pixel_top2': [],
+                    'weights': [],
+                    'top1_contributions': [],
+                    'top2_contributions': []
                 }
             
             item_position_stats[idx]['top1_scores'].append(float(is_top1))
             item_position_stats[idx]['top2_scores'].append(float(is_top2))
             item_position_stats[idx]['pixel_top1'].append(pixel_top1)
             item_position_stats[idx]['pixel_top2'].append(pixel_top2)
+            item_position_stats[idx]['weights'].append(weight)
+            item_position_stats[idx]['top1_contributions'].append(weight if is_top1 else 0.0)
+            item_position_stats[idx]['top2_contributions'].append(weight if is_top2 else 0.0)
 
             item_results.append({
                 "task_id": task_id,
@@ -306,12 +312,21 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
     # Calculate statistics by test item position
     position_stats = {}
     for pos, stats in item_position_stats.items():
+        total_top1_contribution = sum(stats['top1_contributions'])
+        total_top2_contribution = sum(stats['top2_contributions'])
+        total_possible_contribution = sum(stats['weights'])
+        avg_weight = sum(stats['weights']) / len(stats['weights']) if stats['weights'] else 0.0
+        
         position_stats[f"position_{pos}"] = {
             "count": len(stats['top1_scores']),
             "top1_accuracy": sum(stats['top1_scores']) / len(stats['top1_scores']) if stats['top1_scores'] else 0.0,
             "top2_accuracy": sum(stats['top2_scores']) / len(stats['top2_scores']) if stats['top2_scores'] else 0.0,
             "pixel_accuracy_top1": sum(stats['pixel_top1']) / len(stats['pixel_top1']) if stats['pixel_top1'] else 0.0,
             "pixel_accuracy_top2": sum(stats['pixel_top2']) / len(stats['pixel_top2']) if stats['pixel_top2'] else 0.0,
+            "top1_total_contribution": total_top1_contribution,
+            "top2_total_contribution": total_top2_contribution,
+            "total_possible_contribution": total_possible_contribution,
+            "average_weight_per_item": avg_weight,
         }
 
     # Add augmentation metadata if provided
@@ -364,14 +379,28 @@ def print_scoring_summary(scoring_results: Dict):
     
     if position_stats:
         print(f"\n📈 Accuracy by Test Item Position:")
+        total_top1_contrib = 0.0
+        total_top2_contrib = 0.0
+        total_possible_contrib = 0.0
+        
         for pos_key in sorted(position_stats.keys(), key=lambda x: int(x.split('_')[1])):
             pos_data = position_stats[pos_key]
             pos_num = pos_key.split('_')[1]
             pos_top1_raw = int(pos_data['top1_accuracy'] * pos_data['count'])
             pos_top2_raw = int(pos_data['top2_accuracy'] * pos_data['count'])
-            print(f"  • Position {pos_num} ({pos_data['count']} items):")
+            
+            total_top1_contrib += pos_data['top1_total_contribution']
+            total_top2_contrib += pos_data['top2_total_contribution']
+            total_possible_contrib += pos_data['total_possible_contribution']
+            
+            print(f"  • Position {pos_num} ({pos_data['count']} items, avg weight: {pos_data['average_weight_per_item']:.3f}):")
             print(f"    - Top-1: {pos_data['top1_accuracy']:.3f} ({pos_data['top1_accuracy']*100:.1f}%) - {pos_top1_raw}/{pos_data['count']} items")
             print(f"    - Top-2: {pos_data['top2_accuracy']:.3f} ({pos_data['top2_accuracy']*100:.1f}%) - {pos_top2_raw}/{pos_data['count']} items")
+            print(f"    - Contributes {pos_data['top1_total_contribution']:.3f}/{pos_data['total_possible_contribution']:.3f} points (Top-1) | {pos_data['top2_total_contribution']:.3f}/{pos_data['total_possible_contribution']:.3f} points (Top-2)")
+        
+        print(f"\n📊 Total Contribution Summary:")
+        print(f"  • All positions combined: {total_top1_contrib:.3f}/{total_possible_contrib:.3f} points (Top-1) | {total_top2_contrib:.3f}/{total_possible_contrib:.3f} points (Top-2)")
+        print(f"  • Overall efficiency: {total_top1_contrib/total_possible_contrib*100:.1f}% (Top-1) | {total_top2_contrib/total_possible_contrib*100:.1f}% (Top-2)")
 
 
 def plot_grid_with_errors(ax, grid, correct_grid, title="", gridlines=True):

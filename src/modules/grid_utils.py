@@ -131,11 +131,29 @@ def makeprompt(task: dict) -> str:
 
 def output_to_string(output: str) -> str:
     """Extracts grid string from model output."""
+    # Debug: Track the parsing steps for empty outputs
+    original_length = len(output)
+    
     # remove anything non-numeric, non-literal-space, or non-period
-    output = re.sub(r'[^0-9 .]', '', output)
+    cleaned_output = re.sub(r'[^0-9 .]', '', output)
+    cleaned_length = len(cleaned_output)
+    
     # take the part of the string before the period
-    output_parts = output.replace('\\n', ' ').strip().split('.')[0].strip().split(' ')
-    return ' '.join([part for part in output_parts if part][4:])  # Skip first 4 parts (size, height, width, symbols)
+    output_parts = cleaned_output.replace('\\n', ' ').strip().split('.')[0].strip().split(' ')
+    valid_parts = [part for part in output_parts if part]
+    
+    # Skip first 4 parts (size, height, width, symbols)
+    grid_parts = valid_parts[4:] if len(valid_parts) > 4 else []
+    result = ' '.join(grid_parts)
+    
+    # Debug logging for empty results
+    if not result and original_length > 0:
+        print(f"[DEBUG] output_to_string parsing: orig_len={original_length}, cleaned_len={cleaned_length}, valid_parts={len(valid_parts)}, grid_parts={len(grid_parts)}")
+        print(f"[DEBUG]   Original: '{output[:100]}...'")
+        print(f"[DEBUG]   Cleaned: '{cleaned_output[:100]}...'")
+        print(f"[DEBUG]   Valid parts: {valid_parts[:10]}")  # First 10 parts only
+    
+    return result
 
 def output_to_grid(output: str) -> Optional[List[List[int]]]:
     """Converts model output to grid. Returns None for invalid parsing instead of [[0]]."""
@@ -143,7 +161,7 @@ def output_to_grid(output: str) -> Optional[List[List[int]]]:
         grid_str = output_to_string(output)
         if not grid_str:
             # Debug: Print why grid_str is empty
-            print(f"[DEBUG] Empty grid_str from output: {output}...") #[:200]
+            print(f"[DEBUG] Empty grid_str from output: {output[:200]}...")
             return None
 
         parsed_rows_intermediate = []
