@@ -28,16 +28,16 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 
 # TEST MODE CONFIGURATION
 TEST_MODE = False
-TEST_MODE_NUM_TASKS = 100
-TEST_MODE_TTT_ITEMS = 5000
-TEST_MODE_INFERENCE_ITEMS = 2000
+TEST_MODE_NUM_TASKS = 10
+TEST_MODE_TTT_ITEMS = 1000
+TEST_MODE_INFERENCE_ITEMS = 1000
 
 # ENVIRONMENT DETECTION
 IS_KAGGLE = os.path.exists('/kaggle')
 IS_LOCAL = not IS_KAGGLE
 
 # GLOBAL DEFAULTS
-USE_TPU = True  # Set to True to use JAX/Flax TPU training and inference
+USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
                  # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
@@ -89,10 +89,10 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        '/kaggle/input/codet5-large',
+        # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        # '/kaggle/input/codet5-small',
+        '/kaggle/input/codet5-small',
     ]
 else:
     # Local development - use dummy path or skip training
@@ -323,7 +323,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 15
+                'low_item_threshold': 2 if TEST_MODE else 15
             },
         },
         'inference': {
@@ -390,7 +390,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 15
+                'low_item_threshold': 2 if TEST_MODE else 15
             },
         },
         'inference': {
@@ -420,7 +420,7 @@ MODEL_SETTINGS = {
     '/kaggle/input/codet5-small': {
         'general': {
             'airv_enabled': True,
-            'ttt_enabled': True,
+            'ttt_enabled': False,
             'max_input_length': 3200,
             'max_target_length': 600,
             'max_generation_length': 600,
@@ -458,12 +458,12 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 15
+                'low_item_threshold': 2 if TEST_MODE else 15
             },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 80 if not USE_TPU else 18,
+            'eval_batch_size': 15 if not USE_TPU else 18,
             'num_beams': 4,
             'num_return_sequences': 4,
             'top_k': 50,
@@ -522,7 +522,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 15
+                'low_item_threshold': 2 if TEST_MODE else 15
             },
         },
         'inference': {
@@ -570,7 +570,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 5,
                 'ttt_aug_item_max_multiplier': 1.0,
                 'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 2
+                'low_item_threshold': 1 if TEST_MODE else 2
             },
         },
         'inference': {
