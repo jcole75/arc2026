@@ -24,7 +24,9 @@ from .modules.dataset_generator import make_datasets, prep_ttt_dataset
 from .modules.distributed_executor import train_distributed, predict_distributed
 from .modules.submission_handler import make_submission
 from .modules.confidence_filter import apply_confidence_filter
-from .modules.utils import setup_multiprocessing, cleanup_directories, setup_kaggle_environment, display_working_directory_contents
+from .modules.utils import (setup_multiprocessing, cleanup_directories, setup_kaggle_environment, 
+                             display_working_directory_contents, average_model_weights, validate_models_for_averaging,
+                             get_model_ensemble_paths, cleanup_ensemble_models)
 from .modules.scoring import score_if_solutions_available
 
 # Ensure these are available for the new post-processing logic
@@ -214,40 +216,214 @@ def main():
         is_ttt_enabled_for_model = get_nested_setting('ttt_enabled', 'general', True) and GLOBAL_TTT_ENABLED
         is_airv_enabled_for_model = get_nested_setting('airv_enabled', 'general', True) # Default to True
         num_ensemble_runs = get_nested_setting('self_ensemble_count', 'training', 1)
+        model_averaging_enabled = get_nested_setting('model_averaging', 'training', False)
         
         print(f"\n{'='*70}")
         print(f"🚀 {RUN_TITLE}")
         print(f"📍 Processing Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
         print(f"  TTT Enabled: {is_ttt_enabled_for_model}, AIRV Enabled: {is_airv_enabled_for_model}, Ensemble Runs: {num_ensemble_runs}")
+        print(f"  Model Averaging: {model_averaging_enabled}")
         print(f"{'='*70}")
         
-        # Perform multiple runs
-        for run_num in range(num_ensemble_runs):
-            # Check time limit
-            if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
-                print(f"Time limit approaching during run {run_num+1} for model {model_basename}. Stopping runs.", file=sys.stderr)
-                break
+        # Model averaging workflow: TTT multiple times -> average -> inference once
+        # Note: Model averaging only makes sense when TTT is enabled (to create different models to average)
+        if model_averaging_enabled and is_ttt_enabled_for_model and num_ensemble_runs > 1 and not model_basename.startswith('local-dummy'):
+            # Model Averaging Mode: Separate TTT and Inference phases
+            print(f"\n🔄 Model Averaging Mode: Running {num_ensemble_runs} TTT iterations followed by single inference")
             
-            # Check early termination condition based on low item threshold
-            scaling_config = get_nested_setting('augmentation_scaling', 'training', {})
-            low_threshold = scaling_config.get('low_item_threshold', 10)
-            if len(active_task_keys) <= low_threshold:
-                print(f"🎯 Early termination: Active tasks ({len(active_task_keys)}) at or below threshold ({low_threshold})")
-                print(f"   Ending ensemble runs for model {model_basename} and proceeding to submission.")
-                break
+            # Prepare ensemble model paths
+            ensemble_model_paths = get_model_ensemble_paths(RELOAD_PATH, num_ensemble_runs)
+            successful_ensemble_paths = []
             
-            run_start_time = time.time()
-            print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
+            # Phase 1: TTT Training (multiple runs)
+            print(f"\n=== TTT Training Phase: {num_ensemble_runs} iterations ===")
             
-            # Ensure submission file exists before this run (safety check)
-            if not os.path.exists(SUBMISSION_PATH):
-                print("⚠️  Submission file missing, recreating...")
-                make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
+            for run_num in range(num_ensemble_runs):
+                # Check time limit
+                if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
+                    print(f"Time limit approaching during TTT run {run_num+1}. Stopping TTT phase.", file=sys.stderr)
+                    break
+                
+                # Check early termination condition
+                scaling_config = get_nested_setting('augmentation_scaling', 'training', {})
+                low_threshold = scaling_config.get('low_item_threshold', 10)
+                if len(active_task_keys) <= low_threshold:
+                    print(f"🎯 Early termination: Active tasks ({len(active_task_keys)}) at or below threshold ({low_threshold})")
+                    break
+                
+                current_ensemble_path = ensemble_model_paths[run_num]
+                print(f"\n--- TTT Run {run_num+1}/{num_ensemble_runs} (Path: {current_ensemble_path}) ---")
+                
+                # TTT training for this ensemble model
+                success = False
+                try:
+                    # Prepare data for active tasks
+                    data_for_active_tasks = {key: all_task_data[key] for key in active_task_keys if key in all_task_data}
+                    
+                    # Generate TTT dataset for this run
+                    target_ttt_items_count = get_nested_setting('target_total_ttt_items', 'training', 0)
+                    max_input_tokens = get_nested_setting('max_input_length', 'general', 2048)
+                    max_target_tokens = get_nested_setting('max_target_length', 'general', 512)
+                    enable_token_filtering = get_nested_setting('enable_token_filtering', 'general', True)
+                    filter_tokens_early = get_nested_setting('filter_tokens_early', 'general', True)
+                    
+                    # Calculate augmentation caps
+                    base_ttt_cap = scaling_config.get('max_ttt_augs_per_task', 100)
+                    ttt_multiplier = scaling_config.get('ttt_aug_item_max_multiplier', 1.0)
+                    current_ttt_cap = int(base_ttt_cap * (ttt_multiplier ** run_num))
+                    
+                    augmentation_limits = {
+                        'max_ttt_augs_per_task': current_ttt_cap,
+                        'max_inference_augs_per_task': 0  # No inference needed for TTT-only runs
+                    }
+                    
+                    ttt_items_generated, _, _ = make_datasets(
+                        data_for_active_tasks, list(data_for_active_tasks.keys()),
+                        target_ttt_items_count, 0,  # No inference items needed
+                        max_input_tokens, max_target_tokens, model_path_current,
+                        airv_enabled_for_model=is_airv_enabled_for_model,
+                        augmentation_limits=augmentation_limits,
+                        filter_tokens_early=filter_tokens_early,
+                        enable_token_filtering=enable_token_filtering
+                    )
+                    
+                    if ttt_items_generated:
+                        print(f"  Generated {len(ttt_items_generated)} TTT items for ensemble {run_num+1}")
+                        train_hf_dataset, _ = prep_ttt_dataset(ttt_items_generated, TEST_SIZE)
+                        
+                        if len(train_hf_dataset) > 0:
+                            # Prepare training arguments
+                            training_arguments_for_script = {}
+                            for k in ['learning_rate', 'weight_decay', 'num_train_epochs',
+                                      'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 
+                                      'trainable_layer_patterns']:
+                                value = get_nested_setting(k, 'training')
+                                if value is not None: 
+                                    training_arguments_for_script[k] = value
+                            
+                            for k in ['max_input_length', 'max_target_length']:
+                                value = get_nested_setting(k, 'general')
+                                if value is not None: 
+                                    training_arguments_for_script[k] = value
+                            
+                            use_bf16 = get_nested_setting('use_bf16', 'training', False)
+                            use_fp16 = get_nested_setting('use_fp16', 'training', False)
+                            train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
+                            
+                            training_arguments_for_script.update({
+                                'use_mixed_precision': use_bf16 or use_fp16, 
+                                'use_bf16': use_bf16, 
+                                'use_fp16': use_fp16,
+                                'use_gradient_checkpointing': get_nested_setting('gradient_checkpointing', 'training', False),
+                                'per_device_train_batch_size': train_batch_size,
+                                'gradient_accumulation_steps': get_nested_setting('gradient_accumulation_steps', 'training', 16),
+                                'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
+                                'seed': int(time.time() * 1000) % 100000 + run_num, # Unique seed per run
+                                'warmup_ratio': 0.1,
+                                'save_steps': 10000, 
+                                'eval_steps': 10000,
+                                'tokenizer_dropout_enabled': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
+                                'tokenizer_dropout_rate': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
+                                'enable_token_filtering': enable_token_filtering,
+                                'filter_tokens_early': filter_tokens_early,
+                            })
+                            
+                            print(f"  Starting TTT training for ensemble {run_num+1}...")
+                            train_distributed(model_path_current, train_hf_dataset, current_ensemble_path, training_arguments_for_script)
+                            
+                            # Verify the model was saved successfully
+                            # Check for multiple possible model file names
+                            model_files_to_check = [
+                                'pytorch_model.bin',
+                                'model.safetensors', 
+                                'pytorch_model.safetensors',
+                                'model.bin'
+                            ]
+                            
+                            model_file_found = False
+                            for model_file in model_files_to_check:
+                                model_path = os.path.join(current_ensemble_path, model_file)
+                                if os.path.exists(model_path):
+                                    print(f"  ✅ TTT ensemble {run_num+1} completed successfully (found {model_file})")
+                                    model_file_found = True
+                                    success = True
+                                    break
+                            
+                            if not model_file_found:
+                                # List what files are actually present for debugging
+                                if os.path.exists(current_ensemble_path):
+                                    files_present = os.listdir(current_ensemble_path)
+                                    print(f"  ❌ TTT ensemble {run_num+1} failed: no model file found")
+                                    print(f"      Files present: {files_present}")
+                                else:
+                                    print(f"  ❌ TTT ensemble {run_num+1} failed: output directory not found")
+                        else:
+                            print(f"  ⚠️  TTT dataset empty for ensemble {run_num+1}")
+                    else:
+                        print(f"  ⚠️  No TTT items generated for ensemble {run_num+1}")
+                        
+                except Exception as e:
+                    print(f"  ❌ TTT ensemble {run_num+1} failed with exception: {e}")
+                    traceback.print_exc(file=sys.stderr)
+                
+                if success:
+                    successful_ensemble_paths.append(current_ensemble_path)
+                else:
+                    print(f"TTT run {run_num+1} failed, excluding from averaging")
+                
+                # Aggressive memory cleanup between TTT runs to prevent OOM
+                import gc
+                gc.collect()
+                if torch and torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                    print(f"  🧹 GPU memory cleared after TTT run {run_num+1}")
             
-            # Initialize run statistics
+            # Phase 2: Model Averaging
+            averaging_success = False
+            if len(successful_ensemble_paths) >= 2:
+                print(f"\n=== Model Averaging Phase: Averaging {len(successful_ensemble_paths)} models ===")
+                
+                # Additional memory cleanup before averaging
+                import gc
+                gc.collect()
+                if torch and torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                    print(f"  🧹 GPU memory cleared before model averaging")
+                averaged_model_path = f"{RELOAD_PATH}_averaged"
+                
+                if validate_models_for_averaging(successful_ensemble_paths):
+                    averaging_success = average_model_weights(
+                        successful_ensemble_paths, 
+                        averaged_model_path, 
+                        device='cpu'  # Use CPU to avoid GPU memory issues
+                    )
+                    
+                    if averaging_success:
+                        model_path_for_inference = averaged_model_path
+                        print(f"✅ Model averaging successful. Using averaged model: {averaged_model_path}")
+                        
+                        # Clean up individual ensemble models to save space
+                        cleanup_ensemble_models(successful_ensemble_paths, keep_averaged=True)
+                    else:
+                        print(f"❌ Model averaging failed. Using first successful model: {successful_ensemble_paths[0]}")
+                        model_path_for_inference = successful_ensemble_paths[0]
+                else:
+                    print(f"❌ Model validation failed. Using first successful model: {successful_ensemble_paths[0]}")
+                    model_path_for_inference = successful_ensemble_paths[0]
+            elif len(successful_ensemble_paths) == 1:
+                print(f"⚠️  Only one successful TTT model. Using without averaging: {successful_ensemble_paths[0]}")
+                model_path_for_inference = successful_ensemble_paths[0]
+            else:
+                print(f"❌ No successful TTT models. Using original model: {model_path_current}")
+                model_path_for_inference = model_path_current
+            
+            # Phase 3: Single Inference Run
+            print(f"\n=== Inference Phase: Single run with {'averaged' if averaging_success else 'best'} model ===")
+            
+            # Initialize run stats for the inference phase
             run_stats = {
-                "start_time": run_start_time,
-                "ttt_items": 0,
+                "start_time": time.time(),
+                "ttt_items": sum(len(successful_ensemble_paths) for _ in successful_ensemble_paths),  # Total TTT items across all ensembles
                 "inference_items": 0,
                 "active_tasks_before": len(active_task_keys),
                 "raw_outputs": 0,
@@ -255,76 +431,33 @@ def main():
                 "valid_outputs": 0
             }
             
-            if not active_task_keys:
-                print("No active tasks remaining for this run. Skipping.", file=sys.stderr)
-                break
-            
-            # Prepare data for active tasks
+            # Generate inference dataset for the averaged model
             data_for_active_tasks = {key: all_task_data[key] for key in active_task_keys if key in all_task_data}
-            
-            # Calculate dynamic targets and augmentation caps
-            target_ttt_items_count = get_nested_setting('target_total_ttt_items', 'training', 0) if is_ttt_enabled_for_model else 0
             target_inference_items_count = get_nested_setting('target_total_inference_items', 'inference', 0)
-            
-            # Apply progressive multipliers for per-task caps
-            ttt_multiplier = scaling_config.get('ttt_aug_item_max_multiplier', 1.0)
-            inference_multiplier = scaling_config.get('inference_aug_item_max_multiplier', 1.0)
-            
-            # Calculate progressive caps (run_num is 0-indexed)
-            base_ttt_cap = scaling_config.get('max_ttt_augs_per_task', 100)
-            base_inference_cap = scaling_config.get('max_inference_augs_per_task', 50)
-            
-            current_ttt_cap = int(base_ttt_cap * (ttt_multiplier ** run_num))
-            current_inference_cap = int(base_inference_cap * (inference_multiplier ** run_num))
-            
-            print(f"Run {run_num+1} augmentation caps: TTT={current_ttt_cap}, Inference={current_inference_cap}")
-            
-            # Scale down targets if configured and not first run
-            if run_num > 0 and scaling_config.get('scale_targets_with_tasks', True):
-                task_ratio = len(active_task_keys) / len(all_task_keys_loaded)
-                scaling_factor = scaling_config.get('target_scaling_factor', 0.7)
-                
-                target_ttt_items_count = max(
-                    scaling_config.get('min_total_targets', 1000),
-                    int(target_ttt_items_count * task_ratio * scaling_factor)
-                )
-                target_inference_items_count = max(
-                    scaling_config.get('min_total_targets', 1000),
-                    int(target_inference_items_count * task_ratio * scaling_factor)
-                )
-                
-                print(f"Scaled targets for run {run_num+1}: TTT={target_ttt_items_count}, Inference={target_inference_items_count}")
-            
-            print(f"Generating TTT/Inference datasets for {len(data_for_active_tasks)} active tasks...")
-            active_keys = list(data_for_active_tasks.keys())
-            
             max_input_tokens = get_nested_setting('max_input_length', 'general', 2048)
             max_target_tokens = get_nested_setting('max_target_length', 'general', 512)
             enable_token_filtering = get_nested_setting('enable_token_filtering', 'general', True)
             filter_tokens_early = get_nested_setting('filter_tokens_early', 'general', True)
             
-            # Pass augmentation limits to dataset generator
+            # Calculate augmentation caps for inference
+            base_inference_cap = scaling_config.get('max_inference_augs_per_task', 50)
             augmentation_limits = {
-                'max_ttt_augs_per_task': current_ttt_cap,
-                'max_inference_augs_per_task': current_inference_cap
+                'max_ttt_augs_per_task': 0,  # No TTT needed for inference-only run
+                'max_inference_augs_per_task': base_inference_cap
             }
             
-            ttt_items_generated, inference_data_generated, dataset_augmentation_stats = make_datasets(
-                data_for_active_tasks, active_keys,
-                target_ttt_items_count, target_inference_items_count,
+            # Generate inference dataset
+            _, inference_data_generated, dataset_augmentation_stats = make_datasets(
+                data_for_active_tasks, list(data_for_active_tasks.keys()),
+                0, target_inference_items_count,  # No TTT items needed
                 max_input_tokens, max_target_tokens, model_path_current,
-                airv_enabled_for_model=is_airv_enabled_for_model, # Pass AIRV setting
-                augmentation_limits=augmentation_limits, # New parameter
-                filter_tokens_early=filter_tokens_early, # Pass token filtering timing setting
-                enable_token_filtering=enable_token_filtering # Pass token filtering enable/disable setting
+                airv_enabled_for_model=is_airv_enabled_for_model,
+                augmentation_limits=augmentation_limits,
+                filter_tokens_early=filter_tokens_early,
+                enable_token_filtering=enable_token_filtering
             )
             
-            # Update run stats
-            run_stats["ttt_items"] = len(ttt_items_generated) if ttt_items_generated else 0
-            total_inference_tasks = sum(len(data.get('tasks', [])) for data in inference_data_generated.values())
-            run_stats["inference_items"] = total_inference_tasks
-            
-            # Update global augmentation statistics
+            # Update global augmentation statistics (same as TTT-enabled path)
             global_augmentation_stats['total_augmentations_generated'] += dataset_augmentation_stats.get('total_augmentations_generated', 0)
             global_augmentation_stats['successful_augmentations'] += dataset_augmentation_stats.get('successful_augmentations', 0)
             global_augmentation_stats['failed_augmentations'] += dataset_augmentation_stats.get('failed_augmentations', 0)
@@ -348,125 +481,54 @@ def main():
                         (prev_rate * prev_count + new_rate * new_count) / total_count
                 global_augmentation_stats['augmentation_type_breakdown'][aug_type]['count'] = total_count
             
-            if ttt_items_generated and DEBUG_MODE:
-                print(f"[DEBUG] TTT Dataset Sample (first 2 items):")
-                for i, (prompt, answer) in enumerate(ttt_items_generated[:2]):
-                    print(f"  TTT Item {i+1}: Prompt: {prompt[:150]}... Answer: {answer}")
-            elif DEBUG_MODE:
-                print(f"[DEBUG] TTT Dataset is empty!")
-            
-            model_path_for_this_run = model_path_current
-            
-            # Test-Time Training phase
-            if is_ttt_enabled_for_model and ttt_items_generated and not model_basename.startswith('local-dummy'):
-                print("Preparing TTT dataset for training...")
-                train_hf_dataset, _ = prep_ttt_dataset(ttt_items_generated, TEST_SIZE)
-                
-                if len(train_hf_dataset) > 0:
-                    print(f"Starting TTT (fine-tuning) with {len(train_hf_dataset)} examples...")
-                    
-                    training_arguments_for_script = {}
-                    for k in ['learning_rate', 'weight_decay', 'num_train_epochs',
-                              'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 
-                              'trainable_layer_patterns']:
-                        value = get_nested_setting(k, 'training')
-                        if value is not None: training_arguments_for_script[k] = value
-                    
-                    for k in ['max_input_length', 'max_target_length']:
-                        value = get_nested_setting(k, 'general')
-                        if value is not None: training_arguments_for_script[k] = value
-                    
-                    use_bf16 = get_nested_setting('use_bf16', 'training', False)
-                    use_fp16 = get_nested_setting('use_fp16', 'training', False)
-                    train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
-                    
-                    training_arguments_for_script.update({
-                        'use_mixed_precision': use_bf16 or use_fp16, 'use_bf16': use_bf16, 'use_fp16': use_fp16,
-                        'use_gradient_checkpointing': get_nested_setting('gradient_checkpointing', 'training', False),
-                        'per_device_train_batch_size': train_batch_size,
-                        'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
-                        'seed': int(time.time() * 1000) % 100000, 'warmup_ratio': 0.1,
-                        'save_steps': 10000, 'eval_steps': 10000,
-                        'tokenizer_dropout_enabled': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
-                        'tokenizer_dropout_rate': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
-                        'enable_token_filtering': enable_token_filtering,  # Pass the token filtering enable/disable setting
-                        'filter_tokens_early': filter_tokens_early,  # Pass the token filtering timing setting
-                    })
-                    
-                    try:
-                        train_distributed(model_path_current, train_hf_dataset, RELOAD_PATH, training_arguments_for_script)
-                        model_path_for_this_run = RELOAD_PATH
-                        print("TTT successful. Using fine-tuned model from:", RELOAD_PATH)
-                    except Exception as e_train:
-                        print(f"TTT (fine-tuning) failed for model {model_basename}: {e_train}", file=sys.stderr)
-                        traceback.print_exc(file=sys.stderr)
-                        model_path_for_this_run = model_path_current
-                else:
-                    print("TTT dataset is empty. Skipping fine-tuning phase.", file=sys.stderr)
-            elif model_basename.startswith('local-dummy'):
-                print("Skipping TTT for local dummy model.")
-            
-            # Inference phase
             inference_data_for_active_tasks_current_run = {
                 key: val for key, val in inference_data_generated.items()
                 if key in active_task_keys and val.get('tasks')
             }
             
-            if inference_data_for_active_tasks_current_run and DEBUG_MODE:
-                first_key = list(inference_data_for_active_tasks_current_run.keys())[0]
-                first_data = inference_data_for_active_tasks_current_run[first_key]
-                tasks = first_data.get('tasks', [])
-                print(f"[DEBUG] Inference Dataset Sample (first task):")
-                from .modules.grid_utils import makeprompt
-                if tasks: print(f"  Task {first_key}: Inference Prompt: {makeprompt(tasks[0])[:150]}...")
-                else: print(f"  Task {first_key}: NO TASKS FOUND!")
-                print(f"    Total inference tasks for this key: {len(tasks)}")                
-            
             if inference_data_for_active_tasks_current_run:
-                if model_basename.startswith('local-dummy'):
-                    print(f"Skipping inference for local dummy model. Generating mock predictions...")
-                    mock_raw_predictions_complex = {}
-                    for task_key_dummy in inference_data_for_active_tasks_current_run.keys():
-                        mock_raw_predictions_complex[task_key_dummy] = [
-                            {'texts': ["5 2 2 01 01 10", "5 2 2 01 10 01"], 'decoder': {'geom_name': 'identity', 'colmap_inv': {0:0, 1:1}}},
-                            {'texts': ["5 2 2 01 01 10", "5 2 2 01 10 01"], 'decoder': {'geom_name': 'rot180', 'colmap_inv': {0:0, 1:1}}}
-                        ]
-                    raw_predictions_from_run_complex = mock_raw_predictions_complex
-                else: # Actual model inference
-                    print(f"Running inference on {len(inference_data_for_active_tasks_current_run)} active tasks...")
-                    prediction_script_settings = {}
-                    for k in ['eval_batch_size', 'num_beams', 'num_return_sequences',
-                              'top_k', 'top_p', 'temperature', 'max_generation_length',
-                              'use_mixed_precision_inference', 'use_dynamic_batching', 'max_tokens_per_batch']:
-                        value = get_nested_setting(k, 'inference')
-                        if value is not None: prediction_script_settings[k] = value
-                    
-                    max_input_length_inf = get_nested_setting('max_input_length', 'general')
-                    if max_input_length_inf is not None: prediction_script_settings['max_input_length'] = max_input_length_inf
-                    
-                    prediction_script_settings.update({
-                        'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
-                        'expand_factor': EXPAND_FACTOR if is_airv_enabled_for_model else 0.0,
-                        'prune_factor': PRUNE_FACTOR if is_airv_enabled_for_model else 0.0,
-                        'filter_tokens_early': filter_tokens_early  # Pass the token filtering setting
-                    })
-                    
-                    if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
-                        prediction_script_settings['num_return_sequences'] = prediction_script_settings['num_beams']
-                    
-                    raw_predictions_from_run_complex = predict_distributed(
-                        model_path_for_this_run, 
-                        inference_data_for_active_tasks_current_run,
-                        list(inference_data_for_active_tasks_current_run.keys()),
-                        prediction_script_settings
-                    )
-
-                # Post-processing logic for both mock and real inference
-                print(f"Post-processing {sum(len(v) for v in raw_predictions_from_run_complex.values())} augmented predictions from run...")
+                total_inference_tasks = sum(len(data.get('tasks', [])) for data in inference_data_generated.values())
+                run_stats["inference_items"] = total_inference_tasks
+                
+                print(f"Running inference on {len(inference_data_for_active_tasks_current_run)} active tasks with averaged model...")
+                
+                # Set up inference parameters
+                prediction_script_settings = {}
+                for k in ['eval_batch_size', 'num_beams', 'num_return_sequences',
+                          'top_k', 'top_p', 'temperature', 'max_generation_length',
+                          'use_mixed_precision_inference', 'use_dynamic_batching', 'max_tokens_per_batch']:
+                    value = get_nested_setting(k, 'inference')
+                    if value is not None: prediction_script_settings[k] = value
+                
+                max_input_length_inf = get_nested_setting('max_input_length', 'general')
+                if max_input_length_inf is not None: prediction_script_settings['max_input_length'] = max_input_length_inf
+                
+                prediction_script_settings.update({
+                    'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
+                    'expand_factor': EXPAND_FACTOR if is_airv_enabled_for_model else 0.0,
+                    'prune_factor': PRUNE_FACTOR if is_airv_enabled_for_model else 0.0,
+                    'filter_tokens_early': filter_tokens_early
+                })
+                
+                if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
+                    prediction_script_settings['num_return_sequences'] = prediction_script_settings['num_beams']
+                
+                raw_predictions_from_run_complex = predict_distributed(
+                    model_path_for_inference, 
+                    inference_data_for_active_tasks_current_run,
+                    list(inference_data_for_active_tasks_current_run.keys()),
+                    prediction_script_settings
+                )
+                
+                # Post-process predictions (reuse existing logic)
+                print(f"Post-processing {sum(len(v) for v in raw_predictions_from_run_complex.values())} predictions from averaged model...")
+                
+                # Apply full post-processing logic with decoder application (same as standard mode)
                 for task_key, list_of_aug_results in raw_predictions_from_run_complex.items():
-                    if task_key not in aggregated_predictions: aggregated_predictions[task_key] = []
+                    if task_key not in aggregated_predictions: 
+                        aggregated_predictions[task_key] = []
                     
-                    final_grids_for_task_key_this_run = [] 
+                    final_grids_for_task_key_this_run = []
                     for aug_idx, aug_result_item in enumerate(list_of_aug_results):
                         raw_texts_for_one_aug = aug_result_item.get('texts', [])
                         decoder_desc_for_one_aug = aug_result_item.get('decoder', {})
@@ -515,9 +577,9 @@ def main():
                                     empty_outputs_this_aug = sum(1 for text in raw_texts_for_one_aug if output_to_grid(text) is None)
                                     batch_failure_likely = (empty_outputs_this_aug == total_outputs_this_aug and total_outputs_this_aug > 1)
                                     
-                                    print(f"\n=== EMPTY OUTPUT SAMPLE #{empty_output_samples_logged + 1} ===")
+                                    print(f"\n=== EMPTY OUTPUT SAMPLE #{empty_output_samples_logged + 1} (MODEL AVERAGING) ===")
                                     print(f"Task: {task_key} (aug {aug_idx}, text {text_idx})")
-                                    print(f"Model: {model_basename}")
+                                    print(f"Model: {model_basename} (averaged)")
                                     print(f"Mixed precision inference: {use_mixed_precision_inf}")
                                     print(f"Raw output length: {len(raw_text_output)}")
                                     print(f"Raw output (full): '{raw_text_output}'")
@@ -541,17 +603,18 @@ def main():
                                     empty_output_samples_logged += 1
                                 
                                 if DEBUG_MODE or VERBOSE_LOGGING:
-                                    debug_print(f"output_to_grid for task {task_key} (aug {aug_idx}, text {text_idx}) returned None.")
+                                    debug_print(f"output_to_grid for task {task_key} (aug {aug_idx}, text {text_idx}) returned None (model averaging).")
                                     debug_print(f"  Prompt: {prompt_for_this_aug[:150]}... Raw: {raw_text_output[:150]}...")
                                 continue
                             total_successfully_parsed_initial_all_runs += 1
                             run_stats["parsed_outputs"] += 1
                             
+                            # CRITICAL FIX: Apply decoder description (was missing in model averaging mode)
                             final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
                             
                             if not is_valid_prediction(final_decoded_grid):
                                 if DEBUG_MODE or VERBOSE_LOGGING:
-                                    debug_print(f"Final decoded grid invalid for task {task_key} (aug {aug_idx}, text {text_idx}).")
+                                    debug_print(f"Final decoded grid invalid for task {task_key} (aug {aug_idx}, text {text_idx}) (model averaging).")
                                     debug_print(f"  Prompt: {prompt_for_this_aug[:150]}... Raw: {raw_text_output[:150]}...")
                                     debug_print(f"  Initial Parsed: {str(initial_parsed_grid)[:100]}... Decoder: {decoder_desc_for_one_aug}")
                                     debug_print(f"  Final (Invalid): {str(final_decoded_grid)[:100]}...")
@@ -561,133 +624,508 @@ def main():
                                 final_grids_for_task_key_this_run.append(final_decoded_grid)
                     aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
                 
-                print(f"Inference and post-processing complete for {len(raw_predictions_from_run_complex)} tasks in this run.")
+                print(f"Inference completed. Generated {run_stats['raw_outputs']} raw outputs, {run_stats['parsed_outputs']} parsed, {run_stats['valid_outputs']} valid")
                 
-                if DEBUG_MODE and not model_basename.startswith('local-dummy'): # Avoid for mock
-                    import pandas as pd
-                    from .modules.grid_utils import format_grid_display
-                    from .modules.scoring import get_solutions_path, load_solutions
-                    solutions_path_debug = get_solutions_path(DATA_PATH)
-                    solutions_debug = load_solutions(solutions_path_debug) if solutions_path_debug else None
-                    inference_results_data_debug = []
-                    # ... (rest of the debug CSV writing logic, unchanged from before)
-                    for task_key, list_of_aug_results in raw_predictions_from_run_complex.items():
-                        task_solution = None
-                        if solutions_debug:
-                            base_task_key = task_key.split('_')[0] if '_' in task_key else task_key
-                            if base_task_key in solutions_debug:
-                                task_solution = solutions_debug[base_task_key]
-                                if isinstance(task_solution, list) and task_solution: task_solution = task_solution[0]
+                # Log the run stats
+                current_run_logger.log_model_run(logged_model_idx, 0, run_stats)  # Use run 0 for averaged model
+            
+            else:
+                print("No active tasks for inference with averaged model")
+                
+            # Apply confidence filtering and update active task keys
+            if aggregated_predictions:
+                print("🔍 Applying confidence-based filtering after averaged model inference...")
+                active_task_keys = apply_confidence_filter(
+                    aggregated_predictions, active_task_keys, current_model_settings
+                )
+                print(f"Confidence filtering completed. Active tasks remaining: {len(active_task_keys)}")
+                run_stats["active_tasks_after"] = len(active_task_keys)
+                
+                # Update submission file
+                make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
+                print(f"✅ Submission updated. Active tasks remaining: {len(active_task_keys)}")
+            
+            # Log model completion
+            current_run_logger.log_model_end(logged_model_idx)
+            
+            # Continue to next model (break out of the model averaging branch)
+            
+        else:
+            # Standard Mode: Combined TTT+Inference for each run
+            print(f"\n📝 Standard Mode: {num_ensemble_runs} combined TTT+Inference runs")
+            
+            # Perform multiple runs (original logic)
+            for run_num in range(num_ensemble_runs):
+                # Check time limit
+                if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
+                    print(f"Time limit approaching during run {run_num+1} for model {model_basename}. Stopping runs.", file=sys.stderr)
+                    break
+                
+                # Check early termination condition based on low item threshold
+                scaling_config = get_nested_setting('augmentation_scaling', 'training', {})
+                low_threshold = scaling_config.get('low_item_threshold', 10)
+                if len(active_task_keys) <= low_threshold:
+                    print(f"🎯 Early termination: Active tasks ({len(active_task_keys)}) at or below threshold ({low_threshold})")
+                    print(f"   Ending ensemble runs for model {model_basename} and proceeding to submission.")
+                    break
+                
+                run_start_time = time.time()
+                print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
+                
+                # Ensure submission file exists before this run (safety check)
+                if not os.path.exists(SUBMISSION_PATH):
+                    print("⚠️  Submission file missing, recreating...")
+                    make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
+                
+                # Initialize run statistics
+                run_stats = {
+                    "start_time": run_start_time,
+                    "ttt_items": 0,
+                    "inference_items": 0,
+                    "active_tasks_before": len(active_task_keys),
+                    "raw_outputs": 0,
+                    "parsed_outputs": 0,
+                    "valid_outputs": 0
+                }
+                
+                if not active_task_keys:
+                    print("No active tasks remaining for this run. Skipping.", file=sys.stderr)
+                    break
+                
+                # Prepare data for active tasks
+                data_for_active_tasks = {key: all_task_data[key] for key in active_task_keys if key in all_task_data}
+                
+                    # Calculate dynamic targets and augmentation caps
+                target_ttt_items_count = get_nested_setting('target_total_ttt_items', 'training', 0) if is_ttt_enabled_for_model else 0
+                target_inference_items_count = get_nested_setting('target_total_inference_items', 'inference', 0)
+                
+                # Apply progressive multipliers for per-task caps
+                ttt_multiplier = scaling_config.get('ttt_aug_item_max_multiplier', 1.0)
+                inference_multiplier = scaling_config.get('inference_aug_item_max_multiplier', 1.0)
+                
+                # Calculate progressive caps (run_num is 0-indexed)
+                base_ttt_cap = scaling_config.get('max_ttt_augs_per_task', 100)
+                base_inference_cap = scaling_config.get('max_inference_augs_per_task', 50)
+                
+                current_ttt_cap = int(base_ttt_cap * (ttt_multiplier ** run_num))
+                current_inference_cap = int(base_inference_cap * (inference_multiplier ** run_num))
+                
+                print(f"Run {run_num+1} augmentation caps: TTT={current_ttt_cap}, Inference={current_inference_cap}")
+                
+                # Scale down targets if configured and not first run
+                if run_num > 0 and scaling_config.get('scale_targets_with_tasks', True):
+                    task_ratio = len(active_task_keys) / len(all_task_keys_loaded)
+                    scaling_factor = scaling_config.get('target_scaling_factor', 0.7)
+                    
+                    target_ttt_items_count = max(
+                        scaling_config.get('min_total_targets', 1000),
+                        int(target_ttt_items_count * task_ratio * scaling_factor)
+                    )
+                    target_inference_items_count = max(
+                        scaling_config.get('min_total_targets', 1000),
+                        int(target_inference_items_count * task_ratio * scaling_factor)
+                    )
+                    
+                    print(f"Scaled targets for run {run_num+1}: TTT={target_ttt_items_count}, Inference={target_inference_items_count}")
+                
+                print(f"Generating TTT/Inference datasets for {len(data_for_active_tasks)} active tasks...")
+                active_keys = list(data_for_active_tasks.keys())
+                
+                max_input_tokens = get_nested_setting('max_input_length', 'general', 2048)
+                max_target_tokens = get_nested_setting('max_target_length', 'general', 512)
+                enable_token_filtering = get_nested_setting('enable_token_filtering', 'general', True)
+                filter_tokens_early = get_nested_setting('filter_tokens_early', 'general', True)
+                
+                # Pass augmentation limits to dataset generator
+                augmentation_limits = {
+                    'max_ttt_augs_per_task': current_ttt_cap,
+                    'max_inference_augs_per_task': current_inference_cap
+                }
+                
+                ttt_items_generated, inference_data_generated, dataset_augmentation_stats = make_datasets(
+                    data_for_active_tasks, active_keys,
+                    target_ttt_items_count, target_inference_items_count,
+                    max_input_tokens, max_target_tokens, model_path_current,
+                    airv_enabled_for_model=is_airv_enabled_for_model, # Pass AIRV setting
+                    augmentation_limits=augmentation_limits, # New parameter
+                    filter_tokens_early=filter_tokens_early, # Pass token filtering timing setting
+                    enable_token_filtering=enable_token_filtering # Pass token filtering enable/disable setting
+                )
+                
+                # Update run stats
+                run_stats["ttt_items"] = len(ttt_items_generated) if ttt_items_generated else 0
+                total_inference_tasks = sum(len(data.get('tasks', [])) for data in inference_data_generated.values())
+                run_stats["inference_items"] = total_inference_tasks
+                
+                # Update global augmentation statistics
+                global_augmentation_stats['total_augmentations_generated'] += dataset_augmentation_stats.get('total_augmentations_generated', 0)
+                global_augmentation_stats['successful_augmentations'] += dataset_augmentation_stats.get('successful_augmentations', 0)
+                global_augmentation_stats['failed_augmentations'] += dataset_augmentation_stats.get('failed_augmentations', 0)
+                
+                # Update type breakdown with weighted averages
+                for aug_type, type_stats in dataset_augmentation_stats.get('augmentation_type_breakdown', {}).items():
+                    if aug_type not in global_augmentation_stats['augmentation_type_breakdown']:
+                        global_augmentation_stats['augmentation_type_breakdown'][aug_type] = {
+                            'count': 0,
+                            'success_rate': 0
+                        }
+                    prev_count = global_augmentation_stats['augmentation_type_breakdown'][aug_type]['count']
+                    prev_rate = global_augmentation_stats['augmentation_type_breakdown'][aug_type]['success_rate']
+                    new_count = type_stats.get('count', 0)
+                    new_rate = type_stats.get('success_rate', 0)
+                    
+                    # Weighted average for success rate
+                    total_count = prev_count + new_count
+                    if total_count > 0:
+                        global_augmentation_stats['augmentation_type_breakdown'][aug_type]['success_rate'] = \
+                            (prev_rate * prev_count + new_rate * new_count) / total_count
+                    global_augmentation_stats['augmentation_type_breakdown'][aug_type]['count'] = total_count
+                
+                if ttt_items_generated and DEBUG_MODE:
+                    print(f"[DEBUG] TTT Dataset Sample (first 2 items):")
+                    for i, (prompt, answer) in enumerate(ttt_items_generated[:2]):
+                        print(f"  TTT Item {i+1}: Prompt: {prompt[:150]}... Answer: {answer}")
+                elif DEBUG_MODE:
+                    print(f"[DEBUG] TTT Dataset is empty!")
+                
+                model_path_for_this_run = model_path_current
+                
+                # Test-Time Training phase
+                if is_ttt_enabled_for_model and ttt_items_generated and not model_basename.startswith('local-dummy'):
+                    print("Preparing TTT dataset for training...")
+                    train_hf_dataset, _ = prep_ttt_dataset(ttt_items_generated, TEST_SIZE)
+                    
+                    if len(train_hf_dataset) > 0:
+                        print(f"Starting TTT (fine-tuning) with {len(train_hf_dataset)} examples...")
                         
+                        training_arguments_for_script = {}
+                        for k in ['learning_rate', 'weight_decay', 'num_train_epochs',
+                                  'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 
+                                  'trainable_layer_patterns']:
+                            value = get_nested_setting(k, 'training')
+                            if value is not None: training_arguments_for_script[k] = value
+                        
+                        for k in ['max_input_length', 'max_target_length']:
+                            value = get_nested_setting(k, 'general')
+                            if value is not None: training_arguments_for_script[k] = value
+                        
+                        use_bf16 = get_nested_setting('use_bf16', 'training', False)
+                        use_fp16 = get_nested_setting('use_fp16', 'training', False)
+                        train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
+                        
+                        training_arguments_for_script.update({
+                            'use_mixed_precision': use_bf16 or use_fp16, 'use_bf16': use_bf16, 'use_fp16': use_fp16,
+                            'use_gradient_checkpointing': get_nested_setting('gradient_checkpointing', 'training', False),
+                            'per_device_train_batch_size': train_batch_size,
+                            'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
+                            'seed': int(time.time() * 1000) % 100000, 'warmup_ratio': 0.1,
+                            'save_steps': 10000, 'eval_steps': 10000,
+                            'tokenizer_dropout_enabled': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
+                            'tokenizer_dropout_rate': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
+                            'enable_token_filtering': enable_token_filtering,  # Pass the token filtering enable/disable setting
+                            'filter_tokens_early': filter_tokens_early,  # Pass the token filtering timing setting
+                        })
+                        
+                        try:
+                            train_distributed(model_path_current, train_hf_dataset, RELOAD_PATH, training_arguments_for_script)
+                            model_path_for_this_run = RELOAD_PATH
+                            print("TTT successful. Using fine-tuned model from:", RELOAD_PATH)
+                        except Exception as e_train:
+                            print(f"TTT (fine-tuning) failed for model {model_basename}: {e_train}", file=sys.stderr)
+                            traceback.print_exc(file=sys.stderr)
+                            model_path_for_this_run = model_path_current
+                    else:
+                        print("TTT dataset is empty. Skipping fine-tuning phase.", file=sys.stderr)
+                elif model_basename.startswith('local-dummy'):
+                    print("Skipping TTT for local dummy model.")
+                
+                # Inference phase
+                inference_data_for_active_tasks_current_run = {
+                    key: val for key, val in inference_data_generated.items()
+                    if key in active_task_keys and val.get('tasks')
+                }
+                
+                if inference_data_for_active_tasks_current_run and DEBUG_MODE:
+                    first_key = list(inference_data_for_active_tasks_current_run.keys())[0]
+                    first_data = inference_data_for_active_tasks_current_run[first_key]
+                    tasks = first_data.get('tasks', [])
+                    print(f"[DEBUG] Inference Dataset Sample (first task):")
+                    from .modules.grid_utils import makeprompt
+                    if tasks: print(f"  Task {first_key}: Inference Prompt: {makeprompt(tasks[0])[:150]}...")
+                    else: print(f"  Task {first_key}: NO TASKS FOUND!")
+                    print(f"    Total inference tasks for this key: {len(tasks)}")                
+                
+                if inference_data_for_active_tasks_current_run:
+                    if model_basename.startswith('local-dummy'):
+                        print(f"Skipping inference for local dummy model. Generating mock predictions...")
+                        mock_raw_predictions_complex = {}
+                        for task_key_dummy in inference_data_for_active_tasks_current_run.keys():
+                            mock_raw_predictions_complex[task_key_dummy] = [
+                                {'texts': ["5 2 2 01 01 10", "5 2 2 01 10 01"], 'decoder': {'geom_name': 'identity', 'colmap_inv': {0:0, 1:1}}},
+                                {'texts': ["5 2 2 01 01 10", "5 2 2 01 10 01"], 'decoder': {'geom_name': 'rot180', 'colmap_inv': {0:0, 1:1}}}
+                            ]
+                        raw_predictions_from_run_complex = mock_raw_predictions_complex
+                    else: # Actual model inference
+                        print(f"Running inference on {len(inference_data_for_active_tasks_current_run)} active tasks...")
+                        prediction_script_settings = {}
+                        for k in ['eval_batch_size', 'num_beams', 'num_return_sequences',
+                                  'top_k', 'top_p', 'temperature', 'max_generation_length',
+                                  'use_mixed_precision_inference', 'use_dynamic_batching', 'max_tokens_per_batch']:
+                            value = get_nested_setting(k, 'inference')
+                            if value is not None: prediction_script_settings[k] = value
+                        
+                        max_input_length_inf = get_nested_setting('max_input_length', 'general')
+                        if max_input_length_inf is not None: prediction_script_settings['max_input_length'] = max_input_length_inf
+                        
+                        prediction_script_settings.update({
+                            'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
+                            'expand_factor': EXPAND_FACTOR if is_airv_enabled_for_model else 0.0,
+                            'prune_factor': PRUNE_FACTOR if is_airv_enabled_for_model else 0.0,
+                            'filter_tokens_early': filter_tokens_early  # Pass the token filtering setting
+                        })
+                        
+                        if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
+                            prediction_script_settings['num_return_sequences'] = prediction_script_settings['num_beams']
+                        
+                        raw_predictions_from_run_complex = predict_distributed(
+                            model_path_for_this_run, 
+                            inference_data_for_active_tasks_current_run,
+                            list(inference_data_for_active_tasks_current_run.keys()),
+                            prediction_script_settings
+                        )
+
+                    # Post-processing logic for both mock and real inference
+                    print(f"Post-processing {sum(len(v) for v in raw_predictions_from_run_complex.values())} augmented predictions from run...")
+                    for task_key, list_of_aug_results in raw_predictions_from_run_complex.items():
+                        if task_key not in aggregated_predictions: aggregated_predictions[task_key] = []
+                        
+                        final_grids_for_task_key_this_run = [] 
                         for aug_idx, aug_result_item in enumerate(list_of_aug_results):
                             raw_texts_for_one_aug = aug_result_item.get('texts', [])
                             decoder_desc_for_one_aug = aug_result_item.get('decoder', {})
                             prompt_for_this_aug = aug_result_item.get('prompt', "PROMPT_NOT_AVAILABLE")
                             
                             for text_idx, raw_text_output in enumerate(raw_texts_for_one_aug):
-                                initial_parsed_grid = output_to_grid(raw_text_output)
-                                if initial_parsed_grid is not None:
-                                    final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
-                                    is_valid = is_valid_prediction(final_decoded_grid)
-                                    decoded_result = str(final_decoded_grid) if is_valid else "INVALID_GRID"
-                                    formatted_grid = format_grid_display(final_decoded_grid) if is_valid else "INVALID_GRID"
+                                total_raw_model_outputs_all_runs += 1
+                                run_stats["raw_outputs"] += 1
+                                
+                                # Track mixed precision correlation
+                                use_mixed_precision_inf = get_nested_setting('use_mixed_precision_inference', 'inference', False)
+                                if use_mixed_precision_inf:
+                                    empty_output_stats['mixed_precision_correlation']['with_mp'] += 1
                                 else:
-                                    decoded_result = "PARSING_FAILED"; formatted_grid = "PARSING_FAILED"; is_valid = False
-                                formatted_solution = format_grid_display(task_solution) if task_solution else ""
-                                inference_results_data_debug.append({
-                                    'task_key': task_key, 'aug_idx': aug_idx, 'text_idx': text_idx,
-                                    'prompt': prompt_for_this_aug, 'decoder': str(decoder_desc_for_one_aug),
-                                    'raw_model_output': raw_text_output, 'decoded_result': decoded_result,
-                                    'formatted_grid': formatted_grid, 'formatted_solution': formatted_solution,
-                                    'is_valid': is_valid, 'model': model_basename, 'run': run_num + 1
-                                })
-                    if inference_results_data_debug:
-                        results_df = pd.DataFrame(inference_results_data_debug)
-                        csv_path = f'/kaggle/working/debug_inference_results_{model_basename}_run{run_num+1}.csv' \
-                                   if is_kaggle else f'debug_inference_results_{model_basename}_run{run_num+1}.csv'
-                        results_df.to_csv(csv_path, index=False)
-                        print(f"[DEBUG] Enhanced inference results written to {csv_path}")
+                                    empty_output_stats['mixed_precision_correlation']['without_mp'] += 1
+                                
+                                # Check for batch-level failure indicators
+                                is_batch_failure = raw_text_output.strip() in ['', 'GPU_OOM_ERROR', 'MAX_RETRIES_EXCEEDED', 'ERROR_GENERATING']
+                                is_zero_length = len(raw_text_output.strip()) == 0
+                                
+                                if is_zero_length:
+                                    empty_output_stats['zero_length_outputs'] += 1
+                                
+                                initial_parsed_grid = output_to_grid(raw_text_output)
+                                
+                                if initial_parsed_grid is None:
+                                    empty_output_stats['total_empty_outputs'] += 1
+                                    if not is_zero_length:
+                                        empty_output_stats['parsing_failed_outputs'] += 1
+                                    
+                                    # Track per-task empty outputs
+                                    if task_key not in empty_output_stats['empty_outputs_by_task']:
+                                        empty_output_stats['empty_outputs_by_task'][task_key] = 0
+                                    empty_output_stats['empty_outputs_by_task'][task_key] += 1
+                                    
+                                    # Track mixed precision correlation for empty outputs
+                                    if use_mixed_precision_inf:
+                                        empty_output_stats['mixed_precision_correlation']['empty_with_mp'] += 1
+                                    else:
+                                        empty_output_stats['mixed_precision_correlation']['empty_without_mp'] += 1
+                                    
+                                    # Log detailed info for first few empty outputs with batch failure analysis
+                                    if empty_output_samples_logged < MAX_EMPTY_OUTPUT_SAMPLES:
+                                        # Check if this might be part of a batch failure
+                                        total_outputs_this_aug = len(raw_texts_for_one_aug)
+                                        empty_outputs_this_aug = sum(1 for text in raw_texts_for_one_aug if output_to_grid(text) is None)
+                                        batch_failure_likely = (empty_outputs_this_aug == total_outputs_this_aug and total_outputs_this_aug > 1)
+                                        
+                                        print(f"\n=== EMPTY OUTPUT SAMPLE #{empty_output_samples_logged + 1} ===")
+                                        print(f"Task: {task_key} (aug {aug_idx}, text {text_idx})")
+                                        print(f"Model: {model_basename}")
+                                        print(f"Mixed precision inference: {use_mixed_precision_inf}")
+                                        print(f"Raw output length: {len(raw_text_output)}")
+                                        print(f"Raw output (full): '{raw_text_output}'")
+                                        print(f"Batch failure indicators: {is_batch_failure}")
+                                        print(f"Empty outputs in this aug: {empty_outputs_this_aug}/{total_outputs_this_aug}")
+                                        print(f"Likely batch failure: {batch_failure_likely}")
+                                        
+                                        # Add distributed processing context
+                                        if torch and torch.cuda.is_available():
+                                            num_gpus = torch.cuda.device_count()
+                                            is_distributed = num_gpus > 1
+                                            print(f"GPU setup: {num_gpus} GPUs available, distributed: {is_distributed}")
+                                        else:
+                                            print(f"GPU setup: No CUDA available or torch not imported")
+                                        
+                                        if len(prompt_for_this_aug) > 500:
+                                            print(f"Prompt length: {len(prompt_for_this_aug)} chars (showing first 500): {prompt_for_this_aug[:500]}...")
+                                        else:
+                                            print(f"Full prompt: {prompt_for_this_aug}")
+                                        print("=" * 60)
+                                        empty_output_samples_logged += 1
+                                    
+                                    if DEBUG_MODE or VERBOSE_LOGGING:
+                                        debug_print(f"output_to_grid for task {task_key} (aug {aug_idx}, text {text_idx}) returned None.")
+                                        debug_print(f"  Prompt: {prompt_for_this_aug[:150]}... Raw: {raw_text_output[:150]}...")
+                                    continue
+                                total_successfully_parsed_initial_all_runs += 1
+                                run_stats["parsed_outputs"] += 1
+                                
+                                final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
+                                
+                                if not is_valid_prediction(final_decoded_grid):
+                                    if DEBUG_MODE or VERBOSE_LOGGING:
+                                        debug_print(f"Final decoded grid invalid for task {task_key} (aug {aug_idx}, text {text_idx}).")
+                                        debug_print(f"  Prompt: {prompt_for_this_aug[:150]}... Raw: {raw_text_output[:150]}...")
+                                        debug_print(f"  Initial Parsed: {str(initial_parsed_grid)[:100]}... Decoder: {decoder_desc_for_one_aug}")
+                                        debug_print(f"  Final (Invalid): {str(final_decoded_grid)[:100]}...")
+                                else:
+                                    total_successfully_decoded_final_all_runs += 1
+                                    run_stats["valid_outputs"] += 1
+                                    final_grids_for_task_key_this_run.append(final_decoded_grid)
+                        aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
+                    
+                    print(f"Inference and post-processing complete for {len(raw_predictions_from_run_complex)} tasks in this run.")
+                    
+                    if DEBUG_MODE and not model_basename.startswith('local-dummy'): # Avoid for mock
+                        import pandas as pd
+                        from .modules.grid_utils import format_grid_display
+                        from .modules.scoring import get_solutions_path, load_solutions
+                        solutions_path_debug = get_solutions_path(DATA_PATH)
+                        solutions_debug = load_solutions(solutions_path_debug) if solutions_path_debug else None
+                        inference_results_data_debug = []
+                        # ... (rest of the debug CSV writing logic, unchanged from before)
+                        for task_key, list_of_aug_results in raw_predictions_from_run_complex.items():
+                            task_solution = None
+                            if solutions_debug:
+                                base_task_key = task_key.split('_')[0] if '_' in task_key else task_key
+                                if base_task_key in solutions_debug:
+                                    task_solution = solutions_debug[base_task_key]
+                                    if isinstance(task_solution, list) and task_solution: task_solution = task_solution[0]
+                            
+                            for aug_idx, aug_result_item in enumerate(list_of_aug_results):
+                                raw_texts_for_one_aug = aug_result_item.get('texts', [])
+                                decoder_desc_for_one_aug = aug_result_item.get('decoder', {})
+                                prompt_for_this_aug = aug_result_item.get('prompt', "PROMPT_NOT_AVAILABLE")
+                                
+                                for text_idx, raw_text_output in enumerate(raw_texts_for_one_aug):
+                                    initial_parsed_grid = output_to_grid(raw_text_output)
+                                    if initial_parsed_grid is not None:
+                                        final_decoded_grid = apply_decoder_description(initial_parsed_grid, decoder_desc_for_one_aug)
+                                        is_valid = is_valid_prediction(final_decoded_grid)
+                                        decoded_result = str(final_decoded_grid) if is_valid else "INVALID_GRID"
+                                        formatted_grid = format_grid_display(final_decoded_grid) if is_valid else "INVALID_GRID"
+                                    else:
+                                        decoded_result = "PARSING_FAILED"; formatted_grid = "PARSING_FAILED"; is_valid = False
+                                    formatted_solution = format_grid_display(task_solution) if task_solution else ""
+                                    inference_results_data_debug.append({
+                                        'task_key': task_key, 'aug_idx': aug_idx, 'text_idx': text_idx,
+                                        'prompt': prompt_for_this_aug, 'decoder': str(decoder_desc_for_one_aug),
+                                        'raw_model_output': raw_text_output, 'decoded_result': decoded_result,
+                                        'formatted_grid': formatted_grid, 'formatted_solution': formatted_solution,
+                                        'is_valid': is_valid, 'model': model_basename, 'run': run_num + 1
+                                    })
+                        if inference_results_data_debug:
+                            results_df = pd.DataFrame(inference_results_data_debug)
+                            csv_path = f'/kaggle/working/debug_inference_results_{model_basename}_run{run_num+1}.csv' \
+                                       if is_kaggle else f'debug_inference_results_{model_basename}_run{run_num+1}.csv'
+                            results_df.to_csv(csv_path, index=False)
+                            print(f"[DEBUG] Enhanced inference results written to {csv_path}")
 
-            else:
-                print("No inference data generated or no active tasks for inference in this run. Skipping inference.", file=sys.stderr)
+                else:
+                    print("No inference data generated or no active tasks for inference in this run. Skipping inference.", file=sys.stderr)
 
-            # Cleanup
-            if model_path_for_this_run == RELOAD_PATH and os.path.exists(RELOAD_PATH):
-                 print(f"Cleaning up fine-tuned model directory: {RELOAD_PATH}")
-                 cleanup_directories([RELOAD_PATH])
-            
-            print("Updating submission file with aggregated predictions...")
-            make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
-            
-            # Score intermediate submission to track progress
-            print(f"\n📊 Scoring progress after Run {run_num+1}...")
-            run_augmentation_metadata = {
-                "total_model_outputs": total_raw_model_outputs_all_runs,
-                "unparseable_outputs": total_raw_model_outputs_all_runs - total_successfully_parsed_initial_all_runs,
-                "run_info": f"Model {model_basename}, Run {run_num+1}/{num_ensemble_runs}"
-            }
-            
-            intermediate_scoring_results = score_if_solutions_available(
-                SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, run_augmentation_metadata
-            )
-            
-            # Print brief score summary with progress delta
-            if intermediate_scoring_results:
-                overall_score = intermediate_scoring_results.get('overall_score', 0)
-                solved_tasks = intermediate_scoring_results.get('solved_tasks', 0)
-                total_tasks = intermediate_scoring_results.get('total_tasks', len(all_task_keys_loaded))
+                # Cleanup
+                if model_path_for_this_run == RELOAD_PATH and os.path.exists(RELOAD_PATH):
+                     print(f"Cleaning up fine-tuned model directory: {RELOAD_PATH}")
+                     cleanup_directories([RELOAD_PATH])
                 
-                # Calculate progress deltas
-                score_delta = overall_score - last_score
-                solved_delta = solved_tasks - last_solved
+                print("Updating submission file with aggregated predictions...")
+                make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
                 
-                # Format delta indicators
-                score_indicator = f"(+{score_delta:.3f})" if score_delta > 0 else f"({score_delta:.3f})" if score_delta < 0 else "(+0.000)"
-                solved_indicator = f"(+{solved_delta})" if solved_delta > 0 else f"({solved_delta})" if solved_delta < 0 else "(+0)"
+                # Score intermediate submission to track progress
+                print(f"\n📊 Scoring progress after Run {run_num+1}...")
+                run_augmentation_metadata = {
+                    "total_model_outputs": total_raw_model_outputs_all_runs,
+                    "unparseable_outputs": total_raw_model_outputs_all_runs - total_successfully_parsed_initial_all_runs,
+                    "run_info": f"Model {model_basename}, Run {run_num+1}/{num_ensemble_runs}"
+                }
                 
-                print(f"🎯 Current Score: {overall_score:.3f} {score_indicator} | Solved: {solved_tasks}/{total_tasks} {solved_indicator} tasks ({solved_tasks/total_tasks*100:.1f}%)")
-                
-                # Log progress for summary
-                progress_log.append({
-                    'checkpoint': f"Model {model_basename} Run {run_num+1}",
-                    'score': overall_score,
-                    'score_delta': score_delta,
-                    'solved': solved_tasks,
-                    'solved_delta': solved_delta,
-                    'total': total_tasks,
-                    'active_remaining': len(active_task_keys),
-                    'time_elapsed': time.time() - start_time
-                })
-                
-                # Update tracking variables
-                last_score = overall_score
-                last_solved = solved_tasks
-            else:
-                print("📝 No scoring available (no solutions file)")
-            
-            if active_task_keys:
-                active_task_keys = apply_confidence_filter(
-                    aggregated_predictions, active_task_keys, current_model_settings
+                intermediate_scoring_results = score_if_solutions_available(
+                    SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, run_augmentation_metadata
                 )
-            
-            run_duration = time.time() - run_start_time
-            total_elapsed_time = time.time() - start_time
-            
-            # Complete run statistics
-            run_stats["duration"] = run_duration
-            run_stats["active_tasks_after"] = len(active_task_keys)
-            
-            # Add scoring results to run stats if available
-            if intermediate_scoring_results:
-                run_stats["score"] = intermediate_scoring_results.get('overall_score', 0)
-                run_stats["solved_tasks"] = intermediate_scoring_results.get('solved_tasks', 0)
-                run_stats["total_tasks"] = intermediate_scoring_results.get('total_tasks', 0)
-            
-            # Log the run
-            current_run_logger.log_model_run(logged_model_idx, run_num + 1, run_stats)
-            
-            print(f"\nRun {run_num+1} for model '{model_basename}' completed in {run_duration:.1f}s.")
-            print(f"Total elapsed time: {total_elapsed_time:.1f}s. Active tasks remaining: {len(active_task_keys)}.")
+                
+                # Print brief score summary with progress delta
+                if intermediate_scoring_results:
+                    overall_stats = intermediate_scoring_results.get('overall_stats', {})
+                    overall_score = overall_stats.get('overall_top2_score', 0)
+                    # Calculate solved tasks from task results (tasks with score > 0)
+                    task_results = intermediate_scoring_results.get('task_results', [])
+                    solved_tasks = sum(1 for task in task_results if task.get('task_score', 0) > 0)
+                    total_tasks = overall_stats.get('total_tasks', len(all_task_keys_loaded))
+                    
+                    # Calculate progress deltas
+                    score_delta = overall_score - last_score
+                    solved_delta = solved_tasks - last_solved
+                    
+                    # Format delta indicators
+                    score_indicator = f"(+{score_delta:.3f})" if score_delta > 0 else f"({score_delta:.3f})" if score_delta < 0 else "(+0.000)"
+                    solved_indicator = f"(+{solved_delta})" if solved_delta > 0 else f"({solved_delta})" if solved_delta < 0 else "(+0)"
+                    
+                    print(f"🎯 Current Score: {overall_score:.3f} {score_indicator} | Solved: {solved_tasks}/{total_tasks} {solved_indicator} tasks ({solved_tasks/total_tasks*100:.1f}%)")
+                    
+                    # Log progress for summary
+                    progress_log.append({
+                        'checkpoint': f"Model {model_basename} Run {run_num+1}",
+                        'score': overall_score,
+                        'score_delta': score_delta,
+                        'solved': solved_tasks,
+                        'solved_delta': solved_delta,
+                        'total': total_tasks,
+                        'active_remaining': len(active_task_keys),
+                        'time_elapsed': time.time() - start_time
+                    })
+                    
+                    # Update tracking variables
+                    last_score = overall_score
+                    last_solved = solved_tasks
+                else:
+                    print("📝 No scoring available (no solutions file)")
+                
+                if active_task_keys:
+                    active_task_keys = apply_confidence_filter(
+                        aggregated_predictions, active_task_keys, current_model_settings
+                    )
+                
+                run_duration = time.time() - run_start_time
+                total_elapsed_time = time.time() - start_time
+                
+                # Complete run statistics
+                run_stats["duration"] = run_duration
+                run_stats["active_tasks_after"] = len(active_task_keys)
+                
+                # Add scoring results to run stats if available
+                if intermediate_scoring_results:
+                    overall_stats = intermediate_scoring_results.get('overall_stats', {})
+                    task_results = intermediate_scoring_results.get('task_results', [])
+                    run_stats["score"] = overall_stats.get('overall_top2_score', 0)
+                    run_stats["solved_tasks"] = sum(1 for task in task_results if task.get('task_score', 0) > 0)
+                    run_stats["total_tasks"] = overall_stats.get('total_tasks', 0)
+                
+                # Log the run
+                current_run_logger.log_model_run(logged_model_idx, run_num + 1, run_stats)
+                
+                print(f"\nRun {run_num+1} for model '{model_basename}' completed in {run_duration:.1f}s.")
+                print(f"Total elapsed time: {total_elapsed_time:.1f}s. Active tasks remaining: {len(active_task_keys)}.")
 
         # Log model end
         current_run_logger.log_model_end(logged_model_idx)
@@ -706,9 +1144,12 @@ def main():
         )
         
         if model_scoring_results:
-            overall_score = model_scoring_results.get('overall_score', 0)
-            solved_tasks = model_scoring_results.get('solved_tasks', 0)
-            total_tasks = model_scoring_results.get('total_tasks', len(all_task_keys_loaded))
+            overall_stats = model_scoring_results.get('overall_stats', {})
+            overall_score = overall_stats.get('overall_top2_score', 0)
+            # Calculate solved tasks from task results (tasks with score > 0)
+            task_results = model_scoring_results.get('task_results', [])
+            solved_tasks = sum(1 for task in task_results if task.get('task_score', 0) > 0)
+            total_tasks = overall_stats.get('total_tasks', len(all_task_keys_loaded))
             print(f"🏆 Model {model_basename} Final Score: {overall_score:.3f}")
             print(f"✅ Tasks Solved: {solved_tasks}/{total_tasks} ({solved_tasks/total_tasks*100:.1f}%)")
             print(f"🔄 Active Tasks Remaining: {len(active_task_keys)}")
