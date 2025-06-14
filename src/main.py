@@ -112,6 +112,11 @@ def main():
         for model_path in config_module.MODEL_SETTINGS:
             if 'training' in config_module.MODEL_SETTINGS[model_path]:
                 config_module.MODEL_SETTINGS[model_path]['training']['target_total_ttt_items'] = config_module.TEST_MODE_TTT_ITEMS
+                # Update augmentation scaling thresholds for test mode
+                if 'augmentation_scaling' in config_module.MODEL_SETTINGS[model_path]['training']:
+                    scaling_config = config_module.MODEL_SETTINGS[model_path]['training']['augmentation_scaling']
+                    # Re-evaluate conditional threshold for test mode
+                    scaling_config['low_item_threshold'] = 2  # TEST_MODE value
             if 'inference' in config_module.MODEL_SETTINGS[model_path]:
                 config_module.MODEL_SETTINGS[model_path]['inference']['target_total_inference_items'] = config_module.TEST_MODE_INFERENCE_ITEMS
         
@@ -295,6 +300,8 @@ def main():
             
             max_input_tokens = get_nested_setting('max_input_length', 'general', 2048)
             max_target_tokens = get_nested_setting('max_target_length', 'general', 512)
+            enable_token_filtering = get_nested_setting('enable_token_filtering', 'general', True)
+            filter_tokens_early = get_nested_setting('filter_tokens_early', 'general', True)
             
             # Pass augmentation limits to dataset generator
             augmentation_limits = {
@@ -307,7 +314,9 @@ def main():
                 target_ttt_items_count, target_inference_items_count,
                 max_input_tokens, max_target_tokens, model_path_current,
                 airv_enabled_for_model=is_airv_enabled_for_model, # Pass AIRV setting
-                augmentation_limits=augmentation_limits # New parameter
+                augmentation_limits=augmentation_limits, # New parameter
+                filter_tokens_early=filter_tokens_early, # Pass token filtering timing setting
+                enable_token_filtering=enable_token_filtering # Pass token filtering enable/disable setting
             )
             
             # Update run stats
@@ -380,6 +389,8 @@ def main():
                         'save_steps': 10000, 'eval_steps': 10000,
                         'tokenizer_dropout_enabled': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
                         'tokenizer_dropout_rate': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
+                        'enable_token_filtering': enable_token_filtering,  # Pass the token filtering enable/disable setting
+                        'filter_tokens_early': filter_tokens_early,  # Pass the token filtering timing setting
                     })
                     
                     try:
@@ -417,8 +428,8 @@ def main():
                     mock_raw_predictions_complex = {}
                     for task_key_dummy in inference_data_for_active_tasks_current_run.keys():
                         mock_raw_predictions_complex[task_key_dummy] = [
-                            {'texts': ["4 2 2 01 10 01", "4 2 2 01 01 10"], 'decoder': {'geom_name': 'identity', 'colmap_inv': {0:0, 1:1}}},
-                            {'texts': ["4 2 2 01 10 01", "4 2 2 01 01 10"], 'decoder': {'geom_name': 'rot180', 'colmap_inv': {0:0, 1:1}}}
+                            {'texts': ["5 2 2 01 01 10", "5 2 2 01 10 01"], 'decoder': {'geom_name': 'identity', 'colmap_inv': {0:0, 1:1}}},
+                            {'texts': ["5 2 2 01 01 10", "5 2 2 01 10 01"], 'decoder': {'geom_name': 'rot180', 'colmap_inv': {0:0, 1:1}}}
                         ]
                     raw_predictions_from_run_complex = mock_raw_predictions_complex
                 else: # Actual model inference
@@ -436,7 +447,8 @@ def main():
                     prediction_script_settings.update({
                         'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
                         'expand_factor': EXPAND_FACTOR if is_airv_enabled_for_model else 0.0,
-                        'prune_factor': PRUNE_FACTOR if is_airv_enabled_for_model else 0.0
+                        'prune_factor': PRUNE_FACTOR if is_airv_enabled_for_model else 0.0,
+                        'filter_tokens_early': filter_tokens_early  # Pass the token filtering setting
                     })
                     
                     if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):

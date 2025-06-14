@@ -508,15 +508,36 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                 # Also store prompts for later inclusion in results
                 items_to_batch = []
                 prompts_by_index = {}  # Store prompts by original aug index
+                
+                # Get token filtering settings
+                enable_token_filtering = worker_settings.get('enable_token_filtering', True)
+                filter_tokens_early = worker_settings.get('filter_tokens_early', True)
+                max_input_length = worker_settings.get('max_input_length', 2048)
+                
                 for i, aug_task_dict in enumerate(mixed_tasks_list):
                     prompt = makeprompt(aug_task_dict).rstrip() + ' '  # Ensure prompt ends with space
                     prompts_by_index[i] = prompt  # Store regardless of validity for debug purposes
-                    if prompt and "[prompt_error]" not in prompt: # Filter invalid prompts early
-                        items_to_batch.append((aug_task_dict, prompt, i)) # i is original index in mixed_tasks_list
-                    else:
+                    
+                    # Check for basic prompt validity
+                    if not prompt or "[prompt_error]" in prompt:
                         logger.warning(f"[Rank {rank}] Invalid prompt for task {task_key}, aug {i}. Skipping this aug.")
-                        # Need to handle this skipped aug if we want to keep decoder list aligned.
-                        # For now, if prompt is bad, that aug is skipped.
+                        continue
+                        
+                    # Additional token length filtering if token filtering is enabled and early filtering is disabled
+                    if enable_token_filtering and not filter_tokens_early:
+                        try:
+                            # Tokenize without truncation to get actual length
+                            test_inputs = tokenizer(prompt, truncation=False, padding=False)
+                            prompt_length = len(test_inputs["input_ids"])
+                            
+                            if prompt_length > max_input_length:
+                                logger.warning(f"[Rank {rank}] Prompt too long ({prompt_length} > {max_input_length}) for task {task_key}, aug {i}. Skipping this aug.")
+                                continue
+                        except Exception as e:
+                            logger.warning(f"[Rank {rank}] Failed to check prompt length for task {task_key}, aug {i}: {e}. Including anyway.")
+                            # Continue processing if tokenization fails
+                    
+                    items_to_batch.append((aug_task_dict, prompt, i))  # i is original index in mixed_tasks_list
                 
                 if not items_to_batch:
                     worker_predictions_map[task_key] = []

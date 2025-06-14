@@ -180,6 +180,8 @@ def main():
     parser.add_argument('--logging_steps', type=int, default=100)
     parser.add_argument('--max_input_length', type=int, default=2048)
     parser.add_argument('--max_target_length', type=int, default=600)
+    parser.add_argument('--enable_token_filtering', action='store_true', help="Enable token filtering (either early or during training)")
+    parser.add_argument('--filter_tokens_early', action='store_true', help="When True, sequences were already filtered during dataset generation. When False, filter them here during training.")
     parser.add_argument('--use_mixed_precision', action='store_true')
     parser.add_argument('--use_gradient_checkpointing', action='store_true')
     parser.add_argument('--tokenizer_dropout_enabled', action='store_true', help="Enable tokenizer BPE dropout.")
@@ -251,12 +253,40 @@ def main():
             print("Eval dataset: None (evaluation disabled)", flush=True)
         
         def preprocess_function(examples):
-            """Preprocess function with proper seq2seq tokenization."""
+            """Preprocess function with proper seq2seq tokenization and optional filtering."""
             inputs = examples["prompt"]
             targets = examples["correct_answer"]
             
             try:
-                # Tokenize inputs
+                # If token filtering is enabled and early filtering is disabled, check lengths before tokenization to filter out
+                if args.enable_token_filtering and not args.filter_tokens_early:
+                    # First tokenize without truncation to get actual lengths
+                    test_inputs = tokenizer(inputs, truncation=False, padding=False)
+                    test_targets = tokenizer(targets, truncation=False, padding=False)
+                    
+                    # Create masks for sequences that fit within limits
+                    input_lengths = [len(inp) for inp in test_inputs["input_ids"]]
+                    target_lengths = [len(tgt) for tgt in test_targets["input_ids"]]
+                    
+                    valid_mask = [
+                        inp_len <= args.max_input_length and tgt_len <= args.max_target_length
+                        for inp_len, tgt_len in zip(input_lengths, target_lengths)
+                    ]
+                    
+                    # Filter to only valid sequences
+                    if not any(valid_mask):
+                        # All sequences are too long, return empty batch
+                        return {"input_ids": [], "attention_mask": [], "labels": []}
+                    
+                    # Filter inputs and targets
+                    inputs = [inp for inp, valid in zip(inputs, valid_mask) if valid]
+                    targets = [tgt for tgt, valid in zip(targets, valid_mask) if valid]
+                    
+                    if len(inputs) < len(examples["prompt"]):
+                        filtered_count = len(examples["prompt"]) - len(inputs)
+                        print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Filtered {filtered_count} sequences exceeding token limits", flush=True)
+
+                # Tokenize inputs (with truncation as fallback)
                 model_inputs = tokenizer(
                     inputs,
                     max_length=args.max_input_length,

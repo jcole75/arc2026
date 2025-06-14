@@ -63,8 +63,8 @@ def get_data_path():
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            # "/kaggle/input/arc-1-5-json/challenges.json"
-            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
+            "/kaggle/input/arc-1-5-json/challenges.json"
+            # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     else:
         # Local development paths
@@ -89,10 +89,10 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        # '/kaggle/input/codet5-large',
+        '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        '/kaggle/input/codet5-small',
+        # '/kaggle/input/codet5-small',
     ]
 else:
     # Local development - use dummy path or skip training
@@ -289,6 +289,8 @@ MODEL_SETTINGS = {
             'max_input_length': 2600,
             'max_target_length': 550,
             'max_generation_length': 550,
+            'enable_token_filtering': True,   # Enable/disable token filtering completely
+            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
@@ -357,6 +359,8 @@ MODEL_SETTINGS = {
             'max_input_length': 3400,
             'max_target_length': 600,
             'max_generation_length': 600,
+            'enable_token_filtering': True,   # Enable/disable token filtering completely
+            'filter_tokens_early': True,     # When token filtering is enabled, filter early since tokenizer dropout is disabled
             'tokenizer_dropout': {
                 'train': {
                     'enabled': False,
@@ -420,10 +424,12 @@ MODEL_SETTINGS = {
     '/kaggle/input/codet5-small': {
         'general': {
             'airv_enabled': True,
-            'ttt_enabled': False,
+            'ttt_enabled': True,
             'max_input_length': 3200,
             'max_target_length': 600,
             'max_generation_length': 600,
+            'enable_token_filtering': False,  # Disable token filtering completely for this model
+            'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
@@ -473,7 +479,7 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': False,
-            'use_dynamic_batching': True if not USE_TPU else False,
+            'use_dynamic_batching': False if not USE_TPU else False,
             'max_tokens_per_batch': 200000,
             # Diverse beam search settings
             'use_diverse_beam_search': True,  # Disabled for this model (num_beams=1)
@@ -492,6 +498,8 @@ MODEL_SETTINGS = {
             'max_input_length': 2000,
             'max_target_length': 500,
             'max_generation_length': 500,
+            'enable_token_filtering': True,   # Enable/disable token filtering completely
+            'filter_tokens_early': True,     # When token filtering is enabled, filter early since tokenizer dropout is disabled
             'tokenizer_dropout': {
                 'train': { 'enabled': False, 'rate': 0.1 },
                 'inference': { 'enabled': False, 'rate': 0.1 }
@@ -558,6 +566,8 @@ MODEL_SETTINGS = {
             'max_input_length': 512,
             'max_target_length': 256,
             'max_generation_length': 256,
+            'enable_token_filtering': True,   # Enable/disable token filtering completely
+            'filter_tokens_early': True,     # When token filtering is enabled, filter early for local testing
         },
         'training': {
             'self_ensemble_count': 1,

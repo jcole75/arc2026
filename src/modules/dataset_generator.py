@@ -63,7 +63,8 @@ def make_datasets(train_data: Dict, keys: List[str],
                   target_ttt: int, target_inference: int,
                   max_input_tokens: int = 2048, max_target_tokens: int = 512,
                   model_path: str = None, airv_enabled_for_model: bool = True,
-                  augmentation_limits: Dict = None) -> Tuple[List, Dict, Dict]:
+                  augmentation_limits: Dict = None, filter_tokens_early: bool = True,
+                  enable_token_filtering: bool = True) -> Tuple[List, Dict, Dict]:
     """Generates TTT and inference datasets with token length filtering."""
     ttt_items = []
     inference_data_dict = {key: {'tasks': [], 'decs': []} for key in keys}
@@ -75,9 +76,9 @@ def make_datasets(train_data: Dict, keys: List[str],
             'max_inference_augs_per_task': 50
         }
 
-    # Initialize tokenizer for accurate token counting (if possible)
+    # Initialize tokenizer for accurate token counting (if needed for filtering)
     tokenizer = None
-    if model_path and not model_path.startswith('local-dummy'):
+    if enable_token_filtering and filter_tokens_early and model_path and not model_path.startswith('local-dummy'):
         tokenizer = load_tokenizer_with_fallback(model_path, mode='inference')
         if tokenizer:
             debug_print(f"Loaded tokenizer for token filtering: {model_path}")
@@ -90,6 +91,11 @@ def make_datasets(train_data: Dict, keys: List[str],
     ttt_filtered_answer = 0
     inference_total_generated = 0
     inference_filtered_prompt = 0
+    
+    if not enable_token_filtering:
+        debug_print("Token filtering completely disabled for this model.")
+    elif not filter_tokens_early:
+        debug_print("Early token filtering disabled. Token length checks will be performed during training/inference.")
     
     # Track augmentation statistics
     augmentation_stats = {
@@ -182,19 +188,20 @@ def make_datasets(train_data: Dict, keys: List[str],
 
                         ttt_total_generated += 1
 
-                        # Token length filtering for TTT items
-                        prompt_tokens = get_token_count_estimate(prompt_formatted, tokenizer)
-                        answer_tokens = get_token_count_estimate(target_str, tokenizer)
+                        # Token length filtering for TTT items (only if token filtering is enabled and early filtering is True)
+                        if enable_token_filtering and filter_tokens_early:
+                            prompt_tokens = get_token_count_estimate(prompt_formatted, tokenizer)
+                            answer_tokens = get_token_count_estimate(target_str, tokenizer)
 
-                        if prompt_tokens > max_input_tokens:
-                            ttt_filtered_prompt += 1
-                            debug_print(f"TTT: Filtering prompt too long ({prompt_tokens} > {max_input_tokens}) for task {task_key}")
-                            continue
+                            if prompt_tokens > max_input_tokens:
+                                ttt_filtered_prompt += 1
+                                debug_print(f"TTT: Filtering prompt too long ({prompt_tokens} > {max_input_tokens}) for task {task_key}")
+                                continue
 
-                        if answer_tokens > max_target_tokens:
-                            ttt_filtered_answer += 1
-                            debug_print(f"TTT: Filtering answer too long ({answer_tokens} > {max_target_tokens}) for task {task_key}")
-                            continue
+                            if answer_tokens > max_target_tokens:
+                                ttt_filtered_answer += 1
+                                debug_print(f"TTT: Filtering answer too long ({answer_tokens} > {max_target_tokens}) for task {task_key}")
+                                continue
 
                         ttt_items.append((prompt_formatted, target_str))
                         items_generated_this_pass += 1
@@ -219,12 +226,13 @@ def make_datasets(train_data: Dict, keys: List[str],
                 prompt_str_for_filtering = makeprompt(original_task).rstrip() + ' '
                 inference_total_generated += 1 # Count before filtering
 
-                # Token length filtering
-                prompt_tokens = get_token_count_estimate(prompt_str_for_filtering, tokenizer)
-                if prompt_tokens > max_input_tokens:
-                    inference_filtered_prompt += 1
-                    debug_print(f"0-Shot Inference: Filtering prompt too long ({prompt_tokens} > {max_input_tokens}) for task {task_key}")
-                    continue # inference_data_dict[task_key] will remain with empty tasks/decs
+                # Token length filtering (only if token filtering is enabled and early filtering is True)
+                if enable_token_filtering and filter_tokens_early:
+                    prompt_tokens = get_token_count_estimate(prompt_str_for_filtering, tokenizer)
+                    if prompt_tokens > max_input_tokens:
+                        inference_filtered_prompt += 1
+                        debug_print(f"0-Shot Inference: Filtering prompt too long ({prompt_tokens} > {max_input_tokens}) for task {task_key}")
+                        continue # inference_data_dict[task_key] will remain with empty tasks/decs
                 
                 # For 0-shot, the 'task' is the original task, decoder is identity
                 inference_data_dict[task_key]['tasks'].append(original_task)
@@ -316,11 +324,13 @@ def make_datasets(train_data: Dict, keys: List[str],
                                 debug_print(f"Skipping invalid augmentation for {task_key} (aug {aug_idx_loop}): prompt error. Prompt: {pr[:100]}...")
                                 continue
                             
-                            prompt_tokens = get_token_count_estimate(pr, tokenizer)
-                            if prompt_tokens > max_input_tokens:
-                                inference_filtered_prompt += 1
-                                debug_print(f"Inference: Filtering prompt too long ({prompt_tokens} > {max_input_tokens}) for task {task_key} aug {aug_idx_loop}")
-                                continue
+                            # Token length filtering (only if token filtering is enabled and early filtering is True)
+                            if enable_token_filtering and filter_tokens_early:
+                                prompt_tokens = get_token_count_estimate(pr, tokenizer)
+                                if prompt_tokens > max_input_tokens:
+                                    inference_filtered_prompt += 1
+                                    debug_print(f"Inference: Filtering prompt too long ({prompt_tokens} > {max_input_tokens}) for task {task_key} aug {aug_idx_loop}")
+                                    continue
                             
                             valid_aug_tasks.append(aug)
                             valid_decs.append(dec)
@@ -358,13 +368,23 @@ def make_datasets(train_data: Dict, keys: List[str],
 
     if ttt_total_generated > 0:
         ttt_kept_perc = (len(ttt_items) / ttt_total_generated * 100) if ttt_total_generated > 0 else 0
-        print(f"TTT Token Filtering: {ttt_total_generated} generated, {ttt_filtered_prompt} filtered (prompt), {ttt_filtered_answer} filtered (answer)")
-        print(f"TTT Final: {len(ttt_items)}/{ttt_total_generated} items kept ({ttt_kept_perc:.1f}%)")
+        if enable_token_filtering and filter_tokens_early:
+            print(f"TTT Token Filtering: {ttt_total_generated} generated, {ttt_filtered_prompt} filtered (prompt), {ttt_filtered_answer} filtered (answer)")
+            print(f"TTT Final: {len(ttt_items)}/{ttt_total_generated} items kept ({ttt_kept_perc:.1f}%)")
+        elif enable_token_filtering and not filter_tokens_early:
+            print(f"TTT Generation: {len(ttt_items)} items generated (token filtering will occur during training)")
+        else:
+            print(f"TTT Generation: {len(ttt_items)} items generated (token filtering disabled)")
 
     if inference_total_generated > 0:
         inf_kept_perc = (num_inference_augs / inference_total_generated * 100) if inference_total_generated > 0 else 0
-        print(f"Inference Token Filtering: {inference_total_generated} generated, {inference_filtered_prompt} filtered (prompt)")
-        print(f"Inference Final: {num_inference_augs}/{inference_total_generated} items kept ({inf_kept_perc:.1f}%)")
+        if enable_token_filtering and filter_tokens_early:
+            print(f"Inference Token Filtering: {inference_total_generated} generated, {inference_filtered_prompt} filtered (prompt)")
+            print(f"Inference Final: {num_inference_augs}/{inference_total_generated} items kept ({inf_kept_perc:.1f}%)")
+        elif enable_token_filtering and not filter_tokens_early:
+            print(f"Inference Generation: {num_inference_augs} items generated (token filtering will occur during inference)")
+        else:
+            print(f"Inference Generation: {num_inference_augs} items generated (token filtering disabled)")
 
     from .config import DEBUG_MODE # Re-import to ensure it's up-to-date
     if DEBUG_MODE and ttt_items:

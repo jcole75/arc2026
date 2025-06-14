@@ -238,7 +238,7 @@ def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
     cmd.extend(["--reload_path", reload_path])
 
     for arg_key, arg_value in train_args.items():
-        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled']:
+        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early']:
             if arg_value: # If True, add the flag
                 cmd.append(f"--{arg_key}")
         elif arg_key in ['timeout', 'num_train_epochs', 'per_device_train_batch_size',
