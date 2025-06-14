@@ -1060,8 +1060,13 @@ def main():
                     "run_info": f"Model {model_basename}, Run {run_num+1}/{num_ensemble_runs}"
                 }
                 
+                # Get current run log data for intermediate scoring
+                run_log_data = None
+                if current_run_logger:
+                    run_log_data = current_run_logger.run_data
+                
                 intermediate_scoring_results = score_if_solutions_available(
-                    SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, run_augmentation_metadata
+                    SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, run_augmentation_metadata, run_log_data
                 )
                 
                 # Print brief score summary with progress delta
@@ -1139,8 +1144,13 @@ def main():
             "model_info": f"After completing all runs for {model_basename}"
         }
         
+        # Get current run log data for model completion scoring
+        run_log_data = None
+        if current_run_logger:
+            run_log_data = current_run_logger.run_data
+        
         model_scoring_results = score_if_solutions_available(
-            SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, model_augmentation_metadata
+            SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, model_augmentation_metadata, run_log_data
         )
         
         if model_scoring_results:
@@ -1283,7 +1293,12 @@ def main():
         }
     }
     
-    scoring_results = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, augmentation_metadata)
+    # Get current run log data for HTML report
+    run_log_data = None
+    if current_run_logger:
+        run_log_data = current_run_logger.run_data
+    
+    scoring_results = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, augmentation_metadata, run_log_data)
     
     # Log scoring results if available
     if scoring_results:

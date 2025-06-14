@@ -8,9 +8,11 @@ import sys
 import shutil
 import zipfile
 import subprocess
+import torch
 import torch.multiprocessing as mp
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Tuple, Dict, Any
+import gc
 
 def setup_multiprocessing():
     """Setup multiprocessing start method."""
@@ -176,3 +178,291 @@ def display_working_directory_contents():
             print(f"  📂 {f.name}/ ({file_count} files)")
         else:
             print(f"  📄 {f.name}")
+
+# =============================================================================
+# MODEL WEIGHT AVERAGING UTILITIES
+# =============================================================================
+
+def average_model_weights(model_paths: List[str], output_path: str, device: str = 'cpu') -> bool:
+    """
+    Average the weights of multiple fine-tuned models and save the averaged model.
+    
+    Args:
+        model_paths: List of paths to fine-tuned model directories
+        output_path: Path where the averaged model should be saved
+        device: Device to load models on ('cpu' or 'cuda')
+        
+    Returns:
+        bool: True if averaging was successful, False otherwise
+    """
+    if len(model_paths) < 2:
+        print(f"Warning: Need at least 2 models to average, got {len(model_paths)}")
+        return False
+    
+    print(f"🔄 Averaging weights from {len(model_paths)} models...")
+    
+    try:
+        # Load the first model to get the structure
+        first_model_path = model_paths[0]
+        print(f"  Loading structure from: {first_model_path}")
+        
+        # Find and load model state dict
+        model_files_to_check = [
+            'pytorch_model.bin',
+            'model.safetensors', 
+            'pytorch_model.safetensors',
+            'model.bin'
+        ]
+        
+        first_model_file = None
+        for model_file in model_files_to_check:
+            model_file_path = os.path.join(first_model_path, model_file)
+            if os.path.exists(model_file_path):
+                first_model_file = model_file_path
+                break
+        
+        if first_model_file is None:
+            print(f"Error: No model file found in {first_model_path}")
+            return False
+        
+        print(f"  Loading structure from: {os.path.basename(first_model_file)}")
+        
+        # Load model state dict (handle both .bin and .safetensors)
+        if first_model_file.endswith('.safetensors'):
+            try:
+                from safetensors.torch import load_file
+                model_state_dict = load_file(first_model_file, device=device)
+            except ImportError:
+                print("Error: safetensors library not available. Cannot load .safetensors files.")
+                return False
+        else:
+            model_state_dict = torch.load(first_model_file, map_location=device)
+        
+        # Convert to float for averaging
+        averaged_state_dict = {}
+        for key, value in model_state_dict.items():
+            if isinstance(value, torch.Tensor):
+                averaged_state_dict[key] = value.float()
+            else:
+                averaged_state_dict[key] = value
+        
+        # Add weights from remaining models
+        for i, model_path in enumerate(model_paths[1:], 1):
+            print(f"  Adding weights from model {i+1}/{len(model_paths)}: {model_path}")
+            
+            # Find model file for this path
+            current_model_file = None
+            for model_file in model_files_to_check:
+                model_file_path = os.path.join(model_path, model_file)
+                if os.path.exists(model_file_path):
+                    current_model_file = model_file_path
+                    break
+            
+            if current_model_file is None:
+                print(f"  Warning: No model file found in {model_path}, skipping")
+                continue
+            
+            # Load model state dict (handle both .bin and .safetensors)
+            if current_model_file.endswith('.safetensors'):
+                try:
+                    from safetensors.torch import load_file
+                    current_state_dict = load_file(current_model_file, device=device)
+                except ImportError:
+                    print(f"  Warning: Cannot load .safetensors file {current_model_file}, skipping")
+                    continue
+            else:
+                current_state_dict = torch.load(current_model_file, map_location=device)
+            
+            for key, value in current_state_dict.items():
+                if isinstance(value, torch.Tensor) and key in averaged_state_dict:
+                    averaged_state_dict[key] += value.float()
+                elif key not in averaged_state_dict:
+                    print(f"  Warning: Key '{key}' not found in first model, skipping")
+            
+            # Clear memory
+            del current_state_dict
+            gc.collect()
+        
+        # Average the weights
+        print("  Computing average weights...")
+        for key, value in averaged_state_dict.items():
+            if isinstance(value, torch.Tensor):
+                averaged_state_dict[key] = value / len(model_paths)
+        
+        # Create output directory
+        os.makedirs(output_path, exist_ok=True)
+        
+        # Save averaged model (use standard transformers filenames)
+        # Note: transformers library expects specific filenames
+        if first_model_file.endswith('.safetensors'):
+            output_format = 'model.safetensors'  # Standard safetensors filename
+        else:
+            output_format = 'pytorch_model.bin'  # Standard pytorch filename
+        
+        averaged_model_path = os.path.join(output_path, output_format)
+        
+        # Save in the appropriate format
+        if output_format.endswith('.safetensors'):
+            try:
+                from safetensors.torch import save_file
+                save_file(averaged_state_dict, averaged_model_path)
+                print(f"  ✓ Saved averaged model (safetensors) to: {averaged_model_path}")
+            except ImportError:
+                # Fallback to pytorch format with standard filename
+                output_format = 'pytorch_model.bin'
+                averaged_model_path = os.path.join(output_path, output_format)
+                torch.save(averaged_state_dict, averaged_model_path)
+                print(f"  ✓ Saved averaged model (pytorch fallback) to: {averaged_model_path}")
+        else:
+            torch.save(averaged_state_dict, averaged_model_path)
+            print(f"  ✓ Saved averaged model (pytorch) to: {averaged_model_path}")
+        
+        # Copy other necessary files from the first model
+        files_to_copy = [
+            'config.json',
+            'tokenizer.json',
+            'tokenizer_config.json',
+            'special_tokens_map.json',
+            'vocab.txt',
+            'added_tokens.json'
+        ]
+        
+        for filename in files_to_copy:
+            src_file = os.path.join(first_model_path, filename)
+            dst_file = os.path.join(output_path, filename)
+            
+            if os.path.exists(src_file):
+                shutil.copy2(src_file, dst_file)
+                print(f"  ✓ Copied {filename}")
+        
+        # Clear memory
+        del averaged_state_dict
+        gc.collect()
+        
+        print(f"✅ Model averaging completed successfully")
+        return True
+        
+    except Exception as e:
+        print(f"❌ Model averaging failed: {e}")
+        return False
+
+def validate_models_for_averaging(model_paths: List[str]) -> bool:
+    """
+    Validate that all models exist and are compatible for averaging.
+    
+    Args:
+        model_paths: List of paths to model directories
+        
+    Returns:
+        bool: True if all models are valid for averaging
+    """
+    if len(model_paths) < 2:
+        print(f"Warning: Need at least 2 models to average, got {len(model_paths)}")
+        return False
+    
+    print(f"🔍 Validating {len(model_paths)} models for averaging...")
+    
+    # Check all models exist
+    for i, model_path in enumerate(model_paths):
+        if not os.path.exists(model_path):
+            print(f"❌ Model {i+1} not found: {model_path}")
+            return False
+        
+        # Check for model file (any of the supported formats)
+        model_files_to_check = [
+            'pytorch_model.bin',
+            'model.safetensors', 
+            'pytorch_model.safetensors',
+            'model.bin'
+        ]
+        
+        model_file_found = False
+        for model_file in model_files_to_check:
+            if os.path.exists(os.path.join(model_path, model_file)):
+                model_file_found = True
+                break
+        
+        if not model_file_found:
+            print(f"❌ No model file found in model {i+1}: {model_path}")
+            print(f"    Expected one of: {model_files_to_check}")
+            return False
+        
+        # Check for config file
+        config_file = os.path.join(model_path, 'config.json')
+        if not os.path.exists(config_file):
+            print(f"❌ Required file missing in model {i+1}: config.json")
+            return False
+        
+        print(f"  ✓ Model {i+1} validated: {model_path}")
+    
+    # Check model compatibility (same architecture)
+    try:
+        first_config_path = os.path.join(model_paths[0], 'config.json')
+        with open(first_config_path, 'r') as f:
+            import json
+            first_config = json.load(f)
+        
+        for i, model_path in enumerate(model_paths[1:], 1):
+            config_path = os.path.join(model_path, 'config.json')
+            with open(config_path, 'r') as f:
+                current_config = json.load(f)
+            
+            # Check critical config parameters
+            critical_params = ['model_type', 'hidden_size', 'num_hidden_layers', 'vocab_size']
+            for param in critical_params:
+                if param in first_config and param in current_config:
+                    if first_config[param] != current_config[param]:
+                        print(f"❌ Config mismatch in model {i+1}: {param} = {current_config[param]} vs {first_config[param]}")
+                        return False
+        
+        print("  ✓ All models have compatible configurations")
+        
+    except Exception as e:
+        print(f"❌ Error validating model configurations: {e}")
+        return False
+    
+    print("✅ All models validated for averaging")
+    return True
+
+def get_model_ensemble_paths(base_path: str, num_models: int) -> List[str]:
+    """
+    Generate paths for ensemble models based on a base path and number of models.
+    
+    Args:
+        base_path: Base path for fine-tuned models
+        num_models: Number of ensemble models
+        
+    Returns:
+        List of paths for ensemble models
+    """
+    if num_models == 1:
+        return [base_path]
+    
+    ensemble_paths = []
+    for i in range(num_models):
+        ensemble_path = f"{base_path}_ensemble_{i+1}"
+        ensemble_paths.append(ensemble_path)
+    
+    return ensemble_paths
+
+def cleanup_ensemble_models(ensemble_paths: List[str], keep_averaged: bool = True):
+    """
+    Clean up ensemble model directories to save disk space.
+    
+    Args:
+        ensemble_paths: List of ensemble model paths to clean up
+        keep_averaged: Whether to keep the averaged model directory
+    """
+    print(f"🧹 Cleaning up {len(ensemble_paths)} ensemble model directories...")
+    
+    for i, path in enumerate(ensemble_paths):
+        if os.path.exists(path):
+            try:
+                shutil.rmtree(path)
+                print(f"  ✓ Cleaned up ensemble model {i+1}: {path}")
+            except Exception as e:
+                print(f"  ❌ Failed to clean up {path}: {e}")
+        else:
+            print(f"  ⚠️  Ensemble model {i+1} not found: {path}")
+    
+    print("✅ Ensemble model cleanup completed")

@@ -596,7 +596,7 @@ def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict
         plt.close(fig)
 
 
-def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: str, submission_path: str, top_n: int = 10):
+def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: str, submission_path: str, top_n: int = 10, run_log_data: Optional[Dict] = None):
     """
     Display tasks sorted by pixel accuracy (descending) with visualizations.
     
@@ -605,6 +605,7 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
         data_path: Path to the challenges data file
         submission_path: Path to submission.json file
         top_n: Number of top tasks to display
+        run_log_data: Optional run log data for progress summary
     """
     if "error" in scoring_results:
         print(f"❌ Cannot visualize due to scoring error: {scoring_results['error']}")
@@ -714,13 +715,13 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
 
     # Generate HTML report after all plots are saved
     if can_save_plots:
-        html_path = generate_html_report(scoring_results, data_path, submission_path, plot_output_dir, top_n)
+        html_path = generate_html_report(scoring_results, data_path, submission_path, plot_output_dir, top_n, run_log_data)
         if html_path:
             print(f"📄 Open the HTML report in your browser: file://{os.path.abspath(html_path)}")
 
 
 def score_if_solutions_available(submission_path: str, data_path: str, attempted_task_keys: List[str], 
-                               augmentation_metadata: Optional[Dict] = None):
+                               augmentation_metadata: Optional[Dict] = None, run_log_data: Optional[Dict] = None):
     """
     Score the submission if solutions are available.
     
@@ -729,6 +730,7 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
         data_path: Path to the challenges data file
         attempted_task_keys: List of task keys that were attempted
         augmentation_metadata: Optional dict with augmentation statistics and non-parseable info
+        run_log_data: Optional run log data for progress summary
     """
     solutions_path = get_solutions_path(data_path)
     
@@ -747,7 +749,7 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
     print_scoring_summary(scoring_results)
     
     # Display sorted task visualizations
-    visualize_sorted_tasks_by_pixel_accuracy(scoring_results, data_path, submission_path, top_n=10)
+    visualize_sorted_tasks_by_pixel_accuracy(scoring_results, data_path, submission_path, top_n=10, run_log_data=run_log_data)
     
     return scoring_results
 
@@ -1049,7 +1051,7 @@ def generate_leaderboard_html(run_logs_list: List[Dict], output_dir: str) -> str
         print(f"\n⚠️ Failed to generate leaderboard: {e}")
         return None
 
-def generate_html_report(scoring_results: Dict, data_path: str, submission_path: str, plot_output_dir: str, top_n: int = 10) -> str:
+def generate_html_report(scoring_results: Dict, data_path: str, submission_path: str, plot_output_dir: str, top_n: int = 10, run_log_data: Optional[Dict] = None) -> str:
     """
     Generate an HTML report with plots and statistics.
     
@@ -1059,6 +1061,7 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
         submission_path: Path to submission.json file
         plot_output_dir: Directory where plots are saved
         top_n: Number of top tasks to include
+        run_log_data: Optional run log data for progress summary
         
     Returns:
         Path to the generated HTML file
@@ -1243,6 +1246,53 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
             color: #666;
             font-size: 0.9em;
         }}
+        .run-summary-table {{
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }}
+        .run-summary-table th {{
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 12px 8px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 0.8em;
+        }}
+        .run-summary-table td {{
+            padding: 10px 6px;
+            text-align: center;
+            border-bottom: 1px solid #eee;
+            font-size: 0.8em;
+        }}
+        .run-summary-table tr:hover {{
+            background-color: #f8f9fa;
+        }}
+        .run-summary-table .checkpoint-name {{
+            text-align: left;
+            font-weight: 500;
+            max-width: 160px;
+            min-width: 140px;
+        }}
+        .run-summary-table .score-value {{
+            font-weight: bold;
+            color: #2E7D32;
+        }}
+        .run-summary-table .delta-positive {{
+            color: #4CAF50;
+            font-weight: bold;
+        }}
+        .run-summary-table .delta-negative {{
+            color: #f44336;
+            font-weight: bold;
+        }}
+        .run-summary-table .delta-zero {{
+            color: #666;
+        }}
     </style>
 </head>
 <body>
@@ -1255,12 +1305,116 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
         
         <div class="navigation">
             <a href="leaderboard.html">🏆 Run Leaderboard</a>
+            <a href="#run-summary">⏱️ Run Progress Summary</a>
             <a href="#overall-stats">📊 Overall Statistics</a>
             <a href="#augmentation-stats">🔄 Augmentation Stats</a>
             <a href="#position-stats">📈 Position Statistics</a>
             <a href="#task-details">🎨 Task Details</a>
         </div>
+"""
+    
+    # Add run summary section if run log data is available
+    if run_log_data and 'models' in run_log_data:
+        html_content += f"""
+        <div id="run-summary" class="summary-section">
+            <h2>⏱️ Run Progress Summary</h2>
+            <p>Progress summary showing model runs, scores, task completion, and processed items over time. TTT Items = training items processed, Inference Items = inference items processed.</p>
+            <table class="run-summary-table">
+                <thead>
+                    <tr>
+                        <th>Checkpoint</th>
+                        <th>Score</th>
+                        <th>Delta</th>
+                        <th>Solved</th>
+                        <th>Delta</th>
+                        <th>Active</th>
+                        <th>TTT Items</th>
+                        <th>Inference Items</th>
+                        <th>Time (s)</th>
+                    </tr>
+                </thead>
+                <tbody>
+"""
         
+        # Generate table rows from model run data
+        cumulative_time = 0
+        previous_score = 0
+        previous_solved = 0
+        
+        for model_idx, model_data in enumerate(run_log_data['models']):
+            model_basename = model_data.get('model_basename', 'Unknown Model')
+            runs = model_data.get('runs', [])
+            
+            for run_idx, run_data in enumerate(runs):
+                run_number = run_data.get('run_number', run_idx + 1)
+                duration = run_data.get('duration', 0)
+                cumulative_time += duration
+                
+                # Calculate current score and solved tasks
+                active_before = run_data.get('active_tasks_before', 0)
+                active_after = run_data.get('active_tasks_after', 0)
+                ttt_items = run_data.get('ttt_items', 0)
+                inference_items = run_data.get('inference_items', 0)
+                
+                # Try to get scoring data from run log
+                current_score = 0
+                current_solved = 0
+                
+                # Check if this run has scoring results in the current scoring_results
+                if 'overall_stats' in scoring_results:
+                    stats = scoring_results['overall_stats']
+                    current_score = stats.get('overall_top2_score', 0)
+                    # Count solved tasks (tasks with score > 0)
+                    task_results = scoring_results.get('task_results', [])
+                    current_solved = sum(1 for task in task_results if task.get('task_score', 0) > 0)
+                
+                # Calculate deltas
+                score_delta = current_score - previous_score
+                solved_delta = current_solved - previous_solved
+                
+                # Format delta values
+                score_delta_str = f"+{score_delta:.3f}" if score_delta >= 0 else f"{score_delta:.3f}"
+                solved_delta_str = f"+{solved_delta}" if solved_delta >= 0 else f"{solved_delta}"
+                
+                # Determine delta CSS classes
+                score_delta_class = "delta-positive" if score_delta > 0 else ("delta-negative" if score_delta < 0 else "delta-zero")
+                solved_delta_class = "delta-positive" if solved_delta > 0 else ("delta-negative" if solved_delta < 0 else "delta-zero")
+                
+                checkpoint_name = f"Model {model_basename} Run {run_number}"
+                
+                html_content += f"""
+                    <tr>
+                        <td class="checkpoint-name">{checkpoint_name}</td>
+                        <td class="score-value">{current_score:.3f}</td>
+                        <td class="{score_delta_class}">{score_delta_str}</td>
+                        <td class="score-value">{current_solved}/{stats.get('total_tasks', 0) if 'overall_stats' in scoring_results else 'N/A'}</td>
+                        <td class="{solved_delta_class}">{solved_delta_str}</td>
+                        <td>{active_after}</td>
+                        <td>{ttt_items}</td>
+                        <td>{inference_items}</td>
+                        <td>{cumulative_time:.1f}</td>
+                    </tr>
+"""
+                
+                # Update previous values
+                previous_score = current_score
+                previous_solved = current_solved
+        
+        html_content += """
+                </tbody>
+            </table>
+            <p style="font-size: 0.9em; color: #666; margin-top: 10px;">
+                📊 Total Progress: Score {:.3f} | Tasks solved {}/{} | Time {:.1f}s
+            </p>
+        </div>
+        """.format(
+            previous_score,
+            previous_solved,
+            stats.get('total_tasks', 0) if 'overall_stats' in scoring_results else 0,
+            cumulative_time
+        )
+    
+    html_content += f"""
         <div id="overall-stats" class="stats-grid">
             <div class="stats-card">
                 <h3>📊 Task Coverage</h3>

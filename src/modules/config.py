@@ -29,8 +29,8 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 # TEST MODE CONFIGURATION
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TTT_ITEMS = 1000
-TEST_MODE_INFERENCE_ITEMS = 1000
+TEST_MODE_TTT_ITEMS = 500
+TEST_MODE_INFERENCE_ITEMS = 300
 
 # ENVIRONMENT DETECTION
 IS_KAGGLE = os.path.exists('/kaggle')
@@ -45,9 +45,9 @@ EXPAND_FACTOR = 0
 PRUNE_FACTOR = 0
 
 # FILTERING THRESHOLDS
-Z_SCORE_THRESHOLD = 5
-MIN_VOTES_SINGLE_PRED = 2 if TEST_MODE else 30
-MIN_VOTES_AMBIGUOUS = 2 if TEST_MODE else 30
+Z_SCORE_THRESHOLD = 999999  # Disabled: set to very high value so no z-score filtering occurs
+MIN_VOTES_SINGLE_PRED = 999999  # Disabled: set to very high value so no single prediction filtering occurs
+MIN_VOTES_AMBIGUOUS = 999999  # Disabled: set to very high value so no ambiguous filtering occurs
 
 # GRID CONSTANTS
 MAX_GRID_SIZE = 50
@@ -128,82 +128,6 @@ if RUN_TITLE is None:
     RUN_TITLE = generate_auto_run_title()
 
 # AUGMENTATION CONFIGURATION
-# AUGMENTATION_CONFIG = {
-#     'combined': {
-#         'enabled': True,
-#         'reversible': True,
-#         'use_for_ttt': True,
-#         'use_for_inference': True,
-#         'weight': 1.0,
-#         'description': 'Combined geometric + color augmentation (like original system)'
-#     },
-#     'geometric': {
-#         'enabled': False,  # Disabled in favor of combined
-#         'reversible': True,
-#         'use_for_ttt': True,
-#         'use_for_inference': True,
-#         'weight': 1.0,
-#         'description': 'Geometric transformations only'
-#     },
-#     'color': {
-#         'enabled': False,  # Disabled in favor of combined
-#         'reversible': True,
-#         'use_for_ttt': True,
-#         'use_for_inference': True,
-#         'weight': 1.0,
-#         'description': 'Color permutations only'
-#     },
-#     'order': {
-#         'enabled': False,
-#         'reversible': False,
-#         'use_for_ttt': True,
-#         'use_for_inference': False,
-#         'weight': 1.0,
-#         'description': 'Training example order permutation (non-reversible)'
-#     },
-#     'noise': {
-#         'enabled': True,
-#         'reversible': False,
-#         'use_for_ttt': True,
-#         'use_for_inference': False,
-#         'weight': 0.2,
-#         'description': 'Add random noise to grids (non-reversible)'
-#     },
-#     'crop': {
-#         'enabled': False,
-#         'reversible': False,
-#         'use_for_ttt': True,
-#         'use_for_inference': False,
-#         'weight': 0.3,
-#         'description': 'Random cropping augmentation (non-reversible)'
-#     },
-#     'duplicate': {
-#         'enabled': False, 
-#         'reversible': False,
-#         'use_for_ttt': True,
-#         'use_for_inference': True,
-#         'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
-#         'description': 'Duplicate augmentation that creates extra copies of the same riddle'
-#     },
-#     'mixup': {
-#         'enabled': False,
-#         'reversible': False,
-#         'use_for_ttt': True,
-#         'use_for_inference': False,
-#         'weight': 0.4,
-#         'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
-#     },
-#     'input_output_swap': {
-#         'enabled': False,
-#         'reversible': False,
-#         'use_for_ttt': True,
-#         'use_for_inference': False,
-#         'weight': 0.6,
-#         'swap_probability': 0.3,
-#         'description': 'Input-output swap augmentation with configurable probability'
-#     }
-# }
-
 AUGMENTATION_CONFIG = {
     'combined': {
         'enabled': True,
@@ -230,7 +154,7 @@ AUGMENTATION_CONFIG = {
         'description': 'Color permutations only'
     },
     'order': {
-        'enabled': True,
+        'enabled': True,  # Enable order permutation for TTT
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
@@ -246,7 +170,7 @@ AUGMENTATION_CONFIG = {
         'description': 'Add random noise to grids (non-reversible)'
     },
     'crop': {
-        'enabled': True,
+        'enabled': True,  # Enable crop for TTT
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
@@ -258,11 +182,11 @@ AUGMENTATION_CONFIG = {
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': True,
-        'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
+        'weight': 1.0,
         'description': 'Duplicate augmentation that creates extra copies of the same riddle'
     },
     'mixup': {
-        'enabled': True,
+        'enabled': True,  # Enable mixup for TTT
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
@@ -270,7 +194,7 @@ AUGMENTATION_CONFIG = {
         'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
     },
     'input_output_swap': {
-        'enabled': True,
+        'enabled': True,  # Enable input-output swap for TTT
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
@@ -279,6 +203,82 @@ AUGMENTATION_CONFIG = {
         'description': 'Input-output swap augmentation with configurable probability'
     }
 }
+
+# AUGMENTATION_CONFIG = {
+#     'combined': {
+#         'enabled': True,
+#         'reversible': True,
+#         'use_for_ttt': True,
+#         'use_for_inference': True,
+#         'weight': 1.0,
+#         'description': 'Combined geometric + color augmentation (like original system)'
+#     },
+#     'geometric': {
+#         'enabled': False,  # Disabled in favor of combined
+#         'reversible': True,
+#         'use_for_ttt': True,
+#         'use_for_inference': True,
+#         'weight': 1.0,
+#         'description': 'Geometric transformations only'
+#     },
+#     'color': {
+#         'enabled': False,  # Disabled in favor of combined
+#         'reversible': True,
+#         'use_for_ttt': True,
+#         'use_for_inference': True,
+#         'weight': 1.0,
+#         'description': 'Color permutations only'
+#     },
+#     'order': {
+#         'enabled': True,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 1.0,
+#         'description': 'Training example order permutation (non-reversible)'
+#     },
+#     'noise': {
+#         'enabled': False,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 0.1,
+#         'description': 'Add random noise to grids (non-reversible)'
+#     },
+#     'crop': {
+#         'enabled': True,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 0.1,
+#         'description': 'Random cropping augmentation (non-reversible)'
+#     },
+#     'duplicate': {
+#         'enabled': False, 
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': True,
+#         'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
+#         'description': 'Duplicate augmentation that creates extra copies of the same riddle'
+#     },
+#     'mixup': {
+#         'enabled': True,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 0.1,
+#         'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
+#     },
+#     'input_output_swap': {
+#         'enabled': True,
+#         'reversible': False,
+#         'use_for_ttt': True,
+#         'use_for_inference': False,
+#         'weight': 0.2,
+#         'swap_probability': 0.3,
+#         'description': 'Input-output swap augmentation with configurable probability'
+#     }
+# }
 
 # PER-MODEL SETTINGS
 MODEL_SETTINGS = {
@@ -304,6 +304,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 3,
+            'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.0,
             'num_train_epochs': 1,
@@ -373,7 +374,8 @@ MODEL_SETTINGS = {
             },
         },
         'training': {
-            'self_ensemble_count': 2,
+            'self_ensemble_count': 1,
+            'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.03,
             'num_train_epochs': 1,
@@ -424,7 +426,7 @@ MODEL_SETTINGS = {
     '/kaggle/input/codet5-small': {
         'general': {
             'airv_enabled': True,
-            'ttt_enabled': False,
+            'ttt_enabled': True,
             'max_input_length': 3200,
             'max_target_length': 600,
             'max_generation_length': 600,
@@ -432,17 +434,18 @@ MODEL_SETTINGS = {
             'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
                 'train': {
-                    'enabled': True,
+                    'enabled': False,
                     'rate': 0.1,
                 },
                 'inference': {
-                    'enabled': True,
+                    'enabled': False,
                     'rate': 0.1,
                 }
             }
         },
         'training': {
-            'self_ensemble_count': 1,
+            'self_ensemble_count': 2,
+            'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
             'num_train_epochs': 1,
@@ -450,7 +453,7 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 3 if not USE_TPU else 14,
+            'train_batch_size': 2 if not USE_TPU else 14,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
             'logging_steps': 10,
@@ -464,12 +467,12 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 2 if TEST_MODE else 15
+                'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
             },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 15 if not USE_TPU else 18,
+            'eval_batch_size': 10 if not USE_TPU else 18,
             'num_beams': 4,
             'num_return_sequences': 4,
             'top_k': 50,
@@ -478,7 +481,7 @@ MODEL_SETTINGS = {
             'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': False,
+            'use_mixed_precision_inference': True,
             'use_dynamic_batching': False if not USE_TPU else False,
             'max_tokens_per_batch': 200000,
             # Diverse beam search settings
@@ -507,6 +510,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 2,
+            'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.03,
             'num_train_epochs': 1,
@@ -562,7 +566,7 @@ MODEL_SETTINGS = {
     'local-dummy-model': { # Example for local testing
         'general': {
             'airv_enabled': False, # Test 0-shot locally
-            'ttt_enabled': False,
+            'ttt_enabled': True,
             'max_input_length': 512,
             'max_target_length': 256,
             'max_generation_length': 256,
@@ -570,7 +574,8 @@ MODEL_SETTINGS = {
             'filter_tokens_early': True,     # When token filtering is enabled, filter early for local testing
         },
         'training': {
-            'self_ensemble_count': 1,
+            'self_ensemble_count': 2,
+            'model_averaging': True,
             'target_total_ttt_items': 10,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 5,
@@ -863,7 +868,8 @@ class GridSearch:
             
             # Try to apply to appropriate section
             if param_name in ['learning_rate', 'weight_decay', 'num_train_epochs', 
-                             'gradient_accumulation_steps', 'train_batch_size', 'use_bf16', 'use_fp16']:
+                             'gradient_accumulation_steps', 'train_batch_size', 'use_bf16', 'use_fp16',
+                             'self_ensemble_count', 'model_averaging']:
                 if 'training' in model_config:
                     model_config['training'][param_name] = param_value
                     
