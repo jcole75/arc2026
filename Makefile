@@ -51,7 +51,7 @@ install:
 # Run main solution
 run:
 	@echo "Running ARC Prize 2025 Solution (Production Mode)..."
-	python -m src.main
+	python3 -m src.main
 
 # Run solution in test mode
 run-test:
@@ -61,23 +61,23 @@ run-test:
 # Basic tests
 test:
 	@echo "Running basic tests..."
-	python -m src.tests.test_imports
-	python -m src.tests.test_dataset_simple
+	python3 -m src.tests.test_imports
+	python3 -m src.tests.test_dataset_simple
 
 # Simple dataset tests only
 test-simple:
 	@echo "Running simple dataset tests..."
-	python -m src.tests.test_dataset_simple
+	python3 -m src.tests.test_dataset_simple
 
 # Run all tests
 test-full:
 	@echo "Running all available tests..."
-	python -m src.tests.test_imports
-	python -m src.tests.test_dataset_simple
-	python -m src.tests.test_dataset_validation
-	python -m src.tests.test_local_run
-	python -m src.tests.test_run_simple
-	python -m src.tests.test_run
+	python3 -m src.tests.test_imports
+	python3 -m src.tests.test_dataset_simple
+	python3 -m src.tests.test_dataset_validation
+	python3 -m src.tests.test_local_run
+	python3 -m src.tests.test_run_simple
+	python3 -m src.tests.test_run
 
 # Basic linting (if pyflakes is available)
 lint:
@@ -87,8 +87,8 @@ lint:
 		pyflakes src/; \
 	else \
 		echo "pyflakes not available, running basic syntax check..."; \
-		python -m py_compile src/main.py; \
-		python -m py_compile src/modules/*.py; \
+		python3 -m py_compile src/main.py; \
+		python3 -m py_compile src/modules/*.py; \
 	fi
 
 # Format code (if autopep8 is available)
@@ -103,9 +103,9 @@ format:
 # Check code syntax and imports
 check:
 	@echo "Checking code syntax and imports..."
-	python -m py_compile src/main.py
-	python -m py_compile src/modules/*.py
-	python -m src.tests.test_imports
+	python3 -m py_compile src/main.py
+	python3 -m py_compile src/modules/*.py
+	python3 -m src.tests.test_imports
 
 # Score a submission file manually
 score:
