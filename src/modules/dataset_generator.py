@@ -35,7 +35,6 @@ import math
 from typing import Dict, List, Tuple, Any
 from random import shuffle, sample # Added sample
 import tqdm
-from datasets import Dataset
 from .transformations import get_n_augs
 from .augmentation_framework import get_n_augs_flexible
 from .grid_utils import makeprompt, output_prefix, grid_to_string, is_grid
@@ -428,8 +427,11 @@ def make_datasets(train_data: Dict, keys: List[str],
 
     return ttt_items, inference_data_dict, augmentation_stats
 
-def prep_ttt_dataset(ttt_items: List[Tuple[str, str]], test_size: float) -> Tuple[Dataset, Dataset]:
+def prep_ttt_dataset(ttt_items: List[Tuple[str, str]], test_size: float):
     """Converts TTT items to HuggingFace datasets."""
+    # Import Dataset locally to avoid JAX initialization at module level
+    from datasets import Dataset
+    
     if not ttt_items:
         empty_ds_dict = {'prompt': [], 'correct_answer': []}
         empty_dataset = Dataset.from_dict(empty_ds_dict)

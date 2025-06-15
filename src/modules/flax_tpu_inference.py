@@ -89,7 +89,7 @@ def run_inference_df_flax(
 
         for idx_chunk in batch_idx_chunks:
             batch = dataset[idx_chunk] # Use the chunk directly
-            batch = {k: np.array(v) for k, v in batch.items()}
+            batch = {k: np.array(v, dtype=np.int32) if k in ['input_ids', 'attention_mask'] else np.array(v) for k, v in batch.items()}
             yield batch
 
 
@@ -154,8 +154,10 @@ def run_inference_df_flax(
             max_length=max_input_length,
             padding="max_length", # Pad to max_length for static shapes on TPU
             truncation=True,
-            return_tensors="np" # JAX needs NumPy arrays
+            return_tensors=None  # Return Python lists, convert to JAX arrays later
         )
+        # Convert lists to numpy arrays with proper dtypes
+        model_inputs = {k: np.array(v, dtype=np.int32) for k, v in model_inputs.items()}
         return model_inputs
 
     prompt_field = "prompt" # Assuming the input CSV has a "prompt" column
@@ -383,7 +385,8 @@ def main():
     )
 
     print(f"Saving raw text results to {args.output_file}")
-    results_df.to_csv(args.output_file, index=False)
+    # Use proper CSV escaping to handle special characters in model outputs
+    results_df.to_csv(args.output_file, index=False, escapechar='\\', quoting=1)
     print("Done!")
 
 if __name__ == "__main__":

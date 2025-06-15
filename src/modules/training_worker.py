@@ -40,7 +40,6 @@ except ImportError:
     import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from tokenizer_utils import load_tokenizer
-from datasets import load_from_disk
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -225,6 +224,8 @@ def main():
                 model.decoder.gradient_checkpointing = True
         
         print(f"Loading dataset from {args.train_data_path}...", flush=True)
+        # Import load_from_disk locally to avoid JAX initialization at module level
+        from datasets import load_from_disk
         full_dataset = load_from_disk(args.train_data_path)
         
         if 'train' in full_dataset:

@@ -27,16 +27,9 @@ if not config.USE_TPU:
 else:
     torch = None
     mp = None
-    # Import JAX/Flax for TPU model averaging
-    try:
-        import jax
-        import jax.numpy as jnp
-        from flax import traverse_util
-        from flax.serialization import from_bytes, to_bytes
-    except ImportError:
-        jax = None
-        jnp = None
-        print("Warning: JAX/Flax not available for TPU model averaging")
+    # JAX/Flax imports are moved to function-level to avoid early initialization
+    jax = None
+    jnp = None
 
 def setup_multiprocessing():
     """Setup multiprocessing start method."""
@@ -71,20 +64,35 @@ def setup_kaggle_environment() -> Tuple[bool, bool]:
     
     # Display GPU information
     if is_kaggle:
-        # Check TPU first
-        try:
-            import jax
-            tpu_devices = len(jax.devices())
-            if tpu_devices > 0:
-                print(f"  - TPU devices: {tpu_devices}")
-            else:
-                # Fall back to GPU check
+        # Only check TPU devices if USE_TPU is False (to avoid early JAX initialization)
+        if not config.USE_TPU:
+            try:
+                import jax
+                tpu_devices = len(jax.devices())
+                if tpu_devices > 0:
+                    print(f"  - TPU devices: {tpu_devices}")
+                else:
+                    # Fall back to GPU check
+                    try:
+                        gpu_info = subprocess.run(['nvidia-smi', '-L'], capture_output=True, text=True)
+                        print(f"  - GPUs: {gpu_info.stdout.strip() if gpu_info.returncode == 0 else 'None detected'}")
+                    except FileNotFoundError:
+                        print("  - nvidia-smi not available")
+            except ImportError:
+                # No JAX, check GPU
+                try:
+                    gpu_info = subprocess.run(['nvidia-smi', '-L'], capture_output=True, text=True)
+                    print(f"  - GPUs: {gpu_info.stdout.strip() if gpu_info.returncode == 0 else 'None detected'}")
+                except FileNotFoundError:
+                    print("  - nvidia-smi not available")
+        else:
+            # When USE_TPU=True, don't import JAX early - just check if GPU tools are available
+            print("  - TPU mode enabled - skipping early device detection to avoid JAX initialization")
+            try:
                 gpu_info = subprocess.run(['nvidia-smi', '-L'], capture_output=True, text=True)
                 print(f"  - GPUs: {gpu_info.stdout.strip() if gpu_info.returncode == 0 else 'None detected'}")
-        except ImportError:
-            # No JAX, check GPU
-            gpu_info = subprocess.run(['nvidia-smi', '-L'], capture_output=True, text=True)
-            print(f"  - GPUs: {gpu_info.stdout.strip() if gpu_info.returncode == 0 else 'None detected'}")
+            except FileNotFoundError:
+                print("  - nvidia-smi not available (expected on TPU-only machines)")
     
     print(f"  - Working directory: {os.getcwd()}")
     
@@ -406,7 +414,12 @@ def average_model_weights_flax(model_paths: List[str], output_path: str) -> bool
     Returns:
         bool: True if averaging was successful, False otherwise
     """
-    if jax is None:
+    # Import JAX/Flax locally to avoid early initialization at module level
+    try:
+        import jax
+        import jax.numpy as jnp
+        from flax.serialization import from_bytes, to_bytes
+    except ImportError:
         print("Error: JAX/Flax not available for model averaging")
         return False
         

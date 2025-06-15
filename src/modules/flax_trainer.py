@@ -187,17 +187,47 @@ def load_and_process_dataset(file_name, tokenizer, data_args, training_args):
         ]
 
     def preprocess_function(examples):
+        # Memory efficient: tokenize without padding first, pad only when batching
         model_inputs = tokenizer(
-            examples["prompt"], max_length=data_args.max_source_length, padding="max_length", truncation=True, return_tensors="np"
+            examples["prompt"], 
+            max_length=data_args.max_source_length, 
+            padding=False,  # Don't pad here - do it at batch time
+            truncation=True, 
+            return_tensors=None  # Return Python lists, convert later
         )
-        labels = tokenizer(
-            text_target=examples["correct_answer"], max_length=data_args.max_target_length, padding="max_length", truncation=True, return_tensors="np"
+        
+        # Tokenize labels without creating separate dict
+        label_inputs = tokenizer(
+            text_target=examples["correct_answer"], 
+            max_length=data_args.max_target_length, 
+            padding=False,  # Don't pad here - do it at batch time
+            truncation=True, 
+            return_tensors=None  # Return Python lists, convert later
         )
-        model_inputs["labels"] = labels["input_ids"]
-        model_inputs["decoder_input_ids"] = shift_tokens_right_fn(
-            labels["input_ids"], config.pad_token_id, config.decoder_start_token_id
-        )
-        model_inputs["decoder_attention_mask"] = labels["attention_mask"]
+        
+        # Keep as lists for now - conversion to arrays happens during data loading
+        
+        # Directly assign without intermediate variables
+        model_inputs["labels"] = label_inputs["input_ids"]
+        
+        # Process decoder_input_ids for each example in the batch
+        if isinstance(label_inputs["input_ids"], list) and isinstance(label_inputs["input_ids"][0], list):
+            # Batch processing - apply shift_tokens_right to each example
+            model_inputs["decoder_input_ids"] = [
+                shift_tokens_right_fn(
+                    np.array([example], dtype=np.int32), config.pad_token_id, config.decoder_start_token_id
+                )[0].tolist() for example in label_inputs["input_ids"]
+            ]
+        else:
+            # Single example processing
+            model_inputs["decoder_input_ids"] = shift_tokens_right_fn(
+                np.array([label_inputs["input_ids"]], dtype=np.int32), config.pad_token_id, config.decoder_start_token_id
+            )[0].tolist()
+        
+        model_inputs["decoder_attention_mask"] = label_inputs["attention_mask"]
+        
+        # Clean up intermediate dict to free memory
+        del label_inputs
         return model_inputs
 
     df = pd.read_csv(file_name, compression='gzip') if file_name.endswith('.gz') else pd.read_csv(file_name)
@@ -281,7 +311,7 @@ def train_step(state, batch, label_smoothing_factor, apply_fn, learning_rate_fn)
     metrics = {"loss": loss, "learning_rate": learning_rate_fn(state.step)}
     return new_state, metrics
 
-def data_loader(rng: jax.random.PRNGKey, dataset: Dataset, batch_size: int, shuffle: bool = False, drop_last=True):
+def data_loader(rng: jax.random.PRNGKey, dataset: Dataset, batch_size: int, shuffle: bool = False, drop_last=True, collate_fn=None):
     batch_idx = jax.random.permutation(rng, len(dataset)) if shuffle else np.arange(len(dataset))
     if drop_last:
         steps_per_epoch = len(dataset) // batch_size
@@ -289,8 +319,15 @@ def data_loader(rng: jax.random.PRNGKey, dataset: Dataset, batch_size: int, shuf
         batch_idx = batch_idx.reshape((steps_per_epoch, batch_size))
     else:
         batch_idx = np.array_split(batch_idx, math.ceil(len(dataset) / batch_size))
+    
     for idx in batch_idx: # Iterate over pre-split batch indices
-        yield {k: np.array(v) for k, v in dataset[idx].items()} # Ensure idx is list for advanced indexing
+        batch_data = dataset[idx]  # Get raw batch data
+        if collate_fn:
+            # Convert to list of dicts for collator
+            batch_list = [dict(zip(batch_data.keys(), values)) for values in zip(*batch_data.values())]
+            yield collate_fn(batch_list)
+        else:
+            yield {k: np.array(v, dtype=np.int32) if k in ['input_ids', 'attention_mask', 'labels'] else np.array(v) for k, v in batch_data.items()}
 
 from functools import partial
 from tqdm import tqdm
@@ -299,6 +336,45 @@ from flax.jax_utils import unreplicate
 config = None
 data_args = None
 training_args = None
+
+def create_data_collator(tokenizer, max_source_length, max_target_length):
+    """Memory-efficient data collator that pads to the maximum length in each batch"""
+    def collate_fn(batch):
+        # Find max lengths in this batch
+        max_input_len = min(max_source_length, max(len(item["input_ids"]) for item in batch))
+        max_label_len = min(max_target_length, max(len(item["labels"]) for item in batch))
+        max_decoder_len = min(max_target_length, max(len(item["decoder_input_ids"]) for item in batch))
+        
+        # Pad each item to batch maximums
+        collated = {}
+        for key in batch[0].keys():
+            sequences = [item[key] for item in batch]
+            
+            if key in ["input_ids", "attention_mask"]:
+                pad_length = max_input_len
+            elif key in ["labels", "decoder_input_ids", "decoder_attention_mask"]:
+                pad_length = max_label_len if key == "labels" else max_decoder_len
+            else:
+                pad_length = max(len(seq) for seq in sequences)
+            
+            # Pad sequences
+            padded_sequences = []
+            for seq in sequences:
+                padding_length = pad_length - len(seq)
+                if padding_length > 0:
+                    if key in ["input_ids", "decoder_input_ids", "labels"]:
+                        padded = np.pad(seq, (0, padding_length), constant_values=tokenizer.pad_token_id)
+                    else:  # attention masks
+                        padded = np.pad(seq, (0, padding_length), constant_values=0)
+                else:
+                    padded = seq[:pad_length]  # Truncate if too long
+                padded_sequences.append(padded)
+            
+            collated[key] = np.array(padded_sequences, dtype=np.int32)
+        
+        return collated
+    
+    return collate_fn
 
 def main():
     # jax.distributed.initialize()
@@ -376,6 +452,9 @@ def main():
     )
     state = state.replicate()
 
+    # Create memory-efficient data collator
+    data_collator = create_data_collator(tokenizer, data_args.max_source_length, data_args.max_target_length)
+
     logger.info("***** Running training *****")
     logger.info(f"  Num examples = {len(train_dataset)}")
     logger.info(f"  Num Epochs = {num_epochs}")
@@ -389,7 +468,8 @@ def main():
             train_dataset, 
             train_batch_size, 
             shuffle=training_args.shuffle_training_data, 
-            drop_last=True
+            drop_last=True,
+            collate_fn=data_collator  # Use memory-efficient collator
         )
 
         for _ in tqdm(range(steps_per_epoch), desc="Training...", position=1, leave=False):

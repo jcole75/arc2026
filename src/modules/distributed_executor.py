@@ -4,7 +4,6 @@ import sys
 import subprocess
 import shutil
 import time
-from datasets import Dataset
 from typing import Dict, List, Any
 import json
 import pandas as pd # For TPU CSV processing
@@ -13,21 +12,26 @@ import ast # For parsing decoder string from CSV
 from .config import (START_TIME, TOTAL_TIME, BUFFER_TIME, TRAIN_DATA_DISK_PATH)
 from . import config
 
-# Conditional imports based on TPU setting
+# Conditional imports based on TPU setting to avoid JAX initialization conflicts
 if not config.USE_TPU:
     try:
         import torch
         import torch.multiprocessing as mp
+        # Import datasets here to avoid JAX initialization when USE_TPU=True
+        from datasets import Dataset
     except ImportError:
         torch = None
         mp = None
+        Dataset = None
 else:
     torch = None
     mp = None
+    # Import datasets only when needed for TPU (in functions)
+    Dataset = None
 from .grid_utils import makeprompt # For TPU input prep
 import traceback
 
-def train_distributed(model_path: str, dataset: Dataset, reload_path: str, 
+def train_distributed(model_path: str, dataset, reload_path: str, 
                      train_args: Dict) -> None:
     """Launches distributed training using accelerate or JAX/Flax TPU."""
     if config.USE_TPU:
@@ -36,9 +40,12 @@ def train_distributed(model_path: str, dataset: Dataset, reload_path: str,
         return train_distributed_gpu(model_path, dataset, reload_path, train_args)
 
 
-def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str, 
+def train_distributed_tpu(model_path: str, dataset, reload_path: str, 
                          train_args: Dict) -> None:
     """Launches TPU training using JAX/Flax."""
+    # Import Dataset locally to avoid JAX initialization at module level
+    from datasets import Dataset
+    
     print(f"Launching TPU training for {os.path.basename(model_path)}...")
     
     elapsed_time = time.time() - START_TIME
@@ -188,7 +195,7 @@ def train_distributed_tpu(model_path: str, dataset: Dataset, reload_path: str,
                     print(f"Warning: Failed to remove temp file {temp_file}: {e_rm}", file=sys.stderr)
 
 
-def train_distributed_gpu(model_path: str, dataset: Dataset, reload_path: str,
+def train_distributed_gpu(model_path: str, dataset, reload_path: str,
                          train_args: Dict) -> None:
     """Launches distributed training using accelerate."""
     world_size = torch.cuda.device_count()
