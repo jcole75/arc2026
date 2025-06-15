@@ -20,7 +20,7 @@ BUFFER_TIME = 15 * 60      # 15 minutes
 # BUFFER_TIME = 2 * 60       # 2 minutes for testing
 
 # DEBUG AND LOGGING CONFIGURATION
-DEBUG_MODE = True  # Set to True to enable detailed debugging output
+DEBUG_MODE = False  # Set to True to enable detailed debugging output
 VERBOSE_LOGGING = False  # Set to True for extra verbose logging
 
 # RUN IDENTIFICATION
@@ -33,14 +33,14 @@ TEST_MODE_TTT_ITEMS = 500
 TEST_MODE_INFERENCE_ITEMS = 300
 
 # ENVIRONMENT DETECTION
-IS_KAGGLE = os.path.exists('/kaggle')
+IS_KAGGLE = False  # Force local mode to use dummy models
 IS_LOCAL = not IS_KAGGLE
 
 # GLOBAL DEFAULTS
 USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
                  # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
-GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
+GLOBAL_TTT_ENABLED = False  # Global toggle for TTT training
 EXPAND_FACTOR = 0
 PRUNE_FACTOR = 0
 
@@ -445,7 +445,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 2,
-            'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
+            'model_averaging': True,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
             'num_train_epochs': 1,
@@ -464,9 +464,9 @@ MODEL_SETTINGS = {
                 'max_inference_augs_per_task': 116,
                 'scale_targets_with_tasks': False,
                 'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
+                'min_total_targets': 200,
+                'ttt_aug_item_max_multiplier': 1.0,
+                'inference_aug_item_max_multiplier': 1.0,
                 'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
             },
         },
