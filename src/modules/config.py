@@ -30,17 +30,17 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
 TEST_MODE_TTT_ITEMS = 500
-TEST_MODE_INFERENCE_ITEMS = 300
+TEST_MODE_INFERENCE_ITEMS = 600
 
 # ENVIRONMENT DETECTION
-IS_KAGGLE = False  # Force local mode to use dummy models
+IS_KAGGLE = True  # Force local mode to use dummy models
 IS_LOCAL = not IS_KAGGLE
 
 # GLOBAL DEFAULTS
-USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
-                 # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
+USE_TPU = True  # Set to True to use JAX/Flax TPU training and inference
+                # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
-GLOBAL_TTT_ENABLED = False  # Global toggle for TTT training
+GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
 EXPAND_FACTOR = 0
 PRUNE_FACTOR = 0
 
@@ -434,8 +434,8 @@ MODEL_SETTINGS = {
             'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
                 'train': {
-                    'enabled': False,
-                    'rate': 0.1,
+                    'enabled': True,
+                    'rate': 0.2,
                 },
                 'inference': {
                     'enabled': False,
@@ -444,7 +444,7 @@ MODEL_SETTINGS = {
             }
         },
         'training': {
-            'self_ensemble_count': 2,
+            'self_ensemble_count': 3,
             'model_averaging': True,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,

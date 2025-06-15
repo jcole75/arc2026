@@ -8,14 +8,41 @@ import sys
 import shutil
 import zipfile
 import subprocess
-import torch
-import torch.multiprocessing as mp
 from pathlib import Path
 from typing import List, Tuple, Dict, Any
 import gc
 
+# Import config to determine which libraries to import
+from . import config
+
+# Conditional imports based on TPU setting
+if not config.USE_TPU:
+    try:
+        import torch
+        import torch.multiprocessing as mp
+    except ImportError:
+        torch = None
+        mp = None
+        print("Warning: torch not available for PyTorch model averaging")
+else:
+    torch = None
+    mp = None
+    # Import JAX/Flax for TPU model averaging
+    try:
+        import jax
+        import jax.numpy as jnp
+        from flax import traverse_util
+        from flax.serialization import from_bytes, to_bytes
+    except ImportError:
+        jax = None
+        jnp = None
+        print("Warning: JAX/Flax not available for TPU model averaging")
+
 def setup_multiprocessing():
     """Setup multiprocessing start method."""
+    if mp is None:
+        print("Note: Multiprocessing not available (torch.multiprocessing not imported). Proceeding.", file=sys.stderr)
+        return
     try:
         if mp.get_start_method(allow_none=True) is None:
             mp.set_start_method('spawn', force=True)
@@ -186,6 +213,28 @@ def display_working_directory_contents():
 def average_model_weights(model_paths: List[str], output_path: str, device: str = 'cpu') -> bool:
     """
     Average the weights of multiple fine-tuned models and save the averaged model.
+    Routes to either PyTorch or JAX/Flax implementation based on USE_TPU setting.
+    
+    Args:
+        model_paths: List of paths to fine-tuned model directories
+        output_path: Path where the averaged model should be saved
+        device: Device to load models on ('cpu' or 'cuda') - ignored for JAX/Flax
+        
+    Returns:
+        bool: True if averaging was successful, False otherwise
+    """
+    if len(model_paths) < 2:
+        print(f"Warning: Need at least 2 models to average, got {len(model_paths)}")
+        return False
+    
+    if config.USE_TPU:
+        return average_model_weights_flax(model_paths, output_path)
+    else:
+        return average_model_weights_pytorch(model_paths, output_path, device)
+
+def average_model_weights_pytorch(model_paths: List[str], output_path: str, device: str = 'cpu') -> bool:
+    """
+    Average the weights of multiple fine-tuned PyTorch models and save the averaged model.
     
     Args:
         model_paths: List of paths to fine-tuned model directories
@@ -195,11 +244,11 @@ def average_model_weights(model_paths: List[str], output_path: str, device: str 
     Returns:
         bool: True if averaging was successful, False otherwise
     """
-    if len(model_paths) < 2:
-        print(f"Warning: Need at least 2 models to average, got {len(model_paths)}")
+    if torch is None:
+        print("Error: PyTorch not available for model averaging")
         return False
-    
-    print(f"🔄 Averaging weights from {len(model_paths)} models...")
+        
+    print(f"🔄 Averaging weights from {len(model_paths)} PyTorch models...")
     
     try:
         # Load the first model to get the structure
@@ -346,9 +395,119 @@ def average_model_weights(model_paths: List[str], output_path: str, device: str 
         print(f"❌ Model averaging failed: {e}")
         return False
 
+def average_model_weights_flax(model_paths: List[str], output_path: str) -> bool:
+    """
+    Average the weights of multiple fine-tuned JAX/Flax models and save the averaged model.
+    
+    Args:
+        model_paths: List of paths to fine-tuned model directories
+        output_path: Path where the averaged model should be saved
+        
+    Returns:
+        bool: True if averaging was successful, False otherwise
+    """
+    if jax is None:
+        print("Error: JAX/Flax not available for model averaging")
+        return False
+        
+    print(f"🔄 Averaging weights from {len(model_paths)} JAX/Flax models...")
+    
+    try:
+        # Load the first model to get the structure
+        first_model_path = model_paths[0]
+        print(f"  Loading structure from: {first_model_path}")
+        
+        # Look for Flax model file
+        flax_model_file = os.path.join(first_model_path, "flax_model.msgpack")
+        
+        if not os.path.exists(flax_model_file):
+            print(f"Error: No flax_model.msgpack found in {first_model_path}")
+            return False
+        
+        print(f"  Loading structure from: flax_model.msgpack")
+        
+        # Load model parameters
+        with open(flax_model_file, 'rb') as f:
+            first_params = from_bytes(None, f.read())
+        
+        # Initialize averaged parameters
+        averaged_params = jax.tree_map(lambda x: x.astype(jnp.float32), first_params)
+        
+        # Add weights from remaining models
+        for i, model_path in enumerate(model_paths[1:], 1):
+            print(f"  Adding weights from model {i+1}/{len(model_paths)}: {model_path}")
+            
+            current_flax_file = os.path.join(model_path, "flax_model.msgpack")
+            
+            if not os.path.exists(current_flax_file):
+                print(f"  Warning: No flax_model.msgpack found in {model_path}, skipping")
+                continue
+            
+            # Load current model parameters
+            with open(current_flax_file, 'rb') as f:
+                current_params = from_bytes(None, f.read())
+            
+            # Add to averaged parameters
+            averaged_params = jax.tree_map(
+                lambda avg, curr: avg + curr.astype(jnp.float32),
+                averaged_params, current_params
+            )
+            
+            # Clear memory
+            del current_params
+            gc.collect()
+        
+        # Average the weights
+        print("  Computing average weights...")
+        averaged_params = jax.tree_map(
+            lambda x: x / len(model_paths), averaged_params
+        )
+        
+        # Create output directory
+        os.makedirs(output_path, exist_ok=True)
+        
+        # Save averaged model
+        averaged_model_path = os.path.join(output_path, "flax_model.msgpack")
+        with open(averaged_model_path, 'wb') as f:
+            f.write(to_bytes(averaged_params))
+        
+        print(f"  ✓ Saved averaged Flax model to: {averaged_model_path}")
+        
+        # Copy other necessary files from the first model
+        files_to_copy = [
+            'config.json',
+            'tokenizer.json',
+            'tokenizer_config.json',
+            'special_tokens_map.json',
+            'vocab.txt',
+            'added_tokens.json'
+        ]
+        
+        for filename in files_to_copy:
+            src_file = os.path.join(first_model_path, filename)
+            dst_file = os.path.join(output_path, filename)
+            
+            if os.path.exists(src_file):
+                shutil.copy2(src_file, dst_file)
+                print(f"  ✓ Copied {filename}")
+        
+        # Clear memory
+        del averaged_params
+        gc.collect()
+        
+        print(f"✅ Flax model averaging completed successfully")
+        return True
+        
+    except Exception as e:
+        print(f"❌ Flax model averaging failed: {e}")
+        import traceback
+        traceback.print_exc()
+        return False
+
 def validate_models_for_averaging(model_paths: List[str]) -> bool:
     """
     Validate that all models exist and are compatible for averaging.
+    Routes to either PyTorch or JAX/Flax validation based on USE_TPU setting.
     
     Args:
         model_paths: List of paths to model directories
@@ -360,7 +519,22 @@ def validate_models_for_averaging(model_paths: List[str]) -> bool:
         print(f"Warning: Need at least 2 models to average, got {len(model_paths)}")
         return False
     
-    print(f"🔍 Validating {len(model_paths)} models for averaging...")
+    if config.USE_TPU:
+        return validate_models_for_averaging_flax(model_paths)
+    else:
+        return validate_models_for_averaging_pytorch(model_paths)
+
+def validate_models_for_averaging_pytorch(model_paths: List[str]) -> bool:
+    """
+    Validate that all PyTorch models exist and are compatible for averaging.
+    
+    Args:
+        model_paths: List of paths to model directories
+        
+    Returns:
+        bool: True if all models are valid for averaging
+    """
+    print(f"🔍 Validating {len(model_paths)} PyTorch models for averaging...")
     
     # Check all models exist
     for i, model_path in enumerate(model_paths):
@@ -383,7 +557,7 @@ def validate_models_for_averaging(model_paths: List[str]) -> bool:
                 break
         
         if not model_file_found:
-            print(f"❌ No model file found in model {i+1}: {model_path}")
+            print(f"❌ No PyTorch model file found in model {i+1}: {model_path}")
             print(f"    Expected one of: {model_files_to_check}")
             return False
         
@@ -393,7 +567,7 @@ def validate_models_for_averaging(model_paths: List[str]) -> bool:
             print(f"❌ Required file missing in model {i+1}: config.json")
             return False
         
-        print(f"  ✓ Model {i+1} validated: {model_path}")
+        print(f"  ✓ PyTorch Model {i+1} validated: {model_path}")
     
     # Check model compatibility (same architecture)
     try:
@@ -421,7 +595,68 @@ def validate_models_for_averaging(model_paths: List[str]) -> bool:
         print(f"❌ Error validating model configurations: {e}")
         return False
     
-    print("✅ All models validated for averaging")
+    print("✅ All PyTorch models validated for averaging")
+    return True
+
+def validate_models_for_averaging_flax(model_paths: List[str]) -> bool:
+    """
+    Validate that all JAX/Flax models exist and are compatible for averaging.
+    
+    Args:
+        model_paths: List of paths to model directories
+        
+    Returns:
+        bool: True if all models are valid for averaging
+    """
+    print(f"🔍 Validating {len(model_paths)} JAX/Flax models for averaging...")
+    
+    # Check all models exist
+    for i, model_path in enumerate(model_paths):
+        if not os.path.exists(model_path):
+            print(f"❌ Model {i+1} not found: {model_path}")
+            return False
+        
+        # Check for Flax model file
+        flax_model_file = os.path.join(model_path, 'flax_model.msgpack')
+        if not os.path.exists(flax_model_file):
+            print(f"❌ No flax_model.msgpack found in model {i+1}: {model_path}")
+            return False
+        
+        # Check for config file
+        config_file = os.path.join(model_path, 'config.json')
+        if not os.path.exists(config_file):
+            print(f"❌ Required file missing in model {i+1}: config.json")
+            return False
+        
+        print(f"  ✓ JAX/Flax Model {i+1} validated: {model_path}")
+    
+    # Check model compatibility (same architecture)
+    try:
+        first_config_path = os.path.join(model_paths[0], 'config.json')
+        with open(first_config_path, 'r') as f:
+            import json
+            first_config = json.load(f)
+        
+        for i, model_path in enumerate(model_paths[1:], 1):
+            config_path = os.path.join(model_path, 'config.json')
+            with open(config_path, 'r') as f:
+                current_config = json.load(f)
+            
+            # Check critical config parameters
+            critical_params = ['model_type', 'hidden_size', 'num_hidden_layers', 'vocab_size']
+            for param in critical_params:
+                if param in first_config and param in current_config:
+                    if first_config[param] != current_config[param]:
+                        print(f"❌ Config mismatch in model {i+1}: {param} = {current_config[param]} vs {first_config[param]}")
+                        return False
+        
+        print("  ✓ All JAX/Flax models have compatible configurations")
+        
+    except Exception as e:
+        print(f"❌ Error validating JAX/Flax model configurations: {e}")
+        return False
+    
+    print("✅ All JAX/Flax models validated for averaging")
     return True
 
 def get_model_ensemble_paths(base_path: str, num_models: int) -> List[str]:
