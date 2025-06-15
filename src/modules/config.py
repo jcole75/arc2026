@@ -37,7 +37,7 @@ IS_KAGGLE = True  # Force local mode to use dummy models
 IS_LOCAL = not IS_KAGGLE
 
 # GLOBAL DEFAULTS
-USE_TPU = True  # Set to True to use JAX/Flax TPU training and inference
+USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
                  # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
@@ -128,82 +128,6 @@ if RUN_TITLE is None:
     RUN_TITLE = generate_auto_run_title()
 
 # AUGMENTATION CONFIGURATION
-AUGMENTATION_CONFIG = {
-    'combined': {
-        'enabled': True,
-        'reversible': True,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,
-        'description': 'Combined geometric + color augmentation (like original system)'
-    },
-    'geometric': {
-        'enabled': False,  # Disabled in favor of combined
-        'reversible': True,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,
-        'description': 'Geometric transformations only'
-    },
-    'color': {
-        'enabled': False,  # Disabled in favor of combined
-        'reversible': True,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,
-        'description': 'Color permutations only'
-    },
-    'order': {
-        'enabled': True,  # Enable order permutation for TTT
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 1.0,
-        'description': 'Training example order permutation (non-reversible)'
-    },
-    'noise': {
-        'enabled': False,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.1,
-        'description': 'Add random noise to grids (non-reversible)'
-    },
-    'crop': {
-        'enabled': True,  # Enable crop for TTT
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.1,
-        'description': 'Random cropping augmentation (non-reversible)'
-    },
-    'duplicate': {
-        'enabled': False, 
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,
-        'description': 'Duplicate augmentation that creates extra copies of the same riddle'
-    },
-    'mixup': {
-        'enabled': True,  # Enable mixup for TTT
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.1,
-        'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
-    },
-    'input_output_swap': {
-        'enabled': True,  # Enable input-output swap for TTT
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.2,
-        'swap_probability': 0.3,
-        'description': 'Input-output swap augmentation with configurable probability'
-    }
-}
-
 # AUGMENTATION_CONFIG = {
 #     'combined': {
 #         'enabled': True,
@@ -230,7 +154,7 @@ AUGMENTATION_CONFIG = {
 #         'description': 'Color permutations only'
 #     },
 #     'order': {
-#         'enabled': True,
+#         'enabled': True,  # Enable order permutation for TTT
 #         'reversible': False,
 #         'use_for_ttt': True,
 #         'use_for_inference': False,
@@ -246,7 +170,7 @@ AUGMENTATION_CONFIG = {
 #         'description': 'Add random noise to grids (non-reversible)'
 #     },
 #     'crop': {
-#         'enabled': True,
+#         'enabled': True,  # Enable crop for TTT
 #         'reversible': False,
 #         'use_for_ttt': True,
 #         'use_for_inference': False,
@@ -258,11 +182,11 @@ AUGMENTATION_CONFIG = {
 #         'reversible': False,
 #         'use_for_ttt': True,
 #         'use_for_inference': True,
-#         'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
+#         'weight': 1.0,
 #         'description': 'Duplicate augmentation that creates extra copies of the same riddle'
 #     },
 #     'mixup': {
-#         'enabled': True,
+#         'enabled': True,  # Enable mixup for TTT
 #         'reversible': False,
 #         'use_for_ttt': True,
 #         'use_for_inference': False,
@@ -270,7 +194,7 @@ AUGMENTATION_CONFIG = {
 #         'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
 #     },
 #     'input_output_swap': {
-#         'enabled': True,
+#         'enabled': True,  # Enable input-output swap for TTT
 #         'reversible': False,
 #         'use_for_ttt': True,
 #         'use_for_inference': False,
@@ -279,6 +203,82 @@ AUGMENTATION_CONFIG = {
 #         'description': 'Input-output swap augmentation with configurable probability'
 #     }
 # }
+
+AUGMENTATION_CONFIG = {
+    'combined': {
+        'enabled': True,
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,
+        'description': 'Combined geometric + color augmentation (like original system)'
+    },
+    'geometric': {
+        'enabled': False,  # Disabled in favor of combined
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,
+        'description': 'Geometric transformations only'
+    },
+    'color': {
+        'enabled': False,  # Disabled in favor of combined
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,
+        'description': 'Color permutations only'
+    },
+    'order': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 1.0,
+        'description': 'Training example order permutation (non-reversible)'
+    },
+    'noise': {
+        'enabled': False,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.1,
+        'description': 'Add random noise to grids (non-reversible)'
+    },
+    'crop': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.1,
+        'description': 'Random cropping augmentation (non-reversible)'
+    },
+    'duplicate': {
+        'enabled': False, 
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
+        'description': 'Duplicate augmentation that creates extra copies of the same riddle'
+    },
+    'mixup': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.1,
+        'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
+    },
+    'input_output_swap': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.2,
+        'swap_probability': 0.3,
+        'description': 'Input-output swap augmentation with configurable probability'
+    }
+}
 
 # PER-MODEL SETTINGS
 MODEL_SETTINGS = {
@@ -434,7 +434,7 @@ MODEL_SETTINGS = {
             'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
                 'train': {
-                    'enabled': True,
+                    'enabled': False,
                     'rate': 0.2,
                 },
                 'inference': {

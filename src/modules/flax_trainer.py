@@ -35,7 +35,46 @@ except ImportError:
     from src.modules.tokenizer_utils import load_tokenizer
 from transformers.utils import send_example_telemetry
 
+import threading
+
+# Set environment variables for clean JAX initialization
 os.environ['JAX_PLATFORMS'] = ''
+os.environ['TPU_CHIPS_PER_PROCESS_BOUNDS'] = ''
+os.environ['TPU_PROCESS_ADDRESSES'] = ''
+os.environ['TPU_VISIBLE_DEVICES'] = ''
+
+def cleanup_and_initialize_jax():
+    """Clean up any existing JAX state and initialize fresh."""
+    print("Cleaning up and initializing JAX...")
+    
+    try:
+        # Clear any existing JAX backend state
+        import jax._src.xla_bridge as xb
+        if hasattr(xb, '_backends'):
+            xb._backends = {}
+        if hasattr(xb, '_backend_lock'):
+            xb._backend_lock = threading.Lock()
+        print("Cleared JAX backend state")
+    except Exception as e:
+        print(f"Warning: Could not clear JAX backend state: {e}")
+    
+    try:
+        # Force JAX to initialize with available backends
+        devices = jax.local_devices()
+        print(f"JAX initialized successfully. Available devices: {devices}")
+        print(f"JAX backend: {jax.default_backend()}")
+        return True
+    except Exception as e:
+        print(f"JAX initialization error: {e}")
+        print("Falling back to CPU backend...")
+        try:
+            os.environ['JAX_PLATFORMS'] = 'cpu'
+            devices = jax.local_devices()
+            print(f"JAX CPU fallback successful. Available devices: {devices}")
+            return True
+        except Exception as e2:
+            print(f"CPU fallback also failed: {e2}")
+            raise
 
 logger = logging.getLogger(__name__)
 
@@ -278,6 +317,9 @@ def main():
     print(model_args)
     send_example_telemetry("run training", model_args, data_args, framework="flax")
 
+    # Clean up and initialize JAX before using any JAX functions
+    cleanup_and_initialize_jax()
+    
     setup_logging(logging.INFO if jax.process_index() == 0 else logging.ERROR)
 
     logger.info(f"Training parameters {training_args}")
