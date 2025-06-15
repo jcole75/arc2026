@@ -37,15 +37,36 @@ from transformers.utils import send_example_telemetry
 
 import threading
 
-# Set environment variables for clean JAX initialization
-os.environ['JAX_PLATFORMS'] = ''
-os.environ['TPU_CHIPS_PER_PROCESS_BOUNDS'] = ''
-os.environ['TPU_PROCESS_ADDRESSES'] = ''
-os.environ['TPU_VISIBLE_DEVICES'] = ''
+# Check if we're in a TPU environment before clearing TPU variables
+def check_tpu_environment():
+    # Check environment variables
+    tpu_env_vars = ['TPU_NAME', 'COLAB_TPU_ADDR', 'TPU_WORKER_ID']
+    if any(os.environ.get(var) for var in tpu_env_vars):
+        return True
+    
+    # Check for TPU device files
+    import glob
+    tpu_devices = glob.glob('/dev/accel*')
+    if tpu_devices:
+        print(f"Found TPU devices: {tpu_devices}")
+        return True
+    
+    return False
+
+# Set JAX to auto-detect available backends instead of forcing specific ones
+print("Setting JAX to auto-detect available backends")
+os.environ['JAX_PLATFORMS'] = ''  # Let JAX choose the best available backend
 
 def cleanup_and_initialize_jax():
     """Clean up any existing JAX state and initialize fresh."""
     print("Cleaning up and initializing JAX...")
+    
+    # Check for TPU environment variables
+    print("Checking TPU environment variables:")
+    tpu_env_vars = ['TPU_NAME', 'COLAB_TPU_ADDR', 'TPU_WORKER_ID', 'TPU_WORKER_HOSTNAMES']
+    for var in tpu_env_vars:
+        value = os.environ.get(var)
+        print(f"  {var}: {value}")
     
     try:
         # Clear any existing JAX backend state
@@ -58,6 +79,33 @@ def cleanup_and_initialize_jax():
     except Exception as e:
         print(f"Warning: Could not clear JAX backend state: {e}")
     
+    # Try to initialize TPU if available
+    import glob
+    tpu_devices = glob.glob('/dev/accel*')
+    if tpu_devices:
+        print(f"TPU devices detected: {tpu_devices}")
+        try:
+            print("Attempting TPU initialization...")
+            # Try multiple TPU initialization methods
+            try:
+                import jax.tools.colab_tpu
+                jax.tools.colab_tpu.setup_tpu()
+                print("TPU setup via colab_tpu completed")
+            except:
+                # Alternative TPU initialization - try multiple approaches
+                print("Trying alternative TPU initialization methods...")
+                
+                # First try: let JAX auto-detect
+                os.environ['JAX_PLATFORMS'] = ''
+                print("Set JAX_PLATFORMS='' for auto-detection")
+                
+                # Keep JAX_PLATFORMS empty to let JAX auto-detect
+                print("Keeping JAX_PLATFORMS empty for auto-detection")
+        except Exception as e:
+            print(f"TPU setup failed: {e}")
+    else:
+        print("No TPU devices found")
+    
     try:
         # Force JAX to initialize with available backends
         devices = jax.local_devices()
@@ -66,6 +114,12 @@ def cleanup_and_initialize_jax():
         return True
     except Exception as e:
         print(f"JAX initialization error: {e}")
+        
+        # If TPU is busy, try to use it anyway by clearing the platform setting
+        if "already in use" in str(e):
+            print("TPU appears to be in use, trying to proceed anyway...")
+            print("Note: TPU training may run slower if TPU is shared with another process")
+        
         print("Falling back to CPU backend...")
         try:
             os.environ['JAX_PLATFORMS'] = 'cpu'
@@ -396,6 +450,15 @@ def main():
     # Clean up and initialize JAX before using any JAX functions
     cleanup_and_initialize_jax()
     
+    # Log detailed device information
+    devices = jax.local_devices()
+    print(f"JAX Backend: {jax.default_backend()}")
+    print(f"Device count: {jax.device_count()}")
+    print(f"Local device count: {jax.local_device_count()}")
+    print(f"Available devices: {devices}")
+    for i, device in enumerate(devices):
+        print(f"  Device {i}: {device.device_kind} - {device}")
+    
     setup_logging(logging.INFO if jax.process_index() == 0 else logging.ERROR)
 
     logger.info(f"Training parameters {training_args}")
@@ -459,6 +522,9 @@ def main():
     logger.info(f"  Num examples = {len(train_dataset)}")
     logger.info(f"  Num Epochs = {num_epochs}")
     logger.info(f"  Instantaneous batch size per device = {training_args.per_device_train_batch_size}")
+    logger.info(f"  Total batch size (all devices) = {train_batch_size}")
+    logger.info(f"  Gradient accumulation steps = {training_args.gradient_accumulation_steps}")
+    logger.info(f"  Total effective batch size = {train_batch_size * training_args.gradient_accumulation_steps}")
     logger.info(f"  Total optimization steps = {steps_per_epoch * num_epochs}")
 
     for epoch in tqdm(range(num_epochs), desc="Epoch ...", position=0):

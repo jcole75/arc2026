@@ -445,7 +445,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 2,
-            'model_averaging': True,  # Disabled because TTT is disabled (nothing to average)
+            'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
             'num_train_epochs': 1,
