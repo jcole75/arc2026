@@ -12,13 +12,16 @@ import shutil
 from pathlib import Path
 import traceback # For detailed error printing
 
-# Import torch for GPU detection
-try:
-    import torch
-except ImportError:
-    torch = None
-
 from .modules.config import *
+
+# Import torch only if not using TPU
+if not USE_TPU:
+    try:
+        import torch
+    except ImportError:
+        torch = None
+else:
+    torch = None
 from .modules.data_loader import load_data
 from .modules.dataset_generator import make_datasets, prep_ttt_dataset
 from .modules.distributed_executor import train_distributed, predict_distributed

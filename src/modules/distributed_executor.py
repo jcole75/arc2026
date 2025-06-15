@@ -4,8 +4,6 @@ import sys
 import subprocess
 import shutil
 import time
-import torch
-import torch.multiprocessing as mp
 from datasets import Dataset
 from typing import Dict, List, Any
 import json
@@ -14,6 +12,18 @@ import ast # For parsing decoder string from CSV
 
 from .config import (START_TIME, TOTAL_TIME, BUFFER_TIME, TRAIN_DATA_DISK_PATH)
 from . import config
+
+# Conditional imports based on TPU setting
+if not config.USE_TPU:
+    try:
+        import torch
+        import torch.multiprocessing as mp
+    except ImportError:
+        torch = None
+        mp = None
+else:
+    torch = None
+    mp = None
 from .grid_utils import makeprompt # For TPU input prep
 import traceback
 
