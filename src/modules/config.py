@@ -37,7 +37,7 @@ IS_KAGGLE = os.path.exists('/kaggle')
 IS_LOCAL = not IS_KAGGLE
 
 # GLOBAL DEFAULTS
-USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
+USE_TPU = True  # Set to True to use JAX/Flax TPU training and inference
                  # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
