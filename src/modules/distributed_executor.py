@@ -334,6 +334,10 @@ def predict_distributed(model_path: str, infer_data: Dict, keys: List[str],
         return predict_distributed_gpu(model_path, infer_data, keys, settings)
 
 
+# in src/modules/distributed_executor.py
+
+# ... (other functions and imports) ...
+
 def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str], 
                            settings: Dict) -> Dict[str, List[Dict[str, Any]]]:
     """Launches TPU inference using JAX/Flax."""
@@ -347,21 +351,21 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
     temp_output_path = "/kaggle/working/tpu_inference_output.csv"
     
     try:
-        inference_prompts_data = [] # List of dicts for DataFrame
+        inference_prompts_data = []
         
-        for key in keys: # Iterate over original task keys
+        for key in keys:
             if key in infer_data:
-                data_for_one_original_task = infer_data[key] # {'tasks': [aug_task1,...], 'decs': [dec1,...]}
+                data_for_one_original_task = infer_data[key]
                 augmented_tasks_list = data_for_one_original_task.get('tasks', [])
                 decoders_list = data_for_one_original_task.get('decs', [])
                 
                 for i, aug_task_dict in enumerate(augmented_tasks_list):
-                    prompt = makeprompt(aug_task_dict).rstrip() + ' '  # Ensure prompt ends with space
+                    prompt = makeprompt(aug_task_dict).rstrip() + ' '
                     decoder_desc_for_aug = decoders_list[i] if i < len(decoders_list) else {}
                     inference_prompts_data.append({
                         'prompt': prompt,
-                        'task_key': key, # Original task key
-                        'decoder': str(decoder_desc_for_aug) # Store decoder as string
+                        'task_key': key,
+                        'decoder': str(decoder_desc_for_aug)
                     })
         
         if not inference_prompts_data:
@@ -376,6 +380,19 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         print(f"Failed to convert inference data to CSV for TPU: {e}", file=sys.stderr)
         raise RuntimeError(f"TPU Inference data conversion failed: {e}") from e
     
+    # Default to bfloat16 for TPU if not specified, as it's the most performant.
+    model_train_settings = config.MODEL_SETTINGS.get(model_path, {}).get('training', {})
+    if model_train_settings.get('use_bf16', False):
+        dtype_for_inference = 'bfloat16'
+    elif model_train_settings.get('use_fp16', False):
+        dtype_for_inference = 'float16'
+    else:
+        # Fallback to a sensible default for TPUs
+        dtype_for_inference = 'bfloat16' 
+        print(f"INFO: No explicit training precision found for {os.path.basename(model_path)}. Defaulting to bfloat16 for TPU inference.")
+
+    print(f"Using dtype '{dtype_for_inference}' for TPU inference.")
+
     current_dir = os.path.dirname(os.path.abspath(__file__))
     inference_script = os.path.join(current_dir, "flax_tpu_inference.py")
     
@@ -384,16 +401,16 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         "--model_path", model_path,
         "--input_file", temp_csv_path,
         "--output_file", temp_output_path,
-        "--batch_size", str(settings.get('eval_batch_size', 32)), # Per-device batch size
+        "--batch_size", str(settings.get('eval_batch_size', 32)),
+        # <--- KEY FIX: Add the dtype command line argument --->
+        "--dtype", dtype_for_inference,
+        # <--------------------------------------------------->
         "--num_return_sequences", str(settings.get('num_return_sequences', 2)),
         "--num_beams", str(settings.get('num_beams', 2)),
-        "--temperature", str(settings.get('temperature', 0.1)),
+        "--temperature", str(settings.get('temperature', 1.0)),
         "--max_input_length", str(settings.get('max_input_length', 3000)),
         "--max_output_length", str(settings.get('max_generation_length', 600)),
-        "--grid_starting_index", str(settings.get('grid_starting_index', 4)), # Model-specific text trimming
     ]
-    
-    # Add diverse beam search parameters if enabled
     use_dbs = settings.get('use_diverse_beam_search', False)
     num_beams = settings.get('num_beams', 1)
     if use_dbs and num_beams > 1:
@@ -405,10 +422,10 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         cmd.extend(["--diversity_penalty", str(penalty)])
 
     print(f"Executing TPU inference command: {' '.join(cmd)}")
-    process = None # Initialize process variable
+    process = None
     try:
         env_vars = os.environ.copy()
-        env_vars["OMP_NUM_THREADS"] = "1" # Often good for performance with JAX/XLA
+        env_vars["OMP_NUM_THREADS"] = "1"
         env_vars["PYTHONUNBUFFERED"] = "1"
 
         process = subprocess.Popen(
@@ -432,11 +449,9 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         if process.returncode != 0:
             raise RuntimeError(f"TPU inference script failed with return code {process.returncode}.")
 
-        # Load and process results from temp_output_path
-        # Expected CSV columns: task_key, decoder, raw_prediction_text_1, raw_prediction_text_2, ...
         results_df = pd.read_csv(temp_output_path)
             
-        aggregated_results_complex = {key: [] for key in keys} # task_key -> list_of_aug_results
+        aggregated_results_complex = {key: [] for key in keys}
         
         if 'task_key' in results_df.columns and 'decoder' in results_df.columns:
             pred_text_columns = [col for col in results_df.columns if col.startswith('raw_prediction_text_')]
@@ -452,13 +467,9 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
                     print(f"Warning: Failed to parse decoder string '{decoder_str}': {e_ast}. Using empty decoder.")
                     decoder_desc = {}
 
-                raw_texts_for_this_aug = []
-                for col in pred_text_columns:
-                    text_val = str(row.get(col, "")).strip()
-                    if text_val and text_val.lower() != 'nan':
-                        raw_texts_for_this_aug.append(text_val)
+                raw_texts_for_this_aug = [str(row.get(col, "")).strip() for col in pred_text_columns if pd.notna(row.get(col))]
                 
-                if original_task_key in aggregated_results_complex: # Should always be true due to pre-initialization
+                if original_task_key in aggregated_results_complex:
                     prompt_str_from_csv = row.get('prompt', 'PROMPT_NOT_AVAILABLE_IN_CSV')
                     aggregated_results_complex[original_task_key].append({
                         'prompt': prompt_str_from_csv,
@@ -476,17 +487,11 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
             process.kill()
             process.wait()
         raise RuntimeError(f"TPU inference timed out after {remaining_script_time}s.")
-    except Exception as e: # Catch other errors
-        print(f"TPU inference script failed: {e}.")
-        if process and process.returncode is None:
-            process.kill()
-            process.wait()
-        # Check if it's an error from the script itself (e.g. file not found after execution)
+    except Exception as e:
         if isinstance(e, FileNotFoundError) and str(e) == temp_output_path:
              print(f"TPU inference output file not found: {temp_output_path}. Assuming empty results.")
              return {key: [] for key in keys}
-        # For other errors, including if the script failed and didn't produce the file
-        if isinstance(e, RuntimeError) and "failed with return code" in str(e): # Already a runtime error from subprocess
+        if isinstance(e, RuntimeError) and "failed with return code" in str(e):
             raise
         raise RuntimeError(f"TPU inference script or post-processing failed. Error: {e}") from e
     finally:
@@ -494,7 +499,6 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
             if os.path.exists(temp_file):
                 try: os.remove(temp_file)
                 except OSError as e_rm_tpu: print(f"Warning: Failed to remove temp file {temp_file}: {e_rm_tpu}", file=sys.stderr)
-
 
 def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str], 
                            settings: Dict) -> Dict[str, List[Dict[str, Any]]]:

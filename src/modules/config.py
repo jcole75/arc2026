@@ -382,7 +382,7 @@ MODEL_SETTINGS = {
             'gradient_accumulation_steps': 16,
             'gradient_checkpointing': False,
             'use_bf16': True,
-            'train_batch_size': 10,
+            'train_batch_size': 8,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
             'logging_steps': 10,
@@ -472,7 +472,7 @@ MODEL_SETTINGS = {
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 10 if not USE_TPU else 18,
+            'eval_batch_size': 10 if not USE_TPU else 12,
             'num_beams': 4,
             'num_return_sequences': 4,
             'top_k': 50,
@@ -487,7 +487,7 @@ MODEL_SETTINGS = {
             # Diverse beam search settings
             'use_diverse_beam_search': True,  # Disabled for this model (num_beams=1)
             'diverse_num_groups': 4,
-            'diverse_penalty': 0.5,
+            'diverse_penalty': 0.8,
             # GPU OOM handling settings
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
