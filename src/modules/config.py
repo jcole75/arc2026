@@ -37,7 +37,7 @@ IS_KAGGLE = True  # Force local mode to use dummy models
 IS_LOCAL = not IS_KAGGLE
 
 # GLOBAL DEFAULTS
-USE_TPU = True  # Set to True to use JAX/Flax TPU training and inference
+USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
                  # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
@@ -277,6 +277,16 @@ AUGMENTATION_CONFIG = {
         'weight': 0.2,
         'swap_probability': 0.3,
         'description': 'Input-output swap augmentation with configurable probability'
+    },
+    'combine': {
+        'enabled': True,  # Enable for experimental use
+        'reversible': True,   # Can be reversed by splitting the combined output
+        'use_for_ttt': True,
+        'use_for_inference': True,  # Now usable for inference since it's reversible
+        'weight': 0.1,
+        'max_tasks_to_combine': 3,
+        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator'],
+        'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
     }
 }
 
@@ -427,14 +437,14 @@ MODEL_SETTINGS = {
         'general': {
             'airv_enabled': True,
             'ttt_enabled': True,
-            'max_input_length': 3200,
-            'max_target_length': 600,
+            'max_input_length': 3800,
+            'max_target_length': 800,
             'max_generation_length': 600,
             'enable_token_filtering': False,  # Disable token filtering completely for this model
             'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
                 'train': {
-                    'enabled': False,
+                    'enabled': True,
                     'rate': 0.2,
                 },
                 'inference': {

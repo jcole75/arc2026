@@ -50,8 +50,36 @@ The new augmentation framework provides:
 - **Description**: Crop grids to smaller sizes
 - **Reversible**: No
 - **Use cases**: TTT only
-- **Weight**: 0.3
+- **Weight**: 0.1
+- **Status**: Enabled by default
+
+### 7. Duplicate
+- **Description**: Creates extra copies of the same riddle
+- **Reversible**: No
+- **Use cases**: TTT and Inference
+- **Weight**: 1.0
 - **Status**: Disabled by default
+
+### 8. Mixup
+- **Description**: Combines tasks by adding numbers mod 10
+- **Reversible**: No
+- **Use cases**: TTT only
+- **Weight**: 0.1
+- **Status**: Enabled by default
+
+### 9. Input-Output Swap
+- **Description**: Swaps input and output grids with configurable probability
+- **Reversible**: No
+- **Use cases**: TTT only
+- **Weight**: 0.2
+- **Status**: Enabled by default
+
+### 10. Combine
+- **Description**: Combines multiple riddles by merging training pairs and test boards
+- **Reversible**: Yes (can split combined outputs back into constituent parts)
+- **Use cases**: TTT and Inference
+- **Weight**: 0.1
+- **Status**: Can be enabled for experimental use
 
 ## Configuration
 
@@ -173,6 +201,16 @@ AUGMENTATION_CONFIG = {
         'use_for_inference': False,
         'weight': 0.3,
         'description': 'My custom augmentation'
+    },
+    'combine': {
+        'enabled': False,  # Enable for experimental use
+        'reversible': True,   # Can be reversed by splitting the combined output
+        'use_for_ttt': True,
+        'use_for_inference': True,  # Now usable for inference since it's reversible
+        'weight': 0.1,  # Relative frequency
+        'max_tasks_to_combine': 3,  # Maximum number of tasks to combine
+        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator'],
+        'description': 'Combines multiple riddles by merging training pairs and test boards'
     }
 }
 ```
@@ -284,6 +322,225 @@ The framework maintains backward compatibility:
 - Legacy decoder format is supported
 - Existing code requires no changes
 
+## Combine Augmentation Details
+
+The combine augmentation is a powerful technique that merges multiple ARC tasks into a single mega-task. This creates complex training examples that can help models learn to handle multiple patterns simultaneously.
+
+### How It Works
+
+1. **Training Pair Combination**: All training examples from multiple tasks are merged into one large training set
+2. **Test Board Combination**: Test input grids are combined using various spatial arrangements
+3. **Output Generation**: The model must produce outputs that solve all the combined sub-problems
+
+### Combination Methods
+
+#### Horizontal Combination
+```python
+def _combine_grids_horizontally(self, grids):
+    """Combine grids side by side"""
+    max_height = max(len(grid) for grid in grids)
+    combined_grid = []
+    for row_idx in range(max_height):
+        combined_row = []
+        for grid in grids:
+            if row_idx < len(grid):
+                combined_row.extend(grid[row_idx])
+            else:
+                # Pad with zeros if grid is shorter
+                combined_row.extend([0] * len(grid[0]))
+        combined_grid.append(combined_row)
+    return combined_grid
+```
+
+#### Vertical Combination
+```python
+def _combine_grids_vertically(self, grids):
+    """Stack grids on top of each other"""
+    combined_grid = []
+    for grid in grids:
+        combined_grid.extend(grid)
+    return combined_grid
+```
+
+#### Color Separator Combination
+```python
+def _combine_grids_with_separator(self, grids, separator_color=9):
+    """Combine grids with colored separator lines"""
+    combined_grid = []
+    max_width = max(len(grid[0]) for grid in grids if grid)
+    
+    for i, grid in enumerate(grids):
+        if i > 0:
+            # Add horizontal separator
+            separator_row = [separator_color] * max_width
+            combined_grid.append(separator_row)
+        
+        # Add grid (pad if necessary)
+        for row in grid:
+            padded_row = row + [0] * (max_width - len(row))
+            combined_grid.append(padded_row)
+    
+    return combined_grid
+```
+
+### Configuration Options
+
+- **max_tasks_to_combine**: Maximum number of tasks to merge (default: 3)
+- **test_board_combination_methods**: List of combination methods to randomly choose from
+- **enabled**: Set to `True` to enable this experimental augmentation
+- **weight**: Relative frequency compared to other augmentations
+
+### Use Cases
+
+1. **Multi-Pattern Learning**: Training on tasks that require understanding multiple transformation patterns
+2. **Spatial Reasoning**: Learning to work with larger, more complex grid arrangements
+3. **Context Switching**: Developing ability to handle different sub-problems within one context
+
+### Decoder Requirements
+
+To make the combine augmentation reversible, the decoder must store metadata about how the original grids were combined:
+
+```python
+decoder_desc = {
+    'type': 'combine',
+    'method': 'horizontal',  # or 'vertical', 'color_separator'
+    'num_combined': 3,
+    'original_sizes': [
+        {'width': 5, 'height': 4},  # First task dimensions
+        {'width': 3, 'height': 4},  # Second task dimensions  
+        {'width': 6, 'height': 4}   # Third task dimensions
+    ],
+    'separator_color': 9  # For color_separator method
+}
+```
+
+### Decoding Process
+
+1. **Horizontal Split**: Use original widths to split the combined output column-wise
+2. **Vertical Split**: Use original heights to split the combined output row-wise
+3. **Separator Split**: Find separator lines and split between them, using original dimensions for validation
+
+### Multi-Task Outputs
+
+The decoder can handle two approaches:
+- **Single Task**: Return only the first sub-task's solution (current implementation)
+- **Multi-Task**: Return all sub-task solutions (requires framework extension)
+
+### Implementation Example
+
+```python
+class CombineAugmentation(AugmentationBase):
+    def __init__(self):
+        super().__init__("combine", reversible=False)
+    
+    def augment(self, task: Dict, num_variants: int) -> Tuple[List[Dict], List[Dict]]:
+        # Select tasks to combine (would need access to task pool)
+        # For now, duplicate the current task multiple times with variations
+        augmented_tasks = []
+        decoder_descriptions = []
+        
+        config = AUGMENTATION_CONFIG.get('combine', {})
+        max_combine = config.get('max_tasks_to_combine', 3)
+        methods = config.get('test_board_combination_methods', ['horizontal'])
+        
+        for i in range(num_variants):
+            try:
+                # Create a synthetic combined task
+                method = random.choice(methods)
+                num_to_combine = random.randint(2, max_combine)
+                
+                combined_task, original_sizes = self._create_combined_task(task, num_to_combine, method)
+                decoder_desc = {
+                    'type': 'combine',
+                    'method': method,
+                    'num_combined': num_to_combine,
+                    'original_sizes': original_sizes,  # Store original grid dimensions
+                    'separator_color': 9 if method == 'color_separator' else None
+                }
+                
+                augmented_tasks.append(combined_task)
+                decoder_descriptions.append(decoder_desc)
+                
+            except Exception as e:
+                debug_print(f"Error in combine augmentation {i}: {e}")
+                continue
+        
+        return augmented_tasks, decoder_descriptions
+    
+    def apply_decoder(self, grid: List[List[int]], decoder_desc: Dict) -> List[List[int]]:
+        """Split the combined output back into constituent parts"""
+        method = decoder_desc.get('method', 'horizontal')
+        num_combined = decoder_desc.get('num_combined', 2)
+        original_sizes = decoder_desc.get('original_sizes', [])
+        
+        if method == 'horizontal':
+            return self._split_grid_horizontally(grid, original_sizes)
+        elif method == 'vertical':
+            return self._split_grid_vertically(grid, original_sizes)
+        elif method == 'color_separator':
+            return self._split_grid_with_separator(grid, original_sizes)
+        
+        return grid  # Fallback to original if splitting fails
+    
+    def _split_grid_horizontally(self, grid, original_sizes):
+        """Split horizontally combined grid back into parts"""
+        if not original_sizes:
+            return grid
+        
+        split_grids = []
+        col_offset = 0
+        
+        for width in original_sizes:
+            part_grid = []
+            for row in grid:
+                if col_offset + width <= len(row):
+                    part_row = row[col_offset:col_offset + width]
+                    part_grid.append(part_row)
+            split_grids.append(part_grid)
+            col_offset += width
+        
+        # Return the first part (or could return all parts for multi-task)
+        return split_grids[0] if split_grids else grid
+    
+    def _split_grid_vertically(self, grid, original_sizes):
+        """Split vertically combined grid back into parts"""
+        if not original_sizes:
+            return grid
+        
+        split_grids = []
+        row_offset = 0
+        
+        for height in original_sizes:
+            if row_offset + height <= len(grid):
+                part_grid = grid[row_offset:row_offset + height]
+                split_grids.append(part_grid)
+            row_offset += height
+        
+        # Return the first part (or could return all parts for multi-task)
+        return split_grids[0] if split_grids else grid
+    
+    def _split_grid_with_separator(self, grid, original_sizes, separator_color=9):
+        """Split grid that was combined with color separators"""
+        if not original_sizes:
+            return grid
+        
+        split_grids = []
+        row_offset = 0
+        
+        for i, height in enumerate(original_sizes):
+            if i > 0:
+                # Skip separator row
+                row_offset += 1
+            
+            if row_offset + height <= len(grid):
+                part_grid = grid[row_offset:row_offset + height]
+                split_grids.append(part_grid)
+            row_offset += height
+        
+        # Return the first part (or could return all parts for multi-task)
+        return split_grids[0] if split_grids else grid
+```
+
 ## Common Augmentation Ideas
 
 ### 1. Scale/Resize
@@ -319,6 +576,34 @@ def _mask_context(self, grid, mask_prob):
 def _multi_step_transform(self, grid, steps):
     # Apply sequence of transformations
     pass
+```
+
+### 6. Task Combination (Combine Augmentation)
+```python
+def _combine_tasks(self, tasks, combination_method):
+    # Combine multiple tasks into one mega-task
+    # Methods: 'horizontal', 'vertical', 'color_separator'
+    combined_task = {
+        'train': [],
+        'test': []
+    }
+    
+    # Merge all training pairs
+    for task in tasks:
+        combined_task['train'].extend(task.get('train', []))
+    
+    # Combine test boards based on method
+    test_boards = [task.get('test', [{}])[0].get('input', []) for task in tasks]
+    
+    if combination_method == 'horizontal':
+        combined_test = self._combine_grids_horizontally(test_boards)
+    elif combination_method == 'vertical':
+        combined_test = self._combine_grids_vertically(test_boards)
+    elif combination_method == 'color_separator':
+        combined_test = self._combine_grids_with_separator(test_boards)
+    
+    combined_task['test'] = [{'input': combined_test}]
+    return combined_task
 ```
 
 ## Testing
