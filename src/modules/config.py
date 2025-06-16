@@ -6,6 +6,44 @@ Contains all configuration constants and model settings
 import time
 import os
 import collections.abc
+from pathlib import Path
+
+# =============================================================================
+# ENVIRONMENT VARIABLE LOADING
+# =============================================================================
+
+def load_env_file():
+    """Load environment variables from .env file if it exists"""
+    # Get the project root directory (3 levels up from this file)
+    config_dir = Path(__file__).parent
+    project_root = config_dir.parent.parent
+    env_file = project_root / '.env'
+    
+    env_vars = {}
+    if env_file.exists():
+        try:
+            with open(env_file, 'r') as f:
+                for line in f:
+                    line = line.strip()
+                    # Skip empty lines and comments
+                    if not line or line.startswith('#'):
+                        continue
+                    # Parse key=value pairs
+                    if '=' in line:
+                        key, value = line.split('=', 1)
+                        key = key.strip()
+                        value = value.strip()
+                        # Convert string boolean values
+                        if value.lower() in ('true', 'false'):
+                            value = value.lower() == 'true'
+                        env_vars[key] = value
+        except Exception as e:
+            print(f"Warning: Could not load .env file: {e}")
+    
+    return env_vars
+
+# Load environment variables
+_env_vars = load_env_file()
 
 # =============================================================================
 # CORE CONFIGURATION
@@ -33,12 +71,24 @@ TEST_MODE_TTT_ITEMS = 500
 TEST_MODE_INFERENCE_ITEMS = 600
 
 # ENVIRONMENT DETECTION
-IS_KAGGLE = True  # Force local mode to use dummy models
-IS_LOCAL = not IS_KAGGLE
+def detect_environment():
+    """Detect the current execution environment"""
+    if os.path.exists('/kaggle'):
+        return 'kaggle'
+    elif os.environ.get('SKYPILOT_TASK_ID'):
+        return 'skypilot'
+    else:
+        return 'local'
+
+ENVIRONMENT = detect_environment()
+IS_KAGGLE = ENVIRONMENT == 'kaggle'
+IS_SKYPILOT = ENVIRONMENT == 'skypilot'
+IS_LOCAL = ENVIRONMENT == 'local'
 
 # GLOBAL DEFAULTS
-USE_TPU = False  # Set to True to use JAX/Flax TPU training and inference
-                 # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
+USE_TPU = _env_vars.get('USE_TPU', False)  # Default from .env file, can be overridden by notebook/config
+                                          # Set to True to use JAX/Flax TPU training and inference
+                                          # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
 EXPAND_FACTOR = 0
@@ -56,7 +106,7 @@ MAX_PERMUTATIONS_TO_SAMPLE = 500
 
 # FILE PATHS
 def get_data_path():
-    """Get the appropriate data path based on current TEST_MODE setting"""
+    """Get the appropriate data path based on current environment and TEST_MODE setting"""
     if IS_KAGGLE:
         return (
             # "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
@@ -66,18 +116,43 @@ def get_data_path():
             "/kaggle/input/arc-1-5-json/challenges.json"
             # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
+    elif IS_SKYPILOT:
+        # SkyPilot cluster - data files in ./data directory
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        return os.path.join(project_root, 'data', 'arc-agi_test_challenges.json')
+        # Uncomment the data file you want to use:
+        # os.path.join(project_root, 'data', 'arc-agi_test_challenges.json')  # Test challenges
+        # os.path.join(project_root, 'data', 'arc-agi_evaluation_challenges.json')  # Evaluation challenges
+        # os.path.join(project_root, 'data', 'arc-agi_training_challenges.json')  # Training challenges (for validation)
+        # os.path.join(project_root, 'data', 'challenges.json')  # Generic challenges file
+        # os.path.join(project_root, 'src', 'tests', 'test_data.json')  # Fallback test data
     else:
         # Local development paths
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         return os.path.join(project_root, 'src', 'tests', 'test_data.json')
 
-# Dynamic data path that respects current TEST_MODE
+# Dynamic data path that respects current environment and TEST_MODE
 DATA_PATH = get_data_path()
 
+# Environment-specific paths
 if IS_KAGGLE:
     RELOAD_PATH = '/kaggle/working/model_fine_tuned'
     SUBMISSION_PATH = '/kaggle/working/submission.json'
     TRAIN_DATA_DISK_PATH = "/kaggle/working/train_dataset_prepared"
+elif IS_SKYPILOT:
+    # Use NFS mounted directories for persistent storage
+    ARTIFACTS_DIR = os.environ.get('ARTIFACTS_DIR', '/mnt/artifacts')
+    CHECKPOINTS_DIR = os.environ.get('CHECKPOINTS_DIR', '/mnt/checkpoints')
+    LOGS_DIR = os.environ.get('LOGS_DIR', '/mnt/logs')
+    
+    # Ensure directories exist
+    os.makedirs(ARTIFACTS_DIR, exist_ok=True)
+    os.makedirs(CHECKPOINTS_DIR, exist_ok=True) 
+    os.makedirs(LOGS_DIR, exist_ok=True)
+    
+    RELOAD_PATH = os.path.join(CHECKPOINTS_DIR, 'model_fine_tuned')
+    SUBMISSION_PATH = os.path.join(ARTIFACTS_DIR, 'submission.json')
+    TRAIN_DATA_DISK_PATH = os.path.join(CHECKPOINTS_DIR, 'train_dataset_prepared')
 else:
     # Local development paths
     PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -93,6 +168,11 @@ if IS_KAGGLE:
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
         '/kaggle/input/codet5-small',
+    ]
+elif IS_SKYPILOT:
+    # SkyPilot cluster - use dummy model for now, user will configure manually
+    MODEL_PATHS = [
+        'local-dummy-model',  # User will set up their own models
     ]
 else:
     # Local development - use dummy path or skip training
@@ -1067,6 +1147,9 @@ def get_run_logs_dir():
     """Get the directory for storing run logs"""
     if IS_KAGGLE:
         return "/kaggle/working/run_logs"
+    elif IS_SKYPILOT:
+        logs_dir = os.environ.get('LOGS_DIR', '/mnt/logs')
+        return os.path.join(logs_dir, "run_logs")
     else:
         PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         return os.path.join(PROJECT_ROOT, "run_logs")
