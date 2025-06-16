@@ -340,7 +340,8 @@ def main():
                                 'pytorch_model.bin',
                                 'model.safetensors', 
                                 'pytorch_model.safetensors',
-                                'model.bin'
+                                'model.bin',
+                                'flax_model.msgpack',
                             ]
                             
                             model_file_found = False
