@@ -58,7 +58,7 @@ BUFFER_TIME = 15 * 60      # 15 minutes
 # BUFFER_TIME = 2 * 60       # 2 minutes for testing
 
 # DEBUG AND LOGGING CONFIGURATION
-DEBUG_MODE = True  # Set to True to enable detailed debugging output
+DEBUG_MODE = False  # Set to True to enable detailed debugging output
 VERBOSE_LOGGING = False  # Set to True for extra verbose logging
 
 # RUN IDENTIFICATION
@@ -535,8 +535,8 @@ MODEL_SETTINGS = {
             }
         },
         'training': {
-            'self_ensemble_count': 2,
-            'model_averaging': True,  # Disabled because TTT is disabled (nothing to average)
+            'self_ensemble_count': 1,
+            'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
             'num_train_epochs': 1,

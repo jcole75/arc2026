@@ -205,11 +205,22 @@ def make_datasets(train_data: Dict, keys: List[str],
                         # Get augmentation info for this TTT item
                         aug_info = aug_decoder_descriptions[0] if aug_decoder_descriptions else {}
                         
+                        # Convert any integer keys to strings for PyArrow compatibility
+                        def convert_int_keys_to_strings(obj):
+                            if isinstance(obj, dict):
+                                return {str(k): convert_int_keys_to_strings(v) for k, v in obj.items()}
+                            elif isinstance(obj, list):
+                                return [convert_int_keys_to_strings(item) for item in obj]
+                            else:
+                                return obj
+                        
+                        aug_info_cleaned = convert_int_keys_to_strings(aug_info)
+                        
                         ttt_items.append({
                             'prompt': prompt_formatted,
                             'target': target_str,
                             'task_key': task_key,
-                            'augmentation': aug_info
+                            'augmentation': aug_info_cleaned
                         })
                         items_generated_this_pass += 1
                         pbar.update(1)
@@ -453,9 +464,8 @@ def prep_ttt_dataset(ttt_items: List[Tuple[str, str]], test_size: float):
     if ttt_items and isinstance(ttt_items[0], dict):
         dataset_dict = {
             'prompt': [item['prompt'] for item in ttt_items],
-            'correct_answer': [item['target'] for item in ttt_items],
-            'task_key': [item['task_key'] for item in ttt_items],
-            'augmentation': [item['augmentation'] for item in ttt_items]
+            'correct_answer': [item['target'] for item in ttt_items]
+            # Note: task_key and augmentation excluded to avoid tensor conversion issues during training
         }
     else:
         # Legacy tuple format
