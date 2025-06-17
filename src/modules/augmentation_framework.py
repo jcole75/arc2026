@@ -113,6 +113,9 @@ class GeometricAugmentation(AugmentationBase):
                 if not transformed_train or not is_grid(transformed_test_input):
                     continue
                 
+                # Shuffle training examples for better diversity
+                shuffle(transformed_train)
+                
                 augmented_task = {
                     'train': transformed_train,
                     'test': [{'input': transformed_test_input}]
@@ -199,6 +202,9 @@ class ColorAugmentation(AugmentationBase):
                 
                 if not transformed_train:
                     continue
+                
+                # Shuffle training examples for better diversity
+                shuffle(transformed_train)
                 
                 augmented_task = {
                     'train': transformed_train,
@@ -346,6 +352,9 @@ class NoiseAugmentation(AugmentationBase):
                 if not noisy_train:
                     continue
                 
+                # Shuffle training examples for better diversity
+                shuffle(noisy_train)
+                
                 augmented_task = {
                     'train': noisy_train,
                     'test': [{'input': noisy_test_input}]
@@ -442,6 +451,9 @@ class CropAugmentation(AugmentationBase):
                 if not cropped_train or not cropped_test_input:
                     continue
                 
+                # Shuffle training examples for better diversity
+                shuffle(cropped_train)
+                
                 augmented_task = {
                     'train': cropped_train,
                     'test': [{'input': cropped_test_input}]
@@ -530,9 +542,12 @@ class DuplicateAugmentation(AugmentationBase):
         
         for i in range(num_variants):
             try:
-                # Create exact copy of the task
+                # Create copy of the task with shuffled training examples
+                train_copy = [ex.copy() for ex in task.get('train', [])]
+                shuffle(train_copy)  # Shuffle training examples for better diversity
+                
                 augmented_task = {
-                    'train': [ex.copy() for ex in task.get('train', [])],
+                    'train': train_copy,
                     'test': [ex.copy() for ex in task.get('test', [])]
                 }
                 
@@ -607,6 +622,9 @@ class MixupAugmentation(AugmentationBase):
                 
                 if not mixed_train or not mixed_test_input:
                     continue
+                
+                # Shuffle training examples for better diversity
+                shuffle(mixed_train)
                 
                 augmented_task = {
                     'train': mixed_train,
@@ -715,6 +733,9 @@ class InputOutputSwapAugmentation(AugmentationBase):
                 
                 if not swapped_train:
                     continue
+                
+                # Shuffle training examples for better diversity
+                shuffle(swapped_train)
                 
                 augmented_task = {
                     'train': swapped_train,
@@ -829,6 +850,9 @@ class CombinedAugmentation(AugmentationBase):
                     debug_print(f"  Skipping augmentation {i}: transformed_train={len(transformed_train) if transformed_train else 0}, test_valid={is_grid(test_input_transformed)}")
                     continue
                 
+                # Shuffle training examples for better diversity
+                shuffle(transformed_train)
+                
                 augmented_task = {
                     'train': transformed_train,
                     'test': [{'input': test_input_transformed}]
@@ -911,32 +935,56 @@ class CombineAugmentation(AugmentationBase):
         
         debug_print(f"  Combine config: max_combine={max_combine}, methods={methods}")
         
+        generated_count = 0
+        max_attempts_per_variant = 5  # Maximum retry attempts for each variant
+        
         for i in range(num_variants):
-            try:
-                # For demonstration, create a "combined" task by duplicating current task
-                method = choice(methods)
-                num_to_combine = randint(2, min(max_combine, 3))
-                
-                debug_print(f"  Creating variant {i+1}: method={method}, num_to_combine={num_to_combine}")
-                
-                combined_task, original_sizes = self._create_combined_task(task, num_to_combine, method)
-                
-                decoder_desc = {
-                    'type': 'combine',
-                    'method': method,
-                    'num_combined': num_to_combine,
-                    'original_sizes': original_sizes,
-                    'separator_color': 9 if method == 'color_separator' else None
-                }
-                
-                augmented_tasks.append(combined_task)
-                decoder_descriptions.append(decoder_desc)
-                
-                debug_print(f"  Successfully generated combine variant {i+1}")
-                
-            except Exception as e:
-                debug_print(f"Error in combine augmentation {i}: {e}")
-                continue
+            variant_generated = False
+            
+            for attempt in range(max_attempts_per_variant):
+                try:
+                    # For demonstration, create a "combined" task by duplicating current task
+                    method = choice(methods)
+                    num_to_combine = randint(2, min(max_combine, 3))
+                    
+                    debug_print(f"  Creating variant {i+1}, attempt {attempt+1}: method={method}, num_to_combine={num_to_combine}")
+                    
+                    result = self._create_combined_task(task, num_to_combine, method)
+                    
+                    # Check if combination failed
+                    if result is None or result[0] is None:
+                        debug_print(f"  Combine variant {i+1}, attempt {attempt+1} failed - combination returned None")
+                        continue  # Try again with different parameters
+                        
+                    combined_task, original_sizes = result
+                    
+                    # Validate that we have a proper combined task
+                    if not combined_task or not combined_task.get('test') or not original_sizes:
+                        debug_print(f"  Combine variant {i+1}, attempt {attempt+1} produced invalid result")
+                        continue  # Try again with different parameters
+                    
+                    decoder_desc = {
+                        'type': 'combine',
+                        'method': method,
+                        'num_combined': num_to_combine,
+                        'original_sizes': original_sizes,
+                        'separator_color': 9 if method == 'color_separator' else None
+                    }
+                    
+                    augmented_tasks.append(combined_task)
+                    decoder_descriptions.append(decoder_desc)
+                    generated_count += 1
+                    variant_generated = True
+                    
+                    debug_print(f"  Successfully generated combine variant {i+1} on attempt {attempt+1}")
+                    break  # Success, move to next variant
+                    
+                except Exception as e:
+                    debug_print(f"Error in combine augmentation variant {i+1}, attempt {attempt+1}: {e}")
+                    continue  # Try again with different parameters
+            
+            if not variant_generated:
+                debug_print(f"  Failed to generate combine variant {i+1} after {max_attempts_per_variant} attempts - excluding this item")
         
         debug_print(f"CombineAugmentation.augment completed: {len(augmented_tasks)}/{num_variants} augmentations generated")
         return augmented_tasks, decoder_descriptions
@@ -946,22 +994,56 @@ class CombineAugmentation(AugmentationBase):
         try:
             method = decoder_desc.get('method', 'horizontal')
             original_sizes = decoder_desc.get('original_sizes', [])
+            separator_color = decoder_desc.get('separator_color', 9)
             
             debug_print(f"Applying combine decoder: method={method}, sizes={original_sizes}")
             
-            if method == 'horizontal':
-                return self._split_grid_horizontally(grid, original_sizes)
-            elif method == 'vertical':
-                return self._split_grid_vertically(grid, original_sizes)
-            elif method == 'color_separator':
-                return self._split_grid_with_separator(grid, original_sizes)
+            # Use the new safe split function
+            split_grids, success = self._split_combined_grid(grid, method, original_sizes, separator_color)
             
-            debug_print(f"Unknown combine method: {method}")
-            return grid
+            if success and split_grids:
+                # For now, return the first split grid (primary task solution)
+                # In the future, this could be extended to return all split grids for multi-task voting
+                debug_print(f"Successfully split into {len(split_grids)} grids, returning first")
+                return split_grids[0]
+            else:
+                debug_print(f"Split failed or no grids returned, returning original")
+                return grid
             
         except Exception as e:
             debug_print(f"Error applying combine decoder: {e}")
             return grid
+    
+    def apply_decoder_multi_task(self, grid: List[List[int]], decoder_desc: Dict) -> List[List[List[int]]]:
+        """
+        Split the combined output back into ALL constituent parts for multi-task voting.
+        
+        This is a new method that can be used by inference systems that want to
+        get solutions for all sub-tasks in a combined task for ensemble voting.
+        
+        Returns:
+            List of grids, one for each sub-task in the original combination
+        """
+        try:
+            method = decoder_desc.get('method', 'horizontal')
+            original_sizes = decoder_desc.get('original_sizes', [])
+            separator_color = decoder_desc.get('separator_color', 9)
+            
+            debug_print(f"Applying multi-task combine decoder: method={method}, sizes={original_sizes}")
+            
+            # Use the new safe split function
+            split_grids, success = self._split_combined_grid(grid, method, original_sizes, separator_color)
+            
+            if success and split_grids:
+                debug_print(f"Successfully split into {len(split_grids)} grids for multi-task voting")
+                return split_grids
+            else:
+                debug_print(f"Multi-task split failed, returning original as single task")
+                return [grid]
+            
+        except Exception as e:
+            debug_print(f"Error applying multi-task combine decoder: {e}")
+            return [grid]
     
     def _validate_task(self, task: Dict) -> bool:
         """Validate task structure for combine augmentation."""
@@ -1009,17 +1091,31 @@ class CombineAugmentation(AugmentationBase):
         for variant_task in tasks_to_combine:
             combined_train.extend(variant_task.get('train', []))
         
-        # Combine test boards based on method
-        test_boards = [variant.get('test', [{}])[0].get('input', []) for variant in tasks_to_combine]
+        # Combine test boards based on method with validation
+        test_input_boards = [variant.get('test', [{}])[0].get('input', []) for variant in tasks_to_combine]
+        test_output_boards = [variant.get('test', [{}])[0].get('output', []) for variant in tasks_to_combine if 'output' in variant.get('test', [{}])[0]]
         
-        if method == 'horizontal':
-            combined_test_input = self._combine_grids_horizontally(test_boards)
-        elif method == 'vertical':
-            combined_test_input = self._combine_grids_vertically(test_boards)
-        elif method == 'color_separator':
-            combined_test_input = self._combine_grids_with_separator(test_boards)
-        else:
-            combined_test_input = self._combine_grids_horizontally(test_boards)  # fallback
+        # Use the new validated combination function for test inputs
+        combined_test_input, test_original_sizes, test_input_success = self._validate_and_combine_grids(
+            test_input_boards, method, 9  # separator_color
+        )
+        
+        if not test_input_success:
+            debug_print(f"Failed to combine test input boards for method {method}")
+            return None, []  # Signal failure
+        
+        # Try to combine test outputs if they exist (for TTT training)
+        combined_test_output = None
+        if test_output_boards and len(test_output_boards) == len(test_input_boards):
+            combined_test_output, _, test_output_success = self._validate_and_combine_grids(
+                test_output_boards, method, 9  # separator_color
+            )
+            if not test_output_success:
+                debug_print(f"Failed to combine test output boards for method {method}, proceeding without combined test output")
+                combined_test_output = None
+        
+        # Store the original sizes for decoding
+        original_sizes = test_original_sizes
         
         # For combined tasks, we also need to create combined test outputs 
         # This is needed when TTT does leave-one-out on training examples that have both input and output
@@ -1040,33 +1136,39 @@ class CombineAugmentation(AugmentationBase):
                         input_grids_to_combine.append(train_examples[i].get('input', []))
                         output_grids_to_combine.append(train_examples[i].get('output', []))
                 
-                # Combine the inputs and outputs using the same method
+                # Combine the inputs and outputs using the same method with validation
                 if input_grids_to_combine and output_grids_to_combine:
-                    if method == 'horizontal':
-                        combined_input = self._combine_grids_horizontally(input_grids_to_combine)
-                        combined_output = self._combine_grids_horizontally(output_grids_to_combine)
-                    elif method == 'vertical':
-                        combined_input = self._combine_grids_vertically(input_grids_to_combine)
-                        combined_output = self._combine_grids_vertically(output_grids_to_combine)
-                    elif method == 'color_separator':
-                        combined_input = self._combine_grids_with_separator(input_grids_to_combine)
-                        combined_output = self._combine_grids_with_separator(output_grids_to_combine)
-                    else:
-                        combined_input = self._combine_grids_horizontally(input_grids_to_combine)
-                        combined_output = self._combine_grids_horizontally(output_grids_to_combine)
+                    # Validate and combine inputs
+                    combined_input, _, input_success = self._validate_and_combine_grids(
+                        input_grids_to_combine, method, 9
+                    )
                     
-                    # Add this combined training pair
-                    combined_train.append({
-                        'input': combined_input,
-                        'output': combined_output
-                    })
+                    # Validate and combine outputs
+                    combined_output, _, output_success = self._validate_and_combine_grids(
+                        output_grids_to_combine, method, 9
+                    )
+                    
+                    # Only add if both combinations succeeded
+                    if input_success and output_success:
+                        combined_train.append({
+                            'input': combined_input,
+                            'output': combined_output
+                        })
+                    else:
+                        debug_print(f"Failed to combine training pair {i} for method {method}")
+                        # Continue without this training pair but don't fail the whole task
         
         # Shuffle the training pairs after combining as requested
         shuffle(combined_train)
         
+        # Create the test case with combined input and output (if available)
+        test_case = {'input': combined_test_input}
+        if combined_test_output is not None:
+            test_case['output'] = combined_test_output
+        
         combined_task = {
             'train': combined_train,
-            'test': [{'input': combined_test_input}]
+            'test': [test_case]
         }
         
         return combined_task, original_sizes
@@ -1119,42 +1221,184 @@ class CombineAugmentation(AugmentationBase):
         
         return shifted_task
     
-    def _combine_grids_horizontally(self, grids: List[List[List[int]]]) -> List[List[int]]:
-        """Combine grids side by side."""
+    def _get_dominant_color(self, grid: List[List[int]]) -> int:
+        """Get the most frequent (dominant) color in a grid."""
+        if not grid:
+            return 0
+        
+        # Count color frequencies
+        color_counts = {}
+        for row in grid:
+            for cell in row:
+                color_counts[cell] = color_counts.get(cell, 0) + 1
+        
+        # Return the most frequent color, defaulting to 0 if empty
+        if not color_counts:
+            return 0
+        
+        return max(color_counts.keys(), key=lambda k: color_counts[k])
+    
+    def _validate_and_combine_grids(self, grids: List[List[List[int]]], method: str, separator_color: int = 9) -> Tuple[List[List[int]], List[Dict], bool]:
+        """
+        Generalized grid combination function with comprehensive validation.
+        
+        Args:
+            grids: List of 2D grids to combine
+            method: 'horizontal', 'vertical', or 'color_separator'
+            separator_color: Color to use for separators (default: 9)
+            
+        Returns:
+            Tuple of (combined_grid, original_sizes_metadata, success_flag)
+        """
+        try:
+            # Validate inputs
+            if not grids or len(grids) < 2:
+                debug_print(f"Combine validation failed: Need at least 2 grids, got {len(grids) if grids else 0}")
+                return [], [], False
+            
+            # Filter out empty grids and validate structure
+            valid_grids = []
+            original_sizes = []
+            
+            for i, grid in enumerate(grids):
+                if not grid or not isinstance(grid, list):
+                    debug_print(f"Combine validation failed: Grid {i} is empty or not a list")
+                    continue
+                    
+                if not all(isinstance(row, list) for row in grid):
+                    debug_print(f"Combine validation failed: Grid {i} contains non-list rows")
+                    continue
+                    
+                if not all(len(row) > 0 for row in grid):
+                    debug_print(f"Combine validation failed: Grid {i} contains empty rows")
+                    continue
+                    
+                # Check for consistent row lengths within each grid
+                width = len(grid[0])
+                if not all(len(row) == width for row in grid):
+                    debug_print(f"Combine validation failed: Grid {i} has inconsistent row lengths")
+                    continue
+                    
+                # Check for reasonable grid size limits
+                height = len(grid)
+                if width > 100 or height > 100:
+                    debug_print(f"Combine validation failed: Grid {i} too large ({width}x{height})")
+                    continue
+                    
+                valid_grids.append(grid)
+                original_sizes.append({'width': width, 'height': height})
+            
+            if len(valid_grids) < 2:
+                debug_print(f"Combine validation failed: Only {len(valid_grids)} valid grids after filtering")
+                return [], [], False
+            
+            # Check combined size limits
+            if method == 'horizontal':
+                total_width = sum(size['width'] for size in original_sizes)
+                max_height = max(size['height'] for size in original_sizes)
+                if total_width > 200 or max_height > 100:
+                    debug_print(f"Combine validation failed: Combined horizontal size too large ({total_width}x{max_height})")
+                    return [], [], False
+                    
+            elif method == 'vertical':
+                max_width = max(size['width'] for size in original_sizes)
+                total_height = sum(size['height'] for size in original_sizes)
+                if method == 'color_separator':
+                    total_height += len(valid_grids) - 1  # Add separator rows
+                if max_width > 100 or total_height > 200:
+                    debug_print(f"Combine validation failed: Combined vertical size too large ({max_width}x{total_height})")
+                    return [], [], False
+                    
+            elif method == 'color_separator':
+                max_width = max(size['width'] for size in original_sizes)
+                total_height = sum(size['height'] for size in original_sizes) + len(valid_grids) - 1
+                if max_width > 100 or total_height > 200:
+                    debug_print(f"Combine validation failed: Combined separator size too large ({max_width}x{total_height})")
+                    return [], [], False
+            
+            # Perform the actual combination
+            if method == 'horizontal':
+                combined_grid = self._combine_grids_horizontally_safe(valid_grids)
+            elif method == 'vertical':
+                combined_grid = self._combine_grids_vertically_safe(valid_grids)
+            elif method == 'color_separator':
+                combined_grid = self._combine_grids_with_separator_safe(valid_grids, separator_color)
+            else:
+                debug_print(f"Combine validation failed: Unknown method '{method}'")
+                return [], [], False
+            
+            # Final validation of combined result
+            if not combined_grid or not all(isinstance(row, list) for row in combined_grid):
+                debug_print(f"Combine failed: Invalid combined grid structure")
+                return [], [], False
+                
+            if not all(len(row) > 0 for row in combined_grid):
+                debug_print(f"Combine failed: Combined grid contains empty rows")
+                return [], [], False
+                
+            # Check combined grid has consistent row lengths
+            combined_width = len(combined_grid[0])
+            if not all(len(row) == combined_width for row in combined_grid):
+                debug_print(f"Combine failed: Combined grid has inconsistent row lengths")
+                return [], [], False
+            
+            debug_print(f"Successfully combined {len(valid_grids)} grids using {method} method: {combined_width}x{len(combined_grid)}")
+            return combined_grid, original_sizes, True
+            
+        except Exception as e:
+            debug_print(f"Combine failed with exception: {e}")
+            return [], [], False
+    
+    def _combine_grids_horizontally_safe(self, grids: List[List[List[int]]]) -> List[List[int]]:
+        """Safely combine grids horizontally with proper error handling."""
         if not grids:
             return []
         
-        max_height = max(len(grid) for grid in grids if grid)
+        max_height = max(len(grid) for grid in grids)
         combined_grid = []
         
         for row_idx in range(max_height):
             combined_row = []
             for grid in grids:
-                if grid and row_idx < len(grid):
+                if row_idx < len(grid):
                     combined_row.extend(grid[row_idx])
                 else:
-                    # Pad with zeros if grid is shorter
+                    # Pad with dominant color if grid is shorter
                     width = len(grid[0]) if grid else 1
-                    combined_row.extend([0] * width)
+                    dominant_color = self._get_dominant_color(grid)
+                    combined_row.extend([dominant_color] * width)
             combined_grid.append(combined_row)
         
         return combined_grid
     
-    def _combine_grids_vertically(self, grids: List[List[List[int]]]) -> List[List[int]]:
-        """Stack grids on top of each other."""
-        combined_grid = []
-        for grid in grids:
-            if grid:
-                combined_grid.extend(grid)
-        return combined_grid
-    
-    def _combine_grids_with_separator(self, grids: List[List[List[int]]], separator_color: int = 9) -> List[List[int]]:
-        """Combine grids with colored separator lines."""
+    def _combine_grids_vertically_safe(self, grids: List[List[List[int]]]) -> List[List[int]]:
+        """Safely combine grids vertically with proper error handling."""
         if not grids:
             return []
         
-        combined_grid = []
         max_width = max(len(grid[0]) if grid else 0 for grid in grids)
+        combined_grid = []
+        
+        for grid in grids:
+            if grid:
+                dominant_color = self._get_dominant_color(grid)
+                for row in grid:
+                    # Pad row to max width with dominant color if needed
+                    if len(row) < max_width:
+                        padded_row = row + [dominant_color] * (max_width - len(row))
+                    else:
+                        padded_row = row
+                    combined_grid.append(padded_row)
+        
+        return combined_grid
+    
+    def _combine_grids_with_separator_safe(self, grids: List[List[List[int]]], separator_color: int) -> List[List[int]]:
+        """Safely combine grids with separators and proper error handling."""
+        if not grids:
+            return []
+        
+        max_width = max(len(grid[0]) if grid else 0 for grid in grids)
+        combined_grid = []
         
         for i, grid in enumerate(grids):
             if i > 0:
@@ -1162,46 +1406,144 @@ class CombineAugmentation(AugmentationBase):
                 separator_row = [separator_color] * max_width
                 combined_grid.append(separator_row)
             
-            # Add grid (pad if necessary)
+            # Add grid (pad if necessary with dominant color)
             if grid:
+                dominant_color = self._get_dominant_color(grid)
                 for row in grid:
-                    padded_row = row + [0] * (max_width - len(row)) if len(row) < max_width else row
+                    if len(row) < max_width:
+                        padded_row = row + [dominant_color] * (max_width - len(row))
+                    else:
+                        padded_row = row
                     combined_grid.append(padded_row)
         
         return combined_grid
     
-    def _split_grid_horizontally(self, grid: List[List[int]], original_sizes: List[Dict]) -> List[List[int]]:
+    def _split_combined_grid(self, combined_grid: List[List[int]], method: str, original_sizes: List[Dict], separator_color: int = 9) -> Tuple[List[List[List[int]]], bool]:
+        """
+        Split a combined grid back into constituent parts for multi-task inference.
+        
+        Args:
+            combined_grid: The combined grid to split
+            method: How it was combined ('horizontal', 'vertical', 'color_separator')
+            original_sizes: List of dicts with 'width' and 'height' keys
+            separator_color: Color used for separators
+            
+        Returns:
+            Tuple of (list_of_split_grids, success_flag)
+        """
+        try:
+            if not combined_grid or not original_sizes:
+                debug_print("Split failed: Empty combined grid or missing size metadata")
+                return [], False
+            
+            if method == 'horizontal':
+                return self._split_grid_horizontally_safe(combined_grid, original_sizes)
+            elif method == 'vertical':
+                return self._split_grid_vertically_safe(combined_grid, original_sizes)
+            elif method == 'color_separator':
+                return self._split_grid_with_separator_safe(combined_grid, original_sizes, separator_color)
+            else:
+                debug_print(f"Split failed: Unknown method '{method}'")
+                return [], False
+                
+        except Exception as e:
+            debug_print(f"Split failed with exception: {e}")
+            return [], False
+    
+    def _split_grid_horizontally_safe(self, grid: List[List[int]], original_sizes: List[Dict]) -> Tuple[List[List[List[int]]], bool]:
         """Split horizontally combined grid back into parts."""
         if not original_sizes:
-            return grid
+            return [], False
         
-        # Return the first part (could be extended to return all parts)
-        first_width = original_sizes[0].get('width', 1)
-        split_grid = []
+        split_grids = []
+        col_offset = 0
         
-        for row in grid:
-            if len(row) >= first_width:
-                split_grid.append(row[:first_width])
+        for size_info in original_sizes:
+            width = size_info.get('width', 0)
+            if width <= 0:
+                debug_print(f"Split horizontal failed: Invalid width {width}")
+                return [], False
+                
+            part_grid = []
+            for row in grid:
+                if col_offset + width <= len(row):
+                    part_row = row[col_offset:col_offset + width]
+                    part_grid.append(part_row)
+                else:
+                    debug_print(f"Split horizontal failed: Not enough columns at offset {col_offset}, width {width}")
+                    return [], False
+                    
+            if len(part_grid) != len(grid):
+                debug_print(f"Split horizontal failed: Inconsistent grid height")
+                return [], False
+                
+            split_grids.append(part_grid)
+            col_offset += width
         
-        return split_grid if split_grid else grid
+        debug_print(f"Successfully split horizontally into {len(split_grids)} grids")
+        return split_grids, True
     
-    def _split_grid_vertically(self, grid: List[List[int]], original_sizes: List[Dict]) -> List[List[int]]:
-        """Split vertically combined grid back into parts.""" 
+    def _split_grid_vertically_safe(self, grid: List[List[int]], original_sizes: List[Dict]) -> Tuple[List[List[List[int]]], bool]:
+        """Split vertically combined grid back into parts."""
         if not original_sizes:
-            return grid
+            return [], False
         
-        # Return the first part
-        first_height = original_sizes[0].get('height', 1)
-        return grid[:first_height] if len(grid) >= first_height else grid
+        split_grids = []
+        row_offset = 0
+        
+        for size_info in original_sizes:
+            height = size_info.get('height', 0)
+            if height <= 0:
+                debug_print(f"Split vertical failed: Invalid height {height}")
+                return [], False
+                
+            if row_offset + height <= len(grid):
+                part_grid = grid[row_offset:row_offset + height]
+                split_grids.append(part_grid)
+                row_offset += height
+            else:
+                debug_print(f"Split vertical failed: Not enough rows at offset {row_offset}, height {height}")
+                return [], False
+        
+        debug_print(f"Successfully split vertically into {len(split_grids)} grids")
+        return split_grids, True
     
-    def _split_grid_with_separator(self, grid: List[List[int]], original_sizes: List[Dict], separator_color: int = 9) -> List[List[int]]:
+    def _split_grid_with_separator_safe(self, grid: List[List[int]], original_sizes: List[Dict], separator_color: int) -> Tuple[List[List[List[int]]], bool]:
         """Split grid that was combined with color separators."""
         if not original_sizes:
-            return grid
+            return [], False
         
-        # Find separator rows and split
-        first_height = original_sizes[0].get('height', 1)
-        return grid[:first_height] if len(grid) >= first_height else grid
+        split_grids = []
+        row_offset = 0
+        
+        for i, size_info in enumerate(original_sizes):
+            if i > 0:
+                # Skip separator row
+                if row_offset >= len(grid):
+                    debug_print(f"Split separator failed: Not enough rows for separator at {row_offset}")
+                    return [], False
+                # Verify it's actually a separator row
+                separator_row = grid[row_offset]
+                if not all(cell == separator_color for cell in separator_row):
+                    debug_print(f"Split separator warning: Row {row_offset} doesn't match separator color {separator_color}")
+                row_offset += 1
+            
+            height = size_info.get('height', 0)
+            if height <= 0:
+                debug_print(f"Split separator failed: Invalid height {height}")
+                return [], False
+                
+            if row_offset + height <= len(grid):
+                part_grid = grid[row_offset:row_offset + height]
+                split_grids.append(part_grid)
+                row_offset += height
+            else:
+                debug_print(f"Split separator failed: Not enough rows at offset {row_offset}, height {height}")
+                return [], False
+        
+        debug_print(f"Successfully split separator grid into {len(split_grids)} grids")
+        return split_grids, True
+    
 
 
 class AugmentationManager:

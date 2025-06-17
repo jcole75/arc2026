@@ -890,15 +890,35 @@ def generate_html_report(ttt_plot_files, inference_plot_files, stats_plot_files,
         # Truncate long strings for display
         display_string = nlp_string[:200] + "..." if len(nlp_string) > 200 else nlp_string
         
-        # Format augmentation info
+        # Format augmentation info with verification details
         aug_display = ""
         if aug_info:
             aug_type = aug_info.get('type', 'unknown')
+            aug_details = format_aug_details(aug_info)
+            
+            # Add decoder information for verification (similar to inference display)
+            decoder_info = ""
+            if 'decoder' in aug_info:
+                decoder_str = str(aug_info['decoder'])[:150] + "..." if len(str(aug_info['decoder'])) > 150 else str(aug_info['decoder'])
+                decoder_info = f"<br>Decoder: {decoder_str}"
+            elif 'geom_name' in aug_info:
+                decoder_info = f"<br>Geometric transform: {aug_info.get('geom_name', 'unknown')}"
+            elif 'colmap_inv' in aug_info:
+                colmap = aug_info.get('colmap_inv', {})
+                decoder_info = f"<br>Color mappings: {len(colmap)} mappings"
+            
+            # Extract task key from the title or try to get it from augmentation info
+            task_key_info = ""
+            # Try to extract from title which typically contains "TTT Item {i}(Aug: {aug_type}): {nlp_string[:50]}..."
+            if "TTT Item" in title:
+                # Look for patterns that might contain task key info
+                pass  # For now, just skip task key display since it's not essential
+            
             aug_display = f"""
                         <div class="augmentation-info">
-                            <strong>Augmentation:</strong><br>
+                            <strong>Augmentation Details:</strong><br>
                             Type: {aug_type}<br>
-                            {format_aug_details(aug_info)}
+                            {aug_details}{decoder_info}{task_key_info}
                         </div>"""
         
         # Add inline original task display if available

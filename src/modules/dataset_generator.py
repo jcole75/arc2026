@@ -35,7 +35,6 @@ import math
 from typing import Dict, List, Tuple, Any
 from random import shuffle, sample # Added sample
 import tqdm
-from .transformations import get_n_augs
 from .augmentation_framework import get_n_augs_flexible
 from .grid_utils import makeprompt, output_prefix, grid_to_string, is_grid
 from .config import debug_print, verbose_print
@@ -124,7 +123,7 @@ def make_datasets(train_data: Dict, keys: List[str],
 
                     original_task = train_data[task_key]
 
-                    augmented_tasks_list, aug_decoder_descriptions, ttt_aug_stats = get_n_augs_flexible(original_task, 1, 'ttt')
+                    augmented_tasks_list, aug_decoder_descriptions, ttt_aug_stats = get_n_augs_flexible(original_task, 1, 'ttt', list(train_data.values()))
                     
                     # Update augmentation statistics for TTT
                     augmentation_stats['total_augmentations_generated'] += ttt_aug_stats.get('total_requested', 0)

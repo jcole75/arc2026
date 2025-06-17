@@ -293,6 +293,14 @@ AUGMENTATION_CONFIG = {
         'weight': 1.0,
         'description': 'Combined geometric + color augmentation (like original system)'
     },
+    'order': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,  # Non-reversible, only for TTT
+        'weight': 0.8,
+        'description': 'Training example order permutation (non-reversible)'
+    },
     # 'geometric': {
     #     'enabled': False,  # Disabled in favor of geometric_color
     #     'reversible': True,
@@ -341,14 +349,14 @@ AUGMENTATION_CONFIG = {
     #     'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
     #     'description': 'Duplicate augmentation that creates extra copies of the same riddle'
     # },
-    # 'mixup': {
-    #     'enabled': True,
-    #     'reversible': False,
-    #     'use_for_ttt': True,
-    #     'use_for_inference': False,
-    #     'weight': 0.1,
-    #     'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
-    # },
+    'mixup': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 1.0,
+        'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
+    },
     # 'input_output_swap': {
     #     'enabled': True,
     #     'reversible': False,
@@ -358,16 +366,16 @@ AUGMENTATION_CONFIG = {
     #     'swap_probability': 0.3,
     #     'description': 'Input-output swap augmentation with configurable probability'
     # },
-    # 'combine': {
-    #     'enabled': True,  # Enable for experimental use
-    #     'reversible': True,   # Can be reversed by splitting the combined output
-    #     'use_for_ttt': True,
-    #     'use_for_inference': True,  # Now usable for inference since it's reversible
-    #     'weight': 0.1,
-    #     'max_tasks_to_combine': 3,
-    #     'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator'],
-    #     'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
-    # }
+    'combine': {
+        'enabled': True,  # Enable for experimental use
+        'reversible': True,   # Can be reversed by splitting the combined output
+        'use_for_ttt': True,
+        'use_for_inference': True,  # Now usable for inference since it's reversible
+        'weight': 0.3,
+        'max_tasks_to_combine': 3,
+        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator'],
+        'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
+    }
 }
 
 

@@ -1,6 +1,14 @@
 """
 Geometric transformation module for ARC Prize 2025 solution
 Contains grid transformation functions and augmentation utilities
+
+MIGRATION NOTE: The main augmentation functionality has been migrated to 
+augmentation_framework.py for better modularity. The functions in this module
+now redirect to the new framework for backward compatibility.
+
+For new code, use:
+- augmentation_framework.get_n_augs_flexible() instead of get_n_augs()
+- augmentation_framework.apply_decoder_description_flexible() for new decoders
 """
 
 import math
@@ -222,7 +230,19 @@ def get_colormaps(n_colors: int, n_maps: int) -> List[List[int]]:
     return colormaps
 
 def get_n_augs(task: Dict, n: int) -> Tuple[List[Dict], List[Dict]]:
-    """Generates n augmented versions of a task."""
+    """LEGACY FUNCTION - Redirects to new augmentation framework for backward compatibility."""
+    try:
+        from .augmentation_framework import get_n_augs_flexible
+        debug_print(f"DEPRECATED: get_n_augs() redirecting to new flexible framework")
+        tasks, decoders, stats = get_n_augs_flexible(task, n, 'inference')
+        return tasks, decoders
+    except ImportError:
+        debug_print("Could not import new framework, using legacy implementation")
+        # Fall back to legacy implementation if new framework unavailable
+        return _get_n_augs_legacy(task, n)
+
+def _get_n_augs_legacy(task: Dict, n: int) -> Tuple[List[Dict], List[Dict]]:
+    """Legacy implementation - Generates n augmented versions of a task."""
     train_examples = task.get('train', [])
     if not isinstance(train_examples, list): 
         train_examples = []
