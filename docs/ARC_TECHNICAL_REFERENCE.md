@@ -28,9 +28,8 @@
       },
       {
         "input": [[int, int, ...], [int, int, ...], ...]
-        // IMPORTANT: Can have multiple test cases per task
+        // IMPORTANT: Can have multiple test cases per task (typically 1-2, sometimes more)
       }
-      // Multiple test cases possible (typically 1-2, sometimes more)
     ]
   }
 }
@@ -45,8 +44,7 @@
 
 #### Evaluator Acceptance (Broader)
 - **Dimensions**: Up to 50×50 grids accepted
-- **Symbols**: Integers 0-15 accepted (16 possible colors)
-- **Validation**: Our solution validates against stricter original specs
+- **Symbols**: Integers 0-9 accepted
 
 ### Example Task (Single Test Case)
 ```json
@@ -193,7 +191,7 @@ def makeprompt(task: Dict) -> str:
 
 #### Example Prompt
 ```
-solve: train input1 000 010 000 output1 11 3 3 01 111 101 111. input2 00 02 output2 5 2 2 02 22 20. test tinput1 0000 0300 0000 0000 toutput1 
+solve: train input1 000 010 000 output1 11 3 3 10 111 101 111. input2 00 02 output2 5 2 2 20 22 20. test tinput1 0000 0300 0000 0000 toutput1 
 ```
 
 #### Output Parsing
@@ -202,7 +200,7 @@ def output_to_string(output: str) -> str:
     """Extract grid string from model output after 'toutput1'"""
 
 def output_prefix(grid: List[List[int]]) -> str:
-    """Generate size and symbol prefix: '<total_size> <height> <width> <symbols> '"""
+    """Generate size and symbol prefix: '<total_size> <height> <width> <unique symbols in order they are encountered> '"""
 ```
 
 ## 🔄 Geometric Transformations
@@ -233,13 +231,12 @@ Each encoding transformation has a corresponding decoding transformation:
 ### Color Transformations
 - **Permutations**: Random symbol remapping (0→3, 1→7, etc.)
 - **Reversible**: Inverse mapping stored for decoding
-- **Scope**: Applied to task symbols only, not all 0-9
 
 ## 📈 Evaluation Metrics
 
 ### Competition Scoring
 - **Metric**: Accuracy (exact match)
-- **Granularity**: Per test case (not per task)
+- **Granularity**: Per-task % accuracy (if 1 out of 2 test cases correct, 50% for that task)
 - **Threshold**: 85% accuracy for Grand Prize
 - **Evaluation**: Private dataset only visible at competition end
 
@@ -250,13 +247,12 @@ Each encoding transformation has a corresponding decoding transformation:
 
 ## 🧠 Reasoning Strategy
 
-### Test-Time Training (TTT)
+### Test-Time Training/Test-Time Fine Tuning (TTT/TTFT)
 - **Objective**: Adapt model to task-specific patterns
 - **Method**: Leave-one-out training on augmented examples
 - **Data**: Generated from task's training examples
-- **Benefit**: Task-specific fine-tuning without overfitting
 
-### Augmentation Strategy
+### Augmentation Strategy - Augment, Inference, Reverse augmentation, Vote (AIRV)
 - **Geometric**: 8-fold augmentation via transformations
 - **Color**: Symbol permutation for color-invariant reasoning
 - **Order**: Training example permutation for robustness
@@ -322,7 +318,7 @@ This progressive, configurable filtering mechanism is crucial for managing the c
 - **Input**: Text prompt format
 - **Output**: Text grid representation
 - **Tokenization**: Standard T5 tokenizer
-- **Generation**: Beam search or sampling
+- **Generation**: Diverse beam search, standard beam search, or sampling
 
 ### Computational Constraints
 - **Kaggle Limits**: ~$50 compute budget per submission
