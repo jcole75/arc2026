@@ -4,6 +4,7 @@ Flax Pod Trainer - With Hydra configuration
 import logging
 import math
 import os
+import re
 import time
 from dataclasses import dataclass # Keep this if used elsewhere, but TrainingArguments is not used here
 from functools import partial
@@ -112,6 +113,194 @@ class DataProcessor:
         self.config = config
 
     @staticmethod
+    def _is_grid(grid: Any) -> bool:
+        if not isinstance(grid, list) or not grid:
+            return False
+        if not all(isinstance(row, list) for row in grid):
+            return False
+        if not grid[0]:
+            return all(not row for row in grid)
+        first_row_len = len(grid[0])
+        if not all(len(row) == first_row_len for row in grid):
+            return False
+        for row in grid:
+            if not all(isinstance(x, int) for x in row):
+                return False
+        return True
+
+    @staticmethod
+    def _flatten(matrix: List[List[int]]) -> List[int]:
+        return [item for row in matrix for item in row]
+
+    @staticmethod
+    def _output_prefix(grid: List[List[int]]) -> str:
+        if not DataProcessor._is_grid(grid) or not grid or not grid[0]:
+            return "0 0 "
+        # This implementation simplifies the one from the prompt context.
+        # It's sufficient for reconstructing the answer string.
+        return f"{len(grid)} {len(grid[0])} "
+
+    @staticmethod
+    def _grid_to_string(grid: List[List[int]]) -> str:
+        if not DataProcessor._is_grid(grid):
+            return ""
+        return " ".join(map(str, DataProcessor._flatten(grid)))
+
+    @staticmethod
+    def _identity(grid): return grid
+    @staticmethod
+    def _rot90(grid): return [list(r) for r in zip(*grid[::-1])]
+    @staticmethod
+    def _rot180(grid): return [row[::-1] for row in grid[::-1]]
+    @staticmethod
+    def _rot270(grid): return [list(row[::-1]) for row in zip(*grid[::-1])][::-1]
+    @staticmethod
+    def _hmirror(grid): return grid[::-1]
+    @staticmethod
+    def _vmirror(grid): return [row[::-1] for row in grid]
+    @staticmethod
+    def _dmirror(grid): return [list(row) for row in zip(*grid)]
+    @staticmethod
+    def _cmirror(grid): return [list(row) for row in zip(*(r[::-1] for r in grid[::-1]))]
+
+    @staticmethod
+    def _get_symbols(task: Dict) -> List[int]:
+        symbols = set()
+        grids_to_check = []
+        for ex in task.get('train', []):
+            if isinstance(ex, dict):
+                if 'input' in ex: grids_to_check.append(ex['input'])
+                if 'output' in ex: grids_to_check.append(ex['output'])
+        test_examples = task.get('test', [])
+        if test_examples and isinstance(test_examples[0], dict) and 'input' in test_examples[0]:
+            grids_to_check.append(test_examples[0]['input'])
+        if test_examples and isinstance(test_examples[0], dict) and 'output' in test_examples[0]:
+            grids_to_check.append(test_examples[0]['output'])
+        for grid in grids_to_check:
+            if DataProcessor._is_grid(grid):
+                for row in grid:
+                    symbols.update(row)
+        return sorted(list(symbols))
+
+    @staticmethod
+    def _get_colormaps(n_colors: int, n_maps: int) -> List[List[int]]:
+        MAX_SYMBOLS = 10
+        base_colors = list(range(MAX_SYMBOLS))
+        colormaps = []
+        n_colors_to_permute = min(n_colors, MAX_SYMBOLS)
+        if n_colors_to_permute <= 0:
+            return [list(range(MAX_SYMBOLS))] * n_maps
+        
+        attempts = 0
+        max_attempts = max(n_maps * 20, 1000)
+        seen_maps = set()
+
+        while len(colormaps) < n_maps and attempts < max_attempts:
+            attempts += 1
+            permuted_part = np.random.permutation(base_colors)[:n_colors_to_permute].tolist()
+            map_tuple = tuple(permuted_part)
+            
+            if map_tuple not in seen_maps:
+                seen_maps.add(map_tuple)
+                full_map = list(permuted_part)
+                remaining_symbols = [c for c in base_colors if c not in permuted_part]
+                np.random.shuffle(remaining_symbols)
+                full_map.extend(remaining_symbols)
+                colormaps.append(full_map)
+        
+        while len(colormaps) < n_maps:
+            if colormaps:
+                colormaps.append(colormaps[np.random.randint(len(colormaps))])
+            else:
+                colormaps.append(list(range(MAX_SYMBOLS)))
+                
+        return colormaps
+
+    @staticmethod
+    def _parse_simple_grid_string(s: str) -> Optional[List[List[int]]]:
+        """Parses a grid string like '000 010 000'."""
+        try:
+            rows_str = s.strip().split(' ')
+            grid = [[int(c) for c in row] for row in rows_str]
+            if not DataProcessor._is_grid(grid):
+                return None
+            return grid
+        except (ValueError, TypeError):
+            return None
+
+    @staticmethod
+    def _parse_prefixed_grid_string(s: str) -> Optional[List[List[int]]]:
+        """Parses a grid string with a prefix like '... <h> <w> ... <grid_data>'."""
+        try:
+            parts = s.strip().replace('.', '').split()
+            if len(parts) < 3: return None
+            
+            h = int(parts[1])
+            w = int(parts[2])
+            num_cells = h * w
+            
+            if len(parts) < num_cells + 2: return None
+            
+            grid_flat_str = parts[-num_cells:]
+            grid_flat_int = [int(c) for c in grid_flat_str]
+            
+            grid = [grid_flat_int[i * w:(i + 1) * w] for i in range(h)]
+            
+            if not DataProcessor._is_grid(grid):
+                return None
+            return grid
+        except (ValueError, TypeError, IndexError):
+            return None
+
+    @staticmethod
+    def _reverse_str_to_json_dict_helper(prompt_in: str, answer: str) -> Optional[Dict]:
+        """
+        Robustly parses a prompt and its correct answer string back into a
+        structured dictionary with integer grids, based on the documented format.
+        """
+        try:
+            # 1. Split prompt into train and test sections
+            prompt = prompt_in.replace("solve: ", "", 1).strip()
+            if ". test tinput" not in prompt: return None
+            train_part_str, test_part_str = prompt.split('. test tinput', 1)
+            test_part_str = "tinput" + test_part_str # Add back the split key
+
+            # 2. Parse training examples
+            train_examples = []
+            # remove "train " prefix and split by ". input"
+            train_examples_str = train_part_str.replace("train ", "", 1).split('. input')
+            for ex_str in train_examples_str:
+                if ' output' not in ex_str: continue
+                
+                # remove index (e.g., "1 ", "2 ")
+                in_str, out_str = re.sub(r'^\d+ ', '', ex_str).split(' output', 1)
+                out_str = re.sub(r'^\d+ ', '', out_str)
+                
+                input_grid = DataProcessor._parse_simple_grid_string(in_str)
+                output_grid = DataProcessor._parse_prefixed_grid_string(out_str)
+
+                if input_grid and output_grid:
+                    train_examples.append({"input": input_grid, "output": output_grid})
+
+            # 3. Parse test input
+            if ' toutput1' not in test_part_str: return None
+            test_input_str = test_part_str.split(' toutput1')[0]
+            test_input_str = re.sub(r'^\d+ ', '', test_input_str).strip()
+            test_input_grid = DataProcessor._parse_simple_grid_string(test_input_str)
+            if not test_input_grid: return None
+
+            # 4. Parse the correct answer for test output
+            test_output_grid = DataProcessor._parse_prefixed_grid_string(answer)
+            if not test_output_grid: return None
+            
+            return {
+                "train": train_examples,
+                "test": [{"input": test_input_grid, "output": test_output_grid}]
+            }
+        except Exception:
+            return None
+
+    @staticmethod
     def normalize_string_content(text: str) -> str:
         # From old script
         if not isinstance(text, str):
@@ -152,147 +341,14 @@ class DataProcessor:
         return text
 
     @staticmethod
-    def _reverse_str_to_json_dict_helper(prompt_in: str, answer: str) -> Optional[Dict]:
-        # From old script - slightly adapted for safety
-        try:
-            prompt = prompt_in.replace("solve: train ", "")
-            test_prompt_parts = []
-            if "test tinput1 " in prompt:
-                test_prompt_parts = prompt.split("test tinput1 ")
-            else:
-                for i in range(2, 10): # Max 9 test cases in old format
-                    if f"test tinput{i} " in prompt:
-                        test_prompt_parts = prompt.split(f"test tinput{i} ")
-                        break
-            
-            if not test_prompt_parts or len(test_prompt_parts) < 2:
-                # logger.debug(f"Could not find 'test tinputX ' pattern in prompt: {prompt_in}")
-                return None
-            
-            test_prompt = test_prompt_parts[1].split(" toutput1")[0] # Assuming toutput1 follows tinputX
-
-            train_prompt_parts = test_prompt_parts[0].split(" test") # Split before " test"
-            train_prompt = train_prompt_parts[0].strip() if train_prompt_parts else ""
-
-            board_pairs_str = train_prompt.split("input")[1:]
-            board_pairs_filtered = []
-            for bp_str in board_pairs_str:
-                parts = bp_str.split(" output")
-                if len(parts) != 2: continue # Malformed pair
-
-                new_bp_grids = []
-                for i, board_str in enumerate(parts):
-                    board_str = board_str.replace(".", "").strip()
-                    # Example format: "1 2 3 | 4 5 6" or just numbers for grid
-                    # The old code did: board = board.split(" ")[1:] and if i % 2 == 1: board = board[4:]
-                    # This implies a fixed prefix like "R C N N N N" for output.
-                    # For simplicity and robustness, we'll assume the grid data is what remains.
-                    # This part might need adjustment if the exact format is critical and complex.
-                    # Let's assume simple space-separated numbers after stripping prefixes if any.
-                    grid_lines_str = board_str.split("|") # If '|' separates rows
-                    if len(grid_lines_str) == 1 and " " in board_str : # check if space is used for columns, not rows
-                        grid_lines_str = [board_str]
-
-
-                    grid = []
-                    for line_str in grid_lines_str:
-                        # Simplified tokenization of grid elements
-                        elements = [token for token in line_str.strip().split(" ") if token]
-                        if elements:
-                           grid.append(elements)
-                    
-                    if not grid: return None # Invalid grid parse
-                    new_bp_grids.append(grid)
-                
-                if len(new_bp_grids) == 2:
-                    board_pairs_filtered.append(new_bp_grids)
-
-            if not board_pairs_filtered and train_prompt: # If train_prompt was expected but no pairs parsed
-                return None
-
-            test_input_str = test_prompt.replace(".","").strip()
-            test_input_lines_str = test_input_str.split("|")
-            if len(test_input_lines_str) == 1 and " " in test_input_str:
-                 test_input_lines_str = [test_input_str]
-            test_input_grid = []
-            for line_str in test_input_lines_str:
-                elements = [token for token in line_str.strip().split(" ") if token]
-                if elements:
-                    test_input_grid.append(elements)
-            if not test_input_grid: return None
-
-
-            answer_str = answer.replace(".", "").strip()
-            # Assuming answer format like "R C N N N N grid_data"
-            # We need to robustly extract grid_data from the answer
-            # This is highly dependent on the exact answer format.
-            # A placeholder for robust answer grid parsing:
-            answer_grid_str_parts = answer_str.split(" ") # Naive split
-            # Try to find where the grid data starts, assuming it's numbers
-            grid_start_idx = 0
-            for idx, token in enumerate(answer_grid_str_parts):
-                if token.isdigit(): # A simple heuristic
-                    grid_start_idx = idx
-                    break
-            
-            answer_grid_flat = answer_grid_str_parts[grid_start_idx:]
-            if not answer_grid_flat : return None
-
-            # Reconstruct grid from flat list, assuming it matches test_input_grid dimensions
-            num_rows_test_in = len(test_input_grid)
-            num_cols_test_in = len(test_input_grid[0]) if num_rows_test_in > 0 else 0
-            
-            test_output_grid = []
-            if num_rows_test_in > 0 and num_cols_test_in > 0 and len(answer_grid_flat) == num_rows_test_in * num_cols_test_in:
-                for r in range(num_rows_test_in):
-                    test_output_grid.append(answer_grid_flat[r*num_cols_test_in : (r+1)*num_cols_test_in])
-            elif answer_grid_flat: # Fallback: treat as single row if dimensions don't match
-                test_output_grid = [answer_grid_flat]
-            else:
-                return None # Cannot parse answer grid
-
-            json_ret = {"train": [], "test": []}
-            for in_grid, out_grid in board_pairs_filtered:
-                if not all(isinstance(row, list) for row in in_grid) or \
-                   not all(isinstance(row, list) for row in out_grid):
-                    return None # Malformed grid structure
-                json_ret["train"].append({"input": in_grid, "output": out_grid})
-
-            json_ret["test"].append({"input": test_input_grid, "output": test_output_grid})
-            return json_ret
-        except Exception as e:
-            # logger.debug(f"Error in _reverse_str_to_json_dict_helper for prompt '{prompt_in[:50]}...': {e}")
-            return None
-
-    @staticmethod
     def filter_arc_data_item(prompt: str, correct_answer: str) -> bool:
-        # From old script's filter_function logic
+        # This function now uses the robust parser.
         if not prompt.startswith("solve: "):
             return True # Not an ARC item, pass through for now
 
         json_item = DataProcessor._reverse_str_to_json_dict_helper(prompt, correct_answer)
         if json_item is None:
             return False # Failed to parse
-
-        if not json_item.get('train') and not json_item.get('test'): # Needs at least one
-             return False
-        
-        # Validate structure
-        for section in ["train", "test"]:
-            if section in json_item:
-                if not isinstance(json_item[section], list): return False
-                for board_pair in json_item[section]:
-                    if not isinstance(board_pair, dict) or \
-                       "input" not in board_pair or "output" not in board_pair:
-                        return False
-                    for board_key in ["input", "output"]:
-                        board = board_pair[board_key]
-                        if not isinstance(board, list) or not board: return False # Must be non-empty list of rows
-                        row_lengths = []
-                        for row in board:
-                            if not isinstance(row, list) or not row: return False # Row must be non-empty list of cells
-                            row_lengths.append(len(row))
-                        if len(set(row_lengths)) != 1: return False # All rows must have same length
         return True
         
     def preprocess_function(self, examples: Dict[str, Any]) -> Dict[str, np.ndarray]:
@@ -352,6 +408,79 @@ class DataProcessor:
         if augmented_rows:
             logger.info(f"Character Answer Reversal - Added: {len(augmented_rows)}, Original: {num_rows_before}")
             return pd.concat([df, pd.DataFrame(augmented_rows)], ignore_index=True)
+        return df
+
+    def apply_multi_answer_augmentation(self, df: pd.DataFrame) -> pd.DataFrame:
+        if self.config.get('multi_answer_aug_percent', 0.0) <= 0.0:
+            return df
+
+        aug_percent = self.config.multi_answer_aug_percent
+        max_answers = self.config.get('multi_answer_max_answers', 2)
+
+        augmented_rows = []
+        num_to_augment = int(len(df) * aug_percent)
+        
+        if num_to_augment == 0:
+            return df
+
+        rows_to_augment_indices = np.random.choice(df.index, size=num_to_augment, replace=False)
+        
+        for index in rows_to_augment_indices:
+            row = df.loc[index]
+            
+            json_item = self._reverse_str_to_json_dict_helper(row['prompt'], row['correct_answer'])
+            if json_item is None or not json_item.get('test'):
+                continue
+            
+            test_output_grid = json_item['test'][0]['output']
+            if not self._is_grid(test_output_grid): continue
+
+            geom_transforms = {
+                'rot90': self._rot90, 'rot180': self._rot180, 'rot270': self._rot270,
+                'hmirror': self._hmirror, 'vmirror': self._vmirror, 'dmirror': self._dmirror,
+                'cmirror': self._cmirror
+            }
+            
+            num_augs = np.random.randint(1, max_answers + 1)
+            selected_geom_names = np.random.choice(list(geom_transforms.keys()), size=min(num_augs, len(geom_transforms)), replace=False).tolist()
+            
+            augmented_answers = []
+            aug_descriptors = []
+
+            task_symbols = self._get_symbols(json_item)
+            color_maps = self._get_colormaps(len(task_symbols), len(selected_geom_names))
+
+            for i, geom_name in enumerate(selected_geom_names):
+                geom_func = geom_transforms[geom_name]
+                color_map = color_maps[i]
+                
+                color_map_forward = {orig: color_map[orig] for orig in range(10)}
+                grid_colored = [[color_map_forward.get(val, val) for val in r] for r in test_output_grid]
+                
+                final_grid = geom_func(grid_colored)
+                
+                # Reconstruct the answer string using the trusted format
+                answer_str = self._output_prefix(final_grid) + self._grid_to_string(final_grid) + "."
+                augmented_answers.append(answer_str.strip())
+                aug_descriptors.append(f"{geom_name}_color")
+
+            if not augmented_answers:
+                continue
+                
+            all_answers = [row['correct_answer']] + augmented_answers
+            np.random.shuffle(all_answers)
+            
+            combined_answer_str = "; ".join(all_answers)
+            
+            descriptor_str = " ".join(aug_descriptors)
+            new_prompt = f"answer_augs {{{descriptor_str}}} {row['prompt']}"
+            
+            augmented_rows.append({'prompt': new_prompt, 'correct_answer': combined_answer_str})
+
+        if augmented_rows:
+            logger.info(f"Multi-Answer Augmentation - Added {len(augmented_rows)} samples.")
+            return pd.concat([df, pd.DataFrame(augmented_rows)], ignore_index=True)
+
         return df
 
     def _mask_span(self, row: pd.Series) -> Optional[Union[Dict[str, str], List[Dict[str, str]]]]:
@@ -1168,6 +1297,7 @@ def main(cfg: DictConfig) -> None:
         
         logger.info(f"Dataset size before augmentations: {len(train_df)}")
         train_df = data_processor.apply_char_answer_reversal(train_df)
+        train_df = data_processor.apply_multi_answer_augmentation(train_df)
         train_df = data_processor.apply_span_masking(train_df)
         train_df = data_processor.apply_word_reversals(train_df)
         train_df = data_processor.apply_span_corruption(train_df)
@@ -1347,6 +1477,10 @@ if __name__ == "__main__":
 # span_corruption_probability: 0.15
 # span_corruption_mean_length: 3
 # span_corruption_augmentation_probability: 0.1
+#
+# # Multi-Answer Augmentation
+# multi_answer_aug_percent: 0.1 # Apply to 10% of ARC-like data
+# multi_answer_max_answers: 3   # Generate up to 3 augmented answers per item
 #
 # # Extra datasets
 # extra_datasets: []
