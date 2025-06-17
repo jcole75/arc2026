@@ -1,27 +1,27 @@
 resources:
   image_id: docker:ghcr.io/tufalabs/nyx:25.05-ubuntu24.04
   accelerators: B200:1
-  cpus: 8
-  memory: 64
+  cpus: 24
+  memory: 192
 
 file_mounts:
   /workspace/arc2025solution: .
 
 setup: |
   # Set basic environment variables
-  echo "CHECKPOINTS_DIR=\"/mnt/checkpoints/arc-dev-${SKYPILOT_TASK_ID}/\"" >> /etc/environment
-  echo "LOGS_DIR=\"/mnt/logs/arc-dev-${SKYPILOT_TASK_ID}/\"" >> /etc/environment
-  echo "ARTIFACTS_DIR=\"/mnt/artifacts/arc-dev-${SKYPILOT_TASK_ID}/\"" >> /etc/environment
+  echo "CHECKPOINTS_DIR=\"/mnt/checkpoints/${SKYPILOT_TASK_ID}/\"" >> /etc/environment
+  echo "LOGS_DIR=\"/mnt/logs/${SKYPILOT_TASK_ID}/\"" >> /etc/environment
+  echo "ARTIFACTS_DIR=\"/mnt/artifacts/${SKYPILOT_TASK_ID}/\"" >> /etc/environment
   
   # Create directories
-  mkdir -p "/mnt/checkpoints/arc-dev-${SKYPILOT_TASK_ID}/"
-  mkdir -p "/mnt/logs/arc-dev-${SKYPILOT_TASK_ID}/"
-  mkdir -p "/mnt/artifacts/arc-dev-${SKYPILOT_TASK_ID}/"
+  mkdir -p "/mnt/checkpoints/${SKYPILOT_TASK_ID}/"
+  mkdir -p "/mnt/logs/${SKYPILOT_TASK_ID}/"
+  mkdir -p "/mnt/artifacts/${SKYPILOT_TASK_ID}/"
   
   # Install dependencies
   cd /workspace/arc2025solution
   pip install --upgrade pip
-  pip install -r requirements.txt
+  #pip install -r requirements.txt
 
 config:
   kubernetes:
@@ -29,7 +29,7 @@ config:
     pod_config:
       spec:
         nodeSelector:
-          node-type: dev
+          node-type: on-demand
         containers:
           - volumeMounts:
               - mountPath: /mnt/checkpoints
