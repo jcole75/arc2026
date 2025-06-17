@@ -124,7 +124,7 @@ def make_datasets(train_data: Dict, keys: List[str],
 
                     original_task = train_data[task_key]
 
-                    augmented_tasks_list, _, ttt_aug_stats = get_n_augs_flexible(original_task, 1, 'ttt')
+                    augmented_tasks_list, aug_decoder_descriptions, ttt_aug_stats = get_n_augs_flexible(original_task, 1, 'ttt')
                     
                     # Update augmentation statistics for TTT
                     augmentation_stats['total_augmentations_generated'] += ttt_aug_stats.get('total_requested', 0)
@@ -202,7 +202,15 @@ def make_datasets(train_data: Dict, keys: List[str],
                                 debug_print(f"TTT: Filtering answer too long ({answer_tokens} > {max_target_tokens}) for task {task_key}")
                                 continue
 
-                        ttt_items.append((prompt_formatted, target_str))
+                        # Get augmentation info for this TTT item
+                        aug_info = aug_decoder_descriptions[0] if aug_decoder_descriptions else {}
+                        
+                        ttt_items.append({
+                            'prompt': prompt_formatted,
+                            'target': target_str,
+                            'task_key': task_key,
+                            'augmentation': aug_info
+                        })
                         items_generated_this_pass += 1
                         pbar.update(1)
 
@@ -390,7 +398,11 @@ def make_datasets(train_data: Dict, keys: List[str],
         import pandas as pd
         import os
         
-        ttt_data = [{'key': f'ttt_item_{i}', 'prompt': p, 'correct_answer': a} for i, (p, a) in enumerate(ttt_items)]
+        # Handle both old tuple format and new dict format for debug output
+        if ttt_items and isinstance(ttt_items[0], dict):
+            ttt_data = [{'key': f'ttt_item_{i}', 'prompt': item['prompt'], 'correct_answer': item['target']} for i, item in enumerate(ttt_items)]
+        else:
+            ttt_data = [{'key': f'ttt_item_{i}', 'prompt': p, 'correct_answer': a} for i, (p, a) in enumerate(ttt_items)]
         ttt_df = pd.DataFrame(ttt_data)
         ttt_csv_path = '/kaggle/working/debug_ttt_dataset.csv' if os.path.exists('/kaggle') else 'debug_ttt_dataset.csv'
         ttt_df.to_csv(ttt_csv_path, index=False)
@@ -437,10 +449,20 @@ def prep_ttt_dataset(ttt_items: List[Tuple[str, str]], test_size: float):
         empty_dataset = Dataset.from_dict(empty_ds_dict)
         return empty_dataset, empty_dataset
     
-    dataset_dict = {
-        'prompt': [item[0] for item in ttt_items],
-        'correct_answer': [item[1] for item in ttt_items]
-    }
+    # Handle both old tuple format and new dict format for backward compatibility
+    if ttt_items and isinstance(ttt_items[0], dict):
+        dataset_dict = {
+            'prompt': [item['prompt'] for item in ttt_items],
+            'correct_answer': [item['target'] for item in ttt_items],
+            'task_key': [item['task_key'] for item in ttt_items],
+            'augmentation': [item['augmentation'] for item in ttt_items]
+        }
+    else:
+        # Legacy tuple format
+        dataset_dict = {
+            'prompt': [item[0] for item in ttt_items],
+            'correct_answer': [item[1] for item in ttt_items]
+        }
     full_dataset = Dataset.from_dict(dataset_dict)
     
     if len(full_dataset) > 1 and 0 < test_size < 1:

@@ -58,7 +58,7 @@ BUFFER_TIME = 15 * 60      # 15 minutes
 # BUFFER_TIME = 2 * 60       # 2 minutes for testing
 
 # DEBUG AND LOGGING CONFIGURATION
-DEBUG_MODE = False  # Set to True to enable detailed debugging output
+DEBUG_MODE = True  # Set to True to enable detailed debugging output
 VERBOSE_LOGGING = False  # Set to True for extra verbose logging
 
 # RUN IDENTIFICATION
@@ -285,7 +285,7 @@ if RUN_TITLE is None:
 # }
 
 AUGMENTATION_CONFIG = {
-    'combined': {
+    'geometric_color': {
         'enabled': True,
         'reversible': True,
         'use_for_ttt': True,
@@ -293,82 +293,83 @@ AUGMENTATION_CONFIG = {
         'weight': 1.0,
         'description': 'Combined geometric + color augmentation (like original system)'
     },
-    'geometric': {
-        'enabled': False,  # Disabled in favor of combined
-        'reversible': True,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,
-        'description': 'Geometric transformations only'
-    },
-    'color': {
-        'enabled': False,  # Disabled in favor of combined
-        'reversible': True,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,
-        'description': 'Color permutations only'
-    },
-    'order': {
-        'enabled': True,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 1.0,
-        'description': 'Training example order permutation (non-reversible)'
-    },
-    'noise': {
-        'enabled': False,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.1,
-        'description': 'Add random noise to grids (non-reversible)'
-    },
-    'crop': {
-        'enabled': True,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.1,
-        'description': 'Random cropping augmentation (non-reversible)'
-    },
-    'duplicate': {
-        'enabled': False, 
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
-        'description': 'Duplicate augmentation that creates extra copies of the same riddle'
-    },
-    'mixup': {
-        'enabled': True,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.1,
-        'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
-    },
-    'input_output_swap': {
-        'enabled': True,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.2,
-        'swap_probability': 0.3,
-        'description': 'Input-output swap augmentation with configurable probability'
-    },
-    'combine': {
-        'enabled': True,  # Enable for experimental use
-        'reversible': True,   # Can be reversed by splitting the combined output
-        'use_for_ttt': True,
-        'use_for_inference': True,  # Now usable for inference since it's reversible
-        'weight': 0.1,
-        'max_tasks_to_combine': 3,
-        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator'],
-        'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
-    }
+    # 'geometric': {
+    #     'enabled': False,  # Disabled in favor of geometric_color
+    #     'reversible': True,
+    #     'use_for_ttt': True,
+    #     'use_for_inference': True,
+    #     'weight': 1.0,
+    #     'description': 'Geometric transformations only'
+    # },
+    # 'color': {
+    #     'enabled': False,  # Disabled in favor of geometric_color
+    #     'reversible': True,
+    #     'use_for_ttt': True,
+    #     'use_for_inference': True,
+    #     'weight': 1.0,
+    #     'description': 'Color permutations only'
+    # },
+    # 'order': {
+    #     'enabled': True,
+    #     'reversible': False,
+    #     'use_for_ttt': True,
+    #     'use_for_inference': False,
+    #     'weight': 1.0,
+    #     'description': 'Training example order permutation (non-reversible)'
+    # },
+    # 'noise': {
+    #     'enabled': False,
+    #     'reversible': False,
+    #     'use_for_ttt': True,
+    #     'use_for_inference': False,
+    #     'weight': 0.1,
+    #     'description': 'Add random noise to grids (non-reversible)'
+    # },
+    # 'crop': {
+    #     'enabled': True,
+    #     'reversible': False,
+    #     'use_for_ttt': True,
+    #     'use_for_inference': False,
+    #     'weight': 0.1,
+    #     'description': 'Random cropping augmentation (non-reversible)'
+    # },
+    # 'duplicate': {
+    #     'enabled': False, 
+    #     'reversible': False,
+    #     'use_for_ttt': True,
+    #     'use_for_inference': True,
+    #     'weight': 1.0,  # This creates 10x duplicates instead of multiple config entries
+    #     'description': 'Duplicate augmentation that creates extra copies of the same riddle'
+    # },
+    # 'mixup': {
+    #     'enabled': True,
+    #     'reversible': False,
+    #     'use_for_ttt': True,
+    #     'use_for_inference': False,
+    #     'weight': 0.1,
+    #     'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
+    # },
+    # 'input_output_swap': {
+    #     'enabled': True,
+    #     'reversible': False,
+    #     'use_for_ttt': True,
+    #     'use_for_inference': False,
+    #     'weight': 0.2,
+    #     'swap_probability': 0.3,
+    #     'description': 'Input-output swap augmentation with configurable probability'
+    # },
+    # 'combine': {
+    #     'enabled': True,  # Enable for experimental use
+    #     'reversible': True,   # Can be reversed by splitting the combined output
+    #     'use_for_ttt': True,
+    #     'use_for_inference': True,  # Now usable for inference since it's reversible
+    #     'weight': 0.1,
+    #     'max_tasks_to_combine': 3,
+    #     'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator'],
+    #     'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
+    # }
 }
+
 
 # PER-MODEL SETTINGS
 MODEL_SETTINGS = {

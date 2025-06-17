@@ -764,7 +764,7 @@ class CombinedAugmentation(AugmentationBase):
     """Combined geometric + color augmentation (like original system)."""
     
     def __init__(self):
-        super().__init__("combined", reversible=True)
+        super().__init__("geometric_color", reversible=True)
         self.geometric = GeometricAugmentation()
         self.color = ColorAugmentation()
     
@@ -835,7 +835,7 @@ class CombinedAugmentation(AugmentationBase):
                 }
                 
                 decoder_desc = {
-                    'type': 'combined',
+                    'type': 'geometric_color',
                     'geom_name': GEOM_FUNCTION_NAMES.get(decoder, 'identity'),
                     'colmap_inv': color_map_inverse
                 }
@@ -886,6 +886,324 @@ class CombinedAugmentation(AugmentationBase):
         )
 
 
+class CombineAugmentation(AugmentationBase):
+    """Combine multiple tasks into one mega-task (experimental)."""
+    
+    def __init__(self):
+        super().__init__("combine", reversible=True)
+    
+    def augment(self, task: Dict, num_variants: int) -> Tuple[List[Dict], List[Dict]]:
+        """Generate combine augmentations by merging multiple tasks."""
+        debug_print(f"CombineAugmentation.augment called with num_variants={num_variants}")
+        
+        if not self._validate_task(task):
+            debug_print(f"  Task validation failed for combine augmentation")
+            return [], []
+        
+        # For now, create synthetic combined tasks by duplicating and transforming the current task
+        # In a full implementation, this would access a task pool to actually combine different tasks
+        augmented_tasks = []
+        decoder_descriptions = []
+        
+        config = AUGMENTATION_CONFIG.get('combine', {})
+        max_combine = config.get('max_tasks_to_combine', 3)
+        methods = config.get('test_board_combination_methods', ['horizontal', 'vertical'])
+        
+        debug_print(f"  Combine config: max_combine={max_combine}, methods={methods}")
+        
+        for i in range(num_variants):
+            try:
+                # For demonstration, create a "combined" task by duplicating current task
+                method = choice(methods)
+                num_to_combine = randint(2, min(max_combine, 3))
+                
+                debug_print(f"  Creating variant {i+1}: method={method}, num_to_combine={num_to_combine}")
+                
+                combined_task, original_sizes = self._create_combined_task(task, num_to_combine, method)
+                
+                decoder_desc = {
+                    'type': 'combine',
+                    'method': method,
+                    'num_combined': num_to_combine,
+                    'original_sizes': original_sizes,
+                    'separator_color': 9 if method == 'color_separator' else None
+                }
+                
+                augmented_tasks.append(combined_task)
+                decoder_descriptions.append(decoder_desc)
+                
+                debug_print(f"  Successfully generated combine variant {i+1}")
+                
+            except Exception as e:
+                debug_print(f"Error in combine augmentation {i}: {e}")
+                continue
+        
+        debug_print(f"CombineAugmentation.augment completed: {len(augmented_tasks)}/{num_variants} augmentations generated")
+        return augmented_tasks, decoder_descriptions
+    
+    def apply_decoder(self, grid: List[List[int]], decoder_desc: Dict) -> List[List[int]]:
+        """Split the combined output back into constituent parts."""
+        try:
+            method = decoder_desc.get('method', 'horizontal')
+            original_sizes = decoder_desc.get('original_sizes', [])
+            
+            debug_print(f"Applying combine decoder: method={method}, sizes={original_sizes}")
+            
+            if method == 'horizontal':
+                return self._split_grid_horizontally(grid, original_sizes)
+            elif method == 'vertical':
+                return self._split_grid_vertically(grid, original_sizes)
+            elif method == 'color_separator':
+                return self._split_grid_with_separator(grid, original_sizes)
+            
+            debug_print(f"Unknown combine method: {method}")
+            return grid
+            
+        except Exception as e:
+            debug_print(f"Error applying combine decoder: {e}")
+            return grid
+    
+    def _validate_task(self, task: Dict) -> bool:
+        """Validate task structure for combine augmentation."""
+        train_examples = task.get('train', [])
+        test_examples = task.get('test', [])
+        return (
+            isinstance(train_examples, list) and len(train_examples) > 0 and
+            isinstance(test_examples, list) and len(test_examples) > 0 and
+            'input' in test_examples[0] and is_grid(test_examples[0]['input'])
+        )
+    
+    def _create_combined_task(self, task: Dict, num_to_combine: int, method: str) -> Tuple[Dict, List[Dict]]:
+        """Create a synthetic combined task by replicating the current task."""
+        # For simplicity, we'll create variations of the same task and combine them
+        # In a real implementation, this would combine different tasks from a task pool
+        
+        original_train = task.get('train', [])
+        original_test = task.get('test', [{}])[0].get('input', [])
+        
+        # Create multiple variations by applying different simple transformations
+        tasks_to_combine = []
+        original_sizes = []
+        
+        for i in range(num_to_combine):
+            # Create a variation (for demo, just use the original or apply simple transform)
+            if i == 0:
+                variant_task = task.copy()
+            else:
+                # Create simple variation by rotating or mirroring
+                variant_task = self._create_task_variant(task, i)
+            
+            tasks_to_combine.append(variant_task)
+            
+            # Store original test input size for decoder
+            test_input = variant_task.get('test', [{}])[0].get('input', [])
+            if test_input:
+                original_sizes.append({
+                    'width': len(test_input[0]) if test_input else 1,
+                    'height': len(test_input)
+                })
+        
+        # Combine all training examples WITHOUT combining their boards
+        # Just merge all training pairs from different tasks
+        combined_train = []
+        for variant_task in tasks_to_combine:
+            combined_train.extend(variant_task.get('train', []))
+        
+        # Combine test boards based on method
+        test_boards = [variant.get('test', [{}])[0].get('input', []) for variant in tasks_to_combine]
+        
+        if method == 'horizontal':
+            combined_test_input = self._combine_grids_horizontally(test_boards)
+        elif method == 'vertical':
+            combined_test_input = self._combine_grids_vertically(test_boards)
+        elif method == 'color_separator':
+            combined_test_input = self._combine_grids_with_separator(test_boards)
+        else:
+            combined_test_input = self._combine_grids_horizontally(test_boards)  # fallback
+        
+        # For combined tasks, we also need to create combined test outputs 
+        # This is needed when TTT does leave-one-out on training examples that have both input and output
+        # We need to add training examples that have combined input-output pairs
+        
+        # Create combined training pairs where we combine inputs and outputs
+        if len(tasks_to_combine) > 1:
+            min_train_examples = min(len(variant.get('train', [])) for variant in tasks_to_combine)
+            
+            for i in range(min_train_examples):
+                # Get the i-th training example from each variant
+                input_grids_to_combine = []
+                output_grids_to_combine = []
+                
+                for variant_task in tasks_to_combine:
+                    train_examples = variant_task.get('train', [])
+                    if i < len(train_examples):
+                        input_grids_to_combine.append(train_examples[i].get('input', []))
+                        output_grids_to_combine.append(train_examples[i].get('output', []))
+                
+                # Combine the inputs and outputs using the same method
+                if input_grids_to_combine and output_grids_to_combine:
+                    if method == 'horizontal':
+                        combined_input = self._combine_grids_horizontally(input_grids_to_combine)
+                        combined_output = self._combine_grids_horizontally(output_grids_to_combine)
+                    elif method == 'vertical':
+                        combined_input = self._combine_grids_vertically(input_grids_to_combine)
+                        combined_output = self._combine_grids_vertically(output_grids_to_combine)
+                    elif method == 'color_separator':
+                        combined_input = self._combine_grids_with_separator(input_grids_to_combine)
+                        combined_output = self._combine_grids_with_separator(output_grids_to_combine)
+                    else:
+                        combined_input = self._combine_grids_horizontally(input_grids_to_combine)
+                        combined_output = self._combine_grids_horizontally(output_grids_to_combine)
+                    
+                    # Add this combined training pair
+                    combined_train.append({
+                        'input': combined_input,
+                        'output': combined_output
+                    })
+        
+        # Shuffle the training pairs after combining as requested
+        shuffle(combined_train)
+        
+        combined_task = {
+            'train': combined_train,
+            'test': [{'input': combined_test_input}]
+        }
+        
+        return combined_task, original_sizes
+    
+    def _create_task_variant(self, task: Dict, variant_index: int) -> Dict:
+        """Create a simple variant of the task for demonstration."""
+        # For simplicity, just apply a basic transformation or return original
+        # In a real implementation, this would be a different task entirely
+        import copy
+        variant = copy.deepcopy(task)
+        
+        # Apply a simple color shift for variety
+        if variant_index == 1:
+            # Shift colors by 1 (simple demo transformation)
+            variant = self._apply_color_shift(variant, 1)
+        elif variant_index == 2:
+            # Shift colors by 2
+            variant = self._apply_color_shift(variant, 2)
+        
+        return variant
+    
+    def _apply_color_shift(self, task: Dict, shift: int) -> Dict:
+        """Apply a simple color shift to create variety."""
+        def shift_color(color):
+            return (color + shift) % 10
+        
+        def shift_grid(grid):
+            return [[shift_color(cell) for cell in row] for row in grid]
+        
+        shifted_task = {}
+        if 'train' in task:
+            shifted_task['train'] = []
+            for example in task['train']:
+                shifted_example = {}
+                if 'input' in example:
+                    shifted_example['input'] = shift_grid(example['input'])
+                if 'output' in example:
+                    shifted_example['output'] = shift_grid(example['output'])
+                shifted_task['train'].append(shifted_example)
+        
+        if 'test' in task:
+            shifted_task['test'] = []
+            for example in task['test']:
+                shifted_example = {}
+                if 'input' in example:
+                    shifted_example['input'] = shift_grid(example['input'])
+                if 'output' in example:
+                    shifted_example['output'] = shift_grid(example['output'])
+                shifted_task['test'].append(shifted_example)
+        
+        return shifted_task
+    
+    def _combine_grids_horizontally(self, grids: List[List[List[int]]]) -> List[List[int]]:
+        """Combine grids side by side."""
+        if not grids:
+            return []
+        
+        max_height = max(len(grid) for grid in grids if grid)
+        combined_grid = []
+        
+        for row_idx in range(max_height):
+            combined_row = []
+            for grid in grids:
+                if grid and row_idx < len(grid):
+                    combined_row.extend(grid[row_idx])
+                else:
+                    # Pad with zeros if grid is shorter
+                    width = len(grid[0]) if grid else 1
+                    combined_row.extend([0] * width)
+            combined_grid.append(combined_row)
+        
+        return combined_grid
+    
+    def _combine_grids_vertically(self, grids: List[List[List[int]]]) -> List[List[int]]:
+        """Stack grids on top of each other."""
+        combined_grid = []
+        for grid in grids:
+            if grid:
+                combined_grid.extend(grid)
+        return combined_grid
+    
+    def _combine_grids_with_separator(self, grids: List[List[List[int]]], separator_color: int = 9) -> List[List[int]]:
+        """Combine grids with colored separator lines."""
+        if not grids:
+            return []
+        
+        combined_grid = []
+        max_width = max(len(grid[0]) if grid else 0 for grid in grids)
+        
+        for i, grid in enumerate(grids):
+            if i > 0:
+                # Add horizontal separator
+                separator_row = [separator_color] * max_width
+                combined_grid.append(separator_row)
+            
+            # Add grid (pad if necessary)
+            if grid:
+                for row in grid:
+                    padded_row = row + [0] * (max_width - len(row)) if len(row) < max_width else row
+                    combined_grid.append(padded_row)
+        
+        return combined_grid
+    
+    def _split_grid_horizontally(self, grid: List[List[int]], original_sizes: List[Dict]) -> List[List[int]]:
+        """Split horizontally combined grid back into parts."""
+        if not original_sizes:
+            return grid
+        
+        # Return the first part (could be extended to return all parts)
+        first_width = original_sizes[0].get('width', 1)
+        split_grid = []
+        
+        for row in grid:
+            if len(row) >= first_width:
+                split_grid.append(row[:first_width])
+        
+        return split_grid if split_grid else grid
+    
+    def _split_grid_vertically(self, grid: List[List[int]], original_sizes: List[Dict]) -> List[List[int]]:
+        """Split vertically combined grid back into parts.""" 
+        if not original_sizes:
+            return grid
+        
+        # Return the first part
+        first_height = original_sizes[0].get('height', 1)
+        return grid[:first_height] if len(grid) >= first_height else grid
+    
+    def _split_grid_with_separator(self, grid: List[List[int]], original_sizes: List[Dict], separator_color: int = 9) -> List[List[int]]:
+        """Split grid that was combined with color separators."""
+        if not original_sizes:
+            return grid
+        
+        # Find separator rows and split
+        first_height = original_sizes[0].get('height', 1)
+        return grid[:first_height] if len(grid) >= first_height else grid
+
+
 class AugmentationManager:
     """Manager for all augmentation types with flexible configuration."""
     
@@ -896,13 +1214,14 @@ class AugmentationManager:
         self.augmentations = {
             'geometric': GeometricAugmentation(),
             'color': ColorAugmentation(),
-            'combined': CombinedAugmentation(),
+            'geometric_color': CombinedAugmentation(),
             'order': OrderAugmentation(),
             'noise': NoiseAugmentation(),
             'crop': CropAugmentation(),
             'duplicate': DuplicateAugmentation(),
             'mixup': MixupAugmentation(),
-            'input_output_swap': InputOutputSwapAugmentation(swap_prob)
+            'input_output_swap': InputOutputSwapAugmentation(swap_prob),
+            'combine': CombineAugmentation()
         }
     
     def get_augmentations_for_use_case(self, use_case: str) -> List[AugmentationBase]:

@@ -249,7 +249,7 @@ def plot_grid(ax, grid, title="", gridlines=True):
         draw_grid(ax, grid, 0.5)
     ax.set_aspect('equal', adjustable='box') # Ensure cells are square
 
-def plot_riddle_two_rows(train_input_grids, train_output_grids, test_input_grids, test_output_grids, gridlines=False, return_base64=False):
+def plot_riddle_two_rows(train_input_grids, train_output_grids, test_input_grids, test_output_grids, gridlines=False, return_base64=False, max_train_pairs=None):
     """
     Plots ARC grids for train and test examples in a two-row layout.
     Input grids are in the first row, corresponding output grids in the second row.
@@ -261,6 +261,7 @@ def plot_riddle_two_rows(train_input_grids, train_output_grids, test_input_grids
         test_output_grids (list[list[list[int]]]): List of 2D output grids for testing.
         gridlines (bool): If True, draws grid lines on the plots.
         return_base64 (bool): If True, returns a base64 encoded PNG image string instead of displaying.
+        max_train_pairs (int): Maximum number of training pairs to display (None = show all).
         
     Returns:
         matplotlib.figure.Figure or str: The matplotlib Figure object if `return_base64` is False,
@@ -283,14 +284,23 @@ def plot_riddle_two_rows(train_input_grids, train_output_grids, test_input_grids
 
     n_train_pairs = len(train_input_grids)
     n_test_pairs = len(test_input_grids)
+    
+    # Only apply limit if specified
+    if max_train_pairs is not None and n_train_pairs > max_train_pairs:
+        print(f"Note: Limiting display to first {max_train_pairs} of {n_train_pairs} training pairs.")
+        train_input_grids = train_input_grids[:max_train_pairs]
+        train_output_grids = train_output_grids[:max_train_pairs]
+        n_train_pairs = max_train_pairs
+    
     total_cols = n_train_pairs + n_test_pairs
     
     if total_cols == 0:
         print("No grids to plot.")
         return None
 
-    # Dynamically adjust figsize
-    fig, axs = plt.subplots(2, total_cols, figsize=(total_cols * 3.5, 7)) # 3.5 units width per column, 7 units height total
+    # Dynamic figure sizing - no maximum width limit
+    fig_width = total_cols * 3.5  # Allow any width needed
+    fig, axs = plt.subplots(2, total_cols, figsize=(fig_width, 7))
 
     # Handle cases where axs might not be a 2D array (e.g., only one column)
     if total_cols == 1:
@@ -374,7 +384,7 @@ def visualize_task_pair_from_json(task_data, example_type="train", example_index
         return fig
     return None
 
-def visualize_nlp_riddle_two_rows(nlp_string, grid_starting_row=4, title="", gridlines=True):
+def visualize_nlp_riddle_two_rows(nlp_string, grid_starting_row=4, title="", gridlines=True, max_train_pairs=8):
     """
     Visualizes an ARC riddle from its NLP string representation in a two-row layout.
     It first converts the NLP string to ARC arrays, then plots them.
@@ -384,13 +394,14 @@ def visualize_nlp_riddle_two_rows(nlp_string, grid_starting_row=4, title="", gri
         grid_starting_row (int): A parameter for the NLP string parsing, indicating where grid data starts.
         title (str): The title for the plot.
         gridlines (bool): If True, draws grid lines on the plots.
+        max_train_pairs (int): Maximum number of training pairs to display (default: 8).
         
     Returns:
         matplotlib.figure.Figure: The matplotlib Figure object, or None if an error occurs.
     """
     try:
         train_inputs, train_outputs, test_inputs, test_outputs = convert_nlp_arc_string_to_arc_arrays(nlp_string, grid_starting_row)
-        fig = plot_riddle_two_rows(train_inputs, train_outputs, test_inputs, test_outputs, gridlines=gridlines)
+        fig = plot_riddle_two_rows(train_inputs, train_outputs, test_inputs, test_outputs, gridlines=gridlines, max_train_pairs=max_train_pairs)
         if fig:
             fig.suptitle(title, y=1.02)
         return fig

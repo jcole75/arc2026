@@ -69,7 +69,7 @@ def generate_datasets(num_ttt_items=50, num_inference_items=25):
     print(f"📋 Loaded {len(task_keys)} tasks from dataset")
     
     # Generate datasets using the same parameters as main.py
-    ttt_items, inference_data = make_datasets(
+    ttt_items, inference_data, augmentation_stats = make_datasets(
         train_data=task_data,
         keys=task_keys,
         target_ttt=num_ttt_items,
@@ -129,6 +129,14 @@ def compute_dataset_statistics(task_data, ttt_items, inference_data):
                     for cell in row:
                         color_frequencies[cell] += 1
     
+    # TTT augmentation statistics
+    ttt_augmentation_counts = collections.defaultdict(int)
+    if ttt_items and isinstance(ttt_items[0], dict):
+        for item in ttt_items:
+            aug_info = item.get('augmentation', {})
+            aug_type = aug_info.get('type', 'unknown')
+            ttt_augmentation_counts[aug_type] += 1
+    
     # Geometric transformation statistics from inference data
     geom_transform_counts = collections.defaultdict(int)
     for task_key, task_info in inference_data.items():
@@ -150,6 +158,7 @@ def compute_dataset_statistics(task_data, ttt_items, inference_data):
         'train_pair_counts': train_pair_counts,
         'test_pair_counts': test_pair_counts,
         'color_frequencies': dict(color_frequencies),
+        'ttt_augmentation_counts': dict(ttt_augmentation_counts),
         'geom_transform_counts': dict(geom_transform_counts),
         
         # Summary statistics
@@ -162,6 +171,83 @@ def compute_dataset_statistics(task_data, ttt_items, inference_data):
     }
     
     return stats
+
+
+def create_comparison_visualization(original_task, augmented_nlp, aug_info, title, output_dir, filename):
+    """
+    Create a side-by-side comparison of original task vs augmented version.
+    
+    Args:
+        original_task: Original task dictionary
+        augmented_nlp: Augmented NLP string
+        aug_info: Augmentation metadata
+        title: Title for the visualization
+        output_dir: Directory to save the image
+        filename: Output filename
+        
+    Returns:
+        matplotlib.figure.Figure or None
+    """
+    try:
+        from src.modules.grid_utils import makeprompt
+        
+        # Create a 2x1 subplot layout
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 8))
+        
+        # Left side: Original task
+        original_nlp = makeprompt(original_task)
+        train_inputs_orig, train_outputs_orig, test_inputs_orig, test_outputs_orig = convert_nlp_arc_string_to_arc_arrays(original_nlp)
+        
+        if train_inputs_orig and train_outputs_orig:
+            # Plot original task with limited pairs
+            orig_fig = plot_riddle_two_rows(train_inputs_orig, train_outputs_orig, test_inputs_orig, test_outputs_orig, 
+                                          gridlines=True, max_train_pairs=6, return_base64=False)
+            if orig_fig:
+                # Copy the original figure content to our subplot
+                ax1.text(0.5, 0.5, "Original Task\n(See individual image)", 
+                        ha='center', va='center', fontsize=12, transform=ax1.transAxes)
+                ax1.set_title("Original Task", fontsize=14, fontweight='bold')
+                plt.close(orig_fig)  # Close the temporary figure
+        
+        # Right side: Augmented task  
+        train_inputs_aug, train_outputs_aug, test_inputs_aug, test_outputs_aug = convert_nlp_arc_string_to_arc_arrays(augmented_nlp)
+        
+        if train_inputs_aug and train_outputs_aug:
+            aug_fig = plot_riddle_two_rows(train_inputs_aug, train_outputs_aug, test_inputs_aug, test_outputs_aug, 
+                                         gridlines=True, max_train_pairs=6, return_base64=False)
+            if aug_fig:
+                ax2.text(0.5, 0.5, "Augmented Task\n(See individual image)", 
+                        ha='center', va='center', fontsize=12, transform=ax2.transAxes)
+                ax2.set_title(f"Augmented: {aug_info.get('type', 'unknown')}", fontsize=14, fontweight='bold')
+                plt.close(aug_fig)  # Close the temporary figure
+        
+        # Remove axes for cleaner look
+        ax1.set_xticks([])
+        ax1.set_yticks([])
+        ax2.set_xticks([])
+        ax2.set_yticks([])
+        
+        # Overall title
+        fig.suptitle(title, fontsize=16, fontweight='bold')
+        
+        # Add augmentation details
+        aug_details = f"Type: {aug_info.get('type', 'unknown')}"
+        if aug_info.get('method'):
+            aug_details += f"\nMethod: {aug_info.get('method')}"
+        if aug_info.get('num_combined'):
+            aug_details += f"\nTasks combined: {aug_info.get('num_combined')}"
+        
+        fig.text(0.5, 0.02, aug_details, ha='center', fontsize=10, style='italic')
+        
+        plt.tight_layout()
+        plot_file = os.path.join(output_dir, filename)
+        fig.savefig(plot_file, dpi=120, bbox_inches='tight')
+        
+        return fig
+        
+    except Exception as e:
+        print(f"Error creating comparison visualization: {e}")
+        return None
 
 
 def generate_statistics_plots(stats, output_dir="dataset_visualizations"):
@@ -275,15 +361,17 @@ def generate_statistics_plots(stats, output_dir="dataset_visualizations"):
     return plot_files
 
 
-def visualize_datasets(ttt_items, inference_data, num_plots=10, output_dir="dataset_visualizations"):
+def visualize_datasets(ttt_items, inference_data, num_plots=10, output_dir="dataset_visualizations", plots_per_aug=None, task_data=None):
     """
     Generate visualizations for TTT and Inference datasets.
     
     Args:
-        ttt_items: List of TTT items
+        ttt_items: List of TTT items (can be tuples or dicts)
         inference_data: Dictionary of inference data  
-        num_plots: Number of items to visualize
+        num_plots: Number of items to visualize (total)
         output_dir: Directory to save plot images
+        plots_per_aug: Number of items per augmentation type (None = use num_plots total)
+        task_data: Original task data for reference comparisons
         
     Returns:
         tuple: (ttt_plot_files, inference_plot_files)
@@ -293,25 +381,84 @@ def visualize_datasets(ttt_items, inference_data, num_plots=10, output_dir="data
     ttt_plot_files = []
     inference_plot_files = []
     
-    print(f"🎨 Generating {num_plots} TTT visualizations...")
+    # Determine which TTT items to visualize
+    if plots_per_aug is not None and ttt_items and isinstance(ttt_items[0], dict):
+        # Group TTT items by augmentation type
+        aug_groups = {}
+        for item in ttt_items:
+            aug_type = item.get('augmentation', {}).get('type', 'unknown')
+            if aug_type not in aug_groups:
+                aug_groups[aug_type] = []
+            aug_groups[aug_type].append(item)
+        
+        # Select items per augmentation type
+        selected_items = []
+        for aug_type, items in aug_groups.items():
+            selected_items.extend(items[:plots_per_aug])
+        
+        print(f"🎨 Generating {len(selected_items)} TTT visualizations ({plots_per_aug} per aug type: {list(aug_groups.keys())})...")
+    else:
+        selected_items = ttt_items[:num_plots]
+        print(f"🎨 Generating {len(selected_items)} TTT visualizations...")
     
-    # Visualize TTT items
-    for i, (prompt, correct_answer) in enumerate(ttt_items[:num_plots]):
+    # Visualize selected TTT items
+    for i, item in enumerate(selected_items):
         try:
+            # Handle both dict and tuple formats
+            if isinstance(item, dict):
+                prompt = item['prompt']
+                correct_answer = item['target']
+                aug_info = item.get('augmentation', {})
+                task_key = item.get('task_key', 'unknown')
+                aug_type = aug_info.get('type', 'unknown')
+                title_suffix = f" (Aug: {aug_type})"
+            else:
+                # Legacy tuple format
+                prompt, correct_answer = item
+                aug_info = {}
+                task_key = 'unknown'
+                aug_type = 'unknown'
+                title_suffix = ""
+            
             # Combine prompt and correct_answer to form the complete NLP string
             nlp_string = prompt + correct_answer
             
-            # Generate visualization
+            # Generate augmented visualization showing ALL training pairs
             fig = visualize_nlp_riddle_two_rows(
                 nlp_string, 
-                title=f"TTT Item {i}: {nlp_string[:50]}..."
+                title=f"TTT Item {i}{title_suffix}: {nlp_string[:50]}...",
+                max_train_pairs=None  # Show ALL training pairs without limit
             )
             
             if fig:
                 plot_file = os.path.join(output_dir, f"ttt_item_{i:03d}.png")
                 fig.savefig(plot_file, dpi=120, bbox_inches='tight')  # Reduced DPI for smaller files
                 plt.close(fig)
-                ttt_plot_files.append((f"ttt_item_{i:03d}.png", f"TTT Item {i}", nlp_string))
+                
+                # Generate original task reference if we have task data
+                original_file = None
+                if task_data and task_key != 'unknown' and task_key in task_data:
+                    try:
+                        original_task = task_data[task_key]
+                        from src.modules.grid_utils import makeprompt
+                        original_nlp = makeprompt(original_task)
+                        
+                        orig_fig = visualize_nlp_riddle_two_rows(
+                            original_nlp,
+                            title=f"Original Task {task_key}",
+                            max_train_pairs=None  # Show ALL training pairs in original too
+                        )
+                        
+                        if orig_fig:
+                            original_file = f"ttt_original_{i:03d}.png"
+                            orig_plot_file = os.path.join(output_dir, original_file)
+                            orig_fig.savefig(orig_plot_file, dpi=120, bbox_inches='tight')
+                            plt.close(orig_fig)
+                            print(f"   ✅ Saved original reference for TTT item {i}")
+                    except Exception as e:
+                        print(f"   ⚠️  Could not create original reference for TTT item {i}: {e}")
+                
+                ttt_plot_files.append((f"ttt_item_{i:03d}.png", f"TTT Item {i}{title_suffix}", nlp_string, aug_info, original_file))
                 print(f"   ✅ Saved TTT item {i}")
             else:
                 print(f"   ❌ Failed to visualize TTT item {i}")
@@ -338,21 +485,46 @@ def visualize_datasets(ttt_items, inference_data, num_plots=10, output_dir="data
                 from src.modules.grid_utils import makeprompt
                 prompt = makeprompt(task)
                 
-                # Generate visualization  
+                # Generate augmented visualization showing ALL training pairs
                 fig = visualize_nlp_riddle_two_rows(
                     prompt,
-                    title=f"Inference {task_key}_aug_{aug_idx}"
+                    title=f"Inference {task_key}_aug_{aug_idx}",
+                    max_train_pairs=None  # Show ALL training pairs without limit
                 )
                 
                 if fig:
                     plot_file = os.path.join(output_dir, f"inference_item_{count:03d}.png")
                     fig.savefig(plot_file, dpi=120, bbox_inches='tight')  # Reduced DPI for smaller files
                     plt.close(fig)
+                    
+                    # Generate original task reference if we have task data
+                    original_file = None
+                    if task_data and task_key in task_data:
+                        try:
+                            original_task = task_data[task_key]
+                            original_nlp = makeprompt(original_task)
+                            
+                            orig_fig = visualize_nlp_riddle_two_rows(
+                                original_nlp,
+                                title=f"Original Task {task_key}",
+                                max_train_pairs=None  # Show ALL training pairs in original too
+                            )
+                            
+                            if orig_fig:
+                                original_file = f"inf_original_{count:03d}.png"
+                                orig_plot_file = os.path.join(output_dir, original_file)
+                                orig_fig.savefig(orig_plot_file, dpi=120, bbox_inches='tight')
+                                plt.close(orig_fig)
+                                print(f"   ✅ Saved original reference for Inference item {count}")
+                        except Exception as e:
+                            print(f"   ⚠️  Could not create original reference for Inference item {count}: {e}")
+                    
                     inference_plot_files.append((
                         f"inference_item_{count:03d}.png", 
                         f"Inference {task_key}_aug_{aug_idx}",
                         prompt,
-                        str(decoder)
+                        str(decoder),
+                        original_file
                     ))
                     print(f"   ✅ Saved Inference item {count}")
                     count += 1
@@ -363,6 +535,29 @@ def visualize_datasets(ttt_items, inference_data, num_plots=10, output_dir="data
                 print(f"   ❌ Error visualizing {task_key}_aug_{aug_idx}: {e}")
     
     return ttt_plot_files, inference_plot_files
+
+
+def format_aug_details(aug_info):
+    """Format augmentation details for HTML display."""
+    if not aug_info:
+        return ""
+    
+    details = []
+    
+    # Geometric transformation info
+    if 'geom_name' in aug_info:
+        details.append(f"Geometric: {aug_info['geom_name']}")
+    
+    # Color mapping info
+    if 'colmap_inv' in aug_info:
+        colmap = aug_info['colmap_inv']
+        if isinstance(colmap, dict) and len(colmap) <= 10:
+            colmap_str = ', '.join([f"{k}→{v}" for k, v in sorted(colmap.items())])
+            details.append(f"Color map: {colmap_str}")
+        else:
+            details.append(f"Color map: {len(colmap)} mappings")
+    
+    return "<br>".join(details)
 
 
 def generate_html_report(ttt_plot_files, inference_plot_files, stats_plot_files, stats, output_dir="dataset_visualizations"):
@@ -515,6 +710,15 @@ def generate_html_report(ttt_plot_files, inference_plot_files, stats_plot_files,
             max-height: 150px;
             overflow-y: auto;
         }}
+        .augmentation-info {{
+            background: #e8f4f8;
+            padding: 8px;
+            border-radius: 5px;
+            font-family: sans-serif;
+            font-size: 0.8em;
+            margin-top: 5px;
+            border-left: 3px solid #007acc;
+        }}
         .ttt-header {{
             background: linear-gradient(135deg, #00b894, #55a3ff);
         }}
@@ -611,7 +815,32 @@ def generate_html_report(ttt_plot_files, inference_plot_files, stats_plot_files,
                 </div>"""
     
     html_content += """
-            </div>
+            </div>"""
+    
+    # Add TTT Augmentations card if TTT augmentation data exists
+    if stats['ttt_augmentation_counts']:
+        total_ttt_augs = sum(stats['ttt_augmentation_counts'].values())
+        html_content += f"""
+            <div class="stats-card">
+                <h3>🎯 TTT Augmentations</h3>
+                <div class="metric">
+                    <span class="label">Total TTT augmentations:</span>
+                    <span class="value">{total_ttt_augs}</span>
+                </div>"""
+        
+        # Add top 3 most common TTT augmentation types
+        sorted_ttt_augs = sorted(stats['ttt_augmentation_counts'].items(), key=lambda x: x[1], reverse=True)
+        for aug_type, count in sorted_ttt_augs[:3]:
+            html_content += f"""
+                <div class="metric">
+                    <span class="label">{aug_type}:</span>
+                    <span class="value">{count}</span>
+                </div>"""
+        
+        html_content += """
+            </div>"""
+    
+    html_content += """
         </div>
         
         <div id="stats-plots" class="section">
@@ -646,9 +875,42 @@ def generate_html_report(ttt_plot_files, inference_plot_files, stats_plot_files,
 """
     
     # Add TTT items
-    for filename, title, nlp_string in ttt_plot_files:
+    for item_data in ttt_plot_files:
+        # Handle both old formats and new 5-tuple format with original file
+        if len(item_data) >= 5:
+            filename, title, nlp_string, aug_info, original_file = item_data[:5]
+        elif len(item_data) >= 4:
+            filename, title, nlp_string, aug_info = item_data[:4]
+            original_file = None
+        else:
+            filename, title, nlp_string = item_data
+            aug_info = {}
+            original_file = None
+        
         # Truncate long strings for display
         display_string = nlp_string[:200] + "..." if len(nlp_string) > 200 else nlp_string
+        
+        # Format augmentation info
+        aug_display = ""
+        if aug_info:
+            aug_type = aug_info.get('type', 'unknown')
+            aug_display = f"""
+                        <div class="augmentation-info">
+                            <strong>Augmentation:</strong><br>
+                            Type: {aug_type}<br>
+                            {format_aug_details(aug_info)}
+                        </div>"""
+        
+        # Add inline original task display if available
+        original_display = ""
+        if original_file:
+            original_display = f"""
+                        <div style="margin-top: 15px; border-top: 2px solid #ddd; padding-top: 15px;">
+                            <div style="text-align: center; font-weight: bold; color: #28a745; margin-bottom: 10px;">📋 Original Task Reference</div>
+                            <div class="item-image">
+                                <img src="{original_file}" alt="Original Task" onclick="window.open('{original_file}', '_blank')" style="max-width: 100%; height: auto; border: 1px solid #ddd; border-radius: 5px;">
+                            </div>
+                        </div>"""
         
         html_content += f"""
                 <div class="item-card">
@@ -660,7 +922,7 @@ def generate_html_report(ttt_plot_files, inference_plot_files, stats_plot_files,
                         <div class="item-details">
                             <strong>NLP String:</strong><br>
                             {display_string}
-                        </div>
+                        </div>{aug_display}{original_display}
                     </div>
                 </div>
 """
@@ -677,10 +939,28 @@ def generate_html_report(ttt_plot_files, inference_plot_files, stats_plot_files,
 """
     
     # Add Inference items
-    for filename, title, prompt, decoder in inference_plot_files:
+    for item_data in inference_plot_files:
+        # Handle both old and new formats with original file
+        if len(item_data) >= 5:
+            filename, title, prompt, decoder, original_file = item_data[:5]
+        else:
+            filename, title, prompt, decoder = item_data[:4]
+            original_file = None
+            
         # Truncate long strings for display
         display_prompt = prompt[:200] + "..." if len(prompt) > 200 else prompt
         display_decoder = decoder[:100] + "..." if len(decoder) > 100 else decoder
+        
+        # Add inline original task display if available
+        original_display = ""
+        if original_file:
+            original_display = f"""
+                        <div style="margin-top: 15px; border-top: 2px solid #ddd; padding-top: 15px;">
+                            <div style="text-align: center; font-weight: bold; color: #28a745; margin-bottom: 10px;">📋 Original Task Reference</div>
+                            <div class="item-image">
+                                <img src="{original_file}" alt="Original Task" onclick="window.open('{original_file}', '_blank')" style="max-width: 100%; height: auto; border: 1px solid #ddd; border-radius: 5px;">
+                            </div>
+                        </div>"""
         
         html_content += f"""
                 <div class="item-card">
@@ -696,7 +976,7 @@ def generate_html_report(ttt_plot_files, inference_plot_files, stats_plot_files,
                         <div class="decoder-info">
                             <strong>Decoder:</strong><br>
                             {display_decoder}
-                        </div>
+                        </div>{original_display}
                     </div>
                 </div>
 """
@@ -779,12 +1059,15 @@ Examples:
   python -m src.tests.test_dataset_visualization_enhanced
   python -m src.tests.test_dataset_visualization_enhanced --plots 20
   python -m src.tests.test_dataset_visualization_enhanced --plots 5 --port 8080
+  python -m src.tests.test_dataset_visualization_enhanced --plots-per-aug 5
   python -m src.tests.test_dataset_visualization_enhanced --no-server
         """
     )
     
     parser.add_argument('--plots', type=int, default=10, 
                        help='Number of items to visualize (default: 10)')
+    parser.add_argument('--plots-per-aug', type=int, default=None,
+                       help='Number of items per augmentation type to visualize (default: None - use --plots total)')
     parser.add_argument('--port', type=int, default=8000,
                        help='Port for web server (default: 8000)')
     parser.add_argument('--no-server', action='store_true',
@@ -818,7 +1101,7 @@ Examples:
     # Generate visualizations
     print("🎨 Generating dataset visualizations...")
     ttt_plots, inference_plots = visualize_datasets(
-        ttt_items, inference_data, args.plots, output_dir
+        ttt_items, inference_data, args.plots, output_dir, args.plots_per_aug, task_data
     )
     
     # Generate HTML report
