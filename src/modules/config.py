@@ -58,7 +58,7 @@ BUFFER_TIME = 15 * 60      # 15 minutes
 # BUFFER_TIME = 2 * 60       # 2 minutes for testing
 
 # DEBUG AND LOGGING CONFIGURATION
-DEBUG_MODE = False  # Set to True to enable detailed debugging output
+DEBUG_MODE = True  # Set to True to enable detailed debugging output
 VERBOSE_LOGGING = False  # Set to True for extra verbose logging
 
 # RUN IDENTIFICATION
@@ -293,14 +293,14 @@ AUGMENTATION_CONFIG = {
         'weight': 1.0,
         'description': 'Combined geometric + color augmentation (like original system)'
     },
-    'order': {
-        'enabled': True,
-        'reversible': False,
-        'use_for_ttt': True,
-        'use_for_inference': False,  # Non-reversible, only for TTT
-        'weight': 0.8,
-        'description': 'Training example order permutation (non-reversible)'
-    },
+    # 'order': {
+    #     'enabled': True,
+    #     'reversible': False,
+    #     'use_for_ttt': True,
+    #     'use_for_inference': False,  # Non-reversible, only for TTT
+    #     'weight': 0.8,
+    #     'description': 'Training example order permutation (non-reversible)'
+    # },
     # 'geometric': {
     #     'enabled': False,  # Disabled in favor of geometric_color
     #     'reversible': True,
@@ -354,7 +354,7 @@ AUGMENTATION_CONFIG = {
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
-        'weight': 1.0,
+        'weight': 0.1,
         'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
     },
     # 'input_output_swap': {
@@ -370,8 +370,8 @@ AUGMENTATION_CONFIG = {
         'enabled': True,  # Enable for experimental use
         'reversible': True,   # Can be reversed by splitting the combined output
         'use_for_ttt': True,
-        'use_for_inference': True,  # Now usable for inference since it's reversible
-        'weight': 0.3,
+        'use_for_inference': False,  # Now usable for inference since it's reversible
+        'weight': 0.1,
         'max_tasks_to_combine': 3,
         'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator'],
         'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'

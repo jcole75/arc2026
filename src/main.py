@@ -787,8 +787,16 @@ def main():
                 
                 if ttt_items_generated and DEBUG_MODE:
                     print(f"[DEBUG] TTT Dataset Sample (first 2 items):")
-                    for i, (prompt, answer) in enumerate(ttt_items_generated[:2]):
-                        print(f"  TTT Item {i+1}: Prompt: {prompt[:150]}... Answer: {answer}")
+                    for i, ttt_item in enumerate(ttt_items_generated[:2]):
+                        if isinstance(ttt_item, dict):
+                            prompt = ttt_item.get('prompt', 'N/A')
+                            answer = ttt_item.get('target', 'N/A')
+                            task_key = ttt_item.get('task_key', 'N/A')
+                            print(f"  TTT Item {i+1} (task: {task_key}): Prompt: {prompt[:150]}... Answer: {answer}")
+                        else:
+                            # Fallback for old format (shouldn't happen)
+                            prompt, answer = ttt_item
+                            print(f"  TTT Item {i+1}: Prompt: {prompt[:150]}... Answer: {answer}")
                 elif DEBUG_MODE:
                     print(f"[DEBUG] TTT Dataset is empty!")
                 

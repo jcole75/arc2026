@@ -449,7 +449,7 @@ def make_datasets(train_data: Dict, keys: List[str],
 
     return ttt_items, inference_data_dict, augmentation_stats
 
-def prep_ttt_dataset(ttt_items: List[Tuple[str, str]], test_size: float):
+def prep_ttt_dataset(ttt_items: List[Dict], test_size: float):
     """Converts TTT items to HuggingFace datasets."""
     # Import Dataset locally to avoid JAX initialization at module level
     from datasets import Dataset
