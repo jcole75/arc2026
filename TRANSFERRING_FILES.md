@@ -42,7 +42,8 @@ setup: |
 
 ```bash
 # SSH into your instance
-sky ssh arc-dev
+sky status jack-arc-dev
+ssh jack-arc-dev
 
 # Download files directly
 gsutil -m cp -r gs://your-bucket/models/* /mnt/builds/models/
@@ -177,3 +178,19 @@ du -sh /mnt/builds/*
 - **SCP**: Local files, one-off transfers, custom datasets
 
 Both methods put files in the shared NFS storage, so they're available to all your instances and persist between sessions.
+
+## From Kaggle
+If you're using Kaggle datasets, you can download them directly to your SkyPilot instance:
+
+```bash
+# SSH into your instance
+sky status jack-arc-dev
+ssh jack-arc-dev
+# Set up Kaggle API using environment variables
+export KAGGLE_USERNAME=your_username
+export KAGGLE_KEY=your_key
+# Download dataset
+kaggle datasets download -d your-dataset-name -p /mnt/builds/arc-data/
+# Unzip if needed
+unzip /mnt/builds/arc-data/your-dataset-name.zip -d /mnt/builds/arc-data/
+```
