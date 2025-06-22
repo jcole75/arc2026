@@ -1007,7 +1007,7 @@ class CombineAugmentation(AugmentationBase):
                         debug_print(f"  Combine variant {i+1}, attempt {attempt+1} failed - combination returned None")
                         continue  # Try again with different parameters
                         
-                    combined_task, original_sizes = result
+                    combined_task, original_sizes, variant_transformations = result
                     
                     # Validate that we have a proper combined task
                     if not combined_task or not combined_task.get('test') or not original_sizes:
@@ -1019,7 +1019,8 @@ class CombineAugmentation(AugmentationBase):
                         'method': variant_method,
                         'num_combined': variant_num_combine,
                         'original_sizes': original_sizes,
-                        'separator_color': 9 if variant_method.startswith('color_separator') else None
+                        'separator_color': 9 if variant_method.startswith('color_separator') else None,
+                        'variant_transformations': variant_transformations
                     }
                     
                     augmented_tasks.append(combined_task)
@@ -1079,15 +1080,31 @@ class CombineAugmentation(AugmentationBase):
             method = decoder_desc.get('method', 'horizontal')
             original_sizes = decoder_desc.get('original_sizes', [])
             separator_color = decoder_desc.get('separator_color', 9)
+            variant_transformations = decoder_desc.get('variant_transformations', [])
             
             debug_print(f"Applying multi-task combine decoder: method={method}, sizes={original_sizes}")
             
-            # Use the new safe split function
+            # Step 1: Use the safe split function to separate spatially
             split_grids, success = self._split_combined_grid(grid, method, original_sizes, separator_color)
             
             if success and split_grids:
-                debug_print(f"Successfully split into {len(split_grids)} grids for multi-task voting")
-                return split_grids
+                debug_print(f"Successfully split into {len(split_grids)} grids")
+                
+                # Step 2: Apply reverse transformations to each split grid
+                decoded_grids = []
+                for i, split_grid in enumerate(split_grids):
+                    if i < len(variant_transformations):
+                        transform_info = variant_transformations[i]
+                        reversed_grid = self._reverse_transformation(split_grid, transform_info)
+                        decoded_grids.append(reversed_grid)
+                        debug_print(f"Applied reverse transformation to grid {i+1}: {transform_info.get('type', 'unknown')}")
+                    else:
+                        # No transformation info available, use grid as-is
+                        decoded_grids.append(split_grid)
+                        debug_print(f"No transformation info for grid {i+1}, using as-is")
+                
+                debug_print(f"Successfully decoded {len(decoded_grids)} grids with transformations reversed")
+                return decoded_grids
             else:
                 debug_print(f"Multi-task split failed, returning original as single task")
                 return [grid]
@@ -1106,7 +1123,7 @@ class CombineAugmentation(AugmentationBase):
             'input' in test_examples[0] and is_grid(test_examples[0]['input'])
         )
     
-    def _create_combined_task(self, task: Dict, num_to_combine: int, method: str) -> Tuple[Dict, List[Dict]]:
+    def _create_combined_task(self, task: Dict, num_to_combine: int, method: str) -> Tuple[Dict, List[Dict], List[Dict]]:
         """Create a synthetic combined task by replicating the current task."""
         # For simplicity, we'll create variations of the same task and combine them
         # In a real implementation, this would combine different tasks from a task pool
@@ -1149,12 +1166,16 @@ class CombineAugmentation(AugmentationBase):
             train_tasks_to_combine.append(variant_task)
         
         # Create test task variants (potentially different number)
+        # Track transformation information for proper decoding
+        variant_transformations = []
         for i in range(test_num_combine):
             if i == 0:
                 variant_task = task.copy()
+                transform_info = {'type': 'original', 'params': None, 'variant_index': 0}
             else:
-                variant_task = self._create_task_variant(task, i, 'enhanced')
+                variant_task, transform_info = self._create_task_variant_with_transform_info(task, i, 'enhanced')
             test_tasks_to_combine.append(variant_task)
+            variant_transformations.append(transform_info)
             
             # Store original test input size for decoder
             test_input = variant_task.get('test', [{}])[0].get('input', [])
@@ -1256,7 +1277,7 @@ class CombineAugmentation(AugmentationBase):
             'test': [test_case]
         }
         
-        return combined_task, original_sizes
+        return combined_task, original_sizes, variant_transformations
     
     def _create_task_variant(self, task: Dict, variant_index: int, mode: str = 'simple') -> Dict:
         """Create a variant of the task with different transformation strategies."""
@@ -1291,6 +1312,48 @@ class CombineAugmentation(AugmentationBase):
                 variant = self._apply_color_shift(variant, 2)
         
         return variant
+    
+    def _create_task_variant_with_transform_info(self, task: Dict, variant_index: int, mode: str = 'simple') -> Tuple[Dict, Dict]:
+        """Create a variant of the task and return transformation info for decoding."""
+        import copy
+        variant = copy.deepcopy(task)
+        
+        if mode == 'enhanced':
+            # Enhanced mode: Apply more varied transformations
+            transformations = [
+                ('color_shift', 1),
+                ('color_shift', 2),
+                ('color_shift', 3),
+                ('mirror_horizontal', None),
+                ('mirror_vertical', None),
+                ('rotate_90', None),
+                ('color_invert', None),
+                ('color_swap', (1, 2)),  # Swap colors 1 and 2
+                ('color_swap', (0, 3)),  # Swap colors 0 and 3
+            ]
+            
+            # Select transformation based on variant index
+            if variant_index > 0 and variant_index <= len(transformations):
+                transform_type, param = transformations[variant_index - 1]
+                variant = self._apply_transformation(variant, transform_type, param)
+                
+                # Return transformation info for decoding
+                return variant, {
+                    'type': transform_type,
+                    'params': param,
+                    'variant_index': variant_index
+                }
+        else:
+            # Simple mode: Just color shifts
+            if variant_index == 1:
+                variant = self._apply_color_shift(variant, 1)
+                return variant, {'type': 'color_shift', 'params': 1, 'variant_index': variant_index}
+            elif variant_index == 2:
+                variant = self._apply_color_shift(variant, 2)
+                return variant, {'type': 'color_shift', 'params': 2, 'variant_index': variant_index}
+        
+        # No transformation applied
+        return variant, {'type': 'original', 'params': None, 'variant_index': variant_index}
     
     def _apply_transformation(self, task: Dict, transform_type: str, param) -> Dict:
         """Apply various transformations to create meaningful task variants."""
@@ -1421,6 +1484,88 @@ class CombineAugmentation(AugmentationBase):
                 transformed_task['test'].append(transformed_example)
         
         return transformed_task
+    
+    def _reverse_transformation(self, grid: List[List[int]], transform_info: Dict) -> List[List[int]]:
+        """Reverse a transformation that was applied to a grid."""
+        if not transform_info or transform_info.get('type') == 'original':
+            return grid
+        
+        transform_type = transform_info.get('type')
+        params = transform_info.get('params')
+        
+        try:
+            if transform_type == 'color_shift':
+                # Reverse color shift by subtracting the shift amount
+                shift_amount = params if params is not None else 0
+                reverse_shift = (-shift_amount) % 10
+                return self._apply_color_shift_to_grid(grid, reverse_shift)
+                
+            elif transform_type == 'mirror_horizontal':
+                # Horizontal mirror is its own inverse
+                return [row[::-1] for row in grid]
+                
+            elif transform_type == 'mirror_vertical':
+                # Vertical mirror is its own inverse
+                return grid[::-1]
+                
+            elif transform_type == 'rotate_90':
+                # Reverse 90-degree rotation by rotating 270 degrees (or 3 times 90)
+                return self._rotate_grid_90_reverse(grid)
+                
+            elif transform_type == 'color_invert':
+                # Color invert is its own inverse (9 - (9 - x) = x)
+                return [[(9 - cell) % 10 for cell in row] for row in grid]
+                
+            elif transform_type == 'color_swap':
+                # Color swap is its own inverse
+                if params and len(params) == 2:
+                    color1, color2 = params
+                    return self._apply_color_swap_to_grid(grid, color1, color2)
+                else:
+                    return grid
+                    
+            else:
+                debug_print(f"Unknown transformation type for reversal: {transform_type}")
+                return grid
+                
+        except Exception as e:
+            debug_print(f"Error reversing transformation {transform_type}: {e}")
+            return grid
+    
+    def _apply_color_shift_to_grid(self, grid: List[List[int]], shift: int) -> List[List[int]]:
+        """Apply color shift to a single grid."""
+        return [[(cell + shift) % 10 for cell in row] for row in grid]
+    
+    def _apply_color_swap_to_grid(self, grid: List[List[int]], color1: int, color2: int) -> List[List[int]]:
+        """Apply color swap to a single grid."""
+        def swap_color(color):
+            if color == color1:
+                return color2
+            elif color == color2:
+                return color1
+            return color
+        return [[swap_color(cell) for cell in row] for row in grid]
+    
+    def _rotate_grid_90_reverse(self, grid: List[List[int]]) -> List[List[int]]:
+        """Reverse a 90-degree clockwise rotation (rotate 270 degrees clockwise)."""
+        if not grid:
+            return grid
+        # Rotate 270 degrees clockwise = 3 times 90 degrees clockwise
+        result = grid
+        for _ in range(3):
+            result = self._rotate_grid_90_clockwise(result)
+        return result
+    
+    def _rotate_grid_90_clockwise(self, grid: List[List[int]]) -> List[List[int]]:
+        """Rotate grid 90 degrees clockwise."""
+        if not grid:
+            return grid
+        rows, cols = len(grid), len(grid[0]) if grid else 0
+        rotated = [[0] * rows for _ in range(cols)]
+        for r in range(rows):
+            for c in range(cols):
+                rotated[c][rows - 1 - r] = grid[r][c]
+        return rotated
     
     def _get_dominant_color(self, grid: List[List[int]]) -> int:
         """Get the most frequent (dominant) color in a grid."""
