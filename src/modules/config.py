@@ -58,7 +58,7 @@ BUFFER_TIME = 15 * 60      # 15 minutes
 # BUFFER_TIME = 2 * 60       # 2 minutes for testing
 
 # DEBUG AND LOGGING CONFIGURATION
-DEBUG_MODE = True  # Set to True to enable detailed debugging output
+DEBUG_MODE = False  # Set to True to enable detailed debugging output
 VERBOSE_LOGGING = False  # Set to True for extra verbose logging
 
 # RUN IDENTIFICATION
@@ -113,8 +113,8 @@ def get_data_path():
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            "/kaggle/input/arc-1-5-json/challenges.json"
-            # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
+            # "/kaggle/input/arc-1-5-json/challenges.json"
+            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     elif IS_SKYPILOT:
         # SkyPilot cluster - data files in ./data directory
@@ -326,7 +326,7 @@ AUGMENTATION_CONFIG = {
     #     'description': 'Training example order permutation (non-reversible)'
     # },
     # 'noise': {
-    #     'enabled': False,
+    #     'enabled': True,
     #     'reversible': False,
     #     'use_for_ttt': True,
     #     'use_for_inference': False,
@@ -357,21 +357,21 @@ AUGMENTATION_CONFIG = {
         'weight': 0.1,
         'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
     },
-    # 'input_output_swap': {
-    #     'enabled': True,
-    #     'reversible': False,
-    #     'use_for_ttt': True,
-    #     'use_for_inference': False,
-    #     'weight': 0.2,
-    #     'swap_probability': 0.3,
-    #     'description': 'Input-output swap augmentation with configurable probability'
-    # },
+    'input_output_swap': {
+        'enabled': True,
+        'reversible': False,
+        'use_for_ttt': True,
+        'use_for_inference': False,
+        'weight': 0.2,
+        'swap_probability': 0.3,
+        'description': 'Input-output swap augmentation with configurable probability'
+    },
     'combine': {
         'enabled': True,  # Enable for experimental use
         'reversible': True,   # Can be reversed by splitting the combined output
         'use_for_ttt': True,
-        'use_for_inference': False,  # Now usable for inference since it's reversible
-        'weight': 0.1,
+        'use_for_inference': True,  # Now usable for inference since it's reversible
+        'weight': 1.0,
         'max_tasks_to_combine': 3,
         'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator_horizontal', 'color_separator_vertical'],
         'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
@@ -543,7 +543,7 @@ MODEL_SETTINGS = {
             }
         },
         'training': {
-            'self_ensemble_count': 1,
+            'self_ensemble_count': 2,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -552,7 +552,7 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 2 if not USE_TPU else 8,
+            'train_batch_size': 2 if not USE_TPU else 6,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
             'logging_steps': 10,
