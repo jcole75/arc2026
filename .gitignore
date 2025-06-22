@@ -168,3 +168,5 @@ tpu_train_data.csv
 tpu_inference_input.csv
 model_fine_tuned_*
 kaggleinput
+augmentation_visualization
+combine_augmentation_test
