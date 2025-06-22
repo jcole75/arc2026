@@ -373,7 +373,7 @@ AUGMENTATION_CONFIG = {
         'use_for_inference': False,  # Now usable for inference since it's reversible
         'weight': 0.1,
         'max_tasks_to_combine': 3,
-        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator'],
+        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator_horizontal', 'color_separator_vertical'],
         'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
     }
 }

@@ -1328,7 +1328,7 @@ def main():
             checkpoint = entry['checkpoint'][:24]  # Truncate if too long
             score = f"{entry['score']:.3f}"
             score_delta = f"{entry['score_delta']:+.3f}" if entry['score_delta'] != 0 else "+0.000"
-            solved = f"{entry['solved']}/{entry['total']}"
+            solved = f"{entry['solved']}/{entry['active_remaining']}"
             solved_delta = f"{entry['solved_delta']:+d}" if entry['solved_delta'] != 0 else "+0"
             active = str(entry['active_remaining'])
             time_elapsed = f"{entry['time_elapsed']:.1f}"
