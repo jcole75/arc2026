@@ -960,8 +960,15 @@ class CombineAugmentation(AugmentationBase):
     def __init__(self):
         super().__init__("combine", reversible=True)
     
-    def augment(self, task: Dict, num_variants: int) -> Tuple[List[Dict], List[Dict]]:
-        """Generate combine augmentations by merging multiple tasks."""
+    def augment(self, task: Dict, num_variants: int, method: str = None, num_to_combine: int = None) -> Tuple[List[Dict], List[Dict]]:
+        """Generate combine augmentations by merging multiple tasks.
+        
+        Args:
+            task: The original task to augment
+            num_variants: Number of variants to generate
+            method: Optional specific method to use ('horizontal', 'vertical', etc.)
+            num_to_combine: Optional specific number of tasks to combine
+        """
         debug_print(f"CombineAugmentation.augment called with num_variants={num_variants}")
         
         if not self._validate_task(task):
@@ -987,13 +994,13 @@ class CombineAugmentation(AugmentationBase):
             
             for attempt in range(max_attempts_per_variant):
                 try:
-                    # For demonstration, create a "combined" task by duplicating current task
-                    method = choice(methods)
-                    num_to_combine = randint(2, min(max_combine, 3))
+                    # Use provided method or randomly select one
+                    variant_method = method if method else choice(methods)
+                    variant_num_combine = num_to_combine if num_to_combine else randint(2, min(max_combine, 3))
                     
-                    debug_print(f"  Creating variant {i+1}, attempt {attempt+1}: method={method}, num_to_combine={num_to_combine}")
+                    debug_print(f"  Creating variant {i+1}, attempt {attempt+1}: method={variant_method}, num_to_combine={variant_num_combine}")
                     
-                    result = self._create_combined_task(task, num_to_combine, method)
+                    result = self._create_combined_task(task, variant_num_combine, variant_method)
                     
                     # Check if combination failed
                     if result is None or result[0] is None:
@@ -1009,10 +1016,10 @@ class CombineAugmentation(AugmentationBase):
                     
                     decoder_desc = {
                         'type': 'combine',
-                        'method': method,
-                        'num_combined': num_to_combine,
+                        'method': variant_method,
+                        'num_combined': variant_num_combine,
                         'original_sizes': original_sizes,
-                        'separator_color': 9 if method.startswith('color_separator') else None
+                        'separator_color': 9 if variant_method.startswith('color_separator') else None
                     }
                     
                     augmented_tasks.append(combined_task)
