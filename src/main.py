@@ -24,7 +24,7 @@ else:
     torch = None
 from .modules.data_loader import load_data
 from .modules.dataset_generator import make_datasets, prep_ttt_dataset
-from .modules.distributed_executor import train_distributed, predict_distributed
+from .modules.distributed_executor import train_distributed, predict_distributed, pretrain_distributed
 from .modules.submission_handler import make_submission
 from .modules.confidence_filter import apply_confidence_filter
 from .modules.utils import (setup_multiprocessing, cleanup_directories, setup_kaggle_environment, 
@@ -184,6 +184,88 @@ def main():
     print("Creating initial submission file...")
     make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
     
+    # Pre-training phase (if enabled)
+    if PRETRAINING_ENABLED:
+        print("\n" + "="*70)
+        print("🚀 PRE-TRAINING PHASE")
+        print("="*70)
+        
+        from .modules.config import get_pretraining_config
+        pretraining_config = get_pretraining_config()
+        
+        print(f"Pre-training mode: {pretraining_config['mode']}")
+        print(f"Target devices: {'TPU' if USE_TPU else 'GPU'}")
+        
+        # Run pre-training for each model that doesn't exist as pre-trained version
+        for model_idx, model_path_current in enumerate(MODEL_PATHS):
+            model_basename = os.path.basename(model_path_current)
+            
+            # Check if this is a local dummy model (skip pre-training)
+            if model_basename.startswith('local-dummy'):
+                print(f"Skipping pre-training for dummy model: {model_basename}")
+                continue
+            
+            # Check time constraints
+            if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
+                print(f"Time limit approaching. Stopping pre-training phase.")
+                break
+            
+            # Define pre-trained model path
+            pretrained_model_path = os.path.join(
+                pretraining_config['paths']['output_base_path'],
+                f"{model_basename}_pretrained"
+            )
+            
+            # Check if pre-trained model already exists
+            if os.path.exists(pretrained_model_path) and os.path.exists(os.path.join(pretrained_model_path, "config.json")):
+                print(f"✅ Pre-trained model already exists: {pretrained_model_path}")
+                # Update model path to use pre-trained version
+                MODEL_PATHS[model_idx] = pretrained_model_path
+                continue
+            
+            # Get dataset files for pre-training
+            dataset_files = pretraining_config['datasets']['dataset_files']
+            if not dataset_files:
+                print(f"⚠️  No dataset files configured for pre-training. Skipping {model_basename}")
+                continue
+            
+            # Filter existing dataset files
+            existing_dataset_files = [f for f in dataset_files if os.path.exists(f)]
+            if not existing_dataset_files:
+                print(f"⚠️  No existing dataset files found for pre-training {model_basename}")
+                print(f"    Configured files: {dataset_files}")
+                continue
+            
+            print(f"\n--- Pre-training Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename} ---")
+            print(f"Using {len(existing_dataset_files)} dataset files")
+            print(f"Output path: {pretrained_model_path}")
+            
+            # Run pre-training
+            pretrain_start_time = time.time()
+            success = pretrain_distributed(
+                dataset_files=existing_dataset_files,
+                model_path=model_path_current,
+                output_path=pretrained_model_path,
+                pretrain_config=pretraining_config
+            )
+            
+            pretrain_duration = time.time() - pretrain_start_time
+            
+            if success:
+                print(f"✅ Pre-training completed in {pretrain_duration:.1f}s")
+                # Update model path to use pre-trained version
+                MODEL_PATHS[model_idx] = pretrained_model_path
+                print(f"Updated model path: {MODEL_PATHS[model_idx]}")
+            else:
+                print(f"❌ Pre-training failed for {model_basename} (duration: {pretrain_duration:.1f}s)")
+                print(f"Continuing with original model: {model_path_current}")
+        
+        print("\n" + "="*70)
+        print("✅ PRE-TRAINING PHASE COMPLETED")
+        print("="*70)
+    else:
+        print("Pre-training disabled. Proceeding with original models.")
+    
     # Track scoring progress for delta calculations
     last_score = 0.0
     last_solved = 0
@@ -214,7 +296,15 @@ def main():
                     return section_settings[setting_name]
             if setting_name in current_model_settings:
                 return current_model_settings[setting_name]
-            return default
+            
+            # Use global helper function that handles causal LM mappings
+            from .modules.config import get_nested_setting as global_get_nested_setting
+            return global_get_nested_setting(setting_name, section, default, model_path_current)
+        
+        # Detect model type and log information
+        from .modules.config import detect_model_type, is_causal_lm
+        model_type = detect_model_type(model_path_current)
+        is_causal_model = is_causal_lm(model_path_current)
         
         is_ttt_enabled_for_model = get_nested_setting('ttt_enabled', 'general', True) and GLOBAL_TTT_ENABLED
         is_airv_enabled_for_model = get_nested_setting('airv_enabled', 'general', True) # Default to True
@@ -224,8 +314,19 @@ def main():
         print(f"\n{'='*70}")
         print(f"🚀 {RUN_TITLE}")
         print(f"📍 Processing Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
+        print(f"  Model Type: {model_type.upper()} ({'Causal LM (decoder-only)' if is_causal_model else 'Seq2Seq (encoder-decoder)'})")
         print(f"  TTT Enabled: {is_ttt_enabled_for_model}, AIRV Enabled: {is_airv_enabled_for_model}, Ensemble Runs: {num_ensemble_runs}")
         print(f"  Model Averaging: {model_averaging_enabled}")
+        
+        # Show different length parameters for causal LM vs seq2seq
+        if is_causal_model:
+            max_length = get_nested_setting('max_length', 'general', 4096)
+            print(f"  Max Length: {max_length}")
+        else:
+            max_input_length = get_nested_setting('max_input_length', 'general', 2048)
+            max_target_length = get_nested_setting('max_target_length', 'general', 512)
+            print(f"  Max Input Length: {max_input_length}, Max Target Length: {max_target_length}")
+        
         print(f"{'='*70}")
         
         # Model averaging workflow: TTT multiple times -> average -> inference once

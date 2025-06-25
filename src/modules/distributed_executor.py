@@ -34,10 +34,81 @@ import traceback
 def train_distributed(model_path: str, dataset, reload_path: str, 
                      train_args: Dict) -> None:
     """Launches distributed training using accelerate or JAX/Flax TPU."""
+    # Detect model type and set appropriate training parameters
+    model_type = config.detect_model_type(model_path)
+    if model_type == 'causal_lm':
+        # Add causal LM specific training parameters
+        train_args['model_type'] = 'causal_lm'
+        train_args['is_causal_lm'] = True
+        
+        # Map seq2seq parameters to causal LM equivalents
+        if 'max_input_length' in train_args and 'max_length' not in train_args:
+            train_args['max_length'] = train_args.get('max_input_length', 4096)
+        
+        print(f"Detected causal LM model: {model_path}")
+        print(f"Using max_length: {train_args.get('max_length', 4096)}")
+    else:
+        train_args['model_type'] = 'seq2seq'
+        train_args['is_causal_lm'] = False
+        print(f"Detected seq2seq model: {model_path}")
+    
     if config.USE_TPU:
         return train_distributed_tpu(model_path, dataset, reload_path, train_args)
     else:
         return train_distributed_gpu(model_path, dataset, reload_path, train_args)
+
+
+def pretrain_distributed(dataset_files: List[str], model_path: str, output_path: str,
+                         pretrain_config: Dict) -> bool:
+    """Launches distributed pre-training using the pretraining_worker module."""
+    try:
+        # Import the pretraining worker
+        from .pretraining_worker import run_pretraining_distributed
+        
+        # Detect model type and add to config
+        model_type = config.detect_model_type(model_path)
+        pretrain_config['model_type'] = model_type
+        pretrain_config['is_causal_lm'] = (model_type == 'causal_lm')
+        
+        print(f"Starting distributed pre-training...")
+        print(f"Dataset files: {len(dataset_files)}")
+        print(f"Model path: {model_path}")
+        print(f"Model type: {model_type}")
+        print(f"Output path: {output_path}")
+        print(f"Use TPU: {config.USE_TPU}")
+        
+        # Check time constraints
+        elapsed_time = time.time() - START_TIME
+        remaining_time = TOTAL_TIME - elapsed_time - BUFFER_TIME
+        
+        if remaining_time < 300:  # Less than 5 minutes remaining
+            print(f"Warning: Only {remaining_time:.1f}s remaining. Skipping pre-training.")
+            return False
+        
+        print(f"Time available for pre-training: {remaining_time:.1f}s")
+        
+        # Create output directory
+        os.makedirs(output_path, exist_ok=True)
+        
+        # Run pre-training
+        success = run_pretraining_distributed(
+            dataset_files=dataset_files,
+            model_path=model_path,
+            output_dir=output_path,
+            config=pretrain_config
+        )
+        
+        if success:
+            print(f"✅ Pre-training completed successfully. Model saved to: {output_path}")
+        else:
+            print(f"❌ Pre-training failed.")
+        
+        return success
+        
+    except Exception as e:
+        print(f"❌ Pre-training failed with exception: {e}")
+        traceback.print_exc()
+        return False
 
 
 def train_distributed_tpu(model_path: str, dataset, reload_path: str, 
@@ -98,11 +169,16 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
             # Add tokenizer dropout settings to fix TPU training
             "tokenizer_dropout_enabled": train_args.get('tokenizer_dropout_enabled', False),
             "tokenizer_dropout_rate": train_args.get('tokenizer_dropout_rate', 0.1),
+            # Add model type information
+            "model_type": train_args.get('model_type', 'seq2seq'),
+            "is_causal_lm": train_args.get('is_causal_lm', False),
         },
         "data_args": {
             "train_file": train_csv_path,
-            "max_source_length": train_args.get('max_input_length', 2200),
-            "max_target_length": train_args.get('max_target_length', 600),
+            # Handle different length parameters for causal LM vs seq2seq
+            "max_source_length": train_args.get('max_input_length', 2200) if not train_args.get('is_causal_lm') else train_args.get('max_length', 4096),
+            "max_target_length": train_args.get('max_target_length', 600) if not train_args.get('is_causal_lm') else train_args.get('max_length', 4096),
+            "max_length": train_args.get('max_length', 4096) if train_args.get('is_causal_lm') else None,
             "preprocessing_num_workers": None,
             "overwrite_cache": False,
         },
@@ -255,14 +331,15 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str,
     cmd.extend(["--reload_path", reload_path])
 
     for arg_key, arg_value in train_args.items():
-        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early']:
+        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm']:
             if arg_value: # If True, add the flag
                 cmd.append(f"--{arg_key}")
         elif arg_key in ['timeout', 'num_train_epochs', 'per_device_train_batch_size',
                         'per_device_eval_batch_size', 'gradient_accumulation_steps',
                         'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps',
                         'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length',
-                        'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate']:
+                        'max_length', 'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate',
+                        'model_type']:
             if arg_value is not None: # Only add if value is provided
                 cmd.extend([f"--{arg_key}", str(arg_value)])
         elif arg_key == 'trainable_layer_patterns' and arg_value is not None:
@@ -328,6 +405,28 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str,
 def predict_distributed(model_path: str, infer_data: Dict, keys: List[str], 
                        settings: Dict) -> Dict[str, List[Dict[str, Any]]]: # Return type updated
     """Launches distributed inference across GPUs or TPUs."""
+    # Detect model type and set appropriate inference parameters
+    model_type = config.detect_model_type(model_path)
+    if model_type == 'causal_lm':
+        settings['model_type'] = 'causal_lm'
+        settings['is_causal_lm'] = True
+        
+        # Map seq2seq parameters to causal LM equivalents
+        if 'max_input_length' in settings and 'max_length' not in settings:
+            settings['max_length'] = settings.get('max_input_length', 4096)
+        
+        # Adjust generation parameters for causal LM
+        if 'num_beams' not in settings or settings.get('num_beams', 1) > 1:
+            print(f"Note: Setting num_beams=1 for causal LM model (was {settings.get('num_beams', 1)})")
+            settings['num_beams'] = 1  # Causal LMs typically use sampling
+        
+        print(f"Detected causal LM model for inference: {model_path}")
+        print(f"Using max_length: {settings.get('max_length', 4096)}")
+    else:
+        settings['model_type'] = 'seq2seq'
+        settings['is_causal_lm'] = False
+        print(f"Detected seq2seq model for inference: {model_path}")
+    
     if config.USE_TPU:
         return predict_distributed_tpu(model_path, infer_data, keys, settings)
     else:
@@ -408,9 +507,18 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         "--num_return_sequences", str(settings.get('num_return_sequences', 2)),
         "--num_beams", str(settings.get('num_beams', 2)),
         "--temperature", str(settings.get('temperature', 1.0)),
-        "--max_input_length", str(settings.get('max_input_length', 3000)),
+        "--max_input_length", str(settings.get('max_input_length', 3000) if not settings.get('is_causal_lm') else settings.get('max_length', 4096)),
         "--max_output_length", str(settings.get('max_generation_length', 600)),
+        "--model_type", str(settings.get('model_type', 'seq2seq')),
     ]
+    
+    # Add causal LM flag if needed
+    if settings.get('is_causal_lm', False):
+        cmd.append("--is_causal_lm")
+    
+    # Add max_length for causal LM models
+    if settings.get('is_causal_lm', False) and 'max_length' in settings:
+        cmd.extend(["--max_length", str(settings['max_length'])])
     use_dbs = settings.get('use_diverse_beam_search', False)
     num_beams = settings.get('num_beams', 1)
     if use_dbs and num_beams > 1:
