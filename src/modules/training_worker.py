@@ -25,9 +25,13 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 
 from transformers import (
     AutoModelForSeq2SeqLM,
+    AutoModelForCausalLM,
     Seq2SeqTrainingArguments,
+    TrainingArguments,
     Seq2SeqTrainer,
+    Trainer,
     DataCollatorForSeq2Seq,
+    DataCollatorForLanguageModeling,
     get_linear_schedule_with_warmup
 )
 from torch.optim import AdamW
@@ -194,13 +198,25 @@ def main():
     parser.add_argument('--eval_steps', type=int, default=500, help="Evaluation frequency")
     parser.add_argument('--save_strategy', type=str, default='no', choices=['steps', 'epoch', 'no'])
     
+    # Causal LM specific arguments
+    parser.add_argument('--is_causal_lm', action='store_true', help="Whether model is causal LM (decoder-only)")
+    parser.add_argument('--model_type', type=str, default='seq2seq', choices=['seq2seq', 'causal_lm'], help="Model type")
+    parser.add_argument('--max_length', type=int, default=4096, help="Max length for causal LM models")
+    
     args = parser.parse_args()
     
     setup_timeout(args.timeout)
     
     try:
         print(f"Loading model from {args.model_path}...", flush=True)
-        model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
+        print(f"Model type: {args.model_type}, Is causal LM: {args.is_causal_lm}", flush=True)
+        
+        if args.is_causal_lm or args.model_type == 'causal_lm':
+            model = AutoModelForCausalLM.from_pretrained(args.model_path)
+            print("Loaded causal LM (decoder-only) model", flush=True)
+        else:
+            model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
+            print("Loaded seq2seq (encoder-decoder) model", flush=True)
         
         # Load tokenizer using centralized utility
         # Override dropout settings if provided via command line args
@@ -209,9 +225,18 @@ def main():
             override_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
         
         tokenizer = load_tokenizer(args.model_path, mode='train', **override_kwargs)
+        
+        # Fix padding token for causal LM models
+        if args.is_causal_lm or args.model_type == 'causal_lm':
+            if tokenizer.pad_token is None:
+                tokenizer.pad_token = tokenizer.eos_token
+                print(f"Set pad_token to eos_token for causal LM: {tokenizer.pad_token}")
+        
         print(f"Tokenizer pad token ID: {tokenizer.pad_token_id}")
         print(f"Tokenizer EOS token ID: {tokenizer.eos_token_id}")
-        print(f"Model decoder start token ID: {model.config.decoder_start_token_id}")        
+        
+        if not (args.is_causal_lm or args.model_type == 'causal_lm'):
+            print(f"Model decoder start token ID: {model.config.decoder_start_token_id}")        
         # Trainer will handle enabling gradient checkpointing on the model based on TrainingArguments
         # Manual enabling here can sometimes conflict if not perfectly aligned.
         if args.use_gradient_checkpointing:
@@ -253,8 +278,8 @@ def main():
         else:
             print("Eval dataset: None (evaluation disabled)", flush=True)
         
-        def preprocess_function(examples):
-            """Preprocess function with proper seq2seq tokenization and optional filtering."""
+        def preprocess_function_seq2seq(examples):
+            """Preprocess function for seq2seq models with proper tokenization and optional filtering."""
             inputs = examples["prompt"]
             targets = examples["correct_answer"]
             
@@ -317,6 +342,65 @@ def main():
                 if targets:
                     logger.error(f"Target sample: {targets[0][:500]}")
                 raise
+
+        def preprocess_function_causal_lm(examples):
+            """Preprocess function for causal LM models."""
+            inputs = examples["prompt"]
+            targets = examples["correct_answer"]
+            
+            try:
+                # For causal LM, combine input and target into single sequence
+                # Format: "<prompt> <response_template> <target>"
+                combined_texts = []
+                prompt_lengths = []
+                
+                for inp, tgt in zip(inputs, targets):
+                    # Add response template to separate prompt from answer
+                    combined_text = f"{inp} Output: {tgt}"
+                    combined_texts.append(combined_text)
+                    
+                    # Calculate prompt length for masking
+                    prompt_with_template = f"{inp} Output:"
+                    prompt_tokens = tokenizer(prompt_with_template, add_special_tokens=False)["input_ids"]
+                    prompt_lengths.append(len(prompt_tokens))
+                
+                # Tokenize combined sequences with padding=False (will be handled by data collator)
+                model_inputs = tokenizer(
+                    combined_texts,
+                    max_length=args.max_length,
+                    truncation=True,
+                    padding=False,
+                    return_tensors=None  # Keep as lists for now
+                )
+                
+                # Create labels with proper masking
+                labels = []
+                for i, (input_ids, prompt_length) in enumerate(zip(model_inputs["input_ids"], prompt_lengths)):
+                    # Copy input_ids to create labels
+                    label = input_ids.copy()
+                    
+                    # Mask prompt tokens (set to -100 to ignore in loss)
+                    for j in range(min(prompt_length, len(label))):
+                        label[j] = -100
+                    
+                    labels.append(label)
+                
+                model_inputs["labels"] = labels
+                return model_inputs
+                
+            except Exception as e:
+                logger.error(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Error during causal LM tokenization: {e}")
+                if inputs:
+                    logger.error(f"Input sample: {inputs[0][:500]}")
+                if targets:
+                    logger.error(f"Target sample: {targets[0][:500]}")
+                raise
+        
+        # Choose appropriate preprocessing function
+        if args.is_causal_lm or args.model_type == 'causal_lm':
+            preprocess_function = preprocess_function_causal_lm
+        else:
+            preprocess_function = preprocess_function_seq2seq
         
         print("Preprocessing datasets...", flush=True)
         train_remove_cols = [col for col in ["prompt", "correct_answer"] if col in train_dataset.column_names]
@@ -342,13 +426,55 @@ def main():
         actual_fp16_enabled = args.use_mixed_precision and not args.use_bf16 and not torch.cuda.is_bf16_supported()
         actual_bf16_enabled = args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported())
 
-        data_collator = DataCollatorForSeq2Seq(
-            tokenizer=tokenizer,
-            model=model,
-            label_pad_token_id=-100,  # Use -100 for proper loss computation
-            pad_to_multiple_of=8 if actual_bf16_enabled or actual_fp16_enabled else None,
-            return_tensors="pt"
-        )
+        # Choose appropriate data collator
+        if args.is_causal_lm or args.model_type == 'causal_lm':
+            # Use a custom data collator that handles labels properly for causal LM
+            from dataclasses import dataclass
+            from typing import Any, Dict, List, Union
+            
+            @dataclass
+            class DataCollatorForCausalLM:
+                tokenizer: Any
+                pad_to_multiple_of: Optional[int] = None
+                return_tensors: str = "pt"
+                
+                def __call__(self, features: List[Dict[str, Any]]) -> Dict[str, Any]:
+                    # Extract input_ids and labels
+                    input_ids = [feature["input_ids"] for feature in features]
+                    labels = [feature["labels"] for feature in features]
+                    attention_mask = [feature.get("attention_mask") for feature in features if "attention_mask" in feature]
+                    
+                    # Pad input_ids and labels to the same length
+                    batch = self.tokenizer.pad(
+                        {"input_ids": input_ids},
+                        padding=True,
+                        pad_to_multiple_of=self.pad_to_multiple_of,
+                        return_tensors=self.return_tensors
+                    )
+                    
+                    # Pad labels separately to match input_ids length
+                    max_length = batch["input_ids"].shape[1]
+                    padded_labels = []
+                    for label in labels:
+                        padded_label = label + [-100] * (max_length - len(label))
+                        padded_labels.append(padded_label)
+                    
+                    batch["labels"] = torch.tensor(padded_labels, dtype=torch.long)
+                    return batch
+            
+            data_collator = DataCollatorForCausalLM(
+                tokenizer=tokenizer,
+                pad_to_multiple_of=8 if actual_bf16_enabled or actual_fp16_enabled else None,
+                return_tensors="pt"
+            )
+        else:
+            data_collator = DataCollatorForSeq2Seq(
+                tokenizer=tokenizer,
+                model=model,
+                label_pad_token_id=-100,  # Use -100 for proper loss computation
+                pad_to_multiple_of=8 if actual_bf16_enabled or actual_fp16_enabled else None,
+                return_tensors="pt"
+            )
         
         # Training Arguments matching the working notebook structure
         use_gc = args.use_gradient_checkpointing
@@ -402,18 +528,63 @@ def main():
         # print(f"  gradient_checkpointing: {training_args_dict['gradient_checkpointing']}", flush=True)
         # print(f"  ddp_find_unused_parameters: {training_args_dict['ddp_find_unused_parameters']}", flush=True)
 
-        training_args = Seq2SeqTrainingArguments(**training_args_dict)
-        
-        trainer = EnhancedSeq2SeqTrainer(
-            model=model,
-            args=training_args,
-            train_dataset=tokenized_train,
-            eval_dataset=tokenized_eval,  # Will be None if eval_strategy is 'no'
-            tokenizer=tokenizer,
-            data_collator=data_collator,
-            label_smoothing=args.label_smoothing,
-            max_grad_norm=args.max_grad_norm,
-        )
+        # Use appropriate training arguments and trainer based on model type
+        if args.is_causal_lm or args.model_type == 'causal_lm':
+            training_args = TrainingArguments(**training_args_dict)
+            
+            # Create a causal LM trainer (extended from base Trainer)
+            class EnhancedCausalLMTrainer(Trainer):
+                def __init__(self, max_grad_norm=1.0, **kwargs):
+                    super().__init__(**kwargs)
+                    self.max_grad_norm = max_grad_norm
+                
+                def training_step(self, model, inputs, num_items_in_batch=None):
+                    """Training step with gradient clipping for causal LM."""
+                    model.train()
+                    inputs = self._prepare_inputs(inputs)
+                    
+                    with self.compute_loss_context_manager():
+                        loss = self.compute_loss(model, inputs)
+                        
+                    if self.args.n_gpu > 1:
+                        loss = loss.mean()
+                        
+                    if self.args.gradient_accumulation_steps > 1 and not self.deepspeed:
+                        loss = loss / self.args.gradient_accumulation_steps
+                        
+                    self.accelerator.backward(loss)
+                        
+                    # Apply gradient clipping
+                    if self.max_grad_norm > 0:
+                        if hasattr(self.accelerator, 'clip_grad_norm_'):
+                            self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
+                        else:
+                            torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
+                            
+                    return loss.detach() / self.args.gradient_accumulation_steps
+            
+            trainer = EnhancedCausalLMTrainer(
+                model=model,
+                args=training_args,
+                train_dataset=tokenized_train,
+                eval_dataset=tokenized_eval,
+                tokenizer=tokenizer,
+                data_collator=data_collator,
+                max_grad_norm=args.max_grad_norm,
+            )
+        else:
+            training_args = Seq2SeqTrainingArguments(**training_args_dict)
+            
+            trainer = EnhancedSeq2SeqTrainer(
+                model=model,
+                args=training_args,
+                train_dataset=tokenized_train,
+                eval_dataset=tokenized_eval,  # Will be None if eval_strategy is 'no'
+                tokenizer=tokenizer,
+                data_collator=data_collator,
+                label_smoothing=args.label_smoothing,
+                max_grad_norm=args.max_grad_norm,
+            )
         
         logger.info("Starting training...")
         

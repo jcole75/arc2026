@@ -32,7 +32,7 @@ warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers") 
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 
-from transformers import AutoModelForSeq2SeqLM
+from transformers import AutoModelForSeq2SeqLM, AutoModelForCausalLM
 from torch.cuda import empty_cache
 try:
     from .tokenizer_utils import load_tokenizer
@@ -140,10 +140,26 @@ def setup_timeout(timeout_seconds):
 # load_tokenizer function removed - now using centralized tokenizer_utils.load_tokenizer
 
 
-def get_model(model_path, rank, use_torch_compile=False):
+def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
     tokenizer = load_tokenizer(model_path, mode='inference')  # Uses centralized utility
-    model = AutoModelForSeq2SeqLM.from_pretrained(model_path)
+    
+    # Load appropriate model type
+    if is_causal_lm or model_type == 'causal_lm':
+        model = AutoModelForCausalLM.from_pretrained(model_path)
+        logger.info(f"[Rank {rank}] Loaded causal LM (decoder-only) model")
+        
+        # Fix padding token for causal LM models
+        if tokenizer.pad_token is None:
+            tokenizer.pad_token = tokenizer.eos_token
+            logger.info(f"[Rank {rank}] Set pad_token to eos_token for causal LM: {tokenizer.pad_token}")
+    else:
+        model = AutoModelForSeq2SeqLM.from_pretrained(model_path)
+        logger.info(f"[Rank {rank}] Loaded seq2seq (encoder-decoder) model")
+    
+    logger.info(f"[Rank {rank}] Tokenizer pad token ID: {tokenizer.pad_token_id}")
+    logger.info(f"[Rank {rank}] Tokenizer EOS token ID: {tokenizer.eos_token_id}")
+    
     model.to(device)
     model.eval() # Set to evaluation mode
     
@@ -193,16 +209,119 @@ def dynamic_batch_worker(task_list_with_prompts, max_tokens_per_batch):
     return batches
 
 
+def multipredict_causal_lm(model, tokenizer, device, prompts_for_batch,
+                          num_beams=1, num_return_sequences=1,
+                          top_k=None, top_p=None, temperature=1.0, max_generation_length=600,
+                          max_length=4096, use_mixed_precision=False):
+    """
+    Multipredict function specifically for causal LM (decoder-only) models.
+    """
+    if not prompts_for_batch:
+        return []
+
+    actual_num_return_sequences = num_return_sequences  # For causal LM, we can generate multiple sequences
+    default_text_outputs_for_one_prompt = [""] * actual_num_return_sequences
+    
+    try:
+        # For causal LM, we just tokenize the prompt and generate continuation
+        # Calculate maximum input length, ensuring it's positive
+        max_input_length = max(1, max_length - max_generation_length) if max_generation_length < max_length else max_length // 2
+        
+        tokenized_inputs = tokenizer(
+            prompts_for_batch, return_tensors="pt", padding=True, 
+            truncation=True, max_length=max_input_length
+        )
+        input_ids = tokenized_inputs.input_ids.to(device)
+        attention_mask = tokenized_inputs.attention_mask.to(device)
+    except Exception as e:
+        logger.error(f"Tokenization failed in multipredict_causal_lm: {e}")
+        return [list(default_text_outputs_for_one_prompt) for _ in prompts_for_batch]
+
+    gen_kwargs = {
+        "max_new_tokens": max_generation_length,  # Use max_new_tokens instead of max_length for causal LM
+        "pad_token_id": tokenizer.eos_token_id if tokenizer.pad_token_id is None else tokenizer.pad_token_id,
+        "eos_token_id": tokenizer.eos_token_id,
+        "do_sample": True,  # Causal LMs typically use sampling
+        "num_return_sequences": actual_num_return_sequences,
+        "early_stopping": True,
+    }
+
+    # Set generation parameters
+    if temperature is not None and temperature > 0.0:
+        gen_kwargs["temperature"] = float(temperature)
+    if top_k is not None and top_k > 0:
+        gen_kwargs["top_k"] = top_k
+    if top_p is not None and 0.0 < top_p < 1.0:
+        gen_kwargs["top_p"] = top_p
+
+    # Force sampling mode for better diversity with causal LMs
+    if num_beams > 1:
+        gen_kwargs["num_beams"] = num_beams
+        gen_kwargs["do_sample"] = False  # Use beam search if num_beams > 1
+    
+    raw_text_outputs_for_batch = []
+    
+    try:
+        with torch.no_grad():
+            if use_mixed_precision and torch.cuda.is_available():
+                compute_dtype = torch.float16
+                if hasattr(torch.cuda, 'is_bf16_supported') and torch.cuda.is_bf16_supported():
+                    compute_dtype = torch.bfloat16
+                with torch.amp.autocast(device_type="cuda", dtype=compute_dtype):
+                    model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+            else:
+                model_outputs = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+        
+        # For causal LM, we need to extract only the generated part (after the input)
+        generated_sequences = []
+        batch_size = input_ids.shape[0]
+        input_length = input_ids.shape[1]
+        
+        for i in range(model_outputs.shape[0]):
+            # Extract only the newly generated tokens (skip the input prompt)
+            generated_part = model_outputs[i][input_length:]
+            generated_sequences.append(generated_part)
+        
+        # Decode the generated sequences
+        decoded_texts_flat = tokenizer.batch_decode(generated_sequences, skip_special_tokens=True)
+        
+        # Group decoded texts by original prompt
+        num_prompts_in_batch = len(prompts_for_batch)
+        for i in range(num_prompts_in_batch):
+            start_idx = i * actual_num_return_sequences
+            end_idx = start_idx + actual_num_return_sequences
+            texts_for_this_prompt = decoded_texts_flat[start_idx:end_idx]
+            raw_text_outputs_for_batch.append(texts_for_this_prompt)
+            
+    except Exception as e:
+        logger.error(f"model.generate failed in multipredict_causal_lm: {e}", exc_info=True)
+        raw_text_outputs_for_batch = [list(default_text_outputs_for_one_prompt) for _ in prompts_for_batch]
+            
+    return raw_text_outputs_for_batch
+
+
 def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of prompt strings
                  num_beams=1, num_return_sequences=1,
                  top_k=None, top_p=None, temperature=1.0, max_generation_length=600,
                  max_input_length=2048, use_mixed_precision=False,
-                 use_diverse_beam_search=False, diverse_num_groups=2, diverse_penalty=0.5):
+                 use_diverse_beam_search=False, diverse_num_groups=2, diverse_penalty=0.5,
+                 # Causal LM specific parameters
+                 model_type='seq2seq', is_causal_lm=False, max_length=4096):
     
     if not prompts_for_batch:
         return [] # Return empty list if no prompts
 
-    # Default output for each prompt if generation fails for it
+    # Route to appropriate function based on model type
+    if is_causal_lm or model_type == 'causal_lm':
+        return multipredict_causal_lm(
+            model, tokenizer, device, prompts_for_batch,
+            num_beams=num_beams, num_return_sequences=num_return_sequences,
+            top_k=top_k, top_p=top_p, temperature=temperature,
+            max_generation_length=max_generation_length,
+            max_length=max_length, use_mixed_precision=use_mixed_precision
+        )
+
+    # Default output for each prompt if generation fails for it (seq2seq models)
     actual_num_return_sequences = min(num_return_sequences, num_beams)
     default_text_outputs_for_one_prompt = [""] * actual_num_return_sequences
     
@@ -346,7 +465,9 @@ def multipredict_adaptive(model, tokenizer, device, prompts_for_batch,
                          max_input_length=2048, use_mixed_precision=False,
                          use_diverse_beam_search=False, diverse_num_groups=2, diverse_penalty=0.5,
                          # OOM handling parameters
-                         oom_reduction_factor=0.5, min_batch_size=1, max_oom_retries=3):
+                         oom_reduction_factor=0.5, min_batch_size=1, max_oom_retries=3,
+                         # Causal LM specific parameters
+                         model_type='seq2seq', is_causal_lm=False, max_length=4096):
     """
     Adaptive version of multipredict that handles OOM by splitting batches.
     Automatically reduces batch size and retries when GPU OOM occurs.
@@ -369,7 +490,8 @@ def multipredict_adaptive(model, tokenizer, device, prompts_for_batch,
             use_mixed_precision=use_mixed_precision,
             use_diverse_beam_search=use_diverse_beam_search,
             diverse_num_groups=diverse_num_groups,
-            diverse_penalty=diverse_penalty
+            diverse_penalty=diverse_penalty,
+            model_type=model_type, is_causal_lm=is_causal_lm, max_length=max_length
         )
     
     all_results = []
@@ -398,7 +520,8 @@ def multipredict_adaptive(model, tokenizer, device, prompts_for_batch,
                 use_mixed_precision=use_mixed_precision,
                 use_diverse_beam_search=use_diverse_beam_search,
                 diverse_num_groups=diverse_num_groups,
-                diverse_penalty=diverse_penalty
+                diverse_penalty=diverse_penalty,
+                model_type=model_type, is_causal_lm=is_causal_lm, max_length=max_length
             )
             
             # Success! Add results and move to next batch
@@ -459,7 +582,9 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
     
     try:
         use_torch_compile_setting = worker_settings.get('use_torch_compile', False)
-        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting)
+        model_type = worker_settings.get('model_type', 'seq2seq')
+        is_causal_lm = worker_settings.get('is_causal_lm', False)
+        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm)
         
         eval_batch_size = worker_settings.get('eval_batch_size', 16) # This is max batch size for fixed batching
         use_dynamic_batching_setting = worker_settings.get('use_dynamic_batching', False)
@@ -579,7 +704,11 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                         # OOM handling parameters
                         oom_reduction_factor=worker_settings.get('oom_reduction_factor', 0.5),
                         min_batch_size=worker_settings.get('min_batch_size', 1),
-                        max_oom_retries=worker_settings.get('max_oom_retries', 3)
+                        max_oom_retries=worker_settings.get('max_oom_retries', 3),
+                        # Causal LM specific parameters
+                        model_type=model_type,
+                        is_causal_lm=is_causal_lm,
+                        max_length=worker_settings.get('max_length', 4096)
                     )
                     
                     # Place results back into all_raw_text_groups_ordered using original_indices
