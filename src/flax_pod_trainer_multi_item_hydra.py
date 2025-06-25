@@ -1394,6 +1394,8 @@ if __name__ == "__main__":
 # use_fast_tokenizer: true
 # dtype: "bfloat16" # Set to "bfloat16" for TPUs, "float32" for GPUs without bfloat16 support
 # use_auth_token: false
+# pad_token_id: null
+# decoder_start_token_id: null
 #
 # # Tokenizer Dropout configuration
 # tokenizer_dropout:
