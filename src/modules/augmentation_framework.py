@@ -983,8 +983,9 @@ class CombineAugmentation(AugmentationBase):
         config = AUGMENTATION_CONFIG.get('combine', {})
         max_combine = config.get('max_tasks_to_combine', 3)
         methods = config.get('test_board_combination_methods', ['horizontal', 'vertical', 'color_separator_horizontal', 'color_separator_vertical'])
+        augment_train_pairs = config.get('augment_train_pairs', True)
         
-        debug_print(f"  Combine config: max_combine={max_combine}, methods={methods}")
+        debug_print(f"  Combine config: max_combine={max_combine}, methods={methods}, augment_train_pairs={augment_train_pairs}")
         
         generated_count = 0
         max_attempts_per_variant = 5  # Maximum retry attempts for each variant
@@ -1000,7 +1001,7 @@ class CombineAugmentation(AugmentationBase):
                     
                     debug_print(f"  Creating variant {i+1}, attempt {attempt+1}: method={variant_method}, num_to_combine={variant_num_combine}")
                     
-                    result = self._create_combined_task(task, variant_num_combine, variant_method)
+                    result = self._create_combined_task(task, variant_num_combine, variant_method, augment_train_pairs)
                     
                     # Check if combination failed
                     if result is None or result[0] is None:
@@ -1042,21 +1043,11 @@ class CombineAugmentation(AugmentationBase):
         return augmented_tasks, decoder_descriptions
     
     def apply_decoder(self, grid: List[List[int]], decoder_desc: Dict) -> List[List[int]]:
-        """Split the combined output back into constituent parts."""
+        """Split the combined output and return the first part (original task solution)."""
         try:
-            method = decoder_desc.get('method', 'horizontal')
-            original_sizes = decoder_desc.get('original_sizes', [])
-            separator_color = decoder_desc.get('separator_color', 9)
-            
-            debug_print(f"Applying combine decoder: method={method}, sizes={original_sizes}")
-            
-            # Use the new safe split function
-            split_grids, success = self._split_combined_grid(grid, method, original_sizes, separator_color)
-            
-            if success and split_grids:
-                # For now, return the first split grid (primary task solution)
-                # In the future, this could be extended to return all split grids for multi-task voting
-                debug_print(f"Successfully split into {len(split_grids)} grids, returning first")
+            # Use the multi-task decoder and just return the first result
+            split_grids, _ = self.apply_decoder_multi_task(grid, decoder_desc)
+            if split_grids:
                 return split_grids[0]
             else:
                 debug_print(f"Split failed or no grids returned, returning original")
@@ -1066,53 +1057,117 @@ class CombineAugmentation(AugmentationBase):
             debug_print(f"Error applying combine decoder: {e}")
             return grid
     
-    def apply_decoder_multi_task(self, grid: List[List[int]], decoder_desc: Dict) -> List[List[List[int]]]:
+    def apply_decoder_multi_task(self, model_output: Any, decoder_desc: Dict) -> Tuple[List[List[List[int]]], Optional[List[List[int]]]]:
         """
-        Split the combined output back into ALL constituent parts for multi-task voting.
+        Parse and split a combined output back into ALL constituent parts for multi-task voting.
+        This method can handle either a pre-parsed grid or the raw text output from the model.
         
-        This is a new method that can be used by inference systems that want to
-        get solutions for all sub-tasks in a combined task for ensemble voting.
-        
+        Args:
+            model_output: The combined output to decode (can be a grid or raw text string).
+            decoder_desc: The decoder description with metadata.
+
         Returns:
-            List of grids, one for each sub-task in the original combination
+            Tuple of (list_of_split_grids, combined_grid).
+            `combined_grid` is the large grid before splitting, for visualization.
         """
         try:
+            combined_grid = None
+            if isinstance(model_output, str):
+                # New path: Parse from raw text using decoder metadata for strictness
+                combined_grid = self._parse_combined_grid_from_text(model_output, decoder_desc)
+            elif isinstance(model_output, list):
+                # Old path: Assume it's a pre-parsed grid
+                combined_grid = model_output
+            
+            if not combined_grid:
+                debug_print(f"Could not parse or obtain a valid combined grid from model output.")
+                return [], None
+
             method = decoder_desc.get('method', 'horizontal')
             original_sizes = decoder_desc.get('original_sizes', [])
             separator_color = decoder_desc.get('separator_color', 9)
-            variant_transformations = decoder_desc.get('variant_transformations', [])
             
             debug_print(f"Applying multi-task combine decoder: method={method}, sizes={original_sizes}")
             
             # Step 1: Use the safe split function to separate spatially
-            split_grids, success = self._split_combined_grid(grid, method, original_sizes, separator_color)
+            split_grids, success = self._split_combined_grid(combined_grid, method, original_sizes, separator_color)
             
             if success and split_grids:
                 debug_print(f"Successfully split into {len(split_grids)} grids")
-                
-                # Step 2: Apply reverse transformations to each split grid
-                decoded_grids = []
-                for i, split_grid in enumerate(split_grids):
-                    if i < len(variant_transformations):
-                        transform_info = variant_transformations[i]
-                        reversed_grid = self._reverse_transformation(split_grid, transform_info)
-                        decoded_grids.append(reversed_grid)
-                        debug_print(f"Applied reverse transformation to grid {i+1}: {transform_info.get('type', 'unknown')}")
-                    else:
-                        # No transformation info available, use grid as-is
-                        decoded_grids.append(split_grid)
-                        debug_print(f"No transformation info for grid {i+1}, using as-is")
-                
-                debug_print(f"Successfully decoded {len(decoded_grids)} grids with transformations reversed")
-                return decoded_grids
+                return split_grids, combined_grid
             else:
                 debug_print(f"Multi-task split failed, returning original as single task")
-                return [grid]
+                return [combined_grid], combined_grid
             
         except Exception as e:
             debug_print(f"Error applying multi-task combine decoder: {e}")
-            return [grid]
-    
+            return [model_output] if isinstance(model_output, list) else [], None
+
+    def _parse_combined_grid_from_text(self, text: str, decoder_desc: Dict) -> Optional[List[List[int]]]:
+        """
+        Strictly parse the model's text output into a combined grid using decoder metadata.
+        This prevents issues with ragged or incorrectly sized model outputs.
+        """
+        import re
+        try:
+            # 1. Clean the text to get only digits
+            parts = re.sub(r'[^0-9 ]', '', text).strip().split(' ')
+            # The first few parts are metadata from the model, we only want the grid part.
+            # A safe heuristic is to find the first long string of digits.
+            digit_str = ""
+            for part in parts:
+                if len(part) > 20: # Heuristic for grid data
+                    digit_str += part
+            
+            if not digit_str: # Fallback if heuristic fails
+                digit_str = "".join([p for p in parts if p.isdigit()])
+
+            digits = [int(d) for d in digit_str]
+            
+            # 2. Get expected dimensions from decoder
+            method = decoder_desc.get('method', 'horizontal')
+            original_sizes = decoder_desc.get('original_sizes', [])
+            num_combined = decoder_desc.get('num_combined', len(original_sizes))
+            separator_color = decoder_desc.get('separator_color')
+
+            if not original_sizes:
+                return None
+            
+            # 3. Calculate expected total dimensions
+            total_h, total_w = 0, 0
+            if 'horizontal' in method:
+                total_h = max(s['height'] for s in original_sizes)
+                total_w = sum(s['width'] for s in original_sizes)
+                if separator_color is not None:
+                     total_h += (num_combined - 1)
+            elif 'vertical' in method:
+                total_h = sum(s['height'] for s in original_sizes)
+                total_w = max(s['width'] for s in original_sizes)
+                if separator_color is not None:
+                    total_w += (num_combined - 1)
+            
+            expected_cells = total_h * total_w
+            
+            # 4. Validate and reshape
+            if len(digits) != expected_cells:
+                debug_print(f"Strict parse failed: Mismatch in cell count. Expected {expected_cells}, got {len(digits)}.")
+                return None
+
+            # Reshape the flat list of digits into the grid
+            grid = [digits[i * total_w : (i + 1) * total_w] for i in range(total_h)]
+            
+            # Final validation
+            if not is_grid(grid):
+                debug_print(f"Strict parse failed: Reshaped grid is invalid.")
+                return None
+
+            debug_print(f"Strict parse successful: Created {total_w}x{total_h} grid.")
+            return grid
+
+        except Exception as e:
+            debug_print(f"Exception in _parse_combined_grid_from_text: {e}")
+            return None
+
     def _validate_task(self, task: Dict) -> bool:
         """Validate task structure for combine augmentation."""
         train_examples = task.get('train', [])
@@ -1123,7 +1178,7 @@ class CombineAugmentation(AugmentationBase):
             'input' in test_examples[0] and is_grid(test_examples[0]['input'])
         )
     
-    def _create_combined_task(self, task: Dict, num_to_combine: int, method: str) -> Tuple[Dict, List[Dict], List[Dict]]:
+    def _create_combined_task(self, task: Dict, num_to_combine: int, method: str, augment_train_pairs: bool = True) -> Tuple[Dict, List[Dict], List[Dict]]:
         """Create a synthetic combined task by replicating the current task."""
         # For simplicity, we'll create variations of the same task and combine them
         # In a real implementation, this would combine different tasks from a task pool
@@ -1185,56 +1240,62 @@ class CombineAugmentation(AugmentationBase):
                     'height': len(test_input)
                 })
         
-        # Combine training examples using the same method as test data
-        # Create a choice: either merge all training examples OR combine them spatially
-        # For better consistency, we'll combine training examples using the same method
+        # Handle training examples based on augment_train_pairs setting
         combined_train = []
         
-        # First, collect all training examples from different training task variants
-        train_collections = []
-        for variant_task in train_tasks_to_combine:
-            train_examples = variant_task.get('train', [])
-            train_collections.append(train_examples)
-        
-        # Determine how many training examples to create
-        max_train_examples = max(len(collection) for collection in train_collections) if train_collections else 0
-        
-        # Create combined training examples by spatially combining inputs and outputs
-        for train_idx in range(max_train_examples):
-            train_input_boards = []
-            train_output_boards = []
+        if augment_train_pairs:
+            # Original behavior: combine training examples using the same method as test data
+            debug_print("Augmenting training pairs: combining training examples spatially")
             
-            # Collect inputs and outputs from each task variant for this training example index
-            for collection in train_collections:
-                if train_idx < len(collection):
-                    train_input_boards.append(collection[train_idx].get('input', []))
-                    train_output_boards.append(collection[train_idx].get('output', []))
-                else:
-                    # If this task has fewer training examples, use the last one
-                    if collection:
-                        train_input_boards.append(collection[-1].get('input', []))
-                        train_output_boards.append(collection[-1].get('output', []))
-            
-            # Combine the inputs and outputs using the same method as test data
-            if train_input_boards:
-                combined_train_input, _, train_input_success = self._validate_and_combine_grids(
-                    train_input_boards, method, 9
-                )
-                combined_train_output, _, train_output_success = self._validate_and_combine_grids(
-                    train_output_boards, method, 9
-                )
-                
-                if train_input_success and train_output_success:
-                    combined_train.append({
-                        'input': combined_train_input,
-                        'output': combined_train_output
-                    })
-        
-        # If no combined training examples were created, fall back to merging individual examples
-        if not combined_train:
-            debug_print("Falling back to merging individual training examples")
+            # First, collect all training examples from different training task variants
+            train_collections = []
             for variant_task in train_tasks_to_combine:
-                combined_train.extend(variant_task.get('train', []))
+                train_examples = variant_task.get('train', [])
+                train_collections.append(train_examples)
+            
+            # Determine how many training examples to create
+            max_train_examples = max(len(collection) for collection in train_collections) if train_collections else 0
+            
+            # Create combined training examples by spatially combining inputs and outputs
+            for train_idx in range(max_train_examples):
+                train_input_boards = []
+                train_output_boards = []
+                
+                # Collect inputs and outputs from each task variant for this training example index
+                for collection in train_collections:
+                    if train_idx < len(collection):
+                        train_input_boards.append(collection[train_idx].get('input', []))
+                        train_output_boards.append(collection[train_idx].get('output', []))
+                    else:
+                        # If this task has fewer training examples, use the last one
+                        if collection:
+                            train_input_boards.append(collection[-1].get('input', []))
+                            train_output_boards.append(collection[-1].get('output', []))
+                
+                # Combine the inputs and outputs using the same method as test data
+                if train_input_boards:
+                    combined_train_input, _, train_input_success = self._validate_and_combine_grids(
+                        train_input_boards, method, 9
+                    )
+                    combined_train_output, _, train_output_success = self._validate_and_combine_grids(
+                        train_output_boards, method, 9
+                    )
+                    
+                    if train_input_success and train_output_success:
+                        combined_train.append({
+                            'input': combined_train_input,
+                            'output': combined_train_output
+                        })
+            
+            # If no combined training examples were created, fall back to merging individual examples
+            if not combined_train:
+                debug_print("Falling back to merging individual training examples")
+                for variant_task in train_tasks_to_combine:
+                    combined_train.extend(variant_task.get('train', []))
+        else:
+            # New behavior: don't augment training pairs, just use original training examples
+            debug_print("Not augmenting training pairs: using original training examples")
+            combined_train = original_train.copy() if original_train else []
         
         # Combine test boards based on method with validation (using test task variants)
         test_input_boards = [variant.get('test', [{}])[0].get('input', []) for variant in test_tasks_to_combine]

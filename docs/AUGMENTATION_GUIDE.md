@@ -118,9 +118,10 @@ AUGMENTATION_CONFIG = {
         'reversible': True,
         'use_for_ttt': True,
         'use_for_inference': True,
-        'weight': 0.3,
+        'weight': 1.0,
         'max_tasks_to_combine': 3,
-        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator'],
+        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator_horizontal', 'color_separator_vertical'],
+        'augment_train_pairs': True,  # Set to False to only combine test pairs
         'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
     },
     'mixup': {
@@ -242,9 +243,10 @@ def _combine_grids_with_separator(self, grids, separator_color=9):
 ### Configuration Options
 
 - **max_tasks_to_combine**: Maximum number of tasks to merge (default: 3)
-- **test_board_combination_methods**: List of combination methods ['horizontal', 'vertical', 'color_separator']
+- **test_board_combination_methods**: List of combination methods ['horizontal', 'vertical', 'color_separator_horizontal', 'color_separator_vertical']
+- **augment_train_pairs**: Whether to augment/combine training pairs (default: True). If False, only test pairs are combined
 - **enabled**: Set to `True` to enable (currently enabled)
-- **weight**: Relative frequency (0.3)
+- **weight**: Relative frequency (1.0)
 
 ### Use Cases
 
@@ -252,6 +254,34 @@ def _combine_grids_with_separator(self, grids, separator_color=9):
 2. **Spatial Reasoning**: Learning to work with larger, more complex grid arrangements
 3. **Context Switching**: Developing ability to handle different sub-problems within one context
 4. **Robustness Training**: Handling grids of varying dimensions and complexity
+
+### Training Pair Augmentation Control
+
+The `augment_train_pairs` option controls whether training examples are also combined spatially:
+
+#### When `augment_train_pairs = True` (Default)
+- Both training and test examples are combined using the same method
+- Training examples from multiple task variants are spatially combined
+- Results in larger, more complex training examples that match test complexity
+- Best for models that need to learn complex spatial relationships
+
+#### When `augment_train_pairs = False`
+- Only test examples are combined spatially
+- Training examples remain in their original, simpler form
+- The model learns from simple examples but must generalize to complex test cases
+- Useful when you want to test the model's ability to generalize from simple to complex patterns
+
+**Example Usage:**
+```python
+# To disable training pair augmentation
+AUGMENTATION_CONFIG = {
+    'combine': {
+        'enabled': True,
+        'augment_train_pairs': False,  # Only combine test pairs
+        # ... other settings
+    }
+}
+```
 
 ### Decoder Requirements
 
