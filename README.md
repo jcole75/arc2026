@@ -45,7 +45,6 @@ Our solution uses a sophisticated approach combining multiple advanced technique
 - `dataset_generator.py` - TTT and inference dataset generation
 - `augmentation_framework.py` - Advanced data augmentation system
 - `transformations.py` - Grid transformation and augmentation logic
-- `tokenizer_utils.py` - Tokenizer utilities and configurations
 
 **Output & Analysis:**
 - `submission_handler.py` - Final submission file creation
@@ -190,7 +189,6 @@ arc2025solution/
     │   ├── dataset_generator.py        # Dataset generation
     │   ├── augmentation_framework.py   # Data augmentation system
     │   ├── transformations.py          # Grid transformations
-    │   ├── tokenizer_utils.py          # Tokenizer utilities
     │   ├── submission_handler.py       # Submission file creation
     │   ├── confidence_filter.py        # Prediction filtering
     │   ├── scoring.py                  # Evaluation utilities

@@ -133,7 +133,6 @@ output_sequences = diverse_beam_search_generate(
 2. **Memory issues**: Reduce `diverse_num_groups` or `num_beams`
 3. **Poor diversity**: Increase `diverse_penalty`
 4. **Poor quality**: Decrease `diverse_penalty`
-5. **TPU Warning**: This warning is now removed as the feature is implemented.
 
 ### Debug Options
 - Set `DEBUG_MODE = True` in config to see generation details
