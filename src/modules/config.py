@@ -94,80 +94,6 @@ GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
 EXPAND_FACTOR = 0
 PRUNE_FACTOR = 0
 
-# MODEL TYPE DETECTION
-def detect_model_type(model_path_or_name):
-    """
-    Detect if a model is causal LM (decoder-only) or seq2seq (encoder-decoder)
-    
-    Args:
-        model_path_or_name (str): Model path or name
-        
-    Returns:
-        str: 'causal_lm' for decoder-only models, 'seq2seq' for encoder-decoder models
-    """
-    import os
-    from pathlib import Path
-    
-    # First try to detect from model configuration if it's a local path
-    if os.path.exists(model_path_or_name):
-        try:
-            from transformers import AutoConfig
-            config = AutoConfig.from_pretrained(model_path_or_name)
-            config_class_name = config.__class__.__name__.lower()
-            
-            # Causal LM configuration classes
-            causal_lm_configs = [
-                'gpt2config', 'gptjconfig', 'gptneoxconfig', 'llamaconfig', 
-                'mistralconfig', 'qwenconfig', 'gemmaconfig', 'phiconfig',
-                'falconconfig', 'bloomconfig', 'optconfig', 'codellama'
-            ]
-            
-            # Seq2seq configuration classes
-            seq2seq_configs = [
-                't5config', 'bartconfig', 'pegasusconfig', 'mbartconfig',
-                'mt5config', 'byt5config', 'ul2config', 'encodedecoderconfig'
-            ]
-            
-            for config_type in causal_lm_configs:
-                if config_type in config_class_name:
-                    return 'causal_lm'
-                    
-            for config_type in seq2seq_configs:
-                if config_type in config_class_name:
-                    return 'seq2seq'
-                    
-        except Exception as e:
-            print(f"Warning: Could not load model config from {model_path_or_name}: {e}")
-            # Fall back to name-based detection
-    
-    # Fallback to name-based detection
-    model_name = model_path_or_name.lower()
-    
-    # Causal LM (decoder-only) models
-    causal_lm_indicators = [
-        'gpt', 'llama', 'mistral', 'qwen', 'gemma', 'phi', 'falcon', 'bloom',
-        'opt', 'pythia', 'stablelm', 'deepseek', 'codegen', 'santacoder',
-        'starcoder', 'codellama', 'wizard', 'vicuna', 'alpaca', 'orca'
-    ]
-    
-    # Seq2seq (encoder-decoder) models  
-    seq2seq_indicators = [
-        't5', 'bart', 'pegasus', 'mbart', 'mt5', 'byt5', 'ul2', 'flan-t5',
-        'codet5', 'lt5', 'arc-lt5'
-    ]
-    
-    # Check for causal LM indicators
-    for indicator in causal_lm_indicators:
-        if indicator in model_name:
-            return 'causal_lm'
-    
-    # Check for seq2seq indicators
-    for indicator in seq2seq_indicators:
-        if indicator in model_name:
-            return 'seq2seq'
-    
-    # Default to seq2seq for backward compatibility
-    return 'seq2seq'
 
 # CAUSAL LM CONFIGURATION
 CAUSAL_LM_CONFIG = {
@@ -268,7 +194,7 @@ if IS_KAGGLE:
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
         # '/kaggle/input/codet5-small',
-        'microsoft/DialoGPT-small'
+        'Qwen/Qwen3-0.6B'
     ]
 elif IS_SKYPILOT:
     # SkyPilot cluster - use dummy model for now, user will configure manually
@@ -485,6 +411,7 @@ AUGMENTATION_CONFIG = {
 MODEL_SETTINGS = {
     '/kaggle/input/codet5-large': {
         'general': {
+            'model_type': 'seq2seq',
             'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
             'ttt_enabled': True,
             'max_input_length': 2600,
@@ -556,6 +483,7 @@ MODEL_SETTINGS = {
     },
     '/kaggle/input/lt5-arc': {
         'general': {
+            'model_type': 'seq2seq',
             'airv_enabled': True,
             'ttt_enabled': True,
             'max_input_length': 3400,
@@ -626,6 +554,7 @@ MODEL_SETTINGS = {
     },
     '/kaggle/input/codet5-small': {
         'general': {
+            'model_type': 'seq2seq',
             'airv_enabled': True,
             'ttt_enabled': True,
             'max_input_length': 3800,
@@ -697,6 +626,7 @@ MODEL_SETTINGS = {
     },     
     '/kaggle/input/arc-lt5-large': {
         'general': {
+            'model_type': 'seq2seq',
             'airv_enabled': True,
             'ttt_enabled': True,
             'max_input_length': 2000,
@@ -764,8 +694,59 @@ MODEL_SETTINGS = {
             'max_oom_retries': 3,              # Maximum number of OOM retry attempts
         }
     },
-    'local-dummy-model': { # Example for local testing
+    'Qwen/Qwen3-0.6B': {
         'general': {
+            'model_type': 'causal_lm',
+            'airv_enabled': False,
+            'ttt_enabled': False,
+            'max_length': 1200,
+            'enable_token_filtering': False,
+        },
+        'training': {
+            'self_ensemble_count': 1, 
+            'model_averaging': False,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.01,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 8, 
+            'gradient_checkpointing': True, 
+            'use_bf16': True,
+            'train_batch_size': 1,  # Larger batch for small model
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 10000,
+            'logging_steps': 5,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 200,
+                'max_inference_augs_per_task': 200,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 100,
+                'ttt_aug_item_max_multiplier': 1.0,
+                'inference_aug_item_max_multiplier': 1.0,
+                'low_item_threshold': 1 if TEST_MODE else 3
+            },
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 3,
+            'num_beams': 1,  # Use sampling for causal LM
+            'num_return_sequences': 1,
+            'top_k': 40,
+            'top_p': 0.9,
+            'temperature': 0.8,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': False,
+            'max_tokens_per_batch': 20000,
+            'use_diverse_beam_search': False,
+            'oom_reduction_factor': 0.5,
+            'min_batch_size': 1,
+            'max_oom_retries': 3,
+        }
+    },
+    'local-dummy-model': {
+        'general': {
+            'model_type': 'seq2seq',
             'airv_enabled': False, # Test 0-shot locally
             'ttt_enabled': True,
             'max_input_length': 512,
@@ -801,263 +782,11 @@ MODEL_SETTINGS = {
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 3,              # Maximum number of OOM retry attempts
         }
-    },
-    # Example causal LM model configurations
-    '/kaggle/input/llama-2-7b': {
-        'general': {
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_length': 4096,  # Single max_length for causal LM
-            'enable_token_filtering': False,  # Causal LMs don't need token filtering
-            'model_type': 'causal_lm',  # Explicit model type
-        },
-        'training': {
-            'self_ensemble_count': 2,
-            'model_averaging': False,
-            'learning_rate': 1e-5,  # Lower LR for large causal LMs
-            'weight_decay': 0.01,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 32,  # Higher accumulation for large models
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'train_batch_size': 1,  # Small batch size for large models
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 30000,
-            'logging_steps': 10,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 200,
-                'max_inference_augs_per_task': 80,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 1000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 2 if TEST_MODE else 10
-            },
-        },
-        'inference': {
-            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 15000,
-            'eval_batch_size': 4,
-            'num_beams': 1,  # Causal LMs typically use sampling, not beam search
-            'num_return_sequences': 4,
-            'top_k': 50,
-            'top_p': 0.9,
-            'temperature': 0.7,
-            'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
-            'max_tokens_per_batch': 100000,
-            'use_diverse_beam_search': False,  # Not recommended for causal LMs
-            'oom_reduction_factor': 0.3,
-            'min_batch_size': 1,
-            'max_oom_retries': 5,
-        }
-    },
-    '/kaggle/input/codellama-7b': {
-        'general': {
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_length': 4096,
-            'enable_token_filtering': False,
-            'model_type': 'causal_lm',
-        },
-        'training': {
-            'self_ensemble_count': 2,
-            'model_averaging': False,
-            'learning_rate': 2e-5,  # Slightly higher for code-focused model
-            'weight_decay': 0.01,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 16,
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'train_batch_size': 2,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 40000,
-            'logging_steps': 10,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 250,
-                'max_inference_augs_per_task': 100,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 1500,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 2 if TEST_MODE else 12
-            },
-        },
-        'inference': {
-            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 18000,
-            'eval_batch_size': 6,
-            'num_beams': 1,
-            'num_return_sequences': 4,
-            'top_k': 50,
-            'top_p': 0.9,
-            'temperature': 0.7,
-            'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
-            'max_tokens_per_batch': 120000,
-            'use_diverse_beam_search': False,
-            'oom_reduction_factor': 0.3,
-            'min_batch_size': 1,
-            'max_oom_retries': 5,
-        }
-    },
-    # Small causal LM models for testing
-    'microsoft/DialoGPT-small': {
-        'general': {
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_length': 1024,  # Smaller context for testing
-            'enable_token_filtering': False,
-            'model_type': 'causal_lm',
-        },
-        'training': {
-            'self_ensemble_count': 1,  # Single run for testing
-            'model_averaging': False,
-            'learning_rate': 5e-5,  # Higher LR for small model
-            'weight_decay': 0.01,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 8,  # Lower for small model
-            'gradient_checkpointing': False,  # Not needed for small model
-            'use_bf16': True,
-            'train_batch_size': 2,  # Larger batch for small model
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
-            'logging_steps': 5,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 50,
-                'max_inference_augs_per_task': 20,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 100,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 1 if TEST_MODE else 3
-            },
-        },
-        'inference': {
-            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 40,
-            'num_beams': 1,  # Use sampling for causal LM
-            'num_return_sequences': 3,
-            'top_k': 40,
-            'top_p': 0.9,
-            'temperature': 0.8,
-            'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
-            'max_tokens_per_batch': 20000,
-            'use_diverse_beam_search': False,
-            'oom_reduction_factor': 0.5,
-            'min_batch_size': 1,
-            'max_oom_retries': 3,
-        }
-    },
-    'gpt2': {
-        'general': {
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_length': 1024,  # GPT-2 max context length
-            'enable_token_filtering': False,
-            'model_type': 'causal_lm',
-        },
-        'training': {
-            'self_ensemble_count': 1,
-            'model_averaging': False,
-            'learning_rate': 5e-5,
-            'weight_decay': 0.01,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 8,
-            'gradient_checkpointing': False,
-            'use_bf16': True,
-            'train_batch_size': 4,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 5000,
-            'logging_steps': 5,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 50,
-                'max_inference_augs_per_task': 20,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 100,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 1 if TEST_MODE else 3
-            },
-        },
-        'inference': {
-            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 2000,
-            'eval_batch_size': 8,
-            'num_beams': 1,
-            'num_return_sequences': 3,
-            'top_k': 40,
-            'top_p': 0.9,
-            'temperature': 0.8,
-            'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
-            'max_tokens_per_batch': 20000,
-            'use_diverse_beam_search': False,
-            'oom_reduction_factor': 0.5,
-            'min_batch_size': 1,
-            'max_oom_retries': 3,
-        }
-    },
-    'Salesforce/codegen-350M-mono': {
-        'general': {
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_length': 2048,  # CodeGen context length
-            'enable_token_filtering': False,
-            'model_type': 'causal_lm',
-        },
-        'training': {
-            'self_ensemble_count': 1,
-            'model_averaging': False,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.01,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 8,
-            'gradient_checkpointing': False,
-            'use_bf16': True,
-            'train_batch_size': 3,  # Slightly smaller batch
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 8000,
-            'logging_steps': 5,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 80,
-                'max_inference_augs_per_task': 30,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 200,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 1 if TEST_MODE else 5
-            },
-        },
-        'inference': {
-            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 3000,
-            'eval_batch_size': 6,
-            'num_beams': 1,
-            'num_return_sequences': 3,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.7,
-            'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
-            'max_tokens_per_batch': 30000,
-            'use_diverse_beam_search': False,
-            'oom_reduction_factor': 0.5,
-            'min_batch_size': 1,
-            'max_oom_retries': 3,
-        }
     }
 }
 
 # =============================================================================
-# PRE-TRAINING CONFIGURATION
+# PRETRAINING CONFIGURATION
 # =============================================================================
 
 # Pre-training mode configuration
