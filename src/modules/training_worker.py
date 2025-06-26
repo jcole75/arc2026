@@ -26,6 +26,7 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 from transformers import (
     AutoModelForSeq2SeqLM,
     AutoModelForCausalLM,
+    AutoTokenizer,
     Seq2SeqTrainingArguments,
     TrainingArguments,
     Seq2SeqTrainer,
@@ -36,14 +37,6 @@ from transformers import (
 )
 from torch.optim import AdamW
 import torch.nn as nn
-try:
-    from .tokenizer_utils import load_tokenizer
-except ImportError:
-    # Fallback for when script is run directly (e.g., in Kaggle)
-    import sys
-    import os
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from tokenizer_utils import load_tokenizer
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -218,13 +211,8 @@ def main():
             model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
             print("Loaded seq2seq (encoder-decoder) model", flush=True)
         
-        # Load tokenizer using centralized utility
-        # Override dropout settings if provided via command line args
-        override_kwargs = {}
-        if args.tokenizer_dropout_enabled:
-            override_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
-        
-        tokenizer = load_tokenizer(args.model_path, mode='train', **override_kwargs)
+        # Load tokenizer
+        tokenizer = AutoTokenizer.from_pretrained(args.model_path)
         
         # Fix padding token for causal LM models
         if args.is_causal_lm or args.model_type == 'causal_lm':

@@ -22,13 +22,7 @@ from transformers import (
     FlaxAutoModelForSeq2SeqLM,
     HfArgumentParser,
 )
-try:
-    from .tokenizer_utils import load_tokenizer
-except ImportError:
-    import sys
-    import os
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-    from src.modules.tokenizer_utils import load_tokenizer
+from transformers import AutoTokenizer
 from functools import partial
 from tqdm import tqdm
 from flax.jax_utils import unreplicate
@@ -160,9 +154,8 @@ def main():
         model_args.config_name or model_args.model_name_or_path,
         cache_dir=model_args.cache_dir
     )
-    tokenizer = load_tokenizer(
+    tokenizer = AutoTokenizer.from_pretrained(
         model_args.tokenizer_name or model_args.model_name_or_path,
-        mode='train',
         cache_dir=model_args.cache_dir
     )
     

@@ -13,14 +13,7 @@ from flax import jax_utils
 from flax.training.common_utils import shard
 from datasets import Dataset
 from tqdm import tqdm
-from transformers import FlaxAutoModelForSeq2SeqLM, AutoConfig
-try:
-    from .tokenizer_utils import load_tokenizer
-except ImportError:
-    import sys
-    import os
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-    from src.modules.tokenizer_utils import load_tokenizer
+from transformers import FlaxAutoModelForSeq2SeqLM, AutoConfig, AutoTokenizer
 import logging
 
 logger = logging.getLogger(__name__)
@@ -168,7 +161,7 @@ def main():
     # <--- KEY FIX: Use the dtype argument when loading the model --->
     logger.info(f"Loading model from {args.model_path} with dtype: {args.dtype}")
     model = FlaxAutoModelForSeq2SeqLM.from_pretrained(args.model_path, dtype=getattr(jnp, args.dtype))
-    tokenizer = load_tokenizer(args.model_path, mode='inference')
+    tokenizer = AutoTokenizer.from_pretrained(args.model_path)
     
     results_df = run_inference(
         model=model,

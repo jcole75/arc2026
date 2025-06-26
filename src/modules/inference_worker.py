@@ -32,17 +32,15 @@ warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers") 
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 
-from transformers import AutoModelForSeq2SeqLM, AutoModelForCausalLM
+from transformers import AutoModelForSeq2SeqLM, AutoModelForCausalLM, AutoTokenizer
 from torch.cuda import empty_cache
 try:
-    from .tokenizer_utils import load_tokenizer
     from .diverse_beam_search import diverse_beam_search_generate, DiverseBeamSearchConfig, DiverseBeamSearch
 except ImportError:
     # Fallback for when script is run directly (e.g., in Kaggle)
     import sys
     import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from tokenizer_utils import load_tokenizer
     from diverse_beam_search import diverse_beam_search_generate, DiverseBeamSearchConfig, DiverseBeamSearch
 import logging
 
@@ -137,12 +135,12 @@ def setup_timeout(timeout_seconds):
     signal.signal(signal.SIGALRM, timeout_handler)
     signal.alarm(int(timeout_seconds))
 
-# load_tokenizer function removed - now using centralized tokenizer_utils.load_tokenizer
+# Using AutoTokenizer.from_pretrained directly
 
 
 def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
-    tokenizer = load_tokenizer(model_path, mode='inference')  # Uses centralized utility
+    tokenizer = AutoTokenizer.from_pretrained(model_path)
     
     # Load appropriate model type
     if is_causal_lm or model_type == 'causal_lm':
