@@ -697,8 +697,8 @@ MODEL_SETTINGS = {
     'Qwen/Qwen3-0.6B': {
         'general': {
             'model_type': 'causal_lm',
-            'airv_enabled': False,
-            'ttt_enabled': False,
+            'airv_enabled': True,
+            'ttt_enabled': True,
             'max_length': 1200,
             'enable_token_filtering': False,
         },
@@ -1030,7 +1030,13 @@ def get_nested_setting(setting_name, section, default_value, model_path=None):
     
     # Handle causal LM specific settings
     if model_path:
-        model_type = detect_model_type(model_path)
+        # Get model type from config
+        model_type = 'seq2seq'  # default
+        if model_path in MODEL_SETTINGS:
+            model_config = MODEL_SETTINGS[model_path]
+            if 'general' in model_config:
+                model_type = model_config['general'].get('model_type', 'seq2seq')
+        
         if model_type == 'causal_lm':
             # Map seq2seq settings to causal LM equivalents
             if setting_name == 'max_input_length':
@@ -1046,7 +1052,7 @@ def get_nested_setting(setting_name, section, default_value, model_path=None):
                 return min(max_length // 4, default_value)  # Reserve 1/4 for generation
             elif setting_name == 'max_generation_length':
                 # For causal LM models, use a reasonable generation length, not the full max_length
-                if is_causal_lm(model_path):
+                if model_type == 'causal_lm':
                     return default_value if default_value is not None else 600
                 else:
                     max_length = get_nested_setting('max_length', section, 4096, model_path)
@@ -1055,8 +1061,12 @@ def get_nested_setting(setting_name, section, default_value, model_path=None):
     return default_value
 
 def get_model_type(model_path):
-    """Get the model type for a given model path"""
-    return detect_model_type(model_path)
+    """Get the model type for a given model path from config"""
+    if model_path in MODEL_SETTINGS:
+        model_config = MODEL_SETTINGS[model_path]
+        if 'general' in model_config:
+            return model_config['general'].get('model_type', 'seq2seq')
+    return 'seq2seq'  # default
 
 def is_causal_lm(model_path):
     """Check if a model is a causal LM (decoder-only) model"""

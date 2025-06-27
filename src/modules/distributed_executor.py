@@ -35,7 +35,7 @@ def train_distributed(model_path: str, dataset, reload_path: str,
                      train_args: Dict) -> None:
     """Launches distributed training using accelerate or JAX/Flax TPU."""
     # Detect model type and set appropriate training parameters
-    model_type = config.detect_model_type(model_path)
+    model_type = config.get_model_type(model_path)
     if model_type == 'causal_lm':
         # Add causal LM specific training parameters
         train_args['model_type'] = 'causal_lm'
@@ -66,7 +66,7 @@ def pretrain_distributed(dataset_files: List[str], model_path: str, output_path:
         from .pretraining_worker import run_pretraining_distributed
         
         # Detect model type and add to config
-        model_type = config.detect_model_type(model_path)
+        model_type = config.get_model_type(model_path)
         pretrain_config['model_type'] = model_type
         pretrain_config['is_causal_lm'] = (model_type == 'causal_lm')
         
@@ -406,7 +406,7 @@ def predict_distributed(model_path: str, infer_data: Dict, keys: List[str],
                        settings: Dict) -> Dict[str, List[Dict[str, Any]]]: # Return type updated
     """Launches distributed inference across GPUs or TPUs."""
     # Detect model type and set appropriate inference parameters
-    model_type = config.detect_model_type(model_path)
+    model_type = config.get_model_type(model_path)
     if model_type == 'causal_lm':
         settings['model_type'] = 'causal_lm'
         settings['is_causal_lm'] = True

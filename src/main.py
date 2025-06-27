@@ -301,10 +301,9 @@ def main():
             from .modules.config import get_nested_setting as global_get_nested_setting
             return global_get_nested_setting(setting_name, section, default, model_path_current)
         
-        # Detect model type and log information
-        from .modules.config import detect_model_type, is_causal_lm
-        model_type = detect_model_type(model_path_current)
-        is_causal_model = is_causal_lm(model_path_current)
+        # Get model type from config
+        model_type = get_nested_setting('model_type', 'general', 'seq2seq')
+        is_causal_model = (model_type == 'causal_lm')
         
         is_ttt_enabled_for_model = get_nested_setting('ttt_enabled', 'general', True) and GLOBAL_TTT_ENABLED
         is_airv_enabled_for_model = get_nested_setting('airv_enabled', 'general', True) # Default to True
