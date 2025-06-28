@@ -190,11 +190,11 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        # '/kaggle/input/codet5-large',
+        '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
         # '/kaggle/input/codet5-small',
-        'Qwen/Qwen3-0.6B'
+        # 'Qwen/Qwen3-0.6B'
     ]
 elif IS_SKYPILOT:
     # SkyPilot cluster - use dummy model for now, user will configure manually
@@ -557,7 +557,7 @@ MODEL_SETTINGS = {
             'model_type': 'seq2seq',
             'airv_enabled': True,
             'ttt_enabled': True,
-            'max_input_length': 3800,
+            'max_input_length': 3000,
             'max_target_length': 800,
             'max_generation_length': 800,
             'enable_token_filtering': False,  # Disable token filtering completely for this model
