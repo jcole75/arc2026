@@ -432,6 +432,21 @@ class PretrainingExecutor:
             print(f"Tokenizer pad token ID: {tokenizer.pad_token_id}")
             print(f"Tokenizer EOS token ID: {tokenizer.eos_token_id}")
             
+            # Choose appropriate data collator
+            if is_causal_lm or model_type == 'causal_lm':
+                data_collator = DataCollatorForLanguageModeling(
+                    tokenizer=tokenizer,
+                    mlm=False,  # Causal LM doesn't use masked language modeling
+                    return_tensors="pt"
+                )
+            else:
+                data_collator = DataCollatorForSeq2Seq(
+                    tokenizer=tokenizer,
+                    model=model,
+                    padding=True,
+                    return_tensors="pt"
+                )
+            
             # Set up training arguments
             training_arguments = TrainingArguments(
                 output_dir=output_dir,
@@ -456,29 +471,56 @@ class PretrainingExecutor:
                 seed=training_args.get('seed', 42),
             )
             
-            # Choose appropriate data collator
-            if is_causal_lm or model_type == 'causal_lm':
-                data_collator = DataCollatorForLanguageModeling(
+            # For gradient noise, we'll need a custom trainer
+            if training_args.get('add_gradient_noise', False):
+                class GradientNoiseTrainer(Trainer):
+                    def __init__(self, gradient_noise_scale=0.001, **kwargs):
+                        super().__init__(**kwargs)
+                        self.gradient_noise_scale = gradient_noise_scale
+                    
+                    def training_step(self, model, inputs, num_items_in_batch=None):
+                        """Training step with gradient noise."""
+                        model.train()
+                        inputs = self._prepare_inputs(inputs)
+                        
+                        with self.compute_loss_context_manager():
+                            loss = self.compute_loss(model, inputs)
+                            
+                        if self.args.n_gpu > 1:
+                            loss = loss.mean()
+                            
+                        if self.args.gradient_accumulation_steps > 1 and not self.deepspeed:
+                            loss = loss / self.args.gradient_accumulation_steps
+                            
+                        self.accelerator.backward(loss)
+                        
+                        # Add gradient noise
+                        if self.gradient_noise_scale > 0:
+                            for param in model.parameters():
+                                if param.grad is not None:
+                                    noise = torch.randn_like(param.grad) * self.gradient_noise_scale
+                                    param.grad.add_(noise)
+                                    
+                        return loss.detach() / self.args.gradient_accumulation_steps
+                
+                # Initialize trainer with gradient noise
+                trainer = GradientNoiseTrainer(
+                    model=model,
+                    args=training_arguments,
+                    train_dataset=dataset,
                     tokenizer=tokenizer,
-                    mlm=False,  # Causal LM doesn't use masked language modeling
-                    return_tensors="pt"
+                    data_collator=data_collator,
+                    gradient_noise_scale=training_args.get('gradient_noise_scale', 0.001),
                 )
             else:
-                data_collator = DataCollatorForSeq2Seq(
-                    tokenizer=tokenizer,
+                # Initialize standard trainer
+                trainer = Trainer(
                     model=model,
-                    padding=True,
-                    return_tensors="pt"
+                    args=training_arguments,
+                    train_dataset=dataset,
+                    tokenizer=tokenizer,
+                    data_collator=data_collator,
                 )
-            
-            # Initialize trainer
-            trainer = Trainer(
-                model=model,
-                args=training_arguments,
-                train_dataset=dataset,
-                tokenizer=tokenizer,
-                data_collator=data_collator,
-            )
             
             # Start training
             print(f"Starting training with {len(dataset)} samples...")
@@ -688,6 +730,10 @@ class PretrainingExecutor:
             'swp_steps': training_args.get('swp_steps', 100),
             'swp_ratio': training_args.get('swp_ratio', 0.005),
             'swp_tensor_perturb_prob': training_args.get('swp_tensor_perturb_prob', 0.1),
+            
+            # Gradient noise settings
+            'add_gradient_noise': training_args.get('add_gradient_noise', False),
+            'gradient_noise_scale': training_args.get('gradient_noise_scale', 0.001),
             
             # Layer dropout
             'layer_dropout_rate': training_args.get('layer_dropout_rate', 0.0),

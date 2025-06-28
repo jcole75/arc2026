@@ -172,6 +172,9 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
             # Add model type information
             "model_type": train_args.get('model_type', 'seq2seq'),
             "is_causal_lm": train_args.get('is_causal_lm', False),
+            # Add gradient noise settings
+            "add_gradient_noise": train_args.get('add_gradient_noise', False),
+            "gradient_noise_scale": train_args.get('gradient_noise_scale', 0.001),
         },
         "data_args": {
             "train_file": train_csv_path,
@@ -331,7 +334,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str,
     cmd.extend(["--reload_path", reload_path])
 
     for arg_key, arg_value in train_args.items():
-        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm']:
+        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm', 'add_gradient_noise']:
             if arg_value: # If True, add the flag
                 cmd.append(f"--{arg_key}")
         elif arg_key in ['timeout', 'num_train_epochs', 'per_device_train_batch_size',
@@ -339,7 +342,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str,
                         'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps',
                         'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length',
                         'max_length', 'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate',
-                        'model_type']:
+                        'model_type', 'gradient_noise_scale']:
             if arg_value is not None: # Only add if value is provided
                 cmd.extend([f"--{arg_key}", str(arg_value)])
         elif arg_key == 'trainable_layer_patterns' and arg_value is not None:

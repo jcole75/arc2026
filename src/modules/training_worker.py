@@ -54,10 +54,13 @@ def setup_timeout(timeout_seconds):
 class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
     """Enhanced trainer with improved loss computation and optimization."""
     
-    def __init__(self, label_smoothing: float = 0.1, max_grad_norm: float = 1.0, **kwargs):
+    def __init__(self, label_smoothing: float = 0.1, max_grad_norm: float = 1.0, 
+                 add_gradient_noise: bool = False, gradient_noise_scale: float = 0.001, **kwargs):
         super().__init__(**kwargs)
         self.label_smoothing = label_smoothing
         self.max_grad_norm = max_grad_norm
+        self.add_gradient_noise = add_gradient_noise
+        self.gradient_noise_scale = gradient_noise_scale
         
     def compute_loss(self, model, inputs, return_outputs=False, *args, **kwargs):
         """Compute loss with label smoothing and proper input handling."""
@@ -150,6 +153,13 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
         else:
             self.accelerator.backward(loss)
             
+        # Add gradient noise if enabled
+        if self.add_gradient_noise and self.gradient_noise_scale > 0:
+            for param in model.parameters():
+                if param.grad is not None:
+                    noise = torch.randn_like(param.grad) * self.gradient_noise_scale
+                    param.grad.add_(noise)
+        
         # Apply gradient clipping
         if self.max_grad_norm > 0:
             if hasattr(self.accelerator, 'clip_grad_norm_'):
@@ -195,6 +205,8 @@ def main():
     parser.add_argument('--is_causal_lm', action='store_true', help="Whether model is causal LM (decoder-only)")
     parser.add_argument('--model_type', type=str, default='seq2seq', choices=['seq2seq', 'causal_lm'], help="Model type")
     parser.add_argument('--max_length', type=int, default=4096, help="Max length for causal LM models")
+    parser.add_argument('--add_gradient_noise', action='store_true', help="Add gradient noise during training")
+    parser.add_argument('--gradient_noise_scale', type=float, default=0.001, help="Scale of gradient noise")
     
     args = parser.parse_args()
     
@@ -522,9 +534,11 @@ def main():
             
             # Create a causal LM trainer (extended from base Trainer)
             class EnhancedCausalLMTrainer(Trainer):
-                def __init__(self, max_grad_norm=1.0, **kwargs):
+                def __init__(self, max_grad_norm=1.0, add_gradient_noise=False, gradient_noise_scale=0.001, **kwargs):
                     super().__init__(**kwargs)
                     self.max_grad_norm = max_grad_norm
+                    self.add_gradient_noise = add_gradient_noise
+                    self.gradient_noise_scale = gradient_noise_scale
                 
                 def training_step(self, model, inputs, num_items_in_batch=None):
                     """Training step with gradient clipping for causal LM."""
@@ -541,6 +555,13 @@ def main():
                         loss = loss / self.args.gradient_accumulation_steps
                         
                     self.accelerator.backward(loss)
+                    
+                    # Add gradient noise if enabled
+                    if self.add_gradient_noise and self.gradient_noise_scale > 0:
+                        for param in model.parameters():
+                            if param.grad is not None:
+                                noise = torch.randn_like(param.grad) * self.gradient_noise_scale
+                                param.grad.add_(noise)
                         
                     # Apply gradient clipping
                     if self.max_grad_norm > 0:
@@ -559,6 +580,8 @@ def main():
                 tokenizer=tokenizer,
                 data_collator=data_collator,
                 max_grad_norm=args.max_grad_norm,
+                add_gradient_noise=args.add_gradient_noise,
+                gradient_noise_scale=args.gradient_noise_scale,
             )
         else:
             training_args = Seq2SeqTrainingArguments(**training_args_dict)
@@ -572,6 +595,8 @@ def main():
                 data_collator=data_collator,
                 label_smoothing=args.label_smoothing,
                 max_grad_norm=args.max_grad_norm,
+                add_gradient_noise=args.add_gradient_noise,
+                gradient_noise_scale=args.gradient_noise_scale,
             )
         
         logger.info("Starting training...")

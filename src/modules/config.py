@@ -446,6 +446,8 @@ MODEL_SETTINGS = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 290,
                 'max_inference_augs_per_task': 116,
@@ -517,6 +519,8 @@ MODEL_SETTINGS = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 290,
                 'max_inference_augs_per_task': 116,
@@ -589,6 +593,8 @@ MODEL_SETTINGS = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 290,
                 'max_inference_augs_per_task': 116,
@@ -655,6 +661,8 @@ MODEL_SETTINGS = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
             'min_ttt_augmentations': 4 if TEST_MODE else 90,
             'max_ttt_augmentations': 4 if TEST_MODE else 100,
             'augmentation_scaling': {
@@ -716,6 +724,8 @@ MODEL_SETTINGS = {
             'logging_steps': 5,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 200,
                 'max_inference_augs_per_task': 200,
@@ -759,6 +769,8 @@ MODEL_SETTINGS = {
             'self_ensemble_count': 2,
             'model_averaging': True,
             'target_total_ttt_items': 10,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 5,
                 'max_inference_augs_per_task': 3,

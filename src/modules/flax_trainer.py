@@ -55,6 +55,8 @@ class ModelArguments:
     dtype: str = "float32"
     tokenizer_dropout_enabled: bool = False
     tokenizer_dropout_rate: float = 0.1
+    add_gradient_noise: bool = False
+    gradient_noise_scale: float = 0.001
 
 @dataclass
 class DataTrainingArguments:
@@ -110,8 +112,12 @@ def create_optimizer(learning_rate_fn, weight_decay):
         return traverse_util.unflatten_dict({path: (path[-1] != "bias") for path in flat_params})
     return optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
 
-def train_step(state, batch, apply_fn, learning_rate_fn):
-    dropout_rng = jax.random.PRNGKey(0)
+def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=False, gradient_noise_scale=0.0):
+    # Split the key from the state to get a new state key and a key for this step's random ops.
+    step_rng, new_dropout_rng = jax.random.split(state.dropout_rng)
+    # Split the step key for dropout and for noise.
+    dropout_rng, noise_rng = jax.random.split(step_rng)
+    
     def compute_loss(params):
         labels = batch.pop("labels")
         decoder_attention_mask = batch["decoder_input_ids"] > 0
@@ -124,7 +130,22 @@ def train_step(state, batch, apply_fn, learning_rate_fn):
     loss, grad = grad_fn(state.params)
     grad = jax.lax.psum(grad, "batch")
     
-    new_state = state.apply_gradients(grads=grad)
+    # Add gradient noise if enabled
+    if add_gradient_noise:
+        # Flatten the gradients and create corresponding random keys
+        grad_flat, grad_treedef = jax.tree_util.tree_flatten(grad)
+        noise_keys = jax.random.split(noise_rng, len(grad_flat))
+        noise_keys_tree = jax.tree_unflatten(grad_treedef, noise_keys)
+
+        # Generate Gaussian noise for each gradient parameter
+        noise = jax.tree_map(
+            lambda g, key: gradient_noise_scale * jax.random.normal(key, g.shape, dtype=g.dtype),
+            grad, noise_keys_tree
+        )
+        # Add the noise to the gradients
+        grad = jax.tree_map(lambda g, n: g + n, grad, noise)
+    
+    new_state = state.apply_gradients(grads=grad, dropout_rng=new_dropout_rng)
     metrics = {"loss": jax.lax.psum(loss, "batch"), "learning_rate": learning_rate_fn(state.step)}
     return new_state, metrics
 
@@ -192,7 +213,32 @@ def main():
     optimizer = create_optimizer(learning_rate_fn, training_args.weight_decay)
     state = train_state.TrainState.create(apply_fn=model.__call__, params=model.params, tx=optimizer)
     
-    p_train_step = jax.pmap(partial(train_step, apply_fn=model.__call__, learning_rate_fn=learning_rate_fn), axis_name="batch", donate_argnums=(0,))
+    # Add dropout_rng to state for gradient noise
+    from flax.training import train_state
+    import jax.numpy as jnp
+    
+    class TrainStateWithRng(train_state.TrainState):
+        dropout_rng: jax.random.PRNGKey
+    
+    rng_for_state = jax.random.PRNGKey(42)
+    state = TrainStateWithRng.create(
+        apply_fn=model.__call__, 
+        params=model.params, 
+        tx=optimizer, 
+        dropout_rng=rng_for_state
+    )
+    
+    p_train_step = jax.pmap(
+        partial(
+            train_step, 
+            apply_fn=model.__call__, 
+            learning_rate_fn=learning_rate_fn,
+            add_gradient_noise=model_args.add_gradient_noise,
+            gradient_noise_scale=model_args.gradient_noise_scale
+        ), 
+        axis_name="batch", 
+        donate_argnums=(0,)
+    )
     state = jax_utils.replicate(state)
     
     rng = jax.random.PRNGKey(42)
