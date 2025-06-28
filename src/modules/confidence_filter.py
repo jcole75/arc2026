@@ -4,14 +4,26 @@ Filters tasks based on prediction confidence
 """
 
 import sys
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 import numpy as np
 from .grid_utils import is_grid, is_valid_prediction
 from .config import Z_SCORE_THRESHOLD, MIN_VOTES_SINGLE_PRED, MIN_VOTES_AMBIGUOUS
+from .scoring import get_solutions_path, load_solutions
 
 def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List[str],
-                           model_specific_settings: Dict) -> List[str]:
-    """Filters tasks based on prediction confidence, returning keys that still need processing."""
+                           model_specific_settings: Dict, data_path: Optional[str] = None) -> Tuple[List[str], Optional[Dict]]:
+    """
+    Filters tasks based on prediction confidence, returning keys that still need processing.
+    
+    Args:
+        predictions: Dictionary of task predictions
+        active_task_keys: List of task keys to consider
+        model_specific_settings: Model-specific configuration
+        data_path: Optional path to data file for loading solutions (for accuracy analysis)
+        
+    Returns:
+        Tuple of (remaining_task_keys, filter_stats) where filter_stats contains accuracy info if solutions available
+    """
     print("\n--- Applying Confidence-Based Task Filtering ---")
     
     # Get filter thresholds from model settings (with support for nested structure)
@@ -136,7 +148,227 @@ def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List
     if top_vote_counts:
         print(f"Cross-task vote statistics: mean={np.mean(top_vote_counts):.2f}, std={np.std(top_vote_counts):.2f}")
         print(f"Top vote counts: {sorted(top_vote_counts, reverse=True)}")
-            
+    
+    # Load solutions if available for accuracy analysis
+    solutions_data = None
+    filter_stats = None
+    
+    if data_path:
+        solutions_path = get_solutions_path(data_path)
+        if solutions_path:
+            solutions_data = load_solutions(solutions_path)
+    
+    # Calculate accuracy statistics if solutions are available
+    if solutions_data:
+        filter_stats = calculate_filter_accuracy_stats(
+            predictions, active_task_keys, remaining_task_keys_after_filter,
+            solutions_data, cross_task_z_scores, z_score_filter_thresh
+        )
+    
     print(f"Confidence filtering: {num_tasks_filtered_out} tasks met criteria and were filtered.")
     print(f"{len(remaining_task_keys_after_filter)} tasks remain active for further processing.")
-    return remaining_task_keys_after_filter
+    
+    # Print accuracy statistics if available
+    if filter_stats:
+        print_filter_accuracy_stats(filter_stats, num_tasks_filtered_out, len(remaining_task_keys_after_filter))
+    
+    return remaining_task_keys_after_filter, filter_stats
+
+
+def check_task_correctness(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
+    """
+    Check if a task has at least one correct prediction.
+    
+    Args:
+        task_key: Task identifier
+        predictions: Dictionary of task predictions
+        solutions_data: Ground truth solutions
+        
+    Returns:
+        True if task has at least one correct prediction, False otherwise
+    """
+    # Get base task ID by removing the last "_N" suffix if present
+    base_task_id = task_key
+    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
+        base_task_id = task_key.rsplit('_', 1)[0]
+    
+    # Check if we have solutions for this task
+    if base_task_id not in solutions_data:
+        return False
+    
+    correct_solutions = solutions_data[base_task_id]
+    if not isinstance(correct_solutions, list):
+        return False
+    
+    # Get predictions for this task
+    task_predictions = predictions.get(task_key, [])
+    if not task_predictions:
+        return False
+    
+    # Check if any prediction matches any solution
+    for pred_grid in task_predictions:
+        if is_valid_prediction(pred_grid):
+            for solution in correct_solutions:
+                if pred_grid == solution:
+                    return True
+    
+    return False
+
+
+def calculate_filter_accuracy_stats(predictions: Dict[str, List], all_active_tasks: List[str], 
+                                  remaining_tasks: List[str], solutions_data: Dict,
+                                  z_scores: Dict[str, float], current_threshold: float) -> Dict:
+    """
+    Calculate accuracy statistics for the confidence filtering.
+    
+    Args:
+        predictions: Dictionary of task predictions
+        all_active_tasks: All tasks before filtering
+        remaining_tasks: Tasks remaining after filtering
+        solutions_data: Ground truth solutions
+        z_scores: Z-scores for tasks
+        current_threshold: Current z-score threshold used
+        
+    Returns:
+        Dictionary containing accuracy statistics
+    """
+    filtered_tasks = [task for task in all_active_tasks if task not in remaining_tasks]
+    
+    # Check correctness for filtered and remaining tasks
+    filtered_correct = 0
+    filtered_total = len(filtered_tasks)
+    remaining_correct = 0
+    remaining_total = len(remaining_tasks)
+    
+    for task_key in filtered_tasks:
+        if check_task_correctness(task_key, predictions, solutions_data):
+            filtered_correct += 1
+    
+    for task_key in remaining_tasks:
+        if check_task_correctness(task_key, predictions, solutions_data):
+            remaining_correct += 1
+    
+    # Calculate optimal threshold
+    optimal_threshold = find_optimal_z_score_threshold(
+        all_active_tasks, predictions, solutions_data, z_scores
+    )
+    
+    # Calculate stats for optimal threshold
+    optimal_filtered_correct, optimal_filtered_total, optimal_remaining_correct, optimal_remaining_total = 0, 0, 0, 0
+    if optimal_threshold is not None:
+        optimal_filtered_tasks = [task for task in all_active_tasks 
+                                if task in z_scores and z_scores[task] > optimal_threshold]
+        optimal_remaining_tasks = [task for task in all_active_tasks 
+                                 if task not in optimal_filtered_tasks]
+        
+        optimal_filtered_total = len(optimal_filtered_tasks)
+        optimal_remaining_total = len(optimal_remaining_tasks)
+        
+        for task_key in optimal_filtered_tasks:
+            if check_task_correctness(task_key, predictions, solutions_data):
+                optimal_filtered_correct += 1
+        
+        for task_key in optimal_remaining_tasks:
+            if check_task_correctness(task_key, predictions, solutions_data):
+                optimal_remaining_correct += 1
+    
+    return {
+        'filtered_correct': filtered_correct,
+        'filtered_total': filtered_total,
+        'remaining_correct': remaining_correct,
+        'remaining_total': remaining_total,
+        'current_threshold': current_threshold,
+        'optimal_threshold': optimal_threshold,
+        'optimal_filtered_correct': optimal_filtered_correct,
+        'optimal_filtered_total': optimal_filtered_total,
+        'optimal_remaining_correct': optimal_remaining_correct,
+        'optimal_remaining_total': optimal_remaining_total
+    }
+
+
+def find_optimal_z_score_threshold(all_tasks: List[str], predictions: Dict[str, List], 
+                                 solutions_data: Dict, z_scores: Dict[str, float]) -> Optional[float]:
+    """
+    Find the optimal z-score threshold that maximizes correct filterings while minimizing false positives.
+    
+    Args:
+        all_tasks: All active task keys
+        predictions: Dictionary of task predictions
+        solutions_data: Ground truth solutions
+        z_scores: Z-scores for tasks
+        
+    Returns:
+        Optimal z-score threshold or None if couldn't be determined
+    """
+    if not z_scores:
+        return None
+    
+    # Get correctness for all tasks
+    task_correctness = {}
+    for task_key in all_tasks:
+        task_correctness[task_key] = check_task_correctness(task_key, predictions, solutions_data)
+    
+    # Try different thresholds
+    possible_thresholds = sorted(set(z_scores.values()))
+    best_threshold = None
+    best_score = -1
+    
+    for threshold in possible_thresholds:
+        filtered_tasks = [task for task in all_tasks 
+                         if task in z_scores and z_scores[task] > threshold]
+        
+        if not filtered_tasks:
+            continue
+            
+        # Count correct and incorrect in filtered set
+        filtered_correct = sum(1 for task in filtered_tasks if task_correctness.get(task, False))
+        filtered_incorrect = len(filtered_tasks) - filtered_correct
+        
+        # Score: prioritize high precision (avoid false positives) with reasonable recall
+        precision = filtered_correct / len(filtered_tasks) if filtered_tasks else 0
+        recall = filtered_correct / sum(task_correctness.values()) if sum(task_correctness.values()) > 0 else 0
+        
+        # F1-like score but heavily weighted toward precision to avoid filtering correct tasks
+        score = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0
+        # Add bonus for high precision
+        score += 0.5 * precision
+        
+        if score > best_score:
+            best_score = score
+            best_threshold = threshold
+    
+    return best_threshold
+
+
+def print_filter_accuracy_stats(filter_stats: Dict, num_filtered: int, num_remaining: int):
+    """
+    Print the accuracy statistics for confidence filtering.
+    
+    Args:
+        filter_stats: Statistics dictionary from calculate_filter_accuracy_stats
+        num_filtered: Number of tasks filtered out
+        num_remaining: Number of tasks remaining
+    """
+    filtered_correct = filter_stats['filtered_correct']
+    filtered_total = filter_stats['filtered_total']
+    remaining_correct = filter_stats['remaining_correct']
+    remaining_total = filter_stats['remaining_total']
+    
+    # Calculate percentages
+    filtered_accuracy = filtered_correct / filtered_total * 100 if filtered_total > 0 else 0
+    remaining_accuracy = remaining_correct / remaining_total * 100 if remaining_total > 0 else 0
+    
+    print(f"  📊 Filtering accuracy: {filtered_correct}/{filtered_total} filtered tasks were correct ({filtered_accuracy:.1f}%)")
+    print(f"  📊 Remaining accuracy: {remaining_correct}/{remaining_total} remaining tasks are correct ({remaining_accuracy:.1f}%)")
+    
+    # Show optimal threshold information
+    optimal_threshold = filter_stats['optimal_threshold']
+    if optimal_threshold is not None:
+        optimal_filtered_correct = filter_stats['optimal_filtered_correct']
+        optimal_filtered_total = filter_stats['optimal_filtered_total']
+        current_threshold = filter_stats['current_threshold']
+        
+        print(f"  🎯 Optimal z-score threshold would have been {optimal_threshold:.1f} (current: {current_threshold:.1f})")
+        print(f"     This would filter {optimal_filtered_correct}/{optimal_filtered_total} correct items with minimal false positives")
+    else:
+        print("  ⚠️ Could not determine optimal z-score threshold")

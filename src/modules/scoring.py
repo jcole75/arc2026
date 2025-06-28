@@ -1308,6 +1308,7 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
             <a href="#run-summary">⏱️ Run Progress Summary</a>
             <a href="#overall-stats">📊 Overall Statistics</a>
             <a href="#augmentation-stats">🔄 Augmentation Stats</a>
+            <a href="#filtering-stats">🔍 Filtering Stats</a>
             <a href="#position-stats">📈 Position Statistics</a>
             <a href="#task-details">🎨 Task Details</a>
         </div>
@@ -1572,6 +1573,83 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                     </div>
 """
             html_content += "</div>"
+        
+        html_content += """
+            </div>
+        </div>
+"""
+    
+    # Add filtering statistics if available
+    filtering_stats = augmentation_stats.get("filtering_stats", {}) if augmentation_stats else {}
+    if filtering_stats and filtering_stats.get('total_filtering_calls', 0) > 0:
+        html_content += f"""
+        <div id="filtering-stats" class="stats-grid">
+            <div class="stats-card">
+                <h3>🔍 Confidence Filtering Statistics</h3>
+"""
+        
+        # Overall filtering stats
+        total_calls = filtering_stats.get('total_filtering_calls', 0)
+        total_filtered = filtering_stats.get('total_tasks_filtered', 0)
+        total_correct_filtered = filtering_stats.get('total_correct_filtered', 0)
+        total_remaining = filtering_stats.get('total_remaining_tasks', 0)
+        total_correct_remaining = filtering_stats.get('total_correct_remaining', 0)
+        
+        # Calculate percentages safely
+        filtered_accuracy = (total_correct_filtered/total_filtered*100) if total_filtered > 0 else 0.0
+        remaining_accuracy = (total_correct_remaining/total_remaining*100) if total_remaining > 0 else 0.0
+        
+        html_content += f"""
+                <div class="metric">
+                    <span class="label">Total Filtering Calls:</span>
+                    <span class="value">{total_calls}</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Tasks Filtered (Correct):</span>
+                    <span class="value">{total_correct_filtered}/{total_filtered} ({filtered_accuracy:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Tasks Remaining (Correct):</span>
+                    <span class="value">{total_correct_remaining}/{total_remaining} ({remaining_accuracy:.1f}%)</span>
+                </div>
+"""
+        
+        # Filtering history if available
+        filtering_history = filtering_stats.get('filtering_history', [])
+        if filtering_history:
+            html_content += """
+                <div style="margin-top: 15px;">
+                    <strong>Filtering History:</strong>
+                    <div style="max-height: 200px; overflow-y: auto; margin-top: 10px;">
+"""
+            for entry in filtering_history:
+                model = entry.get('model', 'Unknown')
+                run = entry.get('run', 0)
+                stage = entry.get('stage', 'Unknown')
+                filtered_correct = entry.get('filtered_correct', 0)
+                filtered_total = entry.get('filtered_total', 0)
+                remaining_correct = entry.get('remaining_correct', 0)
+                remaining_total = entry.get('remaining_total', 0)
+                current_threshold = entry.get('current_threshold', 0)
+                optimal_threshold = entry.get('optimal_threshold', None)
+                
+                filtered_acc = (filtered_correct/filtered_total*100) if filtered_total > 0 else 0.0
+                remaining_acc = (remaining_correct/remaining_total*100) if remaining_total > 0 else 0.0
+                
+                threshold_info = f"(optimal: {optimal_threshold:.1f})" if optimal_threshold is not None else ""
+                
+                html_content += f"""
+                        <div style="font-size: 0.9em; padding: 5px; border-left: 3px solid #4CAF50; margin: 5px 0; background: #f8f9fa;">
+                            <strong>{model} Run {run}</strong> ({stage})<br>
+                            Filtered: {filtered_correct}/{filtered_total} correct ({filtered_acc:.1f}%) | 
+                            Remaining: {remaining_correct}/{remaining_total} correct ({remaining_acc:.1f}%)<br>
+                            Threshold: {current_threshold:.1f} {threshold_info}
+                        </div>
+"""
+            html_content += """
+                    </div>
+                </div>
+"""
         
         html_content += """
             </div>

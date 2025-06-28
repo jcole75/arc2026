@@ -81,6 +81,16 @@ def main():
         'augmentation_type_breakdown': {}
     }
     
+    # Initialize global filtering statistics
+    global_filtering_stats = {
+        'total_filtering_calls': 0,
+        'total_tasks_filtered': 0,
+        'total_correct_filtered': 0,
+        'total_remaining_tasks': 0,
+        'total_correct_remaining': 0,
+        'filtering_history': []
+    }
+    
     # Check for persistent notebook config (survives process restarts)
     config_override_file = '/kaggle/working/notebook_config.json' if is_kaggle else 'notebook_config.json'
     if os.path.exists(config_override_file):
@@ -739,11 +749,30 @@ def main():
             # Apply confidence filtering and update active task keys
             if aggregated_predictions:
                 print("🔍 Applying confidence-based filtering after averaged model inference...")
-                active_task_keys = apply_confidence_filter(
-                    aggregated_predictions, active_task_keys, current_model_settings
+                active_task_keys, filter_stats = apply_confidence_filter(
+                    aggregated_predictions, active_task_keys, current_model_settings, DATA_PATH
                 )
                 print(f"Confidence filtering completed. Active tasks remaining: {len(active_task_keys)}")
                 run_stats["active_tasks_after"] = len(active_task_keys)
+                
+                # Collect filtering statistics
+                if filter_stats:
+                    global_filtering_stats['total_filtering_calls'] += 1
+                    global_filtering_stats['total_tasks_filtered'] += filter_stats['filtered_total']
+                    global_filtering_stats['total_correct_filtered'] += filter_stats['filtered_correct']
+                    global_filtering_stats['total_remaining_tasks'] += filter_stats['remaining_total']
+                    global_filtering_stats['total_correct_remaining'] += filter_stats['remaining_correct']
+                    global_filtering_stats['filtering_history'].append({
+                        'model': model_basename,
+                        'run': run_num + 1,
+                        'stage': 'model_averaging',
+                        'filtered_correct': filter_stats['filtered_correct'],
+                        'filtered_total': filter_stats['filtered_total'],
+                        'remaining_correct': filter_stats['remaining_correct'],
+                        'remaining_total': filter_stats['remaining_total'],
+                        'current_threshold': filter_stats['current_threshold'],
+                        'optimal_threshold': filter_stats['optimal_threshold']
+                    })
                 
                 # Update submission file
                 make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
@@ -1219,9 +1248,28 @@ def main():
                     print("📝 No scoring available (no solutions file)")
                 
                 if active_task_keys:
-                    active_task_keys = apply_confidence_filter(
-                        aggregated_predictions, active_task_keys, current_model_settings
+                    active_task_keys, filter_stats = apply_confidence_filter(
+                        aggregated_predictions, active_task_keys, current_model_settings, DATA_PATH
                     )
+                    
+                    # Collect filtering statistics
+                    if filter_stats:
+                        global_filtering_stats['total_filtering_calls'] += 1
+                        global_filtering_stats['total_tasks_filtered'] += filter_stats['filtered_total']
+                        global_filtering_stats['total_correct_filtered'] += filter_stats['filtered_correct']
+                        global_filtering_stats['total_remaining_tasks'] += filter_stats['remaining_total']
+                        global_filtering_stats['total_correct_remaining'] += filter_stats['remaining_correct']
+                        global_filtering_stats['filtering_history'].append({
+                            'model': model_basename,
+                            'run': run_num + 1,
+                            'stage': 'post_scoring',
+                            'filtered_correct': filter_stats['filtered_correct'],
+                            'filtered_total': filter_stats['filtered_total'],
+                            'remaining_correct': filter_stats['remaining_correct'],
+                            'remaining_total': filter_stats['remaining_total'],
+                            'current_threshold': filter_stats['current_threshold'],
+                            'optimal_threshold': filter_stats['optimal_threshold']
+                        })
                 
                 run_duration = time.time() - run_start_time
                 total_elapsed_time = time.time() - start_time
@@ -1402,7 +1450,8 @@ def main():
             "empty_output": total_raw_model_outputs_all_runs - total_successfully_parsed_initial_all_runs,
             "invalid_format": 0,  # Would need to be tracked separately
             "grid_validation_failed": total_successfully_parsed_initial_all_runs - total_successfully_decoded_final_all_runs
-        }
+        },
+        "filtering_stats": global_filtering_stats
     }
     
     # Get current run log data for HTML report
