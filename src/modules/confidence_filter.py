@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 from .grid_utils import is_grid, is_valid_prediction
 from .config import Z_SCORE_THRESHOLD, MIN_VOTES_SINGLE_PRED, MIN_VOTES_AMBIGUOUS
-from .scoring import get_solutions_path, load_solutions
+from .scoring import get_solutions_path, load_solutions, rowwise_pixel_accuracy
 
 def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List[str],
                            model_specific_settings: Dict, data_path: Optional[str] = None) -> Tuple[List[str], Optional[Dict]]:
@@ -144,11 +144,6 @@ def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List
         else:
             remaining_task_keys_after_filter.append(task_key)
     
-    # Print summary statistics
-    if top_vote_counts:
-        print(f"Cross-task vote statistics: mean={np.mean(top_vote_counts):.2f}, std={np.std(top_vote_counts):.2f}")
-        print(f"Top vote counts: {sorted(top_vote_counts, reverse=True)}")
-    
     # Load solutions if available for accuracy analysis
     solutions_data = None
     filter_stats = None
@@ -164,6 +159,19 @@ def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List
             predictions, active_task_keys, remaining_task_keys_after_filter,
             solutions_data, cross_task_z_scores, z_score_filter_thresh
         )
+    
+    # Print summary statistics with color coding if solutions available
+    if top_vote_counts:
+        print(f"Cross-task vote statistics: mean={np.mean(top_vote_counts):.2f}, std={np.std(top_vote_counts):.2f}")
+        
+        if solutions_data:
+            # Create color-coded visualization
+            colored_vote_display = create_colored_vote_display(
+                top_vote_counts, active_task_keys, predictions, solutions_data
+            )
+            print(f"Top vote counts (color-coded by quality): {colored_vote_display}")
+        else:
+            print(f"Top vote counts: {sorted(top_vote_counts, reverse=True)}")
     
     print(f"Confidence filtering: {num_tasks_filtered_out} tasks met criteria and were filtered.")
     print(f"{len(remaining_task_keys_after_filter)} tasks remain active for further processing.")
@@ -372,3 +380,223 @@ def print_filter_accuracy_stats(filter_stats: Dict, num_filtered: int, num_remai
         print(f"     This would filter {optimal_filtered_correct}/{optimal_filtered_total} correct items with minimal false positives")
     else:
         print("  ⚠️ Could not determine optimal z-score threshold")
+
+
+def count_pixel_differences(pred_grid: List[List[int]], solution_grid: List[List[int]]) -> int:
+    """
+    Count the number of differing pixels between two grids.
+    
+    Args:
+        pred_grid: The predicted grid
+        solution_grid: The correct solution grid
+        
+    Returns:
+        Number of pixels that differ between the grids
+    """
+    if not pred_grid or not solution_grid:
+        return float('inf')
+    
+    # Handle dimension mismatches
+    max_rows = max(len(pred_grid), len(solution_grid))
+    max_cols = max(len(pred_grid[0]) if pred_grid else 0, len(solution_grid[0]) if solution_grid else 0)
+    
+    diff_count = 0
+    
+    for i in range(max_rows):
+        for j in range(max_cols):
+            # Get pixel values, treating missing cells as different
+            pred_pixel = None
+            solution_pixel = None
+            
+            if i < len(pred_grid) and j < len(pred_grid[i]):
+                pred_pixel = pred_grid[i][j]
+            
+            if i < len(solution_grid) and j < len(solution_grid[i]):
+                solution_pixel = solution_grid[i][j]
+            
+            # Count as different if pixels don't match or one is missing
+            if pred_pixel != solution_pixel:
+                diff_count += 1
+    
+    return diff_count
+
+
+def assess_prediction_quality(pred_grid: List[List[int]], correct_solutions: List[List[List[int]]]) -> Tuple[str, int]:
+    """
+    Assess the quality of a prediction compared to correct solutions based on pixel differences.
+    
+    Args:
+        pred_grid: The predicted grid
+        correct_solutions: List of correct solution grids
+        
+    Returns:
+        Tuple of (quality_category, min_pixel_differences)
+        Quality categories: 'correct', '1-off', '2-off', '3-off', 'many-off', 'invalid'
+    """
+    if not is_valid_prediction(pred_grid):
+        return 'invalid', float('inf')
+    
+    min_differences = float('inf')
+    
+    # Check against all correct solutions
+    for solution in correct_solutions:
+        if pred_grid == solution:
+            return 'correct', 0
+        
+        # Count pixel differences
+        diff_count = count_pixel_differences(pred_grid, solution)
+        min_differences = min(min_differences, diff_count)
+    
+    # Categorize based on minimum pixel differences
+    if min_differences == 1:
+        return '1-off', min_differences
+    elif min_differences == 2:
+        return '2-off', min_differences
+    elif min_differences == 3:
+        return '3-off', min_differences
+    elif min_differences <= 10:
+        return 'few-off', min_differences
+    else:
+        return 'many-off', min_differences
+
+
+def get_task_vote_quality(task_key: str, top_vote_count: int, predictions: Dict[str, List], 
+                         solutions_data: Dict) -> Tuple[str, int]:
+    """
+    Determine the quality of the top voted prediction for a task.
+    
+    Args:
+        task_key: Task identifier
+        top_vote_count: Number of votes for the top prediction
+        predictions: Dictionary of task predictions
+        solutions_data: Ground truth solutions
+        
+    Returns:
+        Tuple of (quality_category, pixel_differences)
+    """
+    # Get base task ID
+    base_task_id = task_key
+    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
+        base_task_id = task_key.rsplit('_', 1)[0]
+    
+    # Check if we have solutions for this task
+    if base_task_id not in solutions_data:
+        return 'unknown', 0.0
+    
+    correct_solutions = solutions_data[base_task_id]
+    if not isinstance(correct_solutions, list):
+        return 'unknown', 0.0
+    
+    # Get predictions for this task
+    task_predictions = predictions.get(task_key, [])
+    if not task_predictions:
+        return 'unknown', 0.0
+    
+    # Count occurrences to find the most voted prediction
+    valid_pred_counts = {}
+    for pred_grid in task_predictions:
+        if is_valid_prediction(pred_grid):
+            grid_tuple = tuple(tuple(row) for row in pred_grid)
+            valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
+    
+    if not valid_pred_counts:
+        return 'invalid', 0.0
+    
+    # Find the top voted prediction
+    top_prediction_tuple = max(valid_pred_counts.items(), key=lambda x: x[1])
+    top_prediction_grid = [list(row) for row in top_prediction_tuple[0]]
+    
+    # Assess quality of top prediction
+    return assess_prediction_quality(top_prediction_grid, correct_solutions)
+
+
+def create_colored_vote_display(top_vote_counts: List[int], active_task_keys: List[str], 
+                               predictions: Dict[str, List], solutions_data: Dict) -> str:
+    """
+    Create a color-coded display of vote counts based on prediction quality.
+    
+    Args:
+        top_vote_counts: List of top vote counts
+        active_task_keys: List of active task keys
+        predictions: Dictionary of task predictions
+        solutions_data: Ground truth solutions
+        
+    Returns:
+        Color-coded string representation
+    """
+    # ANSI color codes for pixel-based quality
+    colors = {
+        'correct': '\033[92m',    # Bright green - perfect
+        '1-off': '\033[96m',      # Cyan - 1 pixel off
+        '2-off': '\033[94m',      # Blue - 2 pixels off
+        '3-off': '\033[93m',      # Yellow - 3 pixels off
+        'few-off': '\033[95m',    # Magenta - 4-10 pixels off
+        'many-off': '\033[91m',   # Red - many pixels off
+        'invalid': '\033[90m',    # Dark gray - invalid
+        'unknown': '\033[37m',    # Light gray - unknown
+        'reset': '\033[0m'        # Reset
+    }
+    
+    # Create mapping from vote count to task quality
+    vote_count_to_quality = {}
+    
+    # Build task data for quality assessment
+    task_data = {}
+    for task_key in active_task_keys:
+        preds_for_task = predictions.get(task_key, [])
+        if not preds_for_task:
+            continue
+        
+        # Count occurrences of unique valid predictions
+        valid_pred_counts = {}
+        for pred_grid in preds_for_task:
+            if is_valid_prediction(pred_grid):
+                grid_tuple = tuple(tuple(row) for row in pred_grid)
+                valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
+        
+        if not valid_pred_counts:
+            continue
+        
+        # Get top vote count for this task
+        vote_counts_list = sorted(list(valid_pred_counts.values()), reverse=True)
+        top_vote_count = vote_counts_list[0]
+        
+        # Assess quality
+        quality, pixel_diff = get_task_vote_quality(task_key, top_vote_count, predictions, solutions_data)
+        
+        # Map vote count to quality (use best quality if there are ties)
+        if top_vote_count not in vote_count_to_quality:
+            vote_count_to_quality[top_vote_count] = quality
+        else:
+            # Prioritize better quality (fewer pixel differences is better)
+            quality_priority = {
+                'correct': 10, '1-off': 9, '2-off': 8, '3-off': 7, 
+                'few-off': 6, 'many-off': 5, 'invalid': 0, 'unknown': 0
+            }
+            current_priority = quality_priority.get(vote_count_to_quality[top_vote_count], 0)
+            new_priority = quality_priority.get(quality, 0)
+            if new_priority > current_priority:
+                vote_count_to_quality[top_vote_count] = quality
+    
+    # Create colored display
+    colored_items = []
+    sorted_votes = sorted(top_vote_counts, reverse=True)
+    
+    for vote_count in sorted_votes:
+        quality = vote_count_to_quality.get(vote_count, 'unknown')
+        color = colors.get(quality, colors['unknown'])
+        colored_items.append(f"{color}{vote_count}{colors['reset']}")
+    
+    # Add legend
+    legend_items = []
+    unique_qualities = set(vote_count_to_quality.values())
+    for quality in ['correct', '1-off', '2-off', '3-off', 'few-off', 'many-off', 'invalid', 'unknown']:
+        if quality in unique_qualities:
+            color = colors.get(quality, colors['unknown'])
+            legend_items.append(f"{color}{quality}{colors['reset']}")
+    
+    result = f"[{', '.join(colored_items)}]"
+    if legend_items:
+        result += f" (Legend: {', '.join(legend_items)})"
+    
+    return result
