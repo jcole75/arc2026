@@ -135,12 +135,12 @@ def get_data_path():
     """Get the appropriate data path based on current environment and TEST_MODE setting"""
     if IS_KAGGLE:
         return (
-            # "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
-            # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+            "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
+            else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # "/kaggle/input/arc-1-5-json/challenges.json"
-            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
+            # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     elif IS_SKYPILOT:
         # SkyPilot cluster - data files in ./data directory
