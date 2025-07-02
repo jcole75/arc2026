@@ -152,6 +152,7 @@ def main():
     parser.add_argument('--use_diverse_beam_search', action='store_true')
     parser.add_argument('--num_beam_groups', type=int, default=1)
     parser.add_argument('--diversity_penalty', type=float, default=0.0)
+    parser.add_argument('--model_type', type=str, default='seq2seq', help='Model type (seq2seq or causal_lm)')
     
     args = parser.parse_args()
 

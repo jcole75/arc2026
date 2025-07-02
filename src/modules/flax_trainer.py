@@ -214,12 +214,8 @@ def main():
 
     learning_rate_fn = create_learning_rate_fn(len(train_dataset), train_batch_size, num_epochs, training_args.warmup_steps, training_args.learning_rate)
     optimizer = create_optimizer(learning_rate_fn, training_args.weight_decay)
-    state = train_state.TrainState.create(apply_fn=model.__call__, params=model.params, tx=optimizer)
     
     # Add dropout_rng to state for gradient noise
-    from flax.training import train_state
-    import jax.numpy as jnp
-    
     class TrainStateWithRng(train_state.TrainState):
         dropout_rng: jax.random.PRNGKey
     
