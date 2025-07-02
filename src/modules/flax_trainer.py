@@ -67,6 +67,7 @@ class DataTrainingArguments:
     max_target_length: int = 128
     preprocessing_num_workers: Optional[int] = None
     overwrite_cache: bool = False
+    max_length: Optional[int] = None
 
 def setup_logging(log_level):
     logging.basicConfig(format="%(asctime)s - %(levelname)s - %(name)s - %(message)s", datefmt="%m/%d/%Y %H:%M:%S", level=log_level)
