@@ -57,6 +57,8 @@ class ModelArguments:
     tokenizer_dropout_rate: float = 0.1
     add_gradient_noise: bool = False
     gradient_noise_scale: float = 0.001
+    model_type: str = "seq2seq"
+    is_causal_lm: bool = False
 
 @dataclass
 class DataTrainingArguments:
