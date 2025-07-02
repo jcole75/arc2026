@@ -1620,7 +1620,7 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
             html_content += """
                 <div style="margin-top: 15px;">
                     <strong>Filtering History:</strong>
-                    <div style="max-height: 200px; overflow-y: auto; margin-top: 10px;">
+                    <div style="max-height: 400px; overflow-y: auto; margin-top: 10px;">
 """
             for entry in filtering_history:
                 model = entry.get('model', 'Unknown')
@@ -1636,14 +1636,36 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                 filtered_acc = (filtered_correct/filtered_total*100) if filtered_total > 0 else 0.0
                 remaining_acc = (remaining_correct/remaining_total*100) if remaining_total > 0 else 0.0
                 
-                threshold_info = f"(optimal: {optimal_threshold:.1f})" if optimal_threshold is not None else ""
+                # Enhanced threshold explanation for 100% correct filtering
+                if optimal_threshold is not None:
+                    if filtered_total > 0 and filtered_correct == filtered_total:
+                        threshold_info = f"(optimal: {optimal_threshold:.1f} - 100% CORRECT filtering achieved!)"
+                    else:
+                        threshold_info = f"(optimal: {optimal_threshold:.1f} - finds 100% correct threshold)"
+                else:
+                    threshold_info = "(optimal: not determined)"
                 
                 html_content += f"""
-                        <div style="font-size: 0.9em; padding: 5px; border-left: 3px solid #4CAF50; margin: 5px 0; background: #f8f9fa;">
+                        <div style="font-size: 0.9em; padding: 8px; border-left: 3px solid #4CAF50; margin: 5px 0; background: #f8f9fa;">
                             <strong>{model} Run {run}</strong> ({stage})<br>
                             Filtered: {filtered_correct}/{filtered_total} correct ({filtered_acc:.1f}%) | 
                             Remaining: {remaining_correct}/{remaining_total} correct ({remaining_acc:.1f}%)<br>
                             Threshold: {current_threshold:.1f} {threshold_info}
+"""
+                
+                # Add vote count information if available
+                vote_counts = entry.get('vote_counts', {})
+                if vote_counts:
+                    html_content += f"""
+                            <div style="margin-top: 8px; font-size: 0.85em;">
+                                <strong>Vote Counts:</strong><br>
+                                <span style="color: #666;">All:</span> {vote_counts.get('all', [])} | 
+                                <span style="color: #d32f2f;">Filtered:</span> {vote_counts.get('filtered', [])} | 
+                                <span style="color: #388e3c;">Non-filtered:</span> {vote_counts.get('non_filtered', [])}
+                            </div>
+"""
+                
+                html_content += """
                         </div>
 """
             html_content += """

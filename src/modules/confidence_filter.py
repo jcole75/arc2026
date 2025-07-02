@@ -159,6 +159,35 @@ def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List
             predictions, active_task_keys, remaining_task_keys_after_filter,
             solutions_data, cross_task_z_scores, z_score_filter_thresh
         )
+        
+        # Add vote count information to filter stats
+        if filter_stats and top_vote_counts:
+            filtered_task_keys = [task for task in active_task_keys if task not in remaining_task_keys_after_filter]
+            
+            # Collect vote counts for filtered, non-filtered, and all tasks
+            all_vote_counts = []
+            filtered_vote_counts = []
+            non_filtered_vote_counts = []
+            
+            for i, task_key in enumerate(active_task_keys):
+                if i < len(top_vote_counts):
+                    vote_count = top_vote_counts[i]
+                    all_vote_counts.append(vote_count)
+                    
+                    if task_key in filtered_task_keys:
+                        filtered_vote_counts.append(vote_count)
+                    else:
+                        non_filtered_vote_counts.append(vote_count)
+            
+            # Create color-coded displays for each category
+            filter_stats['vote_counts'] = {
+                'all': all_vote_counts,
+                'filtered': filtered_vote_counts,
+                'non_filtered': non_filtered_vote_counts,
+                'all_colored': create_colored_vote_display(all_vote_counts, active_task_keys, predictions, solutions_data),
+                'filtered_colored': create_colored_vote_display(filtered_vote_counts, filtered_task_keys, predictions, solutions_data) if filtered_vote_counts else "None",
+                'non_filtered_colored': create_colored_vote_display(non_filtered_vote_counts, remaining_task_keys_after_filter, predictions, solutions_data) if non_filtered_vote_counts else "None"
+            }
     
     # Print summary statistics with color coding if solutions available
     if top_vote_counts:
@@ -297,7 +326,8 @@ def calculate_filter_accuracy_stats(predictions: Dict[str, List], all_active_tas
 def find_optimal_z_score_threshold(all_tasks: List[str], predictions: Dict[str, List], 
                                  solutions_data: Dict, z_scores: Dict[str, float]) -> Optional[float]:
     """
-    Find the optimal z-score threshold that maximizes correct filterings while minimizing false positives.
+    Find the optimal z-score threshold above which 100% of filtered tasks are correct.
+    Prioritizes perfect precision (100% correct filtered tasks) over recall.
     
     Args:
         all_tasks: All active task keys
@@ -316,8 +346,8 @@ def find_optimal_z_score_threshold(all_tasks: List[str], predictions: Dict[str, 
     for task_key in all_tasks:
         task_correctness[task_key] = check_task_correctness(task_key, predictions, solutions_data)
     
-    # Try different thresholds
-    possible_thresholds = sorted(set(z_scores.values()))
+    # Try different thresholds - prioritize 100% correct filterings
+    possible_thresholds = sorted(set(z_scores.values()), reverse=True)  # Start from highest
     best_threshold = None
     best_score = -1
     
@@ -332,14 +362,17 @@ def find_optimal_z_score_threshold(all_tasks: List[str], predictions: Dict[str, 
         filtered_correct = sum(1 for task in filtered_tasks if task_correctness.get(task, False))
         filtered_incorrect = len(filtered_tasks) - filtered_correct
         
-        # Score: prioritize high precision (avoid false positives) with reasonable recall
+        # Precision is the most important metric - aim for 100%
         precision = filtered_correct / len(filtered_tasks) if filtered_tasks else 0
         recall = filtered_correct / sum(task_correctness.values()) if sum(task_correctness.values()) > 0 else 0
         
-        # F1-like score but heavily weighted toward precision to avoid filtering correct tasks
-        score = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0
-        # Add bonus for high precision
-        score += 0.5 * precision
+        # Prioritize 100% correct answers: perfect precision gets maximum score
+        if precision == 1.0:  # 100% correct
+            # Among 100% precision thresholds, prefer higher recall (more tasks filtered correctly)
+            score = 100 + recall * 10  # Base 100 + bonus for recall
+        else:
+            # Non-perfect precision gets lower score
+            score = precision * 50 + recall * 5
         
         if score > best_score:
             best_score = score
@@ -369,17 +402,45 @@ def print_filter_accuracy_stats(filter_stats: Dict, num_filtered: int, num_remai
     print(f"  📊 Filtering accuracy: {filtered_correct}/{filtered_total} filtered tasks were correct ({filtered_accuracy:.1f}%)")
     print(f"  📊 Remaining accuracy: {remaining_correct}/{remaining_total} remaining tasks are correct ({remaining_accuracy:.1f}%)")
     
-    # Show optimal threshold information
+    # Show vote count information if available
+    vote_counts = filter_stats.get('vote_counts', {})
+    if vote_counts:
+        print(f"  🗳️  Vote counts breakdown:")
+        print(f"     All tasks: {vote_counts.get('all', [])}")
+        if vote_counts.get('filtered'):
+            print(f"     Filtered tasks: {vote_counts.get('filtered', [])} (color-coded by quality)")
+        if vote_counts.get('non_filtered'):
+            print(f"     Non-filtered tasks: {vote_counts.get('non_filtered', [])} (color-coded by quality)")
+        
+        # Display color-coded vote counts if available
+        if vote_counts.get('all_colored'):
+            print(f"     Color-coded (all): {vote_counts['all_colored']}")
+        if vote_counts.get('filtered_colored') and vote_counts['filtered_colored'] != "None":
+            print(f"     Color-coded (filtered): {vote_counts['filtered_colored']}")
+        if vote_counts.get('non_filtered_colored') and vote_counts['non_filtered_colored'] != "None":
+            print(f"     Color-coded (non-filtered): {vote_counts['non_filtered_colored']}")
+    
+    # Show optimal threshold information with 100% correct explanation
     optimal_threshold = filter_stats['optimal_threshold']
     if optimal_threshold is not None:
         optimal_filtered_correct = filter_stats['optimal_filtered_correct']
         optimal_filtered_total = filter_stats['optimal_filtered_total']
         current_threshold = filter_stats['current_threshold']
         
-        print(f"  🎯 Optimal z-score threshold would have been {optimal_threshold:.1f} (current: {current_threshold:.1f})")
-        print(f"     This would filter {optimal_filtered_correct}/{optimal_filtered_total} correct items with minimal false positives")
+        if optimal_filtered_total > 0:
+            optimal_accuracy = optimal_filtered_correct / optimal_filtered_total * 100
+            if optimal_accuracy == 100.0:
+                print(f"  🎯 Optimal z-score threshold: {optimal_threshold:.1f} (current: {current_threshold:.1f})")
+                print(f"     This finds the threshold above which 100% of filtered tasks are CORRECT!")
+                print(f"     Would filter {optimal_filtered_total} tasks with 100% accuracy (perfect precision)")
+            else:
+                print(f"  🎯 Optimal z-score threshold: {optimal_threshold:.1f} (current: {current_threshold:.1f})")
+                print(f"     This would filter {optimal_filtered_total} tasks with {optimal_accuracy:.1f}% accuracy")
+        else:
+            print(f"  🎯 Optimal z-score threshold: {optimal_threshold:.1f} (current: {current_threshold:.1f})")
+            print(f"     This threshold prioritizes 100% correct filtering over quantity")
     else:
-        print("  ⚠️ Could not determine optimal z-score threshold")
+        print("  ⚠️ Could not determine optimal z-score threshold (no suitable 100% correct threshold found)")
 
 
 def count_pixel_differences(pred_grid: List[List[int]], solution_grid: List[List[int]]) -> int:

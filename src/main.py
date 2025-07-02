@@ -1285,7 +1285,7 @@ def main():
                         global_filtering_stats['total_correct_filtered'] += filter_stats['filtered_correct']
                         global_filtering_stats['total_remaining_tasks'] += filter_stats['remaining_total']
                         global_filtering_stats['total_correct_remaining'] += filter_stats['remaining_correct']
-                        global_filtering_stats['filtering_history'].append({
+                        filtering_entry = {
                             'model': model_basename,
                             'run': run_num + 1,
                             'stage': 'post_scoring',
@@ -1295,7 +1295,13 @@ def main():
                             'remaining_total': filter_stats['remaining_total'],
                             'current_threshold': filter_stats['current_threshold'],
                             'optimal_threshold': filter_stats['optimal_threshold']
-                        })
+                        }
+                        
+                        # Add vote count information if available
+                        if 'vote_counts' in filter_stats:
+                            filtering_entry['vote_counts'] = filter_stats['vote_counts']
+                            
+                        global_filtering_stats['filtering_history'].append(filtering_entry)
                 
                 run_duration = time.time() - run_start_time
                 total_elapsed_time = time.time() - start_time
@@ -1503,7 +1509,7 @@ def main():
             checkpoint = entry['checkpoint'][:24]  # Truncate if too long
             score = f"{entry['score']:.3f}"
             score_delta = f"{entry['score_delta']:+.3f}" if entry['score_delta'] != 0 else "+0.000"
-            solved = f"{entry['solved']}/{entry['active_remaining']}"
+            solved = f"{entry['solved']}/{entry['total']}"
             solved_delta = f"{entry['solved_delta']:+d}" if entry['solved_delta'] != 0 else "+0"
             active = str(entry['active_remaining'])
             time_elapsed = f"{entry['time_elapsed']:.1f}"
