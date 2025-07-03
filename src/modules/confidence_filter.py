@@ -174,10 +174,15 @@ def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List
                     vote_count = top_vote_counts[i]
                     z_score = cross_task_z_scores.get(task_key, 0.0)
                     
+                    # Get quality assessment for this task
+                    quality, pixel_diff = get_task_vote_quality(task_key, vote_count, predictions, solutions_data)
+                    
                     task_vote_info = {
                         'task_key': task_key,
                         'vote_count': vote_count,
-                        'z_score': z_score
+                        'z_score': z_score,
+                        'quality': quality,
+                        'pixel_diff': pixel_diff
                     }
                     
                     all_task_votes.append(task_vote_info)

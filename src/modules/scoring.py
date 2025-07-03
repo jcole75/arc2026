@@ -1773,7 +1773,19 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                                 <strong>Vote Counts (sorted high→low):</strong><br>
 """
                     
-                    # Helper function to format vote counts with color coding and tooltips
+                    # HTML color codes for pixel-based quality (matching console colors)
+                    html_colors = {
+                        'correct': '#00ff00',    # Bright green - perfect
+                        '1-off': '#00ffff',      # Cyan - 1 pixel off
+                        '2-off': '#5555ff',      # Blue - 2 pixels off
+                        '3-off': '#ffff00',      # Yellow - 3 pixels off
+                        'few-off': '#ff00ff',    # Magenta - 4-10 pixels off
+                        'many-off': '#ff5555',   # Red - many pixels off
+                        'invalid': '#888888',    # Dark gray - invalid
+                        'unknown': '#bbbbbb'     # Light gray - unknown
+                    }
+                    
+                    # Helper function to format vote counts with quality-based color coding
                     def format_vote_counts(counts_data, label, color):
                         if not counts_data:
                             return f'<span style="color: {color};">{label}:</span> None'
@@ -1793,19 +1805,17 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                                 task_key = detail.get('task_key', f'task_{i}')
                                 z_score = detail.get('z_score', 0.0)
                                 
-                                # Determine color based on z-score or count
-                                if count >= 100:
-                                    item_color = '#2e7d32'  # Green for high counts
-                                elif count >= 50:
-                                    item_color = '#1976d2'  # Blue for medium counts
-                                elif count >= 20:
-                                    item_color = '#f57c00'  # Orange for low counts
-                                else:
-                                    item_color = '#d32f2f'  # Red for very low counts
+                                # Get quality from the detail data if available
+                                quality = detail.get('quality', 'unknown')
+                                item_color = html_colors.get(quality, html_colors['unknown'])
+                                
+                                # Create tooltip with quality information
+                                pixel_diff = detail.get('pixel_diff', 0)
+                                tooltip = f"Task: {task_key} | Quality: {quality} | Pixel diff: {pixel_diff} | Z-score: {z_score:.2f} | Click to jump to visualization"
                                 
                                 formatted_items.append(
                                     f'<span style="color: {item_color}; cursor: pointer; text-decoration: underline;" '
-                                    f'title="Task: {task_key} | Z-score: {z_score:.2f} | Click to jump to visualization" '
+                                    f'title="{tooltip}" '
                                     f'onclick="scrollToTask(\'{task_key}\')">{count}</span>'
                                 )
                             else:
@@ -1822,7 +1832,18 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                     html_content += f"""
                                 {all_formatted}<br>
                                 {filtered_formatted}<br>
-                                {non_filtered_formatted}
+                                {non_filtered_formatted}<br>
+                                <div style="margin-top: 8px; font-size: 0.8em; color: #666;">
+                                    <strong>Color Legend:</strong>
+                                    <span style="color: #00ff00;">■ Correct</span> |
+                                    <span style="color: #00ffff;">■ 1-off</span> |
+                                    <span style="color: #5555ff;">■ 2-off</span> |
+                                    <span style="color: #ffff00;">■ 3-off</span> |
+                                    <span style="color: #ff00ff;">■ Few-off</span> |
+                                    <span style="color: #ff5555;">■ Many-off</span> |
+                                    <span style="color: #888888;">■ Invalid</span> |
+                                    <span style="color: #bbbbbb;">■ Unknown</span>
+                                </div>
                             </div>
 """
                 
