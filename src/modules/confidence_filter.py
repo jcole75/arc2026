@@ -164,29 +164,55 @@ def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List
         if filter_stats and top_vote_counts:
             filtered_task_keys = [task for task in active_task_keys if task not in remaining_task_keys_after_filter]
             
-            # Collect vote counts for filtered, non-filtered, and all tasks
-            all_vote_counts = []
-            filtered_vote_counts = []
-            non_filtered_vote_counts = []
+            # Create task-vote mappings for better organization
+            all_task_votes = []
+            filtered_task_votes = []
+            non_filtered_task_votes = []
             
             for i, task_key in enumerate(active_task_keys):
                 if i < len(top_vote_counts):
                     vote_count = top_vote_counts[i]
-                    all_vote_counts.append(vote_count)
+                    z_score = cross_task_z_scores.get(task_key, 0.0)
+                    
+                    task_vote_info = {
+                        'task_key': task_key,
+                        'vote_count': vote_count,
+                        'z_score': z_score
+                    }
+                    
+                    all_task_votes.append(task_vote_info)
                     
                     if task_key in filtered_task_keys:
-                        filtered_vote_counts.append(vote_count)
+                        filtered_task_votes.append(task_vote_info)
                     else:
-                        non_filtered_vote_counts.append(vote_count)
+                        non_filtered_task_votes.append(task_vote_info)
             
-            # Create color-coded displays for each category
+            # Sort by vote count (high to low)
+            all_task_votes.sort(key=lambda x: x['vote_count'], reverse=True)
+            filtered_task_votes.sort(key=lambda x: x['vote_count'], reverse=True)
+            non_filtered_task_votes.sort(key=lambda x: x['vote_count'], reverse=True)
+            
+            # Extract just the vote counts for display
+            all_vote_counts = [item['vote_count'] for item in all_task_votes]
+            filtered_vote_counts = [item['vote_count'] for item in filtered_task_votes]
+            non_filtered_vote_counts = [item['vote_count'] for item in non_filtered_task_votes]
+            
+            # Create task lists in sorted order for color coding
+            all_sorted_tasks = [item['task_key'] for item in all_task_votes]
+            filtered_sorted_tasks = [item['task_key'] for item in filtered_task_votes]
+            non_filtered_sorted_tasks = [item['task_key'] for item in non_filtered_task_votes]
+            
+            # Create color-coded displays for each category (sorted)
             filter_stats['vote_counts'] = {
                 'all': all_vote_counts,
                 'filtered': filtered_vote_counts,
                 'non_filtered': non_filtered_vote_counts,
-                'all_colored': create_colored_vote_display(all_vote_counts, active_task_keys, predictions, solutions_data),
-                'filtered_colored': create_colored_vote_display(filtered_vote_counts, filtered_task_keys, predictions, solutions_data) if filtered_vote_counts else "None",
-                'non_filtered_colored': create_colored_vote_display(non_filtered_vote_counts, remaining_task_keys_after_filter, predictions, solutions_data) if non_filtered_vote_counts else "None"
+                'all_detailed': all_task_votes,
+                'filtered_detailed': filtered_task_votes,
+                'non_filtered_detailed': non_filtered_task_votes,
+                'all_colored': create_colored_vote_display(all_vote_counts, all_sorted_tasks, predictions, solutions_data),
+                'filtered_colored': create_colored_vote_display(filtered_vote_counts, filtered_sorted_tasks, predictions, solutions_data) if filtered_vote_counts else "None",
+                'non_filtered_colored': create_colored_vote_display(non_filtered_vote_counts, non_filtered_sorted_tasks, predictions, solutions_data) if non_filtered_vote_counts else "None"
             }
     
     # Print summary statistics with color coding if solutions available

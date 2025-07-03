@@ -216,33 +216,51 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
 
         # Process each test item in the task
         weight = 1.0 / len(correct_outputs)
-        top1_score = 0.0
-        top2_score = 0.0
-        top1_pixel_acc = []
-        top2_pixel_acc = []
+        max_attempts = 5  # Support up to top-5
+        top_scores = [0.0 for _ in range(max_attempts)]
+        top_pixel_acc = [[] for _ in range(max_attempts)]
 
         for idx, (pred, correct_output) in enumerate(zip(predictions, correct_outputs)):
             if not isinstance(pred, dict):
                 # Handle case where pred is not a dictionary
-                attempt_1 = []
-                attempt_2 = []
+                attempts = [[] for _ in range(max_attempts)]
             else:
-                attempt_1 = pred.get("attempt_1", [])
-                attempt_2 = pred.get("attempt_2", [])
+                attempts = [
+                    pred.get("attempt_1", []),
+                    pred.get("attempt_2", []),
+                    pred.get("attempt_3", []),
+                    pred.get("attempt_4", []),
+                    pred.get("attempt_5", [])
+                ]
 
-            is_top1 = attempt_1 == correct_output
-            is_top2 = is_top1 or attempt_2 == correct_output
+            # Calculate top-k accuracy (cumulative)
+            is_correct = [False for _ in range(max_attempts)]
+            pixel_accuracies = [0.0 for _ in range(max_attempts)]
+            
+            for k in range(max_attempts):
+                is_correct[k] = attempts[k] == correct_output
+                pixel_accuracies[k] = rowwise_pixel_accuracy(attempts[k], correct_output)
+                
+                # Top-k is true if any of the first k attempts is correct
+                is_top_k = any(is_correct[:k+1])
+                top_scores[k] += weight if is_top_k else 0.0
+                
+                # Top-k pixel accuracy is the max of the first k attempts
+                max_pixel_k = max(pixel_accuracies[:k+1]) if k < len(pixel_accuracies) else 0.0
+                top_pixel_acc[k].append(max_pixel_k)
+            
+            # Maintain backward compatibility
+            top1_score = top_scores[0]
+            top2_score = top_scores[1] 
+            top1_pixel_acc = top_pixel_acc[0]
+            top2_pixel_acc = top_pixel_acc[1]
 
-            top1_score += weight if is_top1 else 0.0
-            top2_score += weight if is_top2 else 0.0
-
-            pixel_top1 = rowwise_pixel_accuracy(attempt_1, correct_output)
-            pixel_top2 = max(pixel_top1, rowwise_pixel_accuracy(attempt_2, correct_output))
-
-            top1_pixel_acc.append(pixel_top1)
-            top2_pixel_acc.append(pixel_top2)
-
-            # Track statistics by test item position
+            # Track statistics by test item position (maintain backward compatibility)
+            is_top1 = any(is_correct[:1])
+            is_top2 = any(is_correct[:2])
+            pixel_top1 = max(pixel_accuracies[:1]) if pixel_accuracies else 0.0
+            pixel_top2 = max(pixel_accuracies[:2]) if len(pixel_accuracies) >= 2 else pixel_top1
+            
             if idx not in item_position_stats:
                 item_position_stats[idx] = {
                     'top1_scores': [],
@@ -274,12 +292,26 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
 
         task_score = top2_score  # Task score equals top2 accuracy
         
+        # Calculate average pixel accuracy for each top-k
+        avg_pixel_acc = []
+        for k in range(max_attempts):
+            if top_pixel_acc[k]:
+                avg_pixel_acc.append(sum(top_pixel_acc[k]) / len(top_pixel_acc[k]))
+            else:
+                avg_pixel_acc.append(0.0)
+        
         task_results.append({
             "task_id": task_id,
             "top1_score": top1_score,
             "top2_score": top2_score,
-            "pixel_accuracy_top1": sum(top1_pixel_acc) / len(top1_pixel_acc) if top1_pixel_acc else 0.0,
-            "pixel_accuracy_top2": sum(top2_pixel_acc) / len(top2_pixel_acc) if top2_pixel_acc else 0.0,
+            "top3_score": top_scores[2] if len(top_scores) > 2 else top2_score,
+            "top4_score": top_scores[3] if len(top_scores) > 3 else top2_score,
+            "top5_score": top_scores[4] if len(top_scores) > 4 else top2_score,
+            "pixel_accuracy_top1": avg_pixel_acc[0],
+            "pixel_accuracy_top2": avg_pixel_acc[1],
+            "pixel_accuracy_top3": avg_pixel_acc[2] if len(avg_pixel_acc) > 2 else avg_pixel_acc[1],
+            "pixel_accuracy_top4": avg_pixel_acc[3] if len(avg_pixel_acc) > 3 else avg_pixel_acc[1],
+            "pixel_accuracy_top5": avg_pixel_acc[4] if len(avg_pixel_acc) > 4 else avg_pixel_acc[1],
             "task_score": task_score,
             "attempted": was_attempted
         })
@@ -299,14 +331,26 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
         # Scores for attempted tasks only
         "attempted_top1_score": sum([r['top1_score'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
         "attempted_top2_score": sum([r['top2_score'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
+        "attempted_top3_score": sum([r['top3_score'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
+        "attempted_top4_score": sum([r['top4_score'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
+        "attempted_top5_score": sum([r['top5_score'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
         "attempted_pixel_accuracy_top1": sum([r['pixel_accuracy_top1'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
         "attempted_pixel_accuracy_top2": sum([r['pixel_accuracy_top2'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
+        "attempted_pixel_accuracy_top3": sum([r['pixel_accuracy_top3'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
+        "attempted_pixel_accuracy_top4": sum([r['pixel_accuracy_top4'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
+        "attempted_pixel_accuracy_top5": sum([r['pixel_accuracy_top5'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
         
         # Scores for all tasks (including non-attempted as 0)
         "overall_top1_score": sum([r['top1_score'] for r in task_results]) / len(task_results) if task_results else 0.0,
         "overall_top2_score": sum([r['top2_score'] for r in task_results]) / len(task_results) if task_results else 0.0,
+        "overall_top3_score": sum([r['top3_score'] for r in task_results]) / len(task_results) if task_results else 0.0,
+        "overall_top4_score": sum([r['top4_score'] for r in task_results]) / len(task_results) if task_results else 0.0,
+        "overall_top5_score": sum([r['top5_score'] for r in task_results]) / len(task_results) if task_results else 0.0,
         "overall_pixel_accuracy_top1": sum([r['pixel_accuracy_top1'] for r in task_results]) / len(task_results) if task_results else 0.0,
         "overall_pixel_accuracy_top2": sum([r['pixel_accuracy_top2'] for r in task_results]) / len(task_results) if task_results else 0.0,
+        "overall_pixel_accuracy_top3": sum([r['pixel_accuracy_top3'] for r in task_results]) / len(task_results) if task_results else 0.0,
+        "overall_pixel_accuracy_top4": sum([r['pixel_accuracy_top4'] for r in task_results]) / len(task_results) if task_results else 0.0,
+        "overall_pixel_accuracy_top5": sum([r['pixel_accuracy_top5'] for r in task_results]) / len(task_results) if task_results else 0.0,
     }
     
     # Calculate statistics by test item position
@@ -1294,6 +1338,20 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
             color: #666;
         }}
     </style>
+    <script>
+        // Function to scroll to a specific task visualization
+        function scrollToTask(taskId) {{
+            const taskElement = document.getElementById('task-' + taskId);
+            if (taskElement) {{
+                taskElement.scrollIntoView({{ behavior: 'smooth', block: 'center' }});
+                // Highlight the task briefly
+                taskElement.style.background = '#fffacd';
+                setTimeout(() => {{
+                    taskElement.style.background = '';
+                }}, 2000);
+            }}
+        }}
+    </script>
 </head>
 <body>
     <div class="container">
@@ -1444,12 +1502,36 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                     <span class="value">{stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score']*100:.1f}%) - {int(stats['attempted_top2_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
                 </div>
                 <div class="metric">
+                    <span class="label">Top-3 Accuracy:</span>
+                    <span class="value">{stats['attempted_top3_score']:.3f} ({stats['attempted_top3_score']*100:.1f}%) - {int(stats['attempted_top3_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Top-4 Accuracy:</span>
+                    <span class="value">{stats['attempted_top4_score']:.3f} ({stats['attempted_top4_score']*100:.1f}%) - {int(stats['attempted_top4_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Top-5 Accuracy:</span>
+                    <span class="value">{stats['attempted_top5_score']:.3f} ({stats['attempted_top5_score']*100:.1f}%) - {int(stats['attempted_top5_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
+                </div>
+                <div class="metric">
                     <span class="label">Pixel Accuracy (Top-1):</span>
                     <span class="value">{stats['attempted_pixel_accuracy_top1']:.3f} ({stats['attempted_pixel_accuracy_top1']*100:.1f}%)</span>
                 </div>
                 <div class="metric">
                     <span class="label">Pixel Accuracy (Top-2):</span>
                     <span class="value">{stats['attempted_pixel_accuracy_top2']:.3f} ({stats['attempted_pixel_accuracy_top2']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-3):</span>
+                    <span class="value">{stats['attempted_pixel_accuracy_top3']:.3f} ({stats['attempted_pixel_accuracy_top3']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-4):</span>
+                    <span class="value">{stats['attempted_pixel_accuracy_top4']:.3f} ({stats['attempted_pixel_accuracy_top4']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-5):</span>
+                    <span class="value">{stats['attempted_pixel_accuracy_top5']:.3f} ({stats['attempted_pixel_accuracy_top5']*100:.1f}%)</span>
                 </div>
             </div>
             
@@ -1464,12 +1546,36 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                     <span class="value">{stats['overall_top2_score']:.3f} ({stats['overall_top2_score']*100:.1f}%) - {int(stats['overall_top2_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
                 </div>
                 <div class="metric">
+                    <span class="label">Top-3 Accuracy:</span>
+                    <span class="value">{stats['overall_top3_score']:.3f} ({stats['overall_top3_score']*100:.1f}%) - {int(stats['overall_top3_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Top-4 Accuracy:</span>
+                    <span class="value">{stats['overall_top4_score']:.3f} ({stats['overall_top4_score']*100:.1f}%) - {int(stats['overall_top4_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Top-5 Accuracy:</span>
+                    <span class="value">{stats['overall_top5_score']:.3f} ({stats['overall_top5_score']*100:.1f}%) - {int(stats['overall_top5_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
+                </div>
+                <div class="metric">
                     <span class="label">Pixel Accuracy (Top-1):</span>
                     <span class="value">{stats['overall_pixel_accuracy_top1']:.3f} ({stats['overall_pixel_accuracy_top1']*100:.1f}%)</span>
                 </div>
                 <div class="metric">
                     <span class="label">Pixel Accuracy (Top-2):</span>
                     <span class="value">{stats['overall_pixel_accuracy_top2']:.3f} ({stats['overall_pixel_accuracy_top2']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-3):</span>
+                    <span class="value">{stats['overall_pixel_accuracy_top3']:.3f} ({stats['overall_pixel_accuracy_top3']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-4):</span>
+                    <span class="value">{stats['overall_pixel_accuracy_top4']:.3f} ({stats['overall_pixel_accuracy_top4']*100:.1f}%)</span>
+                </div>
+                <div class="metric">
+                    <span class="label">Pixel Accuracy (Top-5):</span>
+                    <span class="value">{stats['overall_pixel_accuracy_top5']:.3f} ({stats['overall_pixel_accuracy_top5']*100:.1f}%)</span>
                 </div>
             </div>
         </div>
@@ -1586,6 +1692,12 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
         <div id="filtering-stats" class="stats-grid">
             <div class="stats-card">
                 <h3>🔍 Confidence Filtering Statistics</h3>
+                <div style="margin-bottom: 15px; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 5px; font-size: 0.9em;">
+                    <strong>📊 Note:</strong> "Correct" here means <strong>pass@all</strong> style scoring - a task is considered correct if 
+                    <em>any prediction</em> in its list exactly matches the solution. This differs from top-1/top-2 accuracy which 
+                    only checks specific attempts. The 30% vs 0% discrepancy is expected: confidence filtering finds tasks with 
+                    correct predictions somewhere in their lists, while top-1 only checks the first attempt.
+                </div>
 """
         
         # Overall filtering stats
@@ -1653,15 +1765,64 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                             Threshold: {current_threshold:.1f} {threshold_info}
 """
                 
-                # Add vote count information if available
+                # Add vote count information if available with enhanced formatting
                 vote_counts = entry.get('vote_counts', {})
                 if vote_counts:
                     html_content += f"""
                             <div style="margin-top: 8px; font-size: 0.85em;">
-                                <strong>Vote Counts:</strong><br>
-                                <span style="color: #666;">All:</span> {vote_counts.get('all', [])} | 
-                                <span style="color: #d32f2f;">Filtered:</span> {vote_counts.get('filtered', [])} | 
-                                <span style="color: #388e3c;">Non-filtered:</span> {vote_counts.get('non_filtered', [])}
+                                <strong>Vote Counts (sorted high→low):</strong><br>
+"""
+                    
+                    # Helper function to format vote counts with color coding and tooltips
+                    def format_vote_counts(counts_data, label, color):
+                        if not counts_data:
+                            return f'<span style="color: {color};">{label}:</span> None'
+                        
+                        # Map label to detailed data key
+                        detailed_key = {
+                            'All': 'all_detailed',
+                            'Filtered': 'filtered_detailed', 
+                            'Non-filtered': 'non_filtered_detailed'
+                        }.get(label, 'all_detailed')
+                        detailed_data = vote_counts.get(detailed_key, [])
+                        formatted_items = []
+                        
+                        for i, count in enumerate(counts_data):
+                            if i < len(detailed_data):
+                                detail = detailed_data[i]
+                                task_key = detail.get('task_key', f'task_{i}')
+                                z_score = detail.get('z_score', 0.0)
+                                
+                                # Determine color based on z-score or count
+                                if count >= 100:
+                                    item_color = '#2e7d32'  # Green for high counts
+                                elif count >= 50:
+                                    item_color = '#1976d2'  # Blue for medium counts
+                                elif count >= 20:
+                                    item_color = '#f57c00'  # Orange for low counts
+                                else:
+                                    item_color = '#d32f2f'  # Red for very low counts
+                                
+                                formatted_items.append(
+                                    f'<span style="color: {item_color}; cursor: pointer; text-decoration: underline;" '
+                                    f'title="Task: {task_key} | Z-score: {z_score:.2f} | Click to jump to visualization" '
+                                    f'onclick="scrollToTask(\'{task_key}\')">{count}</span>'
+                                )
+                            else:
+                                # Fallback for items without detailed data
+                                formatted_items.append(f'<span style="color: #666;">{count}</span>')
+                        
+                        return f'<span style="color: {color};">{label}:</span> [{", ".join(formatted_items)}]'
+                    
+                    # Format each category
+                    all_formatted = format_vote_counts(vote_counts.get('all', []), 'All', '#666')
+                    filtered_formatted = format_vote_counts(vote_counts.get('filtered', []), 'Filtered', '#d32f2f')
+                    non_filtered_formatted = format_vote_counts(vote_counts.get('non_filtered', []), 'Non-filtered', '#388e3c')
+                    
+                    html_content += f"""
+                                {all_formatted}<br>
+                                {filtered_formatted}<br>
+                                {non_filtered_formatted}
                             </div>
 """
                 
@@ -1736,7 +1897,7 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
         attempted_class = "attempted" if attempted else "not-attempted"
         
         html_content += f"""
-            <div class="task-card">
+            <div class="task-card" id="task-{task_id}">
                 <div class="task-header {attempted_class}">
                     Rank {i+1}: {task_id}
                     <span style="float: right;">{'✓ Attempted' if attempted else '✗ Not Attempted'}</span>

@@ -135,11 +135,11 @@ def get_data_path():
     """Get the appropriate data path based on current environment and TEST_MODE setting"""
     if IS_KAGGLE:
         return (
-            "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
-            else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+            # "/kaggle/input/arc-1-5-json/challenges.json" if TEST_MODE
+            # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            # "/kaggle/input/arc-1-5-json/challenges.json"
+            "/kaggle/input/arc-1-5-json/challenges.json"
             # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     elif IS_SKYPILOT:
@@ -190,10 +190,10 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        '/kaggle/input/codet5-large',
+        # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        # '/kaggle/input/codet5-small',
+        '/kaggle/input/codet5-small',
         # 'Qwen/Qwen3-0.6B'
     ]
 elif IS_SKYPILOT:
@@ -608,7 +608,7 @@ MODEL_SETTINGS = {
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 10 if not USE_TPU else 12,
+            'eval_batch_size': 6 if not USE_TPU else 12,
             'num_beams': 4,
             'num_return_sequences': 4,
             'top_k': 50,
