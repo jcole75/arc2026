@@ -1693,10 +1693,14 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
             <div class="stats-card">
                 <h3>🔍 Confidence Filtering Statistics</h3>
                 <div style="margin-bottom: 15px; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 5px; font-size: 0.9em;">
-                    <strong>📊 Note:</strong> "Correct" here means <strong>pass@all</strong> style scoring - a task is considered correct if 
-                    <em>any prediction</em> in its list exactly matches the solution. This differs from top-1/top-2 accuracy which 
-                    only checks specific attempts. The 30% vs 0% discrepancy is expected: confidence filtering finds tasks with 
-                    correct predictions somewhere in their lists, while top-1 only checks the first attempt.
+                    <strong>📊 Note:</strong> "Correct" metrics vary by context:
+                    <ul style="margin: 5px 0; padding-left: 20px;">
+                        <li><strong>Vote count colors:</strong> Based on quality of the top-voted prediction</li>
+                        <li><strong>Remaining tasks:</strong> Based on top-voted prediction accuracy</li>
+                        <li><strong>Filtered tasks:</strong> Based on pass@all (any prediction matches solution)</li>
+                        <li><strong>Z-score optimization:</strong> Based on top-voted prediction accuracy</li>
+                    </ul>
+                    This mixed approach ensures filtering decisions focus on the most likely predictions while maintaining comprehensive coverage for filtered task analysis.
                 </div>
 """
         

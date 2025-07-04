@@ -283,6 +283,100 @@ def check_task_correctness(task_key: str, predictions: Dict[str, List], solution
     return False
 
 
+def check_task_top1_correctness(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
+    """
+    Check if the first prediction for a task is correct (top-1 accuracy).
+    
+    Args:
+        task_key: Task identifier
+        predictions: Dictionary of task predictions
+        solutions_data: Ground truth solutions
+        
+    Returns:
+        True if the first prediction is correct, False otherwise
+    """
+    # Get base task ID by removing the last "_N" suffix if present
+    base_task_id = task_key
+    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
+        base_task_id = task_key.rsplit('_', 1)[0]
+    
+    # Check if we have solutions for this task
+    if base_task_id not in solutions_data:
+        return False
+    
+    correct_solutions = solutions_data[base_task_id]
+    if not isinstance(correct_solutions, list):
+        return False
+    
+    # Get predictions for this task
+    task_predictions = predictions.get(task_key, [])
+    if not task_predictions:
+        return False
+    
+    # Check if the first valid prediction matches any solution
+    for pred_grid in task_predictions:
+        if is_valid_prediction(pred_grid):
+            for solution in correct_solutions:
+                if pred_grid == solution:
+                    return True
+            # Only check the first valid prediction (top-1)
+            break
+    
+    return False
+
+
+def check_task_top_voted_correctness(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
+    """
+    Check if the top-voted prediction for a task is correct.
+    
+    Args:
+        task_key: Task identifier
+        predictions: Dictionary of task predictions
+        solutions_data: Ground truth solutions
+        
+    Returns:
+        True if the top-voted prediction is correct, False otherwise
+    """
+    # Get base task ID by removing the last "_N" suffix if present
+    base_task_id = task_key
+    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
+        base_task_id = task_key.rsplit('_', 1)[0]
+    
+    # Check if we have solutions for this task
+    if base_task_id not in solutions_data:
+        return False
+    
+    correct_solutions = solutions_data[base_task_id]
+    if not isinstance(correct_solutions, list):
+        return False
+    
+    # Get predictions for this task
+    task_predictions = predictions.get(task_key, [])
+    if not task_predictions:
+        return False
+    
+    # Count occurrences to find the most voted prediction
+    valid_pred_counts = {}
+    for pred_grid in task_predictions:
+        if is_valid_prediction(pred_grid):
+            grid_tuple = tuple(tuple(row) for row in pred_grid)
+            valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
+    
+    if not valid_pred_counts:
+        return False
+    
+    # Find the top voted prediction
+    top_prediction_tuple = max(valid_pred_counts.items(), key=lambda x: x[1])
+    top_prediction_grid = [list(row) for row in top_prediction_tuple[0]]
+    
+    # Check if top-voted prediction matches any solution
+    for solution in correct_solutions:
+        if top_prediction_grid == solution:
+            return True
+    
+    return False
+
+
 def calculate_filter_accuracy_stats(predictions: Dict[str, List], all_active_tasks: List[str], 
                                   remaining_tasks: List[str], solutions_data: Dict,
                                   z_scores: Dict[str, float], current_threshold: float) -> Dict:
@@ -303,17 +397,19 @@ def calculate_filter_accuracy_stats(predictions: Dict[str, List], all_active_tas
     filtered_tasks = [task for task in all_active_tasks if task not in remaining_tasks]
     
     # Check correctness for filtered and remaining tasks
+    # Use pass@all for filtered tasks (to maintain existing behavior)
+    # Use top-voted correctness for remaining tasks (for accurate "remaining correct" stats)
     filtered_correct = 0
     filtered_total = len(filtered_tasks)
     remaining_correct = 0
     remaining_total = len(remaining_tasks)
     
     for task_key in filtered_tasks:
-        if check_task_correctness(task_key, predictions, solutions_data):
+        if check_task_correctness(task_key, predictions, solutions_data):  # Pass@all for filtered
             filtered_correct += 1
     
     for task_key in remaining_tasks:
-        if check_task_correctness(task_key, predictions, solutions_data):
+        if check_task_top_voted_correctness(task_key, predictions, solutions_data):  # Top-voted for remaining
             remaining_correct += 1
     
     # Calculate optimal threshold
@@ -333,11 +429,11 @@ def calculate_filter_accuracy_stats(predictions: Dict[str, List], all_active_tas
         optimal_remaining_total = len(optimal_remaining_tasks)
         
         for task_key in optimal_filtered_tasks:
-            if check_task_correctness(task_key, predictions, solutions_data):
+            if check_task_correctness(task_key, predictions, solutions_data):  # Pass@all for filtered
                 optimal_filtered_correct += 1
         
         for task_key in optimal_remaining_tasks:
-            if check_task_correctness(task_key, predictions, solutions_data):
+            if check_task_top_voted_correctness(task_key, predictions, solutions_data):  # Top-voted for remaining
                 optimal_remaining_correct += 1
     
     return {
@@ -372,10 +468,10 @@ def find_optimal_z_score_threshold(all_tasks: List[str], predictions: Dict[str, 
     if not z_scores:
         return None
     
-    # Get correctness for all tasks
+    # Get top-voted correctness for all tasks (not pass@all)
     task_correctness = {}
     for task_key in all_tasks:
-        task_correctness[task_key] = check_task_correctness(task_key, predictions, solutions_data)
+        task_correctness[task_key] = check_task_top_voted_correctness(task_key, predictions, solutions_data)
     
     # Try different thresholds - prioritize 100% correct filterings
     possible_thresholds = sorted(set(z_scores.values()), reverse=True)  # Start from highest
