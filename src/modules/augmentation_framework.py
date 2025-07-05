@@ -839,7 +839,6 @@ class CombinedAugmentation(AugmentationBase):
         test_examples = task.get('test', [])
         
         debug_print(f"CombinedAugmentation.augment called with num_variants={num_variants}")
-        debug_print(f"  Task has {len(train_examples)} train examples, {len(test_examples)} test examples")
         
         if not self._validate_task(task):
             debug_print(f"  Task validation failed for combined augmentation")
@@ -860,7 +859,6 @@ class CombinedAugmentation(AugmentationBase):
         color_maps = get_colormaps(len(task_symbols), num_variants)
         shuffle(color_maps)
         
-        debug_print(f"  Task symbols: {task_symbols}, generated {len(color_maps)} color maps")
         
         for i in range(num_variants):
             try:
@@ -891,7 +889,6 @@ class CombinedAugmentation(AugmentationBase):
                 test_input_transformed = encoder(test_input_colored)
                 
                 if not transformed_train or not is_grid(test_input_transformed):
-                    debug_print(f"  Skipping augmentation {i}: transformed_train={len(transformed_train) if transformed_train else 0}, test_valid={is_grid(test_input_transformed)}")
                     continue
                 
                 # Shuffle training examples for better diversity
@@ -910,7 +907,6 @@ class CombinedAugmentation(AugmentationBase):
                 
                 augmented_tasks.append(augmented_task)
                 decoder_descriptions.append(decoder_desc)
-                debug_print(f"  Successfully generated augmentation {i+1}/{num_variants}")
                 
             except Exception as e:
                 debug_print(f"Error in combined augmentation {i}: {e}")
@@ -2124,8 +2120,6 @@ class AugmentationManager:
             self.set_task_pool_for_mixup(task_pool)
         enabled_augs = self.get_augmentations_for_use_case(use_case)
         
-        debug_print(f"  Enabled augmentations for {use_case}: {[aug.name for aug in enabled_augs]}")
-        
         if not enabled_augs:
             debug_print(f"No augmentations enabled for use case: {use_case}")
             return [], [], stats
@@ -2174,7 +2168,6 @@ class AugmentationManager:
         stats['total_generated'] = len(all_augmented_tasks)
         
         debug_print(f"AugmentationManager.generate_augmentations completed: {len(all_augmented_tasks)} total augmentations generated")
-        debug_print(f"  Statistics: {stats}")
         
         # Shuffle results
         combined = list(zip(all_augmented_tasks, all_decoder_descriptions))
