@@ -781,13 +781,13 @@ def main():
                 print(f"Confidence filtering completed. Active tasks remaining: {len(active_task_keys)}")
                 run_stats["active_tasks_after"] = len(active_task_keys)
                 
-                # Collect filtering statistics
+                # Collect filtering statistics - use final state instead of accumulating
                 if filter_stats:
                     global_filtering_stats['total_filtering_calls'] += 1
-                    global_filtering_stats['total_tasks_filtered'] += filter_stats['filtered_total']
-                    global_filtering_stats['total_correct_filtered'] += filter_stats['filtered_correct']
-                    global_filtering_stats['total_remaining_tasks'] += filter_stats['remaining_total']
-                    global_filtering_stats['total_correct_remaining'] += filter_stats['remaining_correct']
+                    global_filtering_stats['total_tasks_filtered'] = filter_stats['filtered_total']
+                    global_filtering_stats['total_correct_filtered'] = filter_stats['filtered_correct']
+                    global_filtering_stats['total_remaining_tasks'] = filter_stats['remaining_total']
+                    global_filtering_stats['total_correct_remaining'] = filter_stats['remaining_correct']
                     global_filtering_stats['filtering_history'].append({
                         'model': model_basename,
                         'run': run_num + 1,
@@ -1278,13 +1278,13 @@ def main():
                         aggregated_predictions, active_task_keys, current_model_settings, DATA_PATH
                     )
                     
-                    # Collect filtering statistics
+                    # Collect filtering statistics - use final state instead of accumulating
                     if filter_stats:
                         global_filtering_stats['total_filtering_calls'] += 1
-                        global_filtering_stats['total_tasks_filtered'] += filter_stats['filtered_total']
-                        global_filtering_stats['total_correct_filtered'] += filter_stats['filtered_correct']
-                        global_filtering_stats['total_remaining_tasks'] += filter_stats['remaining_total']
-                        global_filtering_stats['total_correct_remaining'] += filter_stats['remaining_correct']
+                        global_filtering_stats['total_tasks_filtered'] = filter_stats['filtered_total']
+                        global_filtering_stats['total_correct_filtered'] = filter_stats['filtered_correct']
+                        global_filtering_stats['total_remaining_tasks'] = filter_stats['remaining_total']
+                        global_filtering_stats['total_correct_remaining'] = filter_stats['remaining_correct']
                         filtering_entry = {
                             'model': model_basename,
                             'run': run_num + 1,

@@ -300,6 +300,10 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
             else:
                 avg_pixel_acc.append(0.0)
         
+        # Calculate top-max (whether any prediction is correct)
+        top_max_score = top_scores[-1] if top_scores else 0.0
+        max_attempts_used = len(top_scores)
+        
         task_results.append({
             "task_id": task_id,
             "top1_score": top1_score,
@@ -307,6 +311,8 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
             "top3_score": top_scores[2] if len(top_scores) > 2 else top2_score,
             "top4_score": top_scores[3] if len(top_scores) > 3 else top2_score,
             "top5_score": top_scores[4] if len(top_scores) > 4 else top2_score,
+            "top_max_score": top_max_score,
+            "max_attempts_used": max_attempts_used,
             "pixel_accuracy_top1": avg_pixel_acc[0],
             "pixel_accuracy_top2": avg_pixel_acc[1],
             "pixel_accuracy_top3": avg_pixel_acc[2] if len(avg_pixel_acc) > 2 else avg_pixel_acc[1],
@@ -334,6 +340,8 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
         "attempted_top3_score": sum([r['top3_score'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
         "attempted_top4_score": sum([r['top4_score'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
         "attempted_top5_score": sum([r['top5_score'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
+        "attempted_top_max_score": sum([r['top_max_score'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
+        "attempted_max_attempts_avg": sum([r['max_attempts_used'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
         "attempted_pixel_accuracy_top1": sum([r['pixel_accuracy_top1'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
         "attempted_pixel_accuracy_top2": sum([r['pixel_accuracy_top2'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
         "attempted_pixel_accuracy_top3": sum([r['pixel_accuracy_top3'] for r in attempted_tasks]) / len(attempted_tasks) if attempted_tasks else 0.0,
@@ -346,6 +354,8 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
         "overall_top3_score": sum([r['top3_score'] for r in task_results]) / len(task_results) if task_results else 0.0,
         "overall_top4_score": sum([r['top4_score'] for r in task_results]) / len(task_results) if task_results else 0.0,
         "overall_top5_score": sum([r['top5_score'] for r in task_results]) / len(task_results) if task_results else 0.0,
+        "overall_top_max_score": sum([r['top_max_score'] for r in task_results]) / len(task_results) if task_results else 0.0,
+        "overall_max_attempts_avg": sum([r['max_attempts_used'] for r in task_results]) / len(task_results) if task_results else 0.0,
         "overall_pixel_accuracy_top1": sum([r['pixel_accuracy_top1'] for r in task_results]) / len(task_results) if task_results else 0.0,
         "overall_pixel_accuracy_top2": sum([r['pixel_accuracy_top2'] for r in task_results]) / len(task_results) if task_results else 0.0,
         "overall_pixel_accuracy_top3": sum([r['pixel_accuracy_top3'] for r in task_results]) / len(task_results) if task_results else 0.0,
@@ -1415,12 +1425,12 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                 ttt_items = run_data.get('ttt_items', 0)
                 inference_items = run_data.get('inference_items', 0)
                 
-                # Try to get scoring data from run log
-                current_score = 0
-                current_solved = 0
+                # Try to get scoring data from run_data first, fall back to final scoring_results
+                current_score = run_data.get('final_score', 0)
+                current_solved = run_data.get('final_solved', 0)
                 
-                # Check if this run has scoring results in the current scoring_results
-                if 'overall_stats' in scoring_results:
+                # If not available in run_data, use final scoring results but only for the last run
+                if current_score == 0 and 'overall_stats' in scoring_results:
                     stats = scoring_results['overall_stats']
                     current_score = stats.get('overall_top2_score', 0)
                     # Count solved tasks (tasks with score > 0)
@@ -1441,12 +1451,15 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                 
                 checkpoint_name = f"Model {model_basename} Run {run_number}"
                 
+                # Get total tasks for display
+                total_tasks = stats.get('total_tasks', 0) if 'overall_stats' in scoring_results else active_after
+                
                 html_content += f"""
                     <tr>
                         <td class="checkpoint-name">{checkpoint_name}</td>
                         <td class="score-value">{current_score:.3f}</td>
                         <td class="{score_delta_class}">{score_delta_str}</td>
-                        <td class="score-value">{current_solved}/{stats.get('total_tasks', 0) if 'overall_stats' in scoring_results else 'N/A'}</td>
+                        <td class="score-value">{current_solved}/{total_tasks}</td>
                         <td class="{solved_delta_class}">{solved_delta_str}</td>
                         <td>{active_after}</td>
                         <td>{ttt_items}</td>
@@ -1502,16 +1515,8 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                     <span class="value">{stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score']*100:.1f}%) - {int(stats['attempted_top2_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
                 </div>
                 <div class="metric">
-                    <span class="label">Top-3 Accuracy:</span>
-                    <span class="value">{stats['attempted_top3_score']:.3f} ({stats['attempted_top3_score']*100:.1f}%) - {int(stats['attempted_top3_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
-                </div>
-                <div class="metric">
-                    <span class="label">Top-4 Accuracy:</span>
-                    <span class="value">{stats['attempted_top4_score']:.3f} ({stats['attempted_top4_score']*100:.1f}%) - {int(stats['attempted_top4_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
-                </div>
-                <div class="metric">
-                    <span class="label">Top-5 Accuracy:</span>
-                    <span class="value">{stats['attempted_top5_score']:.3f} ({stats['attempted_top5_score']*100:.1f}%) - {int(stats['attempted_top5_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks</span>
+                    <span class="label">Top-Max Accuracy:</span>
+                    <span class="value">{stats['attempted_top_max_score']:.3f} ({stats['attempted_top_max_score']*100:.1f}%) - {int(stats['attempted_top_max_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks (avg {stats['attempted_max_attempts_avg']:.1f} attempts)</span>
                 </div>
                 <div class="metric">
                     <span class="label">Pixel Accuracy (Top-1):</span>
@@ -1546,16 +1551,8 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                     <span class="value">{stats['overall_top2_score']:.3f} ({stats['overall_top2_score']*100:.1f}%) - {int(stats['overall_top2_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
                 </div>
                 <div class="metric">
-                    <span class="label">Top-3 Accuracy:</span>
-                    <span class="value">{stats['overall_top3_score']:.3f} ({stats['overall_top3_score']*100:.1f}%) - {int(stats['overall_top3_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
-                </div>
-                <div class="metric">
-                    <span class="label">Top-4 Accuracy:</span>
-                    <span class="value">{stats['overall_top4_score']:.3f} ({stats['overall_top4_score']*100:.1f}%) - {int(stats['overall_top4_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
-                </div>
-                <div class="metric">
-                    <span class="label">Top-5 Accuracy:</span>
-                    <span class="value">{stats['overall_top5_score']:.3f} ({stats['overall_top5_score']*100:.1f}%) - {int(stats['overall_top5_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks</span>
+                    <span class="label">Top-Max Accuracy:</span>
+                    <span class="value">{stats['overall_top_max_score']:.3f} ({stats['overall_top_max_score']*100:.1f}%) - {int(stats['overall_top_max_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks (avg {stats['overall_max_attempts_avg']:.1f} attempts)</span>
                 </div>
                 <div class="metric">
                     <span class="label">Pixel Accuracy (Top-1):</span>
