@@ -838,7 +838,6 @@ class CombinedAugmentation(AugmentationBase):
         train_examples = task.get('train', [])
         test_examples = task.get('test', [])
         
-        debug_print(f"CombinedAugmentation.augment called with num_variants={num_variants}")
         
         if not self._validate_task(task):
             debug_print(f"  Task validation failed for combined augmentation")
@@ -912,7 +911,6 @@ class CombinedAugmentation(AugmentationBase):
                 debug_print(f"Error in combined augmentation {i}: {e}")
                 continue
         
-        debug_print(f"CombinedAugmentation.augment completed: {len(augmented_tasks)}/{num_variants} augmentations generated")
         return augmented_tasks, decoder_descriptions
     
     def apply_decoder(self, grid: List[List[int]], decoder_desc: Dict) -> List[List[int]]:
@@ -2104,7 +2102,6 @@ class AugmentationManager:
         Returns:
             Tuple of (augmented_tasks, decoder_descriptions, statistics)
         """
-        debug_print(f"AugmentationManager.generate_augmentations called: num={num_augmentations}, use_case={use_case}")
         
         # Initialize statistics tracking
         stats = {
@@ -2167,7 +2164,6 @@ class AugmentationManager:
         
         stats['total_generated'] = len(all_augmented_tasks)
         
-        debug_print(f"AugmentationManager.generate_augmentations completed: {len(all_augmented_tasks)} total augmentations generated")
         
         # Shuffle results
         combined = list(zip(all_augmented_tasks, all_decoder_descriptions))
