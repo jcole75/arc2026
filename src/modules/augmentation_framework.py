@@ -963,8 +963,6 @@ class CombineAugmentation(AugmentationBase):
             method: Optional specific method to use ('horizontal', 'vertical', etc.)
             num_to_combine: Optional specific number of tasks to combine
         """
-        debug_print(f"CombineAugmentation.augment called with num_variants={num_variants}")
-        
         if not self._validate_task(task):
             debug_print(f"  Task validation failed for combine augmentation")
             return [], []
@@ -979,8 +977,6 @@ class CombineAugmentation(AugmentationBase):
         methods = config.get('test_board_combination_methods', ['horizontal', 'vertical', 'color_separator_horizontal', 'color_separator_vertical'])
         augment_train_pairs = config.get('augment_train_pairs', True)
         
-        debug_print(f"  Combine config: max_combine={max_combine}, methods={methods}, augment_train_pairs={augment_train_pairs}")
-        
         generated_count = 0
         max_attempts_per_variant = 5  # Maximum retry attempts for each variant
         
@@ -992,8 +988,6 @@ class CombineAugmentation(AugmentationBase):
                     # Use provided method or randomly select one
                     variant_method = method if method else choice(methods)
                     variant_num_combine = num_to_combine if num_to_combine else randint(2, min(max_combine, 3))
-                    
-                    debug_print(f"  Creating variant {i+1}, attempt {attempt+1}: method={variant_method}, num_to_combine={variant_num_combine}")
                     
                     result = self._create_combined_task(task, variant_num_combine, variant_method, augment_train_pairs)
                     
@@ -1023,7 +1017,6 @@ class CombineAugmentation(AugmentationBase):
                     generated_count += 1
                     variant_generated = True
                     
-                    debug_print(f"  Successfully generated combine variant {i+1} on attempt {attempt+1}")
                     break  # Success, move to next variant
                     
                 except Exception as e:
@@ -1033,7 +1026,6 @@ class CombineAugmentation(AugmentationBase):
             if not variant_generated:
                 debug_print(f"  Failed to generate combine variant {i+1} after {max_attempts_per_variant} attempts - excluding this item")
         
-        debug_print(f"CombineAugmentation.augment completed: {len(augmented_tasks)}/{num_variants} augmentations generated")
         return augmented_tasks, decoder_descriptions
     
     def apply_decoder(self, grid: List[List[int]], decoder_desc: Dict) -> List[List[int]]:
@@ -1199,7 +1191,6 @@ class CombineAugmentation(AugmentationBase):
             train_num_combine = num_to_combine
             test_num_combine = num_to_combine
         
-        debug_print(f"Combine strategy: {variation_strategy}, train_combine={train_num_combine}, test_combine={test_num_combine}")
         
         # Create multiple variations by applying different transformations
         train_tasks_to_combine = []
@@ -1239,7 +1230,6 @@ class CombineAugmentation(AugmentationBase):
         
         if augment_train_pairs:
             # Original behavior: combine training examples using the same method as test data
-            debug_print("Augmenting training pairs: combining training examples spatially")
             
             # First, collect all training examples from different training task variants
             train_collections = []
@@ -1283,12 +1273,10 @@ class CombineAugmentation(AugmentationBase):
             
             # If no combined training examples were created, fall back to merging individual examples
             if not combined_train:
-                debug_print("Falling back to merging individual training examples")
                 for variant_task in train_tasks_to_combine:
                     combined_train.extend(variant_task.get('train', []))
         else:
             # New behavior: don't augment training pairs, just use original training examples
-            debug_print("Not augmenting training pairs: using original training examples")
             combined_train = original_train.copy() if original_train else []
         
         # Combine test boards based on method with validation (using test task variants)
@@ -1750,7 +1738,6 @@ class CombineAugmentation(AugmentationBase):
                 debug_print(f"Combine failed: Combined grid has inconsistent row lengths")
                 return [], [], False
             
-            debug_print(f"Successfully combined {len(valid_grids)} grids using {method} method: {combined_width}x{len(combined_grid)}")
             return combined_grid, original_sizes, True
             
         except Exception as e:

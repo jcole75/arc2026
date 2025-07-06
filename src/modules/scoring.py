@@ -132,7 +132,7 @@ def load_solutions(solutions_path: str) -> Optional[Dict]:
 
 
 def score_submission(submission_path: str, solutions_path: str, attempted_task_keys: List[str], 
-                    augmentation_metadata: Optional[Dict] = None) -> Dict:
+                    augmentation_metadata: Optional[Dict] = None, vote_metadata: Optional[Dict] = None) -> Dict:
     """
     Score a submission against ground truth solutions.
     
@@ -141,6 +141,7 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
         solutions_path: Path to solutions.json file
         attempted_task_keys: List of task keys that were attempted in this run
         augmentation_metadata: Optional dict with augmentation statistics and non-parseable info
+        vote_metadata: Optional dict with vote counts for true Top-Max scoring
         
     Returns:
         Dictionary containing scoring results and statistics
@@ -301,8 +302,40 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
                 avg_pixel_acc.append(0.0)
         
         # Calculate top-max (whether any prediction is correct)
-        top_max_score = top_scores[-1] if top_scores else 0.0
-        max_attempts_used = len(top_scores)
+        # Use vote metadata for true Top-Max if available, otherwise fall back to top_scores
+        if vote_metadata:
+            # True Top-Max: check if ANY of the unique predictions for each test item is correct
+            true_top_max_score = 0.0
+            total_unique_attempts = 0
+            
+            # Check each test item for any correct unique prediction
+            for idx, correct_output in enumerate(correct_outputs):
+                weight = 1.0 / len(correct_outputs)
+                item_has_correct = False
+                
+                # Construct task key for this specific test item
+                task_key_for_item = f"{task_id}_{idx}"
+                
+                if task_key_for_item in vote_metadata:
+                    task_vote_data = vote_metadata[task_key_for_item]
+                    all_unique_grids = task_vote_data.get('all_unique_grids', [])
+                    total_unique_attempts = max(total_unique_attempts, len(all_unique_grids))
+                    
+                    # Check if any unique grid matches this test item
+                    for unique_grid in all_unique_grids:
+                        if unique_grid == correct_output:
+                            item_has_correct = True
+                            break
+                
+                if item_has_correct:
+                    true_top_max_score += weight
+            
+            top_max_score = true_top_max_score
+            max_attempts_used = total_unique_attempts if total_unique_attempts > 0 else len(top_scores)
+        else:
+            # Fallback to original logic (limited to 5 attempts)
+            top_max_score = top_scores[-1] if top_scores else 0.0
+            max_attempts_used = len(top_scores)
         
         task_results.append({
             "task_id": task_id,
@@ -418,16 +451,20 @@ def print_scoring_summary(scoring_results: Dict):
     print(f"\n🎯 Accuracy (Attempted Tasks Only):")
     attempted_top1_raw = int(stats['attempted_top1_score'] * stats['attempted_tasks'])
     attempted_top2_raw = int(stats['attempted_top2_score'] * stats['attempted_tasks'])
+    attempted_top_max_raw = int(stats['attempted_top_max_score'] * stats['attempted_tasks'])
     print(f"  • Top-1 Accuracy: {stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score']*100:.1f}%) - {attempted_top1_raw}/{stats['attempted_tasks']} tasks")
     print(f"  • Top-2 Accuracy: {stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score']*100:.1f}%) - {attempted_top2_raw}/{stats['attempted_tasks']} tasks")
+    print(f"  • Top-Max Accuracy: {stats['attempted_top_max_score']:.3f} ({stats['attempted_top_max_score']*100:.1f}%) - {attempted_top_max_raw}/{stats['attempted_tasks']} tasks (avg {stats['attempted_max_attempts_avg']:.1f} attempts)")
     print(f"  • Pixel Accuracy (Top-1): {stats['attempted_pixel_accuracy_top1']:.3f} ({stats['attempted_pixel_accuracy_top1']*100:.1f}%)")
     print(f"  • Pixel Accuracy (Top-2): {stats['attempted_pixel_accuracy_top2']:.3f} ({stats['attempted_pixel_accuracy_top2']*100:.1f}%)")
     
     print(f"\n🌍 Overall Accuracy (All Tasks):")
     overall_top1_raw = int(stats['overall_top1_score'] * stats['total_tasks'])
     overall_top2_raw = int(stats['overall_top2_score'] * stats['total_tasks'])
+    overall_top_max_raw = int(stats['overall_top_max_score'] * stats['total_tasks'])
     print(f"  • Top-1 Accuracy: {stats['overall_top1_score']:.3f} ({stats['overall_top1_score']*100:.1f}%) - {overall_top1_raw}/{stats['total_tasks']} tasks")
     print(f"  • Top-2 Accuracy: {stats['overall_top2_score']:.3f} ({stats['overall_top2_score']*100:.1f}%) - {overall_top2_raw}/{stats['total_tasks']} tasks")
+    print(f"  • Top-Max Accuracy: {stats['overall_top_max_score']:.3f} ({stats['overall_top_max_score']*100:.1f}%) - {overall_top_max_raw}/{stats['total_tasks']} tasks (avg {stats['overall_max_attempts_avg']:.1f} attempts)")
     print(f"  • Pixel Accuracy (Top-1): {stats['overall_pixel_accuracy_top1']:.3f} ({stats['overall_pixel_accuracy_top1']*100:.1f}%)")
     print(f"  • Pixel Accuracy (Top-2): {stats['overall_pixel_accuracy_top2']:.3f} ({stats['overall_pixel_accuracy_top2']*100:.1f}%)")
     
@@ -775,7 +812,8 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
 
 
 def score_if_solutions_available(submission_path: str, data_path: str, attempted_task_keys: List[str], 
-                               augmentation_metadata: Optional[Dict] = None, run_log_data: Optional[Dict] = None):
+                               augmentation_metadata: Optional[Dict] = None, run_log_data: Optional[Dict] = None,
+                               predictions: Optional[Dict[str, List]] = None):
     """
     Score the submission if solutions are available.
     
@@ -785,6 +823,7 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
         attempted_task_keys: List of task keys that were attempted
         augmentation_metadata: Optional dict with augmentation statistics and non-parseable info
         run_log_data: Optional run log data for progress summary
+        predictions: Optional dict with all predictions for true Top-Max scoring
     """
     solutions_path = get_solutions_path(data_path)
     
@@ -799,7 +838,14 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
     print(f"\n🔍 Solutions file found: {solutions_path}")
     print(f"📊 Scoring submission: {submission_path}")
     
-    scoring_results = score_submission(submission_path, solutions_path, attempted_task_keys, augmentation_metadata)
+    # Extract vote metadata for true Top-Max scoring if predictions are available
+    vote_metadata = None
+    if predictions:
+        from .submission_handler import extract_vote_metadata
+        vote_metadata = extract_vote_metadata(predictions, attempted_task_keys)
+        print(f"🗳️ Extracted vote metadata for {len(vote_metadata)} tasks for true Top-Max scoring")
+    
+    scoring_results = score_submission(submission_path, solutions_path, attempted_task_keys, augmentation_metadata, vote_metadata)
     print_scoring_summary(scoring_results)
     
     # Display sorted task visualizations
