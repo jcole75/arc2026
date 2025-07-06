@@ -427,6 +427,9 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
     if augmentation_metadata:
         result["augmentation_stats"] = augmentation_metadata
     
+    if vote_metadata:
+        result["vote_metadata"] = vote_metadata
+    
     return result
 
 
@@ -533,7 +536,7 @@ def plot_grid_with_errors(ax, grid, correct_grid, title="", gridlines=True):
                     ax.plot([j-0.3, j+0.3], [i+0.3, i-0.3], 'r-', linewidth=1.5, alpha=0.8)
 
 
-def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict, solutions_data: Dict, pixel_acc: float, rank: int, save_location: Optional[str] = None):
+def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict, solutions_data: Dict, pixel_acc: float, rank: int, save_location: Optional[str] = None, vote_metadata: Optional[Dict] = None):
     """
     Plot a task with training examples and test cases showing attempts with error indicators.
     Layout: 2 rows only
@@ -549,6 +552,7 @@ def plot_task_with_attempts(task_data: Dict, task_id: str, submission_data: Dict
         pixel_acc: Pixel accuracy score
         rank: Task rank
         save_location: Optional path to save the plot as a file instead of displaying
+        vote_metadata: Optional dict with vote counts for all predictions
     """
     import numpy as np
     from matplotlib import pyplot as plt
@@ -1174,6 +1178,18 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
     stats = scoring_results["overall_stats"]
     position_stats = scoring_results.get("position_stats", {})
     task_results = scoring_results["task_results"]
+    vote_metadata = scoring_results.get("vote_metadata", {})
+    
+    # Load solutions data for quality classification
+    solutions_data = {}
+    solutions_path = get_solutions_path(data_path)
+    if solutions_path:
+        try:
+            with open(solutions_path, 'r') as f:
+                solutions_data = json.load(f)
+        except Exception as e:
+            print(f"⚠️ Could not load solutions for quality classification: {e}")
+            solutions_data = {}
     
     # Sort tasks by attempted status first, then by pixel accuracy
     sorted_tasks = sorted(task_results, key=lambda x: (not x["attempted"], -x["pixel_accuracy_top2"]))
@@ -1393,6 +1409,128 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
         .run-summary-table .delta-zero {{
             color: #666;
         }}
+        
+        /* Vote Count Visualization Styles */
+        .vote-counts {{
+            margin: 15px 0;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            border-left: 4px solid #007bff;
+        }}
+        .vote-counts h4 {{
+            margin: 0 0 10px 0;
+            color: #495057;
+            font-size: 1.1em;
+        }}
+        .vote-count-summary {{
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 10px;
+        }}
+        .vote-badge {{
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.85em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: 2px solid transparent;
+        }}
+        .vote-badge:hover {{
+            transform: scale(1.05);
+            border-color: #333;
+        }}
+        .vote-badge.correct {{
+            background-color: #d4edda;
+            color: #155724;
+            border-color: #c3e6cb;
+        }}
+        .vote-badge.one-off {{
+            background-color: #fff3cd;
+            color: #856404;
+            border-color: #ffeaa7;
+        }}
+        .vote-badge.two-off {{
+            background-color: #ffeaa7;
+            color: #856404;
+            border-color: #fdcb6e;
+        }}
+        .vote-badge.few-off {{
+            background-color: #f8d7da;
+            color: #721c24;
+            border-color: #f5c6cb;
+        }}
+        .vote-badge.many-off {{
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border-color: #bee5eb;
+        }}
+        .vote-badge.invalid {{
+            background-color: #f8d7da;
+            color: #721c24;
+            border-color: #f5c6cb;
+        }}
+        .vote-expand-btn {{
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9em;
+            margin-top: 8px;
+        }}
+        .vote-expand-btn:hover {{
+            background: #0056b3;
+        }}
+        .vote-details {{
+            display: none;
+            margin-top: 15px;
+            padding: 15px;
+            background: white;
+            border-radius: 6px;
+            border: 1px solid #dee2e6;
+        }}
+        .vote-details.expanded {{
+            display: block;
+        }}
+        .prediction-grid {{
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }}
+        .prediction-item {{
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            padding: 12px;
+        }}
+        .prediction-header {{
+            font-weight: bold;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }}
+        .prediction-votes {{
+            background: #007bff;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 10px;
+            font-size: 0.8em;
+        }}
+        .prediction-grid-display {{
+            font-family: monospace;
+            font-size: 0.8em;
+            background: white;
+            padding: 8px;
+            border-radius: 4px;
+            border: 1px solid #dee2e6;
+            overflow-x: auto;
+        }}
     </style>
     <script>
         // Function to scroll to a specific task visualization
@@ -1406,6 +1544,42 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                     taskElement.style.background = '';
                 }}, 2000);
             }}
+        }}
+        
+        // Function to toggle vote count details
+        function toggleVoteDetails(taskId) {{
+            const detailsElement = document.getElementById('vote-details-' + taskId);
+            const buttonElement = document.getElementById('vote-expand-btn-' + taskId);
+            
+            if (detailsElement.classList.contains('expanded')) {{
+                detailsElement.classList.remove('expanded');
+                buttonElement.textContent = 'Show All Predictions';
+            }} else {{
+                detailsElement.classList.add('expanded');
+                buttonElement.textContent = 'Hide Predictions';
+            }}
+        }}
+        
+        // Function to format grid for display with error indicators
+        function formatGridWithErrors(grid, correctGrid) {{
+            if (!grid || !Array.isArray(grid)) return 'Invalid grid';
+            
+            let result = '';
+            for (let i = 0; i < grid.length; i++) {{
+                if (!Array.isArray(grid[i])) continue;
+                for (let j = 0; j < grid[i].length; j++) {{
+                    const cell = grid[i][j];
+                    const isError = correctGrid && correctGrid[i] && correctGrid[i][j] !== undefined && correctGrid[i][j] !== cell;
+                    if (isError) {{
+                        result += `<span style="background-color: #ffebee; color: #c62828; font-weight: bold;">${{cell}}</span>`;
+                    }} else {{
+                        result += cell;
+                    }}
+                    if (j < grid[i].length - 1) result += ' ';
+                }}
+                if (i < grid.length - 1) result += '<br>';
+            }}
+            return result;
         }}
     </script>
 </head>
@@ -1987,7 +2161,155 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                         <span class="label">Top-2 Score:</span>
                         <span class="value {score_class}">{top2_score:.3f}</span>
                     </div>
-                </div>
+                </div>"""
+        
+        # Add vote count visualization if vote metadata is available
+        if vote_metadata:
+            # Helper function to determine prediction quality
+            def get_prediction_quality(grid, correct_grid):
+                if not grid or not correct_grid:
+                    return "invalid"
+                
+                try:
+                    if grid == correct_grid:
+                        return "correct"
+                    
+                    # Calculate pixel differences for quality classification
+                    pixel_accuracy = rowwise_pixel_accuracy(grid, correct_grid)
+                    if pixel_accuracy >= 0.95:
+                        return "one-off"
+                    elif pixel_accuracy >= 0.85:
+                        return "two-off"
+                    elif pixel_accuracy >= 0.5:
+                        return "few-off"
+                    else:
+                        return "many-off"
+                except:
+                    return "invalid"
+            
+            # Collect vote data for all test items in this task
+            task_vote_data = []
+            for test_idx in range(10):  # Check up to 10 test items
+                task_key = f"{task_id}_{test_idx}"
+                if task_key in vote_metadata:
+                    task_vote_data.append((test_idx, vote_metadata[task_key]))
+            
+            if task_vote_data:
+                html_content += f"""
+                <div class="vote-counts">
+                    <h4>🗳️ Prediction Vote Counts</h4>
+                    <div class="vote-count-summary">"""
+                
+                # Generate vote count badges for each test item
+                for test_idx, vote_data in task_vote_data:
+                    unique_grids = vote_data.get('all_unique_grids', [])
+                    vote_counts = vote_data.get('vote_counts', {})
+                    total_predictions = vote_data.get('total_predictions', 0)
+                    
+                    if unique_grids and vote_counts:
+                        # Get the top prediction and its vote count
+                        sorted_grids = sorted(unique_grids, key=lambda g: vote_counts.get(str(g), 0), reverse=True)
+                        top_grid = sorted_grids[0] if sorted_grids else None
+                        top_votes = vote_counts.get(str(top_grid), 0) if top_grid else 0
+                        
+                        # Determine quality class based on correct answer
+                        quality_class = "many-off"  # Default
+                        if task_id in solutions_data and test_idx < len(solutions_data[task_id]):
+                            correct_grid = solutions_data[task_id][test_idx]
+                            quality_class = get_prediction_quality(top_grid, correct_grid)
+                        
+                        html_content += f"""
+                        <span class="vote-badge {quality_class}" 
+                              title="Test item {test_idx}: {len(unique_grids)} unique predictions, top has {top_votes} votes, quality: {quality_class}">
+                            Item {test_idx}: {top_votes}/{total_predictions}
+                        </span>"""
+                
+                html_content += f"""
+                    </div>
+                    <div style="margin-top: 8px; font-size: 0.8em; color: #666;">
+                        <strong>Quality Legend:</strong>
+                        <span class="vote-badge correct" style="font-size: 0.7em;">Correct</span>
+                        <span class="vote-badge one-off" style="font-size: 0.7em;">1-off</span>
+                        <span class="vote-badge two-off" style="font-size: 0.7em;">2-off</span>
+                        <span class="vote-badge few-off" style="font-size: 0.7em;">Few-off</span>
+                        <span class="vote-badge many-off" style="font-size: 0.7em;">Many-off</span>
+                        <span class="vote-badge invalid" style="font-size: 0.7em;">Invalid</span>
+                    </div>
+                    <button class="vote-expand-btn" id="vote-expand-btn-{task_id}" 
+                            onclick="toggleVoteDetails('{task_id}')">
+                        Show All Predictions
+                    </button>
+                    <div class="vote-details" id="vote-details-{task_id}">
+                        <h5>Detailed Prediction Analysis</h5>
+                        <div class="prediction-grid">"""
+                
+                # Generate detailed prediction views
+                for test_idx, vote_data in task_vote_data:
+                    unique_grids = vote_data.get('all_unique_grids', [])
+                    vote_counts = vote_data.get('vote_counts', {})
+                    
+                    if unique_grids and vote_counts:
+                        # Get correct answer for this test item
+                        correct_grid = None
+                        if task_id in solutions_data and test_idx < len(solutions_data[task_id]):
+                            correct_grid = solutions_data[task_id][test_idx]
+                        
+                        # Sort by vote count (descending)
+                        sorted_grids = sorted(unique_grids, key=lambda g: vote_counts.get(str(g), 0), reverse=True)
+                        
+                        for rank, grid in enumerate(sorted_grids[:5]):  # Show top 5 predictions
+                            votes = vote_counts.get(str(grid), 0)
+                            
+                            # Determine quality for this specific prediction
+                            quality = get_prediction_quality(grid, correct_grid) if correct_grid else "unknown"
+                            
+                            # Format grid for display with error indicators
+                            grid_display = ""
+                            if isinstance(grid, list) and len(grid) > 0:
+                                for i, row in enumerate(grid[:8]):  # Show up to 8 rows
+                                    if isinstance(row, list):
+                                        row_display = ""
+                                        for j, cell in enumerate(row[:12]):  # Show up to 12 columns
+                                            # Check if this cell is incorrect
+                                            is_error = (correct_grid and 
+                                                      i < len(correct_grid) and 
+                                                      j < len(correct_grid[i]) and 
+                                                      correct_grid[i][j] != cell)
+                                            
+                                            if is_error:
+                                                row_display += f'<span style="background: #ffebee; color: #c62828; font-weight: bold; padding: 1px 2px;">{cell}</span>'
+                                            else:
+                                                row_display += str(cell)
+                                            
+                                            if j < len(row) - 1 and j < 11:
+                                                row_display += " "
+                                        
+                                        grid_display += row_display
+                                        if i < len(grid) - 1 and i < 7:
+                                            grid_display += "<br>"
+                                
+                                if len(grid) > 8:
+                                    grid_display += "<br>..."
+                            else:
+                                grid_display = str(grid)[:200] + ('...' if len(str(grid)) > 200 else '')
+                            
+                            html_content += f"""
+                            <div class="prediction-item">
+                                <div class="prediction-header">
+                                    <span>Item {test_idx} - Rank {rank + 1} ({quality})</span>
+                                    <span class="prediction-votes">{votes} votes</span>
+                                </div>
+                                <div class="prediction-grid-display">
+                                    {grid_display}
+                                </div>
+                            </div>"""
+                
+                html_content += """
+                        </div>
+                    </div>
+                </div>"""
+        
+        html_content += """
                 <div class="task-image">
 """
         
