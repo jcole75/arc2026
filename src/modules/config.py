@@ -78,7 +78,8 @@ def detect_environment():
     elif os.environ.get('SKYPILOT_TASK_ID'):
         return 'skypilot'
     else:
-        return 'local'
+        # For local development, force Kaggle environment to use symlinks
+        return 'kaggle'
 
 ENVIRONMENT = detect_environment()
 IS_KAGGLE = ENVIRONMENT == 'kaggle'
@@ -560,7 +561,7 @@ MODEL_SETTINGS = {
         'general': {
             'model_type': 'seq2seq',
             'airv_enabled': True,
-            'ttt_enabled': True,
+            'ttt_enabled': False,
             'max_input_length': 3000,
             'max_target_length': 800,
             'max_generation_length': 800,

@@ -636,7 +636,8 @@ def main():
                 prediction_script_settings = {}
                 for k in ['eval_batch_size', 'num_beams', 'num_return_sequences',
                           'top_k', 'top_p', 'temperature', 'max_generation_length',
-                          'use_mixed_precision_inference', 'use_dynamic_batching', 'max_tokens_per_batch']:
+                          'use_mixed_precision_inference', 'use_dynamic_batching', 'max_tokens_per_batch',
+                          'use_diverse_beam_search', 'diverse_num_groups', 'diverse_penalty']:
                     value = get_nested_setting(k, 'inference')
                     if value is not None: prediction_script_settings[k] = value
                 
@@ -1037,7 +1038,8 @@ def main():
                         prediction_script_settings = {}
                         for k in ['eval_batch_size', 'num_beams', 'num_return_sequences',
                                   'top_k', 'top_p', 'temperature', 'max_generation_length',
-                                  'use_mixed_precision_inference', 'use_dynamic_batching', 'max_tokens_per_batch']:
+                                  'use_mixed_precision_inference', 'use_dynamic_batching', 'max_tokens_per_batch',
+                                  'use_diverse_beam_search', 'diverse_num_groups', 'diverse_penalty']:
                             value = get_nested_setting(k, 'inference')
                             if value is not None: prediction_script_settings[k] = value
                         
