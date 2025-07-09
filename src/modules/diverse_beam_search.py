@@ -275,8 +275,25 @@ class DiverseBeamSearch:
             all_sequences.append(group_state['sequences'])
             all_scores.append(group_state['scores'])
         
+        # Find the maximum sequence length across all groups
+        max_seq_len = max(seq.shape[-1] for seq in all_sequences)
+        
+        # Pad all sequences to the same length
+        padded_sequences = []
+        for sequences in all_sequences:
+            batch_size, group_size, current_seq_len = sequences.shape
+            if current_seq_len < max_seq_len:
+                # Pad with the tokenizer's pad token (assuming 0, or could use tokenizer.pad_token_id)
+                pad_length = max_seq_len - current_seq_len
+                padding = torch.zeros(batch_size, group_size, pad_length, 
+                                    dtype=sequences.dtype, device=sequences.device)
+                padded_seq = torch.cat([sequences, padding], dim=-1)
+            else:
+                padded_seq = sequences
+            padded_sequences.append(padded_seq)
+        
         # Concatenate results: (batch_size, total_beam_size, seq_len)
-        final_sequences = torch.cat(all_sequences, dim=1)
+        final_sequences = torch.cat(padded_sequences, dim=1)
         final_scores = torch.cat(all_scores, dim=1)
         
         # Sort by scores (descending)
