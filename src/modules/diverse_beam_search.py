@@ -76,7 +76,7 @@ class DiverseBeamSearch:
                             current_step: int, 
                             previous_group_choices: List[torch.Tensor]) -> torch.Tensor:
         """
-        Add diversity penalty to logits based on previous groups' choices - optimized version.
+        Add diversity penalty to logits based on previous groups' choices.
         
         Args:
             logits: (batch_size, group_size, vocab_size) - current logits
@@ -87,27 +87,19 @@ class DiverseBeamSearch:
         Returns:
             Modified logits with diversity penalty applied
         """
-        if not previous_group_choices:
-            return logits
-            
         modified_logits = logits.clone()
-        batch_size, group_size, vocab_size = logits.shape
         
-        # Apply penalty for tokens chosen by previous groups - vectorized version
+        # Apply penalty for tokens chosen by previous groups
         for prev_group_choices in previous_group_choices:
             if prev_group_choices is not None:
-                # prev_group_choices: (batch_size, prev_group_size)
-                # Create a mask for penalized tokens
-                penalty_mask = torch.zeros_like(modified_logits, dtype=torch.bool)
+                # prev_group_choices: (batch_size, group_size)
+                batch_size, group_size = prev_group_choices.shape
                 
-                # Vectorized penalty application
                 for batch_idx in range(batch_size):
-                    for beam_idx in range(group_size):
-                        penalty_tokens = prev_group_choices[batch_idx]  # All tokens chosen by prev group
-                        penalty_mask[batch_idx, beam_idx, penalty_tokens] = True
-                
-                # Apply penalty where mask is True
-                modified_logits[penalty_mask] -= self.config.diversity_penalty
+                    for beam_idx in range(self.config.group_size):
+                        for prev_beam_idx in range(group_size):
+                            token_id = prev_group_choices[batch_idx, prev_beam_idx].item()
+                            modified_logits[batch_idx, beam_idx, token_id] -= self.config.diversity_penalty
         
         return modified_logits
     
@@ -188,13 +180,10 @@ class DiverseBeamSearch:
         """
         batch_size = input_ids.shape[0]
         device = input_ids.device
-        self.device = device  # Store device for use in beam_step
         
         # Initialize model's encoder if it's a sequence-to-sequence model
         if hasattr(model, 'encoder') and hasattr(model, 'decoder'):
-            # Cache encoder outputs to avoid recomputing them
-            with torch.no_grad():
-                encoder_outputs = model.encoder(input_ids, attention_mask=attention_mask)
+            encoder_outputs = model.encoder(input_ids, attention_mask=attention_mask)
             # For T5-style models, we need to handle this differently
             decoder_start_token_id = getattr(model.config, 'decoder_start_token_id', 0)
         else:
@@ -215,11 +204,11 @@ class DiverseBeamSearch:
         # Store previous groups' choices for diversity penalty
         previous_group_choices = []
         
-        # Main generation loop - optimized for performance
+        # Main generation loop
         for step in range(self.config.max_length - 1):
             current_group_choices = []
             
-            # Process each group sequentially (required for diversity penalty)
+            # Process each group sequentially
             for group_idx in range(self.config.num_groups):
                 group_state = state.group_states[group_idx]
                 
@@ -255,6 +244,10 @@ class DiverseBeamSearch:
                 
                 # Store choices for diversity penalty
                 current_group_choices.append(chosen_tokens)
+                
+                # Check for early stopping
+                if self.config.early_stopping and new_finished.all():
+                    break
             
             # Update previous choices for next iteration
             previous_group_choices = current_group_choices
@@ -275,25 +268,8 @@ class DiverseBeamSearch:
             all_sequences.append(group_state['sequences'])
             all_scores.append(group_state['scores'])
         
-        # Find the maximum sequence length across all groups
-        max_seq_len = max(seq.shape[-1] for seq in all_sequences)
-        
-        # Pad all sequences to the same length
-        padded_sequences = []
-        for sequences in all_sequences:
-            batch_size, group_size, current_seq_len = sequences.shape
-            if current_seq_len < max_seq_len:
-                # Pad with the tokenizer's pad token (assuming 0, or could use tokenizer.pad_token_id)
-                pad_length = max_seq_len - current_seq_len
-                padding = torch.zeros(batch_size, group_size, pad_length, 
-                                    dtype=sequences.dtype, device=sequences.device)
-                padded_seq = torch.cat([sequences, padding], dim=-1)
-            else:
-                padded_seq = sequences
-            padded_sequences.append(padded_seq)
-        
         # Concatenate results: (batch_size, total_beam_size, seq_len)
-        final_sequences = torch.cat(padded_sequences, dim=1)
+        final_sequences = torch.cat(all_sequences, dim=1)
         final_scores = torch.cat(all_scores, dim=1)
         
         # Sort by scores (descending)
@@ -328,63 +304,45 @@ class DiverseBeamSearch:
     
     def _get_decoder_logits(self, model: torch.nn.Module, sequences: torch.Tensor, 
                           encoder_outputs, attention_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
-        """Get logits for encoder-decoder models - optimized version."""
+        """Get logits for encoder-decoder models."""
         batch_size, group_size, seq_len = sequences.shape
         
         # Reshape to (batch_size * group_size, seq_len)
         flat_sequences = sequences.view(-1, seq_len)
         
-        # Repeat encoder outputs for each beam - more efficient expansion
+        # Repeat encoder outputs for each beam
         if hasattr(encoder_outputs, 'last_hidden_state'):
             encoder_hidden_states = encoder_outputs.last_hidden_state
         else:
             encoder_hidden_states = encoder_outputs
             
-        # More efficient expansion using repeat_interleave
         input_seq_len = encoder_hidden_states.shape[1]
-        expanded_encoder_outputs = encoder_hidden_states.repeat_interleave(group_size, dim=0)
+        hidden_size = encoder_hidden_states.shape[2]
         
-        # Expand attention mask if provided - more efficient
+        # Expand encoder outputs: (batch_size, seq_len, hidden) -> (batch_size * group_size, seq_len, hidden)
+        expanded_encoder_outputs = encoder_hidden_states.unsqueeze(1).expand(
+            batch_size, group_size, input_seq_len, hidden_size
+        ).contiguous().view(-1, input_seq_len, hidden_size)
+        
+        # Expand attention mask if provided
         expanded_attention_mask = None
         if attention_mask is not None:
-            expanded_attention_mask = attention_mask.repeat_interleave(group_size, dim=0)
+            expanded_attention_mask = attention_mask.unsqueeze(1).expand(
+                batch_size, group_size, -1
+            ).contiguous().view(-1, attention_mask.shape[-1])
         
-        # Get model outputs with mixed precision support
+        # Get model outputs
         with torch.no_grad():
-            # Use model.generate's internal decoder logic if available
-            if hasattr(model, 'generate') and hasattr(model, 'config'):
-                # Try to use model's built-in generation utilities
-                try:
-                    outputs = model.decoder(
-                        input_ids=flat_sequences,
-                        encoder_hidden_states=expanded_encoder_outputs,
-                        encoder_attention_mask=expanded_attention_mask,
-                        use_cache=False,  # Disable caching for memory efficiency
-                    )
-                    logits = outputs.last_hidden_state[:, -1, :]  # Get last token logits
-                    
-                    # Apply language model head if it exists
-                    if hasattr(model, 'lm_head'):
-                        logits = model.lm_head(logits)
-                except Exception:
-                    # Fallback to basic forward pass
-                    outputs = model(
-                        input_ids=flat_sequences,
-                        encoder_hidden_states=expanded_encoder_outputs,
-                        encoder_attention_mask=expanded_attention_mask,
-                    )
-                    logits = outputs.logits[:, -1, :]
-            else:
-                outputs = model.decoder(
-                    input_ids=flat_sequences,
-                    encoder_hidden_states=expanded_encoder_outputs,
-                    encoder_attention_mask=expanded_attention_mask,
-                )
-                logits = outputs.last_hidden_state[:, -1, :]
-                
-                # Apply language model head if it exists
-                if hasattr(model, 'lm_head'):
-                    logits = model.lm_head(logits)
+            outputs = model.decoder(
+                input_ids=flat_sequences,
+                encoder_hidden_states=expanded_encoder_outputs,
+                encoder_attention_mask=expanded_attention_mask,
+            )
+            logits = outputs.last_hidden_state[:, -1, :]  # Get last token logits
+            
+            # Apply language model head if it exists
+            if hasattr(model, 'lm_head'):
+                logits = model.lm_head(logits)
         
         # Reshape back to (batch_size, group_size, vocab_size)
         vocab_size = logits.shape[-1]

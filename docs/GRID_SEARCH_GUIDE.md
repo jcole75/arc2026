@@ -141,6 +141,70 @@ The system automatically tracks:
 - **Efficiency metrics**: Outputs per second, total duration
 - **Task statistics**: Tasks processed, active tasks remaining
 
+### HTML Reporting System
+
+The grid search system now generates comprehensive HTML reports similar to the scoring system:
+
+#### Individual Reports
+Each grid search run automatically generates:
+- **Detailed HTML report** with performance metrics and parameter analysis
+- **JSON results file** for programmatic access
+- **Interactive tables** with expandable parameter details
+- **Color-coded rankings** (gold/silver/bronze for top performers)
+
+#### Overview Dashboard
+- **Central overview page** showing all past grid search experiments
+- **Summary statistics** (total reports, success rates, storage usage)
+- **Clickable report cards** for easy navigation
+- **Auto-refresh functionality** for real-time monitoring
+
+#### Report Features
+- **Performance analysis**: Score distribution, timing statistics
+- **Parameter insights**: Grid coverage, successful combinations
+- **Visual styling**: Responsive design with modern UI
+- **Export options**: Both JSON and HTML formats
+
+#### Accessing Reports
+
+```python
+# Run grid search with automatic HTML report generation
+result = run_grid_search(
+    grid_names=['learning_rate_sweep'],
+    test_mode_overrides={'num_tasks': 3},
+    save_results_path='results.json'
+)
+
+# Access report paths
+html_report = result['reports']['html_path']
+overview_page = result['reports']['overview_path']
+json_results = result['reports']['json_path']
+
+print(f"📊 View detailed report: {html_report}")
+print(f"📋 View overview: {overview_page}")
+```
+
+#### Manual Report Generation
+
+```python
+from src.modules.grid_search_reporting import (
+    generate_grid_search_html_report,
+    generate_grid_search_overview,
+    save_grid_search_results
+)
+
+# Generate report from existing results
+html_path = generate_grid_search_html_report(
+    grid_search_results=gs.results,
+    output_dir="custom_reports",
+    report_name="my_experiment"
+)
+
+# Generate overview of all reports
+overview_path = generate_grid_search_overview(
+    reports_dir="custom_reports"
+)
+```
+
 ### Accessing Results
 
 ```python
@@ -161,12 +225,16 @@ gs2.load_results('grid_search_results.json')
 
 ### Example 1: Quick Development Testing
 ```python
-# Fast iteration for development
-run_grid_search(
+# Fast iteration for development with HTML reporting
+result = run_grid_search(
     grid_names=['learning_rate_sweep'],
     test_mode_overrides={'num_tasks': 2, 'ttt_items': 50, 'inference_items': 20},
-    max_combinations=2
+    max_combinations=2,
+    save_results_path='dev_test_results.json'
 )
+
+# View the generated HTML report
+print(f"📊 Report available at: {result['reports']['html_path']}")
 ```
 
 ### Example 2: Comprehensive Training Search
@@ -281,6 +349,7 @@ print("Modified settings:", model_settings)
 ### Core Implementation
 - `src/modules/config.py`: GridSearch class and predefined grids
 - `src/main_grid_search.py`: Main grid search execution script
+- `src/modules/grid_search_reporting.py`: HTML reporting system
 - `src/tests/test_grid_search.py`: Comprehensive test suite
 
 ### Usage Examples
@@ -289,6 +358,8 @@ print("Modified settings:", model_settings)
 
 ### Generated Files
 - `*_results.json`: Grid search results and metadata
+- `grid_search_reports/*.html`: Individual HTML reports for each experiment
+- `grid_search_reports/grid_search_overview.html`: Overview dashboard
 - `grid_search_*.csv`: Detailed parameter combination logs
 
 ## Advanced Features
@@ -321,8 +392,74 @@ best_accuracy = gs.get_best_combination('accuracy', maximize=True)
 best_efficiency = gs.get_best_combination('efficiency_score', maximize=True)
 ```
 
+## HTML Reporting System Details
+
+### Report Structure
+
+The HTML reporting system generates professional-looking reports with:
+
+#### Individual Report Contents
+1. **Header Section**: Experiment name, timestamp, overall statistics
+2. **Performance Cards**: Score metrics, timing data, success rates
+3. **Detailed Results Table**: 
+   - Ranked by performance (gold/silver/bronze styling)
+   - Expandable parameter details
+   - Status indicators (success/failure)
+   - Duration and efficiency metrics
+
+#### Overview Dashboard Contents
+1. **Summary Statistics**: Total experiments, recent activity, storage usage
+2. **Report Cards**: Clickable cards for each experiment
+3. **Filtering Options**: Recent vs. archived experiments
+4. **Auto-refresh**: Real-time updates every 60 seconds
+
+### Visual Features
+- **Color-coded rankings**: Top performers highlighted in gold/silver/bronze
+- **Responsive design**: Works on desktop and mobile browsers
+- **Interactive elements**: Expandable parameter sections
+- **Modern styling**: Clean, professional appearance similar to scoring reports
+
+### Report Management
+```python
+# Clean up old reports (example)
+import os
+import glob
+from datetime import datetime, timedelta
+
+def cleanup_old_reports(days_to_keep=30):
+    reports_dir = "grid_search_reports"
+    cutoff_date = datetime.now() - timedelta(days=days_to_keep)
+    
+    for report_file in glob.glob(f"{reports_dir}/*.html"):
+        # Parse timestamp from filename
+        if "grid_search_report_" in report_file:
+            timestamp_str = report_file.split("_")[-1].replace(".html", "")
+            try:
+                file_date = datetime.strptime(timestamp_str, "%Y%m%d_%H%M%S")
+                if file_date < cutoff_date:
+                    os.remove(report_file)
+                    print(f"Cleaned up old report: {report_file}")
+            except ValueError:
+                pass  # Skip files with unexpected naming
+```
+
+### Integration with Existing Workflow
+
+The HTML reporting system integrates seamlessly with:
+- **Existing config system**: Uses same parameter structure
+- **Scoring system**: Similar visual design and layout
+- **Run logging**: Extracts metrics from existing run logs
+- **File organization**: Keeps reports organized by timestamp
+
 ## Conclusion
 
-The grid search system provides a powerful and flexible way to optimize your ARC Prize 2025 solution. Start with small test cases, iterate quickly, and gradually expand to comprehensive searches for production deployment.
+The grid search system provides a powerful and flexible way to optimize your ARC Prize 2025 solution. With the new HTML reporting system, you can:
+
+1. **Track experiments visually** with comprehensive HTML reports
+2. **Compare results easily** using the overview dashboard
+3. **Monitor progress** with real-time auto-refresh
+4. **Share findings** with professional-looking reports
+
+Start with small test cases, iterate quickly, and gradually expand to comprehensive searches for production deployment. The HTML reports make it easy to track your optimization journey and identify the best parameter combinations.
 
 For questions or issues, refer to the test suite in `src/tests/test_grid_search.py` for detailed usage examples.

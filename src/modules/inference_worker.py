@@ -376,11 +376,8 @@ def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of 
     
     try:
         with torch.no_grad(): 
-            logger.debug(f"use_diverse_beam_search = {use_diverse_beam_search}")
-            logger.debug(f"num_beams = {num_beams}")
             if use_diverse_beam_search and num_beams > 1:
-                logger.debug("Using diverse beam search for generation...")
-                # Use diverse beam search (should not reach here after fix above)
+                # Use diverse beam search
                 if use_mixed_precision and torch.cuda.is_available(): 
                     compute_dtype = torch.float16
                     if hasattr(torch.cuda, 'is_bf16_supported') and torch.cuda.is_bf16_supported():
