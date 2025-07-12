@@ -1443,34 +1443,34 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
             border-color: #333;
         }}
         .vote-badge.correct {{
-            background-color: #d4edda;
-            color: #155724;
-            border-color: #c3e6cb;
+            background-color: #28a745;
+            color: #ffffff;
+            border-color: #1e7e34;
         }}
         .vote-badge.one-off {{
-            background-color: #fff3cd;
-            color: #856404;
-            border-color: #ffeaa7;
+            background-color: #6f42c1;
+            color: #ffffff;
+            border-color: #5a2d91;
         }}
         .vote-badge.two-off {{
-            background-color: #ffeaa7;
-            color: #856404;
-            border-color: #fdcb6e;
+            background-color: #fd7e14;
+            color: #ffffff;
+            border-color: #e55100;
         }}
         .vote-badge.few-off {{
-            background-color: #f8d7da;
-            color: #721c24;
-            border-color: #f5c6cb;
+            background-color: #e83e8c;
+            color: #ffffff;
+            border-color: #d91a72;
         }}
         .vote-badge.many-off {{
-            background-color: #d1ecf1;
-            color: #0c5460;
-            border-color: #bee5eb;
+            background-color: #dc3545;
+            color: #ffffff;
+            border-color: #c82333;
         }}
         .vote-badge.invalid {{
-            background-color: #f8d7da;
-            color: #721c24;
-            border-color: #f5c6cb;
+            background-color: #6c757d;
+            color: #ffffff;
+            border-color: #5a6268;
         }}
         .vote-expand-btn {{
             background: #007bff;
