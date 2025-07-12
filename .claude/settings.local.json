@@ -3,7 +3,9 @@
     "allow": [
       "Bash(rg:*)",
       "Bash(python test:*)",
-      "Bash(rm:*)"
+      "Bash(rm:*)",
+      "Bash(git merge:*)",
+      "Bash(true)"
     ],
     "deny": []
   }
