@@ -5,7 +5,9 @@
       "Bash(python test:*)",
       "Bash(rm:*)",
       "Bash(git merge:*)",
-      "Bash(true)"
+      "Bash(true)",
+      "Bash(git fetch:*)",
+      "Bash(git commit:*)"
     ],
     "deny": []
   }
