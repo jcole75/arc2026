@@ -1233,7 +1233,7 @@ def main():
                     run_log_data = current_run_logger.run_data
                 
                 intermediate_scoring_results = score_if_solutions_available(
-                    SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, run_augmentation_metadata, run_log_data
+                    SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, run_augmentation_metadata, run_log_data, aggregated_predictions
                 )
                 
                 # Print brief score summary with progress delta
@@ -1342,7 +1342,7 @@ def main():
             run_log_data = current_run_logger.run_data
         
         model_scoring_results = score_if_solutions_available(
-            SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, model_augmentation_metadata, run_log_data
+            SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, model_augmentation_metadata, run_log_data, aggregated_predictions
         )
         
         if model_scoring_results:
@@ -1491,7 +1491,7 @@ def main():
     if current_run_logger:
         run_log_data = current_run_logger.run_data
     
-    scoring_results = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, augmentation_metadata, run_log_data)
+    scoring_results = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, augmentation_metadata, run_log_data, aggregated_predictions)
     
     # Log scoring results if available
     if scoring_results:

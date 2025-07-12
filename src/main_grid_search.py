@@ -16,6 +16,10 @@ from .modules.config import (
     GridSearch, create_grid_search, apply_notebook_config, 
     STANDARD_PARAMETER_GRIDS, current_run_logger
 )
+from .modules.grid_search_reporting import (
+    generate_grid_search_html_report, generate_grid_search_overview,
+    save_grid_search_results
+)
 
 def run_grid_search(
     grid_names=None,
@@ -176,16 +180,35 @@ def run_grid_search(
             print(f"   {i+1}. Score: {result['metrics'].get('score', 'N/A')} | "
                   f"Params: {result['parameters']}")
         
-        # Save results if path provided
+        # Save results and generate HTML reports
         if save_results_path:
             gs.save_results(save_results_path)
             print(f"\n💾 Results saved to: {save_results_path}")
+        
+        # Generate HTML reports
+        report_name = f"grid_search_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        json_path, html_path, overview_path = save_grid_search_results(
+            gs, 
+            output_dir="grid_search_reports",
+            report_name=report_name
+        )
+        
+        print(f"\n📊 HTML Report Generated:")
+        if html_path:
+            print(f"   📄 Report: {html_path}")
+        if overview_path:
+            print(f"   📋 Overview: {overview_path}")
     
     return {
         'grid_search': gs,
         'results_summary': results_summary,
         'best_result': best_result if gs.results else None,
-        'total_time': total_grid_search_time
+        'total_time': total_grid_search_time,
+        'reports': {
+            'json_path': json_path,
+            'html_path': html_path,
+            'overview_path': overview_path
+        }
     }
 
 def extract_metrics_from_run(run_data):
