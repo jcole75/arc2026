@@ -174,3 +174,4 @@ combine_decoder_voting_test
 gemini_cli_config.json
 byt5_latest
 test_reports
+actual_model_pipeline_test/actual_model_pipeline_task_9_0.html

@@ -1,3 +1,4 @@
+
 """
 Flexible augmentation framework for ARC Prize 2025 solution.
 
@@ -12,6 +13,9 @@ import math
 from typing import Dict, List, Tuple, Any, Optional, Callable
 from random import choice, randint, sample, shuffle, uniform
 from abc import ABC, abstractmethod
+from collections import Counter
+import ast
+
 
 try:
     from .grid_utils import is_grid
@@ -1029,40 +1033,67 @@ class CombineAugmentation(AugmentationBase):
         return augmented_tasks, decoder_descriptions
     
     def apply_decoder(self, grid: List[List[int]], decoder_desc: Dict) -> List[List[int]]:
-        """Split the combined output and return the first part (original task solution)."""
+        """
+        Split the combined output, reverse all transformations, vote on the results,
+        and return the single prediction with the highest vote.
+        """
         try:
-            # Use the multi-task decoder and just return the first result
-            split_grids, _ = self.apply_decoder_multi_task(grid, decoder_desc)
-            if split_grids:
-                return split_grids[0]
-            else:
-                debug_print(f"Split failed or no grids returned, returning original")
-                return grid
+            # Use the multi-task decoder to get all fully decoded candidate grids
+            candidate_grids, _ = self.apply_decoder_multi_task(grid, decoder_desc)
             
+            if not candidate_grids:
+                debug_print(f"Combine decoder: No candidate grids from multi-task decoder. Returning original.")
+                return grid
+
+            # Filter for valid grids before voting
+            valid_candidates = [g for g in candidate_grids if is_grid(g)]
+            
+            if not valid_candidates:
+                debug_print(f"Combine decoder: No valid candidates after decoding. Returning original.")
+                return grid
+                
+            # Vote for the best candidate by converting grids to a hashable string
+            grid_counts = Counter(str(g) for g in valid_candidates)
+            
+            if not grid_counts:
+                return grid # Should not be reached if valid_candidates is not empty
+            
+            # Find the grid string with the most votes
+            most_common_grid_str, vote_count = grid_counts.most_common(1)[0]
+            
+            debug_print(f"Combine decoder: Voted from {len(valid_candidates)} candidates. Winner has {vote_count} votes.")
+            
+            # Convert the winning string representation back to a grid
+            try:
+                best_grid = ast.literal_eval(most_common_grid_str)
+                return best_grid if is_grid(best_grid) else valid_candidates[0]
+            except (ValueError, SyntaxError):
+                debug_print("Combine decoder: Error converting winning grid string back to list.")
+                return valid_candidates[0] # Fallback to first valid candidate
+
         except Exception as e:
-            debug_print(f"Error applying combine decoder: {e}")
+            debug_print(f"Error applying combine decoder with voting: {e}")
             return grid
     
     def apply_decoder_multi_task(self, model_output: Any, decoder_desc: Dict) -> Tuple[List[List[List[int]]], Optional[List[List[int]]]]:
         """
         Parse and split a combined output back into ALL constituent parts for multi-task voting.
         This method can handle either a pre-parsed grid or the raw text output from the model.
+        It now also reverses the individual transformations applied to each sub-task.
         
         Args:
             model_output: The combined output to decode (can be a grid or raw text string).
             decoder_desc: The decoder description with metadata.
 
         Returns:
-            Tuple of (list_of_split_grids, combined_grid).
+            Tuple of (list_of_split_and_reversed_grids, combined_grid).
             `combined_grid` is the large grid before splitting, for visualization.
         """
         try:
             combined_grid = None
             if isinstance(model_output, str):
-                # New path: Parse from raw text using decoder metadata for strictness
                 combined_grid = self._parse_combined_grid_from_text(model_output, decoder_desc)
             elif isinstance(model_output, list):
-                # Old path: Assume it's a pre-parsed grid
                 combined_grid = model_output
             
             if not combined_grid:
@@ -1072,15 +1103,32 @@ class CombineAugmentation(AugmentationBase):
             method = decoder_desc.get('method', 'horizontal')
             original_sizes = decoder_desc.get('original_sizes', [])
             separator_color = decoder_desc.get('separator_color', 9)
+            variant_transformations = decoder_desc.get('variant_transformations', [])
             
-            debug_print(f"Applying multi-task combine decoder: method={method}, sizes={original_sizes}")
+            debug_print(f"Applying multi-task combine decoder: method={method}, sizes={len(original_sizes)}, transforms={len(variant_transformations)}")
             
             # Step 1: Use the safe split function to separate spatially
             split_grids, success = self._split_combined_grid(combined_grid, method, original_sizes, separator_color)
             
             if success and split_grids:
                 debug_print(f"Successfully split into {len(split_grids)} grids")
-                return split_grids, combined_grid
+                
+                # Step 2: Reverse individual transformations for each split grid
+                fully_decoded_grids = []
+                if len(split_grids) != len(variant_transformations):
+                    debug_print(f"Warning: Mismatch between split grids ({len(split_grids)}) and transform info ({len(variant_transformations)}). Reversing without transform info.")
+                    return split_grids, combined_grid
+
+                for i, (split_grid, transform_info) in enumerate(zip(split_grids, variant_transformations)):
+                    if is_grid(split_grid):
+                        reversed_grid = self._reverse_transformation(split_grid, transform_info)
+                        fully_decoded_grids.append(reversed_grid)
+                    else:
+                        debug_print(f"Warning: Split grid #{i} is invalid, skipping transform reversal.")
+                        fully_decoded_grids.append(split_grid)
+                
+                debug_print(f"Successfully reversed transforms for {len(fully_decoded_grids)} grids")
+                return fully_decoded_grids, combined_grid
             else:
                 debug_print(f"Multi-task split failed, returning original as single task")
                 return [combined_grid], combined_grid
@@ -1089,6 +1137,7 @@ class CombineAugmentation(AugmentationBase):
             debug_print(f"Error applying multi-task combine decoder: {e}")
             return [model_output] if isinstance(model_output, list) else [], None
 
+
     def _parse_combined_grid_from_text(self, text: str, decoder_desc: Dict) -> Optional[List[List[int]]]:
         """
         Strictly parse the model's text output into a combined grid using decoder metadata.
@@ -1096,60 +1145,58 @@ class CombineAugmentation(AugmentationBase):
         """
         import re
         try:
-            # 1. Clean the text to get only digits
-            parts = re.sub(r'[^0-9 ]', '', text).strip().split(' ')
-            # The first few parts are metadata from the model, we only want the grid part.
-            # A safe heuristic is to find the first long string of digits.
-            digit_str = ""
-            for part in parts:
-                if len(part) > 20: # Heuristic for grid data
-                    digit_str += part
-            
-            if not digit_str: # Fallback if heuristic fails
-                digit_str = "".join([p for p in parts if p.isdigit()])
+            # 1. Clean and split the text, same logic as output_to_string
+            cleaned_output = re.sub(r'[^0-9 .]', '', text)
+            parts = cleaned_output.split('.')[0].strip().split(' ')
+            valid_parts = [part for part in parts if part]
 
-            digits = [int(d) for d in digit_str]
+            # 2. CRITICAL FIX: Skip the first 4 metadata parts (totsiz, h, w, symbols)
+            if len(valid_parts) <= 4:
+                debug_print(f"Strict parse failed: Not enough parts in output. Got {len(valid_parts)}, expected > 4.")
+                return None
             
-            # 2. Get expected dimensions from decoder
+            grid_row_strings = valid_parts[4:]
+            
+            # 3. Convert the remaining parts (row strings) into a grid
+            grid = []
+            for row_str in grid_row_strings:
+                if row_str.isdigit():
+                    grid.append([int(d) for d in row_str])
+            
+            if not is_grid(grid):
+                debug_print(f"Strict parse failed: Reconstructed grid is invalid. Parsed {len(grid)} rows.")
+                return None
+
+            # 4. Validate the parsed grid against the expected dimensions from the decoder
             method = decoder_desc.get('method', 'horizontal')
             original_sizes = decoder_desc.get('original_sizes', [])
-            num_combined = decoder_desc.get('num_combined', len(original_sizes))
-            separator_color = decoder_desc.get('separator_color')
-
-            if not original_sizes:
-                return None
+            num_combined = len(original_sizes)
             
-            # 3. Calculate expected total dimensions
-            total_h, total_w = 0, 0
+            if num_combined == 0:
+                 debug_print(f"Strict parse failed: Decoder has no original_sizes.")
+                 return None
+
+            expected_h, expected_w = 0, 0
             if 'horizontal' in method:
-                total_h = max(s['height'] for s in original_sizes)
-                total_w = sum(s['width'] for s in original_sizes)
-                if separator_color is not None:
-                     total_h += (num_combined - 1)
+                expected_h = max(s.get('height', 0) for s in original_sizes)
+                expected_w = sum(s.get('width', 0) for s in original_sizes)
+                if 'separator' in method: 
+                    expected_h += (num_combined - 1)
             elif 'vertical' in method:
-                total_h = sum(s['height'] for s in original_sizes)
-                total_w = max(s['width'] for s in original_sizes)
-                if separator_color is not None:
-                    total_w += (num_combined - 1)
-            
-            expected_cells = total_h * total_w
-            
-            # 4. Validate and reshape
-            if len(digits) != expected_cells:
-                debug_print(f"Strict parse failed: Mismatch in cell count. Expected {expected_cells}, got {len(digits)}.")
+                expected_h = sum(s.get('height', 0) for s in original_sizes)
+                expected_w = max(s.get('width', 0) for s in original_sizes)
+                if 'separator' in method: 
+                    expected_w += (num_combined - 1)
+
+            actual_h, actual_w = (len(grid), len(grid[0])) if grid and grid[0] else (0, 0)
+
+            if actual_h != expected_h or actual_w != expected_w:
+                debug_print(f"Strict parse failed: Dimension mismatch. Expected {expected_w}x{expected_h}, got {actual_w}x{actual_h}.")
                 return None
 
-            # Reshape the flat list of digits into the grid
-            grid = [digits[i * total_w : (i + 1) * total_w] for i in range(total_h)]
-            
-            # Final validation
-            if not is_grid(grid):
-                debug_print(f"Strict parse failed: Reshaped grid is invalid.")
-                return None
-
-            debug_print(f"Strict parse successful: Created {total_w}x{total_h} grid.")
+            debug_print(f"Strict parse successful: Created {actual_w}x{actual_h} grid.")
             return grid
-
+        
         except Exception as e:
             debug_print(f"Exception in _parse_combined_grid_from_text: {e}")
             return None
@@ -2031,7 +2078,7 @@ class CombineAugmentation(AugmentationBase):
         else:
             debug_print(f"Split separator failed: Unknown direction '{direction}'")
             return [], False
-    
+        
 
 
 class AugmentationManager:

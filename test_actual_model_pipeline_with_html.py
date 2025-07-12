@@ -11,16 +11,21 @@ from pathlib import Path
 import json
 import base64
 from io import BytesIO
+import ast
+from collections import Counter
 
 # Add src to path
-sys.path.insert(0, str(Path(__file__).parent))
+# Use absolute path to avoid issues with current working directory
+script_dir = Path(__file__).parent.resolve()
+sys.path.insert(0, str(script_dir.parent))
+
 
 from src.modules.config import get_data_path, MODEL_PATHS, MODEL_SETTINGS, IS_LOCAL, debug_print
 from src.modules.data_loader import load_data
 from src.modules.augmentation_framework import AugmentationManager
 from src.modules.dataset_generator import make_datasets
 from src.modules.distributed_executor import predict_distributed
-from src.modules.grid_utils import output_to_grid, is_valid_prediction, makeprompt
+from src.modules.grid_utils import output_to_grid, is_valid_prediction, makeprompt, is_grid
 from src.modules.transformations import apply_decoder_description
 
 # Try to import visualization tools
@@ -41,7 +46,7 @@ def create_grid_visualization(grid, title="Grid"):
         return None
         
     if not grid or not grid[0]:
-        print(f"Warning: Empty grid provided for visualization: {title}")
+        # print(f"Warning: Empty grid provided for visualization: {title}")
         return None
     
     try:
@@ -60,14 +65,14 @@ def create_grid_visualization(grid, title="Grid"):
                 try:
                     color_idx = int(grid[i][j]) % 10
                     ax.add_patch(plt.Rectangle((j, height-1-i), 1, 1, 
-                                             facecolor=arc_colors[color_idx], 
-                                             edgecolor='black', linewidth=0.5))
+                                               facecolor=arc_colors[color_idx], 
+                                               edgecolor='black', linewidth=0.5))
                 except (ValueError, IndexError) as e:
-                    print(f"Warning: Invalid cell value at [{i}][{j}]: {grid[i][j]} in {title}")
+                    # print(f"Warning: Invalid cell value at [{i}][{j}]: {grid[i][j]} in {title}")
                     # Use black color for invalid values
                     ax.add_patch(plt.Rectangle((j, height-1-i), 1, 1, 
-                                             facecolor='#000000', 
-                                             edgecolor='black', linewidth=0.5))
+                                               facecolor='#000000', 
+                                               edgecolor='black', linewidth=0.5))
         
         ax.set_xlim(0, width)
         ax.set_ylim(0, height)
@@ -84,7 +89,7 @@ def create_grid_visualization(grid, title="Grid"):
         img_base64 = base64.b64encode(buffer.getvalue()).decode()
         plt.close(fig)
         
-        print(f"✓ Created visualization for {title} ({width}x{height})")
+        # print(f"✓ Created visualization for {title} ({width}x{height})")
         return img_base64
     except Exception as e:
         print(f"Failed to create grid visualization for {title}: {e}")
@@ -120,6 +125,7 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
         'predictions': [],
         'raw_output_grids': [], # To store the large grids from the model
         'decoded_grids': [],
+        'grid_details': [],
         'voting_results': {},
         'steps': []
     }
@@ -233,7 +239,7 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
         # Run distributed prediction (this is the actual model inference)
         raw_predictions = predict_distributed(
             model_path,
-            inference_data_dict,  # Pass the manually created dict
+            inference_data_dict,   # Pass the manually created dict
             [task_key],
             prediction_settings
         )
@@ -242,27 +248,28 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
             error_msg = "No predictions returned"
             print(f"❌ {error_msg}")
             result['error'] = error_msg
-            return result
+            # Do not return immediately, generate report anyway
+            # return result
+        else:
+            print(f"✅ Received predictions from model")
+            print(f"   Tasks with predictions: {list(raw_predictions.keys())}")
+            result['steps'].append("✅ Model inference completed")
         
-        print(f"✅ Received predictions from model")
-        print(f"   Tasks with predictions: {list(raw_predictions.keys())}")
-        result['steps'].append("✅ Model inference completed")
-        
-        # Show raw prediction structure
-        if task_key in raw_predictions:
-            task_predictions = raw_predictions[task_key]
-            print(f"   Predictions for {task_key}: {len(task_predictions)}")
-            
-            result['predictions'] = []
-            for pred_idx, pred in enumerate(task_predictions):
-                pred_info = {
-                    'id': pred_idx + 1,
-                    'num_texts': len(pred.get('texts', [])),
-                    'decoder_keys': list(pred.get('decoder', {}).keys()),
-                }
-                if pred.get('texts'):
-                    pred_info['sample_text'] = pred['texts'][0][:100] + "..."
-                result['predictions'].append(pred_info)
+            # Show raw prediction structure
+            if task_key in raw_predictions:
+                task_predictions = raw_predictions[task_key]
+                print(f"   Predictions for {task_key}: {len(task_predictions)}")
+                
+                result['predictions'] = []
+                for pred_idx, pred in enumerate(task_predictions):
+                    pred_info = {
+                        'id': pred_idx + 1,
+                        'num_texts': len(pred.get('texts', [])),
+                        'decoder_keys': list(pred.get('decoder', {}).keys()),
+                    }
+                    if pred.get('texts'):
+                        pred_info['sample_text'] = pred['texts'][0][:100] + "..."
+                    result['predictions'].append(pred_info)
         
     except Exception as e:
         error_msg = f"Model inference failed: {e}"
@@ -272,15 +279,15 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
             print("   Note: Local dummy model requires full pipeline setup")
         result['error'] = error_msg
         result['steps'].append("❌ Model inference failed")
-        return result
+        return result # Return here if inference itself crashed
     
     # Process predictions
     print("\n5. Processing model predictions...")
     
     try:
         all_decoded_grids = []
-        grid_details = []
-        raw_output_grids_info = []
+        grid_details = result['grid_details']
+        raw_output_grids_info = result['raw_output_grids']
         
         if task_key in raw_predictions:
             task_predictions = raw_predictions[task_key]
@@ -292,18 +299,29 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
                 print(f"   Processing prediction {pred_idx + 1}: {len(texts)} outputs")
                 
                 for text_idx, raw_text in enumerate(texts):
+                    
+                    # Initialize raw text info dictionary to log raw output even if parsing fails
+                    raw_text_info = {
+                        'prediction_id': pred_idx + 1,
+                        'text_id': text_idx + 1,
+                        'raw_text': raw_text,
+                        'grid': None,
+                        'size': "N/A (Parse Failed)"
+                    }
+                    
                     try:
                         if pred_decoder.get('type') == 'combine':
                             # For 'combine', the decoder handles parsing from text and splitting
+                            # Use apply_decoder_multi_task to get intermediate steps for visualization
                             split_grids, combined_grid = combine_aug.apply_decoder_multi_task(raw_text, pred_decoder)
                             
                             if combined_grid:
-                                raw_output_grids_info.append({
-                                    'prediction_id': pred_idx + 1,
-                                    'text_id': text_idx + 1,
-                                    'grid': combined_grid,
-                                    'size': f"{len(combined_grid[0])}x{len(combined_grid)}" if combined_grid and combined_grid[0] else "0x0"
-                                })
+                                # Update info if parsing was successful
+                                raw_text_info['grid'] = combined_grid
+                                raw_text_info['size'] = f"{len(combined_grid[0])}x{len(combined_grid)}" if combined_grid and combined_grid[0] else "0x0"
+                            
+                            # Store the raw output info (including text and maybe the grid)
+                            raw_output_grids_info.append(raw_text_info)
 
                             if split_grids:
                                 all_decoded_grids.extend(split_grids)
@@ -320,13 +338,20 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
                                         'grid': grid,
                                         'size': f"{len(grid[0])}x{len(grid)}" if grid and grid[0] else "0x0"
                                     })
-                                    print_grid_summary(grid, f"       Grid {grid_idx + 1} ({variant_type})")
+                                    print_grid_summary(grid, f"      Grid {grid_idx + 1} ({variant_type})")
                             else:
-                                print(f"     Text {text_idx + 1}: Failed to parse combined grid from text.")
+                                print(f"     Text {text_idx + 1}: Failed to parse or split combined grid from text.")
 
                         else:
                             # Standard path for other augmentations
                             parsed_grid = output_to_grid(raw_text)
+                            
+                            # Update raw text info for standard path
+                            if parsed_grid and is_valid_prediction(parsed_grid):
+                                 raw_text_info['grid'] = parsed_grid
+                                 raw_text_info['size'] = f"{len(parsed_grid[0])}x{len(parsed_grid)}" if parsed_grid and parsed_grid[0] else "0x0"
+                            raw_output_grids_info.append(raw_text_info)
+
                             if parsed_grid and is_valid_prediction(parsed_grid):
                                 decoded_grid = apply_decoder_description(parsed_grid, pred_decoder)
                                 all_decoded_grids.append(decoded_grid)
@@ -339,81 +364,84 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
                                     'size': f"{len(decoded_grid[0])}x{len(decoded_grid)}" if decoded_grid and decoded_grid[0] else "0x0"
                                 })
                                 print(f"     Text {text_idx + 1}: Parsed and decoded (type: {pred_decoder.get('type', 'none')})")
-                                print_grid_summary(decoded_grid, "       Grid")
+                                print_grid_summary(decoded_grid, "      Grid")
                             else:
                                 print(f"     Text {text_idx + 1}: Failed to parse or invalid")
                     
                     except Exception as e:
                         print(f"     Text {text_idx + 1}: Processing error: {e}")
+                        # Ensure raw text info is logged even if processing crashes
+                        if raw_text_info not in raw_output_grids_info:
+                             raw_output_grids_info.append(raw_text_info)
+
         
         if not all_decoded_grids:
             error_msg = "No successfully decoded grids"
             print(f"❌ {error_msg}")
             result['error'] = error_msg
-            return result
-        
-        print(f"✅ Successfully decoded {len(all_decoded_grids)} grids")
-        result['raw_output_grids'] = raw_output_grids_info
-        result['decoded_grids'] = all_decoded_grids
-        result['grid_details'] = grid_details
-        result['steps'].append("✅ Predictions processed and decoded")
+            # Proceed to voting even if empty
+        else:
+             result['steps'].append("✅ Predictions processed and decoded")
+
         
     except Exception as e:
         error_msg = f"Prediction processing failed: {e}"
         print(f"❌ {error_msg}")
         result['error'] = error_msg
-        return result
+        # Proceed to voting even if error occurred
     
-    # Voting (if multiple grids)
+    # 6. Voting (if multiple grids)
     print("\n6. Ensemble voting...")
     
-    if len(all_decoded_grids) > 1:
-        # Simple grid-based voting
-        grid_votes = {}
-        for grid in all_decoded_grids:
-            grid_tuple = tuple(tuple(row) for row in grid)
-            grid_votes[grid_tuple] = grid_votes.get(grid_tuple, 0) + 1
-        
-        # Find winner
-        winner_tuple = max(grid_votes.keys(), key=lambda k: grid_votes[k])
-        winner_grid = [list(row) for row in winner_tuple]
-        winning_votes = grid_votes[winner_tuple]
-        
-        print(f"✅ Voting completed")
-        print(f"   Winner: {winning_votes}/{len(all_decoded_grids)} votes")
-        print(f"   Unique solutions: {len(grid_votes)}")
-        
-        print_grid_summary(winner_grid, "Final Ensemble Solution")
-        
-        result['voting_results'] = {
-            'total_grids': len(all_decoded_grids),
-            'winning_votes': winning_votes,
-            'unique_solutions': len(grid_votes),
-            'confidence': winning_votes / len(all_decoded_grids) * 100,
-            'winner_grid': winner_grid
-        }
-        result['steps'].append("✅ Ensemble voting completed")
-    
+    if len(all_decoded_grids) > 0:
+        # Filter for valid grids before voting
+        valid_candidates = [g for g in all_decoded_grids if is_grid(g)]
+
+        if valid_candidates:
+             # Simple grid-based voting
+            grid_votes = Counter(str(g) for g in valid_candidates)
+            
+            # Find winner
+            winner_str, winning_votes = grid_votes.most_common(1)[0]
+            
+            try:
+                winner_grid = ast.literal_eval(winner_str)
+            except (ValueError, SyntaxError):
+                print("❌ Error evaluating winner grid string, using first valid candidate as fallback.")
+                winner_grid = valid_candidates[0]
+
+            
+            print(f"✅ Voting completed")
+            print(f"   Winner: {winning_votes}/{len(valid_candidates)} votes")
+            print(f"   Unique solutions: {len(grid_votes)}")
+            
+            print_grid_summary(winner_grid, "Final Ensemble Solution")
+            
+            result['voting_results'] = {
+                'total_grids': len(valid_candidates),
+                'winning_votes': winning_votes,
+                'unique_solutions': len(grid_votes),
+                'confidence': (winning_votes / len(valid_candidates) * 100) if valid_candidates else 0,
+                'winner_grid': winner_grid
+            }
+            result['steps'].append("✅ Ensemble voting completed")
+            result['success'] = True
+        else:
+            print("❌ No valid grids available for voting.")
+            result['success'] = False
+
     else:
-        print(f"✅ Single prediction result")
-        print_grid_summary(all_decoded_grids[0], "Final Solution")
-        result['voting_results'] = {
-            'total_grids': 1,
-            'single_result': all_decoded_grids[0]
-        }
-        result['steps'].append("✅ Single prediction processed")
+        print(f"❌ No grids available for voting.")
+        result['success'] = False
     
     print("\n✅ ACTUAL MODEL PIPELINE TEST COMPLETE")
-    result['success'] = True
     return result
 
 
 def create_actual_model_pipeline_html(result, output_dir):
     """Create HTML visualization showing actual model pipeline results."""
     
-    if not result.get('success'):
-        print("No successful results to visualize")
-        return None
+    # Do not check for result['success'] here - generate report anyway
     
     task_id = result['task_id']
     original_task = result['original_task']
@@ -427,10 +455,10 @@ def create_actual_model_pipeline_html(result, output_dir):
     steps = result.get('steps', [])
     
     print(f"Creating actual model pipeline visualization for {task_id}...")
-    print(f"  - Predictions: {len(predictions)}")
-    print(f"  - Raw Output Grids: {len(raw_output_grids)}")
-    print(f"  - Decoded Grid Details: {len(grid_details)}")
-    print(f"  - Visualization available: {VISUALIZATION_AVAILABLE}")
+    print(f"   - Predictions: {len(predictions)}")
+    print(f"   - Raw Output Grids Info: {len(raw_output_grids)}")
+    print(f"   - Decoded Grid Details: {len(grid_details)}")
+    print(f"   - Visualization available: {VISUALIZATION_AVAILABLE}")
     
     html_sections = []
     
@@ -545,11 +573,13 @@ def create_actual_model_pipeline_html(result, output_dir):
         </div>
         """)
         
-    # 5. Raw Model Output Grids
+    # 5. Raw Model Output Grids (and Raw Text if parsing failed)
     if raw_output_grids:
         grid_html = ""
         for detail in raw_output_grids:
-            grid_img = create_grid_visualization(detail['grid'], f"Raw P{detail['prediction_id']} T{detail['text_id']}") if VISUALIZATION_AVAILABLE else None
+            grid_img = None
+            if detail.get('grid'):
+                grid_img = create_grid_visualization(detail['grid'], f"Raw P{detail['prediction_id']} T{detail['text_id']}") if VISUALIZATION_AVAILABLE else None
             
             if grid_img:
                 grid_html += f"""
@@ -560,18 +590,22 @@ def create_actual_model_pipeline_html(result, output_dir):
                 </div>
                 """
             else:
+                # Display raw text if grid visualization failed or grid is missing (parsing failed)
+                raw_text_display = detail.get('raw_text', 'N/A')
                 grid_html += f"""
                 <div class="raw-output-grid-item">
-                    <div class="grid-placeholder">Raw Grid from P{detail['prediction_id']} T{detail['text_id']}</div>
+                    <div class="grid-placeholder">Parse Failed</div>
                     <p><strong>Raw from P{detail['prediction_id']} T{detail['text_id']}</strong></p>
                     <p>Size: {detail['size']}</p>
+                    <p><strong>Raw Text Output:</strong></p>
+                    <code class="raw-text-output">{raw_text_display}</code>
                 </div>
                 """
         
         html_sections.append(f"""
         <div class="section">
-            <h3>5. Raw Model Output Grid(s)</h3>
-            <p>The model produced {len(raw_output_grids)} combined grid(s) before decoding:</p>
+            <h3>5. Raw Model Output Grid(s) / Text</h3>
+            <p>The model produced {len(raw_output_grids)} output(s). If parsing failed, raw text is shown:</p>
             <div class="raw-output-container">
                 {grid_html}
             </div>
@@ -588,16 +622,14 @@ def create_actual_model_pipeline_html(result, output_dir):
                 grid_html += f"""
                 <div class="decoded-grid">
                     <img src="data:image/png;base64,{grid_img}" alt="Grid {detail['grid_id']}" class="grid-image">
-                    <p><strong>P{detail['prediction_id']} G{detail['grid_id']}</strong> ({detail['variant_type']})</p>
-                    <p>Size: {detail['size']}</p>
+                    <p><strong>P{detail['prediction_id']} G{detail['grid_id']}</strong></p>
                 </div>
                 """
             else:
                 grid_html += f"""
                 <div class="decoded-grid">
                     <div class="grid-placeholder">Grid {detail['grid_id']}</div>
-                    <p><strong>P{detail['prediction_id']} G{detail['grid_id']}</strong> ({detail['variant_type']})</p>
-                    <p>Size: {detail['size']}</p>
+                    <p><strong>P{detail['prediction_id']} G{detail['grid_id']}</strong></p>
                 </div>
                 """
         
@@ -613,7 +645,7 @@ def create_actual_model_pipeline_html(result, output_dir):
         """)
     
     # 7. Voting results
-    if voting_results:
+    if voting_results and result.get('success'):
         if 'winner_grid' in voting_results:
             winner_img = create_grid_visualization(voting_results['winner_grid'], "Ensemble Winner") if VISUALIZATION_AVAILABLE else None
             
@@ -653,6 +685,16 @@ def create_actual_model_pipeline_html(result, output_dir):
                 </div>
             </div>
             """)
+    else:
+         html_sections.append(f"""
+            <div class="section">
+                <h3>7. Voting Results</h3>
+                <div class="no-predictions">
+                    <p>⚠️ No valid grids were available for voting.</p>
+                </div>
+            </div>
+            """)
+
     
     # CSS styles
     css_styles = """
@@ -660,7 +702,7 @@ def create_actual_model_pipeline_html(result, output_dir):
         body { font-family: Arial, sans-serif; margin: 20px; background-color: #f8f9fa; }
         .header { background-color: #2c3e50; color: white; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
         .section { background-color: white; margin: 20px 0; padding: 20px; border-radius: 8px; 
-                  box-shadow: 0 2px 4px rgba(0,0,0,0.1); border-left: 4px solid #3498db; }
+                   box-shadow: 0 2px 4px rgba(0,0,0,0.1); border-left: 4px solid #3498db; }
         .task-image { max-width: 100%; height: auto; border: 1px solid #ddd; border-radius: 4px; }
         .pipeline-status.success { background-color: #d4edda; color: #155724; padding: 10px; border-radius: 4px; }
         .pipeline-status.error { background-color: #f8d7da; color: #721c24; padding: 10px; border-radius: 4px; }
@@ -674,7 +716,7 @@ def create_actual_model_pipeline_html(result, output_dir):
         .decoded-grid { text-align: center; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
         .grid-image { max-width: 100%; height: auto; border: 1px solid #ddd; }
         .grid-placeholder { width: 120px; height: 120px; background-color: #f0f0f0; border: 2px dashed #ccc; 
-                           display: flex; align-items: center; justify-content: center; margin: 0 auto; color: #666; }
+                            display: flex; align-items: center; justify-content: center; margin: 0 auto; color: #666; }
         .grid-placeholder.winner { width: 200px; height: 200px; }
         .voting-result { display: flex; gap: 20px; align-items: flex-start; }
         .voting-stats { flex: 1; }
@@ -683,6 +725,7 @@ def create_actual_model_pipeline_html(result, output_dir):
         .single-result { text-align: center; }
         h1, h2, h3 { color: #2c3e50; }
         code { background-color: #f8f9fa; padding: 2px 4px; border-radius: 3px; font-family: monospace; white-space: pre-wrap; word-break: break-all; }
+        .raw-text-output { display: block; white-space: pre-wrap; word-break: break-all; background-color: #eee; padding: 10px; margin-top: 5px; max-width: 400px; overflow-x: auto; }
     </style>
     """
     
@@ -727,7 +770,7 @@ def main():
     parser = argparse.ArgumentParser(description="Test actual model pipeline with HTML visualization")
     parser.add_argument('--num-tasks', type=int, default=1, help='Number of tasks to test (default: 1)')
     parser.add_argument('--output-dir', type=str, default='actual_model_pipeline_test', 
-                       help='Output directory (default: actual_model_pipeline_test)')
+                        help='Output directory (default: actual_model_pipeline_test)')
     
     args = parser.parse_args()
     
@@ -780,7 +823,7 @@ def main():
     if all_reports:
         print(f"\n📁 Generated reports:")
         for report in all_reports:
-            print(f"  - {report}")
+            print(f"   - {report}")
         print(f"\n🌐 Open these files in a web browser to view the actual model pipeline results")
         print(f"🎯 These reports show how the combine augmentation works with real model inference!")
     
