@@ -29,6 +29,8 @@ from src.modules.grid_utils import output_to_grid, is_valid_prediction, makeprom
 from src.modules.transformations import apply_decoder_description
 # Import the new terminal visualization module
 from src.modules.terminal_vis import draw_grid_terminal, visualize_task_terminal
+# Import scoring functionality
+from src.modules.scoring import rowwise_pixel_accuracy
 
 # Try to import visualization tools
 try:
@@ -129,6 +131,7 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
         'decoded_grids': [],
         'grid_details': [],
         'voting_results': {},
+        'scoring_results': {},
         'steps': []
     }
     
@@ -340,6 +343,57 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
         print("❌ No grids available for voting.")
         result['success'] = False
 
+    # 7. Scoring (if we have ground truth available)
+    print("\n7. Scoring against ground truth...")
+    
+    # Get the expected output for the original task
+    expected_output = None
+    if 'test' in task and len(task['test']) > 0:
+        expected_output = task['test'][0].get('output')
+    
+    if expected_output:
+        print(f"✅ Ground truth available: {len(expected_output)}x{len(expected_output[0]) if expected_output else 0}")
+        
+        scoring_data = {
+            'ground_truth': expected_output,
+            'individual_scores': [],
+            'final_score': None
+        }
+        
+        # Score each individual decoded grid
+        for detail in grid_details:
+            grid = detail['grid']
+            if is_grid(grid):
+                pixel_acc = rowwise_pixel_accuracy(grid, expected_output)
+                is_correct = grid == expected_output
+                score_info = {
+                    'prediction_id': detail['prediction_id'],
+                    'text_id': detail['text_id'], 
+                    'grid_id': detail['grid_id'],
+                    'pixel_accuracy': pixel_acc,
+                    'is_correct': is_correct
+                }
+                scoring_data['individual_scores'].append(score_info)
+                print(f"   Grid P{detail['prediction_id']} T{detail['text_id']} G{detail['grid_id']}: {pixel_acc:.1%} pixel acc, {'✅ CORRECT' if is_correct else '❌ incorrect'}")
+        
+        # Score the final voted result
+        if final_decoded_grid and is_grid(final_decoded_grid):
+            final_pixel_acc = rowwise_pixel_accuracy(final_decoded_grid, expected_output)
+            final_is_correct = final_decoded_grid == expected_output
+            scoring_data['final_score'] = {
+                'pixel_accuracy': final_pixel_acc,
+                'is_correct': final_is_correct
+            }
+            print(f"   FINAL VOTED RESULT: {final_pixel_acc:.1%} pixel acc, {'✅ CORRECT' if final_is_correct else '❌ incorrect'}")
+        else:
+            print("   FINAL VOTED RESULT: No valid final grid to score")
+            
+        result['scoring_results'] = scoring_data
+        result['steps'].append("✅ Scoring completed")
+    else:
+        print("❌ No ground truth available for scoring")
+        result['steps'].append("⚠️  No ground truth available for scoring")
+
     print("\n✅ ACTUAL MODEL PIPELINE TEST COMPLETE")
     return result
 
@@ -356,6 +410,7 @@ def create_actual_model_pipeline_html(result, output_dir):
     raw_output_grids = result.get('raw_output_grids', [])
     grid_details = result.get('grid_details', [])
     voting_results = result.get('voting_results', {})
+    scoring_results = result.get('scoring_results', {})
     steps = result.get('steps', [])
     
     print(f"Creating HTML report for {task_id}...")
@@ -492,31 +547,85 @@ def create_actual_model_pipeline_html(result, output_dir):
         </div>
         """)
 
-    # 6. Decoded grids (split from raw outputs)
-    if grid_details:
-        grid_html = "".join([f"""
-            <div class="decoded-grid">
-                <img src="data:image/png;base64,{create_grid_visualization(detail['grid'], f"Decoded P{detail['prediction_id']} G{detail['grid_id']}")}" alt="Grid {detail['grid_id']}" class="grid-image">
-                <p><strong>P{detail['prediction_id']} G{detail['grid_id']}</strong></p>
-            </div>
-            """ for detail in grid_details if VISUALIZATION_AVAILABLE])
+    # 6. Ground Truth (if available)
+    if scoring_results and scoring_results.get('ground_truth'):
+        ground_truth = scoring_results['ground_truth']
+        gt_img = create_grid_visualization(ground_truth, "Ground Truth") if VISUALIZATION_AVAILABLE else None
+        gt_display = f'<img src="data:image/png;base64,{gt_img}" alt="Ground Truth" class="grid-image">' if gt_img else '<div class="grid-placeholder">Ground Truth</div>'
         
         html_sections.append(f"""
         <div class="section">
-            <h3>6. Decoded Grids (Split for Voting)</h3>
+            <h3>6. Ground Truth</h3>
+            <p>Expected output for comparison:</p>
+            <div class="ground-truth-container">{gt_display}</div>
+        </div>
+        """)
+
+    # 7. Decoded grids (split from raw outputs) with scoring
+    if grid_details:
+        grid_html = ""
+        for detail in grid_details:
+            if VISUALIZATION_AVAILABLE:
+                grid_img = create_grid_visualization(detail['grid'], f"Decoded P{detail['prediction_id']} G{detail['grid_id']}")
+                
+                # Find scoring info for this grid
+                score_info = None
+                if scoring_results and scoring_results.get('individual_scores'):
+                    for score in scoring_results['individual_scores']:
+                        if (score['prediction_id'] == detail['prediction_id'] and 
+                            score['text_id'] == detail['text_id'] and 
+                            score['grid_id'] == detail['grid_id']):
+                            score_info = score
+                            break
+                
+                score_html = ""
+                if score_info:
+                    score_html = f"""
+                    <div class="scoring-info">
+                        <p><strong>Pixel Accuracy:</strong> {score_info['pixel_accuracy']:.1%}</p>
+                        <p><strong>Correct:</strong> {'✅ Yes' if score_info['is_correct'] else '❌ No'}</p>
+                    </div>
+                    """
+                
+                grid_html += f"""
+                <div class="decoded-grid">
+                    <img src="data:image/png;base64,{grid_img}" alt="Grid {detail['grid_id']}" class="grid-image">
+                    <p><strong>P{detail['prediction_id']} T{detail['text_id']} G{detail['grid_id']}</strong></p>
+                    {score_html}
+                </div>
+                """
+        
+        section_title = "7. Decoded Grids (Split for Voting)" + (" with Scoring" if scoring_results else "")
+        html_sections.append(f"""
+        <div class="section">
+            <h3>{section_title}</h3>
             <p>The raw output grids were split into {len(grid_details)} sub-grid(s) for voting:</p>
             <div class="decoded-grids-container">{grid_html}</div>
         </div>
         """)
     
-    # 7. Voting results
+    # 8. Voting results with scoring
     if voting_results and result.get('success'):
         winner_img = create_grid_visualization(voting_results['winner_grid'], "Ensemble Winner") if VISUALIZATION_AVAILABLE else None
         winner_display = f'<img src="data:image/png;base64,{winner_img}" alt="Winner Grid" class="winner-image">' if winner_img else '<div class="grid-placeholder winner">Winner Grid</div>'
         
+        # Add scoring info for the final result
+        final_score_html = ""
+        if scoring_results and scoring_results.get('final_score'):
+            final_score = scoring_results['final_score']
+            final_score_html = f"""
+            <div class="final-scoring-info">
+                <h4>Scoring Results</h4>
+                <ul>
+                    <li><strong>Pixel Accuracy:</strong> {final_score['pixel_accuracy']:.1%}</li>
+                    <li><strong>Fully Correct:</strong> {'✅ Yes' if final_score['is_correct'] else '❌ No'}</li>
+                </ul>
+            </div>
+            """
+        
         html_sections.append(f"""
         <div class="section">
-            <h3>7. Ensemble Voting Results</h3>
+            <h3>8. Ensemble Voting Results with Scoring</h3>
             <div class="voting-result">
                 <div class="voting-stats">
                     <h4>Voting Statistics</h4>
@@ -526,6 +635,7 @@ def create_actual_model_pipeline_html(result, output_dir):
                         <li><strong>Unique Solutions:</strong> {voting_results['unique_solutions']}</li>
                         <li><strong>Confidence:</strong> {voting_results['confidence']:.1f}%</li>
                     </ul>
+                    {final_score_html}
                 </div>
                 <div class="winner-grid"><h4>Final Solution</h4>{winner_display}</div>
             </div>
@@ -534,7 +644,7 @@ def create_actual_model_pipeline_html(result, output_dir):
     else:
          html_sections.append(f"""
             <div class="section">
-                <h3>7. Voting Results</h3>
+                <h3>8. Voting Results</h3>
                 <div class="no-predictions"><p>⚠️ No valid grids were available for voting.</p></div>
             </div>
             """)
@@ -567,6 +677,9 @@ def create_actual_model_pipeline_html(result, output_dir):
         .winner-grid { flex: 1; text-align: center; }
         .winner-image { max-width: 200px; height: auto; border: 2px solid #28a745; border-radius: 4px; }
         .single-result { text-align: center; }
+        .scoring-info { background-color: #e8f5e8; padding: 8px; margin-top: 5px; border-radius: 4px; font-size: 0.9em; }
+        .final-scoring-info { background-color: #d1ecf1; padding: 10px; margin-top: 10px; border-radius: 4px; border-left: 4px solid #bee5eb; }
+        .ground-truth-container { text-align: center; margin: 20px 0; }
         h1, h2, h3 { color: #2c3e50; }
         code { background-color: #f8f9fa; padding: 2px 4px; border-radius: 3px; font-family: monospace; white-space: pre-wrap; word-break: break-all; }
         .raw-text-output { display: block; white-space: pre-wrap; word-break: break-all; background-color: #eee; padding: 10px; margin-top: 5px; max-width: 400px; overflow-x: auto; }
