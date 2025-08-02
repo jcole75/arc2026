@@ -578,7 +578,7 @@ MODEL_SETTINGS = {
             }
         },
         'training': {
-            'self_ensemble_count': 2,
+            'self_ensemble_count': 1,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -587,9 +587,9 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 2 if not USE_TPU else 6,
+            'train_batch_size': 2 if not USE_TPU else 3,
             'trainable_layer_patterns': None,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 100000,
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
@@ -622,7 +622,7 @@ MODEL_SETTINGS = {
             'max_tokens_per_batch': 200000,
             # Diverse beam search settings
             'use_diverse_beam_search': True,  # Disabled for this model (num_beams=1)
-            'diverse_num_groups': 4,
+            'diverse_num_groups': 2,
             'diverse_penalty': 0.8,
             # GPU OOM handling settings
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
