@@ -180,6 +180,7 @@ class DiverseBeamSearch:
         """
         batch_size = input_ids.shape[0]
         device = input_ids.device
+        self.device = device  # Store device for use in beam_step
         
         # Initialize model's encoder if it's a sequence-to-sequence model
         if hasattr(model, 'encoder') and hasattr(model, 'decoder'):
