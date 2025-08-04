@@ -131,7 +131,6 @@ def makeprompt(task: dict) -> str:
 
 def output_to_string(output: str) -> str:
     """Extracts grid string from model output."""
-    # Debug: Track the parsing steps for empty outputs
     original_length = len(output)
     
     # remove anything non-numeric, non-literal-space, or non-period
@@ -146,13 +145,6 @@ def output_to_string(output: str) -> str:
     grid_parts = valid_parts[4:] if len(valid_parts) > 4 else []
     result = ' '.join(grid_parts)
     
-    # Debug logging for empty results
-    if not result and original_length > 0:
-        print(f"[DEBUG] output_to_string parsing: orig_len={original_length}, cleaned_len={cleaned_length}, valid_parts={len(valid_parts)}, grid_parts={len(grid_parts)}")
-        print(f"[DEBUG]   Original: '{output[:100]}...'")
-        print(f"[DEBUG]   Cleaned: '{cleaned_output[:100]}...'")
-        print(f"[DEBUG]   Valid parts: {valid_parts[:10]}")  # First 10 parts only
-    
     return result
 
 def output_to_grid(output: str) -> Optional[List[List[int]]]:
@@ -160,8 +152,6 @@ def output_to_grid(output: str) -> Optional[List[List[int]]]:
     try:
         grid_str = output_to_string(output)
         if not grid_str:
-            # Debug: Print why grid_str is empty
-            print(f"[DEBUG] Empty grid_str from output: {output[:200]}...")
             return None
 
         parsed_rows_intermediate = []

@@ -1172,7 +1172,6 @@ def main():
                         solutions_path_debug = get_solutions_path(DATA_PATH)
                         solutions_debug = load_solutions(solutions_path_debug) if solutions_path_debug else None
                         inference_results_data_debug = []
-                        # ... (rest of the debug CSV writing logic, unchanged from before)
                         for task_key, list_of_aug_results in raw_predictions_from_run_complex.items():
                             task_solution = None
                             if solutions_debug:

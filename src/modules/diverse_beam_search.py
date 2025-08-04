@@ -107,7 +107,8 @@ class DiverseBeamSearch:
                   logits: torch.Tensor, 
                   sequences: torch.Tensor, 
                   scores: torch.Tensor, 
-                  finished: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+                  finished: torch.Tensor,
+                  eos_token_id: int = 1) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """
         Perform one step of beam search for a single group.
         
@@ -151,8 +152,7 @@ class DiverseBeamSearch:
         # Update scores
         new_scores = top_scores
         
-        # Update finished status (assuming EOS token is 1, PAD is 0)
-        eos_token_id = 1  # This should be configurable
+        # Update finished status
         newly_finished = (token_indices == eos_token_id)
         new_finished = finished[batch_indices, beam_indices] | newly_finished
         
@@ -191,6 +191,9 @@ class DiverseBeamSearch:
             encoder_outputs = None
             decoder_start_token_id = input_ids[0, 0].item()  # Use first token as start
         
+        # Get EOS token ID from model config
+        eos_token_id = getattr(model.config, 'eos_token_id', 1)
+        
         # Initialize state
         vocab_size = model.config.vocab_size
         state = DiverseBeamSearchState(self.config, batch_size, vocab_size, device)
@@ -208,6 +211,14 @@ class DiverseBeamSearch:
         # Main generation loop
         for step in range(self.config.max_length - 1):
             current_group_choices = []
+            
+            # Check if all groups are finished early
+            all_finished = all(
+                group_state['finished'].all() 
+                for group_state in state.group_states
+            )
+            if self.config.early_stopping and all_finished:
+                break
             
             # Process each group sequentially
             for group_idx in range(self.config.num_groups):
@@ -235,7 +246,7 @@ class DiverseBeamSearch:
                 
                 # Perform beam search step
                 new_sequences, new_scores, new_finished, chosen_tokens = self.beam_step(
-                    logits, current_sequences, group_state['scores'], group_state['finished']
+                    logits, current_sequences, group_state['scores'], group_state['finished'], eos_token_id
                 )
                 
                 # Update group state
