@@ -325,8 +325,14 @@ class PretrainingExecutor:
         """
         Load and process training data from multiple files
         """
-        # Load tokenizer
-        tokenizer = AutoTokenizer.from_pretrained(model_path)
+        # Load tokenizer with optional dropout
+        sp_model_kwargs = {}
+        tokenizer_dropout_config = self.config.get('tokenizer_dropout', {})
+        if tokenizer_dropout_config.get('enabled', False) and tokenizer_dropout_config.get('rate', 0.0) > 0.0:
+            sp_model_kwargs = {"enable_sampling": True, "alpha": tokenizer_dropout_config['rate']}
+            print(f"Tokenizer BPE dropout enabled with rate (alpha): {tokenizer_dropout_config['rate']}. Passing sp_model_kwargs: {sp_model_kwargs}")
+        
+        tokenizer = AutoTokenizer.from_pretrained(model_path, **(sp_model_kwargs if sp_model_kwargs else {}))
         
         # Initialize data processor
         processor = PretrainingDataProcessor(tokenizer, self.config)
@@ -414,8 +420,14 @@ class PretrainingExecutor:
             
             print(f"Model type: {model_type}, Is causal LM: {is_causal_lm}")
             
-            # Load model and tokenizer
-            tokenizer = AutoTokenizer.from_pretrained(model_path)
+            # Load model and tokenizer with optional dropout
+            sp_model_kwargs = {}
+            tokenizer_dropout_config = self.config.get('tokenizer_dropout', {})
+            if tokenizer_dropout_config.get('enabled', False) and tokenizer_dropout_config.get('rate', 0.0) > 0.0:
+                sp_model_kwargs = {"enable_sampling": True, "alpha": tokenizer_dropout_config['rate']}
+                print(f"Tokenizer BPE dropout enabled with rate (alpha): {tokenizer_dropout_config['rate']}. Passing sp_model_kwargs: {sp_model_kwargs}")
+            
+            tokenizer = AutoTokenizer.from_pretrained(model_path, **(sp_model_kwargs if sp_model_kwargs else {}))
             
             if is_causal_lm or model_type == 'causal_lm':
                 model = AutoModelForCausalLM.from_pretrained(model_path)
@@ -565,8 +577,14 @@ class PretrainingExecutor:
             
             print(f"TPU Model type: {model_type}, Is causal LM: {is_causal_lm}")
             
-            # Load model and tokenizer
-            tokenizer = AutoTokenizer.from_pretrained(model_path)
+            # Load model and tokenizer with optional dropout
+            sp_model_kwargs = {}
+            tokenizer_dropout_config = self.config.get('tokenizer_dropout', {})
+            if tokenizer_dropout_config.get('enabled', False) and tokenizer_dropout_config.get('rate', 0.0) > 0.0:
+                sp_model_kwargs = {"enable_sampling": True, "alpha": tokenizer_dropout_config['rate']}
+                print(f"Tokenizer BPE dropout enabled with rate (alpha): {tokenizer_dropout_config['rate']}. Passing sp_model_kwargs: {sp_model_kwargs}")
+            
+            tokenizer = AutoTokenizer.from_pretrained(model_path, **(sp_model_kwargs if sp_model_kwargs else {}))
             config = AutoConfig.from_pretrained(model_path)
             
             if is_causal_lm or model_type == 'causal_lm':

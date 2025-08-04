@@ -178,9 +178,16 @@ def main():
         model_args.config_name or model_args.model_name_or_path,
         cache_dir=model_args.cache_dir
     )
+    # Load tokenizer with optional dropout
+    sp_model_kwargs = {}
+    if model_args.tokenizer_dropout_enabled and model_args.tokenizer_dropout_rate > 0.0:
+        sp_model_kwargs = {"enable_sampling": True, "alpha": model_args.tokenizer_dropout_rate}
+        logger.info(f"Tokenizer BPE dropout enabled with rate (alpha): {model_args.tokenizer_dropout_rate}. Passing sp_model_kwargs: {sp_model_kwargs}")
+    
     tokenizer = AutoTokenizer.from_pretrained(
         model_args.tokenizer_name or model_args.model_name_or_path,
-        cache_dir=model_args.cache_dir
+        cache_dir=model_args.cache_dir,
+        **(sp_model_kwargs if sp_model_kwargs else {})
     )
     
     flax_model_path = os.path.join(model_args.model_name_or_path, "flax_model.msgpack")

@@ -138,9 +138,16 @@ def setup_timeout(timeout_seconds):
 # Using AutoTokenizer.from_pretrained directly
 
 
-def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False):
+def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False, tokenizer_dropout_enabled=False, tokenizer_dropout_rate=0.1):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
-    tokenizer = AutoTokenizer.from_pretrained(model_path)
+    
+    # Load tokenizer with optional dropout
+    sp_model_kwargs = {}
+    if tokenizer_dropout_enabled and tokenizer_dropout_rate > 0.0:
+        sp_model_kwargs = {"enable_sampling": True, "alpha": tokenizer_dropout_rate}
+        logger.info(f"[Rank {rank}] Tokenizer BPE dropout enabled with rate (alpha): {tokenizer_dropout_rate}. Passing sp_model_kwargs: {sp_model_kwargs}")
+    
+    tokenizer = AutoTokenizer.from_pretrained(model_path, **(sp_model_kwargs if sp_model_kwargs else {}))
     
     # Load appropriate model type
     if is_causal_lm or model_type == 'causal_lm':
@@ -605,7 +612,9 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         use_torch_compile_setting = worker_settings.get('use_torch_compile', False)
         model_type = worker_settings.get('model_type', 'seq2seq')
         is_causal_lm = worker_settings.get('is_causal_lm', False)
-        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm)
+        tokenizer_dropout_enabled = worker_settings.get('tokenizer_dropout_enabled', False)
+        tokenizer_dropout_rate = worker_settings.get('tokenizer_dropout_rate', 0.1)
+        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm, tokenizer_dropout_enabled, tokenizer_dropout_rate)
         
         eval_batch_size = worker_settings.get('eval_batch_size', 16) # This is max batch size for fixed batching
         use_dynamic_batching_setting = worker_settings.get('use_dynamic_batching', False)
