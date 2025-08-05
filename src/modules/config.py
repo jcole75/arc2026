@@ -476,7 +476,7 @@ MODEL_SETTINGS = {
             'use_dynamic_batching': False, #True if not USE_TPU else False,
             'max_tokens_per_batch': 40000,
             # Diverse beam search settings
-            'use_diverse_beam_search': True,  # Enable diverse beam search
+            'use_diverse_beam_search': False,  # Temporarily disabled for debugging empty outputs
             'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
             'diverse_penalty': 0.5,            # Diversity penalty strength (lambda in paper)
             # GPU OOM handling settings
@@ -549,7 +549,7 @@ MODEL_SETTINGS = {
             'use_dynamic_batching': True if not USE_TPU else False,
             'max_tokens_per_batch': 300000,
             # Diverse beam search settings
-            'use_diverse_beam_search': True,   # Enable diverse beam search for this model
+            'use_diverse_beam_search': False,   # Temporarily disabled for debugging
             'diverse_num_groups': 2,           # Number of diverse groups
             'diverse_penalty': 0.8,            # Higher penalty for more diversity
             # GPU OOM handling settings
@@ -623,7 +623,7 @@ MODEL_SETTINGS = {
             'use_dynamic_batching': False if not USE_TPU else False,
             'max_tokens_per_batch': 200000,
             # Diverse beam search settings
-            'use_diverse_beam_search': True,  # Disabled for this model (num_beams=1)
+            'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
             'diverse_num_groups': 2,
             'diverse_penalty': 0.6,
             # GPU OOM handling settings
@@ -695,7 +695,7 @@ MODEL_SETTINGS = {
             'min_inference_augmentations': 4 if TEST_MODE else 90,
             'max_inference_augmentations': 4 if TEST_MODE else 100,
             # Diverse beam search settings
-            'use_diverse_beam_search': True,   # Enable for this large model
+            'use_diverse_beam_search': False,   # Temporarily disabled for debugging
             'diverse_num_groups': 2,
             'diverse_penalty': 0.6,            # Moderate diversity penalty
             # GPU OOM handling settings

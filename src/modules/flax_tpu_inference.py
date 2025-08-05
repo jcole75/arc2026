@@ -168,6 +168,8 @@ def main():
     parser.add_argument('--num_beam_groups', type=int, default=1)
     parser.add_argument('--diversity_penalty', type=float, default=0.0)
     parser.add_argument('--model_type', type=str, default='seq2seq', help='Model type (seq2seq or causal_lm)')
+    parser.add_argument('--tokenizer_dropout_enabled', action='store_true', help="Enable tokenizer BPE dropout.")
+    parser.add_argument('--tokenizer_dropout_rate', type=float, default=0.1, help="Rate for tokenizer BPE dropout.")
     
     args = parser.parse_args()
 
@@ -177,7 +179,14 @@ def main():
     # <--- KEY FIX: Use the dtype argument when loading the model --->
     logger.info(f"Loading model from {args.model_path} with dtype: {args.dtype}")
     model = FlaxAutoModelForSeq2SeqLM.from_pretrained(args.model_path, dtype=getattr(jnp, args.dtype))
-    tokenizer = AutoTokenizer.from_pretrained(args.model_path)
+    
+    # Load tokenizer with optional dropout
+    sp_model_kwargs = {}
+    if args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate > 0.0:
+        sp_model_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
+        logger.info(f"Tokenizer BPE dropout enabled with rate (alpha): {args.tokenizer_dropout_rate}. Passing sp_model_kwargs: {sp_model_kwargs}")
+    
+    tokenizer = AutoTokenizer.from_pretrained(args.model_path, **(sp_model_kwargs if sp_model_kwargs else {}))
     
     results_df = run_inference(
         model=model,

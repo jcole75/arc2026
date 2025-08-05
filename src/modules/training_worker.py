@@ -223,8 +223,13 @@ def main():
             model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
             print("Loaded seq2seq (encoder-decoder) model", flush=True)
         
-        # Load tokenizer
-        tokenizer = AutoTokenizer.from_pretrained(args.model_path)
+        # Load tokenizer with optional dropout
+        sp_model_kwargs = {}
+        if args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate > 0.0:
+            sp_model_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
+            print(f"Tokenizer BPE dropout enabled with rate (alpha): {args.tokenizer_dropout_rate}. Passing sp_model_kwargs: {sp_model_kwargs}")
+        
+        tokenizer = AutoTokenizer.from_pretrained(args.model_path, **(sp_model_kwargs if sp_model_kwargs else {}))
         
         # Fix padding token for causal LM models
         if args.is_causal_lm or args.model_type == 'causal_lm':

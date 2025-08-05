@@ -138,9 +138,16 @@ def setup_timeout(timeout_seconds):
 # Using AutoTokenizer.from_pretrained directly
 
 
-def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False):
+def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False, tokenizer_dropout_enabled=False, tokenizer_dropout_rate=0.1):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
-    tokenizer = AutoTokenizer.from_pretrained(model_path)
+    
+    # Load tokenizer with optional dropout
+    sp_model_kwargs = {}
+    if tokenizer_dropout_enabled and tokenizer_dropout_rate > 0.0:
+        sp_model_kwargs = {"enable_sampling": True, "alpha": tokenizer_dropout_rate}
+        logger.info(f"[Rank {rank}] Tokenizer BPE dropout enabled with rate (alpha): {tokenizer_dropout_rate}. Passing sp_model_kwargs: {sp_model_kwargs}")
+    
+    tokenizer = AutoTokenizer.from_pretrained(model_path, **(sp_model_kwargs if sp_model_kwargs else {}))
     
     # Load appropriate model type
     if is_causal_lm or model_type == 'causal_lm':
@@ -376,46 +383,60 @@ def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of 
     
     try:
         with torch.no_grad(): 
+            diverse_beam_failed = False
             if use_diverse_beam_search and num_beams > 1:
-                # Use diverse beam search
-                if use_mixed_precision and torch.cuda.is_available(): 
-                    compute_dtype = torch.float16
-                    if hasattr(torch.cuda, 'is_bf16_supported') and torch.cuda.is_bf16_supported():
-                        compute_dtype = torch.bfloat16
-                    with torch.amp.autocast(device_type="cuda", dtype=compute_dtype):
+                try:
+                    # Use diverse beam search
+                    if use_mixed_precision and torch.cuda.is_available(): 
+                        compute_dtype = torch.float16
+                        if hasattr(torch.cuda, 'is_bf16_supported') and torch.cuda.is_bf16_supported():
+                            compute_dtype = torch.bfloat16
+                        with torch.amp.autocast(device_type="cuda", dtype=compute_dtype):
+                            model_outputs = diverse_beam_search_generate(
+                                model=model,
+                                input_ids=input_ids,
+                                attention_mask=attention_mask,
+                                num_groups=diverse_num_groups,
+                                num_return_sequences=actual_num_return_sequences,
+                                diversity_penalty=diverse_penalty,
+                                max_length=max_generation_length,
+                                min_length=gen_kwargs.get('min_length', 1),
+                                early_stopping=gen_kwargs.get('early_stopping', True),
+                                length_penalty=gen_kwargs.get('length_penalty', 1.0),
+                                no_repeat_ngram_size=gen_kwargs.get('no_repeat_ngram_size', 0)
+                            )
+                    else:
                         model_outputs = diverse_beam_search_generate(
-                            model=model,
-                            input_ids=input_ids,
-                            attention_mask=attention_mask,
-                            num_groups=diverse_num_groups,
-                            num_return_sequences=actual_num_return_sequences,
-                            diversity_penalty=diverse_penalty,
-                            max_length=max_generation_length,
-                            min_length=gen_kwargs.get('min_length', 1),
-                            early_stopping=gen_kwargs.get('early_stopping', True),
-                            length_penalty=gen_kwargs.get('length_penalty', 1.0),
-                            no_repeat_ngram_size=gen_kwargs.get('no_repeat_ngram_size', 0)
-                        )
-                else:
-                    model_outputs = diverse_beam_search_generate(
-                    model=model,
-                    input_ids=input_ids,
-                    attention_mask=attention_mask,
-                    num_groups=diverse_num_groups,
-                    num_return_sequences=actual_num_return_sequences,
-                    diversity_penalty=diverse_penalty,
-                    max_length=max_generation_length,
-                    min_length=gen_kwargs.get('min_length', 1),
-                    early_stopping=gen_kwargs.get('early_stopping', True),
-                    length_penalty=gen_kwargs.get('length_penalty', 1.0),
-                    no_repeat_ngram_size=gen_kwargs.get('no_repeat_ngram_size', 0)
-                )
+                        model=model,
+                        input_ids=input_ids,
+                        attention_mask=attention_mask,
+                        num_groups=diverse_num_groups,
+                        num_return_sequences=actual_num_return_sequences,
+                        diversity_penalty=diverse_penalty,
+                        max_length=max_generation_length,
+                        min_length=gen_kwargs.get('min_length', 1),
+                        early_stopping=gen_kwargs.get('early_stopping', True),
+                        length_penalty=gen_kwargs.get('length_penalty', 1.0),
+                        no_repeat_ngram_size=gen_kwargs.get('no_repeat_ngram_size', 0)
+                    )
+                    
+                    # Reshape output to match expected format
+                    batch_size, beam_size, seq_len = model_outputs.shape
+                    model_outputs = model_outputs.view(-1, seq_len)  # (batch_size * beam_size, seq_len)
+                    
+                    # Check if diverse beam search produced valid outputs
+                    if (model_outputs == 0).all() or model_outputs.shape[-1] <= 1:
+                        diverse_beam_failed = True
+                        rank = os.getenv('LOCAL_RANK', 'N/A')
+                        logger.warning(f"[Rank {rank}] Diverse beam search produced empty/invalid outputs, falling back to standard generation")
                 
-                # Reshape output to match expected format
-                batch_size, beam_size, seq_len = model_outputs.shape
-                model_outputs = model_outputs.view(-1, seq_len)  # (batch_size * beam_size, seq_len)
-                
-            else:
+                except Exception as e:
+                    diverse_beam_failed = True
+                    rank = os.getenv('LOCAL_RANK', 'N/A')
+                    logger.error(f"[Rank {rank}] Diverse beam search failed: {e}, falling back to standard generation")
+            
+            # Use standard generation if diverse beam search is disabled, failed, or produced empty outputs
+            if not use_diverse_beam_search or num_beams <= 1 or diverse_beam_failed:
                 # Use standard generation
                 if use_mixed_precision and torch.cuda.is_available(): 
                     compute_dtype = torch.float16
@@ -432,11 +453,20 @@ def multipredict(model, tokenizer, device, prompts_for_batch, # Expects list of 
         # model_outputs shape: (batch_size * num_return_sequences, seq_len)
         decoded_texts_flat = tokenizer.batch_decode(model_outputs, skip_special_tokens=True)
         
-        # Enhanced debugging: Track empty outputs from inference
+        # Track empty outputs and potential issues
         empty_count = sum(1 for text in decoded_texts_flat if len(text.strip()) == 0)
         if empty_count > 0:
             rank = os.getenv('LOCAL_RANK', 'N/A')
-            logger.warning(f"[Rank {rank}] Generated {empty_count}/{len(decoded_texts_flat)} empty outputs (mixed_precision={use_mixed_precision})")
+            total_outputs = len(decoded_texts_flat)
+            if empty_count == total_outputs:
+                logger.error(f"[Rank {rank}] ALL {total_outputs} outputs are empty! Generation likely failed. Check model parameters, tokenizer, or diverse beam search.")
+            elif empty_count > total_outputs * 0.5:
+                logger.warning(f"[Rank {rank}] {empty_count}/{total_outputs} outputs empty (>{50}%). Potential generation issue.")
+            
+            # Debug generation parameters when there are many empty outputs
+            if empty_count > total_outputs * 0.3:
+                logger.debug(f"[Rank {rank}] Generation params: use_diverse_beam_search={use_diverse_beam_search}, mixed_precision={use_mixed_precision}")
+                logger.debug(f"[Rank {rank}] Model output tensor shape: {model_outputs.shape}, non-zero elements: {(model_outputs != 0).sum().item()}")
         
         # Group decoded texts by original prompt
         num_prompts_in_batch = len(prompts_for_batch)
@@ -582,7 +612,9 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         use_torch_compile_setting = worker_settings.get('use_torch_compile', False)
         model_type = worker_settings.get('model_type', 'seq2seq')
         is_causal_lm = worker_settings.get('is_causal_lm', False)
-        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm)
+        tokenizer_dropout_enabled = worker_settings.get('tokenizer_dropout_enabled', False)
+        tokenizer_dropout_rate = worker_settings.get('tokenizer_dropout_rate', 0.1)
+        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm, tokenizer_dropout_enabled, tokenizer_dropout_rate)
         
         eval_batch_size = worker_settings.get('eval_batch_size', 16) # This is max batch size for fixed batching
         use_dynamic_batching_setting = worker_settings.get('use_dynamic_batching', False)
