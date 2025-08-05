@@ -38,6 +38,10 @@ from transformers import (
 from torch.optim import AdamW
 import torch.nn as nn
 
+# Import config and CFPR wrapper
+from . import config
+from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
+
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -208,20 +212,44 @@ def main():
     parser.add_argument('--add_gradient_noise', action='store_true', help="Add gradient noise during training")
     parser.add_argument('--gradient_noise_scale', type=float, default=0.001, help="Scale of gradient noise")
     
+    # CFPR arguments
+    parser.add_argument('--use_cfpr', action='store_true', help="Use CFPR (Cyclic Forward Pass Revision) wrapper")
+    parser.add_argument('--cfpr_num_cycles_train', type=int, default=3, help="Number of CFPR cycles during training")
+    parser.add_argument('--cfpr_controller_hidden_size', type=int, default=512, help="Hidden size for CFPR controller")
+    parser.add_argument('--cfpr_show_visualization', action='store_true', help="Show CFPR visualization during training")
+    
     args = parser.parse_args()
     
     setup_timeout(args.timeout)
     
     try:
         print(f"Loading model from {args.model_path}...", flush=True)
-        print(f"Model type: {args.model_type}, Is causal LM: {args.is_causal_lm}", flush=True)
+        print(f"Model type: {args.model_type}, Is causal LM: {args.is_causal_lm}, Use CFPR: {args.use_cfpr}", flush=True)
         
         if args.is_causal_lm or args.model_type == 'causal_lm':
-            model = AutoModelForCausalLM.from_pretrained(args.model_path)
-            print("Loaded causal LM (decoder-only) model", flush=True)
+            if args.use_cfpr:
+                print("⚠️  CFPR wrapper not yet implemented for causal LM models", flush=True)
+                model = AutoModelForCausalLM.from_pretrained(args.model_path)
+                print("Loaded causal LM (decoder-only) model", flush=True)
+            else:
+                model = AutoModelForCausalLM.from_pretrained(args.model_path)
+                print("Loaded causal LM (decoder-only) model", flush=True)
         else:
-            model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
-            print("Loaded seq2seq (encoder-decoder) model", flush=True)
+            if args.use_cfpr:
+                print("🔄 Loading model with CFPR wrapper...", flush=True)
+                cfpr_config = {
+                    'num_cycles_train': args.cfpr_num_cycles_train,
+                    'num_cycles_inference': args.cfpr_num_cycles_train,  # Use same for training
+                    'adaptive_stopping_inference': False,  # Disable for training consistency
+                    'convergence_threshold': 0.98,
+                    'controller_hidden_size': args.cfpr_controller_hidden_size,
+                    'show_visualization': args.cfpr_show_visualization
+                }
+                model = FlaxCFPRIterativeT5.from_pretrained(args.model_path, cfpr_config=cfpr_config)
+                print(f"✓ Loaded seq2seq model with CFPR ({args.cfpr_num_cycles_train} cycles)", flush=True)
+            else:
+                model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
+                print("Loaded seq2seq (encoder-decoder) model", flush=True)
         
         # Load tokenizer with optional dropout
         sp_model_kwargs = {}

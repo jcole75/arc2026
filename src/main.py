@@ -13,6 +13,7 @@ from pathlib import Path
 import traceback # For detailed error printing
 
 from .modules.config import *
+from .modules import config
 
 # Import torch only if not using TPU
 if not USE_TPU:
@@ -449,6 +450,10 @@ def main():
                             use_fp16 = get_nested_setting('use_fp16', 'training', False)
                             train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
                             
+                            # Get CFPR configuration for this model
+                            cfpr_config = get_nested_setting('cfpr', model_basename, {})
+                            use_cfpr = cfpr_config.get('enabled', config.CFPR_ENABLED and config.CFPR_DEFAULT_CONFIG.get('enabled', False))
+                            
                             training_arguments_for_script.update({
                                 'use_mixed_precision': use_bf16 or use_fp16, 
                                 'use_bf16': use_bf16, 
@@ -465,6 +470,11 @@ def main():
                                 'tokenizer_dropout_rate': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
                                 'enable_token_filtering': enable_token_filtering,
                                 'filter_tokens_early': filter_tokens_early,
+                                # CFPR configuration
+                                'use_cfpr': use_cfpr,
+                                'cfpr_num_cycles_train': cfpr_config.get('num_cycles_train', config.CFPR_DEFAULT_CONFIG.get('num_cycles_train', 3)),
+                                'cfpr_controller_hidden_size': cfpr_config.get('controller_hidden_size', config.CFPR_DEFAULT_CONFIG.get('controller_hidden_size', 512)),
+                                'cfpr_show_visualization': cfpr_config.get('show_visualization', config.CFPR_DEFAULT_CONFIG.get('show_visualization', False)),
                             })
                             
                             print(f"  Starting TTT training for ensemble {run_num+1}...")
@@ -644,11 +654,25 @@ def main():
                 max_input_length_inf = get_nested_setting('max_input_length', 'general')
                 if max_input_length_inf is not None: prediction_script_settings['max_input_length'] = max_input_length_inf
                 
+                # Get CFPR configuration for this model
+                cfpr_config = get_nested_setting('cfpr', model_basename, {})
+                use_cfpr = cfpr_config.get('enabled', config.CFPR_ENABLED and config.CFPR_DEFAULT_CONFIG.get('enabled', False))
+                
                 prediction_script_settings.update({
                     'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
                     'expand_factor': EXPAND_FACTOR if is_airv_enabled_for_model else 0.0,
                     'prune_factor': PRUNE_FACTOR if is_airv_enabled_for_model else 0.0,
-                    'filter_tokens_early': filter_tokens_early
+                    'filter_tokens_early': filter_tokens_early,
+                    # CFPR configuration
+                    'use_cfpr': use_cfpr,
+                    'cfpr_config': {
+                        'enabled': use_cfpr,
+                        'num_cycles_inference': cfpr_config.get('num_cycles_inference', config.CFPR_DEFAULT_CONFIG.get('num_cycles_inference', 3)),
+                        'adaptive_stopping_inference': cfpr_config.get('adaptive_stopping_inference', config.CFPR_DEFAULT_CONFIG.get('adaptive_stopping_inference', True)),
+                        'convergence_threshold': cfpr_config.get('convergence_threshold', config.CFPR_DEFAULT_CONFIG.get('convergence_threshold', 0.98)),
+                        'controller_hidden_size': cfpr_config.get('controller_hidden_size', config.CFPR_DEFAULT_CONFIG.get('controller_hidden_size', 512)),
+                        'show_visualization': cfpr_config.get('show_visualization', config.CFPR_DEFAULT_CONFIG.get('show_visualization', False)),
+                    }
                 })
                 
                 if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
@@ -981,6 +1005,10 @@ def main():
                         use_fp16 = get_nested_setting('use_fp16', 'training', False)
                         train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
                         
+                        # Get CFPR configuration for this model
+                        cfpr_config = get_nested_setting('cfpr', model_basename, {})
+                        use_cfpr = cfpr_config.get('enabled', config.CFPR_ENABLED and config.CFPR_DEFAULT_CONFIG.get('enabled', False))
+                        
                         training_arguments_for_script.update({
                             'use_mixed_precision': use_bf16 or use_fp16, 'use_bf16': use_bf16, 'use_fp16': use_fp16,
                             'use_gradient_checkpointing': get_nested_setting('gradient_checkpointing', 'training', False),
@@ -992,6 +1020,11 @@ def main():
                             'tokenizer_dropout_rate': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
                             'enable_token_filtering': enable_token_filtering,  # Pass the token filtering enable/disable setting
                             'filter_tokens_early': filter_tokens_early,  # Pass the token filtering timing setting
+                            # CFPR configuration
+                            'use_cfpr': use_cfpr,
+                            'cfpr_num_cycles_train': cfpr_config.get('num_cycles_train', config.CFPR_DEFAULT_CONFIG.get('num_cycles_train', 3)),
+                            'cfpr_controller_hidden_size': cfpr_config.get('controller_hidden_size', config.CFPR_DEFAULT_CONFIG.get('controller_hidden_size', 512)),
+                            'cfpr_show_visualization': cfpr_config.get('show_visualization', config.CFPR_DEFAULT_CONFIG.get('show_visualization', False)),
                         })
                         
                         try:
@@ -1046,11 +1079,25 @@ def main():
                         max_input_length_inf = get_nested_setting('max_input_length', 'general')
                         if max_input_length_inf is not None: prediction_script_settings['max_input_length'] = max_input_length_inf
                         
+                        # Get CFPR configuration for this model
+                        cfpr_config = get_nested_setting('cfpr', model_basename, {})
+                        use_cfpr = cfpr_config.get('enabled', config.CFPR_ENABLED and config.CFPR_DEFAULT_CONFIG.get('enabled', False))
+                        
                         prediction_script_settings.update({
                             'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
                             'expand_factor': EXPAND_FACTOR if is_airv_enabled_for_model else 0.0,
                             'prune_factor': PRUNE_FACTOR if is_airv_enabled_for_model else 0.0,
-                            'filter_tokens_early': filter_tokens_early  # Pass the token filtering setting
+                            'filter_tokens_early': filter_tokens_early,  # Pass the token filtering setting
+                            # CFPR configuration
+                            'use_cfpr': use_cfpr,
+                            'cfpr_config': {
+                                'enabled': use_cfpr,
+                                'num_cycles_inference': cfpr_config.get('num_cycles_inference', config.CFPR_DEFAULT_CONFIG.get('num_cycles_inference', 3)),
+                                'adaptive_stopping_inference': cfpr_config.get('adaptive_stopping_inference', config.CFPR_DEFAULT_CONFIG.get('adaptive_stopping_inference', True)),
+                                'convergence_threshold': cfpr_config.get('convergence_threshold', config.CFPR_DEFAULT_CONFIG.get('convergence_threshold', 0.98)),
+                                'controller_hidden_size': cfpr_config.get('controller_hidden_size', config.CFPR_DEFAULT_CONFIG.get('controller_hidden_size', 512)),
+                                'show_visualization': cfpr_config.get('show_visualization', config.CFPR_DEFAULT_CONFIG.get('show_visualization', False)),
+                            }
                         })
                         
                         if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):

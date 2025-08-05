@@ -175,6 +175,12 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
             # Add gradient noise settings
             "add_gradient_noise": train_args.get('add_gradient_noise', False),
             "gradient_noise_scale": train_args.get('gradient_noise_scale', 0.001),
+            
+            # CFPR arguments
+            "use_cfpr": train_args.get('use_cfpr', False),
+            "cfpr_num_cycles_train": train_args.get('cfpr_num_cycles_train', 3),
+            "cfpr_controller_hidden_size": train_args.get('cfpr_controller_hidden_size', 512),
+            "cfpr_show_visualization": train_args.get('cfpr_show_visualization', False),
         },
         "data_args": {
             "train_file": train_csv_path,

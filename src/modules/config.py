@@ -580,7 +580,7 @@ MODEL_SETTINGS = {
             }
         },
         'training': {
-            'self_ensemble_count': 1,
+            'self_ensemble_count': 5,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -1165,6 +1165,76 @@ def is_seq2seq(model_path):
 def get_causal_lm_config():
     """Get causal LM configuration"""
     return CAUSAL_LM_CONFIG
+
+# =============================================================================
+# CYCLIC FORWARD PASS REVISION (CFPR) WRAPPER CONFIGURATION
+# =============================================================================
+
+# Global toggle for the CFPR iterative wrapper system. If False, it won't be used
+# regardless of per-model settings.
+CFPR_ENABLED = True
+
+# Default configuration for the CFPR wrapper. These can be overridden in
+# the `cfpr` section of a model's settings in MODEL_SETTINGS.
+CFPR_DEFAULT_CONFIG = {
+    'enabled': True,  # Whether to use the CFPR wrapper for a specific model
+    
+    # --- Training (TTT) Settings ---
+    'num_cycles_train': 6,  # Number of reasoning cycles during training
+    'random_cycles_train': True,  # Use random number of cycles (1 to num_cycles_train) during training
+    
+    # --- Inference Settings ---
+    'num_cycles_inference': 6,  # Number of reasoning cycles during inference
+    'adaptive_stopping_inference': True,  # Enable early stopping if output converges
+    'convergence_threshold': 1.0, # Similarity threshold for adaptive stopping
+    
+    # --- Architecture Settings ---
+    'controller_hidden_size': 512,  # Hidden dimension of the GRU controller.
+                                    # Should ideally match the T5 model's hidden size (d_model).
+    'context_injection_method': 'gated', # Method to inject context ('gated' or 'additive')
+    
+    # --- Persistence Settings ---
+    'checkpoint_dir': './cfpr_checkpoints',  # Directory to save/load CFPR parameters
+    
+    # --- Visualization Settings ---
+    'show_visualization': True,    # Enable terminal visualization of CFPR cycles
+    'visualization_delay': 0.3      # Delay between cycle displays (seconds)
+}
+
+# =============================================================================
+# CONFIG VALIDATION FUNCTIONS
+# =============================================================================
+
+def validate_model_config(model_path, model_config):
+    """
+    Validate model configuration for common incompatibilities and issues.
+    
+    Args:
+        model_path (str): Path/name of the model
+        model_config (dict): Model configuration dictionary
+        
+    Raises:
+        ValueError: If configuration contains incompatible settings
+    """
+    # Check CFPR + beam search incompatibility
+    cfpr_enabled = model_config.get('cfpr', {}).get('enabled', False)
+    num_beams = model_config.get('inference', {}).get('num_beams', 1)
+    
+    if cfpr_enabled and num_beams > 1:
+        print(f"⚠️  Warning for model '{model_path}': CFPR (enabled=True) is incompatible with beam search (num_beams={num_beams}).")
+        print(f"   CFPR provides diversity through iterative reasoning cycles. Auto-correcting to num_beams=1.")
+        # Auto-correct the configuration
+        model_config.setdefault('inference', {})['num_beams'] = 1
+        model_config['inference']['num_return_sequences'] = 1  # Also fix return sequences
+
+def validate_all_model_configs():
+    """Validate all model configurations in MODEL_SETTINGS"""
+    for model_path, model_config in MODEL_SETTINGS.items():
+        try:
+            validate_model_config(model_path, model_config)
+        except ValueError as e:
+            print(f"❌ {e}")
+            raise
 
 # =============================================================================
 # UTILITY FUNCTIONS

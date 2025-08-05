@@ -48,13 +48,17 @@ import logging
 try:
     from .grid_utils import makeprompt 
     from .transformations import mix_augms
+    from . import config
+    from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
 except ImportError:
     # Fallback for when script is run directly (e.g., in Kaggle)
     import sys
     import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from grid_utils import makeprompt
-    from transformations import mix_augms 
+    from transformations import mix_augms
+    import config
+    from flax_cfpr_wrapper import FlaxCFPRIterativeT5 
 # We need transformations.identity for the default if mix_augms or other parts expect it.
 # However, mix_augms itself does not use geometric transformations.
 
@@ -138,7 +142,7 @@ def setup_timeout(timeout_seconds):
 # Using AutoTokenizer.from_pretrained directly
 
 
-def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False, tokenizer_dropout_enabled=False, tokenizer_dropout_rate=0.1):
+def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False, tokenizer_dropout_enabled=False, tokenizer_dropout_rate=0.1, use_cfpr=False, cfpr_config=None):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
     
     # Load tokenizer with optional dropout
@@ -151,16 +155,35 @@ def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', i
     
     # Load appropriate model type
     if is_causal_lm or model_type == 'causal_lm':
-        model = AutoModelForCausalLM.from_pretrained(model_path)
-        logger.info(f"[Rank {rank}] Loaded causal LM (decoder-only) model")
+        if use_cfpr:
+            logger.warning(f"[Rank {rank}] CFPR wrapper not yet implemented for causal LM models")
+            model = AutoModelForCausalLM.from_pretrained(model_path)
+            logger.info(f"[Rank {rank}] Loaded causal LM (decoder-only) model")
+        else:
+            model = AutoModelForCausalLM.from_pretrained(model_path)
+            logger.info(f"[Rank {rank}] Loaded causal LM (decoder-only) model")
         
         # Fix padding token for causal LM models
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
             logger.info(f"[Rank {rank}] Set pad_token to eos_token for causal LM: {tokenizer.pad_token}")
     else:
-        model = AutoModelForSeq2SeqLM.from_pretrained(model_path)
-        logger.info(f"[Rank {rank}] Loaded seq2seq (encoder-decoder) model")
+        if use_cfpr:
+            logger.info(f"[Rank {rank}] Loading model with CFPR wrapper for inference...")
+            if cfpr_config is None:
+                cfpr_config = {
+                    'num_cycles_train': 3,
+                    'num_cycles_inference': 3,
+                    'adaptive_stopping_inference': True,
+                    'convergence_threshold': 0.98,
+                    'controller_hidden_size': 512,
+                    'show_visualization': False
+                }
+            model = FlaxCFPRIterativeT5.from_pretrained(model_path, cfpr_config=cfpr_config)
+            logger.info(f"[Rank {rank}] ✓ Loaded seq2seq model with CFPR ({cfpr_config.get('num_cycles_inference', 3)} cycles)")
+        else:
+            model = AutoModelForSeq2SeqLM.from_pretrained(model_path)
+            logger.info(f"[Rank {rank}] Loaded seq2seq (encoder-decoder) model")
     
     logger.info(f"[Rank {rank}] Tokenizer pad token ID: {tokenizer.pad_token_id}")
     logger.info(f"[Rank {rank}] Tokenizer EOS token ID: {tokenizer.eos_token_id}")
@@ -614,7 +637,9 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         is_causal_lm = worker_settings.get('is_causal_lm', False)
         tokenizer_dropout_enabled = worker_settings.get('tokenizer_dropout_enabled', False)
         tokenizer_dropout_rate = worker_settings.get('tokenizer_dropout_rate', 0.1)
-        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm, tokenizer_dropout_enabled, tokenizer_dropout_rate)
+        use_cfpr = worker_settings.get('use_cfpr', False)
+        cfpr_config = worker_settings.get('cfpr_config', None)
+        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm, tokenizer_dropout_enabled, tokenizer_dropout_rate, use_cfpr, cfpr_config)
         
         eval_batch_size = worker_settings.get('eval_batch_size', 16) # This is max batch size for fixed batching
         use_dynamic_batching_setting = worker_settings.get('use_dynamic_batching', False)
