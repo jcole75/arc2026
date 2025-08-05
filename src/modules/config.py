@@ -86,7 +86,7 @@ IS_SKYPILOT = ENVIRONMENT == 'skypilot'
 IS_LOCAL = ENVIRONMENT == 'local'
 
 # GLOBAL DEFAULTS
-USE_TPU = _env_vars.get('USE_TPU', False)  # Default from .env file, can be overridden by notebook/config
+USE_TPU = _env_vars.get('USE_TPU', True)  # Enable TPU for TPU systems, can be overridden
                                           # Set to True to use JAX/Flax TPU training and inference
                                           # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
@@ -139,6 +139,7 @@ def get_data_path():
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+            # '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             "/kaggle/input/arc-1-5-json/challenges.json"
             # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
@@ -194,6 +195,7 @@ if IS_KAGGLE:
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
         '/kaggle/input/codet5-small',
+        # 'google/t5gemma-s-s-ul2',  # Use T5Gemma for testing
         # 'Qwen/Qwen3-0.6B'
     ]
 elif IS_SKYPILOT:
@@ -202,9 +204,9 @@ elif IS_SKYPILOT:
         'local-dummy-model',  # User will set up their own models
     ]
 else:
-    # Local development - use dummy path or skip training
+    # Local development - use T5Gemma model
     MODEL_PATHS = [
-        'local-dummy-model',  # Will skip actual model loading in local mode
+        'google/t5gemma-s-s-ul2',  # T5Gemma model for local testing
     ]
 
 # Generate auto run title now that MODEL_PATHS and DATA_PATH are defined
@@ -569,7 +571,7 @@ MODEL_SETTINGS = {
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
-                    'rate': 0.2,
+                    'rate': 0.1,
                 },
                 'inference': {
                     'enabled': False,
@@ -623,7 +625,7 @@ MODEL_SETTINGS = {
             # Diverse beam search settings
             'use_diverse_beam_search': True,  # Disabled for this model (num_beams=1)
             'diverse_num_groups': 2,
-            'diverse_penalty': 0.8,
+            'diverse_penalty': 0.6,
             # GPU OOM handling settings
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
@@ -752,6 +754,78 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.5,
             'min_batch_size': 1,
             'max_oom_retries': 3,
+        }
+    },
+    'google/t5gemma-s-s-ul2': {
+        'general': {
+            'model_type': 'seq2seq',
+            'airv_enabled': True,
+            'ttt_enabled': True,
+            'max_input_length': 3000,
+            'max_target_length': 600,
+            'max_generation_length': 600,
+            'enable_token_filtering': False,  # Disable token filtering for T5Gemma initially
+            'filter_tokens_early': False,
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': False,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': False,
+                    'rate': 0.1,
+                }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'model_averaging': False,
+            'learning_rate': 5e-5,
+            'weight_decay': 0.01,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 8,
+            'gradient_checkpointing': False,
+            'use_bf16': False,  # Disable bf16 for TPU compatibility
+            'use_fp16': False,
+            'train_batch_size': 8,  # TPU optimized for PyTorch XLA
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 200000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 100,
+                'max_inference_augs_per_task': 50,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 500,
+                'ttt_aug_item_max_multiplier': 1.0,
+                'inference_aug_item_max_multiplier': 1.0,
+                'low_item_threshold': 2 if TEST_MODE else 10
+            },
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 8,  # TPU optimized for PyTorch XLA
+            'num_beams': 4,
+            'num_return_sequences': 4,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': False,
+            'max_tokens_per_batch': 40000,
+            'use_diverse_beam_search': True,
+            'diverse_num_groups': 2,
+            'diverse_penalty': 0.5,
+            'oom_reduction_factor': 0.2,
+            'min_batch_size': 1,
+            'max_oom_retries': 5,
         }
     },
     'local-dummy-model': {

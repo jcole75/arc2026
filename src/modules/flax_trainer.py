@@ -1,18 +1,38 @@
 print("****************** flax_trainer.py -- Training script for TPU using Flax.")
+import os
+
+print(f"DEBUG: JAX_PLATFORMS env var at start: {os.environ.get('JAX_PLATFORMS', 'NOT_SET')}")
+
+print("DEBUG: About to import JAX FIRST")
+# Block torch_xla from being loaded and force JAX to use correct libtpu
+import sys
+# Remove torch_xla from sys.modules if it's already loaded
+modules_to_remove = [key for key in sys.modules.keys() if key.startswith('torch_xla')]
+for module in modules_to_remove:
+    del sys.modules[module]
+
+# Set the correct TPU library path for JAX
+os.environ['TPU_LIBRARY_PATH'] = '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
+# Import JAX FIRST before anything else
+import jax
+print(f"DEBUG: JAX imported successfully")
+print(f"DEBUG: JAX devices after import: {jax.devices()}")
+print(f"DEBUG: JAX backend: {jax.default_backend()}")
+import jax.numpy as jnp
+
+print("DEBUG: Now importing other libraries")
+# Now import other libraries
 import json
 import logging
 import math
-import os
 import sys
 from dataclasses import dataclass, field
 from typing import Optional
-
-import datasets
-import jax
-import jax.numpy as jnp
 import numpy as np
-import optax
 import pandas as pd
+from functools import partial
+import datasets
+import optax
 from datasets import Dataset
 from flax import jax_utils, traverse_util
 from flax.training import train_state
@@ -23,11 +43,8 @@ from transformers import (
     HfArgumentParser,
 )
 from transformers import AutoTokenizer
-from functools import partial
 from tqdm import tqdm
 from flax.jax_utils import unreplicate
-
-os.environ['JAX_PLATFORMS'] = ''
 
 logger = logging.getLogger(__name__)
 

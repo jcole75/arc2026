@@ -6,18 +6,33 @@ import math
 import argparse
 import os
 import pandas as pd
+import numpy as np
+import logging
+
+# Set environment variables BEFORE importing JAX
+os.environ['JAX_PLATFORMS'] = ''
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow warnings
+
+# Block torch_xla from being loaded and force JAX to use correct libtpu
+import sys
+# Remove torch_xla from sys.modules if it's already loaded
+modules_to_remove = [key for key in sys.modules.keys() if key.startswith('torch_xla')]
+for module in modules_to_remove:
+    del sys.modules[module]
+
+# Set the correct TPU library path for JAX
+os.environ['TPU_LIBRARY_PATH'] = '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
+
+# Now import JAX and related libraries
 import jax
 import jax.numpy as jnp
-import numpy as np
 from flax import jax_utils
 from flax.training.common_utils import shard
 from datasets import Dataset
 from tqdm import tqdm
 from transformers import FlaxAutoModelForSeq2SeqLM, AutoConfig, AutoTokenizer
-import logging
 
 logger = logging.getLogger(__name__)
-os.environ['JAX_PLATFORMS'] = ''
 
 def data_loader(rng, dataset, batch_size):
     """A simple and fast data loader for a pre-formatted dataset."""
