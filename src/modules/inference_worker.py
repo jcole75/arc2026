@@ -138,7 +138,7 @@ def setup_timeout(timeout_seconds):
 # Using AutoTokenizer.from_pretrained directly
 
 
-def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False, tokenizer_dropout_enabled=False, tokenizer_dropout_rate=0.1):
+def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', is_causal_lm=False, tokenizer_dropout_enabled=False, tokenizer_dropout_rate=0.1, flash_attention_enabled=False, flash_attention_require_fp16_bf16=True, flash_attention_fallback_on_error=True):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
     
     # Load tokenizer with optional dropout
@@ -165,6 +165,44 @@ def get_model(model_path, rank, use_torch_compile=False, model_type='seq2seq', i
     logger.info(f"[Rank {rank}] Tokenizer pad token ID: {tokenizer.pad_token_id}")
     logger.info(f"[Rank {rank}] Tokenizer EOS token ID: {tokenizer.eos_token_id}")
     
+    # Apply Flash Attention if enabled and supported
+    if flash_attention_enabled:
+        logger.info(f"[Rank {rank}] Attempting to enable Flash Attention...")
+        
+        try:
+            # Try multiple import strategies for different execution contexts
+            try:
+                from modules.flash_attention_patch import enable_flash_attention_for_model
+            except ImportError:
+                try:
+                    from src.modules.flash_attention_patch import enable_flash_attention_for_model
+                except ImportError:
+                    import sys
+                    import os
+                    # Add the src directory to path if not already there
+                    src_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'modules')
+                    if src_path not in sys.path:
+                        sys.path.insert(0, src_path)
+                    from flash_attention_patch import enable_flash_attention_for_model
+            
+            optimized_config = {
+                'flash_attention': {
+                    'enabled': flash_attention_enabled,
+                    'require_fp16_bf16': flash_attention_require_fp16_bf16,
+                    'fallback_on_error': flash_attention_fallback_on_error,
+                },
+                'model_type': model_type
+            }
+            success = enable_flash_attention_for_model(model, optimized_config)
+            if success:
+                logger.info(f"[Rank {rank}] ✓ Optimized attention ENABLED for inference - will use best available backend")
+            else:
+                logger.info(f"[Rank {rank}] ⚠ Optimized attention could NOT be enabled - using standard attention")
+        except Exception as e:
+            logger.warning(f"[Rank {rank}] ⚠ Optimized attention setup failed: {e}")
+    else:
+        logger.info(f"[Rank {rank}] Optimized attention disabled in configuration - using standard attention")
+
     model.to(device)
     model.eval() # Set to evaluation mode
     
@@ -614,7 +652,10 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         is_causal_lm = worker_settings.get('is_causal_lm', False)
         tokenizer_dropout_enabled = worker_settings.get('tokenizer_dropout_enabled', False)
         tokenizer_dropout_rate = worker_settings.get('tokenizer_dropout_rate', 0.1)
-        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm, tokenizer_dropout_enabled, tokenizer_dropout_rate)
+        flash_attention_enabled = worker_settings.get('flash_attention_enabled', False)
+        flash_attention_require_fp16_bf16 = worker_settings.get('flash_attention_require_fp16_bf16', True)
+        flash_attention_fallback_on_error = worker_settings.get('flash_attention_fallback_on_error', True)
+        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm, tokenizer_dropout_enabled, tokenizer_dropout_rate, flash_attention_enabled, flash_attention_require_fp16_bf16, flash_attention_fallback_on_error)
         
         eval_batch_size = worker_settings.get('eval_batch_size', 16) # This is max batch size for fixed batching
         use_dynamic_batching_setting = worker_settings.get('use_dynamic_batching', False)

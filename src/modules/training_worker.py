@@ -192,6 +192,9 @@ def main():
     parser.add_argument('--use_gradient_checkpointing', action='store_true')
     parser.add_argument('--tokenizer_dropout_enabled', action='store_true', help="Enable tokenizer BPE dropout.")
     parser.add_argument('--tokenizer_dropout_rate', type=float, default=0.1, help="Rate for tokenizer BPE dropout.")
+    parser.add_argument('--flash_attention_enabled', action='store_true', help="Enable Flash Attention for memory efficiency.")
+    parser.add_argument('--flash_attention_require_fp16_bf16', action='store_true', default=True, help="Require fp16/bf16 for Flash Attention.")
+    parser.add_argument('--flash_attention_fallback_on_error', action='store_true', default=True, help="Fall back to standard attention on Flash Attention errors.")
     parser.add_argument('--dataloader_num_workers', type=int, default=0)
     parser.add_argument('--use_bf16', action='store_true')
     parser.add_argument('--seed', type=int, default=42)
@@ -242,6 +245,80 @@ def main():
         
         if not (args.is_causal_lm or args.model_type == 'causal_lm'):
             print(f"Model decoder start token ID: {model.config.decoder_start_token_id}")        
+        
+        # Apply Flash Attention if enabled and supported
+        flash_enabled = hasattr(args, 'flash_attention_enabled') and args.flash_attention_enabled
+        
+        if flash_enabled:
+            print(f"Attempting to enable Flash Attention...", flush=True)
+            try:
+                # Import the enable function with multiple fallback strategies
+                enable_flash_attention_for_model = None
+                
+                # Strategy 1: Direct module import
+                try:
+                    from modules.flash_attention_patch import enable_flash_attention_for_model
+                    print("✓ Flash Attention module imported successfully (modules.flash_attention_patch)", flush=True)
+                except ImportError as e1:
+                    print(f"Import attempt 1 failed: {e1}", flush=True)
+                    
+                    # Strategy 2: src.modules import
+                    try:
+                        from src.modules.flash_attention_patch import enable_flash_attention_for_model
+                        print("✓ Flash Attention module imported successfully (src.modules.flash_attention_patch)", flush=True)
+                    except ImportError as e2:
+                        print(f"Import attempt 2 failed: {e2}", flush=True)
+                        
+                        # Strategy 3: Path manipulation and direct import
+                        try:
+                            # Try to add various possible paths for Kaggle environment
+                            possible_paths = [
+                                '/kaggle/working/src/modules',
+                                os.path.join(os.path.dirname(os.path.dirname(__file__)), 'modules'),
+                                os.path.dirname(__file__),  # Same directory as training_worker
+                                '/kaggle/working/src',
+                            ]
+                            
+                            for src_path in possible_paths:
+                                if os.path.exists(src_path) and src_path not in sys.path:
+                                    sys.path.insert(0, src_path)
+                                    print(f"Added to sys.path: {src_path}", flush=True)
+                            
+                            print(f"Current working directory: {os.getcwd()}", flush=True)
+                            print(f"__file__ location: {__file__}", flush=True)
+                            
+                            # Try the import again
+                            from flash_attention_patch import enable_flash_attention_for_model
+                            print("✓ Flash Attention module imported successfully (flash_attention_patch)", flush=True)
+                        except ImportError as e3:
+                            print(f"⚠ All Flash Attention import strategies failed. Final error: {e3}", flush=True)
+                            print("Flash Attention will be disabled for this training session", flush=True)
+                            enable_flash_attention_for_model = None
+                
+                # If we successfully imported the function, try to apply it
+                if enable_flash_attention_for_model is not None:
+                    optimized_config = {
+                        'flash_attention': {
+                            'enabled': flash_enabled,
+                            'require_fp16_bf16': getattr(args, 'flash_attention_require_fp16_bf16', True),
+                            'fallback_on_error': getattr(args, 'flash_attention_fallback_on_error', True),
+                        },
+                        'model_type': args.model_type
+                    }
+                    success = enable_flash_attention_for_model(model, optimized_config)
+                    if success:
+                        print("✓ Optimized attention ENABLED for training - will use best available backend", flush=True)
+                    else:
+                        print("⚠ Optimized attention could NOT be enabled - using standard attention", flush=True)
+                else:
+                    print("⚠ Optimized attention module could not be imported - using standard attention", flush=True)
+                    
+            except Exception as e:
+                print(f"⚠ Flash Attention setup failed with unexpected error: {e}", flush=True)
+                print("Using standard attention as fallback", flush=True)
+        else:
+            print("Optimized attention disabled in configuration - using standard attention", flush=True)
+        
         # Trainer will handle enabling gradient checkpointing on the model based on TrainingArguments
         # Manual enabling here can sometimes conflict if not perfectly aligned.
         if args.use_gradient_checkpointing:

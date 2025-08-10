@@ -429,6 +429,11 @@ MODEL_SETTINGS = {
                     'rate': 0.1,
                 }
             },
+            'flash_attention': {
+                'enabled': True,  # Enable Flash Attention for memory efficiency and speed
+                'require_fp16_bf16': True,  # Require fp16/bf16 precision for Flash Attention
+                'fallback_on_error': True,  # Fall back to standard attention if Flash Attention fails
+            },
         },
         'training': {
             'self_ensemble_count': 3,
@@ -503,6 +508,11 @@ MODEL_SETTINGS = {
                     'rate': 0.1,
                 }
             },
+            'flash_attention': {
+                'enabled': True,  # Enable Flash Attention for memory efficiency and speed
+                'require_fp16_bf16': True,  # Require fp16/bf16 precision for Flash Attention
+                'fallback_on_error': True,  # Fall back to standard attention if Flash Attention fails
+            },
         },
         'training': {
             'self_ensemble_count': 1,
@@ -575,7 +585,12 @@ MODEL_SETTINGS = {
                     'enabled': False,
                     'rate': 0.1,
                 }
-            }
+            },
+            'flash_attention': {
+                'enabled': True,  # Enable Flash Attention for memory efficiency and speed
+                'require_fp16_bf16': True,  # Require fp16/bf16 precision for Flash Attention
+                'fallback_on_error': True,  # Fall back to standard attention if Flash Attention fails
+            },
         },
         'training': {
             'self_ensemble_count': 1,
@@ -644,6 +659,11 @@ MODEL_SETTINGS = {
                 'train': { 'enabled': False, 'rate': 0.1 },
                 'inference': { 'enabled': False, 'rate': 0.1 }
             },
+            'flash_attention': {
+                'enabled': True,  # Enable Flash Attention for memory efficiency and speed
+                'require_fp16_bf16': True,  # Require fp16/bf16 precision for Flash Attention
+                'fallback_on_error': True,  # Fall back to standard attention if Flash Attention fails
+            },
         },
         'training': {
             'self_ensemble_count': 2,
@@ -709,6 +729,11 @@ MODEL_SETTINGS = {
             'ttt_enabled': True,
             'max_length': 1200,
             'enable_token_filtering': False,
+            'flash_attention': {
+                'enabled': False,  # Disabled for causal LM models - may need different implementation
+                'require_fp16_bf16': True,
+                'fallback_on_error': True,
+            },
         },
         'training': {
             'self_ensemble_count': 1, 
@@ -764,6 +789,11 @@ MODEL_SETTINGS = {
             'max_generation_length': 256,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
             'filter_tokens_early': True,     # When token filtering is enabled, filter early for local testing
+            'flash_attention': {
+                'enabled': False,  # Disabled for local dummy model
+                'require_fp16_bf16': True,
+                'fallback_on_error': True,
+            },
         },
         'training': {
             'self_ensemble_count': 2,

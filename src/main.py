@@ -179,7 +179,7 @@ def main():
         all_task_data_complete = load_data(DATA_PATH, limit=None)  # Load all challenges
         
         print(f"TEST_MODE: Sampling {TEST_MODE_NUM_TASKS} challenges for processing...")
-        all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS)  # Load subset for processing
+        all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS, random_seed=42)  # Load subset for processing with fixed seed
         
         if not all_task_data_complete:
             print("Critical Error: No complete data loaded. Submission cannot be generated. Exiting.", file=sys.stderr)

@@ -31,7 +31,7 @@ try:
     print(f"✓ Raw data loaded: {len(raw_data)} challenges")
     
     # Process data using our loader
-    processed_data = load_data(data_path, limit=3)
+    processed_data = load_data(data_path, limit=3, random_seed=42)
     print(f"✓ Data processed: {len(processed_data)} tasks")
     print(f"  - Task keys: {list(processed_data.keys())}")
     

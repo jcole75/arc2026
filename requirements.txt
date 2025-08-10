@@ -15,3 +15,4 @@ numpy
 accelerate
 hydra-core
 omegaconf
+flash-attn>=2.0.0

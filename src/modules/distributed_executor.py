@@ -52,6 +52,35 @@ def train_distributed(model_path: str, dataset, reload_path: str,
         train_args['is_causal_lm'] = False
         print(f"Detected seq2seq model: {model_path}")
     
+    # Add optimized attention settings from model configuration (applies to both model types)
+    try:
+        model_specific_settings = config.MODEL_SETTINGS.get(model_path)
+        if model_specific_settings:
+            # Flash Attention settings
+            flash_attention_config = model_specific_settings.get('general', {}).get('flash_attention', {})
+            train_args['flash_attention_enabled'] = flash_attention_config.get('enabled', False)
+            train_args['flash_attention_require_fp16_bf16'] = flash_attention_config.get('require_fp16_bf16', True)
+            train_args['flash_attention_fallback_on_error'] = flash_attention_config.get('fallback_on_error', True)
+            
+            
+            # Log enabled backends
+            if train_args['flash_attention_enabled']:
+                print(f"Flash Attention enabled for training {model_path}")
+            else:
+                print(f"Standard attention enabled for training: {model_path}")
+        else:
+            print(f"Warning: No model settings found for {model_path}, using default attention settings")
+            train_args['flash_attention_enabled'] = False
+            train_args['flash_attention_require_fp16_bf16'] = True
+            train_args['flash_attention_fallback_on_error'] = True
+            train_args['sdpa_attention_enabled'] = True  # Default enable SDPA as fallback
+            train_args['sdpa_attention_fallback_on_error'] = True
+    except Exception as e:
+        print(f"Warning: Could not load optimized attention settings for training {model_path}: {e}")
+        train_args['flash_attention_enabled'] = False
+        train_args['flash_attention_require_fp16_bf16'] = True
+        train_args['flash_attention_fallback_on_error'] = True
+    
     if config.USE_TPU:
         return train_distributed_tpu(model_path, dataset, reload_path, train_args)
     else:
@@ -334,7 +363,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str,
     cmd.extend(["--reload_path", reload_path])
 
     for arg_key, arg_value in train_args.items():
-        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm', 'add_gradient_noise']:
+        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm', 'add_gradient_noise', 'flash_attention_enabled', 'flash_attention_require_fp16_bf16', 'flash_attention_fallback_on_error']:
             if arg_value: # If True, add the flag
                 cmd.append(f"--{arg_key}")
         elif arg_key in ['timeout', 'num_train_epochs', 'per_device_train_batch_size',
@@ -429,6 +458,28 @@ def predict_distributed(model_path: str, infer_data: Dict, keys: List[str],
         settings['model_type'] = 'seq2seq'
         settings['is_causal_lm'] = False
         print(f"Detected seq2seq model for inference: {model_path}")
+    
+    # Add optimized attention settings from model configuration
+    try:
+        model_specific_settings = config.MODEL_SETTINGS.get(model_path)
+        if model_specific_settings:
+            # Flash Attention settings
+            flash_attention_config = model_specific_settings.get('general', {}).get('flash_attention', {})
+            settings['flash_attention_enabled'] = flash_attention_config.get('enabled', False)
+            settings['flash_attention_require_fp16_bf16'] = flash_attention_config.get('require_fp16_bf16', True)
+            settings['flash_attention_fallback_on_error'] = flash_attention_config.get('fallback_on_error', True)
+            
+            
+            # Log enabled backends
+            if settings['flash_attention_enabled']:
+                print(f"Flash Attention enabled for inference {model_path}")
+            else:
+                print(f"Standard attention enabled for inference: {model_path}")
+    except Exception as e:
+        print(f"Warning: Could not load optimized attention settings for {model_path}: {e}")
+        settings['flash_attention_enabled'] = False
+        settings['flash_attention_require_fp16_bf16'] = True
+        settings['flash_attention_fallback_on_error'] = True
     
     if config.USE_TPU:
         return predict_distributed_tpu(model_path, infer_data, keys, settings)
