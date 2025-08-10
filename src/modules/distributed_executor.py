@@ -87,57 +87,7 @@ def train_distributed(model_path: str, dataset, reload_path: str,
         return train_distributed_gpu(model_path, dataset, reload_path, train_args)
 
 
-def pretrain_distributed(dataset_files: List[str], model_path: str, output_path: str,
-                         pretrain_config: Dict) -> bool:
-    """Launches distributed pre-training using the pretraining_worker module."""
-    try:
-        # Import the pretraining worker
-        from .pretraining_worker import run_pretraining_distributed
-        
-        # Detect model type and add to config
-        model_type = config.get_model_type(model_path)
-        pretrain_config['model_type'] = model_type
-        pretrain_config['is_causal_lm'] = (model_type == 'causal_lm')
-        
-        print(f"Starting distributed pre-training...")
-        print(f"Dataset files: {len(dataset_files)}")
-        print(f"Model path: {model_path}")
-        print(f"Model type: {model_type}")
-        print(f"Output path: {output_path}")
-        print(f"Use TPU: {config.USE_TPU}")
-        
-        # Check time constraints
-        elapsed_time = time.time() - START_TIME
-        remaining_time = TOTAL_TIME - elapsed_time - BUFFER_TIME
-        
-        if remaining_time < 300:  # Less than 5 minutes remaining
-            print(f"Warning: Only {remaining_time:.1f}s remaining. Skipping pre-training.")
-            return False
-        
-        print(f"Time available for pre-training: {remaining_time:.1f}s")
-        
-        # Create output directory
-        os.makedirs(output_path, exist_ok=True)
-        
-        # Run pre-training
-        success = run_pretraining_distributed(
-            dataset_files=dataset_files,
-            model_path=model_path,
-            output_dir=output_path,
-            config=pretrain_config
-        )
-        
-        if success:
-            print(f"✅ Pre-training completed successfully. Model saved to: {output_path}")
-        else:
-            print(f"❌ Pre-training failed.")
-        
-        return success
-        
-    except Exception as e:
-        print(f"❌ Pre-training failed with exception: {e}")
-        traceback.print_exc()
-        return False
+# Old pretrain_distributed function removed - now using simple pretraining system
 
 
 def train_distributed_tpu(model_path: str, dataset, reload_path: str, 

@@ -1211,220 +1211,88 @@ MODEL_SETTINGS = {
 }
 
 # =============================================================================
-# PRETRAINING CONFIGURATION
+# SIMPLE PRETRAINING CONFIGURATION
 # =============================================================================
 
-# Pre-training mode configuration
-PRETRAINING_ENABLED = _env_vars.get('PRETRAINING_ENABLED', False)  # Enable pre-training mode
+# Simple per-model pretraining settings
+# Each model can specify its own pretraining dataset and parameters
+# Just add a 'pretraining' section to any model in MODEL_SETTINGS above
 
-# Pre-training dataset configuration
-PRETRAINING_DATASET_CONFIG = {
-    'dataset_files': [
-        # Add your pre-training dataset file paths here
-        # Example: 'path/to/pretraining_data1.csv.gz',
-        # Example: 'path/to/pretraining_data2.csv.gz',
-    ],
-    'max_samples_per_file': 50000,  # Maximum samples to load from each file
-    'total_max_samples': 200000,    # Maximum total samples for pre-training
-    'shuffle_files': True,          # Shuffle the order of dataset files
-    'sample_fraction': 1.0,         # Fraction of each file to use (1.0 = use all)
-}
+# Example of pretraining configuration in MODEL_SETTINGS:
+# 'pretraining': {
+#     # Data source options (use one of these):
+#     'file_name': 'path/to/pretraining_data.csv.gz',             # Single CSV/CSV.gz file
+#     # OR
+#     'file_name': ['file1.csv.gz', 'file2.csv', 'file3.csv.gz'], # List of CSV/CSV.gz files (combines all)
+#     # OR  
+#     'dataset_directory': 'path/to/csv/files/',                  # Directory containing .csv/.csv.gz files (reads all)
+#     
+#     # Output options:
+#     'output_directory': 'path/to/custom/output/',    # Optional: Custom output directory (default: {model_path}_pretrained)
+#     
+#     # Training parameters:
+#     'lr': 3e-5,                                       # Learning rate
+#     'wd': 0.01,                                       # Weight decay  
+#     'train_examples': 10000,                          # Max training examples to use
+#     'input_context_size': 2048,                       # Max input tokens
+#     'output_context_size': 512,                       # Max output tokens
+#     'batch_size': 4,                                  # Per-device batch size
+#     'gradient_accumulation_steps': 16,                # Gradient accumulation
+#     'num_epochs': 1,                                  # Training epochs
+#     'warmup_ratio': 0.1,                              # Warmup ratio
+#     'use_mixed_precision': True,                      # Enable BF16/FP16
+#     'use_gradient_checkpointing': True,               # Enable gradient checkpointing
+#     'save_steps': 1000,                               # Save every N steps
+#     'logging_steps': 100,                             # Log every N steps
+# }
 
-# Pre-training augmentation configuration (using flax_pod_trainer_hydra.py methods)
-PRETRAINING_AUGMENTATION_CONFIG = {
-    # Character answer reversal augmentation
-    'char_answer_reversal_enabled': True,
-    'char_answer_reversal_fraction': 0.15,
+def get_pretraining_config_for_model(model_path):
+    """Get pretraining configuration for a specific model"""
+    if model_path not in MODEL_SETTINGS:
+        return None
+        
+    model_config = MODEL_SETTINGS[model_path]
+    if 'pretraining' not in model_config:
+        return None
+        
+    pretraining_config = model_config['pretraining'].copy()
     
-    # Multi-answer augmentation (from flax_pod_trainer_hydra.py)
-    'multi_answer_aug_percent': 0.12,
-    'multi_answer_max_answers': 4,
-    
-    # Span masking augmentation
-    'apply_span_masking': True,
-    'span_masking_apply_percentage': 0.08,
-    'span_masking_augmentation_count': 8,
-    'span_masking_min_percent': 0.01,
-    'span_masking_max_percent': 0.2,
-    'span_masking_include_answer_percent': 0.45,
-    'span_masking_preprompt_length': 0,
-    'sequential_parts_split': 0,
-    
-    # Word reversal augmentations
-    'word_prompt_reversal_fraction': 0.06,
-    'word_answer_reversal_fraction': 0.06,
-    'word_both_reversal_fraction': 0.04,
-    
-    # Span corruption augmentation
-    'span_corruption_probability': 0.18,
-    'span_corruption_mean_length': 3,
-    'span_corruption_augmentation_probability': 0.12,
-}
-
-# Pre-training model configuration
-PRETRAINING_MODEL_CONFIG = {
-    # Training configuration for GPU mode (PyTorch)
-    'gpu_training': {
-        'per_device_train_batch_size': 2,
-        'gradient_accumulation_steps': 32,
-        'learning_rate': 3e-5,
-        'weight_decay': 0.01,
-        'num_train_epochs': 1,
+    # Set defaults for any missing values
+    defaults = {
+        'lr': 3e-5,
+        'wd': 0.01, 
+        'train_examples': 10000,
+        'input_context_size': 2048,
+        'output_context_size': 512,
+        'batch_size': 4,
+        'gradient_accumulation_steps': 16,
+        'num_epochs': 1,
         'warmup_ratio': 0.1,
-        'logging_steps': 50,
-        'save_steps': 2000,
-        'save_total_limit': 3,
-        'dataloader_num_workers': 4,
-        'use_bf16': True,
-        'use_fp16': False,
+        'use_mixed_precision': True,
         'use_gradient_checkpointing': True,
-        'max_grad_norm': 1.0,
-        'lr_scheduler_type': 'linear',
-        'seed': 42,
-    },
-    
-    # Training configuration for TPU mode (JAX/Flax)
-    'tpu_training': {
-        'per_device_train_batch_size': 8,
-        'gradient_accumulation_steps': 8,
-        'learning_rate': 5e-5,
-        'weight_decay': 0.01,
-        'num_train_epochs': 1,
-        'warmup_steps': 1000,
+        'save_steps': 1000,
         'logging_steps': 100,
-        'save_steps': 2000,
-        'adam_beta1': 0.9,
-        'adam_beta2': 0.999,
-        'adam_epsilon': 1e-8,
-        'label_smoothing_factor': 0.1,
-        'use_gradient_checkpointing': True,
-        'dtype': 'bfloat16',
         'seed': 42,
-        
-        # Stochastic Weight Perturbation (from flax_pod_trainer_hydra.py)
-        'use_swp': True,
-        'swp_steps': 150,
-        'swp_ratio': 0.008,
-        'swp_tensor_perturb_prob': 0.15,
-        
-        # Layer dropout (from flax_pod_trainer_hydra.py)
-        'layer_dropout_rate': 0.1,
-        'layer_dropout_exclude_layers': [0, -1],  # Exclude first and last layers
-        
-        # Additional Flax-specific settings
-        'reset_lr_each_epoch': False,
-        'shuffle_training_data': True,
-        'random_dataset_order': True,
-        'non_arc_data_percentage': 0.0,  # Use only ARC-style data for pre-training
-        
-        # Tokenizer dropout (from flax_pod_trainer_hydra.py)
-        'tokenizer_dropout': {
-            'enabled': True,
-            'rate': 0.15,
-        }
-    },
-    
-    # Model and tokenizer configuration
-    'max_source_length': 3200,
-    'max_target_length': 1200,
-    'max_generation_length': 1000,
-    'preprocessing_num_workers': 8,
-}
-
-# Pre-training paths configuration
-def get_pretraining_paths():
-    """Get pre-training specific paths"""
-    if IS_KAGGLE:
-        return {
-            'base_model_path': '/kaggle/input',  # Base path for input models
-            'output_base_path': '/kaggle/working/pretrained_models',
-            'dataset_base_path': '/kaggle/input',
-            'temp_path': '/kaggle/working/pretraining_temp',
-        }
-    elif IS_SKYPILOT:
-        return {
-            'base_model_path': '/mnt/models',
-            'output_base_path': '/mnt/pretrained_models', 
-            'dataset_base_path': '/mnt/datasets',
-            'temp_path': '/mnt/pretraining_temp',
-        }
-    else:
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        return {
-            'base_model_path': os.path.join(project_root, 'models'),
-            'output_base_path': os.path.join(project_root, 'pretrained_models'),
-            'dataset_base_path': os.path.join(project_root, 'datasets'),
-            'temp_path': os.path.join(project_root, 'temp', 'pretraining'),
-        }
-
-PRETRAINING_PATHS = get_pretraining_paths()
-
-# Pre-training execution modes
-PRETRAINING_MODES = {
-    'full': {
-        'description': 'Full pre-training with all augmentations',
-        'enable_all_augmentations': True,
-        'max_samples': None,  # Use all available samples
-    },
-    'fast': {
-        'description': 'Fast pre-training with reduced augmentations for testing',
-        'enable_all_augmentations': False,
-        'max_samples': 10000,
-        'augmentation_overrides': {
-            'char_answer_reversal_fraction': 0.05,
-            'multi_answer_aug_percent': 0.05,
-            'span_masking_apply_percentage': 0.03,
-        }
-    },
-    'test': {
-        'description': 'Minimal pre-training for testing',
-        'enable_all_augmentations': False,
-        'max_samples': 1000,
-        'augmentation_overrides': {
-            'char_answer_reversal_fraction': 0.02,
-            'multi_answer_aug_percent': 0.02,
-            'span_masking_apply_percentage': 0.01,
-        }
-    }
-}
-
-# Get current pre-training mode from environment or default
-PRETRAINING_MODE = _env_vars.get('PRETRAINING_MODE', 'full')
-if PRETRAINING_MODE not in PRETRAINING_MODES:
-    print(f"Warning: Unknown pretraining mode '{PRETRAINING_MODE}', defaulting to 'full'")
-    PRETRAINING_MODE = 'full'
-
-# Helper function to get merged pretraining config
-def get_pretraining_config():
-    """Get complete pre-training configuration with mode-specific overrides"""
-    base_config = {
-        'datasets': PRETRAINING_DATASET_CONFIG,
-        'augmentations': PRETRAINING_AUGMENTATION_CONFIG.copy(),
-        'model': PRETRAINING_MODEL_CONFIG,
-        'paths': PRETRAINING_PATHS,
-        'mode': PRETRAINING_MODE,
-        'enabled': PRETRAINING_ENABLED,
-        'use_tpu': USE_TPU,
     }
     
-    # Apply mode-specific overrides
-    mode_config = PRETRAINING_MODES[PRETRAINING_MODE]
+    for key, default_value in defaults.items():
+        if key not in pretraining_config:
+            pretraining_config[key] = default_value
+            
+    return pretraining_config
+
+def has_pretraining_config(model_path):
+    """Check if a model has pretraining configuration"""
+    if model_path not in MODEL_SETTINGS:
+        return False
     
-    if not mode_config.get('enable_all_augmentations', True):
-        # Disable some augmentations for faster modes
-        for key in ['word_prompt_reversal_fraction', 'word_answer_reversal_fraction', 
-                    'word_both_reversal_fraction', 'span_corruption_probability']:
-            base_config['augmentations'][key] = 0.0
+    if 'pretraining' not in MODEL_SETTINGS[model_path]:
+        return False
+        
+    pretraining_config = MODEL_SETTINGS[model_path]['pretraining']
     
-    # Apply augmentation overrides
-    if 'augmentation_overrides' in mode_config:
-        base_config['augmentations'].update(mode_config['augmentation_overrides'])
-    
-    # Apply sample limit
-    if mode_config.get('max_samples'):
-        base_config['datasets']['total_max_samples'] = mode_config['max_samples']
-    
-    return base_config
+    # Check if either file_name or dataset_directory is specified
+    return ('file_name' in pretraining_config) or ('dataset_directory' in pretraining_config)
 
 # =============================================================================
 # HELPER FUNCTIONS
