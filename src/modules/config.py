@@ -415,6 +415,44 @@ AUGMENTATION_CONFIG = {
     }
 }
 
+# =============================================================================
+# ENSEMBLE CONTROL CONFIGURATION
+# =============================================================================
+
+"""
+ENSEMBLE CONTROL BEHAVIORAL MATRIX
+
+The ensemble control system provides granular control over prediction aggregation
+at three levels: individual runs, model-level ensembling, and cross-model ensembling.
+
+Configuration flags in each model's 'ensembling' section:
+- enable_self_ensemble: Aggregate predictions within model runs (default: True)
+- enable_model_ensemble: Aggregate predictions across different models (default: True)  
+- enable_run_tracking: Track and report scores for individual runs (default: False)
+
+Behavioral Matrix:
++--------------------+---------------------+-------------------+------------------------------------------+
+| enable_self_       | enable_model_       | enable_run_       | Result                                   |
+| ensemble           | ensemble            | tracking          |                                          |
++--------------------+---------------------+-------------------+------------------------------------------+
+| True               | True                | False             | Current behavior - full aggregation     |
+|                    |                     |                   | across all runs and models              |
++--------------------+---------------------+-------------------+------------------------------------------+
+| True               | False               | False             | Per-model scores shown separately,      |
+|                    |                     |                   | but self-ensemble within each model     |
++--------------------+---------------------+-------------------+------------------------------------------+
+| False              | False               | True              | Individual run scores for every single  |
+|                    |                     |                   | run (no aggregation at any level)       |
++--------------------+---------------------+-------------------+------------------------------------------+
+| False              | True                | False             | All runs treated as separate "models",   |
+|                    |                     |                   | then aggregated across all runs         |
++--------------------+---------------------+-------------------+------------------------------------------+
+
+Usage Examples:
+- Research/debugging: Set enable_run_tracking=True to see individual run performance
+- Model comparison: Set enable_model_ensemble=False to compare models independently  
+- Production: Keep defaults (True, True, False) for maximum ensemble power
+"""
 
 # PER-MODEL SETTINGS
 MODEL_SETTINGS = {
@@ -495,6 +533,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     },
     '/kaggle/input/lt5-arc': {
@@ -573,6 +616,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     },
     '/kaggle/input/codet5-small': {
@@ -652,6 +700,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     },     
     '/kaggle/input/arc-lt5-large': {
@@ -1206,6 +1259,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 3,              # Maximum number of OOM retry attempts
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     }
 }
@@ -1368,6 +1426,44 @@ def is_causal_lm(model_path):
 def is_seq2seq(model_path):
     """Check if a model is a seq2seq (encoder-decoder) model"""
     return get_model_type(model_path) == 'seq2seq'
+
+def get_ensemble_settings(model_path):
+    """
+    Get ensemble control settings for a given model path with fallback defaults.
+    
+    Args:
+        model_path (str): Path to the model
+        
+    Returns:
+        dict: Dictionary with ensemble control settings:
+            - enable_self_ensemble (bool): Aggregate predictions within model runs
+            - enable_model_ensemble (bool): Aggregate predictions across different models  
+            - enable_run_tracking (bool): Track and report scores for individual runs
+    """
+    defaults = {
+        'enable_self_ensemble': True,   # Default: aggregate within model runs
+        'enable_model_ensemble': True,  # Default: aggregate across models
+        'enable_run_tracking': False    # Default: don't track individual runs
+    }
+    
+    if model_path not in MODEL_SETTINGS:
+        return defaults
+    
+    model_config = MODEL_SETTINGS[model_path]
+    
+    # Get ensembling section if it exists
+    if 'ensembling' not in model_config:
+        return defaults
+    
+    ensembling_config = model_config['ensembling']
+    
+    # Merge with defaults, prioritizing config values
+    result = defaults.copy()
+    for key in defaults.keys():
+        if key in ensembling_config:
+            result[key] = ensembling_config[key]
+    
+    return result
 
 def get_causal_lm_config():
     """Get causal LM configuration"""

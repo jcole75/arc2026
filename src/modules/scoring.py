@@ -815,9 +815,103 @@ def visualize_sorted_tasks_by_pixel_accuracy(scoring_results: Dict, data_path: s
             print(f"📄 Open the HTML report in your browser: file://{os.path.abspath(html_path)}")
 
 
+def perform_granular_scoring(solutions_path: str, attempted_task_keys: List[str], granular_scoring_data: Dict):
+    """
+    Perform granular scoring at different ensemble levels.
+    
+    Args:
+        solutions_path: Path to solutions file
+        attempted_task_keys: List of task keys that were attempted
+        granular_scoring_data: Dict containing per-run and per-model predictions
+    """
+    from .submission_handler import make_submission
+    import tempfile
+    import os
+    
+    print(f"\n{'='*70}")
+    print("🎯 GRANULAR ENSEMBLE SCORING ANALYSIS")
+    print(f"{'='*70}")
+    
+    solutions = load_solutions(solutions_path)
+    if not solutions:
+        print("❌ No solutions available for granular scoring")
+        return
+    
+    per_run_predictions = granular_scoring_data['per_run_predictions']
+    per_model_predictions = granular_scoring_data['per_model_predictions']
+    model_paths = granular_scoring_data['model_paths_for_tracking']
+    ensemble_settings = granular_scoring_data['ensemble_settings_per_model']
+    
+    # Check if any model has individual run tracking enabled
+    any_run_tracking = any(settings['enable_run_tracking'] for settings in ensemble_settings)
+    any_model_only_ensemble = any(not settings['enable_model_ensemble'] for settings in ensemble_settings)
+    
+    # 1. Individual Run Scoring (if any model has enable_run_tracking=True)
+    if any_run_tracking:
+        print(f"\n📊 INDIVIDUAL RUN SCORES")
+        print(f"{'='*50}")
+        
+        for model_idx, model_path in enumerate(model_paths):
+            if not ensemble_settings[model_idx]['enable_run_tracking']:
+                continue
+                
+            model_name = os.path.basename(model_path)
+            print(f"\n🔹 Model: {model_name}")
+            
+            if model_idx not in per_run_predictions:
+                continue
+                
+            for run_idx, run_predictions in per_run_predictions[model_idx].items():
+                # Create temporary submission for this run
+                with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as temp_file:
+                    temp_submission_path = temp_file.name
+                
+                try:
+                    make_submission(run_predictions, attempted_task_keys, temp_submission_path)
+                    run_scoring_results = score_submission(temp_submission_path, solutions_path, attempted_task_keys)
+                    
+                    accuracy = run_scoring_results.get('accuracy_percentage', 0)
+                    pixel_accuracy = run_scoring_results.get('pixel_accuracy_percentage', 0)
+                    solved_count = run_scoring_results.get('solved_count', 0)
+                    
+                    print(f"    Run {run_idx+1}: {solved_count:2d}/{len(attempted_task_keys)} tasks ({accuracy:5.1f}%), Pixel: {pixel_accuracy:5.1f}%")
+                    
+                finally:
+                    os.unlink(temp_submission_path)
+    
+    # 2. Per-Model Scoring (if any model has enable_model_ensemble=False)  
+    if any_model_only_ensemble:
+        print(f"\n📊 PER-MODEL SCORES")
+        print(f"{'='*50}")
+        
+        for model_idx, model_path in enumerate(model_paths):
+            if ensemble_settings[model_idx]['enable_model_ensemble']:
+                continue  # Skip models that will be included in global ensemble
+                
+            model_name = os.path.basename(model_path)
+            model_predictions = per_model_predictions[model_idx]
+            
+            # Create temporary submission for this model
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as temp_file:
+                temp_submission_path = temp_file.name
+            
+            try:
+                make_submission(model_predictions, attempted_task_keys, temp_submission_path)
+                model_scoring_results = score_submission(temp_submission_path, solutions_path, attempted_task_keys)
+                
+                accuracy = model_scoring_results.get('accuracy_percentage', 0)
+                pixel_accuracy = model_scoring_results.get('pixel_accuracy_percentage', 0)
+                solved_count = model_scoring_results.get('solved_count', 0)
+                
+                print(f"🔹 {model_name}: {solved_count:2d}/{len(attempted_task_keys)} tasks ({accuracy:5.1f}%), Pixel: {pixel_accuracy:5.1f}%")
+                
+            finally:
+                os.unlink(temp_submission_path)
+
+
 def score_if_solutions_available(submission_path: str, data_path: str, attempted_task_keys: List[str], 
                                augmentation_metadata: Optional[Dict] = None, run_log_data: Optional[Dict] = None,
-                               predictions: Optional[Dict[str, List]] = None):
+                               predictions: Optional[Dict[str, List]] = None, granular_scoring_data: Optional[Dict] = None):
     """
     Score the submission if solutions are available.
     
@@ -828,6 +922,7 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
         augmentation_metadata: Optional dict with augmentation statistics and non-parseable info
         run_log_data: Optional run log data for progress summary
         predictions: Optional dict with all predictions for true Top-Max scoring
+        granular_scoring_data: Optional dict with per-run and per-model prediction data for granular scoring
     """
     solutions_path = get_solutions_path(data_path)
     
@@ -848,6 +943,10 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
         from .submission_handler import extract_vote_metadata
         vote_metadata = extract_vote_metadata(predictions, attempted_task_keys)
         print(f"🗳️ Extracted vote metadata for {len(vote_metadata)} tasks for true Top-Max scoring")
+    
+    # Perform granular scoring if data is provided
+    if granular_scoring_data:
+        perform_granular_scoring(solutions_path, attempted_task_keys, granular_scoring_data)
     
     scoring_results = score_submission(submission_path, solutions_path, attempted_task_keys, augmentation_metadata, vote_metadata)
     print_scoring_summary(scoring_results)

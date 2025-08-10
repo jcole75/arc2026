@@ -15,8 +15,12 @@ def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List
     """
     Filters tasks based on prediction confidence, returning keys that still need processing.
     
+    Note: This function works with the ensemble control system. The predictions passed to this
+    function should already be aggregated according to the ensemble settings (enable_self_ensemble
+    and enable_model_ensemble). Tasks filtered here will not be processed by subsequent models.
+    
     Args:
-        predictions: Dictionary of task predictions
+        predictions: Dictionary of task predictions (aggregated according to ensemble settings)
         active_task_keys: List of task keys to consider
         model_specific_settings: Model-specific configuration
         data_path: Optional path to data file for loading solutions (for accuracy analysis)

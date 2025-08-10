@@ -14,6 +14,7 @@ import traceback # For detailed error printing
 
 from .modules.config import *
 from .modules import config
+from .modules.config import get_ensemble_settings
 
 # Import torch only if not using TPU
 if not USE_TPU:
@@ -215,7 +216,15 @@ def main():
     
     # aggregated_predictions will store the final, processed grids for each task key
     # Initialize with all submission task keys, but only processing tasks will get predictions
-    aggregated_predictions = {key: [] for key in all_task_keys_for_submission} 
+    aggregated_predictions = {key: [] for key in all_task_keys_for_submission}
+    
+    # Initialize granular prediction tracking structures
+    # per_run_predictions[model_idx][run_idx][task_key] = [predictions]  
+    per_run_predictions = {}
+    # per_model_predictions[model_idx][task_key] = [predictions]
+    per_model_predictions = {}
+    # Track model paths for reporting
+    model_paths_for_tracking = [] 
     
     # Create initial empty submission file for safety
     print("Creating initial submission file...")
@@ -336,12 +345,24 @@ def main():
         num_ensemble_runs = get_nested_setting('self_ensemble_count', 'training', 1)
         model_averaging_enabled = get_nested_setting('model_averaging', 'training', False)
         
+        # Get ensemble control settings for this model
+        ensemble_settings = get_ensemble_settings(model_path_current)
+        enable_self_ensemble = ensemble_settings['enable_self_ensemble']
+        enable_model_ensemble = ensemble_settings['enable_model_ensemble']
+        enable_run_tracking = ensemble_settings['enable_run_tracking']
+        
         print(f"\n{'='*70}")
         print(f"🚀 {RUN_TITLE}")
         print(f"📍 Processing Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
         print(f"  Model Type: {model_type.upper()} ({'Causal LM (decoder-only)' if is_causal_model else 'Seq2Seq (encoder-decoder)'})")
         print(f"  TTT Enabled: {is_ttt_enabled_for_model}, AIRV Enabled: {is_airv_enabled_for_model}, Ensemble Runs: {num_ensemble_runs}")
         print(f"  Model Averaging: {model_averaging_enabled}")
+        print(f"  Ensemble Control - Self: {enable_self_ensemble}, Model: {enable_model_ensemble}, Run Tracking: {enable_run_tracking}")
+        
+        # Initialize tracking structures for this model
+        model_paths_for_tracking.append(model_path_current)
+        per_run_predictions[model_idx] = {}
+        per_model_predictions[model_idx] = {key: [] for key in all_task_keys_for_submission}
         
         # Show different length parameters for causal LM vs seq2seq
         if is_causal_model:
@@ -776,7 +797,20 @@ def main():
                                 total_successfully_decoded_final_all_runs += 1
                                 run_stats["valid_outputs"] += 1
                                 final_grids_for_task_key_this_run.append(final_decoded_grid)
-                    aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
+                    
+                    # For model averaging mode, treat as a single run (run_num = 0)
+                    # Track predictions at different granularity levels
+                    if 0 not in per_run_predictions[model_idx]:
+                        per_run_predictions[model_idx][0] = {key: [] for key in all_task_keys_for_submission}
+                    per_run_predictions[model_idx][0][task_key].extend(final_grids_for_task_key_this_run)
+                    
+                    # Add to model-level predictions based on ensemble settings
+                    if enable_self_ensemble:
+                        per_model_predictions[model_idx][task_key].extend(final_grids_for_task_key_this_run)
+                    
+                    # Add to global aggregated predictions based on ensemble settings
+                    if enable_model_ensemble:
+                        aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
                 
                 print(f"Inference completed. Generated {run_stats['raw_outputs']} raw outputs, {run_stats['parsed_outputs']} parsed, {run_stats['valid_outputs']} valid")
                 
@@ -844,6 +878,9 @@ def main():
                 
                 run_start_time = time.time()
                 print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
+                
+                # Initialize per-run prediction tracking
+                per_run_predictions[model_idx][run_num] = {key: [] for key in all_task_keys_for_submission}
                 
                 # Ensure submission file exists before this run (safety check)
                 if not os.path.exists(SUBMISSION_PATH):
@@ -1197,7 +1234,17 @@ def main():
                                     total_successfully_decoded_final_all_runs += 1
                                     run_stats["valid_outputs"] += 1
                                     final_grids_for_task_key_this_run.append(final_decoded_grid)
-                        aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
+                        
+                        # Track predictions at different granularity levels
+                        per_run_predictions[model_idx][run_num][task_key].extend(final_grids_for_task_key_this_run)
+                        
+                        # Add to model-level predictions based on ensemble settings
+                        if enable_self_ensemble:
+                            per_model_predictions[model_idx][task_key].extend(final_grids_for_task_key_this_run)
+                        
+                        # Add to global aggregated predictions based on ensemble settings
+                        if enable_model_ensemble:
+                            aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
                     
                     print(f"Inference and post-processing complete for {len(raw_predictions_from_run_complex)} tasks in this run.")
                     
@@ -1528,7 +1575,20 @@ def main():
     if current_run_logger:
         run_log_data = current_run_logger.run_data
     
-    scoring_results = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, augmentation_metadata, run_log_data, aggregated_predictions)
+    # Prepare granular scoring data
+    granular_scoring_data = {
+        'per_run_predictions': per_run_predictions,
+        'per_model_predictions': per_model_predictions,
+        'model_paths_for_tracking': model_paths_for_tracking,
+        'ensemble_settings_per_model': []
+    }
+    
+    # Collect ensemble settings for each model for scoring reference
+    for model_path in model_paths_for_tracking:
+        ensemble_settings = get_ensemble_settings(model_path)
+        granular_scoring_data['ensemble_settings_per_model'].append(ensemble_settings)
+    
+    scoring_results = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, augmentation_metadata, run_log_data, aggregated_predictions, granular_scoring_data)
     
     # Log scoring results if available
     if scoring_results:
