@@ -194,11 +194,8 @@ if IS_KAGGLE:
         # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        # '/kaggle/input/codet5-small',
-        # 'google-t5/t5-small',  # T5-small model for testing (60M params)
-        # 'google/t5gemma-s-s-ul2',  # T5Gemma small model (requires auth)
-        # 'google/t5gemma-ml-ml-ul2'
-        'google/t5gemma-2b-2b-ul2-it'  # T5Gemma 2B model - active model
+        '/kaggle/input/codet5-small',
+        # 'google/t5gemma-s-s-ul2',
         # 'Qwen/Qwen3-0.6B'
     ]
 elif IS_SKYPILOT:
@@ -392,7 +389,7 @@ AUGMENTATION_CONFIG = {
         'description': 'Mixup augmentation that combines tasks by adding numbers mod 10'
     },
     'input_output_swap': {
-        'enabled': True,
+        'enabled': False,
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
@@ -401,13 +398,13 @@ AUGMENTATION_CONFIG = {
         'description': 'Input-output swap augmentation with configurable probability'
     },
     'combine': {
-        'enabled': True,  # Enable for experimental use
+        'enabled': False,  # Enable for experimental use
         'reversible': True,   # Can be reversed by splitting the combined output
         'use_for_ttt': True,
-        'use_for_inference': True,  # Now usable for inference since it's reversible
-        'weight': 1.0,
-        'max_tasks_to_combine': 3,
-        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator_horizontal', 'color_separator_vertical'],
+        'use_for_inference': False,  # Now usable for inference since it's reversible
+        'weight': 0.1,
+        'max_tasks_to_combine': 2,
+        'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator_horizontal', 'color_separator_vertical'], #
         'augment_train_pairs': True,  # Whether to augment/combine training pairs. If False, only test pairs are combined
         'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
     }
@@ -416,6 +413,80 @@ AUGMENTATION_CONFIG = {
 
 # PER-MODEL SETTINGS
 MODEL_SETTINGS = {
+    'google/t5gemma-s-s-ul2': {
+        'general': {
+            'model_type': 'seq2seq',
+            'airv_enabled': True,
+            'ttt_enabled': True,
+            'max_input_length': 3000,
+            'max_target_length': 800,
+            'max_generation_length': 800,
+            'enable_token_filtering': False,  # Disable token filtering completely for this model
+            'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': True,
+                    'rate': 0.2,
+                },
+                'inference': {
+                    'enabled': False,
+                    'rate': 0.1,
+                }
+            }
+        },
+        'training': {
+            'self_ensemble_count': 2,
+            'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
+            'learning_rate': 3e-5,
+            'weight_decay': 0.01,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': False,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 2 if not USE_TPU else 3,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 290,
+                'max_inference_augs_per_task': 116,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 200,
+                'ttt_aug_item_max_multiplier': 1.0,
+                'inference_aug_item_max_multiplier': 1.0,
+                'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
+            },
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 6 if not USE_TPU else 5,
+            'num_beams': 4,
+            'num_return_sequences': 4,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': False if not USE_TPU else False,
+            'max_tokens_per_batch': 200000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
+            'diverse_num_groups': 2,
+            'diverse_penalty': 0.6,
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        }
+    },       
     '/kaggle/input/codet5-large': {
         'general': {
             'model_type': 'seq2seq',
@@ -609,7 +680,7 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 25 if not USE_TPU else 3,
+            'train_batch_size': 2 if not USE_TPU else 3,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 100000,
             'logging_steps': 10,
@@ -630,7 +701,7 @@ MODEL_SETTINGS = {
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 80 if not USE_TPU else 12,
+            'eval_batch_size': 6 if not USE_TPU else 5,
             'num_beams': 4,
             'num_return_sequences': 4,
             'top_k': 50,
