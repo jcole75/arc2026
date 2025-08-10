@@ -86,7 +86,9 @@ IS_SKYPILOT = ENVIRONMENT == 'skypilot'
 IS_LOCAL = ENVIRONMENT == 'local'
 
 # GLOBAL DEFAULTS
-USE_TPU = _env_vars.get('USE_TPU', True)  # Enable TPU for TPU systems, can be overridden
+# Parse USE_TPU from environment variables with proper boolean conversion
+_use_tpu_raw = _env_vars.get('USE_TPU', os.environ.get('USE_TPU', 'True'))
+USE_TPU = _use_tpu_raw.lower() in ('true', '1', 'yes') if isinstance(_use_tpu_raw, str) else bool(_use_tpu_raw)  # Enable TPU for TPU systems, can be overridden
                                           # Set to True to use JAX/Flax TPU training and inference
                                           # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
@@ -892,9 +894,9 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': True,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 10 if not USE_TPU else 3,
+            'train_batch_size': 15 if not USE_TPU else 3,
             'trainable_layer_patterns': None,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 10000,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 100000,
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
@@ -913,7 +915,7 @@ MODEL_SETTINGS = {
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 5000,
-            'eval_batch_size': 150 if not USE_TPU else 4,
+            'eval_batch_size': 1000 if not USE_TPU else 4,
             'num_beams': 1,
             'num_return_sequences': 1,
             'top_k': 50,
@@ -1509,12 +1511,12 @@ def get_causal_lm_config():
 
 # Global toggle for the CFPR iterative wrapper system. If False, it won't be used
 # regardless of per-model settings.
-CFPR_ENABLED = True
+CFPR_ENABLED = False
 
 # Default configuration for the CFPR wrapper. These can be overridden in
 # the `cfpr` section of a model's settings in MODEL_SETTINGS.
 CFPR_DEFAULT_CONFIG = {
-    'enabled': True,  # Whether to use the CFPR wrapper for a specific model
+    'enabled': False,  # Whether to use the CFPR wrapper for a specific model
     
     # --- Training (TTT) Settings ---
     'num_cycles_train': 6,  # Number of reasoning cycles during training

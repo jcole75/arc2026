@@ -49,7 +49,11 @@ try:
     from .grid_utils import makeprompt 
     from .transformations import mix_augms
     from . import config
-    from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
+    # Only import JAX/Flax wrapper if TPU is enabled
+    if config.USE_TPU:
+        from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
+    else:
+        FlaxCFPRIterativeT5 = None
 except ImportError:
     # Fallback for when script is run directly (e.g., in Kaggle)
     import sys
@@ -58,7 +62,11 @@ except ImportError:
     from grid_utils import makeprompt
     from transformations import mix_augms
     import config
-    from flax_cfpr_wrapper import FlaxCFPRIterativeT5 
+    # Only import JAX/Flax wrapper if TPU is enabled
+    if config.USE_TPU:
+        from flax_cfpr_wrapper import FlaxCFPRIterativeT5
+    else:
+        FlaxCFPRIterativeT5 = None 
 # We need transformations.identity for the default if mix_augms or other parts expect it.
 # However, mix_augms itself does not use geometric transformations.
 
