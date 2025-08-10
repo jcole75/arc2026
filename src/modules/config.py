@@ -51,7 +51,7 @@ _env_vars = load_env_file()
 
 # TIMING CONFIGURATION
 START_TIME = time.time()
-TOTAL_TIME = 12 * 60 * 60  # 12 hours
+TOTAL_TIME = 999 * 60 * 60  # 12 hours
 BUFFER_TIME = 15 * 60      # 15 minutes
 # For testing - override above
 # TOTAL_TIME = 25 * 60       # 25 minutes for testing
@@ -67,8 +67,8 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 # TEST MODE CONFIGURATION
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TTT_ITEMS = 500
-TEST_MODE_INFERENCE_ITEMS = 600
+TEST_MODE_TTT_ITEMS = 50
+TEST_MODE_INFERENCE_ITEMS = 60
 
 # ENVIRONMENT DETECTION
 def detect_environment():
@@ -86,7 +86,7 @@ IS_SKYPILOT = ENVIRONMENT == 'skypilot'
 IS_LOCAL = ENVIRONMENT == 'local'
 
 # GLOBAL DEFAULTS
-USE_TPU = _env_vars.get('USE_TPU', False)  # Default from .env file, can be overridden by notebook/config
+USE_TPU = _env_vars.get('USE_TPU', True)  # Enable TPU for TPU systems, can be overridden
                                           # Set to True to use JAX/Flax TPU training and inference
                                           # NOTE: Diverse beam search is only supported with PyTorch (USE_TPU=False)
 TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
@@ -139,6 +139,7 @@ def get_data_path():
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
+            # '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             "/kaggle/input/arc-1-5-json/challenges.json"
             # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
@@ -193,18 +194,24 @@ if IS_KAGGLE:
         # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        '/kaggle/input/codet5-small',
+        # '/kaggle/input/codet5-small',
+        # 'google-t5/t5-small',  # T5-small model for testing (60M params)
+        # 'google/t5gemma-s-s-ul2',  # T5Gemma small model (requires auth)
+        # 'google/t5gemma-ml-ml-ul2'
+        'google/t5gemma-2b-2b-ul2-it'  # T5Gemma 2B model - active model
         # 'Qwen/Qwen3-0.6B'
     ]
 elif IS_SKYPILOT:
-    # SkyPilot cluster - use dummy model for now, user will configure manually
+    # SkyPilot cluster - use T5Gemma small model for testing
     MODEL_PATHS = [
-        'local-dummy-model',  # User will set up their own models
+        # 'google/t5gemma-s-s-ul2',  # T5Gemma small model (0.3B parameters)
+        'google/t5gemma-9b-2b-ul2-it'
+        # 'local-dummy-model',  # Fallback dummy model
     ]
 else:
-    # Local development - use dummy path or skip training
+    # Local development - use T5Gemma model
     MODEL_PATHS = [
-        'local-dummy-model',  # Will skip actual model loading in local mode
+        'google/t5gemma-s-s-ul2',  # T5Gemma model for local testing
     ]
 
 # Generate auto run title now that MODEL_PATHS and DATA_PATH are defined
@@ -579,7 +586,7 @@ MODEL_SETTINGS = {
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
-                    'rate': 0.2,
+                    'rate': 0.1,
                 },
                 'inference': {
                     'enabled': False,
@@ -593,7 +600,7 @@ MODEL_SETTINGS = {
             },
         },
         'training': {
-            'self_ensemble_count': 1,
+            'self_ensemble_count': 5,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -602,7 +609,7 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 2 if not USE_TPU else 3,
+            'train_batch_size': 25 if not USE_TPU else 3,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 100000,
             'logging_steps': 10,
@@ -623,7 +630,7 @@ MODEL_SETTINGS = {
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
-            'eval_batch_size': 6 if not USE_TPU else 12,
+            'eval_batch_size': 80 if not USE_TPU else 12,
             'num_beams': 4,
             'num_return_sequences': 4,
             'top_k': 50,
@@ -638,7 +645,7 @@ MODEL_SETTINGS = {
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
             'diverse_num_groups': 2,
-            'diverse_penalty': 0.8,
+            'diverse_penalty': 0.6,
             # GPU OOM handling settings
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
@@ -777,6 +784,380 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.5,
             'min_batch_size': 1,
             'max_oom_retries': 3,
+        }
+    },
+    'google-t5/t5-small': {
+        'general': {
+            'model_type': 'seq2seq',
+            'airv_enabled': True,
+            'ttt_enabled': True,
+            'max_input_length': 512,  # T5-small has smaller context
+            'max_target_length': 256,
+            'max_generation_length': 256,
+            'enable_token_filtering': False,  # Disable token filtering initially
+            'filter_tokens_early': False,
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': False,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': False,
+                    'rate': 0.1,
+                }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'model_averaging': False,
+            'learning_rate': 5e-4,  # Higher LR for small model
+            'weight_decay': 0.01,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 4,  # Smaller accumulation
+            'gradient_checkpointing': False,  # Not needed for small model
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 4,  # Higher batch size for small model
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 5000,
+            'logging_steps': 5,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 50,
+                'max_inference_augs_per_task': 25,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 100,
+                'ttt_aug_item_max_multiplier': 1.0,
+                'inference_aug_item_max_multiplier': 1.0,
+                'low_item_threshold': 1 if TEST_MODE else 5
+            },
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 2000,
+            'eval_batch_size': 16,  # Higher batch size for inference
+            'num_beams': 2,  # Smaller beam size for speed
+            'num_return_sequences': 2,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': False,
+            'max_tokens_per_batch': 50000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Disable for speed in testing
+            'diverse_num_groups': 2,
+            'diverse_penalty': 0.6,
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.5,
+            'min_batch_size': 1,
+            'max_oom_retries': 3,
+        }
+    },
+    'google/t5gemma-2b-2b-ul2-it': {
+        'general': {
+            'model_type': 'seq2seq',
+            'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
+            'ttt_enabled': True,
+            'max_input_length': 4000,  # Increased from 2600 to handle longer prompts
+            'max_target_length': 800,
+            'max_generation_length': 800,
+            'enable_token_filtering': True,   # Enable/disable token filtering completely
+            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
+            'attn_implementation': 'eager',  # Use eager attention for T5Gemma as recommended
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': True,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': True,
+                    'rate': 0.1,
+                }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'model_averaging': False,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.0,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': True,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 10 if not USE_TPU else 3,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 10000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 290,
+                'max_inference_augs_per_task': 116,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 2000,
+                'ttt_aug_item_max_multiplier': 1.2,
+                'inference_aug_item_max_multiplier': 1.1,
+                'low_item_threshold': 2 if TEST_MODE else 15
+            },
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 5000,
+            'eval_batch_size': 150 if not USE_TPU else 4,
+            'num_beams': 1,
+            'num_return_sequences': 1,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': False,
+            'use_dynamic_batching': False, #True if not USE_TPU else False,
+            'max_tokens_per_batch': 40000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Disable diverse beam search for T5Gemma compatibility
+            'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
+            'diverse_penalty': 0.5,            # Diversity penalty strength (lambda in paper)
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        }
+    }, 
+    'google/t5gemma-ml-ml-ul2': {
+        'general': {
+            'model_type': 'seq2seq',
+            'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
+            'ttt_enabled': True,
+            'max_input_length': 3400,  # Increased from 2600 to handle longer prompts
+            'max_target_length': 800,
+            'max_generation_length': 800,
+            'enable_token_filtering': True,   # Enable/disable token filtering completely
+            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
+            'attn_implementation': 'eager',  # Use eager attention for T5Gemma as recommended
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': True,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': True,
+                    'rate': 0.1,
+                }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'model_averaging': False,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.0,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': True,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 15 if not USE_TPU else 3,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 290,
+                'max_inference_augs_per_task': 116,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 2000,
+                'ttt_aug_item_max_multiplier': 1.2,
+                'inference_aug_item_max_multiplier': 1.1,
+                'low_item_threshold': 2 if TEST_MODE else 15
+            },
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 75 if not USE_TPU else 4,
+            'num_beams': 1,
+            'num_return_sequences': 1,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': False,
+            'use_dynamic_batching': False, #True if not USE_TPU else False,
+            'max_tokens_per_batch': 40000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Disable diverse beam search for T5Gemma compatibility
+            'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
+            'diverse_penalty': 0.5,            # Diversity penalty strength (lambda in paper)
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        }
+    },     
+    'google/t5gemma-9b-2b-ul2-it': {
+        'general': {
+            'model_type': 'seq2seq',
+            'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
+            'ttt_enabled': True,
+            'max_input_length': 3400,  # Increased from 2600 to handle longer prompts
+            'max_target_length': 800,
+            'max_generation_length': 800,
+            'enable_token_filtering': True,   # Enable/disable token filtering completely
+            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
+            'attn_implementation': 'eager',  # Use eager attention for T5Gemma as recommended
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': True,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': True,
+                    'rate': 0.1,
+                }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'model_averaging': False,
+            'learning_rate': 3e-5,
+            'weight_decay': 0.0,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': True,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 1 if not USE_TPU else 3,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 290,
+                'max_inference_augs_per_task': 116,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 2000,
+                'ttt_aug_item_max_multiplier': 1.2,
+                'inference_aug_item_max_multiplier': 1.1,
+                'low_item_threshold': 2 if TEST_MODE else 15
+            },
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 25 if not USE_TPU else 4,
+            'num_beams': 1,
+            'num_return_sequences': 1,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': False,
+            'use_dynamic_batching': False, #True if not USE_TPU else False,
+            'max_tokens_per_batch': 40000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Disable diverse beam search for T5Gemma compatibility
+            'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
+            'diverse_penalty': 0.5,            # Diversity penalty strength (lambda in paper)
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        }
+    },
+    'google/t5gemma-s-s-ul2': {
+        'general': {
+            'model_type': 'seq2seq',
+            'airv_enabled': True,
+            'ttt_enabled': True,
+            'max_input_length': 3000,
+            'max_target_length': 600,
+            'max_generation_length': 600,
+            'enable_token_filtering': False,  # Disable token filtering for T5Gemma initially
+            'filter_tokens_early': False,
+            'attn_implementation': 'eager',  # Use eager attention for T5Gemma as recommended
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': False,
+                    'rate': 0.1,
+                },
+                'inference': {
+                    'enabled': False,
+                    'rate': 0.1,
+                }
+            },
+        },
+        'training': {
+            'self_ensemble_count': 1,
+            'model_averaging': False,
+            'learning_rate': 5e-5,
+            'weight_decay': 0.01,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 8,
+            'gradient_checkpointing': False,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 30 if not USE_TPU else 3,
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 200000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 100,
+                'max_inference_augs_per_task': 50,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 500,
+                'ttt_aug_item_max_multiplier': 1.0,
+                'inference_aug_item_max_multiplier': 1.0,
+                'low_item_threshold': 2 if TEST_MODE else 10
+            },
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 80,
+            'num_beams': 4,
+            'num_return_sequences': 4,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': False,
+            'max_tokens_per_batch': 100000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Keep disabled for T5Gemma compatibility
+            'diverse_num_groups': 2,
+            'diverse_penalty': 0.6,
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.3,
+            'min_batch_size': 1,
+            'max_oom_retries': 5,
         }
     },
     'local-dummy-model': {
@@ -1121,6 +1502,76 @@ def is_seq2seq(model_path):
 def get_causal_lm_config():
     """Get causal LM configuration"""
     return CAUSAL_LM_CONFIG
+
+# =============================================================================
+# CYCLIC FORWARD PASS REVISION (CFPR) WRAPPER CONFIGURATION
+# =============================================================================
+
+# Global toggle for the CFPR iterative wrapper system. If False, it won't be used
+# regardless of per-model settings.
+CFPR_ENABLED = True
+
+# Default configuration for the CFPR wrapper. These can be overridden in
+# the `cfpr` section of a model's settings in MODEL_SETTINGS.
+CFPR_DEFAULT_CONFIG = {
+    'enabled': True,  # Whether to use the CFPR wrapper for a specific model
+    
+    # --- Training (TTT) Settings ---
+    'num_cycles_train': 6,  # Number of reasoning cycles during training
+    'random_cycles_train': True,  # Use random number of cycles (1 to num_cycles_train) during training
+    
+    # --- Inference Settings ---
+    'num_cycles_inference': 6,  # Number of reasoning cycles during inference
+    'adaptive_stopping_inference': True,  # Enable early stopping if output converges
+    'convergence_threshold': 1.0, # Similarity threshold for adaptive stopping
+    
+    # --- Architecture Settings ---
+    'controller_hidden_size': 512,  # Hidden dimension of the GRU controller.
+                                    # Should ideally match the T5 model's hidden size (d_model).
+    'context_injection_method': 'gated', # Method to inject context ('gated' or 'additive')
+    
+    # --- Persistence Settings ---
+    'checkpoint_dir': './cfpr_checkpoints',  # Directory to save/load CFPR parameters
+    
+    # --- Visualization Settings ---
+    'show_visualization': True,    # Enable terminal visualization of CFPR cycles
+    'visualization_delay': 0.3      # Delay between cycle displays (seconds)
+}
+
+# =============================================================================
+# CONFIG VALIDATION FUNCTIONS
+# =============================================================================
+
+def validate_model_config(model_path, model_config):
+    """
+    Validate model configuration for common incompatibilities and issues.
+    
+    Args:
+        model_path (str): Path/name of the model
+        model_config (dict): Model configuration dictionary
+        
+    Raises:
+        ValueError: If configuration contains incompatible settings
+    """
+    # Check CFPR + beam search incompatibility
+    cfpr_enabled = model_config.get('cfpr', {}).get('enabled', False)
+    num_beams = model_config.get('inference', {}).get('num_beams', 1)
+    
+    if cfpr_enabled and num_beams > 1:
+        print(f"⚠️  Warning for model '{model_path}': CFPR (enabled=True) is incompatible with beam search (num_beams={num_beams}).")
+        print(f"   CFPR provides diversity through iterative reasoning cycles. Auto-correcting to num_beams=1.")
+        # Auto-correct the configuration
+        model_config.setdefault('inference', {})['num_beams'] = 1
+        model_config['inference']['num_return_sequences'] = 1  # Also fix return sequences
+
+def validate_all_model_configs():
+    """Validate all model configurations in MODEL_SETTINGS"""
+    for model_path, model_config in MODEL_SETTINGS.items():
+        try:
+            validate_model_config(model_path, model_config)
+        except ValueError as e:
+            print(f"❌ {e}")
+            raise
 
 # =============================================================================
 # UTILITY FUNCTIONS

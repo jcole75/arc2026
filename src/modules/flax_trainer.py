@@ -1,18 +1,38 @@
 print("****************** flax_trainer.py -- Training script for TPU using Flax.")
+import os
+
+print(f"DEBUG: JAX_PLATFORMS env var at start: {os.environ.get('JAX_PLATFORMS', 'NOT_SET')}")
+
+print("DEBUG: About to import JAX FIRST")
+# Block torch_xla from being loaded and force JAX to use correct libtpu
+import sys
+# Remove torch_xla from sys.modules if it's already loaded
+modules_to_remove = [key for key in sys.modules.keys() if key.startswith('torch_xla')]
+for module in modules_to_remove:
+    del sys.modules[module]
+
+# Set the correct TPU library path for JAX
+os.environ['TPU_LIBRARY_PATH'] = '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
+# Import JAX FIRST before anything else
+import jax
+print(f"DEBUG: JAX imported successfully")
+print(f"DEBUG: JAX devices after import: {jax.devices()}")
+print(f"DEBUG: JAX backend: {jax.default_backend()}")
+import jax.numpy as jnp
+
+print("DEBUG: Now importing other libraries")
+# Now import other libraries
 import json
 import logging
 import math
-import os
 import sys
 from dataclasses import dataclass, field
 from typing import Optional
-
-import datasets
-import jax
-import jax.numpy as jnp
 import numpy as np
-import optax
 import pandas as pd
+from functools import partial
+import datasets
+import optax
 from datasets import Dataset
 from flax import jax_utils, traverse_util
 from flax.training import train_state
@@ -23,11 +43,25 @@ from transformers import (
     HfArgumentParser,
 )
 from transformers import AutoTokenizer
-from functools import partial
+try:
+    from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
+except ImportError:
+    # Fallback for when script is run directly (e.g., TPU training)
+    import sys
+    import os
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    if current_dir not in sys.path:
+        sys.path.insert(0, current_dir)
+    try:
+        from flax_cfpr_wrapper import FlaxCFPRIterativeT5
+    except ImportError as e:
+        print(f"Failed to import CFPR wrapper: {e}")
+        print(f"Current directory: {current_dir}")
+        print(f"Files in directory: {os.listdir(current_dir)}")
+        # Define a dummy class as fallback
+        FlaxCFPRIterativeT5 = None
 from tqdm import tqdm
 from flax.jax_utils import unreplicate
-
-os.environ['JAX_PLATFORMS'] = ''
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +93,11 @@ class ModelArguments:
     gradient_noise_scale: float = 0.001
     model_type: str = "seq2seq"
     is_causal_lm: bool = False
+    # CFPR parameters
+    use_cfpr: bool = False
+    cfpr_num_cycles_train: int = 3
+    cfpr_controller_hidden_size: int = 512
+    cfpr_show_visualization: bool = False
 
 @dataclass
 class DataTrainingArguments:
@@ -124,7 +163,21 @@ def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=Fals
     def compute_loss(params):
         labels = batch.pop("labels")
         decoder_attention_mask = batch["decoder_input_ids"] > 0
-        logits = apply_fn(**batch, params=params, dropout_rng=dropout_rng, train=True)[0]
+        output = apply_fn(**batch, params=params, dropout_rng=dropout_rng, train=True)
+        
+        # Handle different output formats (standard T5 vs CFPR)
+        if isinstance(output, dict):
+            # CFPR model returns a dict with 'logits' and 'loss'
+            if "loss" in output:
+                # Use the CFPR computed loss directly
+                return output["loss"]
+            else:
+                logits = output["logits"]
+        else:
+            # Standard T5 model returns tuple
+            logits = output[0] if isinstance(output, tuple) else output.logits
+        
+        # Compute loss if not already computed by CFPR
         loss = optax.softmax_cross_entropy_with_integer_labels(logits, labels)
         loss = (loss * decoder_attention_mask).sum() / decoder_attention_mask.sum()
         return loss
@@ -191,14 +244,39 @@ def main():
     )
     
     flax_model_path = os.path.join(model_args.model_name_or_path, "flax_model.msgpack")
-    model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
-        model_args.model_name_or_path,
-        config=config,
-        seed=42,
-        dtype=getattr(jnp, model_args.dtype),
-        from_pt=not os.path.exists(flax_model_path),
-        cache_dir=model_args.cache_dir
-    )
+    
+    # Load model with CFPR wrapper if enabled
+    if model_args.use_cfpr and FlaxCFPRIterativeT5 is not None:
+        logger.info(f"🔄 Loading model with CFPR wrapper for TPU training...")
+        cfpr_config = {
+            'enabled': True,
+            'num_cycles_train': model_args.cfpr_num_cycles_train,
+            'num_cycles_inference': model_args.cfpr_num_cycles_train,  # Use same for training
+            'adaptive_stopping_inference': False,  # Disable for training consistency
+            'convergence_threshold': 0.98,
+            'controller_hidden_size': model_args.cfpr_controller_hidden_size,
+            'show_visualization': model_args.cfpr_show_visualization
+        }
+        model = FlaxCFPRIterativeT5.from_pretrained(
+            model_args.model_name_or_path,
+            cfpr_config,
+            config_path=None,
+            seed=42,
+            dtype=getattr(jnp, model_args.dtype),
+            from_pt=not os.path.exists(flax_model_path),
+        )
+        logger.info(f"✓ Loaded seq2seq model with CFPR ({model_args.cfpr_num_cycles_train} cycles) for TPU")
+    else:
+        if model_args.use_cfpr and FlaxCFPRIterativeT5 is None:
+            logger.warning("⚠️ CFPR requested but FlaxCFPRIterativeT5 not available. Using standard model.")
+        model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
+            model_args.model_name_or_path,
+            config=config,
+            seed=42,
+            dtype=getattr(jnp, model_args.dtype),
+            from_pt=not os.path.exists(flax_model_path),
+            cache_dir=model_args.cache_dir
+        )
 
     if training_args.gradient_checkpointing:
         model.enable_gradient_checkpointing()

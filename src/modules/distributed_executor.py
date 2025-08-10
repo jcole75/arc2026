@@ -204,6 +204,12 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
             # Add gradient noise settings
             "add_gradient_noise": train_args.get('add_gradient_noise', False),
             "gradient_noise_scale": train_args.get('gradient_noise_scale', 0.001),
+            
+            # CFPR arguments
+            "use_cfpr": train_args.get('use_cfpr', False),
+            "cfpr_num_cycles_train": train_args.get('cfpr_num_cycles_train', 3),
+            "cfpr_controller_hidden_size": train_args.get('cfpr_controller_hidden_size', 512),
+            "cfpr_show_visualization": train_args.get('cfpr_show_visualization', False),
         },
         "data_args": {
             "train_file": train_csv_path,
@@ -255,6 +261,14 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
         env_vars = os.environ.copy()
         env_vars["OMP_NUM_THREADS"] = "1"
         env_vars["PYTHONUNBUFFERED"] = "1" # Ensure Python output is unbuffered
+        env_vars["JAX_PLATFORMS"] = "" # Allow JAX to detect TPU
+        env_vars["TF_CPP_MIN_LOG_LEVEL"] = "0" # Show detailed TensorFlow logs
+        env_vars["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false" # Prevent XLA memory preallocation
+        # Remove torch_xla paths to prevent interference with JAX TPU detection
+        if 'LD_LIBRARY_PATH' in env_vars:
+            lib_paths = env_vars['LD_LIBRARY_PATH'].split(':')
+            lib_paths = [p for p in lib_paths if 'torch_xla' not in p]
+            env_vars['LD_LIBRARY_PATH'] = ':'.join(lib_paths)
 
         process = subprocess.Popen(
             cmd,
@@ -589,6 +603,14 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         env_vars = os.environ.copy()
         env_vars["OMP_NUM_THREADS"] = "1"
         env_vars["PYTHONUNBUFFERED"] = "1"
+        env_vars["JAX_PLATFORMS"] = "" # Allow JAX to detect TPU
+        env_vars["TF_CPP_MIN_LOG_LEVEL"] = "0" # Show detailed TensorFlow logs
+        env_vars["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false" # Prevent XLA memory preallocation
+        # Remove torch_xla paths to prevent interference with JAX TPU detection
+        if 'LD_LIBRARY_PATH' in env_vars:
+            lib_paths = env_vars['LD_LIBRARY_PATH'].split(':')
+            lib_paths = [p for p in lib_paths if 'torch_xla' not in p]
+            env_vars['LD_LIBRARY_PATH'] = ':'.join(lib_paths)
 
         process = subprocess.Popen(
             cmd,
