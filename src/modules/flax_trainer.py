@@ -98,6 +98,8 @@ class ModelArguments:
     cfpr_num_cycles_train: int = 3
     cfpr_controller_hidden_size: int = 512
     cfpr_show_visualization: bool = False
+    cfpr_params_load_dir: Optional[str] = None  # Directory to load existing CFPR parameters from
+    cfpr_params_save_dir: Optional[str] = None  # Directory to save CFPR parameters to (separate from model)
 
 @dataclass
 class DataTrainingArguments:
@@ -154,7 +156,7 @@ def create_optimizer(learning_rate_fn, weight_decay):
         return traverse_util.unflatten_dict({path: (path[-1] != "bias") for path in flat_params})
     return optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
 
-def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=False, gradient_noise_scale=0.0):
+def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=False, gradient_noise_scale=0.0, use_cfpr=False):
     # Split the key from the state to get a new state key and a key for this step's random ops.
     step_rng, new_dropout_rng = jax.random.split(state.dropout_rng)
     # Split the step key for dropout and for noise.
@@ -163,27 +165,38 @@ def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=Fals
     def compute_loss(params):
         labels = batch.pop("labels")
         decoder_attention_mask = batch["decoder_input_ids"] > 0
-        output = apply_fn(**batch, params=params, dropout_rng=dropout_rng, train=True)
+        
+        # Call the model - CFPR models will run multiple cycles internally when train=True
+        if use_cfpr:
+            # CFPR models accept additional parameters
+            output = apply_fn(**batch, params=params, dropout_rng=dropout_rng, train=True, deterministic=False)
+        else:
+            # Standard T5 models don't accept deterministic parameter
+            output = apply_fn(**batch, params=params, dropout_rng=dropout_rng)
         
         # Handle different output formats (standard T5 vs CFPR)
         if isinstance(output, dict):
             # CFPR model returns a dict with 'logits' and 'loss'
             if "loss" in output:
-                # Use the CFPR computed loss directly
-                return output["loss"]
-            else:
+                # CFPR has already computed loss across all cycles - use it directly
+                return output["loss"], True  # Return (loss, is_cfpr) tuple
+            elif "logits" in output:
+                # CFPR model with logits but no precomputed loss
                 logits = output["logits"]
+                loss = optax.softmax_cross_entropy_with_integer_labels(logits, labels)
+                loss = (loss * decoder_attention_mask).sum() / decoder_attention_mask.sum()
+                return loss, True  # Still CFPR, just computed loss here
         else:
-            # Standard T5 model returns tuple
+            # Standard T5 model returns tuple or FlaxSeq2SeqLMOutput
             logits = output[0] if isinstance(output, tuple) else output.logits
         
-        # Compute loss if not already computed by CFPR
+        # Compute loss for standard T5
         loss = optax.softmax_cross_entropy_with_integer_labels(logits, labels)
         loss = (loss * decoder_attention_mask).sum() / decoder_attention_mask.sum()
-        return loss
+        return loss, False  # Return (loss, is_cfpr) tuple
 
-    grad_fn = jax.value_and_grad(compute_loss)
-    loss, grad = grad_fn(state.params)
+    grad_fn = jax.value_and_grad(compute_loss, has_aux=True)
+    (loss, is_cfpr), grad = grad_fn(state.params)
     grad = jax.lax.psum(grad, "batch")
     
     # Add gradient noise if enabled
@@ -202,7 +215,11 @@ def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=Fals
         grad = jax.tree_map(lambda g, n: g + n, grad, noise)
     
     new_state = state.apply_gradients(grads=grad, dropout_rng=new_dropout_rng)
-    metrics = {"loss": jax.lax.psum(loss, "batch"), "learning_rate": learning_rate_fn(state.step)}
+    metrics = {
+        "loss": jax.lax.psum(loss, "batch"), 
+        "learning_rate": learning_rate_fn(state.step),
+        "is_cfpr": jax.lax.psum(is_cfpr, "batch") > 0  # True if any device used CFPR
+    }
     return new_state, metrics
 
 def data_loader(rng, dataset, batch_size, shuffle=False):
@@ -261,6 +278,7 @@ def main():
             model_args.model_name_or_path,
             cfpr_config,
             config_path=None,
+            cfpr_params_dir=model_args.cfpr_params_load_dir,
             seed=42,
             dtype=getattr(jnp, model_args.dtype),
             from_pt=not os.path.exists(flax_model_path),
@@ -293,7 +311,10 @@ def main():
     if steps_per_epoch == 0:
         logger.warning(f"Dataset too small. No training steps. Saving original model.")
         if jax.process_index() == 0:
-            model.save_pretrained(training_args.output_dir, params=model.params)
+            if model_args.use_cfpr and model_args.cfpr_params_save_dir:
+                model.save_pretrained(training_args.output_dir, params=model.params, save_cfpr_params_to=model_args.cfpr_params_save_dir)
+            else:
+                model.save_pretrained(training_args.output_dir, params=model.params)
             tokenizer.save_pretrained(training_args.output_dir)
         return
 
@@ -318,7 +339,8 @@ def main():
             apply_fn=model.__call__, 
             learning_rate_fn=learning_rate_fn,
             add_gradient_noise=model_args.add_gradient_noise,
-            gradient_noise_scale=model_args.gradient_noise_scale
+            gradient_noise_scale=model_args.gradient_noise_scale,
+            use_cfpr=model_args.use_cfpr
         ), 
         axis_name="batch", 
         donate_argnums=(0,)
@@ -327,13 +349,25 @@ def main():
     
     rng = jax.random.PRNGKey(42)
     
-    # <--- Restored Logging Block --->
+    # <--- Enhanced Training Logging Block --->
     logger.info("***** Running training *****")
     logger.info(f"  Num examples = {len(train_dataset)}")
     logger.info(f"  Num Epochs = {num_epochs}")
     logger.info(f"  Batch size per device = {training_args.per_device_train_batch_size}")
     logger.info(f"  Total train batch size = {train_batch_size}")
     logger.info(f"  Total optimization steps = {steps_per_epoch * num_epochs}")
+    
+    # CFPR-specific logging
+    if model_args.use_cfpr and FlaxCFPRIterativeT5 is not None:
+        logger.info("***** CFPR Training Configuration *****")
+        logger.info(f"  CFPR Enabled: {model_args.use_cfpr}")
+        logger.info(f"  CFPR Training Cycles: {model_args.cfpr_num_cycles_train}")
+        logger.info(f"  CFPR Controller Hidden Size: {model_args.cfpr_controller_hidden_size}")
+        logger.info(f"  CFPR Visualization: {model_args.cfpr_show_visualization}")
+        logger.info("  Expected: Each training step will run multiple CFPR cycles")
+        logger.info(f"  Expected: ~{model_args.cfpr_num_cycles_train}x computational overhead per step")
+    else:
+        logger.info("  CFPR: Disabled (standard T5 training)")
     # <------------------------------>
     
     for epoch in tqdm(range(num_epochs), desc="Epoch ...", position=0):
@@ -346,14 +380,29 @@ def main():
                 state, train_metric = p_train_step(state, shard(batch))
                 train_metric = unreplicate(train_metric)
                 loss_value = float(train_metric['loss'])
-                train_progress.set_postfix(loss=f"{loss_value:.4f}")
+                is_cfpr = bool(train_metric.get('is_cfpr', False))
+                
+                # Enhanced progress display with CFPR information
+                if is_cfpr:
+                    train_progress.set_postfix(loss=f"{loss_value:.4f}", mode="CFPR")
+                else:
+                    train_progress.set_postfix(loss=f"{loss_value:.4f}", mode="STD")
 
         final_loss = float(train_metric['loss'])
         final_lr = float(train_metric['learning_rate'])
-        logger.info(f"Epoch {epoch + 1}/{num_epochs} | Loss: {final_loss:.4f}, LR: {final_lr:.6f}")
+        final_is_cfpr = bool(train_metric.get('is_cfpr', False))
+        
+        # Enhanced epoch summary with CFPR information
+        if final_is_cfpr:
+            logger.info(f"Epoch {epoch + 1}/{num_epochs} | Loss: {final_loss:.4f}, LR: {final_lr:.6f} | Mode: CFPR ({model_args.cfpr_num_cycles_train} cycles)")
+        else:
+            logger.info(f"Epoch {epoch + 1}/{num_epochs} | Loss: {final_loss:.4f}, LR: {final_lr:.6f} | Mode: Standard T5")
         if jax.process_index() == 0:
             params = jax.device_get(jax.tree_util.tree_map(lambda x: x[0], state.params))
-            model.save_pretrained(training_args.output_dir, params=params)
+            if model_args.use_cfpr and model_args.cfpr_params_save_dir:
+                model.save_pretrained(training_args.output_dir, params=params, save_cfpr_params_to=model_args.cfpr_params_save_dir)
+            else:
+                model.save_pretrained(training_args.output_dir, params=params)
             tokenizer.save_pretrained(training_args.output_dir)
 
 if __name__ == "__main__":
