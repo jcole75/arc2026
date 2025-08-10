@@ -67,8 +67,8 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 # TEST MODE CONFIGURATION
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TTT_ITEMS = 500
-TEST_MODE_INFERENCE_ITEMS = 600
+TEST_MODE_TTT_ITEMS = 1000
+TEST_MODE_INFERENCE_ITEMS = 1000
 
 # ENVIRONMENT DETECTION
 def detect_environment():
@@ -589,7 +589,7 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 2 if not USE_TPU else 3,
+            'train_batch_size': 2,  # Use batch size 1 for CFPR to prevent memory issues
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 100000,
             'logging_steps': 10,
@@ -623,7 +623,7 @@ MODEL_SETTINGS = {
             'use_dynamic_batching': False if not USE_TPU else False,
             'max_tokens_per_batch': 200000,
             # Diverse beam search settings
-            'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
+            'use_diverse_beam_search': True,  # Disabled for this model (num_beams=1)
             'diverse_num_groups': 2,
             'diverse_penalty': 0.6,
             # GPU OOM handling settings
@@ -1178,18 +1178,18 @@ CFPR_ENABLED = True
 # the `cfpr` section of a model's settings in MODEL_SETTINGS.
 CFPR_DEFAULT_CONFIG = {
     'enabled': True,  # Whether to use the CFPR wrapper for a specific model
-    
+    'simplified_mode': False,  # Enable simplified mode for reduced complexity (more like mcdo)
     # --- Training (TTT) Settings ---
-    'num_cycles_train': 6,  # Number of reasoning cycles during training
-    'random_cycles_train': True,  # Use random number of cycles (1 to num_cycles_train) during training
+    'num_cycles_train': 3,  # Number of reasoning cycles during training (reduced for memory)
+    'random_cycles_train': False,  # Use fixed number of cycles for consistent memory usage
     
     # --- Inference Settings ---
     'num_cycles_inference': 6,  # Number of reasoning cycles during inference
     'adaptive_stopping_inference': True,  # Enable early stopping if output converges
-    'convergence_threshold': 1.0, # Similarity threshold for adaptive stopping
+    'convergence_threshold': 0.99, # Similarity threshold for adaptive stopping
     
     # --- Architecture Settings ---
-    'controller_hidden_size': 512,  # Hidden dimension of the GRU controller.
+    'controller_hidden_size': 64,  # Hidden dimension of the GRU controller.
                                     # Should ideally match the T5 model's hidden size (d_model).
     'context_injection_method': 'gated', # Method to inject context ('gated' or 'additive')
     
@@ -1197,7 +1197,7 @@ CFPR_DEFAULT_CONFIG = {
     'checkpoint_dir': './cfpr_checkpoints',  # Directory to save/load CFPR parameters
     
     # --- Visualization Settings ---
-    'show_visualization': True,    # Enable terminal visualization of CFPR cycles
+    'show_visualization': True,   # Enable terminal visualization of CFPR cycles (disabled for cleaner logs)
     'visualization_delay': 0.3      # Delay between cycle displays (seconds)
 }
 

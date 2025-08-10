@@ -308,6 +308,15 @@ def main():
     last_solved = 0
     progress_log = []  # Store progress for summary table
     
+    # Initialize error tracking
+    error_tracker = {
+        'training_errors': [],
+        'inference_errors': [],
+        'total_training_attempts': 0,
+        'total_inference_attempts': 0,
+        'current_run_errors': []
+    }
+    
     print(f"Starting main execution loop with {len(MODEL_PATHS)} model(s).")
     print(f"Total tasks loaded: {len(all_task_keys_loaded)}. Test mode: {TEST_MODE}.")
     
@@ -1028,12 +1037,21 @@ def main():
                         })
                         
                         try:
+                            error_tracker['total_training_attempts'] += 1
                             train_distributed(model_path_current, train_hf_dataset, RELOAD_PATH, training_arguments_for_script)
                             model_path_for_this_run = RELOAD_PATH
                             print("TTT successful. Using fine-tuned model from:", RELOAD_PATH)
                         except Exception as e_train:
+                            error_msg = f"TTT failed for {model_basename}: {str(e_train)}"
                             print(f"TTT (fine-tuning) failed for model {model_basename}: {e_train}", file=sys.stderr)
                             traceback.print_exc(file=sys.stderr)
+                            error_tracker['training_errors'].append({
+                                'model': model_basename,
+                                'run': run_num+1,
+                                'error': error_msg,
+                                'timestamp': time.time()
+                            })
+                            error_tracker['current_run_errors'].append(f"Training: {error_msg}")
                             model_path_for_this_run = model_path_current
                     else:
                         print("TTT dataset is empty. Skipping fine-tuning phase.", file=sys.stderr)
@@ -1103,12 +1121,26 @@ def main():
                         if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
                             prediction_script_settings['num_return_sequences'] = prediction_script_settings['num_beams']
                         
-                        raw_predictions_from_run_complex = predict_distributed(
-                            model_path_for_this_run, 
-                            inference_data_for_active_tasks_current_run,
-                            list(inference_data_for_active_tasks_current_run.keys()),
-                            prediction_script_settings
-                        )
+                        try:
+                            error_tracker['total_inference_attempts'] += 1
+                            raw_predictions_from_run_complex = predict_distributed(
+                                model_path_for_this_run, 
+                                inference_data_for_active_tasks_current_run,
+                                list(inference_data_for_active_tasks_current_run.keys()),
+                                prediction_script_settings
+                            )
+                        except Exception as e_inference:
+                            error_msg = f"Inference failed for {model_basename}: {str(e_inference)}"
+                            print(f"🔴 Inference failed for model {model_basename}: {e_inference}", file=sys.stderr)
+                            traceback.print_exc(file=sys.stderr)
+                            error_tracker['inference_errors'].append({
+                                'model': model_basename,
+                                'run': run_num+1,
+                                'error': error_msg,
+                                'timestamp': time.time()
+                            })
+                            error_tracker['current_run_errors'].append(f"Inference: {error_msg}")
+                            raw_predictions_from_run_complex = {}  # Empty results on failure
 
                     # Post-processing logic for both mock and real inference
                     print(f"Post-processing {sum(len(v) for v in raw_predictions_from_run_complex.values())} augmented predictions from run...")
@@ -1304,6 +1336,9 @@ def main():
                     print(f"🎯 Current Score: {overall_score:.3f} {score_indicator} | Solved: {solved_tasks}/{total_tasks} {solved_indicator} tasks ({solved_tasks/total_tasks*100:.1f}%)")
                     
                     # Log progress for summary
+                    run_errors = error_tracker['current_run_errors'].copy()
+                    error_tracker['current_run_errors'].clear()  # Reset for next run
+                    
                     progress_log.append({
                         'checkpoint': f"Model {model_basename} Run {run_num+1}",
                         'score': overall_score,
@@ -1312,7 +1347,9 @@ def main():
                         'solved_delta': solved_delta,
                         'total': total_tasks,
                         'active_remaining': len(active_task_keys),
-                        'time_elapsed': time.time() - start_time
+                        'time_elapsed': time.time() - start_time,
+                        'errors': run_errors,
+                        'has_errors': len(run_errors) > 0
                     })
                     
                     # Update tracking variables
@@ -1547,12 +1584,19 @@ def main():
     
     # Print progress summary table
     if progress_log:
-        print(f"\n{'='*80}")
+        print(f"\n{'='*90}")
         print(f"📊 PROGRESS SUMMARY TABLE")
-        print(f"{'='*80}")
-        print(f"{'Checkpoint':<25} {'Score':<8} {'Delta':<8} {'Solved':<8} {'Delta':<6} {'Active':<7} {'Time(s)':<8}")
-        print(f"{'-'*80}")
+        print(f"{'='*90}")
+        print(f"{'Checkpoint':<25} {'Score':<8} {'Delta':<8} {'Solved':<8} {'Delta':<6} {'Active':<7} {'Time(s)':<8} {'Status':<9}")
+        print(f"{'-'*90}")
         
+        # ANSI color codes
+        RED = '\033[91m'
+        GREEN = '\033[92m'
+        YELLOW = '\033[93m'
+        RESET = '\033[0m'
+        
+        total_errors = 0
         for entry in progress_log:
             checkpoint = entry['checkpoint'][:24]  # Truncate if too long
             score = f"{entry['score']:.3f}"
@@ -1562,16 +1606,53 @@ def main():
             active = str(entry['active_remaining'])
             time_elapsed = f"{entry['time_elapsed']:.1f}"
             
-            print(f"{checkpoint:<25} {score:<8} {score_delta:<8} {solved:<8} {solved_delta:<6} {active:<7} {time_elapsed:<8}")
+            # Determine status and color
+            has_errors = entry.get('has_errors', False)
+            if has_errors:
+                status = f"{RED}❌ ERROR{RESET}"
+                total_errors += 1
+                # Apply red color to the entire row if there are errors
+                row_color = RED
+                reset_color = RESET
+            else:
+                status = f"{GREEN}✅ OK{RESET}"
+                row_color = ""
+                reset_color = ""
+            
+            print(f"{row_color}{checkpoint:<25} {score:<8} {score_delta:<8} {solved:<8} {solved_delta:<6} {active:<7} {time_elapsed:<8} {reset_color}{status}")
         
-        print(f"{'='*80}")
+        print(f"{'='*90}")
         
         # Summary statistics
         if len(progress_log) > 1:
             total_score_gain = progress_log[-1]['score'] - progress_log[0]['score']
             total_solved_gain = progress_log[-1]['solved'] - progress_log[0]['solved']
+            success_rate = ((len(progress_log) - total_errors) / len(progress_log)) * 100 if progress_log else 0
+            
             print(f"🚀 Total Progress: Score +{total_score_gain:.3f} | Tasks +{total_solved_gain} | Time {progress_log[-1]['time_elapsed']:.1f}s")
-        print(f"{'='*80}")
+            print(f"📈 Success Rate: {success_rate:.1f}% ({len(progress_log) - total_errors}/{len(progress_log)} runs) | Errors: {total_errors}")
+            
+            # Show error summary if there are errors
+            if total_errors > 0:
+                print(f"\n{YELLOW}⚠️  ERROR SUMMARY:{RESET}")
+                training_errors = len(error_tracker['training_errors'])
+                inference_errors = len(error_tracker['inference_errors'])
+                print(f"   Training Errors: {training_errors}")
+                print(f"   Inference Errors: {inference_errors}")
+                
+                # Show recent errors (last 3)
+                all_errors = []
+                for entry in progress_log:
+                    if entry.get('has_errors', False):
+                        for error in entry.get('errors', []):
+                            all_errors.append(f"{entry['checkpoint']}: {error}")
+                
+                if all_errors:
+                    print(f"   Recent Errors:")
+                    for error in all_errors[-3:]:  # Show last 3 errors
+                        print(f"     • {error}")
+        
+        print(f"{'='*90}")
     
     # Finalize the run
     current_run_logger.finalize_run("completed")
