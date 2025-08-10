@@ -39,8 +39,24 @@ from torch.optim import AdamW
 import torch.nn as nn
 
 # Import config and CFPR wrapper
-from . import config
-from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
+try:
+    from . import config
+    # Only import JAX/Flax wrapper if TPU is enabled
+    if config.USE_TPU:
+        from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
+    else:
+        FlaxCFPRIterativeT5 = None
+except ImportError:
+    # Fallback for when script is run directly (e.g., by accelerate)
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import config
+    # Only import JAX/Flax wrapper if TPU is enabled
+    if config.USE_TPU:
+        from flax_cfpr_wrapper import FlaxCFPRIterativeT5
+    else:
+        FlaxCFPRIterativeT5 = None
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')

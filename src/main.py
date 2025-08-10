@@ -25,7 +25,7 @@ else:
     torch = None
 from .modules.data_loader import load_data
 from .modules.dataset_generator import make_datasets, prep_ttt_dataset
-from .modules.distributed_executor import train_distributed, predict_distributed, pretrain_distributed
+from .modules.distributed_executor import train_distributed, predict_distributed
 from .modules.submission_handler import make_submission
 from .modules.confidence_filter import apply_confidence_filter
 from .modules.utils import (setup_multiprocessing, cleanup_directories, setup_kaggle_environment, 
@@ -221,20 +221,27 @@ def main():
     print("Creating initial submission file...")
     make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
     
-    # Pre-training phase (if enabled)
-    if PRETRAINING_ENABLED:
+    # Pre-training phase (if any models have pretraining config)
+    from .modules.pretraining import run_pretraining_for_model, has_pretraining_config
+    
+    # Check if any models need pretraining
+    models_needing_pretraining = []
+    for model_path in MODEL_PATHS:
+        if has_pretraining_config(model_path):
+            models_needing_pretraining.append(model_path)
+    
+    if models_needing_pretraining:
         print("\n" + "="*70)
-        print("🚀 PRE-TRAINING PHASE")
+        print("🚀 SIMPLE PRETRAINING PHASE")
         print("="*70)
-        
-        from .modules.config import get_pretraining_config
-        pretraining_config = get_pretraining_config()
-        
-        print(f"Pre-training mode: {pretraining_config['mode']}")
         print(f"Target devices: {'TPU' if USE_TPU else 'GPU'}")
+        print(f"Found {len(models_needing_pretraining)} models with pretraining configuration")
         
-        # Run pre-training for each model that doesn't exist as pre-trained version
+        # Run pre-training for each model with pretraining config
         for model_idx, model_path_current in enumerate(MODEL_PATHS):
+            if not has_pretraining_config(model_path_current):
+                continue  # Skip models without pretraining config
+                
             model_basename = os.path.basename(model_path_current)
             
             # Check if this is a local dummy model (skip pre-training)
@@ -247,11 +254,14 @@ def main():
                 print(f"Time limit approaching. Stopping pre-training phase.")
                 break
             
-            # Define pre-trained model path
-            pretrained_model_path = os.path.join(
-                pretraining_config['paths']['output_base_path'],
-                f"{model_basename}_pretrained"
-            )
+            # Determine where the pretrained model should be saved
+            from .modules.config import get_pretraining_config_for_model
+            pretraining_config = get_pretraining_config_for_model(model_path_current)
+            
+            if 'output_directory' in pretraining_config and pretraining_config['output_directory']:
+                pretrained_model_path = pretraining_config['output_directory']
+            else:
+                pretrained_model_path = f"{model_path_current}_pretrained"
             
             # Check if pre-trained model already exists
             if os.path.exists(pretrained_model_path) and os.path.exists(os.path.join(pretrained_model_path, "config.json")):
@@ -260,37 +270,16 @@ def main():
                 MODEL_PATHS[model_idx] = pretrained_model_path
                 continue
             
-            # Get dataset files for pre-training
-            dataset_files = pretraining_config['datasets']['dataset_files']
-            if not dataset_files:
-                print(f"⚠️  No dataset files configured for pre-training. Skipping {model_basename}")
-                continue
-            
-            # Filter existing dataset files
-            existing_dataset_files = [f for f in dataset_files if os.path.exists(f)]
-            if not existing_dataset_files:
-                print(f"⚠️  No existing dataset files found for pre-training {model_basename}")
-                print(f"    Configured files: {dataset_files}")
-                continue
-            
             print(f"\n--- Pre-training Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename} ---")
-            print(f"Using {len(existing_dataset_files)} dataset files")
-            print(f"Output path: {pretrained_model_path}")
             
             # Run pre-training
             pretrain_start_time = time.time()
-            success = pretrain_distributed(
-                dataset_files=existing_dataset_files,
-                model_path=model_path_current,
-                output_path=pretrained_model_path,
-                pretrain_config=pretraining_config
-            )
-            
+            success = run_pretraining_for_model(model_path_current)
             pretrain_duration = time.time() - pretrain_start_time
             
             if success:
                 print(f"✅ Pre-training completed in {pretrain_duration:.1f}s")
-                # Update model path to use pre-trained version
+                # Update model path to use pre-trained version  
                 MODEL_PATHS[model_idx] = pretrained_model_path
                 print(f"Updated model path: {MODEL_PATHS[model_idx]}")
             else:
@@ -298,10 +287,10 @@ def main():
                 print(f"Continuing with original model: {model_path_current}")
         
         print("\n" + "="*70)
-        print("✅ PRE-TRAINING PHASE COMPLETED")
+        print("✅ PRETRAINING PHASE COMPLETED")
         print("="*70)
     else:
-        print("Pre-training disabled. Proceeding with original models.")
+        print("No models found with pretraining configuration. Proceeding with original models.")
     
     # Track scoring progress for delta calculations
     last_score = 0.0
