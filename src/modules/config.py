@@ -140,7 +140,8 @@ def get_data_path():
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            "/kaggle/input/arc-1-5-json/challenges.json"
+            # "/kaggle/input/arc-1-5-json/challenges.json"
+            "/kaggle/input/arc-prize-2025/arc-agi_training_challenges.json"
             # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     elif IS_SKYPILOT:
@@ -580,7 +581,7 @@ MODEL_SETTINGS = {
             }
         },
         'training': {
-            'self_ensemble_count': 5,
+            'self_ensemble_count': 2,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
