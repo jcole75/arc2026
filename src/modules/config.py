@@ -782,6 +782,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.5,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 3,              # Maximum number of OOM retry attempts
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     },
     'Qwen/Qwen3-0.6B': {
@@ -839,6 +844,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.5,
             'min_batch_size': 1,
             'max_oom_retries': 3,
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     },
     'google-t5/t5-small': {
@@ -988,6 +998,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     }, 
     'google/t5gemma-ml-ml-ul2': {
@@ -1063,6 +1078,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     },     
     'google/t5gemma-9b-2b-ul2-it': {
@@ -1138,6 +1158,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     },
     'google/t5gemma-s-s-ul2': {
@@ -1213,6 +1238,11 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.3,
             'min_batch_size': 1,
             'max_oom_retries': 5,
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
         }
     },
     'local-dummy-model': {
@@ -1646,334 +1676,240 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None, no
 
 
 # =============================================================================
-# GRID SEARCH SYSTEM
+# IMPLICIT GRID SEARCH SYSTEM
 # =============================================================================
+"""
+IMPLICIT GRID SEARCH CONFIGURATION GUIDE
+
+The configuration system now supports implicit grid search through list values in model settings.
+When any parameter in a model's configuration contains a list with multiple values, the system
+automatically generates all combinations for grid search.
+
+HOW IT WORKS:
+1. Any model setting parameter can be specified as a list instead of a single value
+2. The system detects list parameters and generates all combinations using itertools.product
+3. Each combination runs as a separate experiment with its own results
+
+EXAMPLES:
+
+Basic parameter sweep:
+    'training': {
+        'learning_rate': [1e-5, 3e-5, 5e-5],  # 3 values
+        'weight_decay': [0.01, 0.03],         # 2 values  
+        # Creates 3 × 2 = 6 combinations total
+    }
+
+Mixed single and list values:
+    'training': {
+        'learning_rate': [1e-5, 3e-5],        # List - will be varied
+        'weight_decay': 0.01,                 # Single - stays constant
+        'num_train_epochs': 1                 # Single - stays constant
+    }
+
+Inference parameter sweep:
+    'inference': {
+        'num_beams': [1, 2, 4],               # Beam search sweep
+        'temperature': [0.0, 0.3, 0.7],       # Temperature sweep
+        'top_p': 0.95                         # Fixed value
+    }
+
+Ensemble control sweep:
+    'ensembling': {
+        'enable_self_ensemble': [True, False],  # Test with/without self-ensemble
+        'enable_run_tracking': [True, False],   # Test with/without run tracking
+    }
+
+SUPPORTED SECTIONS:
+- 'general': Model architecture settings
+- 'training': Training hyperparameters  
+- 'inference': Generation parameters
+- 'ensembling': Ensemble control flags
+
+LIMITATIONS:
+- Currently supports one model with list parameters per run
+- If multiple models have list parameters, only the first is used
+- Large parameter spaces can create many combinations - use carefully
+
+OUTPUT:
+The system automatically logs detected combinations:
+    📊 Detected implicit grid search: 6 parameter combinations
+       Combination 0: learning_rate=1e-5, weight_decay=0.01
+       Combination 1: learning_rate=1e-5, weight_decay=0.03
+       ...
+
+Each combination generates separate results and scoring metrics.
+"""
 
 import itertools
 import copy
 
-class GridSearch:
+def detect_list_parameters(model_settings):
     """
-    Grid search system for hyperparameter optimization
-    Allows testing different combinations of parameters with test_mode overrides
-    """
-    
-    def __init__(self, test_mode_overrides=None):
-        """
-        Initialize grid search
-        
-        Args:
-            test_mode_overrides (dict): Override test mode settings
-                - num_tasks: Number of tasks to test on
-                - ttt_items: Number of TTT items per run  
-                - inference_items: Number of inference items per run
-        """
-        self.test_mode_overrides = test_mode_overrides or {}
-        self.parameter_grids = {}
-        self.fixed_parameters = {}
-        self.current_combination = None
-        self.results = []
-        
-    def add_parameter_grid(self, grid_name, parameters):
-        """
-        Add a parameter grid for search
-        
-        Args:
-            grid_name (str): Name of the parameter grid
-            parameters (dict): Dictionary of parameter names to lists of values
-                               e.g., {'learning_rate': [1e-5, 3e-5, 5e-5]}
-        """
-        self.parameter_grids[grid_name] = parameters
-        
-    def add_fixed_parameters(self, parameters):
-        """
-        Add fixed parameters that won't be searched over
-        
-        Args:
-            parameters (dict): Fixed parameter values
-        """
-        self.fixed_parameters.update(parameters)
-        
-    def generate_combinations(self):
-        """
-        Generate all parameter combinations from the grids
-        
-        Returns:
-            list: List of parameter combination dictionaries
-        """
-        combinations = []
-        
-        for grid_name, grid_params in self.parameter_grids.items():
-            # Get all parameter names and their value lists
-            param_names = list(grid_params.keys())
-            param_values = [grid_params[name] for name in param_names]
-            
-            # Generate all combinations using itertools.product
-            for combination in itertools.product(*param_values):
-                combo_dict = {
-                    'grid_name': grid_name,
-                    'combination_id': len(combinations),
-                    'parameters': dict(zip(param_names, combination))
-                }
-                
-                # Add fixed parameters
-                combo_dict['parameters'].update(self.fixed_parameters)
-                
-                # Add test mode overrides if specified
-                if self.test_mode_overrides:
-                    combo_dict['test_mode_overrides'] = self.test_mode_overrides.copy()
-                
-                combinations.append(combo_dict)
-                
-        return combinations
-    
-    def apply_combination(self, combination, model_settings=None, augmentation_config=None):
-        """
-        Apply a parameter combination to model settings and config
-        
-        Args:
-            combination (dict): Parameter combination from generate_combinations()
-            model_settings (dict): Model settings to modify (optional)
-            augmentation_config (dict): Augmentation config to modify (optional)
-            
-        Returns:
-            tuple: (modified_config, modified_model_settings, modified_augmentation_config)
-        """
-        self.current_combination = combination
-        
-        # Create deep copies to avoid modifying originals
-        if model_settings is None:
-            model_settings = copy.deepcopy(MODEL_SETTINGS)
-        else:
-            model_settings = copy.deepcopy(model_settings)
-            
-        if augmentation_config is None:
-            augmentation_config = copy.deepcopy(AUGMENTATION_CONFIG)
-        else:
-            augmentation_config = copy.deepcopy(augmentation_config)
-        
-        # Apply parameter combination
-        params = combination['parameters']
-        
-        # Handle test mode overrides
-        config_overrides = {}
-        if 'test_mode_overrides' in combination:
-            overrides = combination['test_mode_overrides']
-            config_overrides['TEST_MODE'] = True
-            config_overrides['TEST_MODE_NUM_TASKS'] = overrides.get('num_tasks', TEST_MODE_NUM_TASKS)
-            config_overrides['TEST_MODE_TTT_ITEMS'] = overrides.get('ttt_items', TEST_MODE_TTT_ITEMS)
-            config_overrides['TEST_MODE_INFERENCE_ITEMS'] = overrides.get('inference_items', TEST_MODE_INFERENCE_ITEMS)
-        
-        # Apply parameters to model settings
-        for param_name, param_value in params.items():
-            self._apply_parameter_to_models(param_name, param_value, model_settings, config_overrides)
-        
-        # Apply parameters to augmentation config
-        for param_name, param_value in params.items():
-            if param_name.startswith('aug_'):
-                # Extract augmentation name and property
-                if param_name.endswith('_enabled'):
-                    aug_name = param_name[4:-8]  # Remove 'aug_' prefix and '_enabled' suffix
-                    if aug_name in augmentation_config:
-                        augmentation_config[aug_name]['enabled'] = param_value
-                elif param_name.endswith('_weight'):
-                    aug_name = param_name[4:-7]  # Remove 'aug_' prefix and '_weight' suffix
-                    if aug_name in augmentation_config:
-                        augmentation_config[aug_name]['weight'] = param_value
-        
-        return config_overrides, model_settings, augmentation_config
-    
-    def _apply_parameter_to_models(self, param_name, param_value, model_settings, config_overrides):
-        """Apply parameter to all models or specific sections"""
-        
-        # Handle test mode overrides for model settings
-        if param_name in ['num_tasks', 'ttt_items', 'inference_items']:
-            if param_name == 'ttt_items':
-                for model_path in model_settings:
-                    if 'training' in model_settings[model_path]:
-                        model_settings[model_path]['training']['target_total_ttt_items'] = param_value
-            elif param_name == 'inference_items':
-                for model_path in model_settings:
-                    if 'inference' in model_settings[model_path]:
-                        model_settings[model_path]['inference']['target_total_inference_items'] = param_value
-            return
-        
-        # Apply to all models
-        for model_path in model_settings:
-            model_config = model_settings[model_path]
-            
-            # Try to apply to appropriate section
-            if param_name in ['learning_rate', 'weight_decay', 'num_train_epochs', 
-                             'gradient_accumulation_steps', 'train_batch_size', 'use_bf16', 'use_fp16',
-                             'self_ensemble_count', 'model_averaging']:
-                if 'training' in model_config:
-                    model_config['training'][param_name] = param_value
-                    
-            elif param_name in ['eval_batch_size', 'num_beams', 'num_return_sequences',
-                               'top_k', 'top_p', 'temperature', 'use_diverse_beam_search',
-                               'diverse_num_groups', 'diverse_penalty']:
-                if 'inference' in model_config:
-                    model_config['inference'][param_name] = param_value
-                    
-            elif param_name in ['max_input_length', 'max_target_length', 'max_generation_length',
-                               'ttt_enabled', 'airv_enabled']:
-                if 'general' in model_config:
-                    model_config['general'][param_name] = param_value
-            
-            else:
-                # Try to find the parameter in any section
-                for section in ['general', 'training', 'inference']:
-                    if section in model_config and param_name in model_config[section]:
-                        model_config[section][param_name] = param_value
-                        break
-    
-    def log_result(self, combination, metrics, metadata=None):
-        """
-        Log results for a parameter combination
-        
-        Args:
-            combination (dict): Parameter combination that was tested
-            metrics (dict): Performance metrics (score, accuracy, etc.)
-            metadata (dict): Additional metadata (timing, etc.)
-        """
-        result = {
-            'combination_id': combination['combination_id'],
-            'grid_name': combination['grid_name'],
-            'parameters': combination['parameters'],
-            'metrics': metrics,
-            'metadata': metadata or {},
-            'timestamp': time.time()
-        }
-        
-        if 'test_mode_overrides' in combination:
-            result['test_mode_overrides'] = combination['test_mode_overrides']
-            
-        self.results.append(result)
-    
-    def get_best_combination(self, metric_name='score', maximize=True):
-        """
-        Get the best parameter combination based on a metric
-        
-        Args:
-            metric_name (str): Name of the metric to optimize
-            maximize (bool): Whether to maximize (True) or minimize (False) the metric
-            
-        Returns:
-            dict: Best parameter combination and its results
-        """
-        if not self.results:
-            return None
-            
-        best_result = None
-        best_value = float('-inf') if maximize else float('inf')
-        
-        for result in self.results:
-            if metric_name in result['metrics']:
-                value = result['metrics'][metric_name]
-                if maximize and value > best_value:
-                    best_value = value
-                    best_result = result
-                elif not maximize and value < best_value:
-                    best_value = value
-                    best_result = result
-        
-        return best_result
-    
-    def save_results(self, filepath):
-        """Save grid search results to file"""
-        with open(filepath, 'w') as f:
-            json.dump({
-                'parameter_grids': self.parameter_grids,
-                'fixed_parameters': self.fixed_parameters,
-                'test_mode_overrides': self.test_mode_overrides,
-                'results': self.results,
-                'summary': {
-                    'total_combinations': len(self.results),
-                    'best_result': self.get_best_combination() if self.results else None
-                }
-            }, f, indent=2, default=str)
-    
-    def load_results(self, filepath):
-        """Load grid search results from file"""
-        with open(filepath, 'r') as f:
-            data = json.load(f)
-            self.parameter_grids = data['parameter_grids']
-            self.fixed_parameters = data['fixed_parameters']
-            self.test_mode_overrides = data.get('test_mode_overrides', {})
-            self.results = data['results']
-
-# Pre-defined parameter grids for common use cases
-STANDARD_PARAMETER_GRIDS = {
-    'learning_rate_sweep': {
-        'learning_rate': [1e-5, 3e-5, 5e-5, 1e-4]
-    },
-    
-    'batch_size_sweep': {
-        'train_batch_size': [1, 2, 4],
-        'eval_batch_size': [5, 10, 20]
-    },
-    
-    'beam_search_sweep': {
-        'num_beams': [1, 2, 4],
-        'num_return_sequences': [1, 2, 4],
-        'diverse_num_groups': [1, 2, 3],
-        'diverse_penalty': [0.3, 0.5, 0.8]
-    },
-    
-    'generation_params_sweep': {
-        'top_k': [20, 50, 100],
-        'top_p': [0.8, 0.9, 0.95],
-        'temperature': [0.0, 0.1, 0.3]
-    },
-    
-    'augmentation_sweep': {
-        'aug_combined_enabled': [True, False],
-        'aug_noise_enabled': [True, False],
-        'aug_noise_weight': [0.1, 0.2, 0.3],
-        'aug_crop_enabled': [True, False],
-        'aug_mixup_enabled': [True, False]
-    },
-    
-    'ttt_inference_items_sweep': {
-        'ttt_items': [500, 1000, 2000],
-        'inference_items': [100, 200, 500]
-    },
-    
-    'mixed_precision_sweep': {
-        'use_bf16': [True, False],
-        'use_fp16': [True, False],
-        'use_mixed_precision_inference': [True, False]
-    }
-}
-
-def create_grid_search(grid_names=None, test_mode_overrides=None, custom_grids=None):
-    """
-    Create a grid search instance with predefined or custom parameter grids
+    Detect parameters that contain list values for implicit grid search.
     
     Args:
-        grid_names (list): Names of predefined grids to use
-        test_mode_overrides (dict): Test mode overrides
-        custom_grids (dict): Custom parameter grids
+        model_settings (dict): Model settings dictionary
         
     Returns:
-        GridSearch: Configured grid search instance
+        dict: Dictionary mapping model paths to their list parameters
+              Format: {model_path: {section: {param_name: [values]}}}
     """
-    gs = GridSearch(test_mode_overrides=test_mode_overrides)
+    list_parameters = {}
     
-    # Add predefined grids
-    if grid_names:
-        for grid_name in grid_names:
-            if grid_name in STANDARD_PARAMETER_GRIDS:
-                gs.add_parameter_grid(grid_name, STANDARD_PARAMETER_GRIDS[grid_name])
-            else:
-                print(f"Warning: Unknown predefined grid '{grid_name}'")
+    for model_path, model_config in model_settings.items():
+        model_list_params = {}
+        
+        for section_name, section_config in model_config.items():
+            if not isinstance(section_config, dict):
+                continue
+                
+            section_list_params = {}
+            for param_name, param_value in section_config.items():
+                if isinstance(param_value, list) and len(param_value) > 1:
+                    section_list_params[param_name] = param_value
+                    
+            if section_list_params:
+                model_list_params[section_name] = section_list_params
+                
+        if model_list_params:
+            list_parameters[model_path] = model_list_params
     
-    # Add custom grids
-    if custom_grids:
-        for grid_name, grid_params in custom_grids.items():
-            gs.add_parameter_grid(grid_name, grid_params)
+    return list_parameters
+
+def expand_model_configurations(model_settings):
+    """
+    Expand model configurations based on list parameters to create grid search combinations.
     
-    return gs
+    Args:
+        model_settings (dict): Model settings dictionary
+        
+    Returns:
+        list: List of expanded model configurations for grid search
+              Each item is: {
+                  'combination_id': int,
+                  'model_settings': dict,
+                  'parameters_used': dict  # For logging which params were varied
+              }
+    """
+    list_parameters = detect_list_parameters(model_settings)
+    
+    if not list_parameters:
+        # No list parameters found, return original configuration
+        return [{
+            'combination_id': 0,
+            'model_settings': copy.deepcopy(model_settings),
+            'parameters_used': {}
+        }]
+    
+    # Generate all combinations
+    combinations = []
+    combination_id = 0
+    
+    # For each model that has list parameters
+    models_with_lists = list(list_parameters.keys())
+    
+    if len(models_with_lists) == 1:
+        # Simple case: only one model has list parameters
+        model_path = models_with_lists[0]
+        model_list_params = list_parameters[model_path]
+        
+        # Collect all parameter names and their values
+        all_param_names = []
+        all_param_values = []
+        param_locations = []  # Track which section each param belongs to
+        
+        for section_name, section_params in model_list_params.items():
+            for param_name, param_values in section_params.items():
+                all_param_names.append(param_name)
+                all_param_values.append(param_values)
+                param_locations.append((model_path, section_name))
+        
+        # Generate cartesian product of all parameter combinations
+        for param_combination in itertools.product(*all_param_values):
+            # Create a copy of the original model settings
+            expanded_settings = copy.deepcopy(model_settings)
+            parameters_used = {}
+            
+            # Apply each parameter value
+            for i, param_value in enumerate(param_combination):
+                param_name = all_param_names[i]
+                model_path, section_name = param_locations[i]
+                
+                # Update the setting
+                expanded_settings[model_path][section_name][param_name] = param_value
+                
+                # Track what was changed
+                param_key = f"{model_path}.{section_name}.{param_name}"
+                parameters_used[param_key] = param_value
+            
+            combinations.append({
+                'combination_id': combination_id,
+                'model_settings': expanded_settings,
+                'parameters_used': parameters_used
+            })
+            combination_id += 1
+    
+    else:
+        # Complex case: multiple models have list parameters
+        # For now, handle each model independently (could be extended later)
+        print(f"Warning: Multiple models have list parameters: {models_with_lists}")
+        print("Currently handling each model's parameters independently.")
+        
+        # Take the first model with list parameters for simplicity
+        model_path = models_with_lists[0]
+        model_list_params = list_parameters[model_path]
+        
+        # Same logic as single model case
+        all_param_names = []
+        all_param_values = []
+        param_locations = []
+        
+        for section_name, section_params in model_list_params.items():
+            for param_name, param_values in section_params.items():
+                all_param_names.append(param_name)
+                all_param_values.append(param_values)
+                param_locations.append((model_path, section_name))
+        
+        for param_combination in itertools.product(*all_param_values):
+            expanded_settings = copy.deepcopy(model_settings)
+            parameters_used = {}
+            
+            for i, param_value in enumerate(param_combination):
+                param_name = all_param_names[i]
+                model_path, section_name = param_locations[i]
+                
+                expanded_settings[model_path][section_name][param_name] = param_value
+                
+                param_key = f"{model_path}.{section_name}.{param_name}"
+                parameters_used[param_key] = param_value
+            
+            combinations.append({
+                'combination_id': combination_id,
+                'model_settings': expanded_settings,
+                'parameters_used': parameters_used
+            })
+            combination_id += 1
+    
+    if len(combinations) > 1:
+        print(f"📊 Detected implicit grid search: {len(combinations)} parameter combinations")
+        for combo in combinations:
+            params_str = ", ".join([f"{k.split('.')[-1]}={v}" for k, v in combo['parameters_used'].items()])
+            print(f"   Combination {combo['combination_id']}: {params_str}")
+    
+    return combinations
+
+def has_implicit_grid_search(model_settings):
+    """
+    Check if any model settings contain list parameters that would trigger implicit grid search.
+    
+    Args:
+        model_settings (dict): Model settings dictionary
+        
+    Returns:
+        bool: True if implicit grid search would be triggered
+    """
+    list_parameters = detect_list_parameters(model_settings)
+    return len(list_parameters) > 0
 
 # =============================================================================
 # RUN TRACKING AND LOGGING SYSTEM
@@ -2140,4 +2076,40 @@ def get_all_run_logs():
 
 # Global run logger instance (will be initialized in main.py)
 current_run_logger = None
+
+# =============================================================================
+# GOOGLE CLOUD STORAGE CONFIGURATION
+# =============================================================================
+
+# GCS bucket and authentication configuration
+GCS_CONFIG = {
+    # Bucket name for storing models, datasets, and results
+    'bucket_name': _env_vars.get('GCS_BUCKET_NAME', None),
+    
+    # Authentication method: 'service_account', 'application_default', or 'key_file'
+    'auth_method': _env_vars.get('GCS_AUTH_METHOD', 'application_default'),
+    
+    # Path to service account key file (if using service_account method)
+    'service_account_key_path': _env_vars.get('GCS_SERVICE_ACCOUNT_KEY_PATH', None),
+    
+    # Project ID (required for some operations)
+    'project_id': _env_vars.get('GCS_PROJECT_ID', None),
+    
+    # Paths within bucket for different types of data
+    'paths': {
+        'models': _env_vars.get('GCS_MODELS_PATH', 'models/'),
+        'datasets': _env_vars.get('GCS_DATASETS_PATH', 'datasets/'),
+        'results': _env_vars.get('GCS_RESULTS_PATH', 'results/'),
+        'checkpoints': _env_vars.get('GCS_CHECKPOINTS_PATH', 'checkpoints/'),
+        'logs': _env_vars.get('GCS_LOGS_PATH', 'logs/')
+    },
+    
+    # Transfer settings
+    'chunk_size': int(_env_vars.get('GCS_CHUNK_SIZE', 262144)),  # 256KB chunks
+    'timeout': int(_env_vars.get('GCS_TIMEOUT', 300)),  # 5 minutes
+    'max_retries': int(_env_vars.get('GCS_MAX_RETRIES', 3)),
+    
+    # Enable/disable GCS integration
+    'enabled': _env_vars.get('GCS_ENABLED', 'false').lower() == 'true'
+}
 
