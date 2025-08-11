@@ -546,6 +546,10 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         cmd.extend(["--num_beam_groups", str(num_groups)])
         cmd.extend(["--diversity_penalty", str(penalty)])
 
+    # Add CFPR parameter directory if specified
+    if settings.get('cfpr_params_dir'):
+        cmd.extend(["--cfpr_params_dir", str(settings['cfpr_params_dir'])])
+
     print(f"Executing TPU inference command: {' '.join(cmd)}")
     process = None
     try:

@@ -152,24 +152,24 @@ def main():
         with open(DATA_PATH, 'r') as f:
             challenges_data = json.load(f)
         
-        if '00576224' in challenges_data:
-            print("🧪 Detected task ID 00576224 in challenges file - automatically enabling TEST_MODE")
-            # Update both global and imported variables
-            import src.modules.config as config_module
-            config_module.TEST_MODE = True
-            globals()['TEST_MODE'] = True
+        # if '00576224' in challenges_data:
+        #     print("🧪 Detected task ID 00576224 in challenges file - automatically enabling TEST_MODE")
+        #     # Update both global and imported variables
+        #     import src.modules.config as config_module
+        #     config_module.TEST_MODE = True
+        #     globals()['TEST_MODE'] = True
             
-            # Override model settings to use test mode values
-            for model_path in config_module.MODEL_SETTINGS:
-                if 'training' in config_module.MODEL_SETTINGS[model_path]:
-                    config_module.MODEL_SETTINGS[model_path]['training']['target_total_ttt_items'] = config_module.TEST_MODE_TTT_ITEMS
-                    # Update augmentation scaling thresholds for test mode
-                    if 'augmentation_scaling' in config_module.MODEL_SETTINGS[model_path]['training']:
-                        scaling_config = config_module.MODEL_SETTINGS[model_path]['training']['augmentation_scaling']
-                        # Re-evaluate conditional threshold for test mode
-                        scaling_config['low_item_threshold'] = 2  # TEST_MODE value
-                if 'inference' in config_module.MODEL_SETTINGS[model_path]:
-                    config_module.MODEL_SETTINGS[model_path]['inference']['target_total_inference_items'] = config_module.TEST_MODE_INFERENCE_ITEMS
+        #     # Override model settings to use test mode values
+        #     for model_path in config_module.MODEL_SETTINGS:
+        #         if 'training' in config_module.MODEL_SETTINGS[model_path]:
+        #             config_module.MODEL_SETTINGS[model_path]['training']['target_total_ttt_items'] = config_module.TEST_MODE_TTT_ITEMS
+        #             # Update augmentation scaling thresholds for test mode
+        #             if 'augmentation_scaling' in config_module.MODEL_SETTINGS[model_path]['training']:
+        #                 scaling_config = config_module.MODEL_SETTINGS[model_path]['training']['augmentation_scaling']
+        #                 # Re-evaluate conditional threshold for test mode
+        #                 scaling_config['low_item_threshold'] = 2  # TEST_MODE value
+        #         if 'inference' in config_module.MODEL_SETTINGS[model_path]:
+        #             config_module.MODEL_SETTINGS[model_path]['inference']['target_total_inference_items'] = config_module.TEST_MODE_INFERENCE_ITEMS
     except (FileNotFoundError, json.JSONDecodeError, KeyError) as e:
         print(f"Warning: Could not check for task ID 00576224: {e}")
 
@@ -484,6 +484,9 @@ def main():
                                 'cfpr_num_cycles_train': cfpr_config.get('num_cycles_train', config.CFPR_DEFAULT_CONFIG.get('num_cycles_train', 3)),
                                 'cfpr_controller_hidden_size': cfpr_config.get('controller_hidden_size', config.CFPR_DEFAULT_CONFIG.get('controller_hidden_size', 512)),
                                 'cfpr_show_visualization': cfpr_config.get('show_visualization', config.CFPR_DEFAULT_CONFIG.get('show_visualization', False)),
+                                # CFPR parameter persistence
+                                'cfpr_params_load_dir': cfpr_config.get('checkpoint_dir', config.CFPR_DEFAULT_CONFIG.get('checkpoint_dir', None)),
+                                'cfpr_params_save_dir': cfpr_config.get('checkpoint_dir', config.CFPR_DEFAULT_CONFIG.get('checkpoint_dir', None)),
                             })
                             
                             print(f"  Starting TTT training for ensemble {run_num+1}...")
@@ -681,7 +684,9 @@ def main():
                         'convergence_threshold': cfpr_config.get('convergence_threshold', config.CFPR_DEFAULT_CONFIG.get('convergence_threshold', 0.98)),
                         'controller_hidden_size': cfpr_config.get('controller_hidden_size', config.CFPR_DEFAULT_CONFIG.get('controller_hidden_size', 512)),
                         'show_visualization': cfpr_config.get('show_visualization', config.CFPR_DEFAULT_CONFIG.get('show_visualization', False)),
-                    }
+                    },
+                    # CFPR parameter persistence
+                    'cfpr_params_dir': cfpr_config.get('checkpoint_dir', config.CFPR_DEFAULT_CONFIG.get('checkpoint_dir', None)),
                 })
                 
                 if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
@@ -1034,6 +1039,9 @@ def main():
                             'cfpr_num_cycles_train': cfpr_config.get('num_cycles_train', config.CFPR_DEFAULT_CONFIG.get('num_cycles_train', 3)),
                             'cfpr_controller_hidden_size': cfpr_config.get('controller_hidden_size', config.CFPR_DEFAULT_CONFIG.get('controller_hidden_size', 512)),
                             'cfpr_show_visualization': cfpr_config.get('show_visualization', config.CFPR_DEFAULT_CONFIG.get('show_visualization', False)),
+                            # CFPR parameter persistence
+                            'cfpr_params_load_dir': cfpr_config.get('checkpoint_dir', config.CFPR_DEFAULT_CONFIG.get('checkpoint_dir', None)),
+                            'cfpr_params_save_dir': cfpr_config.get('checkpoint_dir', config.CFPR_DEFAULT_CONFIG.get('checkpoint_dir', None)),
                         })
                         
                         try:
@@ -1115,7 +1123,9 @@ def main():
                                 'convergence_threshold': cfpr_config.get('convergence_threshold', config.CFPR_DEFAULT_CONFIG.get('convergence_threshold', 0.98)),
                                 'controller_hidden_size': cfpr_config.get('controller_hidden_size', config.CFPR_DEFAULT_CONFIG.get('controller_hidden_size', 512)),
                                 'show_visualization': cfpr_config.get('show_visualization', config.CFPR_DEFAULT_CONFIG.get('show_visualization', False)),
-                            }
+                            },
+                            # CFPR parameter persistence
+                            'cfpr_params_dir': cfpr_config.get('checkpoint_dir', config.CFPR_DEFAULT_CONFIG.get('checkpoint_dir', None)),
                         })
                         
                         if prediction_script_settings.get('num_return_sequences', 1) > prediction_script_settings.get('num_beams', 1):
