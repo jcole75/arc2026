@@ -140,8 +140,8 @@ def get_data_path():
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            # "/kaggle/input/arc-1-5-json/challenges.json"
-            "/kaggle/input/arc-prize-2025/arc-agi_training_challenges.json"
+            "/kaggle/input/arc-1-5-json/challenges.json"
+            # "/kaggle/input/arc-prize-2025/arc-agi_training_challenges.json"
             # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     elif IS_SKYPILOT:
@@ -400,9 +400,9 @@ AUGMENTATION_CONFIG = {
         'enabled': True,  # Enable for experimental use
         'reversible': True,   # Can be reversed by splitting the combined output
         'use_for_ttt': True,
-        'use_for_inference': True,  # Now usable for inference since it's reversible
+        'use_for_inference': False,  # Now usable for inference since it's reversible
         'weight': 1.0,
-        'max_tasks_to_combine': 3,
+        'max_tasks_to_combine': 2,
         'test_board_combination_methods': ['horizontal', 'vertical', 'color_separator_horizontal', 'color_separator_vertical'],
         'augment_train_pairs': True,  # Whether to augment/combine training pairs. If False, only test pairs are combined
         'description': 'Combines multiple riddles by merging training pairs and test boards in various ways'
@@ -580,8 +580,21 @@ MODEL_SETTINGS = {
                 }
             }
         },
+        'cfpr': {
+            'enabled': True,
+            'checkpoint_dir': './cfpr_checkpoints',  # Use separate directory for CFPR parameters
+            'num_cycles_train': 3,
+            'num_cycles_inference': 3,
+            'controller_hidden_size': 64,
+            'simplified_mode': False,
+            'adaptive_stopping_inference': True,
+            'convergence_threshold': 0.99,
+            'context_injection_method': 'gated',
+            'show_visualization': True,
+            'visualization_delay': 0.3
+        },
         'training': {
-            'self_ensemble_count': 2,
+            'self_ensemble_count': 5,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -1196,7 +1209,6 @@ CFPR_DEFAULT_CONFIG = {
     
     # --- Persistence Settings ---
     'checkpoint_dir': './cfpr_checkpoints',  # Directory to save/load CFPR parameters
-    
     # --- Visualization Settings ---
     'show_visualization': True,   # Enable terminal visualization of CFPR cycles (disabled for cleaner logs)
     'visualization_delay': 0.3      # Delay between cycle displays (seconds)

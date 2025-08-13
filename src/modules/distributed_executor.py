@@ -181,6 +181,9 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
             "cfpr_num_cycles_train": train_args.get('cfpr_num_cycles_train', 3),
             "cfpr_controller_hidden_size": train_args.get('cfpr_controller_hidden_size', 512),
             "cfpr_show_visualization": train_args.get('cfpr_show_visualization', False),
+            # CFPR parameter persistence
+            "cfpr_params_load_dir": train_args.get('cfpr_params_load_dir', None),
+            "cfpr_params_save_dir": train_args.get('cfpr_params_save_dir', None),
         },
         "data_args": {
             "train_file": train_csv_path,

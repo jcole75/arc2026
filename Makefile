@@ -183,7 +183,7 @@ serve:
 		echo "📁 Serving from: $$(pwd)/scoring_visualizations"; \
 		echo "⏹️  Press Ctrl+C to stop the server"; \
 		echo ""; \
-		cd scoring_visualizations && python -m http.server $$PORT_NUM; \
+		cd scoring_visualizations && python3 -m http.server $$PORT_NUM; \
 	else \
 		echo "Error: scoring_visualizations/scoring_report.html not found"; \
 		echo ""; \

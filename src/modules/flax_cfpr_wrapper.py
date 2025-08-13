@@ -1228,12 +1228,13 @@ class FlaxCFPRIterativeT5(FlaxT5ForConditionalGeneration):
         model_source = pretrained_model_name_or_path
         
         # Check if this looks like a fine-tuned model directory
-        is_fine_tuned = (model_source.endswith('model_fine_tuned') and 
-                        os.path.exists(os.path.join(model_source, 'flax_model.msgpack')))
+        # Look for flax_model.msgpack as indicator of a fine-tuned model
+        is_fine_tuned = os.path.exists(os.path.join(model_source, 'flax_model.msgpack'))
         
         print(f"🔧 Loading CFPR model:")
         print(f"  - Model source: {model_source}")
         print(f"  - Config source: {config_source}")
+        print(f"  - CFPR params dir: {cfpr_params_dir}")
         print(f"  - Is fine-tuned model: {is_fine_tuned}")
         
         # Load config from the appropriate source
@@ -1246,29 +1247,59 @@ class FlaxCFPRIterativeT5(FlaxT5ForConditionalGeneration):
             # Fallback to model source
             config = AutoConfig.from_pretrained(model_source)
         
-        # Try to load saved CFPR config if available (for fine-tuned models)
-        if is_fine_tuned:
+        # Try to load saved CFPR config - prioritize cfpr_params_dir if provided
+        cfpr_config_loaded = False
+        
+        # First, try to load from custom CFPR params directory if specified
+        if cfpr_params_dir and os.path.exists(cfpr_params_dir):
+            cfpr_config_path = os.path.join(cfpr_params_dir, "cfpr_config.json")
+            if os.path.exists(cfpr_config_path):
+                try:
+                    import json
+                    with open(cfpr_config_path, 'r') as f:
+                        saved_cfpr_config = json.load(f)
+                    print(f"  - 📄 Saved CFPR config found in params dir: {cfpr_config_path}")
+                    
+                    # Merge saved config with provided config (provided config takes precedence)
+                    merged_config = {**saved_cfpr_config, **cfpr_config}
+                    if merged_config != cfpr_config:
+                        print(f"  - 🔄 CFPR config updated with saved settings from params dir")
+                        for key, value in saved_cfpr_config.items():
+                            if key not in cfpr_config:
+                                print(f"    Added: {key} = {value}")
+                    cfpr_config = merged_config
+                    cfpr_config_loaded = True
+                    
+                except Exception as e:
+                    print(f"  - ⚠️  Failed to load saved CFPR config from params dir: {e}")
+        
+        # If not loaded from params dir, try the model source directory (for fine-tuned models)
+        if not cfpr_config_loaded and is_fine_tuned:
             cfpr_config_path = os.path.join(model_source, "cfpr_config.json")
             if os.path.exists(cfpr_config_path):
                 try:
                     import json
                     with open(cfpr_config_path, 'r') as f:
                         saved_cfpr_config = json.load(f)
-                    print(f"  - 📄 Saved CFPR config found: {cfpr_config_path}")
+                    print(f"  - 📄 Saved CFPR config found in model dir: {cfpr_config_path}")
                     
                     # Merge saved config with provided config (provided config takes precedence)
                     merged_config = {**saved_cfpr_config, **cfpr_config}
                     if merged_config != cfpr_config:
-                        print(f"  - 🔄 CFPR config updated with saved settings")
+                        print(f"  - 🔄 CFPR config updated with saved settings from model dir")
                         for key, value in saved_cfpr_config.items():
                             if key not in cfpr_config:
                                 print(f"    Added: {key} = {value}")
                     cfpr_config = merged_config
+                    cfpr_config_loaded = True
                     
                 except Exception as e:
-                    print(f"  - ⚠️  Failed to load saved CFPR config: {e}")
+                    print(f"  - ⚠️  Failed to load saved CFPR config from model dir: {e}")
             else:
                 print(f"  - 📄 No saved CFPR config found at: {cfpr_config_path}")
+        
+        if not cfpr_config_loaded:
+            print(f"  - 📄 Using provided CFPR config (no saved config found)")
         
         # Create CFPR model instance - filter out transformers-specific kwargs and config (already passed as positional)
         print(f"  - Debug: kwargs keys = {list(kwargs.keys())}")
@@ -1284,6 +1315,12 @@ class FlaxCFPRIterativeT5(FlaxT5ForConditionalGeneration):
                 # Load the saved model parameters directly to preserve CFPR components
                 import flax.serialization
                 
+                # Load the base model first to get the base parameters structure
+                base_model = FlaxT5ForConditionalGeneration.from_pretrained(
+                    model_source, config=config, **kwargs
+                )
+                base_params = base_model.params
+                
                 # Try to load the full parameter structure including CFPR components
                 model_msgpack_path = os.path.join(model_source, "flax_model.msgpack")
                 if os.path.exists(model_msgpack_path):
@@ -1293,11 +1330,8 @@ class FlaxCFPRIterativeT5(FlaxT5ForConditionalGeneration):
                     enhanced_params = flax.serialization.msgpack_restore(serialized_params)
                     print(f"  - ✅ Full parameter structure loaded (includes CFPR components)")
                 else:
-                    # Fallback to standard loading if msgpack not found
-                    fine_tuned_model = FlaxT5ForConditionalGeneration.from_pretrained(
-                        model_source, config=config, **kwargs
-                    )
-                    enhanced_params = fine_tuned_model.params
+                    # Use the base model parameters if msgpack not found
+                    enhanced_params = base_params
                     print(f"  - ⚠️  Standard parameter loading used (CFPR components may be missing)")
                 
                 # Check if CFPR parameters are present and properly sized
@@ -1325,22 +1359,17 @@ class FlaxCFPRIterativeT5(FlaxT5ForConditionalGeneration):
                     except KeyError as e:
                         print(f"  - ⚠️  CFPR parameter structure mismatch: {e}")
                         print("  - Falling back to zero initialization")
-                        enhanced_params = cls._initialize_cfpr_params(fine_tuned_model.params, config, cfpr_config)
+                        enhanced_params = cls._initialize_cfpr_params(base_params, config, cfpr_config)
                         
                 else:
                     print("  - ⚠️  No CFPR parameters found in fine-tuned model")
                     print("  - Adding zero-initialized CFPR parameters to loaded T5 weights")
-                    enhanced_params = cls._initialize_cfpr_params(fine_tuned_model.params, config, cfpr_config)
+                    enhanced_params = cls._initialize_cfpr_params(base_params, config, cfpr_config)
                     
             except Exception as e:
                 print(f"  - ❌ Failed to load fine-tuned model: {e}")
                 print("  - Falling back to base model loading")
                 is_fine_tuned = False
-            
-            # Load CFPR parameters from custom directory if specified
-            if cfpr_params_dir and os.path.exists(cfpr_params_dir):
-                print(f"  🔄 Loading CFPR parameters from custom directory: {cfpr_params_dir}")
-                enhanced_params = cls._load_cfpr_params_from_dir(enhanced_params, cfpr_params_dir, config, cfpr_config)
             
             # Update model with enhanced parameters for fine-tuned case
             if is_fine_tuned:
@@ -1355,18 +1384,24 @@ class FlaxCFPRIterativeT5(FlaxT5ForConditionalGeneration):
             print("  - ✅ Base T5 model loaded with zero-initialized CFPR parameters")
             print("  - 🚨 CFPR parameters need training to be functional")
             
-            # Load CFPR parameters from custom directory if specified
-            if cfpr_params_dir and os.path.exists(cfpr_params_dir):
-                print(f"  🔄 Loading CFPR parameters from custom directory: {cfpr_params_dir}")
-                enhanced_params = cls._load_cfpr_params_from_dir(enhanced_params, cfpr_params_dir, config, cfpr_config)
-            
-            # Create CFPR model instance - filter out transformers-specific kwargs and config (already passed as positional)
+            # Create CFPR model instance for base model - filter out transformers-specific kwargs and config (already passed as positional)
             print(f"  - Debug: kwargs keys = {list(kwargs.keys())}")
             model_kwargs = {k: v for k, v in kwargs.items() 
                            if k not in ['from_pt', 'cache_dir', 'revision', 'use_auth_token', 'trust_remote_code', 'config']}
             print(f"  - Debug: filtered model_kwargs keys = {list(model_kwargs.keys())}")
             model = cls(config, cfpr_config, cfpr_params_dir=cfpr_params_dir, **model_kwargs)
             model.params = enhanced_params
+        
+        # Load CFPR parameters from custom directory if specified (applies to both fine-tuned and base models)
+        print(f"  - Debug: Checking CFPR params dir - cfpr_params_dir={cfpr_params_dir}, exists={os.path.exists(cfpr_params_dir) if cfpr_params_dir else 'N/A'}")
+        if cfpr_params_dir and os.path.exists(cfpr_params_dir):
+            print(f"  🔄 Loading CFPR parameters from custom directory: {cfpr_params_dir}")
+            model.params = cls._load_cfpr_params_from_dir(model.params, cfpr_params_dir, config, cfpr_config)
+        else:
+            if cfpr_params_dir:
+                print(f"  - ⚠️  CFPR params directory not found: {cfpr_params_dir}")
+            else:
+                print(f"  - ℹ️  No CFPR params directory specified")
         
         return model
     
@@ -1423,10 +1458,23 @@ class FlaxCFPRIterativeT5(FlaxT5ForConditionalGeneration):
         import flax.serialization
         
         try:
-            # Look for CFPR parameter file
-            cfpr_params_file = os.path.join(cfpr_params_dir, "cfpr_params.msgpack")
-            if not os.path.exists(cfpr_params_file):
-                print(f"  - ⚠️  No CFPR parameters found at: {cfpr_params_file}")
+            # Try both relative and absolute paths
+            possible_paths = [
+                cfpr_params_dir,
+                os.path.join("/kaggle/working", cfpr_params_dir.lstrip('./')) if cfpr_params_dir.startswith('./') else None
+            ]
+            possible_paths = [p for p in possible_paths if p is not None]
+            
+            cfpr_params_file = None
+            for path in possible_paths:
+                test_file = os.path.join(path, "cfpr_params.msgpack")
+                if os.path.exists(test_file):
+                    cfpr_params_file = test_file
+                    cfpr_params_dir = path  # Update to the working path
+                    break
+            
+            if cfpr_params_file is None:
+                print(f"  - ⚠️  No CFPR parameters found in any of: {[os.path.join(p, 'cfpr_params.msgpack') for p in possible_paths]}")
                 return current_params
             
             # Load CFPR parameters
@@ -1434,30 +1482,46 @@ class FlaxCFPRIterativeT5(FlaxT5ForConditionalGeneration):
                 serialized_cfpr_params = f.read()
             cfpr_params = flax.serialization.msgpack_restore(serialized_cfpr_params)
             
-            # Verify CFPR parameters are compatible
+            # Verify CFPR parameters are compatible (with safer parameter access)
             controller_hidden_size = cfpr_config.get("controller_hidden_size", config.d_model)
             
-            # Check parameter shapes
+            # Check parameter shapes (safely)
             if 'cfpr_controller' in cfpr_params:
-                controller_shape = cfpr_params['cfpr_controller']['gru_cell']['kernel'].shape
-                expected_shape = (controller_hidden_size + config.d_model, 3 * controller_hidden_size)
-                if controller_shape != expected_shape:
-                    print(f"  - ⚠️  Controller shape mismatch: {controller_shape} vs {expected_shape}")
-                    print("  - Using zero-initialized parameters instead")
-                    return current_params
+                try:
+                    # Try to access the controller kernel shape safely
+                    controller_kernel = cfpr_params['cfpr_controller'].get('gru_cell', {}).get('kernel')
+                    if controller_kernel is not None:
+                        controller_shape = controller_kernel.shape
+                        expected_shape = (controller_hidden_size + config.d_model, 3 * controller_hidden_size)
+                        if controller_shape != expected_shape:
+                            print(f"  - ⚠️  Controller shape mismatch: {controller_shape} vs {expected_shape}")
+                            print("  - Using zero-initialized parameters instead")
+                            return current_params
+                    else:
+                        print(f"  - ⚠️  Controller kernel not found in expected structure")
+                except Exception as shape_check_error:
+                    print(f"  - ⚠️  Could not verify controller shapes: {shape_check_error}")
+                    # Continue anyway - parameter loading might still work
             
             # Merge CFPR parameters with current parameters
             updated_params = {**current_params}
+            loaded_count = 0
             for key in ['cfpr_controller', 'cfpr_output_encoder', 'cfpr_context_projector']:
                 if key in cfpr_params:
                     updated_params[key] = cfpr_params[key]
+                    loaded_count += 1
                     print(f"  - ✅ Loaded {key} from custom directory")
             
-            print(f"  - 🎯 Successfully loaded CFPR parameters from: {cfpr_params_dir}")
+            if loaded_count > 0:
+                print(f"  - 🎯 Successfully loaded {loaded_count} CFPR components from: {cfpr_params_dir}")
+            else:
+                print(f"  - ⚠️  No CFPR components found in saved parameters")
             return updated_params
             
         except Exception as e:
             print(f"  - ❌ Failed to load CFPR parameters from {cfpr_params_dir}: {e}")
+            import traceback
+            traceback.print_exc()
             print("  - Using current parameters instead")
             return current_params
     

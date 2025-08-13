@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "num_cycles_train": 3,
+  "num_cycles_inference": 3,
+  "adaptive_stopping_inference": false,
+  "convergence_threshold": 0.98,
+  "controller_hidden_size": 64,
+  "show_visualization": true
+}

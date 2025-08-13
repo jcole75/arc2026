@@ -460,7 +460,8 @@ def main():
                             train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
                             
                             # Get CFPR configuration for this model
-                            cfpr_config = get_nested_setting('cfpr', model_basename, {})
+                            model_config = MODEL_SETTINGS.get(model_path_current, {})
+                            cfpr_config = model_config.get('cfpr', config.CFPR_DEFAULT_CONFIG)
                             use_cfpr = cfpr_config.get('enabled', config.CFPR_ENABLED and config.CFPR_DEFAULT_CONFIG.get('enabled', False))
                             
                             training_arguments_for_script.update({
@@ -667,7 +668,8 @@ def main():
                 if max_input_length_inf is not None: prediction_script_settings['max_input_length'] = max_input_length_inf
                 
                 # Get CFPR configuration for this model
-                cfpr_config = get_nested_setting('cfpr', model_basename, {})
+                model_config = MODEL_SETTINGS.get(model_path_current, {})
+                cfpr_config = model_config.get('cfpr', config.CFPR_DEFAULT_CONFIG)
                 use_cfpr = cfpr_config.get('enabled', config.CFPR_ENABLED and config.CFPR_DEFAULT_CONFIG.get('enabled', False))
                 
                 prediction_script_settings.update({
@@ -1020,7 +1022,8 @@ def main():
                         train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
                         
                         # Get CFPR configuration for this model
-                        cfpr_config = get_nested_setting('cfpr', model_basename, {})
+                        model_config = MODEL_SETTINGS.get(model_path_current, {})
+                        cfpr_config = model_config.get('cfpr', config.CFPR_DEFAULT_CONFIG)
                         use_cfpr = cfpr_config.get('enabled', config.CFPR_ENABLED and config.CFPR_DEFAULT_CONFIG.get('enabled', False))
                         
                         training_arguments_for_script.update({
@@ -1106,7 +1109,8 @@ def main():
                         if max_input_length_inf is not None: prediction_script_settings['max_input_length'] = max_input_length_inf
                         
                         # Get CFPR configuration for this model
-                        cfpr_config = get_nested_setting('cfpr', model_basename, {})
+                        model_config = MODEL_SETTINGS.get(model_path_current, {})
+                        cfpr_config = model_config.get('cfpr', config.CFPR_DEFAULT_CONFIG)
                         use_cfpr = cfpr_config.get('enabled', config.CFPR_ENABLED and config.CFPR_DEFAULT_CONFIG.get('enabled', False))
                         
                         prediction_script_settings.update({
