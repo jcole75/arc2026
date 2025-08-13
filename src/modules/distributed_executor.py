@@ -52,63 +52,42 @@ def train_distributed(model_path: str, dataset, reload_path: str,
         train_args['is_causal_lm'] = False
         print(f"Detected seq2seq model: {model_path}")
     
+    # Add optimized attention settings from model configuration (applies to both model types)
+    try:
+        model_specific_settings = config.MODEL_SETTINGS.get(model_path)
+        if model_specific_settings:
+            # Flash Attention settings
+            flash_attention_config = model_specific_settings.get('general', {}).get('flash_attention', {})
+            train_args['flash_attention_enabled'] = flash_attention_config.get('enabled', False)
+            train_args['flash_attention_require_fp16_bf16'] = flash_attention_config.get('require_fp16_bf16', True)
+            train_args['flash_attention_fallback_on_error'] = flash_attention_config.get('fallback_on_error', True)
+            
+            
+            # Log enabled backends
+            if train_args['flash_attention_enabled']:
+                print(f"Flash Attention enabled for training {model_path}")
+            else:
+                print(f"Standard attention enabled for training: {model_path}")
+        else:
+            print(f"Warning: No model settings found for {model_path}, using default attention settings")
+            train_args['flash_attention_enabled'] = False
+            train_args['flash_attention_require_fp16_bf16'] = True
+            train_args['flash_attention_fallback_on_error'] = True
+            train_args['sdpa_attention_enabled'] = True  # Default enable SDPA as fallback
+            train_args['sdpa_attention_fallback_on_error'] = True
+    except Exception as e:
+        print(f"Warning: Could not load optimized attention settings for training {model_path}: {e}")
+        train_args['flash_attention_enabled'] = False
+        train_args['flash_attention_require_fp16_bf16'] = True
+        train_args['flash_attention_fallback_on_error'] = True
+    
     if config.USE_TPU:
         return train_distributed_tpu(model_path, dataset, reload_path, train_args)
     else:
         return train_distributed_gpu(model_path, dataset, reload_path, train_args)
 
 
-def pretrain_distributed(dataset_files: List[str], model_path: str, output_path: str,
-                         pretrain_config: Dict) -> bool:
-    """Launches distributed pre-training using the pretraining_worker module."""
-    try:
-        # Import the pretraining worker
-        from .pretraining_worker import run_pretraining_distributed
-        
-        # Detect model type and add to config
-        model_type = config.get_model_type(model_path)
-        pretrain_config['model_type'] = model_type
-        pretrain_config['is_causal_lm'] = (model_type == 'causal_lm')
-        
-        print(f"Starting distributed pre-training...")
-        print(f"Dataset files: {len(dataset_files)}")
-        print(f"Model path: {model_path}")
-        print(f"Model type: {model_type}")
-        print(f"Output path: {output_path}")
-        print(f"Use TPU: {config.USE_TPU}")
-        
-        # Check time constraints
-        elapsed_time = time.time() - START_TIME
-        remaining_time = TOTAL_TIME - elapsed_time - BUFFER_TIME
-        
-        if remaining_time < 300:  # Less than 5 minutes remaining
-            print(f"Warning: Only {remaining_time:.1f}s remaining. Skipping pre-training.")
-            return False
-        
-        print(f"Time available for pre-training: {remaining_time:.1f}s")
-        
-        # Create output directory
-        os.makedirs(output_path, exist_ok=True)
-        
-        # Run pre-training
-        success = run_pretraining_distributed(
-            dataset_files=dataset_files,
-            model_path=model_path,
-            output_dir=output_path,
-            config=pretrain_config
-        )
-        
-        if success:
-            print(f"✅ Pre-training completed successfully. Model saved to: {output_path}")
-        else:
-            print(f"❌ Pre-training failed.")
-        
-        return success
-        
-    except Exception as e:
-        print(f"❌ Pre-training failed with exception: {e}")
-        traceback.print_exc()
-        return False
+# Old pretrain_distributed function removed - now using simple pretraining system
 
 
 def train_distributed_tpu(model_path: str, dataset, reload_path: str, 
@@ -351,7 +330,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str,
     cmd.extend(["--reload_path", reload_path])
 
     for arg_key, arg_value in train_args.items():
-        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm', 'add_gradient_noise']:
+        if arg_key in ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm', 'add_gradient_noise', 'flash_attention_enabled', 'flash_attention_require_fp16_bf16', 'flash_attention_fallback_on_error']:
             if arg_value: # If True, add the flag
                 cmd.append(f"--{arg_key}")
         elif arg_key in ['timeout', 'num_train_epochs', 'per_device_train_batch_size',
@@ -446,6 +425,28 @@ def predict_distributed(model_path: str, infer_data: Dict, keys: List[str],
         settings['model_type'] = 'seq2seq'
         settings['is_causal_lm'] = False
         print(f"Detected seq2seq model for inference: {model_path}")
+    
+    # Add optimized attention settings from model configuration
+    try:
+        model_specific_settings = config.MODEL_SETTINGS.get(model_path)
+        if model_specific_settings:
+            # Flash Attention settings
+            flash_attention_config = model_specific_settings.get('general', {}).get('flash_attention', {})
+            settings['flash_attention_enabled'] = flash_attention_config.get('enabled', False)
+            settings['flash_attention_require_fp16_bf16'] = flash_attention_config.get('require_fp16_bf16', True)
+            settings['flash_attention_fallback_on_error'] = flash_attention_config.get('fallback_on_error', True)
+            
+            
+            # Log enabled backends
+            if settings['flash_attention_enabled']:
+                print(f"Flash Attention enabled for inference {model_path}")
+            else:
+                print(f"Standard attention enabled for inference: {model_path}")
+    except Exception as e:
+        print(f"Warning: Could not load optimized attention settings for {model_path}: {e}")
+        settings['flash_attention_enabled'] = False
+        settings['flash_attention_require_fp16_bf16'] = True
+        settings['flash_attention_fallback_on_error'] = True
     
     if config.USE_TPU:
         return predict_distributed_tpu(model_path, infer_data, keys, settings)

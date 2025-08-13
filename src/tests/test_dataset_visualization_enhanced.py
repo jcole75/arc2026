@@ -59,7 +59,7 @@ def generate_datasets(num_ttt_items=50, num_inference_items=25):
     
     # Load data with the same limit as main.py in test mode
     task_limit = TEST_MODE_NUM_TASKS
-    task_data = load_data(data_path, limit=task_limit)
+    task_data = load_data(data_path, limit=task_limit, random_seed=42)
     
     if not task_data:
         print(f"❌ No data loaded from {data_path}")

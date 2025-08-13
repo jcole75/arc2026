@@ -6,10 +6,10 @@ Handles loading and preprocessing of challenge data
 import json
 import sys
 from typing import Dict, Optional
-from random import sample
+from random import sample, seed
 from .grid_utils import is_grid
 
-def load_data(data_path: str, limit: Optional[int] = None) -> Dict[str, Dict]:
+def load_data(data_path: str, limit: Optional[int] = None, random_seed: Optional[int] = None) -> Dict[str, Dict]:
     """Loads and preprocesses data from JSON file."""
     print(f"Loading data from {data_path}...")
     
@@ -27,6 +27,9 @@ def load_data(data_path: str, limit: Optional[int] = None) -> Dict[str, Dict]:
     all_challenge_ids = sorted(raw_data.keys())
     
     if limit is not None and limit > 0:
+        # Set random seed for reproducible sampling if provided
+        if random_seed is not None:
+            seed(random_seed)
         # Sample at challenge level, not task level
         num_challenges_to_sample = min(limit, len(all_challenge_ids))
         sampled_challenge_ids = sample(all_challenge_ids, num_challenges_to_sample)

@@ -14,6 +14,7 @@ import traceback # For detailed error printing
 
 from .modules.config import *
 from .modules import config
+from .modules.config import get_ensemble_settings
 
 # Import torch only if not using TPU
 if not USE_TPU:
@@ -25,7 +26,7 @@ else:
     torch = None
 from .modules.data_loader import load_data
 from .modules.dataset_generator import make_datasets, prep_ttt_dataset
-from .modules.distributed_executor import train_distributed, predict_distributed, pretrain_distributed
+from .modules.distributed_executor import train_distributed, predict_distributed
 from .modules.submission_handler import make_submission
 from .modules.confidence_filter import apply_confidence_filter
 from .modules.utils import (setup_multiprocessing, cleanup_directories, setup_kaggle_environment, 
@@ -180,7 +181,7 @@ def main():
         all_task_data_complete = load_data(DATA_PATH, limit=None)  # Load all challenges
         
         print(f"TEST_MODE: Sampling {TEST_MODE_NUM_TASKS} challenges for processing...")
-        all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS)  # Load subset for processing
+        all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS, random_seed=42)  # Load subset for processing with fixed seed
         
         if not all_task_data_complete:
             print("Critical Error: No complete data loaded. Submission cannot be generated. Exiting.", file=sys.stderr)
@@ -215,26 +216,41 @@ def main():
     
     # aggregated_predictions will store the final, processed grids for each task key
     # Initialize with all submission task keys, but only processing tasks will get predictions
-    aggregated_predictions = {key: [] for key in all_task_keys_for_submission} 
+    aggregated_predictions = {key: [] for key in all_task_keys_for_submission}
+    
+    # Initialize granular prediction tracking structures
+    # per_run_predictions[model_idx][run_idx][task_key] = [predictions]  
+    per_run_predictions = {}
+    # per_model_predictions[model_idx][task_key] = [predictions]
+    per_model_predictions = {}
+    # Track model paths for reporting
+    model_paths_for_tracking = [] 
     
     # Create initial empty submission file for safety
     print("Creating initial submission file...")
     make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
     
-    # Pre-training phase (if enabled)
-    if PRETRAINING_ENABLED:
+    # Pre-training phase (if any models have pretraining config)
+    from .modules.pretraining import run_pretraining_for_model, has_pretraining_config
+    
+    # Check if any models need pretraining
+    models_needing_pretraining = []
+    for model_path in MODEL_PATHS:
+        if has_pretraining_config(model_path):
+            models_needing_pretraining.append(model_path)
+    
+    if models_needing_pretraining:
         print("\n" + "="*70)
-        print("🚀 PRE-TRAINING PHASE")
+        print("🚀 SIMPLE PRETRAINING PHASE")
         print("="*70)
-        
-        from .modules.config import get_pretraining_config
-        pretraining_config = get_pretraining_config()
-        
-        print(f"Pre-training mode: {pretraining_config['mode']}")
         print(f"Target devices: {'TPU' if USE_TPU else 'GPU'}")
+        print(f"Found {len(models_needing_pretraining)} models with pretraining configuration")
         
-        # Run pre-training for each model that doesn't exist as pre-trained version
+        # Run pre-training for each model with pretraining config
         for model_idx, model_path_current in enumerate(MODEL_PATHS):
+            if not has_pretraining_config(model_path_current):
+                continue  # Skip models without pretraining config
+                
             model_basename = os.path.basename(model_path_current)
             
             # Check if this is a local dummy model (skip pre-training)
@@ -247,11 +263,14 @@ def main():
                 print(f"Time limit approaching. Stopping pre-training phase.")
                 break
             
-            # Define pre-trained model path
-            pretrained_model_path = os.path.join(
-                pretraining_config['paths']['output_base_path'],
-                f"{model_basename}_pretrained"
-            )
+            # Determine where the pretrained model should be saved
+            from .modules.config import get_pretraining_config_for_model
+            pretraining_config = get_pretraining_config_for_model(model_path_current)
+            
+            if 'output_directory' in pretraining_config and pretraining_config['output_directory']:
+                pretrained_model_path = pretraining_config['output_directory']
+            else:
+                pretrained_model_path = f"{model_path_current}_pretrained"
             
             # Check if pre-trained model already exists
             if os.path.exists(pretrained_model_path) and os.path.exists(os.path.join(pretrained_model_path, "config.json")):
@@ -260,37 +279,16 @@ def main():
                 MODEL_PATHS[model_idx] = pretrained_model_path
                 continue
             
-            # Get dataset files for pre-training
-            dataset_files = pretraining_config['datasets']['dataset_files']
-            if not dataset_files:
-                print(f"⚠️  No dataset files configured for pre-training. Skipping {model_basename}")
-                continue
-            
-            # Filter existing dataset files
-            existing_dataset_files = [f for f in dataset_files if os.path.exists(f)]
-            if not existing_dataset_files:
-                print(f"⚠️  No existing dataset files found for pre-training {model_basename}")
-                print(f"    Configured files: {dataset_files}")
-                continue
-            
             print(f"\n--- Pre-training Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename} ---")
-            print(f"Using {len(existing_dataset_files)} dataset files")
-            print(f"Output path: {pretrained_model_path}")
             
             # Run pre-training
             pretrain_start_time = time.time()
-            success = pretrain_distributed(
-                dataset_files=existing_dataset_files,
-                model_path=model_path_current,
-                output_path=pretrained_model_path,
-                pretrain_config=pretraining_config
-            )
-            
+            success = run_pretraining_for_model(model_path_current)
             pretrain_duration = time.time() - pretrain_start_time
             
             if success:
                 print(f"✅ Pre-training completed in {pretrain_duration:.1f}s")
-                # Update model path to use pre-trained version
+                # Update model path to use pre-trained version  
                 MODEL_PATHS[model_idx] = pretrained_model_path
                 print(f"Updated model path: {MODEL_PATHS[model_idx]}")
             else:
@@ -298,10 +296,10 @@ def main():
                 print(f"Continuing with original model: {model_path_current}")
         
         print("\n" + "="*70)
-        print("✅ PRE-TRAINING PHASE COMPLETED")
+        print("✅ PRETRAINING PHASE COMPLETED")
         print("="*70)
     else:
-        print("Pre-training disabled. Proceeding with original models.")
+        print("No models found with pretraining configuration. Proceeding with original models.")
     
     # Track scoring progress for delta calculations
     last_score = 0.0
@@ -356,12 +354,24 @@ def main():
         num_ensemble_runs = get_nested_setting('self_ensemble_count', 'training', 1)
         model_averaging_enabled = get_nested_setting('model_averaging', 'training', False)
         
+        # Get ensemble control settings for this model
+        ensemble_settings = get_ensemble_settings(model_path_current)
+        enable_self_ensemble = ensemble_settings['enable_self_ensemble']
+        enable_model_ensemble = ensemble_settings['enable_model_ensemble']
+        enable_run_tracking = ensemble_settings['enable_run_tracking']
+        
         print(f"\n{'='*70}")
         print(f"🚀 {RUN_TITLE}")
         print(f"📍 Processing Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
         print(f"  Model Type: {model_type.upper()} ({'Causal LM (decoder-only)' if is_causal_model else 'Seq2Seq (encoder-decoder)'})")
         print(f"  TTT Enabled: {is_ttt_enabled_for_model}, AIRV Enabled: {is_airv_enabled_for_model}, Ensemble Runs: {num_ensemble_runs}")
         print(f"  Model Averaging: {model_averaging_enabled}")
+        print(f"  Ensemble Control - Self: {enable_self_ensemble}, Model: {enable_model_ensemble}, Run Tracking: {enable_run_tracking}")
+        
+        # Initialize tracking structures for this model
+        model_paths_for_tracking.append(model_path_current)
+        per_run_predictions[model_idx] = {}
+        per_model_predictions[model_idx] = {key: [] for key in all_task_keys_for_submission}
         
         # Show different length parameters for causal LM vs seq2seq
         if is_causal_model:
@@ -803,7 +813,20 @@ def main():
                                 total_successfully_decoded_final_all_runs += 1
                                 run_stats["valid_outputs"] += 1
                                 final_grids_for_task_key_this_run.append(final_decoded_grid)
-                    aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
+                    
+                    # For model averaging mode, treat as a single run (run_num = 0)
+                    # Track predictions at different granularity levels
+                    if 0 not in per_run_predictions[model_idx]:
+                        per_run_predictions[model_idx][0] = {key: [] for key in all_task_keys_for_submission}
+                    per_run_predictions[model_idx][0][task_key].extend(final_grids_for_task_key_this_run)
+                    
+                    # Add to model-level predictions based on ensemble settings
+                    if enable_self_ensemble:
+                        per_model_predictions[model_idx][task_key].extend(final_grids_for_task_key_this_run)
+                    
+                    # Add to global aggregated predictions based on ensemble settings
+                    if enable_model_ensemble:
+                        aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
                 
                 print(f"Inference completed. Generated {run_stats['raw_outputs']} raw outputs, {run_stats['parsed_outputs']} parsed, {run_stats['valid_outputs']} valid")
                 
@@ -871,6 +894,9 @@ def main():
                 
                 run_start_time = time.time()
                 print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
+                
+                # Initialize per-run prediction tracking
+                per_run_predictions[model_idx][run_num] = {key: [] for key in all_task_keys_for_submission}
                 
                 # Ensure submission file exists before this run (safety check)
                 if not os.path.exists(SUBMISSION_PATH):
@@ -1254,7 +1280,17 @@ def main():
                                     total_successfully_decoded_final_all_runs += 1
                                     run_stats["valid_outputs"] += 1
                                     final_grids_for_task_key_this_run.append(final_decoded_grid)
-                        aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
+                        
+                        # Track predictions at different granularity levels
+                        per_run_predictions[model_idx][run_num][task_key].extend(final_grids_for_task_key_this_run)
+                        
+                        # Add to model-level predictions based on ensemble settings
+                        if enable_self_ensemble:
+                            per_model_predictions[model_idx][task_key].extend(final_grids_for_task_key_this_run)
+                        
+                        # Add to global aggregated predictions based on ensemble settings
+                        if enable_model_ensemble:
+                            aggregated_predictions[task_key].extend(final_grids_for_task_key_this_run)
                     
                     print(f"Inference and post-processing complete for {len(raw_predictions_from_run_complex)} tasks in this run.")
                     
@@ -1590,7 +1626,20 @@ def main():
     if current_run_logger:
         run_log_data = current_run_logger.run_data
     
-    scoring_results = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, augmentation_metadata, run_log_data, aggregated_predictions)
+    # Prepare granular scoring data
+    granular_scoring_data = {
+        'per_run_predictions': per_run_predictions,
+        'per_model_predictions': per_model_predictions,
+        'model_paths_for_tracking': model_paths_for_tracking,
+        'ensemble_settings_per_model': []
+    }
+    
+    # Collect ensemble settings for each model for scoring reference
+    for model_path in model_paths_for_tracking:
+        ensemble_settings = get_ensemble_settings(model_path)
+        granular_scoring_data['ensemble_settings_per_model'].append(ensemble_settings)
+    
+    scoring_results = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, augmentation_metadata, run_log_data, aggregated_predictions, granular_scoring_data)
     
     # Log scoring results if available
     if scoring_results:

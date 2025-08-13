@@ -23,7 +23,7 @@ def test_augmentation_framework():
     
     # Load test data
     data_path = get_data_path()
-    train_data = load_data(data_path, limit=3)  # Load just 3 tasks for testing
+    train_data = load_data(data_path, limit=3, random_seed=42)  # Load just 3 tasks for testing
     
     if not train_data:
         print("ERROR: No training data loaded")
@@ -134,7 +134,7 @@ def test_backward_compatibility():
     
     # Load a simple task
     data_path = get_data_path()
-    train_data = load_data(data_path, limit=1)
+    train_data = load_data(data_path, limit=1, random_seed=42)
     
     if train_data:
         task_key = list(train_data.keys())[0]

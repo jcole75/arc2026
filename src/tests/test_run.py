@@ -33,7 +33,7 @@ try:
     from src.modules.data_loader import load_data
     
     # Use config variables directly
-    all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS)
+    all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS, random_seed=42)
     print(f"✓ Data loaded successfully")
     print(f"  - Number of tasks loaded: {len(all_task_data)}")
     print(f"  - Task keys: {list(all_task_data.keys())}")
