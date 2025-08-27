@@ -100,6 +100,8 @@ class ModelArguments:
     cfpr_show_visualization: bool = False
     cfpr_params_load_dir: Optional[str] = None  # Directory to load existing CFPR parameters from
     cfpr_params_save_dir: Optional[str] = None  # Directory to save CFPR parameters to (separate from model)
+    # Separate learning rates
+    cfpr_learning_rate: Optional[float] = None  # Learning rate for CFPR parameters (if None, uses main learning_rate)
 
 @dataclass
 class DataTrainingArguments:
@@ -150,11 +152,32 @@ def create_learning_rate_fn(train_ds_size, train_batch_size, num_train_epochs, n
     decay_fn = optax.linear_schedule(init_value=learning_rate, end_value=0, transition_steps=num_train_steps - num_warmup_steps)
     return optax.join_schedules(schedules=[warmup_fn, decay_fn], boundaries=[num_warmup_steps])
 
-def create_optimizer(learning_rate_fn, weight_decay):
+def create_optimizer(learning_rate_fn, weight_decay, cfpr_learning_rate_fn=None):
     def decay_mask_fn(params):
         flat_params = traverse_util.flatten_dict(params)
         return traverse_util.unflatten_dict({path: (path[-1] != "bias") for path in flat_params})
-    return optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
+    
+    if cfpr_learning_rate_fn is not None:
+        # Create separate optimizers for CFPR and T5 parameters using multi_transform
+        def param_label_fn(params):
+            flat_params = traverse_util.flatten_dict(params)
+            # Label parameters as 'cfpr' or 't5'
+            labels = {}
+            for path in flat_params:
+                # Check if this is a CFPR parameter (cfpr_controller, output_encoder, etc.)
+                is_cfpr_param = any(cfpr_key in path for cfpr_key in ['cfpr_controller', 'output_encoder'])
+                labels[path] = 'cfpr' if is_cfpr_param else 't5'
+            return traverse_util.unflatten_dict(labels)
+        
+        transforms = {
+            'cfpr': optax.adamw(learning_rate=cfpr_learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn),
+            't5': optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
+        }
+        
+        return optax.multi_transform(transforms, param_label_fn)
+    else:
+        # Standard single learning rate optimizer
+        return optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
 
 def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=False, gradient_noise_scale=0.0, use_cfpr=False):
     # Split the key from the state to get a new state key and a key for this step's random ops.
@@ -319,7 +342,16 @@ def main():
         return
 
     learning_rate_fn = create_learning_rate_fn(len(train_dataset), train_batch_size, num_epochs, training_args.warmup_steps, training_args.learning_rate)
-    optimizer = create_optimizer(learning_rate_fn, training_args.weight_decay)
+    
+    # Create separate CFPR learning rate schedule if specified
+    cfpr_learning_rate_fn = None
+    if model_args.use_cfpr and model_args.cfpr_learning_rate is not None:
+        cfpr_learning_rate_fn = create_learning_rate_fn(len(train_dataset), train_batch_size, num_epochs, training_args.warmup_steps, model_args.cfpr_learning_rate)
+        logger.info(f"Using separate CFPR learning rate: {model_args.cfpr_learning_rate} (T5 learning rate: {training_args.learning_rate})")
+    elif model_args.use_cfpr:
+        logger.info(f"Using same learning rate for both CFPR and T5 parameters: {training_args.learning_rate}")
+    
+    optimizer = create_optimizer(learning_rate_fn, training_args.weight_decay, cfpr_learning_rate_fn)
     
     # Add dropout_rng to state for gradient noise
     class TrainStateWithRng(train_state.TrainState):
