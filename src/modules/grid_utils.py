@@ -199,7 +199,7 @@ def output_to_grid(output: str) -> Optional[List[List[int]]]:
                 # Pad the row by appending the last_char
                 padded_row = p_row + [last_char] * (max_len - current_len)
                 final_rows.append(padded_row)
-                print(f"[DEBUG] Padded a row from length {current_len} to {max_len} using char '{last_char}'.")
+                # print(f"[DEBUG] Padded a row from length {current_len} to {max_len} using char '{last_char}'.")
             else: # current_len > max_len
                 # This case should not be reached if max_len was correctly found.
                 print(f"[DEBUG] Row length {current_len} is unexpectedly greater than calculated max_len {max_len}. Row: {p_row}. Original grid_str: '{grid_str}'")
