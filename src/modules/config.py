@@ -708,29 +708,30 @@ MODEL_SETTINGS = {
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
-                    'rate': 0.1,
+                    'rate': 0.5,
                 },
                 'inference': {
-                    'enabled': False,
-                    'rate': 0.1,
+                    'enabled': True,
+                    'rate': 0.2,
                 }
             }
         },
         'cfpr': {
-            'enabled': True,
+            'enabled': False,
             'checkpoint_dir': './cfpr_checkpoints',  # Use separate directory for CFPR parameters
             'num_cycles_train': 3,
             'num_cycles_inference': 3,
-            'controller_hidden_size': 64,
+            'controller_hidden_size': 512,
             'simplified_mode': False,
             'adaptive_stopping_inference': True,
             'convergence_threshold': 0.99,
             'context_injection_method': 'gated',
             'show_visualization': True,
-            'visualization_delay': 0.3
+            'visualization_delay': 0.3,
+            'learning_rate': 1e-4  # Separate learning rate for CFPR parameters (higher than T5)
         },
         'training': {
-            'self_ensemble_count': 5,
+            'self_ensemble_count': 3,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -739,9 +740,9 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 2,  # Use batch size 1 for CFPR to prevent memory issues
+            'train_batch_size': 3,  # Use batch size 1 for CFPR to prevent memory issues
             'trainable_layer_patterns': None,
-            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 100000,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
@@ -773,13 +774,45 @@ MODEL_SETTINGS = {
             'use_dynamic_batching': False if not USE_TPU else False,
             'max_tokens_per_batch': 200000,
             # Diverse beam search settings
-            'use_diverse_beam_search': True,  # Disabled for this model (num_beams=1)
+            'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
             'diverse_num_groups': 2,
             'diverse_penalty': 0.6,
             # GPU OOM handling settings
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        },
+        'ttrl': {
+            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'beam_search': {
+                'num_beams': 2,                 # Number of beams for candidate generation
+                'num_return_sequences': 2,      # Number of candidates per input
+                'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
+                'num_beam_groups': 2,           # Beam groups for diverse search
+                'temperature': 1.2,             # Generation temperature
+                
+                # Per-task sampling strategy (replaces legacy percentage-based sampling)
+                'samples_per_task': 1,              # Number of samples per task for TTRL training
+                'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
+                'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
+            },
+            'dpo_training': {
+                'enabled': True,                # Enable DPO training phase
+                'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
+                'num_train_epochs': 1.0,        # Number of DPO training epochs
+                'batch_size': 1,                # DPO training batch size per device
+                'beta': 0.1,                    # DPO temperature parameter
+                'reference_free': False,        # Use reference-free DPO
+                'warmup_steps': 20,             # Warmup steps for DPO
+                'gradient_accumulation_steps': 16, # Gradient accumulation for DPO
+                'weight_decay': 0.01,            # Weight decay for DPO
+                'logging_steps': 50,            # Logging frequency for DPO
+            },
+            'compatibility': {
+                'requires_ttt': True,           # TTRL requires regular TTT to be enabled
+                'run_after_ttt': True,          # Run TTRL after regular TTT phase
+                'use_ttt_model': True,          # Use TTT-trained model as starting point
+            }
         },
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
@@ -1323,6 +1356,38 @@ MODEL_SETTINGS = {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False       # Track and report scores for individual runs
+        },
+        'ttrl': {
+            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'beam_search': {
+                'num_beams': 8,                 # Number of beams for candidate generation
+                'num_return_sequences': 6,      # Number of candidates per input
+                'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
+                'num_beam_groups': 2,           # Beam groups for diverse search
+                'temperature': 1.2,             # Generation temperature
+                
+                # Per-task sampling strategy (replaces legacy percentage-based sampling)
+                'samples_per_task': 2,              # Number of samples per task for TTRL training
+                'selection_strategy': 'max_diff',   # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
+                'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
+            },
+            'dpo_training': {
+                'enabled': True,                # Enable DPO training phase
+                'learning_rate': 1e-6,          # Lower learning rate for DPO fine-tuning
+                'num_train_epochs': 1.0,        # Number of DPO training epochs
+                'batch_size': 4,                # DPO training batch size per device
+                'beta': 0.1,                    # DPO temperature parameter
+                'reference_free': False,        # Use reference-free DPO
+                'warmup_steps': 50,             # Warmup steps for DPO
+                'gradient_accumulation_steps': 2, # Gradient accumulation for DPO
+                'weight_decay': 0.0,            # Weight decay for DPO
+                'logging_steps': 50,            # Logging frequency for DPO
+            },
+            'compatibility': {
+                'requires_ttt': True,           # TTRL requires regular TTT to be enabled
+                'run_after_ttt': True,          # Run TTRL after regular TTT phase
+                'use_ttt_model': True,          # Use TTT-trained model as starting point
+            }
         }
     },
     'local-dummy-model': {
@@ -1579,6 +1644,36 @@ def get_causal_lm_config():
     """Get causal LM configuration"""
     return CAUSAL_LM_CONFIG
 
+def get_ttrl_config(model_path):
+    """
+    Get TTRL (Test-Time Reinforcement Learning) configuration for a model.
+    
+    Args:
+        model_path (str): Path to the model
+        
+    Returns:
+        dict: TTRL configuration or None if TTRL is disabled
+    """
+    if model_path not in MODEL_SETTINGS:
+        return None
+        
+    model_config = MODEL_SETTINGS[model_path]
+    if 'ttrl' not in model_config:
+        return None
+        
+    ttrl_config = model_config['ttrl']
+    
+    # Check if TTRL is enabled
+    if not ttrl_config.get('enabled', False):
+        return None
+        
+    return ttrl_config
+
+def is_ttrl_enabled(model_path):
+    """Check if TTRL is enabled for a specific model"""
+    ttrl_config = get_ttrl_config(model_path)
+    return ttrl_config is not None
+
 # =============================================================================
 # CYCLIC FORWARD PASS REVISION (CFPR) WRAPPER CONFIGURATION
 # =============================================================================
@@ -1605,6 +1700,9 @@ CFPR_DEFAULT_CONFIG = {
     'controller_hidden_size': 64,  # Hidden dimension of the GRU controller.
                                     # Should ideally match the T5 model's hidden size (d_model).
     'context_injection_method': 'gated', # Method to inject context ('gated' or 'additive')
+    
+    # --- Learning Rate Settings ---
+    'learning_rate': None,  # Separate learning rate for CFPR parameters (if None, uses main T5 learning rate)
     
     # --- Persistence Settings ---
     'checkpoint_dir': './cfpr_checkpoints',  # Directory to save/load CFPR parameters
@@ -2125,32 +2223,209 @@ class RunLogger:
         self.run_data["status"] = status
         self.save_run_data()
     
-    def save_run_data(self):
-        """Save run data to file"""
+    def save_run_data(self, max_size_mb=10):
+        """Save run data to file with size limits"""
         try:
+            # Create a trimmed version of run_data if it's getting too large
+            run_data_to_save = self.run_data.copy()
+            
+            # First, serialize to check size
+            test_content = json.dumps(run_data_to_save, indent=2, default=str)
+            content_size_mb = len(test_content.encode('utf-8')) / (1024 * 1024)
+            
+            if content_size_mb > max_size_mb:
+                print(f"Warning: Run log is large ({content_size_mb:.1f}MB), trimming data")
+                
+                # Trim large sections that can grow unbounded
+                if 'models' in run_data_to_save:
+                    for model_data in run_data_to_save['models'].values():
+                        # Limit model outputs and predictions
+                        if 'outputs' in model_data and isinstance(model_data['outputs'], list):
+                            if len(model_data['outputs']) > 100:
+                                model_data['outputs'] = model_data['outputs'][:50] + ["... truncated ..."] + model_data['outputs'][-50:]
+                        
+                        # Limit training logs
+                        if 'training_logs' in model_data and isinstance(model_data['training_logs'], list):
+                            if len(model_data['training_logs']) > 500:
+                                model_data['training_logs'] = model_data['training_logs'][:100] + ["... truncated ..."] + model_data['training_logs'][-100:]
+                
+                # Limit task results 
+                if 'task_results' in run_data_to_save and isinstance(run_data_to_save['task_results'], dict):
+                    if len(run_data_to_save['task_results']) > 100:
+                        # Keep first 50 and last 50 tasks
+                        task_items = list(run_data_to_save['task_results'].items())
+                        limited_tasks = dict(task_items[:50] + [("... truncated ...", "truncated")] + task_items[-50:])
+                        run_data_to_save['task_results'] = limited_tasks
+                
+                # Re-check size after trimming
+                test_content = json.dumps(run_data_to_save, indent=2, default=str)
+                new_size_mb = len(test_content.encode('utf-8')) / (1024 * 1024)
+                print(f"Trimmed log size: {new_size_mb:.1f}MB")
+                
+                # If still too large, further reduce
+                if new_size_mb > max_size_mb:
+                    print(f"Warning: Log still large after trimming, keeping only essential data")
+                    # Keep only essential data
+                    essential_data = {
+                        "run_id": run_data_to_save.get("run_id"),
+                        "run_title": run_data_to_save.get("run_title"),
+                        "start_time": run_data_to_save.get("start_time"),
+                        "end_time": run_data_to_save.get("end_time"),
+                        "status": run_data_to_save.get("status"),
+                        "config": run_data_to_save.get("config", {}),
+                        "summary": run_data_to_save.get("summary", {}),
+                        "note": "Log data truncated due to size limits"
+                    }
+                    run_data_to_save = essential_data
+            
             with open(self.run_log_file, 'w') as f:
-                json.dump(self.run_data, f, indent=2, default=str)
+                json.dump(run_data_to_save, f, indent=2, default=str)
+                
         except Exception as e:
             print(f"Warning: Failed to save run log: {e}")
+            # Try to save just essential data
+            try:
+                essential_data = {
+                    "run_id": self.run_id,
+                    "start_time": self.start_time,
+                    "error": str(e),
+                    "note": "Partial log due to save error"
+                }
+                with open(self.run_log_file, 'w') as f:
+                    json.dump(essential_data, f, indent=2)
+            except Exception as e2:
+                print(f"Warning: Failed to save even essential run log data: {e2}")
 
-def get_all_run_logs():
-    """Get all run logs sorted by start time (newest first)"""
+def cleanup_old_run_logs(max_logs=50, max_age_days=30):
+    """Clean up old run logs to prevent accumulation"""
+    run_logs_dir = get_run_logs_dir()
+    if not os.path.exists(run_logs_dir):
+        return
+    
+    log_files = []
+    current_time = time.time()
+    
+    # Collect all log files with their info
+    for filename in os.listdir(run_logs_dir):
+        if filename.endswith('.json') and filename.startswith('run_'):
+            filepath = os.path.join(run_logs_dir, filename)
+            try:
+                stat = os.stat(filepath)
+                log_files.append({
+                    'filename': filename,
+                    'filepath': filepath,
+                    'mtime': stat.st_mtime,
+                    'size': stat.st_size,
+                    'age_days': (current_time - stat.st_mtime) / (24 * 3600)
+                })
+            except Exception as e:
+                print(f"Warning: Could not stat log file {filename}: {e}")
+    
+    # Sort by modification time, newest first
+    log_files.sort(key=lambda x: x['mtime'], reverse=True)
+    
+    files_deleted = 0
+    
+    # Remove files older than max_age_days
+    for log_file in log_files:
+        if log_file['age_days'] > max_age_days:
+            try:
+                os.remove(log_file['filepath'])
+                print(f"Deleted old log file: {log_file['filename']} (age: {log_file['age_days']:.1f} days)")
+                files_deleted += 1
+            except Exception as e:
+                print(f"Warning: Could not delete old log file {log_file['filename']}: {e}")
+    
+    # Keep only the newest max_logs files
+    remaining_files = [f for f in log_files if os.path.exists(f['filepath'])]
+    if len(remaining_files) > max_logs:
+        files_to_delete = remaining_files[max_logs:]
+        for log_file in files_to_delete:
+            try:
+                os.remove(log_file['filepath'])
+                print(f"Deleted excess log file: {log_file['filename']}")
+                files_deleted += 1
+            except Exception as e:
+                print(f"Warning: Could not delete excess log file {log_file['filename']}: {e}")
+    
+    if files_deleted > 0:
+        print(f"Cleaned up {files_deleted} old log files")
+
+
+def get_all_run_logs(max_file_size_mb=50):
+    """Get all run logs sorted by start time (newest first) with size limits"""
     run_logs_dir = get_run_logs_dir()
     if not os.path.exists(run_logs_dir):
         return []
     
+    # Clean up old logs first
+    cleanup_old_run_logs()
+    
     run_logs = []
+    max_file_size_bytes = max_file_size_mb * 1024 * 1024
+    
     for filename in os.listdir(run_logs_dir):
         if filename.endswith('.json') and filename.startswith('run_'):
+            filepath = os.path.join(run_logs_dir, filename)
             try:
-                with open(os.path.join(run_logs_dir, filename), 'r') as f:
-                    run_data = json.load(f)
+                # Check file size before trying to read
+                file_size = os.path.getsize(filepath)
+                if file_size > max_file_size_bytes:
+                    print(f"Warning: Skipping large log file {filename} (size: {file_size / (1024*1024):.1f}MB)")
+                    # Delete extremely large files
+                    if file_size > max_file_size_bytes * 2:  # If over 2x the limit
+                        try:
+                            os.remove(filepath)
+                            print(f"Deleted extremely large log file: {filename}")
+                        except Exception as e:
+                            print(f"Warning: Could not delete large log file {filename}: {e}")
+                    continue
+                
+                # Try to read the file with size protection
+                with open(filepath, 'r') as f:
+                    # Read only first part if file is large
+                    if file_size > max_file_size_bytes // 2:
+                        content = f.read(max_file_size_bytes // 2)
+                        if not content.strip().endswith('}'):
+                            print(f"Warning: Truncating potentially corrupted large log file {filename}")
+                            continue
+                        run_data = json.loads(content)
+                    else:
+                        run_data = json.load(f)
+                    
                     run_logs.append(run_data)
+                    
+            except json.JSONDecodeError as e:
+                print(f"Warning: Failed to parse JSON in log file {filename}: {e}")
+                # Remove corrupted files
+                try:
+                    file_size = os.path.getsize(filepath)
+                    if file_size > 1024 * 1024:  # If > 1MB, likely corrupted
+                        print(f"Removing large corrupted log file: {filename}")
+                        os.remove(filepath)
+                except Exception as cleanup_e:
+                    print(f"Warning: Could not clean up corrupted log file {filename}: {cleanup_e}")
+                    
             except Exception as e:
                 print(f"Warning: Failed to load run log {filename}: {e}")
+                # If file is causing memory issues, remove it
+                try:
+                    file_size = os.path.getsize(filepath)
+                    if file_size > max_file_size_bytes:
+                        print(f"Removing problematic large log file: {filename}")
+                        os.remove(filepath)
+                except Exception as cleanup_e:
+                    print(f"Warning: Could not clean up problematic log file {filename}: {cleanup_e}")
     
     # Sort by start time, newest first
     run_logs.sort(key=lambda x: x.get('start_time', 0), reverse=True)
+    
+    # Limit the number of logs returned to prevent memory issues
+    max_logs_returned = 100
+    if len(run_logs) > max_logs_returned:
+        print(f"Limiting returned logs to most recent {max_logs_returned} entries")
+        run_logs = run_logs[:max_logs_returned]
+    
     return run_logs
 
 # Global run logger instance (will be initialized in main.py)
