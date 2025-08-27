@@ -49,6 +49,84 @@ from .visuals import plot_riddle_two_rows
 from . import config
 
 
+def calculate_average_correct_position(vote_metadata: Dict, solutions: Dict, attempted_task_keys: List[str]) -> Optional[float]:
+    """
+    Calculate the average position of correct answers in the vote count rankings.
+    
+    Args:
+        vote_metadata: Dict with vote counts for each task
+        solutions: Dict with correct answers for each task
+        attempted_task_keys: List of attempted task keys
+        
+    Returns:
+        Average position (1-indexed) where 1 is best (most votes), or None if no correct answers found
+    """
+    if not vote_metadata or not solutions:
+        return None
+    
+    positions = []
+    
+    # Parse attempted task keys to get base task IDs
+    attempted_base_tasks = set()
+    for task_key in attempted_task_keys:
+        # Handle split task IDs (e.g., "0000000b_0" -> "0000000b")
+        parts = task_key.rsplit('_', 1)
+        if len(parts) == 2 and parts[1].isdigit():
+            base_task = parts[0]
+        else:
+            base_task = task_key
+        attempted_base_tasks.add(base_task)
+    
+    # Check each attempted task
+    for task_id in attempted_base_tasks:
+        if task_id not in solutions:
+            continue
+            
+        solution_data = solutions[task_id]
+        if 'test' not in solution_data:
+            continue
+            
+        # Check each test item in this task
+        for test_idx, correct_output in enumerate(solution_data['test']):
+            # correct_output is already the full grid for this test item
+                
+            # Get the task key for this specific test item
+            task_key_for_item = f"{task_id}_{test_idx}"
+            
+            if task_key_for_item not in vote_metadata:
+                continue
+                
+            vote_data = vote_metadata[task_key_for_item]
+            vote_counts = vote_data.get('vote_counts', {})
+            
+            if not vote_counts:
+                continue
+                
+            # Sort unique predictions by vote count (descending)
+            sorted_predictions = sorted(vote_counts.items(), key=lambda x: x[1], reverse=True)
+            
+            # Find position of this correct answer in the sorted list
+            correct_str = str(correct_output)
+            
+            for position, (pred_str, vote_count) in enumerate(sorted_predictions, 1):
+                try:
+                    # Parse the prediction string back to grid for comparison
+                    pred_grid = eval(pred_str)
+                    if pred_grid == correct_output:
+                        positions.append(position)
+                        break
+                except:
+                    # If parsing fails, try direct string comparison
+                    if pred_str == correct_str:
+                        positions.append(position)
+                        break
+    
+    if positions:
+        return sum(positions) / len(positions)
+    else:
+        return None
+
+
 def flatten(matrix: List[List[int]]) -> List[int]:
     """Flatten a 2D matrix into a 1D list."""
     return [item for row in matrix for item in row]
@@ -416,6 +494,13 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
             "average_weight_per_item": avg_weight,
         }
 
+    # Calculate average position of correct answers in vote rankings
+    avg_correct_position = None
+    if vote_metadata:
+        avg_correct_position = calculate_average_correct_position(vote_metadata, solutions, attempted_task_keys)
+        if avg_correct_position is not None:
+            overall_stats["average_correct_answer_position"] = avg_correct_position
+
     # Add augmentation metadata if provided
     result = {
         "task_results": task_results,
@@ -460,6 +545,10 @@ def print_scoring_summary(scoring_results: Dict):
     print(f"  • Top-Max Accuracy: {stats['attempted_top_max_score']:.3f} ({stats['attempted_top_max_score']*100:.1f}%) - {attempted_top_max_raw}/{stats['attempted_tasks']} tasks (avg {stats['attempted_max_attempts_avg']:.1f} attempts)")
     print(f"  • Pixel Accuracy (Top-1): {stats['attempted_pixel_accuracy_top1']:.3f} ({stats['attempted_pixel_accuracy_top1']*100:.1f}%)")
     print(f"  • Pixel Accuracy (Top-2): {stats['attempted_pixel_accuracy_top2']:.3f} ({stats['attempted_pixel_accuracy_top2']*100:.1f}%)")
+    # Display average position of correct answers if available
+    if "average_correct_answer_position" in stats:
+        avg_pos = stats["average_correct_answer_position"]
+        print(f"  • Average correct answer position: {avg_pos:.1f} (1=highest votes)")
     
     print(f"\n🌍 Overall Accuracy (All Tasks):")
     overall_top1_raw = int(stats['overall_top1_score'] * stats['total_tasks'])
