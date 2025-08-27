@@ -135,6 +135,9 @@ train_dataset_prepared/
 run_inference_worker.py
 run_training.py
 
+# TTRL inspection datasets
+ttrl_datasets/
+
 # Kaggle credentials and temporary files
 kaggle_credentials.json
 dataset-metadata.json
