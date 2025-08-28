@@ -571,6 +571,7 @@ def main():
         is_ttt_enabled_for_model = get_nested_setting('ttt_enabled', 'general', True) and GLOBAL_TTT_ENABLED
         is_airv_enabled_for_model = get_nested_setting('airv_enabled', 'general', True) # Default to True
         num_ensemble_runs = get_nested_setting('self_ensemble_count', 'training', 1)
+        task_group_size = get_nested_setting('task_group_size', 'training', None)
         model_averaging_enabled = get_nested_setting('model_averaging', 'training', False)
         
         # Get ensemble control settings for this model
@@ -584,6 +585,8 @@ def main():
         print(f"📍 Processing Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}")
         print(f"  Model Type: {model_type.upper()} ({'Causal LM (decoder-only)' if is_causal_model else 'Seq2Seq (encoder-decoder)'})")
         print(f"  TTT Enabled: {is_ttt_enabled_for_model}, AIRV Enabled: {is_airv_enabled_for_model}, Ensemble Runs: {num_ensemble_runs}")
+        if task_group_size is not None:
+            print(f"  Task Group Size (per self-ensemble run): {task_group_size}")
         print(f"  Model Averaging: {model_averaging_enabled}")
         print(f"  Ensemble Control - Self: {enable_self_ensemble}, Model: {enable_model_ensemble}, Run Tracking: {enable_run_tracking}")
         
@@ -591,6 +594,24 @@ def main():
         model_paths_for_tracking.append(model_path_current)
         per_run_predictions[model_idx] = {}
         per_model_predictions[model_idx] = {key: [] for key in all_task_keys_for_submission}
+
+        # Pre-compute task groups if grouping enabled
+        model_task_groups = None
+        model_grouping_total_tasks = None
+        if isinstance(task_group_size, int) and task_group_size > 0:
+            snapshot_active_tasks = list(active_task_keys)
+            if not snapshot_active_tasks:
+                model_task_groups = []
+            else:
+                if task_group_size == 1:
+                    model_task_groups = [[t] for t in snapshot_active_tasks]
+                else:
+                    model_task_groups = [snapshot_active_tasks[i:i+task_group_size] for i in range(0, len(snapshot_active_tasks), task_group_size)]
+            model_grouping_total_tasks = len(snapshot_active_tasks)
+            print(f"  Created {len(model_task_groups)} task group(s) from {model_grouping_total_tasks} tasks for self-ensemble runs")
+        elif task_group_size is not None:
+            print(f"  ⚠️ task_group_size must be positive int or None. Got {task_group_size}; ignoring.")
+            task_group_size = None
         
         # Show different length parameters for causal LM vs seq2seq
         if is_causal_model:
@@ -621,6 +642,15 @@ def main():
                 if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
                     print(f"Time limit approaching during TTT run {run_num+1}. Stopping TTT phase.", file=sys.stderr)
                     break
+
+                # Determine task subset for this run if grouping
+                current_run_task_keys = active_task_keys
+                if model_task_groups:
+                    if run_num >= len(model_task_groups):
+                        print(f"All task groups processed for TTT phase (run {run_num+1}). Stopping early.")
+                        break
+                    current_run_task_keys = model_task_groups[run_num]
+                    print(f"  Using task group {run_num+1}/{len(model_task_groups)} with {len(current_run_task_keys)} task(s) for this TTT run")
                 
                 # Check early termination condition
                 scaling_config = get_nested_setting('augmentation_scaling', 'training', {})
@@ -794,11 +824,19 @@ def main():
                 # TTT training for this ensemble model
                 success = False
                 try:
-                    # Prepare data for active tasks
-                    data_for_active_tasks = {key: all_task_data[key] for key in active_task_keys if key in all_task_data}
+                    # Prepare data for (possibly grouped) active tasks
+                    data_for_active_tasks = {key: all_task_data[key] for key in current_run_task_keys if key in all_task_data}
                     
                     # Generate TTT dataset for this run
                     target_ttt_items_count = get_nested_setting('target_total_ttt_items', 'training', 0)
+                    if isinstance(task_group_size, int) and task_group_size > 0 and target_ttt_items_count and model_task_groups:
+                        # Proportional scaling: allocate share based on group size / total snapshot tasks
+                        group_task_count = len(current_run_task_keys) if 'current_run_task_keys' in locals() else task_group_size
+                        total_snapshot = model_grouping_total_tasks or (len(model_task_groups) * task_group_size)
+                        share = group_task_count / max(1, total_snapshot)
+                        adjusted = max(1, int(round(target_ttt_items_count * share)))
+                        print(f"  Adjusting TTT target from {target_ttt_items_count} -> {adjusted} using proportional share {group_task_count}/{total_snapshot} ({share:.4f})")
+                        target_ttt_items_count = adjusted
                     max_input_tokens = get_nested_setting('max_input_length', 'general', 2048)
                     max_target_tokens = get_nested_setting('max_target_length', 'general', 512)
                     enable_token_filtering = get_nested_setting('enable_token_filtering', 'general', True)
@@ -1562,6 +1600,14 @@ def main():
                     break
                 
                 run_start_time = time.time()
+                # Determine task subset for this run if grouping
+                current_run_task_keys = active_task_keys
+                if model_task_groups:
+                    if run_num >= len(model_task_groups):
+                        print(f"All task groups processed (run {run_num+1}). Ending further self-ensemble runs for this model.")
+                        break
+                    current_run_task_keys = model_task_groups[run_num]
+                    print(f"Using task group {run_num+1}/{len(model_task_groups)} with {len(current_run_task_keys)} task(s)")
                 print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
                 
                 # Initialize per-run prediction tracking
@@ -1577,24 +1623,36 @@ def main():
                     "start_time": run_start_time,
                     "ttt_items": 0,
                     "inference_items": 0,
-                    "active_tasks_before": len(active_task_keys),
+                    "active_tasks_before": len(current_run_task_keys),
                     "raw_outputs": 0,
                     "parsed_outputs": 0,
                     "valid_outputs": 0
                 }
                 
-                if not active_task_keys:
+                if not current_run_task_keys:
                     print("No active tasks remaining for this run. Skipping.", file=sys.stderr)
                     break
                 
-                # Prepare data for active tasks
-                data_for_active_tasks = {key: all_task_data[key] for key in active_task_keys if key in all_task_data}
+                # Prepare data for (possibly grouped) active tasks
+                data_for_active_tasks = {key: all_task_data[key] for key in current_run_task_keys if key in all_task_data}
                 
                     # Calculate dynamic targets and augmentation caps
                 # Generate TTT dataset if TTT is enabled OR if TTRL is enabled (TTRL needs TTT data for beam search)
                 need_ttt_dataset = is_ttt_enabled_for_model or is_ttrl_enabled(model_path_current)
                 target_ttt_items_count = get_nested_setting('target_total_ttt_items', 'training', 0) if need_ttt_dataset else 0
                 target_inference_items_count = get_nested_setting('target_total_inference_items', 'inference', 0)
+                if isinstance(task_group_size, int) and task_group_size > 0 and model_task_groups:
+                    group_task_count = len(current_run_task_keys)
+                    total_snapshot = model_grouping_total_tasks or (len(model_task_groups) * task_group_size)
+                    share = group_task_count / max(1, total_snapshot)
+                    if target_ttt_items_count:
+                        adjusted_ttt = max(1, int(round(target_ttt_items_count * share)))
+                        print(f"  Adjusting TTT target from {target_ttt_items_count} -> {adjusted_ttt} using proportional share {group_task_count}/{total_snapshot} ({share:.4f})")
+                        target_ttt_items_count = adjusted_ttt
+                    if target_inference_items_count:
+                        adjusted_inf = max(1, int(round(target_inference_items_count * share)))
+                        print(f"  Adjusting Inference target from {target_inference_items_count} -> {adjusted_inf} using proportional share {group_task_count}/{total_snapshot} ({share:.4f})")
+                        target_inference_items_count = adjusted_inf
                 
                 # Apply progressive multipliers for per-task caps
                 ttt_multiplier = scaling_config.get('ttt_aug_item_max_multiplier', 1.0)
@@ -1788,9 +1846,14 @@ def main():
                                                     test_mode = getattr(config_module, 'TEST_MODE', False) or os.getenv('TEST_MODE', '').lower() in ('true', '1', 'yes')
                                                     
                                                     if test_mode:
-                                                        # In test mode, use the configured number of test tasks
-                                                        expected_tasks = getattr(config_module, 'TEST_MODE_NUM_TASKS', 10)
-                                                        samples_per_task = len(ttt_df) // expected_tasks
+                                                        # In test mode, use the group size if grouping active; else global test tasks
+                                                        configured_test_tasks = getattr(config_module, 'TEST_MODE_NUM_TASKS', 10)
+                                                        if 'current_run_task_keys' in locals() and isinstance(task_group_size, int) and task_group_size > 0:
+                                                            expected_tasks = len(current_run_task_keys)
+                                                        else:
+                                                            expected_tasks = configured_test_tasks
+                                                        expected_tasks = max(1, expected_tasks)
+                                                        samples_per_task = max(1, len(ttt_df) // expected_tasks)
                                                         print(f"  Test mode: {expected_tasks} tasks for TTT dataset (averaging {samples_per_task} TTT samples per task)")
                                                     else:
                                                         # In production mode, assume ~100 samples per task

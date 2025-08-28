@@ -485,6 +485,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 2,
+            'task_group_size': None,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -564,6 +565,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 3,
+            'task_group_size': None,
             'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.0,
@@ -648,6 +650,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
+            'task_group_size': None,
             'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.03,
@@ -740,6 +743,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
+            'task_group_size': 5,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -803,6 +807,7 @@ MODEL_SETTINGS = {
                 'samples_per_task': 10,              # Number of samples per task for TTRL training
                 'selection_strategy': 'min_max_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
+                'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
             },
             'dpo_training': {
                 'enabled': True,                # Enable DPO training phase
@@ -865,6 +870,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 4,
+            'task_group_size': 5,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -928,6 +934,7 @@ MODEL_SETTINGS = {
                 'samples_per_task': 4,              # Number of samples per task for TTRL training
                 'selection_strategy': 'min_max_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
+                'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
             },
             'dpo_training': {
                 'enabled': True,                # Enable DPO training phase
@@ -975,6 +982,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 2,
+            'task_group_size': None,
             'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.03,
@@ -1050,6 +1058,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1, 
+            'task_group_size': None,
             'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -1120,6 +1129,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
+            'task_group_size': None,
             'model_averaging': False,
             'learning_rate': 5e-4,  # Higher LR for small model
             'weight_decay': 0.01,
@@ -1195,6 +1205,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
+            'task_group_size': None,
             'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.0,
@@ -1275,6 +1286,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
+            'task_group_size': None,
             'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.0,
@@ -1355,6 +1367,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
+            'task_group_size': None,
             'model_averaging': False,
             'learning_rate': 3e-5,
             'weight_decay': 0.0,
@@ -1435,6 +1448,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
+            'task_group_size': None,
             'model_averaging': False,
             'learning_rate': 5e-5,
             'weight_decay': 0.01,
@@ -1503,6 +1517,7 @@ MODEL_SETTINGS = {
                 'samples_per_task': 2,              # Number of samples per task for TTRL training
                 'selection_strategy': 'max_diff',   # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
+                'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
             },
             'dpo_training': {
                 'enabled': True,                # Enable DPO training phase
@@ -1541,6 +1556,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 2,
+            'task_group_size': None,
             'model_averaging': True,
             'target_total_ttt_items': 10,
             'add_gradient_noise': False,
