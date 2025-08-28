@@ -205,7 +205,8 @@ if IS_KAGGLE:
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
         '/kaggle/input/codet5-small',
-        '/kaggle/working/model_fine_tuned/ttrl_work/codet5-small_ttrl_dpo',
+        # '/kaggle/working/model_fine_tuned/ttrl_work/codet5-small_ttrl_dpo',
+        '/kaggle/working/model_fine_tuned',
         # 'google/t5gemma-s-s-ul2',
         # 'Qwen/Qwen3-0.6B'
     ]
@@ -791,7 +792,7 @@ MODEL_SETTINGS = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': False,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input
@@ -805,7 +806,7 @@ MODEL_SETTINGS = {
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
             },
             'dpo_training': {
-                'enabled': True,                # Enable DPO training phase
+                'enabled': False,                # Enable DPO training phase
                 'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
                 'num_train_epochs': 1.0,        # Number of DPO training epochs
                 'batch_size': 4,                # DPO training batch size per device
@@ -828,7 +829,7 @@ MODEL_SETTINGS = {
             'enable_run_tracking': False       # Track and report scores for individual runs
         }
     },     
-    '/kaggle/working/model_fine_tuned/ttrl_work/codet5-small_ttrl_dpo': {
+    '/kaggle/working/model_fine_tuned': {
         'general': {
             'model_type': 'seq2seq',
             'airv_enabled': True,

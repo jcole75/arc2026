@@ -44,14 +44,41 @@ def setup_multiprocessing():
         pass
 
 def cleanup_directories(paths: List[str]):
-    """Clean up specified directories."""
+    """Clean up specified directories.
+
+    Honors the PRESERVE_FINETUNED_MODEL flag by skipping deletion of the
+    fine-tuned model directory (reload path) and any directory whose basename
+    contains 'model_fine_tuned'. This prevents accidental loss of the saved
+    fine-tuned weights on Kaggle/TPU runs where the user wants to reuse them.
+    """
+    preserve_enabled = getattr(config, 'PRESERVE_FINETUNED_MODEL', False)
+    reload_path = getattr(config, 'RELOAD_PATH', None)
     for path in paths:
-        if os.path.exists(path):
+        if not os.path.exists(path):
+            continue
+
+        # Determine if this path should be preserved
+        should_preserve = False
+        if preserve_enabled:
             try:
-                shutil.rmtree(path)
-                print(f"Cleaned up directory: {path}")
-            except OSError as e:
-                print(f"Warning: Failed to remove directory {path}: {e}", file=sys.stderr)
+                abs_path = os.path.abspath(path)
+                if reload_path and os.path.abspath(reload_path) == abs_path:
+                    should_preserve = True
+                elif 'model_fine_tuned' in os.path.basename(abs_path):
+                    should_preserve = True
+            except Exception:
+                # Fail safe: if any issue determining, don't delete
+                should_preserve = True
+
+        if should_preserve:
+            print(f"🔒 Preserving directory (PRESERVE_FINETUNED_MODEL=True): {path}")
+            continue
+
+        try:
+            shutil.rmtree(path)
+            print(f"Cleaned up directory: {path}")
+        except OSError as e:
+            print(f"Warning: Failed to remove directory {path}: {e}", file=sys.stderr)
 
 def setup_kaggle_environment() -> Tuple[bool, bool]:
     """
