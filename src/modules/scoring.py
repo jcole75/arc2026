@@ -500,6 +500,9 @@ def score_submission(submission_path: str, solutions_path: str, attempted_task_k
         avg_correct_position = calculate_average_correct_position(vote_metadata, solutions, attempted_task_keys)
         if avg_correct_position is not None:
             overall_stats["average_correct_answer_position"] = avg_correct_position
+            print(f"📍 Average correct answer position calculated: {avg_correct_position:.2f}")
+        else:
+            print("⚠️ Average correct answer position calculation returned None (no correct answers found in vote rankings)")
 
     # Add augmentation metadata if provided
     result = {
@@ -1029,9 +1032,12 @@ def score_if_solutions_available(submission_path: str, data_path: str, attempted
     # Extract vote metadata for true Top-Max scoring if predictions are available
     vote_metadata = None
     if predictions:
+        print(f"🔍 Predictions data available: {len(predictions)} tasks, {sum(len(v) for v in predictions.values())} total predictions")
         from .submission_handler import extract_vote_metadata
         vote_metadata = extract_vote_metadata(predictions, attempted_task_keys)
         print(f"🗳️ Extracted vote metadata for {len(vote_metadata)} tasks for true Top-Max scoring")
+    else:
+        print("⚠️ No predictions data provided - vote metadata extraction skipped (average position statistic will not be available)")
     
     # Perform granular scoring if data is provided
     if granular_scoring_data:
