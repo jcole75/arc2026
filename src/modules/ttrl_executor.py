@@ -178,6 +178,13 @@ class TTRLExecutor:
             else:
                 logger.info("No per-task sampling configured, using full dataset")
             
+            # Add exclude_when_first_correct configuration
+            if beam_config.get('exclude_when_first_correct', True):
+                cmd.append('--exclude_when_first_correct')
+                logger.info("Excluding items where first candidate is already correct")
+            else:
+                logger.info("Including all items regardless of first candidate correctness")
+            
             logger.info(f"Running beam search command: {' '.join(cmd)}")
             
             # Set up environment for subprocess to inherit TPU settings

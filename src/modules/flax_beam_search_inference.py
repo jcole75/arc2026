@@ -513,7 +513,8 @@ def filter_incorrect_candidates(
     candidate_cols: Optional[List[str]] = None,
     samples_per_task: Optional[int] = None,
     selection_strategy: str = "max_diff",
-    diff_method: str = "rowwise_char"
+    diff_method: str = "rowwise_char",
+    exclude_when_first_correct: bool = True
 ) -> pd.DataFrame:
     """
     Filter and prepare incorrect candidates for DPO training.
@@ -525,6 +526,7 @@ def filter_incorrect_candidates(
         samples_per_task: Number of samples to select per task (None = use all incorrect)
         selection_strategy: Strategy for selecting candidates ('max_diff', 'min_diff', 'min_max_diff')
         diff_method: Method for calculating difference ('rowwise_char', 'wordwise')
+        exclude_when_first_correct: Skip items where first candidate is correct (to avoid reinforcing already correct preferences)
         
     Returns:
         DataFrame with correct/incorrect pairs for DPO training
@@ -533,6 +535,7 @@ def filter_incorrect_candidates(
         candidate_cols = [col for col in df_with_candidates.columns if col.startswith('candidate_')]
     
     dpo_pairs = []
+    excluded_first_correct = 0
     
     for idx, row in df_with_candidates.iterrows():
         correct_answer_raw = row[correct_answer_col]
@@ -549,6 +552,15 @@ def filter_incorrect_candidates(
         if not correct_answer_str or correct_answer_str == 'nan':
             logger.warning(f"Skipping task {idx}: correct_answer is empty or nan string")
             continue
+        
+        # Check if first candidate is correct and exclude if configured
+        if exclude_when_first_correct and candidate_cols:
+            first_candidate_col = candidate_cols[0]  # Usually 'candidate_1'
+            if first_candidate_col in row:
+                first_candidate_str = str(row[first_candidate_col]).strip()
+                if first_candidate_str == correct_answer_str:
+                    excluded_first_correct += 1
+                    continue  # Skip this entire row - no need for reinforcement when first generation is already correct
         
         # For DPO training, we work with strings directly - no need to parse grids
         # This avoids parsing errors and is more efficient
@@ -609,6 +621,8 @@ def filter_incorrect_candidates(
     
     dpo_df = pd.DataFrame(dpo_pairs)
     logger.info(f"Created {len(dpo_df)} DPO training pairs from {len(df_with_candidates)} original samples")
+    if exclude_when_first_correct and excluded_first_correct > 0:
+        logger.info(f"Excluded {excluded_first_correct} items where first candidate was already correct (no reinforcement needed)")
     
     # Validate and log statistics
     if len(dpo_df) > 0:
@@ -650,7 +664,8 @@ def run_beam_search_for_ttrl(
     temperature: float = 1.2,
     samples_per_task: Optional[int] = None,
     selection_strategy: str = "max_diff",
-    diff_method: str = "rowwise_char"
+    diff_method: str = "rowwise_char",
+    exclude_when_first_correct: bool = True
 ) -> str:
     """
     Complete pipeline for generating TTRL training data via beam search.
@@ -698,7 +713,8 @@ def run_beam_search_for_ttrl(
         candidates_df,
         samples_per_task=samples_per_task,
         selection_strategy=selection_strategy,
-        diff_method=diff_method
+        diff_method=diff_method,
+        exclude_when_first_correct=exclude_when_first_correct
     )
     
     # Save results
@@ -758,6 +774,8 @@ def main():
     parser.add_argument('--diff_method', type=str, default='rowwise_char', 
                        choices=['rowwise_char', 'wordwise'], 
                        help='Method for calculating difference')
+    parser.add_argument('--exclude_when_first_correct', action='store_true', default=False,
+                       help='Exclude items where first candidate is already correct (avoids reinforcing already correct preferences)')
     
     args = parser.parse_args()
     
@@ -814,7 +832,8 @@ def main():
         candidates_df,
         samples_per_task=args.samples_per_task,
         selection_strategy=args.selection_strategy,
-        diff_method=args.diff_method
+        diff_method=args.diff_method,
+        exclude_when_first_correct=args.exclude_when_first_correct
     )
     
     # Save results
