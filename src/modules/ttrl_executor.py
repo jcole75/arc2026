@@ -283,7 +283,8 @@ class TTRLExecutor:
             logger.info("DPO training disabled, skipping TTRL DPO phase")
             return input_model_path
         
-        output_model_path = self.models_dir / f"{os.path.basename(self.model_path)}_ttrl_dpo"
+        # Save TTRL model directly to work directory (like TTT does) instead of nested ttrl/models/
+        output_model_path = self.work_dir / f"{os.path.basename(self.model_path)}_ttrl_dpo"
         
         logger.info("Starting DPO training for TTRL")
         logger.info(f"DPO config: {dpo_config}")
