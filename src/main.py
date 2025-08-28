@@ -39,6 +39,224 @@ from .modules.scoring import score_if_solutions_available
 from .modules.grid_utils import output_to_grid, is_valid_prediction # is_valid_prediction for filtering
 from .modules.transformations import apply_decoder_description
 
+def convert_ttt_items_to_dataframe(ttt_items):
+    """
+    Convert TTT items list to pandas DataFrame for TTRL processing.
+    
+    Args:
+        ttt_items: List of dictionaries with 'prompt' and 'target' keys
+    
+    Returns:
+        pandas.DataFrame with 'prompt' and 'correct_answer' columns, or None if conversion fails
+    """
+    if not ttt_items:
+        return None
+        
+    try:
+        import pandas as pd
+        
+        # Handle both old tuple format and new dict format for backward compatibility
+        if isinstance(ttt_items[0], dict):
+            # New dict format: [{'prompt': '...', 'target': '...', 'task_key': '...'}, ...]
+            data = {
+                'prompt': [item['prompt'] for item in ttt_items],
+                'correct_answer': [item['target'] for item in ttt_items],
+                'original_task_id': [item.get('task_key', 'unknown') for item in ttt_items]
+            }
+        elif isinstance(ttt_items[0], tuple):
+            # Old tuple format: [('prompt', 'target'), ...]
+            data = {
+                'prompt': [item[0] for item in ttt_items],
+                'correct_answer': [item[1] for item in ttt_items],
+                'original_task_id': ['unknown' for _ in ttt_items]  # No task_key available in old format
+            }
+        else:
+            print(f"❌ Unknown TTT items format: {type(ttt_items[0])}")
+            return None
+            
+        return pd.DataFrame(data)
+        
+    except Exception as e:
+        print(f"❌ Failed to convert TTT items to DataFrame: {e}")
+        return None
+
+def create_ttrl_dataset(active_task_keys, all_task_data, samples_per_task, model_path_current):
+    """
+    Create a dedicated TTRL dataset using make_datasets with proper task IDs.
+    
+    Args:
+        active_task_keys: List of actual task IDs from loaded test set
+        all_task_data: Dictionary of task data
+        samples_per_task: Number of samples to generate per task
+        model_path_current: Model path for tokenizer
+    
+    Returns:
+        pandas.DataFrame with proper task_id, prompt, and correct_answer columns
+    """
+    try:
+        import pandas as pd
+        from .modules.dataset_generator import make_datasets
+        from .modules.config import get_nested_setting
+        
+        # Calculate target TTT items based on samples_per_task
+        target_ttt_items = len(active_task_keys) * samples_per_task
+        
+        print(f"    Creating dedicated TTRL dataset:")
+        print(f"      Active tasks: {len(active_task_keys)}")
+        print(f"      Samples per task: {samples_per_task}")
+        print(f"      Target TTRL items: {target_ttt_items}")
+        
+        # Get model settings for dataset generation
+        max_input_tokens = get_nested_setting('max_input_length', 'general', 3000)
+        max_target_tokens = get_nested_setting('max_target_length', 'general', 800)
+        enable_token_filtering = get_nested_setting('enable_token_filtering', 'general', True)
+        filter_tokens_early = get_nested_setting('filter_tokens_early', 'general', True)
+        
+        # For controlled per-task generation, we'll generate for each task individually
+        all_ttrl_items = []
+        
+        # Generate samples for each task individually to ensure distribution control
+        for task_key in active_task_keys:
+            print(f"      🎯 Generating {samples_per_task} samples for task {task_key}")
+            
+            # Set augmentation limits for this specific task
+            task_augmentation_limits = {
+                'max_ttt_augs_per_task': samples_per_task,
+                'max_inference_augs_per_task': 0  # We don't need inference data for TTRL
+            }
+            
+            # Generate for this single task
+            task_items, _, task_stats = make_datasets(
+                train_data={task_key: all_task_data[task_key]},  # Single task data
+                keys=[task_key],  # Single task key
+                target_ttt=samples_per_task,  # Samples for this task
+                target_inference=0,  # No inference data needed
+                max_input_tokens=max_input_tokens,
+                max_target_tokens=max_target_tokens,
+                model_path=model_path_current,
+                airv_enabled_for_model=True,  # Use AIRV for augmentation
+                augmentation_limits=task_augmentation_limits,
+                filter_tokens_early=filter_tokens_early,
+                enable_token_filtering=enable_token_filtering
+            )
+            
+            if task_items:
+                all_ttrl_items.extend(task_items)
+                print(f"      ✅ Generated {len(task_items)} items for task {task_key}")
+            else:
+                print(f"      ❌ No items generated for task {task_key}")
+        
+        ttrl_items = all_ttrl_items
+        
+        if not ttrl_items:
+            print(f"    ❌ No TTRL items generated")
+            return None
+            
+        print(f"    ✅ Generated {len(ttrl_items)} TTRL items")
+        
+        # Convert to DataFrame with proper task_id mapping
+        data_rows = []
+        task_id_issues = []
+        
+        for i, item in enumerate(ttrl_items):
+            if isinstance(item, dict):
+                # Extract task_key as the original_task_id, otherwise use a placeholder
+                original_task_id = item.get('task_key', 'unknown')
+                
+                # Log detailed info for debugging
+                item_info = {
+                    'index': i,
+                    'original_task_id': original_task_id,
+                    'keys': list(item.keys()),
+                    'prompt_preview': str(item.get('prompt', ''))[:100] + '...',
+                    'target_preview': str(item.get('target', ''))[:50] + '...',
+                    'prompt_type': type(item.get('prompt')),
+                    'target_type': type(item.get('target')),
+                    'prompt_is_nan': pd.isna(item.get('prompt')),
+                    'target_is_nan': pd.isna(item.get('target'))
+                }
+                task_id_issues.append(item_info)
+                
+                data_rows.append({
+                    'task_id': original_task_id,
+                    'prompt': item['prompt'], 
+                    'correct_answer': item['target']
+                })
+            elif isinstance(item, tuple):
+                # Old tuple format - we can't get task_id, use placeholder
+                item_info = {
+                    'index': i,
+                    'original_task_id': 'legacy_format',
+                    'format': 'tuple',
+                    'length': len(item),
+                    'item0_preview': str(item[0])[:100] + '...' if len(item) > 0 else 'N/A',
+                    'item1_preview': str(item[1])[:50] + '...' if len(item) > 1 else 'N/A'
+                }
+                task_id_issues.append(item_info)
+                
+                data_rows.append({
+                    'task_id': 'legacy_format',
+                    'prompt': item[0],
+                    'correct_answer': item[1]
+                })
+        
+        ttrl_df = pd.DataFrame(data_rows)
+        
+        # Check for NaN values in critical columns and log them
+        nan_issues = []
+        if 'correct_answer' in ttrl_df.columns:
+            nan_mask = ttrl_df['correct_answer'].isna()
+            if nan_mask.any():
+                print(f"    ⚠️  Found {nan_mask.sum()} NaN values in correct_answer column!")
+                
+                # Log the problematic rows
+                nan_rows = ttrl_df[nan_mask].copy()
+                for idx, row in nan_rows.iterrows():
+                    nan_issue = {
+                        'row_index': idx,
+                        'task_id': row.get('task_id', 'unknown'),
+                        'prompt_preview': str(row.get('prompt', ''))[:200] + '...',
+                        'correct_answer_value': row.get('correct_answer'),
+                        'correct_answer_type': type(row.get('correct_answer')),
+                        'issue': 'NaN in correct_answer'
+                    }
+                    nan_issues.append(nan_issue)
+        
+        # Save debugging info to CSV for inspection
+        try:
+            all_debug_data = task_id_issues + nan_issues
+            debug_df = pd.DataFrame(all_debug_data)
+            debug_filename = f"ttrl_debug_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+            debug_path = os.path.join(os.getcwd(), "ttrl_datasets", debug_filename)
+            debug_df.to_csv(debug_path, index=False)
+            print(f"    🔍 Debug info saved to: {debug_path}")
+            
+            # Also save the raw TTRL dataset for inspection
+            ttrl_filename = f"ttrl_raw_dataset_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+            ttrl_path = os.path.join(os.getcwd(), "ttrl_datasets", ttrl_filename)
+            ttrl_df.to_csv(ttrl_path, index=False)
+            print(f"    📁 Raw TTRL dataset saved to: {ttrl_path}")
+            
+        except Exception as e:
+            print(f"    ⚠️  Could not save debug info: {e}")
+        
+        # Verify task_id distribution
+        if 'task_id' in ttrl_df.columns:
+            task_distribution = ttrl_df['task_id'].value_counts().sort_index()
+            print(f"    📊 Task distribution:")
+            for task_id, count in task_distribution.head(5).items():
+                print(f"      {task_id}: {count} samples")
+            if len(task_distribution) > 5:
+                print(f"      ... and {len(task_distribution)-5} more tasks")
+                
+        return ttrl_df
+        
+    except Exception as e:
+        print(f"    ❌ Failed to create TTRL dataset: {e}")
+        import traceback
+        traceback.print_exc()
+        return None
+
 def main():
     """Main execution function."""
     print("="*70)
@@ -414,6 +632,165 @@ def main():
                 current_ensemble_path = ensemble_model_paths[run_num]
                 print(f"\n--- TTT Run {run_num+1}/{num_ensemble_runs} (Path: {current_ensemble_path}) ---")
                 
+                # Check if TTT is enabled for this model
+                if not is_ttt_enabled_for_model:
+                    print(f"  TTT disabled for this model. Checking for independent TTRL...")
+                    
+                    # TTRL phase for ensemble (when TTT is disabled)
+                    final_model_path = model_path_current  # Use original model as base
+                    if is_ttrl_enabled(model_path_current) and not model_basename.startswith('local-dummy'):
+                        print(f"  🎯 Starting independent TTRL phase for ensemble {run_num+1} (TTT disabled)...")
+                        try:
+                            # TTRL needs a CSV dataset file for beam search generation
+                            ttrl_work_dir = os.path.join(os.path.dirname(RELOAD_PATH), f"ttrl_work_ensemble_{run_num+1}")
+                            os.makedirs(ttrl_work_dir, exist_ok=True)
+                            
+                            # Save TTT dataset as CSV for TTRL beam search
+                            ttrl_dataset_path = os.path.join(ttrl_work_dir, "ttrl_training_data.csv")
+                            
+                            # Convert TTT dataset to CSV format for TTRL
+                            # Get TTRL configuration for proper dataset generation
+                            from src.modules.config import get_ttrl_config
+                            ttrl_config = get_ttrl_config(model_path_current)
+                            if ttrl_config:
+                                beam_config = ttrl_config.get('beam_search', {})
+                                ttrl_samples_per_task = beam_config.get('samples_per_task', 2)
+                                selection_strategy = beam_config.get('selection_strategy', 'max_diff')
+                                
+                                print(f"      Creating dedicated TTRL dataset with {ttrl_samples_per_task} samples per task using '{selection_strategy}' strategy...")
+                                
+                                # Create proper TTRL dataset using make_datasets with actual task IDs
+                                ttt_df = create_ttrl_dataset(
+                                    active_task_keys=active_task_keys,
+                                    all_task_data=all_task_data,
+                                    samples_per_task=ttrl_samples_per_task,
+                                    model_path_current=model_path_current
+                                )
+                                
+                                if ttt_df is not None and len(ttt_df) > 0 and 'prompt' in ttt_df.columns and 'correct_answer' in ttt_df.columns:
+                                    
+                                    # Create task_id column for per-task sampling (same logic as above)
+                                    import src.modules.config as config_module
+                                    
+                                    # Check TEST_MODE dynamically (it might be updated via environment variable)
+                                    test_mode = getattr(config_module, 'TEST_MODE', False) or os.getenv('TEST_MODE', '').lower() in ('true', '1', 'yes')
+                                    
+                                    # Create task_id based on actual dataset size and realistic task groupings
+                                    actual_dataset_size = len(ttt_df)
+                                    print(f"      Actual TTT dataset size: {actual_dataset_size} items")
+                                    
+                                    if test_mode:
+                                        # In test mode, use the configured number of test tasks
+                                        expected_tasks = getattr(config_module, 'TEST_MODE_NUM_TASKS', 10)
+                                        expected_ttt_items = getattr(config_module, 'TEST_MODE_TTT_ITEMS', 1000)
+                                        
+                                        # Use the smaller of: actual dataset size or expected test items
+                                        effective_items = min(actual_dataset_size, expected_ttt_items)
+                                        samples_per_task = max(1, effective_items // expected_tasks)
+                                        actual_tasks = effective_items // samples_per_task
+                                        
+                                        print(f"      Test mode: {actual_tasks} tasks from {effective_items} items ({samples_per_task} samples per task)")
+                                    else:
+                                        # In production mode, aim for reasonable task groupings
+                                        if actual_dataset_size <= 1000:
+                                            samples_per_task = max(1, actual_dataset_size // 20)  # ~20 tasks max for small datasets
+                                        elif actual_dataset_size <= 10000:
+                                            samples_per_task = 50  # ~50 samples per task for medium datasets
+                                        else:
+                                            samples_per_task = 100  # ~100 samples per task for large datasets
+                                        
+                                        actual_tasks = actual_dataset_size // samples_per_task
+                                        print(f"      Production mode: {actual_tasks} tasks from {actual_dataset_size} items ({samples_per_task} samples per task)")
+                                    
+                                    # Create task_id column ensuring we don't exceed the dataset size
+                                    ttt_df['task_id'] = ttt_df.index // samples_per_task
+                                    ttt_df['task_id'] = ttt_df['task_id'].apply(lambda x: f"task_{x:04d}")
+                                    
+                                    # Verify task_id creation
+                                    unique_tasks = ttt_df['task_id'].nunique()
+                                    avg_samples_per_task = len(ttt_df) / unique_tasks if unique_tasks > 0 else 0
+                                    print(f"      Created {unique_tasks} unique task_ids for {len(ttt_df)} items")
+                                    print(f"      TTT dataset: {unique_tasks} unique tasks, avg {avg_samples_per_task:.1f} TTT samples per task")
+                                    
+                                    # Get TTRL config to report sampling strategy
+                                    from src.modules.config import get_ttrl_config
+                                    ttrl_config = get_ttrl_config(model_path_current)
+                                    if ttrl_config:
+                                        beam_config = ttrl_config.get('beam_search', {})
+                                        ttrl_samples_per_task = beam_config.get('samples_per_task', 0)
+                                        selection_strategy = beam_config.get('selection_strategy', 'max_diff')
+                                        print(f"      TTRL sampling: {ttrl_samples_per_task} samples per task using '{selection_strategy}' strategy")
+                                        expected_ttrl_samples = unique_tasks * ttrl_samples_per_task
+                                        print(f"      Expected TTRL beam search samples: {unique_tasks} tasks × {ttrl_samples_per_task} = {expected_ttrl_samples} samples")
+                                    
+                                    # Check for and remove duplicates in TTRL dataset
+                                    initial_count = len(ttt_df)
+                                    ttt_df_deduped = ttt_df.drop_duplicates(subset=['prompt', 'correct_answer'])
+                                    duplicate_count = initial_count - len(ttt_df_deduped)
+                                    if duplicate_count > 0:
+                                        print(f"      Removed {duplicate_count} duplicate entries from TTRL dataset")
+                                        ttt_df = ttt_df_deduped
+                                    
+                                    # Save dataset for beam search processing
+                                    ttt_df.to_csv(ttrl_dataset_path, index=False)
+                                    
+                                    # Also save an inspectable copy in persistent location
+                                    inspection_dir = os.path.join(os.getcwd(), "ttrl_datasets")
+                                    os.makedirs(inspection_dir, exist_ok=True)
+                                    
+                                    # Include timestamp and model name for uniqueness
+                                    from datetime import datetime
+                                    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                                    model_basename = os.path.basename(model_path_current)
+                                    inspection_filename = f"ttrl_input_{model_basename}_disabled_ensemble_{run_num+1}_{timestamp}.csv"
+                                    inspection_path = os.path.join(inspection_dir, inspection_filename)
+                                    
+                                    ttt_df.to_csv(inspection_path, index=False)
+                                    print(f"      Saved TTT dataset for independent ensemble TTRL: {len(ttt_df)} items with task_id column")
+                                    print(f"      Inspectable copy saved: {inspection_path}")
+                                    
+                                    # Generate visual inspection report
+                                    try:
+                                        import sys
+                                        sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+                                        from generate_ttrl_inspection import create_ttrl_inspection_report
+                                        
+                                        html_filename = f"ttrl_inspection_{model_basename}_disabled_ensemble_{run_num+1}_{timestamp}.html"
+                                        html_path = os.path.join(inspection_dir, html_filename)
+                                        
+                                        create_ttrl_inspection_report(ttt_df, html_path, f"{model_basename}_disabled_ensemble_{run_num+1}")
+                                        print(f"      📊 Visual inspection report: {html_path}")
+                                    except Exception as e:
+                                        print(f"      ⚠️  Could not generate visual inspection report: {e}")
+                                    
+                                    # Run TTRL workflow (using original model since TTT is disabled)
+                                    ttrl_result = run_ttrl_for_model(
+                                        model_path=model_path_current,
+                                        ttt_model_path=model_path_current,  # Use original model as base
+                                        training_dataset_path=ttrl_dataset_path,
+                                        work_dir=ttrl_work_dir
+                                    )
+                                    
+                                    if ttrl_result:
+                                        final_model_path = ttrl_result
+                                        print(f"  ✅ Independent TTRL ensemble {run_num+1} completed successfully (TTT disabled)")
+                                        print(f"      TTRL model saved to: {ttrl_result}")
+                                    else:
+                                        print(f"  ⚠️  Independent TTRL ensemble {run_num+1} failed or was skipped, using original model")
+                                else:
+                                    print(f"  ⚠️  Independent TTRL skipped: Failed to create proper TTRL dataset")
+                            else:
+                                print(f"  ⚠️  Independent TTRL skipped: No TTRL configuration found")
+                                
+                        except Exception as e_ttrl:
+                            print(f"  ❌ Independent TTRL ensemble {run_num+1} failed: {e_ttrl}")
+                            traceback.print_exc(file=sys.stderr)
+                            print(f"      Continuing with original model: {model_path_current}")
+                    
+                    # Add model to successful paths and continue to next run
+                    successful_ensemble_paths.append(final_model_path)
+                    continue
+                
                 # TTT training for this ensemble model
                 success = False
                 try:
@@ -580,19 +957,41 @@ def main():
                                             # Check TEST_MODE dynamically (it might be updated via environment variable)
                                             test_mode = getattr(config_module, 'TEST_MODE', False) or os.getenv('TEST_MODE', '').lower() in ('true', '1', 'yes')
                                             
+                                            # Create task_id based on actual dataset size and realistic task groupings
+                                            actual_dataset_size = len(ttt_df)
+                                            print(f"    Actual TTT dataset size: {actual_dataset_size} items")
+                                            
                                             if test_mode:
                                                 # In test mode, use the configured number of test tasks
                                                 expected_tasks = getattr(config_module, 'TEST_MODE_NUM_TASKS', 10)
-                                                samples_per_task = len(ttt_df) // expected_tasks
-                                                print(f"    Test mode: {expected_tasks} tasks for TTT dataset (averaging {samples_per_task} TTT samples per task)")
+                                                expected_ttt_items = getattr(config_module, 'TEST_MODE_TTT_ITEMS', 1000)
+                                                
+                                                # Use the smaller of: actual dataset size or expected test items
+                                                effective_items = min(actual_dataset_size, expected_ttt_items)
+                                                samples_per_task = max(1, effective_items // expected_tasks)
+                                                actual_tasks = effective_items // samples_per_task
+                                                
+                                                print(f"    Test mode: {actual_tasks} tasks from {effective_items} items ({samples_per_task} samples per task)")
                                             else:
-                                                # In production mode, assume ~100 samples per task
-                                                samples_per_task = 100
-                                                expected_tasks = len(ttt_df) // samples_per_task
-                                                print(f"    Production mode: ~{expected_tasks} tasks for TTT dataset (averaging {samples_per_task} TTT samples per task)")
+                                                # In production mode, aim for reasonable task groupings
+                                                # For ARC, each task typically has ~50-200 training examples
+                                                if actual_dataset_size <= 1000:
+                                                    samples_per_task = max(1, actual_dataset_size // 20)  # ~20 tasks max for small datasets
+                                                elif actual_dataset_size <= 10000:
+                                                    samples_per_task = 50  # ~50 samples per task for medium datasets
+                                                else:
+                                                    samples_per_task = 100  # ~100 samples per task for large datasets
+                                                
+                                                actual_tasks = actual_dataset_size // samples_per_task
+                                                print(f"    Production mode: {actual_tasks} tasks from {actual_dataset_size} items ({samples_per_task} samples per task)")
                                             
+                                            # Create task_id column ensuring we don't exceed the dataset size
                                             ttt_df['task_id'] = ttt_df.index // samples_per_task
                                             ttt_df['task_id'] = ttt_df['task_id'].apply(lambda x: f"task_{x:04d}")
+                                            
+                                            # Verify task_id creation
+                                            unique_tasks = ttt_df['task_id'].nunique()
+                                            print(f"    Created {unique_tasks} unique task_ids for {len(ttt_df)} items")
                                     
                                     # Check for NaN values before saving
                                     nan_count = ttt_df['correct_answer'].isna().sum()
@@ -670,6 +1069,149 @@ def main():
                     successful_ensemble_paths.append(final_model_path)
                 else:
                     print(f"TTT run {run_num+1} failed, excluding from averaging")
+                
+                # TTRL phase for ensemble (independent of TTT success)
+                # Run TTRL if enabled but TTT was not run or failed
+                if not success and is_ttrl_enabled(model_path_current) and not model_basename.startswith('local-dummy'):
+                    print(f"  🎯 Starting independent TTRL phase for ensemble {run_num+1}...")
+                    final_model_path = model_path_current  # Use original model as base
+                    try:
+                        # TTRL needs a CSV dataset file for beam search generation
+                        ttrl_work_dir = os.path.join(os.path.dirname(RELOAD_PATH), f"ttrl_work_ensemble_{run_num+1}")
+                        os.makedirs(ttrl_work_dir, exist_ok=True)
+                        
+                        # Save TTT dataset as CSV for TTRL beam search
+                        ttrl_dataset_path = os.path.join(ttrl_work_dir, "ttrl_training_data.csv")
+                        
+                        # Convert TTT dataset to CSV format for TTRL
+                        if ttt_items_generated:
+                            print("    Converting TTT dataset to CSV for independent TTRL...")
+                            ttt_df = convert_ttt_items_to_dataframe(ttt_items_generated)
+                            
+                            if ttt_df is not None and 'prompt' in ttt_df.columns and 'correct_answer' in ttt_df.columns:
+                                
+                                # Create task_id column for per-task sampling (same logic as above)
+                                import src.modules.config as config_module
+                                
+                                # Check TEST_MODE dynamically (it might be updated via environment variable)
+                                test_mode = getattr(config_module, 'TEST_MODE', False) or os.getenv('TEST_MODE', '').lower() in ('true', '1', 'yes')
+                                
+                                # Create task_id based on actual dataset size and realistic task groupings
+                                actual_dataset_size = len(ttt_df)
+                                print(f"      Actual TTT dataset size: {actual_dataset_size} items")
+                                
+                                if test_mode:
+                                    # In test mode, use the configured number of test tasks
+                                    expected_tasks = getattr(config_module, 'TEST_MODE_NUM_TASKS', 10)
+                                    expected_ttt_items = getattr(config_module, 'TEST_MODE_TTT_ITEMS', 1000)
+                                    
+                                    # Use the smaller of: actual dataset size or expected test items
+                                    effective_items = min(actual_dataset_size, expected_ttt_items)
+                                    samples_per_task = max(1, effective_items // expected_tasks)
+                                    actual_tasks = effective_items // samples_per_task
+                                    
+                                    print(f"      Test mode: {actual_tasks} tasks from {effective_items} items ({samples_per_task} samples per task)")
+                                else:
+                                    # In production mode, aim for reasonable task groupings
+                                    if actual_dataset_size <= 1000:
+                                        samples_per_task = max(1, actual_dataset_size // 20)  # ~20 tasks max for small datasets
+                                    elif actual_dataset_size <= 10000:
+                                        samples_per_task = 50  # ~50 samples per task for medium datasets
+                                    else:
+                                        samples_per_task = 100  # ~100 samples per task for large datasets
+                                    
+                                    actual_tasks = actual_dataset_size // samples_per_task
+                                    print(f"      Production mode: {actual_tasks} tasks from {actual_dataset_size} items ({samples_per_task} samples per task)")
+                                
+                                # Create task_id column ensuring we don't exceed the dataset size
+                                ttt_df['task_id'] = ttt_df.index // samples_per_task
+                                ttt_df['task_id'] = ttt_df['task_id'].apply(lambda x: f"task_{x:04d}")
+                                
+                                # Verify task_id creation
+                                unique_tasks = ttt_df['task_id'].nunique()
+                                avg_samples_per_task = len(ttt_df) / unique_tasks if unique_tasks > 0 else 0
+                                print(f"      Created {unique_tasks} unique task_ids for {len(ttt_df)} items")
+                                print(f"      TTT dataset: {unique_tasks} unique tasks, avg {avg_samples_per_task:.1f} TTT samples per task")
+                                
+                                # Get TTRL config to report sampling strategy
+                                from src.modules.config import get_ttrl_config
+                                ttrl_config = get_ttrl_config(model_path_current)
+                                if ttrl_config:
+                                    beam_config = ttrl_config.get('beam_search', {})
+                                    ttrl_samples_per_task = beam_config.get('samples_per_task', 0)
+                                    selection_strategy = beam_config.get('selection_strategy', 'max_diff')
+                                    print(f"      TTRL sampling: {ttrl_samples_per_task} samples per task using '{selection_strategy}' strategy")
+                                    expected_ttrl_samples = unique_tasks * ttrl_samples_per_task
+                                    print(f"      Expected TTRL beam search samples: {unique_tasks} tasks × {ttrl_samples_per_task} = {expected_ttrl_samples} samples")
+                                
+                                # Check for and remove duplicates in TTRL dataset
+                                initial_count = len(ttt_df)
+                                ttt_df_deduped = ttt_df.drop_duplicates(subset=['prompt', 'correct_answer'])
+                                duplicate_count = initial_count - len(ttt_df_deduped)
+                                if duplicate_count > 0:
+                                    print(f"      Removed {duplicate_count} duplicate entries from TTRL dataset")
+                                    ttt_df = ttt_df_deduped
+                                
+                                # Save dataset for beam search processing
+                                ttt_df.to_csv(ttrl_dataset_path, index=False)
+                                
+                                # Also save an inspectable copy in persistent location
+                                inspection_dir = os.path.join(os.getcwd(), "ttrl_datasets")
+                                os.makedirs(inspection_dir, exist_ok=True)
+                                
+                                # Include timestamp and model name for uniqueness
+                                from datetime import datetime
+                                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                                model_basename = os.path.basename(model_path_current)
+                                inspection_filename = f"ttrl_input_{model_basename}_nottt_ensemble_{run_num+1}_{timestamp}.csv"
+                                inspection_path = os.path.join(inspection_dir, inspection_filename)
+                                
+                                ttt_df.to_csv(inspection_path, index=False)
+                                print(f"      Saved TTT dataset for independent ensemble TTRL: {len(ttt_df)} items with task_id column")
+                                print(f"      Inspectable copy saved: {inspection_path}")
+                                
+                                # Generate visual inspection report
+                                try:
+                                    import sys
+                                    sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+                                    from generate_ttrl_inspection import create_ttrl_inspection_report
+                                    
+                                    html_filename = f"ttrl_inspection_{model_basename}_ensemble_{run_num+1}_{timestamp}.html"
+                                    html_path = os.path.join(inspection_dir, html_filename)
+                                    
+                                    create_ttrl_inspection_report(ttt_df, html_path, f"{model_basename}_ensemble_{run_num+1}")
+                                    print(f"      📊 Visual inspection report: {html_path}")
+                                except Exception as e:
+                                    print(f"      ⚠️  Could not generate visual inspection report: {e}")
+                                
+                                # Run TTRL workflow (using original model since no TTT was performed)
+                                ttrl_result = run_ttrl_for_model(
+                                    model_path=model_path_current,
+                                    ttt_model_path=model_path_current,  # Use original model as base
+                                    training_dataset_path=ttrl_dataset_path,
+                                    work_dir=ttrl_work_dir
+                                )
+                                
+                                if ttrl_result:
+                                    final_model_path = ttrl_result
+                                    successful_ensemble_paths.append(final_model_path)
+                                    print(f"  ✅ Independent TTRL ensemble {run_num+1} completed successfully")
+                                    print(f"      TTRL model saved to: {ttrl_result}")
+                                else:
+                                    print(f"  ⚠️  Independent TTRL ensemble {run_num+1} failed or was skipped, using original model")
+                                    successful_ensemble_paths.append(final_model_path)
+                            else:
+                                print(f"  ⚠️  Independent TTRL skipped: Failed to create proper TTRL dataset")
+                                successful_ensemble_paths.append(final_model_path)
+                        else:
+                            print(f"  ⚠️  Independent TTRL skipped: No TTRL configuration found")
+                            successful_ensemble_paths.append(final_model_path)
+                            
+                    except Exception as e_ttrl:
+                        print(f"  ❌ Independent TTRL ensemble {run_num+1} failed: {e_ttrl}")
+                        traceback.print_exc(file=sys.stderr)
+                        print(f"      Continuing with original model: {model_path_current}")
+                        successful_ensemble_paths.append(final_model_path)
                 
                 # Aggressive memory cleanup between TTT runs to prevent OOM
                 import gc
@@ -1049,7 +1591,9 @@ def main():
                 data_for_active_tasks = {key: all_task_data[key] for key in active_task_keys if key in all_task_data}
                 
                     # Calculate dynamic targets and augmentation caps
-                target_ttt_items_count = get_nested_setting('target_total_ttt_items', 'training', 0) if is_ttt_enabled_for_model else 0
+                # Generate TTT dataset if TTT is enabled OR if TTRL is enabled (TTRL needs TTT data for beam search)
+                need_ttt_dataset = is_ttt_enabled_for_model or is_ttrl_enabled(model_path_current)
+                target_ttt_items_count = get_nested_setting('target_total_ttt_items', 'training', 0) if need_ttt_dataset else 0
                 target_inference_items_count = get_nested_setting('target_total_inference_items', 'inference', 0)
                 
                 # Apply progressive multipliers for per-task caps
@@ -1345,6 +1889,103 @@ def main():
                         print("TTT dataset is empty. Skipping fine-tuning phase.", file=sys.stderr)
                 elif model_basename.startswith('local-dummy'):
                     print("Skipping TTT for local dummy model.")
+                
+                # TTRL phase (independent of TTT)
+                # Run TTRL if enabled but TTT was not run or failed
+                if (not is_ttt_enabled_for_model or model_path_for_this_run == model_path_current) and is_ttrl_enabled(model_path_current) and not model_basename.startswith('local-dummy'):
+                    print(f"🎯 Starting independent TTRL phase for model {model_basename}...")
+                    try:
+                        # TTRL needs a CSV dataset file for beam search generation
+                        ttrl_work_dir = os.path.join(os.path.dirname(RELOAD_PATH), "ttrl_work")
+                        os.makedirs(ttrl_work_dir, exist_ok=True)
+                        
+                        # Create dataset for TTRL from generated training data
+                        ttrl_dataset_path = os.path.join(ttrl_work_dir, "ttrl_input_dataset.csv")
+                        
+                        # Get TTRL configuration for proper dataset generation
+                        from src.modules.config import get_ttrl_config
+                        ttrl_config = get_ttrl_config(model_path_current)
+                        if ttrl_config:
+                            beam_config = ttrl_config.get('beam_search', {})
+                            ttrl_samples_per_task = beam_config.get('samples_per_task', 2)
+                            selection_strategy = beam_config.get('selection_strategy', 'max_diff')
+                            
+                            print(f"  Creating dedicated TTRL dataset with {ttrl_samples_per_task} samples per task using '{selection_strategy}' strategy...")
+                            
+                            # Create proper TTRL dataset using make_datasets with actual task IDs
+                            ttt_df = create_ttrl_dataset(
+                                active_task_keys=active_task_keys,
+                                all_task_data=all_task_data,
+                                samples_per_task=ttrl_samples_per_task,
+                                model_path_current=model_path_current
+                            )
+                            
+                            if ttt_df is not None and len(ttt_df) > 0:
+                                # Check for and remove duplicates in TTRL dataset
+                                initial_count = len(ttt_df)
+                                ttt_df_deduped = ttt_df.drop_duplicates(subset=['prompt', 'correct_answer'])
+                                duplicate_count = initial_count - len(ttt_df_deduped)
+                                if duplicate_count > 0:
+                                    print(f"    Removed {duplicate_count} duplicate entries from TTRL dataset")
+                                    ttt_df = ttt_df_deduped
+                                
+                                print(f"    ✅ Final TTRL dataset: {len(ttt_df)} items with proper task_id mapping")
+                                
+                                # Save dataset for beam search processing
+                                ttt_df.to_csv(ttrl_dataset_path, index=False)
+                                
+                                # Also save an inspectable copy in persistent location
+                                inspection_dir = os.path.join(os.getcwd(), "ttrl_datasets")
+                                os.makedirs(inspection_dir, exist_ok=True)
+                                
+                                # Include timestamp and model name for uniqueness
+                                from datetime import datetime
+                                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                                model_basename = os.path.basename(model_path_current)
+                                inspection_filename = f"ttrl_input_{model_basename}_nottt_{timestamp}.csv"
+                                inspection_path = os.path.join(inspection_dir, inspection_filename)
+                                
+                                ttt_df.to_csv(inspection_path, index=False)
+                                print(f"    Saved TTT dataset for independent TTRL: {len(ttt_df)} items with task_id column")
+                                print(f"    Inspectable copy saved: {inspection_path}")
+                                
+                                # Generate visual inspection report
+                                try:
+                                    import sys
+                                    sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+                                    from generate_ttrl_inspection import create_ttrl_inspection_report
+                                    
+                                    html_filename = f"ttrl_inspection_{model_basename}_nottt_{timestamp}.html"
+                                    html_path = os.path.join(inspection_dir, html_filename)
+                                    
+                                    create_ttrl_inspection_report(ttt_df, html_path, model_basename)
+                                    print(f"    📊 Visual inspection report: {html_path}")
+                                except Exception as e:
+                                    print(f"    ⚠️  Could not generate visual inspection report: {e}")
+                                
+                                # Run TTRL workflow (using original model since no TTT was performed)
+                                ttrl_result = run_ttrl_for_model(
+                                    model_path=model_path_current,
+                                    ttt_model_path=model_path_current,  # Use original model as base
+                                    training_dataset_path=ttrl_dataset_path,
+                                    work_dir=ttrl_work_dir
+                                )
+                                
+                                if ttrl_result:
+                                    model_path_for_this_run = ttrl_result
+                                    print(f"✅ Independent TTRL completed successfully for model {model_basename}")
+                                    print(f"   TTRL model saved to: {ttrl_result}")
+                                else:
+                                    print(f"⚠️  Independent TTRL failed or was skipped for model {model_basename}, using original model")
+                            else:
+                                print(f"⚠️  Independent TTRL skipped: TTT dataset missing required columns (prompt, correct_answer)")
+                        else:
+                            print(f"⚠️  Independent TTRL skipped: No TTRL configuration found")
+                            
+                    except Exception as e_ttrl:
+                        print(f"❌ Independent TTRL failed for model {model_basename}: {e_ttrl}")
+                        traceback.print_exc(file=sys.stderr)
+                        print(f"   Continuing with original model: {model_path_current}")
                 
                 # Inference phase
                 inference_data_for_active_tasks_current_run = {

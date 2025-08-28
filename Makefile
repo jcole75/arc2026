@@ -163,11 +163,11 @@ dev-check: check test
 visualize:
 	@if [ -z "$(PLOTS)" ] && [ -z "$(PORT)" ]; then \
 		echo "Generating dataset visualizations with default settings..."; \
-		python -m src.tests.test_dataset_visualization; \
+		python3 -m src.tests.test_dataset_visualization; \
 	else \
 		$(if $(PLOTS), \
-			$(if $(PORT), python -m src.tests.test_dataset_visualization --plots $(PLOTS) --port $(PORT), python -m src.tests.test_dataset_visualization --plots $(PLOTS)), \
-			$(if $(PORT), python -m src.tests.test_dataset_visualization --port $(PORT), python -m src.tests.test_dataset_visualization)); \
+			$(if $(PORT), python3 -m src.tests.test_dataset_visualization --plots $(PLOTS) --port $(PORT), python -m src.tests.test_dataset_visualization --plots $(PLOTS)), \
+			$(if $(PORT), python3 -m src.tests.test_dataset_visualization --port $(PORT), python -m src.tests.test_dataset_visualization)); \
 	fi
 
 # Start web server for scoring visualization

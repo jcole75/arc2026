@@ -69,7 +69,7 @@ def generate_datasets(num_ttt_items=50, num_inference_items=25):
     print(f"📋 Loaded {len(task_keys)} tasks from dataset")
     
     # Generate datasets using the same parameters as main.py
-    ttt_items, inference_data = make_datasets(
+    ttt_items, inference_data, augmentation_stats = make_datasets(
         train_data=task_data,
         keys=task_keys,
         target_ttt=num_ttt_items,
@@ -181,7 +181,9 @@ def save_datasets_to_csv(ttt_items, inference_data, output_dir="dataset_visualiz
         writer = csv.writer(f)
         writer.writerow(['key', 'prompt', 'correct_answer'])
         
-        for i, (prompt, correct_answer) in enumerate(ttt_items):
+        for i, item in enumerate(ttt_items):
+            prompt = item['prompt']
+            correct_answer = item['target']
             writer.writerow([f'ttt_item_{i}', prompt, correct_answer])
     
     print(f"📄 Saved TTT dataset: {ttt_csv_path}")
@@ -231,8 +233,10 @@ def visualize_datasets(ttt_items, inference_data, num_plots=10, output_dir="data
     print(f"🎨 Generating {num_plots} TTT visualizations...")
     
     # Visualize TTT items
-    for i, (prompt, correct_answer) in enumerate(ttt_items[:num_plots]):
+    for i, item in enumerate(ttt_items[:num_plots]):
         try:
+            prompt = item['prompt']
+            correct_answer = item['target']
             # Combine prompt and correct_answer to form the complete NLP string
             nlp_string = prompt + correct_answer
             

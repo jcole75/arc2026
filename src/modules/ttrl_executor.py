@@ -448,13 +448,27 @@ def run_ttrl_for_model(
     
     # Check compatibility requirements
     compatibility = ttrl_config.get('compatibility', {})
-    if compatibility.get('requires_ttt', True) and not os.path.exists(ttt_model_path):
-        logger.warning(f"TTRL requires TTT but TTT model not found: {ttt_model_path}")
-        return None
+    requires_ttt = compatibility.get('requires_ttt', False)
+    
+    # Determine which model to use for TTRL
+    if requires_ttt:
+        if not os.path.exists(ttt_model_path):
+            logger.warning(f"TTRL requires TTT but TTT model not found: {ttt_model_path}")
+            return None
+        base_model_for_ttrl = ttt_model_path
+        logger.info(f"Using TTT model for TTRL: {ttt_model_path}")
+    else:
+        # Use original model if TTT is not required or not available
+        base_model_for_ttrl = model_path
+        if os.path.exists(ttt_model_path):
+            base_model_for_ttrl = ttt_model_path
+            logger.info(f"Using available TTT model for TTRL: {ttt_model_path}")
+        else:
+            logger.info(f"Using original model for TTRL (no TTT required): {model_path}")
     
     try:
         executor = TTRLExecutor(model_path, work_dir)
-        ttrl_model_path = executor.run_ttrl_workflow(ttt_model_path, training_dataset_path)
+        ttrl_model_path = executor.run_ttrl_workflow(base_model_for_ttrl, training_dataset_path)
         return ttrl_model_path
         
     except Exception as e:

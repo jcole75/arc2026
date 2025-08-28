@@ -699,7 +699,7 @@ MODEL_SETTINGS = {
         'general': {
             'model_type': 'seq2seq',
             'airv_enabled': True,
-            'ttt_enabled': True,
+            'ttt_enabled': False,
             'max_input_length': 3000,
             'max_target_length': 800,
             'max_generation_length': 800,
@@ -731,7 +731,7 @@ MODEL_SETTINGS = {
             'learning_rate': 1e-4  # Separate learning rate for CFPR parameters (higher than T5)
         },
         'training': {
-            'self_ensemble_count': 3,
+            'self_ensemble_count': 1,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -792,8 +792,8 @@ MODEL_SETTINGS = {
                 'temperature': 1.2,             # Generation temperature
                 
                 # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': 1,              # Number of samples per task for TTRL training
-                'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
+                'samples_per_task': 4,              # Number of samples per task for TTRL training
+                'selection_strategy': 'min_max_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
             },
             'dpo_training': {
@@ -809,7 +809,7 @@ MODEL_SETTINGS = {
                 'logging_steps': 50,            # Logging frequency for DPO
             },
             'compatibility': {
-                'requires_ttt': True,           # TTRL requires regular TTT to be enabled
+                'requires_ttt': False,          # TTRL can run independently without TTT
                 'run_after_ttt': True,          # Run TTRL after regular TTT phase
                 'use_ttt_model': True,          # Use TTT-trained model as starting point
             }
@@ -1384,7 +1384,7 @@ MODEL_SETTINGS = {
                 'logging_steps': 50,            # Logging frequency for DPO
             },
             'compatibility': {
-                'requires_ttt': True,           # TTRL requires regular TTT to be enabled
+                'requires_ttt': False,          # TTRL can run independently without TTT
                 'run_after_ttt': True,          # Run TTRL after regular TTT phase
                 'use_ttt_model': True,          # Use TTT-trained model as starting point
             }
