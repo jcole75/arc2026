@@ -701,16 +701,31 @@ def cleanup_ensemble_models(ensemble_paths: List[str], keep_averaged: bool = Tru
         ensemble_paths: List of ensemble model paths to clean up
         keep_averaged: Whether to keep the averaged model directory
     """
+    from . import config
+    
     print(f"🧹 Cleaning up {len(ensemble_paths)} ensemble model directories...")
     
     for i, path in enumerate(ensemble_paths):
-        if os.path.exists(path):
+        # Check if this path should be preserved
+        should_preserve = False
+        if config.PRESERVE_FINETUNED_MODEL:
+            # Check if this path is the fine-tuned model path
+            if (hasattr(config, 'RELOAD_PATH') and 
+                os.path.abspath(path) == os.path.abspath(config.RELOAD_PATH)):
+                should_preserve = True
+                print(f"  🔒 Preserving fine-tuned model (PRESERVE_FINETUNED_MODEL=True): {path}")
+            # Also check for common fine-tuned model path patterns
+            elif 'model_fine_tuned' in os.path.basename(path):
+                should_preserve = True
+                print(f"  🔒 Preserving fine-tuned model (PRESERVE_FINETUNED_MODEL=True): {path}")
+        
+        if not should_preserve and os.path.exists(path):
             try:
                 shutil.rmtree(path)
                 print(f"  ✓ Cleaned up ensemble model {i+1}: {path}")
             except Exception as e:
                 print(f"  ❌ Failed to clean up {path}: {e}")
-        else:
+        elif not should_preserve:
             print(f"  ⚠️  Ensemble model {i+1} not found: {path}")
     
     print("✅ Ensemble model cleanup completed")

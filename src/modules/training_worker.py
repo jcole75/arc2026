@@ -761,13 +761,18 @@ def main():
         
         import glob
         checkpoint_dirs = glob.glob(os.path.join(args.reload_path, "checkpoint-*"))
-        for checkpoint_dir in checkpoint_dirs:
-            try:
-                import shutil
-                shutil.rmtree(checkpoint_dir)
-                print(f"Cleaned up checkpoint directory: {checkpoint_dir}", flush=True)
-            except Exception as e:
-                print(f"Warning: Could not clean up {checkpoint_dir}: {e}", flush=True)
+        if checkpoint_dirs:
+            from . import config as _config_mod
+            if _config_mod.PRESERVE_FINETUNED_MODEL:
+                print(f"Preservation enabled; leaving {len(checkpoint_dirs)} checkpoint dirs intact in {args.reload_path}.", flush=True)
+            else:
+                for checkpoint_dir in checkpoint_dirs:
+                    try:
+                        import shutil
+                        shutil.rmtree(checkpoint_dir)
+                        print(f"Cleaned up checkpoint directory: {checkpoint_dir}", flush=True)
+                    except Exception as e:
+                        print(f"Warning: Could not clean up {checkpoint_dir}: {e}", flush=True)
         
         print("Training completed successfully!", flush=True)
         

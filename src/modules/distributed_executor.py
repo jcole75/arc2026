@@ -125,11 +125,30 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
         raise RuntimeError(f"Dataset conversion failed: {e}") from e
     
     # Prepare output directory
-    if os.path.exists(reload_path):
-        try:
-            shutil.rmtree(reload_path)
-        except OSError as e:
-            print(f"Warning: Could not remove existing reload path {reload_path}: {e}", file=sys.stderr)
+    original_reload_path = reload_path
+    print(f"[PRESERVE_DEBUG][TPU] PRESERVE_FINETUNED_MODEL={getattr(config,'PRESERVE_FINETUNED_MODEL', None)} model_path={model_path} reload_path={reload_path}")
+    if config.PRESERVE_FINETUNED_MODEL and os.path.exists(reload_path):
+        # If we're fine-tuning "in place" on the preserved directory, write to a timestamped subdir instead
+        if os.path.abspath(model_path) == os.path.abspath(reload_path):
+            from datetime import datetime
+            ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+            run_subdir = os.path.join(reload_path, f"preserved_run_{ts}")
+            print(f"Preservation enabled and model_path == reload_path; writing new artifacts to {run_subdir} instead of overwriting preserved directory")
+            reload_path = run_subdir
+            try:
+                with open(os.path.join(original_reload_path, '_LATEST_OUTPUT'), 'w') as f_latest:
+                    f_latest.write(run_subdir + '\n')
+            except Exception as e:
+                print(f"Warning: Could not write _LATEST_OUTPUT file: {e}")
+        else:
+            print(f"Preserving existing fine-tuned model directory: {reload_path}")
+    else:
+        # Not preserving or directory missing -> clean for fresh run
+        if os.path.exists(reload_path):
+            try:
+                shutil.rmtree(reload_path)
+            except OSError as e:
+                print(f"Warning: Could not remove existing reload path {reload_path}: {e}", file=sys.stderr)
     os.makedirs(reload_path, exist_ok=True)
     
     # Debug: Print train_args to see what's being passed
@@ -269,6 +288,16 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
                     os.remove(temp_file)
                 except OSError as e_rm: # Renamed variable
                     print(f"Warning: Failed to remove temp file {temp_file}: {e_rm}", file=sys.stderr)
+        # If we wrote to a subdir due to preservation, optionally update a latest pointer
+        if config.PRESERVE_FINETUNED_MODEL and os.path.abspath(original_reload_path) != os.path.abspath(reload_path):
+            latest_symlink = os.path.join(original_reload_path, 'latest')
+            try:
+                if os.path.islink(latest_symlink) or os.path.exists(latest_symlink):
+                    os.remove(latest_symlink)
+                os.symlink(os.path.basename(reload_path), latest_symlink)
+                print(f"Updated latest symlink to {latest_symlink} -> {reload_path}")
+            except OSError as e:
+                print(f"Warning: Could not update latest symlink: {e}")
 
 
 def train_distributed_gpu(model_path: str, dataset, reload_path: str,
@@ -295,11 +324,28 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str,
             print(f"Warning: Could not remove existing dataset path {TRAIN_DATA_DISK_PATH}: {e}", file=sys.stderr)
     dataset.save_to_disk(TRAIN_DATA_DISK_PATH)
 
-    if os.path.exists(reload_path):
-        try:
-            shutil.rmtree(reload_path)
-        except OSError as e:
-            print(f"Warning: Could not remove existing reload path {reload_path}: {e}", file=sys.stderr)
+    original_reload_path = reload_path
+    print(f"[PRESERVE_DEBUG][GPU] PRESERVE_FINETUNED_MODEL={getattr(config,'PRESERVE_FINETUNED_MODEL', None)} model_path={model_path} reload_path={reload_path}")
+    if config.PRESERVE_FINETUNED_MODEL and os.path.exists(reload_path):
+        if os.path.abspath(model_path) == os.path.abspath(reload_path):
+            from datetime import datetime
+            ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+            run_subdir = os.path.join(reload_path, f"preserved_run_{ts}")
+            print(f"Preservation enabled and model_path == reload_path; writing new artifacts to {run_subdir} instead of overwriting preserved directory")
+            reload_path = run_subdir
+            try:
+                with open(os.path.join(original_reload_path, '_LATEST_OUTPUT'), 'w') as f_latest:
+                    f_latest.write(run_subdir + '\n')
+            except Exception as e:
+                print(f"Warning: Could not write _LATEST_OUTPUT file: {e}")
+        else:
+            print(f"Preserving existing fine-tuned model directory: {reload_path}")
+    else:
+        if os.path.exists(reload_path):
+            try:
+                shutil.rmtree(reload_path)
+            except OSError as e:
+                print(f"Warning: Could not remove existing reload path {reload_path}: {e}", file=sys.stderr)
     os.makedirs(reload_path, exist_ok=True)
 
     current_dir = os.path.dirname(os.path.abspath(__file__))

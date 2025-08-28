@@ -67,8 +67,8 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 # TEST MODE CONFIGURATION
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TTT_ITEMS = 1000
-TEST_MODE_INFERENCE_ITEMS = 1000
+TEST_MODE_TTT_ITEMS = 3000
+TEST_MODE_INFERENCE_ITEMS = 2000
 
 # ENVIRONMENT DETECTION
 def detect_environment():
@@ -95,6 +95,13 @@ TEST_SIZE = 0.0 # Used in src/main.py for dataset splitting
 GLOBAL_TTT_ENABLED = True  # Global toggle for TTT training
 EXPAND_FACTOR = 0
 PRUNE_FACTOR = 0
+
+# MODEL PRESERVATION
+# Optional flag to preserve previously fine-tuned model artifacts between runs.
+# Default is False to keep existing behavior (clean directory before each run).
+# Can be enabled via environment variable PRESERVE_FINETUNED_MODEL=true
+_preserve_ft_raw = _env_vars.get('PRESERVE_FINETUNED_MODEL', os.environ.get('PRESERVE_FINETUNED_MODEL', 'False'))
+PRESERVE_FINETUNED_MODEL = _preserve_ft_raw.lower() in ('true', '1', 'yes') if isinstance(_preserve_ft_raw, str) else bool(_preserve_ft_raw)
 
 
 # CAUSAL LM CONFIGURATION
@@ -198,6 +205,7 @@ if IS_KAGGLE:
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
         '/kaggle/input/codet5-small',
+        '/kaggle/working/model_fine_tuned/ttrl_work/codet5-small_ttrl_dpo',
         # 'google/t5gemma-s-s-ul2',
         # 'Qwen/Qwen3-0.6B'
     ]
@@ -699,7 +707,7 @@ MODEL_SETTINGS = {
         'general': {
             'model_type': 'seq2seq',
             'airv_enabled': True,
-            'ttt_enabled': False,
+            'ttt_enabled': True,
             'max_input_length': 3000,
             'max_target_length': 800,
             'max_generation_length': 800,
@@ -708,11 +716,11 @@ MODEL_SETTINGS = {
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
-                    'rate': 0.5,
+                    'rate': 0.2,
                 },
                 'inference': {
                     'enabled': True,
-                    'rate': 0.2,
+                    'rate': 0.1,
                 }
             }
         },
@@ -732,6 +740,131 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
+            'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
+            'learning_rate': 3e-5,
+            'weight_decay': 0.01,
+            'num_train_epochs': 1,
+            'gradient_accumulation_steps': 16,
+            'gradient_checkpointing': False,
+            'use_bf16': True,
+            'use_fp16': False,
+            'train_batch_size': 3,  # Use batch size 1 for CFPR to prevent memory issues
+            'trainable_layer_patterns': None,
+            'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
+            'logging_steps': 10,
+            'dataloader_num_workers': 0,
+            'use_torch_compile': False,
+            'add_gradient_noise': False,
+            'gradient_noise_scale': 0.001,
+            'augmentation_scaling': {
+                'max_ttt_augs_per_task': 290,
+                'max_inference_augs_per_task': 116,
+                'scale_targets_with_tasks': False,
+                'target_scaling_factor': 0.6,
+                'min_total_targets': 200,
+                'ttt_aug_item_max_multiplier': 1.0,
+                'inference_aug_item_max_multiplier': 1.0,
+                'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
+            },
+        },
+        'inference': {
+            'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
+            'eval_batch_size': 6 if not USE_TPU else 5,
+            'num_beams': 4,
+            'num_return_sequences': 4,
+            'top_k': 50,
+            'top_p': 0.95,
+            'temperature': 0.0,
+            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
+            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
+            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
+            'use_mixed_precision_inference': True,
+            'use_dynamic_batching': False if not USE_TPU else False,
+            'max_tokens_per_batch': 200000,
+            # Diverse beam search settings
+            'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
+            'diverse_num_groups': 2,
+            'diverse_penalty': 0.6,
+            # GPU OOM handling settings
+            'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
+            'min_batch_size': 1,               # Minimum batch size before giving up
+            'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+        },
+        'ttrl': {
+            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'beam_search': {
+                'num_beams': 4,                 # Number of beams for candidate generation
+                'num_return_sequences': 4,      # Number of candidates per input
+                'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
+                'num_beam_groups': 2,           # Beam groups for diverse search
+                'temperature': 1.2,             # Generation temperature
+                
+                # Per-task sampling strategy (replaces legacy percentage-based sampling)
+                'samples_per_task': 10,              # Number of samples per task for TTRL training
+                'selection_strategy': 'min_max_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
+                'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
+            },
+            'dpo_training': {
+                'enabled': True,                # Enable DPO training phase
+                'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
+                'num_train_epochs': 1.0,        # Number of DPO training epochs
+                'batch_size': 4,                # DPO training batch size per device
+                'beta': 0.1,                    # DPO temperature parameter
+                'reference_free': False,        # Use reference-free DPO
+                'warmup_steps': 20,             # Warmup steps for DPO
+                'gradient_accumulation_steps': 16, # Gradient accumulation for DPO
+                'weight_decay': 0.05,            # Weight decay for DPO
+                'logging_steps': 50,            # Logging frequency for DPO
+            },
+            'compatibility': {
+                'requires_ttt': False,          # TTRL can run independently without TTT
+                'run_after_ttt': True,          # Run TTRL after regular TTT phase
+                'use_ttt_model': True,          # Use TTT-trained model as starting point
+            }
+        },
+        'ensembling': {
+            'enable_self_ensemble': True,      # Aggregate predictions within model runs
+            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_run_tracking': False       # Track and report scores for individual runs
+        }
+    },     
+    '/kaggle/working/model_fine_tuned/ttrl_work/codet5-small_ttrl_dpo': {
+        'general': {
+            'model_type': 'seq2seq',
+            'airv_enabled': True,
+            'ttt_enabled': True,
+            'max_input_length': 3000,
+            'max_target_length': 800,
+            'max_generation_length': 800,
+            'enable_token_filtering': False,  # Disable token filtering completely for this model
+            'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
+            'tokenizer_dropout': {
+                'train': {
+                    'enabled': True,
+                    'rate': 0.2,
+                },
+                'inference': {
+                    'enabled': True,
+                    'rate': 0.1,
+                }
+            }
+        },
+        'cfpr': {
+            'enabled': False,
+            'checkpoint_dir': './cfpr_checkpoints',  # Use separate directory for CFPR parameters
+            'num_cycles_train': 3,
+            'num_cycles_inference': 3,
+            'controller_hidden_size': 512,
+            'simplified_mode': False,
+            'adaptive_stopping_inference': True,
+            'convergence_threshold': 0.99,
+            'context_injection_method': 'gated',
+            'show_visualization': True,
+            'visualization_delay': 0.3,
+            'learning_rate': 1e-4  # Separate learning rate for CFPR parameters (higher than T5)
+        },
+        'training': {
+            'self_ensemble_count': 4,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -805,7 +938,7 @@ MODEL_SETTINGS = {
                 'reference_free': False,        # Use reference-free DPO
                 'warmup_steps': 20,             # Warmup steps for DPO
                 'gradient_accumulation_steps': 16, # Gradient accumulation for DPO
-                'weight_decay': 0.01,            # Weight decay for DPO
+                'weight_decay': 0.05,            # Weight decay for DPO
                 'logging_steps': 50,            # Logging frequency for DPO
             },
             'compatibility': {
@@ -819,7 +952,7 @@ MODEL_SETTINGS = {
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False       # Track and report scores for individual runs
         }
-    },     
+    },         
     '/kaggle/input/arc-lt5-large': {
         'general': {
             'model_type': 'seq2seq',
