@@ -951,7 +951,7 @@ def create_colored_vote_display(top_vote_counts: List[int], active_task_keys: Li
     
     Args:
         top_vote_counts: List of top vote counts
-        active_task_keys: List of active task keys
+        active_task_keys: List of active task keys (must be in same order as top_vote_counts)
         predictions: Dictionary of task predictions
         solutions_data: Ground truth solutions
         
@@ -971,14 +971,15 @@ def create_colored_vote_display(top_vote_counts: List[int], active_task_keys: Li
         'reset': '\033[0m'        # Reset
     }
     
-    # Create mapping from vote count to task quality
-    vote_count_to_quality = {}
+    # Build mapping from each task to its quality and vote count
+    task_to_quality = {}
+    task_to_vote_count = {}
     
-    # Build task data for quality assessment
-    task_data = {}
     for task_key in active_task_keys:
         preds_for_task = predictions.get(task_key, [])
         if not preds_for_task:
+            task_to_quality[task_key] = 'unknown'
+            task_to_vote_count[task_key] = 0
             continue
         
         # Count occurrences of unique valid predictions
@@ -989,6 +990,8 @@ def create_colored_vote_display(top_vote_counts: List[int], active_task_keys: Li
                 valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
         
         if not valid_pred_counts:
+            task_to_quality[task_key] = 'invalid'
+            task_to_vote_count[task_key] = 0
             continue
         
         # Get top vote count for this task
@@ -998,34 +1001,27 @@ def create_colored_vote_display(top_vote_counts: List[int], active_task_keys: Li
         # Assess quality
         quality, pixel_diff = get_task_vote_quality(task_key, top_vote_count, predictions, solutions_data)
         
-        # Map vote count to quality (use best quality if there are ties)
-        if top_vote_count not in vote_count_to_quality:
-            vote_count_to_quality[top_vote_count] = quality
-        else:
-            # Prioritize better quality (fewer pixel differences is better)
-            quality_priority = {
-                'correct': 10, '1-off': 9, '2-off': 8, '3-off': 7, 
-                'few-off': 6, 'many-off': 5, 'invalid': 0, 'unknown': 0
-            }
-            current_priority = quality_priority.get(vote_count_to_quality[top_vote_count], 0)
-            new_priority = quality_priority.get(quality, 0)
-            if new_priority > current_priority:
-                vote_count_to_quality[top_vote_count] = quality
+        task_to_quality[task_key] = quality
+        task_to_vote_count[task_key] = top_vote_count
     
-    # Create colored display
+    # Create colored display - each vote count gets colored based on its specific task's quality
     colored_items = []
-    sorted_votes = sorted(top_vote_counts, reverse=True)
+    used_qualities = set()
     
-    for vote_count in sorted_votes:
-        quality = vote_count_to_quality.get(vote_count, 'unknown')
+    # Sort tasks by vote count (descending) to match the original top_vote_counts order
+    task_vote_pairs = [(task_key, task_to_vote_count[task_key]) for task_key in active_task_keys]
+    task_vote_pairs.sort(key=lambda x: x[1], reverse=True)
+    
+    for task_key, vote_count in task_vote_pairs:
+        quality = task_to_quality[task_key]
+        used_qualities.add(quality)
         color = colors.get(quality, colors['unknown'])
         colored_items.append(f"{color}{vote_count}{colors['reset']}")
     
-    # Add legend
+    # Add legend for all qualities that appear
     legend_items = []
-    unique_qualities = set(vote_count_to_quality.values())
     for quality in ['correct', '1-off', '2-off', '3-off', 'few-off', 'many-off', 'invalid', 'unknown']:
-        if quality in unique_qualities:
+        if quality in used_qualities:
             color = colors.get(quality, colors['unknown'])
             legend_items.append(f"{color}{quality}{colors['reset']}")
     
@@ -1043,7 +1039,7 @@ def create_colored_vote_display_top2(top_vote_counts: List[int], active_task_key
     
     Args:
         top_vote_counts: List of top vote counts
-        active_task_keys: List of active task keys
+        active_task_keys: List of active task keys (must be in same order as top_vote_counts)
         predictions: Dictionary of task predictions
         solutions_data: Ground truth solutions
         
@@ -1063,14 +1059,15 @@ def create_colored_vote_display_top2(top_vote_counts: List[int], active_task_key
         'reset': '\033[0m'        # Reset
     }
     
-    # Create mapping from vote count to task quality (pass@2)
-    vote_count_to_quality = {}
+    # Build mapping from each task to its quality and vote count (pass@2)
+    task_to_quality = {}
+    task_to_vote_count = {}
     
-    # Build task data for quality assessment (pass@2)
-    task_data = {}
     for task_key in active_task_keys:
         preds_for_task = predictions.get(task_key, [])
         if not preds_for_task:
+            task_to_quality[task_key] = 'unknown'
+            task_to_vote_count[task_key] = 0
             continue
         
         # Count occurrences of unique valid predictions
@@ -1081,6 +1078,8 @@ def create_colored_vote_display_top2(top_vote_counts: List[int], active_task_key
                 valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
         
         if not valid_pred_counts:
+            task_to_quality[task_key] = 'invalid'
+            task_to_vote_count[task_key] = 0
             continue
         
         # Get top vote count for this task
@@ -1090,34 +1089,27 @@ def create_colored_vote_display_top2(top_vote_counts: List[int], active_task_key
         # Assess quality using pass@2
         quality, pixel_diff = get_task_vote_quality_top2(task_key, top_vote_count, predictions, solutions_data)
         
-        # Map vote count to quality (use best quality if there are ties)
-        if top_vote_count not in vote_count_to_quality:
-            vote_count_to_quality[top_vote_count] = quality
-        else:
-            # Prioritize better quality (fewer pixel differences is better)
-            quality_priority = {
-                'correct': 10, '1-off': 9, '2-off': 8, '3-off': 7, 
-                'few-off': 6, 'many-off': 5, 'invalid': 0, 'unknown': 0
-            }
-            current_priority = quality_priority.get(vote_count_to_quality[top_vote_count], 0)
-            new_priority = quality_priority.get(quality, 0)
-            if new_priority > current_priority:
-                vote_count_to_quality[top_vote_count] = quality
+        task_to_quality[task_key] = quality
+        task_to_vote_count[task_key] = top_vote_count
     
-    # Create colored display
+    # Create colored display - each vote count gets colored based on its specific task's quality
     colored_items = []
-    sorted_votes = sorted(top_vote_counts, reverse=True)
+    used_qualities = set()
     
-    for vote_count in sorted_votes:
-        quality = vote_count_to_quality.get(vote_count, 'unknown')
+    # Sort tasks by vote count (descending) to match the original top_vote_counts order
+    task_vote_pairs = [(task_key, task_to_vote_count[task_key]) for task_key in active_task_keys]
+    task_vote_pairs.sort(key=lambda x: x[1], reverse=True)
+    
+    for task_key, vote_count in task_vote_pairs:
+        quality = task_to_quality[task_key]
+        used_qualities.add(quality)
         color = colors.get(quality, colors['unknown'])
         colored_items.append(f"{color}{vote_count}{colors['reset']}")
     
-    # Add legend
+    # Add legend for all qualities that appear
     legend_items = []
-    unique_qualities = set(vote_count_to_quality.values())
     for quality in ['correct', '1-off', '2-off', '3-off', 'few-off', 'many-off', 'invalid', 'unknown']:
-        if quality in unique_qualities:
+        if quality in used_qualities:
             color = colors.get(quality, colors['unknown'])
             legend_items.append(f"{color}{quality}{colors['reset']}")
     
