@@ -705,6 +705,30 @@ def run_beam_search_for_ttrl(
     dpo_df.to_csv(output_file, index=False)
     logger.info(f"Saved {len(dpo_df)} DPO training pairs to {output_file}")
     
+    # Generate HTML inspection report automatically
+    try:
+        import os
+        import sys
+        # Import the inspection function
+        current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        sys.path.insert(0, current_dir)
+        from generate_ttrl_inspection import create_ttrl_inspection_report
+        
+        # Create HTML report path
+        html_output = output_file.replace('.csv', '_inspection.html')
+        
+        # Extract model name from output file path
+        filename = os.path.basename(output_file)
+        model_name = filename.replace('ttrl_dpo_', '').replace('.csv', '').replace('_', '-')
+        
+        # Generate the inspection report
+        create_ttrl_inspection_report(dpo_df, html_output, model_name)
+        logger.info(f"📊 Visual inspection report: {html_output}")
+        
+    except Exception as e:
+        logger.warning(f"Failed to generate HTML inspection report: {e}")
+        # Don't fail the whole process if report generation fails
+    
     return output_file
 
 
@@ -796,6 +820,29 @@ def main():
     # Save results
     dpo_df.to_csv(args.output_file, index=False)
     logger.info(f"Saved {len(dpo_df)} DPO training pairs to {args.output_file}")
+    
+    # Generate HTML inspection report automatically
+    try:
+        import sys
+        # Import the inspection function
+        current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        sys.path.insert(0, current_dir)
+        from generate_ttrl_inspection import create_ttrl_inspection_report
+        
+        # Create HTML report path
+        html_output = args.output_file.replace('.csv', '_inspection.html')
+        
+        # Extract model name from output file path
+        filename = os.path.basename(args.output_file)
+        model_name = filename.replace('ttrl_dpo_', '').replace('.csv', '').replace('_', '-')
+        
+        # Generate the inspection report
+        create_ttrl_inspection_report(dpo_df, html_output, model_name)
+        logger.info(f"📊 Visual inspection report: {html_output}")
+        
+    except Exception as e:
+        logger.warning(f"Failed to generate HTML inspection report: {e}")
+        # Don't fail the whole process if report generation fails
     
     output_path = args.output_file
     
