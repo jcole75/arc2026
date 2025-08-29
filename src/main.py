@@ -1756,6 +1756,26 @@ def main():
                             start_model_path = model_path_current
                             iterative_alternation_state['next_use_original'] = False
                             print(f"🔁 Iterative (grouped) mode: Using ORIGINAL base for run {run_num+1}: {start_model_path}")
+                            # Ensure a clean fine-tuned directory before creating new weights
+                            try:
+                                from .modules import config as _config_mod
+                                if os.path.exists(RELOAD_PATH) and not getattr(_config_mod, 'PRESERVE_FINETUNED_MODEL', False):
+                                    print(f"🔧 Cleaning stale fine-tuned directory before fresh training: {RELOAD_PATH}")
+                                    cleanup_directories([RELOAD_PATH])
+                                elif os.path.exists(RELOAD_PATH):
+                                    print(f"🔒 Skipping cleanup of fine-tuned dir before run (PRESERVE_FINETUNED_MODEL=True): {RELOAD_PATH}")
+                                os.makedirs(RELOAD_PATH, exist_ok=True)
+                                # Drop a marker file showing the true original base used this run
+                                try:
+                                    from datetime import datetime as _dt
+                                    marker_path = os.path.join(RELOAD_PATH, 'BASE_MODEL_SOURCE.txt')
+                                    with open(marker_path, 'w') as _mf:
+                                        _mf.write(f"run={run_num+1}\nbase_model_path={start_model_path}\ntimestamp={_dt.utcnow().isoformat()}Z\n")
+                                    print(f"🧾 Wrote base model marker: {marker_path}")
+                                except Exception as _me:
+                                    print(f"⚠️ Could not write base model marker file: {_me}")
+                            except Exception as e:
+                                print(f"⚠️ Could not fully clean fine-tuned dir prior to run {run_num+1}: {e}")
                         else:
                             start_model_path = RELOAD_PATH
                             iterative_alternation_state['next_use_original'] = True
@@ -1813,6 +1833,11 @@ def main():
                         try:
                             error_tracker['total_training_attempts'] += 1
                             # In iterative mode, fine-tune from start_model_path (could be previously fine-tuned model)
+                            # Add explicit log clarifying base vs output directory
+                            if start_model_path != RELOAD_PATH:
+                                print(f"[TRAIN_DISPATCH] Run {run_num+1}: base_model={start_model_path} -> output_dir={RELOAD_PATH}")
+                            else:
+                                print(f"[TRAIN_DISPATCH] Run {run_num+1}: continuing training in-place at {RELOAD_PATH}")
                             train_distributed(start_model_path, train_hf_dataset, RELOAD_PATH, training_arguments_for_script)
                             model_path_for_this_run = RELOAD_PATH
                             print("TTT successful. Using fine-tuned model from:", RELOAD_PATH)
@@ -2295,10 +2320,15 @@ def main():
                 else:
                     print("No inference data generated or no active tasks for inference in this run. Skipping inference.", file=sys.stderr)
 
-                # Cleanup
-                if model_path_for_this_run == RELOAD_PATH and os.path.exists(RELOAD_PATH):
-                     print(f"Cleaning up fine-tuned model directory: {RELOAD_PATH}")
-                     cleanup_directories([RELOAD_PATH])
+                # Cleanup: In grouped iterative mode we keep fine-tuned dir for alternating runs.
+                if not (iterative_ensemble_mode and isinstance(task_group_size, int) and task_group_size > 0):
+                    if model_path_for_this_run == RELOAD_PATH and os.path.exists(RELOAD_PATH):
+                        from .modules import config as _config_mod
+                        if not getattr(_config_mod, 'PRESERVE_FINETUNED_MODEL', False):
+                            print(f"Cleaning up fine-tuned model directory: {RELOAD_PATH}")
+                            cleanup_directories([RELOAD_PATH])
+                        else:
+                            print(f"🔒 Skipping cleanup of fine-tuned model directory (PRESERVE_FINETUNED_MODEL=True): {RELOAD_PATH}")
                 
                 print("Updating submission file with aggregated predictions...")
                 make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
