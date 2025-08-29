@@ -268,7 +268,7 @@ def dpo_train_step(state, batch, apply_fn, learning_rate_fn, beta=0.1, reference
             "decoder_input_ids": correct_decoder_input_ids
         }
         
-    correct_output = apply_fn(**correct_batch, params=params, dropout_rng=dropout_rng)
+        correct_output = apply_fn(**correct_batch, params=params, dropout_rng=dropout_rng)
         
         # Forward pass for incorrect answers
         incorrect_batch = {
@@ -277,7 +277,7 @@ def dpo_train_step(state, batch, apply_fn, learning_rate_fn, beta=0.1, reference
             "decoder_input_ids": incorrect_decoder_input_ids
         }
         
-    incorrect_output = apply_fn(**incorrect_batch, params=params, dropout_rng=dropout_rng)
+        incorrect_output = apply_fn(**incorrect_batch, params=params, dropout_rng=dropout_rng)
         
         # Extract logits
         if isinstance(correct_output, dict):
@@ -295,10 +295,10 @@ def dpo_train_step(state, batch, apply_fn, learning_rate_fn, beta=0.1, reference
             beta=beta, reference_free=reference_free
         )
         
-        return loss
+        return loss, {}
 
     grad_fn = jax.value_and_grad(compute_loss, has_aux=True)
-    loss, grad = grad_fn(state.params)
+    (loss, aux), grad = grad_fn(state.params)
     grad = jax.lax.psum(grad, "batch")
     
     new_state = state.apply_gradients(grads=grad, dropout_rng=new_dropout_rng)
