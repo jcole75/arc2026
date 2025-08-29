@@ -1839,17 +1839,37 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                 ttt_items = run_data.get('ttt_items', 0)
                 inference_items = run_data.get('inference_items', 0)
                 
-                # Try to get scoring data from run_data first, fall back to final scoring_results
-                current_score = run_data.get('final_score', 0)
-                current_solved = run_data.get('final_solved', 0)
+                # Retrieve per-run snapshot score/solved; naming may vary ('score'/'final_score')
+                score_present = False
+                solved_present = False
+                current_score = None
+                current_solved = None
                 
-                # If not available in run_data, use final scoring results but only for the last run
-                if current_score == 0 and 'overall_stats' in scoring_results:
+                if 'final_score' in run_data:
+                    current_score = run_data.get('final_score')
+                    score_present = True
+                if 'score' in run_data and current_score is None:
+                    current_score = run_data.get('score')
+                    score_present = True
+                if 'final_solved' in run_data:
+                    current_solved = run_data.get('final_solved')
+                    solved_present = True
+                if 'solved_tasks' in run_data and current_solved is None:
+                    current_solved = run_data.get('solved_tasks')
+                    solved_present = True
+                
+                # Fallback ONLY if neither snapshot value is present
+                if not score_present and not solved_present and 'overall_stats' in scoring_results:
                     stats = scoring_results['overall_stats']
                     current_score = stats.get('overall_top2_score', 0)
-                    # Count solved tasks (tasks with score > 0)
                     task_results = scoring_results.get('task_results', [])
                     current_solved = sum(1 for task in task_results if task.get('task_score', 0) > 0)
+                else:
+                    # Ensure numeric defaults
+                    if current_score is None:
+                        current_score = 0.0
+                    if current_solved is None:
+                        current_solved = 0
                 
                 # Calculate deltas
                 score_delta = current_score - previous_score
@@ -1865,8 +1885,13 @@ def generate_html_report(scoring_results: Dict, data_path: str, submission_path:
                 
                 checkpoint_name = f"Model {model_basename} Run {run_number}"
                 
-                # Get total tasks for display
-                total_tasks = stats.get('total_tasks', 0) if 'overall_stats' in scoring_results else active_after
+                # Get total tasks for display: prefer per-run snapshot
+                total_tasks = run_data.get('total_tasks')
+                if total_tasks is None and 'overall_stats' in scoring_results:
+                    stats = scoring_results['overall_stats']
+                    total_tasks = stats.get('total_tasks', 0)
+                if total_tasks is None:
+                    total_tasks = active_after  # best effort
                 
                 html_content += f"""
                     <tr>
