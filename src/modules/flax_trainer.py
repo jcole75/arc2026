@@ -1,5 +1,8 @@
 print("****************** flax_trainer.py -- Training script for TPU using Flax.")
 import os
+# Enforce TPU platform preference before importing jax
+os.environ.setdefault("JAX_PLATFORMS", "tpu,cpu")
+os.environ.setdefault("PJRT_DEVICE", "TPU")
 
 print(f"DEBUG: JAX_PLATFORMS env var at start: {os.environ.get('JAX_PLATFORMS', 'NOT_SET')}")
 
@@ -18,6 +21,9 @@ import jax
 print(f"DEBUG: JAX imported successfully")
 print(f"DEBUG: JAX devices after import: {jax.devices()}")
 print(f"DEBUG: JAX backend: {jax.default_backend()}")
+if jax.default_backend() != 'tpu':
+    print("WARNING: JAX did not initialize with TPU backend. Devices: ", jax.devices())
+    print("Attempting to continue, but training performance will be degraded.")
 import jax.numpy as jnp
 
 print("DEBUG: Now importing other libraries")
@@ -97,10 +103,17 @@ def load_and_process_dataset(file_name, tokenizer, data_args, config, shift_toke
     def preprocess_function(examples):
         model_inputs = tokenizer(examples["prompt"], max_length=data_args.max_source_length, padding="max_length", truncation=True)
         labels = tokenizer(text_target=examples["correct_answer"], max_length=data_args.max_target_length, padding="max_length", truncation=True)
-        model_inputs["labels"] = labels["input_ids"]
-        model_inputs["decoder_input_ids"] = shift_tokens_right_fn(
+        # Shift before mutating labels for ignore index
+        shifted_decoder_inputs = shift_tokens_right_fn(
             np.array(labels["input_ids"]), config.pad_token_id, config.decoder_start_token_id
         )
+        # Replace padding tokens in labels with -100 so they are ignored in loss
+        pad_id = config.pad_token_id if config.pad_token_id is not None else 0
+        labels_ids = labels["input_ids"]
+        for i, seq in enumerate(labels_ids):
+            labels_ids[i] = [(-100 if tok == pad_id else tok) for tok in seq]
+        model_inputs["labels"] = labels_ids
+        model_inputs["decoder_input_ids"] = shifted_decoder_inputs
         return model_inputs
 
     df = pd.read_csv(file_name)
@@ -132,27 +145,29 @@ def create_optimizer(learning_rate_fn, weight_decay):
         flat_params = traverse_util.flatten_dict(params)
         return traverse_util.unflatten_dict({path: (path[-1] != "bias") for path in flat_params})
     
-    # Standard single learning rate optimizer (CFPR removed)
-    return optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
+    # Add global norm gradient clipping + AdamW
+    return optax.chain(
+        optax.clip_by_global_norm(1.0),
+        optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
+    )
 
 def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=False, gradient_noise_scale=0.0):
     # Split the key from the state to get a new state key and a key for this step's random ops.
     step_rng, new_dropout_rng = jax.random.split(state.dropout_rng)
     # Split the step key for dropout and for noise.
     dropout_rng, noise_rng = jax.random.split(step_rng)
-    
     def compute_loss(params):
-        labels = batch.pop("labels")
-        decoder_attention_mask = batch["decoder_input_ids"] > 0
-        
-        # Forward pass (standard seq2seq model)
-        output = apply_fn(**batch, params=params, dropout_rng=dropout_rng)
-        logits = output[0] if isinstance(output, tuple) else output.logits
-        loss = optax.softmax_cross_entropy_with_integer_labels(logits, labels)
-        loss = (loss * decoder_attention_mask).sum() / decoder_attention_mask.sum()
+        labels = batch["labels"]
+        valid_mask = (labels != -100)
+        model_batch = {k: v for k, v in batch.items() if k in ("input_ids", "attention_mask", "decoder_input_ids")}
+        outputs = apply_fn(**model_batch, params=params, dropout_rng=dropout_rng, train=True)
+        logits = outputs[0] if isinstance(outputs, tuple) else outputs.logits
+        per_token_loss = optax.softmax_cross_entropy_with_integer_labels(logits, labels).astype(jnp.float32)
+        loss = (per_token_loss * valid_mask).sum() / valid_mask.sum()
         return loss
 
-    grad_fn = jax.value_and_grad(compute_loss, has_aux=True)
+    # compute_loss returns scalar loss only (no aux) so has_aux must be False
+    grad_fn = jax.value_and_grad(compute_loss, has_aux=False)
     loss, grad = grad_fn(state.params)
     grad = jax.lax.psum(grad, "batch")
     
@@ -197,8 +212,23 @@ def main():
     setup_logging(logging.INFO)
     logger.info(f"JAX devices: {jax.devices()}")
 
+    # Resolve model path: allow absolute Kaggle dataset path fallback to HF repo id
+    resolved_model_id = model_args.model_name_or_path
+    if resolved_model_id.startswith('/kaggle/input/') and not os.path.exists(resolved_model_id):
+        base_name = os.path.basename(resolved_model_id)
+        kaggle_to_hf_map = {
+            'codet5-large': 'Salesforce/codet5-large',
+            'codet5-small': 'Salesforce/codet5-small'
+        }
+        if base_name in kaggle_to_hf_map:
+            print(f"[MODEL_PATH_FALLBACK][flax_trainer] Path '{resolved_model_id}' not found. Using '{kaggle_to_hf_map[base_name]}'")
+            resolved_model_id = kaggle_to_hf_map[base_name]
+        else:
+            print(f"[MODEL_PATH_FALLBACK][flax_trainer] Path '{resolved_model_id}' not found. Trying basename '{base_name}' as repo id")
+            resolved_model_id = base_name
+
     config = AutoConfig.from_pretrained(
-        model_args.config_name or model_args.model_name_or_path,
+        model_args.config_name or resolved_model_id,
         cache_dir=model_args.cache_dir
     )
     # Load tokenizer with optional dropout
@@ -208,7 +238,7 @@ def main():
         logger.info(f"Tokenizer BPE dropout enabled with rate (alpha): {model_args.tokenizer_dropout_rate}. Passing sp_model_kwargs: {sp_model_kwargs}")
     
     tokenizer = AutoTokenizer.from_pretrained(
-        model_args.tokenizer_name or model_args.model_name_or_path,
+        model_args.tokenizer_name or resolved_model_id,
         cache_dir=model_args.cache_dir,
         **(sp_model_kwargs if sp_model_kwargs else {})
     )
@@ -217,7 +247,7 @@ def main():
     
     # CFPR removed: always load standard model
     model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
-        model_args.model_name_or_path,
+        resolved_model_id,
         config=config,
         seed=42,
         dtype=getattr(jnp, model_args.dtype),

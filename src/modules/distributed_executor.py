@@ -34,6 +34,24 @@ import traceback
 def train_distributed(model_path: str, dataset, reload_path: str, 
                      train_args: Dict) -> None:
     """Launches distributed training using accelerate or JAX/Flax TPU."""
+    # Fallback: if a Kaggle dataset style absolute path isn't present locally, map to a HF repo id
+    if model_path.startswith('/kaggle/input/') and not os.path.exists(model_path):
+        base_name = os.path.basename(model_path)
+        kaggle_path_original = model_path
+        # Known explicit mappings (extend as needed)
+        kaggle_to_hf_map = {
+            'codet5-large': 'Salesforce/codet5-large',
+            'codet5-small': 'Salesforce/codet5-small',
+            'lt5-large': 'google/t5-large'  # example placeholder
+        }
+        if base_name in kaggle_to_hf_map:
+            model_path = kaggle_to_hf_map[base_name]
+            print(f"[MODEL_PATH_FALLBACK] Local path '{kaggle_path_original}' not found. Using HuggingFace repo id '{model_path}'.")
+        else:
+            # As last resort just use the basename (may succeed if it's already a valid repo id)
+            model_path = base_name
+            print(f"[MODEL_PATH_FALLBACK] Local path '{kaggle_path_original}' not found. Attempting to use '{model_path}' as repo id.")
+
     # Detect model type and set appropriate training parameters
     model_type = config.get_model_type(model_path)
     if model_type == 'causal_lm':
@@ -216,10 +234,14 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
     try:
         env_vars = os.environ.copy()
         env_vars["OMP_NUM_THREADS"] = "1"
-        env_vars["PYTHONUNBUFFERED"] = "1" # Ensure Python output is unbuffered
-        env_vars["JAX_PLATFORMS"] = "" # Allow JAX to detect TPU
-        env_vars["TF_CPP_MIN_LOG_LEVEL"] = "0" # Show detailed TensorFlow logs
-        env_vars["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false" # Prevent XLA memory preallocation
+        env_vars["PYTHONUNBUFFERED"] = "1"  # Ensure Python output is unbuffered
+        # Force JAX to prioritize TPU; explicit to avoid occasional silent CPU fallback
+        env_vars["JAX_PLATFORMS"] = "tpu,cpu"
+        env_vars["PJRT_DEVICE"] = "TPU"
+        # Disable TF GPU visibility to reduce noise (not required but can help)
+        env_vars.setdefault("CUDA_VISIBLE_DEVICES", "")
+        env_vars["TF_CPP_MIN_LOG_LEVEL"] = "0"  # Show detailed TensorFlow logs
+        env_vars["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"  # Prevent XLA memory preallocation
         # Remove torch_xla paths to prevent interference with JAX TPU detection
         if 'LD_LIBRARY_PATH' in env_vars:
             lib_paths = env_vars['LD_LIBRARY_PATH'].split(':')
