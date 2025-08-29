@@ -1586,6 +1586,25 @@ def main():
                 if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
                     print(f"Time limit approaching during run {run_num+1} (scheduled {planned_runs}) for model {model_basename}. Stopping runs.", file=sys.stderr)
                     break
+
+                # Dynamic AIRV gating: optionally enable only on final cycle when iterative_ensemble_mode active
+                if iterative_ensemble_mode:
+                    try:
+                        from .modules.config import get_ensemble_settings as _get_ens
+                        ens_cfg = _get_ens(model_path_current)
+                        airv_last_cycle_only = ens_cfg.get('airv_last_cycle_only', False)
+                    except Exception:
+                        airv_last_cycle_only = False
+                    if airv_last_cycle_only and run_num != (planned_runs - 1):
+                        if is_airv_enabled_for_model:
+                            print(f"🛑 AIRV disabled for run {run_num+1}/{planned_runs} (airv_last_cycle_only=True; will enable on final run only)")
+                        is_airv_enabled_for_model = False
+                    elif airv_last_cycle_only and run_num == (planned_runs - 1):
+                        # Re-enable if base config has it True
+                        base_airv_setting = get_nested_setting('airv_enabled', 'general', True)
+                        is_airv_enabled_for_model = base_airv_setting
+                        if is_airv_enabled_for_model:
+                            print(f"✅ AIRV enabled for FINAL run {run_num+1}/{planned_runs} (airv_last_cycle_only=True)")
                 
                 # Check early termination condition based on low item threshold
                 scaling_config = get_nested_setting('augmentation_scaling', 'training', {})

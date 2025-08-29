@@ -653,7 +653,8 @@ MODEL_SETTINGS = {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False,      # Track and report scores for individual runs
-            'iterative_ensemble_mode': False   # Iteratively TTT/TTRL/AIRV across self-ensemble runs
+            'iterative_ensemble_mode': False,  # Iteratively TTT/TTRL/AIRV across self-ensemble runs
+            'airv_last_cycle_only': False      # When True (with iterative_ensemble_mode), apply AIRV only on final run
         }
     },
     '/kaggle/working/model_fine_tuned': {
@@ -970,7 +971,8 @@ MODEL_SETTINGS = {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False,      # Track and report scores for individual runs
-            'iterative_ensemble_mode': True
+            'iterative_ensemble_mode': True,
+            'airv_last_cycle_only': False
         }
     },     
     '/kaggle/working/model_fine_tuned': {
@@ -1899,7 +1901,8 @@ def get_ensemble_settings(model_path):
         'enable_self_ensemble': True,    # Aggregate predictions within model runs
         'enable_model_ensemble': True,   # Aggregate predictions across different models
         'enable_run_tracking': False,    # Track and report scores for individual runs
-        'iterative_ensemble_mode': False # NEW: When True, each self-ensemble run continues from the fine-tuned model
+        'iterative_ensemble_mode': False, # NEW: When True, each self-ensemble run continues from the fine-tuned model
+        'airv_last_cycle_only': False     # When True with iterative mode, only enable AIRV augmentations on final run
     }
     
     if model_path not in MODEL_SETTINGS:
