@@ -652,7 +652,8 @@ MODEL_SETTINGS = {
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
-            'enable_run_tracking': False       # Track and report scores for individual runs
+            'enable_run_tracking': False,      # Track and report scores for individual runs
+            'iterative_ensemble_mode': False   # Iteratively TTT/TTRL/AIRV across self-ensemble runs
         }
     },
     '/kaggle/working/model_fine_tuned': {
@@ -769,7 +770,8 @@ MODEL_SETTINGS = {
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
-            'enable_run_tracking': False       # Track and report scores for individual runs
+            'enable_run_tracking': False,      # Track and report scores for individual runs
+            'iterative_ensemble_mode': False
         }
     },    
     '/kaggle/input/lt5-arc': {
@@ -853,7 +855,8 @@ MODEL_SETTINGS = {
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
-            'enable_run_tracking': False       # Track and report scores for individual runs
+            'enable_run_tracking': False,      # Track and report scores for individual runs
+            'iterative_ensemble_mode': False
         }
     },
     '/kaggle/input/codet5-small': {
@@ -966,7 +969,8 @@ MODEL_SETTINGS = {
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
-            'enable_run_tracking': False       # Track and report scores for individual runs
+            'enable_run_tracking': False,      # Track and report scores for individual runs
+            'iterative_ensemble_mode': False
         }
     },     
     '/kaggle/working/model_fine_tuned': {
@@ -1079,7 +1083,8 @@ MODEL_SETTINGS = {
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
-            'enable_run_tracking': False       # Track and report scores for individual runs
+            'enable_run_tracking': False,      # Track and report scores for individual runs
+            'iterative_ensemble_mode': False
         }
     },         
     '/kaggle/input/arc-lt5-large': {
@@ -1162,7 +1167,8 @@ MODEL_SETTINGS = {
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
-            'enable_run_tracking': False       # Track and report scores for individual runs
+            'enable_run_tracking': False,      # Track and report scores for individual runs
+            'iterative_ensemble_mode': False
         }
     },
     'Qwen/Qwen3-0.6B': {
@@ -1225,7 +1231,8 @@ MODEL_SETTINGS = {
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
-            'enable_run_tracking': False       # Track and report scores for individual runs
+            'enable_run_tracking': False,      # Track and report scores for individual runs
+            'iterative_ensemble_mode': False
         }
     },
     'google-t5/t5-small': {
@@ -1381,7 +1388,8 @@ MODEL_SETTINGS = {
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
-            'enable_run_tracking': False       # Track and report scores for individual runs
+            'enable_run_tracking': False,      # Track and report scores for individual runs
+            'iterative_ensemble_mode': False
         }
     }, 
     'google/t5gemma-ml-ml-ul2': {
@@ -1462,7 +1470,8 @@ MODEL_SETTINGS = {
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
-            'enable_run_tracking': False       # Track and report scores for individual runs
+            'enable_run_tracking': False,      # Track and report scores for individual runs
+            'iterative_ensemble_mode': False
         }
     },     
     'google/t5gemma-9b-2b-ul2-it': {
@@ -1887,9 +1896,10 @@ def get_ensemble_settings(model_path):
             - enable_run_tracking (bool): Track and report scores for individual runs
     """
     defaults = {
-        'enable_self_ensemble': True,   # Default: aggregate within model runs
-        'enable_model_ensemble': True,  # Default: aggregate across models
-        'enable_run_tracking': False    # Default: don't track individual runs
+        'enable_self_ensemble': True,    # Aggregate predictions within model runs
+        'enable_model_ensemble': True,   # Aggregate predictions across different models
+        'enable_run_tracking': False,    # Track and report scores for individual runs
+        'iterative_ensemble_mode': False # NEW: When True, each self-ensemble run continues from the fine-tuned model
     }
     
     if model_path not in MODEL_SETTINGS:
