@@ -66,9 +66,9 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 
 # TEST MODE CONFIGURATION
 TEST_MODE = False
-TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TTT_ITEMS = 3000
-TEST_MODE_INFERENCE_ITEMS = 2000
+TEST_MODE_NUM_TASKS = 100
+TEST_MODE_TTT_ITEMS = 50000
+TEST_MODE_INFERENCE_ITEMS = 20000
 
 # ENVIRONMENT DETECTION
 def detect_environment():
@@ -206,7 +206,7 @@ if IS_KAGGLE:
         # '/kaggle/input/arc-lt5-large',
         '/kaggle/input/codet5-small',
         # '/kaggle/working/model_fine_tuned/ttrl_work/codet5-small_ttrl_dpo',
-        '/kaggle/working/model_fine_tuned',
+        # '/kaggle/working/model_fine_tuned',
         # 'google/t5gemma-s-s-ul2',
         # 'Qwen/Qwen3-0.6B'
     ]
@@ -591,7 +591,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 2 if TEST_MODE else 15
+                'low_item_threshold': 0 if TEST_MODE else 0  # Disabled early termination to ensure all ensemble runs complete
             },
         },
         'inference': {
@@ -675,7 +675,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 2 if TEST_MODE else 15
+                'low_item_threshold': 0 if TEST_MODE else 0  # Disabled early termination to ensure all ensemble runs complete
             },
         },
         'inference': {
@@ -1010,7 +1010,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 2 if TEST_MODE else 15
+                'low_item_threshold': 0 if TEST_MODE else 0
             },
         },
         'inference': {
@@ -1082,7 +1082,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 100,
                 'ttt_aug_item_max_multiplier': 1.0,
                 'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 1 if TEST_MODE else 3
+                'low_item_threshold': 0 if TEST_MODE else 0
             },
         },
         'inference': {
@@ -1155,7 +1155,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 100,
                 'ttt_aug_item_max_multiplier': 1.0,
                 'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 1 if TEST_MODE else 5
+                'low_item_threshold': 0 if TEST_MODE else 0
             },
         },
         'inference': {
@@ -1231,7 +1231,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 2 if TEST_MODE else 15
+                'low_item_threshold': 0 if TEST_MODE else 0
             },
         },
         'inference': {
@@ -1312,7 +1312,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 2 if TEST_MODE else 15
+                'low_item_threshold': 0 if TEST_MODE else 0
             },
         },
         'inference': {
@@ -1393,7 +1393,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 2000,
                 'ttt_aug_item_max_multiplier': 1.2,
                 'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 2 if TEST_MODE else 15
+                'low_item_threshold': 0 if TEST_MODE else 0
             },
         },
         'inference': {
@@ -1474,7 +1474,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 500,
                 'ttt_aug_item_max_multiplier': 1.0,
                 'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 2 if TEST_MODE else 10
+                'low_item_threshold': 0 if TEST_MODE else 0
             },
         },
         'inference': {
@@ -1570,7 +1570,7 @@ MODEL_SETTINGS = {
                 'min_total_targets': 5,
                 'ttt_aug_item_max_multiplier': 1.0,
                 'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 1 if TEST_MODE else 2
+                'low_item_threshold': 0 if TEST_MODE else 0
             },
         },
         'inference': {
