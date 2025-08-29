@@ -601,6 +601,10 @@ def main():
         # Pre-compute task groups if grouping enabled
         model_task_groups = None
         model_grouping_total_tasks = None
+        # Track alternating base model usage for iterative ensemble with task grouping
+        iterative_alternation_state = {
+            'next_use_original': True  # start from original for first grouped cycle
+        }
         if isinstance(task_group_size, int) and task_group_size > 0:
             snapshot_active_tasks = list(active_task_keys)
             if not snapshot_active_tasks:
@@ -1744,15 +1748,26 @@ def main():
                 elif DEBUG_MODE:
                     print(f"[DEBUG] TTT Dataset is empty!")
                 
-                # Determine starting model for this run (iterative ensemble continues from fine-tuned model)
-                if 'iterative_ensemble_mode' in locals() and iterative_ensemble_mode:
-                    if run_num == 0:
-                        start_model_path = model_path_current
+                # Determine starting model for this run.
+                if iterative_ensemble_mode:
+                    if isinstance(task_group_size, int) and task_group_size > 0:
+                        # Alternate between original and fine-tuned regardless of run number
+                        if iterative_alternation_state['next_use_original'] or not os.path.exists(RELOAD_PATH):
+                            start_model_path = model_path_current
+                            iterative_alternation_state['next_use_original'] = False
+                            print(f"🔁 Iterative (grouped) mode: Using ORIGINAL base for run {run_num+1}: {start_model_path}")
+                        else:
+                            start_model_path = RELOAD_PATH
+                            iterative_alternation_state['next_use_original'] = True
+                            print(f"🔁 Iterative (grouped) mode: Using FINE-TUNED base for run {run_num+1}: {start_model_path}")
                     else:
-                        # Use fine-tuned model if available; fallback to original
-                        start_model_path = RELOAD_PATH if os.path.exists(RELOAD_PATH) else model_path_current
-                    if run_num > 0:
-                        print(f"🔁 Iterative mode: Starting run {run_num+1} from fine-tuned model: {start_model_path}")
+                        # Legacy behavior (sequential refinement) when no grouping
+                        if run_num == 0:
+                            start_model_path = model_path_current
+                            print(f"🔁 Iterative mode: First run starts from original model: {start_model_path}")
+                        else:
+                            start_model_path = RELOAD_PATH if os.path.exists(RELOAD_PATH) else model_path_current
+                            print(f"🔁 Iterative mode: Starting run {run_num+1} from fine-tuned model: {start_model_path}")
                 else:
                     start_model_path = model_path_current
 
