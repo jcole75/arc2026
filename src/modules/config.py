@@ -66,7 +66,7 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 
 # TEST MODE CONFIGURATION
 TEST_MODE = False
-TEST_MODE_NUM_TASKS = 100
+TEST_MODE_NUM_TASKS = 120
 TEST_MODE_TTT_ITEMS = 50000
 TEST_MODE_INFERENCE_ITEMS = 20000
 
@@ -946,7 +946,7 @@ MODEL_SETTINGS = {
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
             },
             'dpo_training': {
-                'enabled': False,                # Enable DPO training phase
+                'enabled': True,                # Enable DPO training phase
                 'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
                 'num_train_epochs': 1.0,        # Number of DPO training epochs
                 'batch_size': 4,                # DPO training batch size per device
