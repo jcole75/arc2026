@@ -270,15 +270,15 @@ class TTRLExecutor:
             logger.info("DPO training disabled, skipping TTRL DPO phase")
             return input_model_path
         
-    # Train into a temporary output directory, then copy OVER the final_output_dir (model_fine_tuned)
-    temp_output_model_path = self.work_dir / f"{os.path.basename(self.model_path)}_ttrl_dpo_tmp"
-    output_model_path = temp_output_model_path  # used for training script output
-        
+        # Train into a temporary output directory, then copy OVER the final_output_dir (model_fine_tuned)
+        temp_output_model_path = self.work_dir / f"{os.path.basename(self.model_path)}_ttrl_dpo_tmp"
+        output_model_path = temp_output_model_path  # used for training script output
+            
         logger.info("Starting DPO training for TTRL")
         logger.info(f"DPO config: {dpo_config}")
         logger.info(f"Input model: {input_model_path}")
-    logger.info(f"Temporary DPO output model dir: {output_model_path}")
-    logger.info(f"Final model overwrite target: {self.final_output_dir}")
+        logger.info(f"Temporary DPO output model dir: {output_model_path}")
+        logger.info(f"Final model overwrite target: {self.final_output_dir}")
         
         # Create DPO training configuration file
         dpo_training_config = {
@@ -489,7 +489,7 @@ def run_ttrl_for_model(
             logger.info(f"Using original model for TTRL (no TTT required): {model_path}")
     
     try:
-    executor = TTRLExecutor(model_path, work_dir, final_output_dir=RELOAD_PATH)
+        executor = TTRLExecutor(model_path, work_dir, final_output_dir=RELOAD_PATH)
         ttrl_model_path = executor.run_ttrl_workflow(base_model_for_ttrl, training_dataset_path)
         return ttrl_model_path
         
