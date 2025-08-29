@@ -1807,7 +1807,8 @@ def main():
                                 print(f"🎯 Starting TTRL phase for model {model_basename}...")
                                 try:
                                     # TTRL needs a CSV dataset file for beam search generation
-                                    ttrl_work_dir = os.path.join(RELOAD_PATH, "ttrl_work")
+                                    # Use a sibling work directory to avoid nesting inside model_fine_tuned
+                                    ttrl_work_dir = os.path.join(os.path.dirname(RELOAD_PATH), "ttrl_work")
                                     os.makedirs(ttrl_work_dir, exist_ok=True)
                                     
                                     # Save TTT dataset as CSV for TTRL beam search
@@ -1957,6 +1958,7 @@ def main():
                     print(f"🎯 Starting independent TTRL phase for model {model_basename}...")
                     try:
                         # TTRL needs a CSV dataset file for beam search generation
+                        # Ensure work directory is sibling of model_fine_tuned
                         ttrl_work_dir = os.path.join(os.path.dirname(RELOAD_PATH), "ttrl_work")
                         os.makedirs(ttrl_work_dir, exist_ok=True)
                         
@@ -1974,12 +1976,12 @@ def main():
                             print(f"  Creating dedicated TTRL dataset with {ttrl_samples_per_task} samples per task using '{selection_strategy}' strategy...")
                             
                             # Create proper TTRL dataset using make_datasets with actual task IDs
-                                ttt_df = create_ttrl_dataset(
-                                    active_task_keys=active_task_keys,
-                                    all_task_data=all_task_data,
-                                    samples_per_task=ttrl_samples_per_task,
-                                    model_path_current=start_model_path
-                                )
+                            ttt_df = create_ttrl_dataset(
+                                active_task_keys=active_task_keys,
+                                all_task_data=all_task_data,
+                                samples_per_task=ttrl_samples_per_task,
+                                model_path_current=start_model_path
+                            )
                             
                             if ttt_df is not None and len(ttt_df) > 0:
                                 # Check for and remove duplicates in TTRL dataset
