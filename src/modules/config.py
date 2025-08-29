@@ -67,8 +67,8 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 # TEST MODE CONFIGURATION
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 100
-TEST_MODE_TTT_ITEMS = 5000
-TEST_MODE_INFERENCE_ITEMS = 2000
+TEST_MODE_TTT_ITEMS = 50000
+TEST_MODE_INFERENCE_ITEMS = 20000
 
 # ENVIRONMENT DETECTION
 def detect_environment():
@@ -201,10 +201,10 @@ else:
 if IS_KAGGLE:
     MODEL_PATHS = [
         # 'model_fine_tuned',  # Fine-tuned model path
-        '/kaggle/input/codet5-large',
+        # '/kaggle/input/codet5-large',
         # '/kaggle/input/lt5-arc',
         # '/kaggle/input/arc-lt5-large',
-        # '/kaggle/input/codet5-small',
+        '/kaggle/input/codet5-small',
         # '/kaggle/working/model_fine_tuned/ttrl_work/codet5-small_ttrl_dpo',
         # '/kaggle/working/model_fine_tuned',
         # 'google/t5gemma-s-s-ul2',
@@ -931,7 +931,7 @@ MODEL_SETTINGS = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': False,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input
@@ -1957,7 +1957,6 @@ def validate_model_config(model_path, model_config):
 def validate_all_model_configs():
     for model_path, model_config in MODEL_SETTINGS.items():
         validate_model_config(model_path, model_config)
-            raise
 
 # =============================================================================
 # UTILITY FUNCTIONS
