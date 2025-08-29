@@ -125,31 +125,22 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
         raise RuntimeError(f"Dataset conversion failed: {e}") from e
     
     # Prepare output directory
-    original_reload_path = reload_path
+    # Preservation logic: when PRESERVE_FINETUNED_MODEL=True we now overwrite in place (no timestamp subdirs)
     print(f"[PRESERVE_DEBUG][TPU] PRESERVE_FINETUNED_MODEL={getattr(config,'PRESERVE_FINETUNED_MODEL', None)} model_path={model_path} reload_path={reload_path}")
-    if config.PRESERVE_FINETUNED_MODEL and os.path.exists(reload_path):
-        # If we're fine-tuning "in place" on the preserved directory, write to a timestamped subdir instead
-        if os.path.abspath(model_path) == os.path.abspath(reload_path):
-            from datetime import datetime
-            ts = datetime.now().strftime('%Y%m%d_%H%M%S')
-            run_subdir = os.path.join(reload_path, f"preserved_run_{ts}")
-            print(f"Preservation enabled and model_path == reload_path; writing new artifacts to {run_subdir} instead of overwriting preserved directory")
-            reload_path = run_subdir
-            try:
-                with open(os.path.join(original_reload_path, '_LATEST_OUTPUT'), 'w') as f_latest:
-                    f_latest.write(run_subdir + '\n')
-            except Exception as e:
-                print(f"Warning: Could not write _LATEST_OUTPUT file: {e}")
+    if config.PRESERVE_FINETUNED_MODEL:
+        # If directory exists we leave it (overwrite files inside during training) to keep path stable
+        if os.path.exists(reload_path):
+            print(f"Preserving existing fine-tuned model directory in place (will overwrite files): {reload_path}")
         else:
-            print(f"Preserving existing fine-tuned model directory: {reload_path}")
+            os.makedirs(reload_path, exist_ok=True)
     else:
-        # Not preserving or directory missing -> clean for fresh run
+        # Clean for fresh run when not preserving
         if os.path.exists(reload_path):
             try:
                 shutil.rmtree(reload_path)
             except OSError as e:
                 print(f"Warning: Could not remove existing reload path {reload_path}: {e}", file=sys.stderr)
-    os.makedirs(reload_path, exist_ok=True)
+        os.makedirs(reload_path, exist_ok=True)
     
     # Debug: Print train_args to see what's being passed
     print(f"[DEBUG] TPU train_args received:")
@@ -288,16 +279,7 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
                     os.remove(temp_file)
                 except OSError as e_rm: # Renamed variable
                     print(f"Warning: Failed to remove temp file {temp_file}: {e_rm}", file=sys.stderr)
-        # If we wrote to a subdir due to preservation, optionally update a latest pointer
-        if config.PRESERVE_FINETUNED_MODEL and os.path.abspath(original_reload_path) != os.path.abspath(reload_path):
-            latest_symlink = os.path.join(original_reload_path, 'latest')
-            try:
-                if os.path.islink(latest_symlink) or os.path.exists(latest_symlink):
-                    os.remove(latest_symlink)
-                os.symlink(os.path.basename(reload_path), latest_symlink)
-                print(f"Updated latest symlink to {latest_symlink} -> {reload_path}")
-            except OSError as e:
-                print(f"Warning: Could not update latest symlink: {e}")
+    # No timestamp subdir handling needed anymore when preserving
 
 
 def train_distributed_gpu(model_path: str, dataset, reload_path: str,
@@ -324,29 +306,19 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str,
             print(f"Warning: Could not remove existing dataset path {TRAIN_DATA_DISK_PATH}: {e}", file=sys.stderr)
     dataset.save_to_disk(TRAIN_DATA_DISK_PATH)
 
-    original_reload_path = reload_path
     print(f"[PRESERVE_DEBUG][GPU] PRESERVE_FINETUNED_MODEL={getattr(config,'PRESERVE_FINETUNED_MODEL', None)} model_path={model_path} reload_path={reload_path}")
-    if config.PRESERVE_FINETUNED_MODEL and os.path.exists(reload_path):
-        if os.path.abspath(model_path) == os.path.abspath(reload_path):
-            from datetime import datetime
-            ts = datetime.now().strftime('%Y%m%d_%H%M%S')
-            run_subdir = os.path.join(reload_path, f"preserved_run_{ts}")
-            print(f"Preservation enabled and model_path == reload_path; writing new artifacts to {run_subdir} instead of overwriting preserved directory")
-            reload_path = run_subdir
-            try:
-                with open(os.path.join(original_reload_path, '_LATEST_OUTPUT'), 'w') as f_latest:
-                    f_latest.write(run_subdir + '\n')
-            except Exception as e:
-                print(f"Warning: Could not write _LATEST_OUTPUT file: {e}")
+    if config.PRESERVE_FINETUNED_MODEL:
+        if os.path.exists(reload_path):
+            print(f"Preserving existing fine-tuned model directory in place (will overwrite files): {reload_path}")
         else:
-            print(f"Preserving existing fine-tuned model directory: {reload_path}")
+            os.makedirs(reload_path, exist_ok=True)
     else:
         if os.path.exists(reload_path):
             try:
                 shutil.rmtree(reload_path)
             except OSError as e:
                 print(f"Warning: Could not remove existing reload path {reload_path}: {e}", file=sys.stderr)
-    os.makedirs(reload_path, exist_ok=True)
+        os.makedirs(reload_path, exist_ok=True)
 
     current_dir = os.path.dirname(os.path.abspath(__file__))
     training_script = os.path.join(current_dir, "training_worker.py")
@@ -690,86 +662,88 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
 
 def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str], 
                            settings: Dict) -> Dict[str, List[Dict[str, Any]]]:
-    """Launches distributed inference across GPUs."""
+    """Launches distributed inference across GPUs (or CPU fallback) with robust worker diagnostics."""
     world_size = torch.cuda.device_count()
     if world_size == 0:
         print("Warning: No CUDA GPUs available for distributed inference. Running on CPU (if model supports).")
-    
-    num_workers_to_spawn = max(1, world_size) 
+
+    num_workers_to_spawn = max(1, world_size)
 
     print(f"Launching {num_workers_to_spawn} GPU/CPU inference worker(s) for model: {os.path.basename(model_path)}...")
     print(f"Total original task keys to process: {len(keys)}")
-    
+
     elapsed_time = time.time() - START_TIME
     remaining_script_time = max(120, TOTAL_TIME - elapsed_time - BUFFER_TIME - 60)
     settings['timeout'] = settings.get('timeout', int(remaining_script_time))
 
-    keys_for_each_rank = [[] for _ in range(num_workers_to_spawn)]
+    # Simple round-robin task assignment
+    keys_for_each_rank: List[List[str]] = [[] for _ in range(num_workers_to_spawn)]
     for i, key_item in enumerate(keys):
         keys_for_each_rank[i % num_workers_to_spawn].append(key_item)
-    
+
     for rank_idx in range(num_workers_to_spawn):
         print(f"  Rank {rank_idx} (Worker {rank_idx+1}/{num_workers_to_spawn}): {len(keys_for_each_rank[rank_idx])} tasks assigned")
-    
-    data_subsets_for_spawn = {} 
+
+    # Build per-rank data subsets
+    data_subsets_for_spawn: Dict[int, Dict[str, Any]] = {}
     for rank_id in range(num_workers_to_spawn):
-        subset_for_this_rank = {} 
+        subset_for_this_rank: Dict[str, Any] = {}
         for task_key_assigned in keys_for_each_rank[rank_id]:
-            if task_key_assigned in infer_data: 
+            if task_key_assigned in infer_data:
                 subset_for_this_rank[task_key_assigned] = infer_data[task_key_assigned]
         data_subsets_for_spawn[rank_id] = subset_for_this_rank
-        
+
     try:
-        from . import inference_worker 
-        
+        from . import inference_worker
+
         with mp.Manager() as manager:
             shared_return_dict = manager.dict()
-            
+
             print("Starting distributed GPU/CPU inference...")
-            print(f"[DEBUG] GPU inference worker setup:")
-            print(f"  Function: inference_worker.predict_worker")
+            print("[DEBUG] GPU inference worker setup:")
+            print("  Function: inference_worker.predict_worker")
             print(f"  Model path: {model_path}")
             print(f"  Number of processes: {num_workers_to_spawn}")
             print(f"  Settings: {settings}")
             print(f"  Data keys per rank: {[len(data_subsets_for_spawn[i]) for i in range(num_workers_to_spawn)]}")
-            
-            if num_workers_to_spawn > 0 :
-                 mp.spawn(
+
+            if num_workers_to_spawn > 0:
+                mp.spawn(
                     inference_worker.predict_worker,
                     args=(num_workers_to_spawn, data_subsets_for_spawn, model_path, settings, shared_return_dict),
                     nprocs=num_workers_to_spawn,
                     join=True,
-                    daemon=False 
+                    daemon=False
                 )
-            else: 
+            else:
                 print("Warning: No workers to spawn.")
 
             print("Distributed GPU/CPU inference completed. Collecting results...")
-            
-            aggregated_results_complex = {} 
-            
-            # Enhanced distributed worker failure detection
+
+            aggregated_results_complex: Dict[str, List[Dict[str, Any]]] = {}
+
+            # Worker diagnostics
             total_workers_failed = 0
             total_workers_empty = 0
-            worker_failure_details = []
-            
-            for rank_id_processed in range(num_workers_to_spawn): 
+            worker_failure_details: List[str] = []
+
+            for rank_id_processed in range(num_workers_to_spawn):
                 rank_specific_output = shared_return_dict.get(rank_id_processed, None)
-                
-                # Check for complete worker failure
+
+                # Complete failure (no output written)
                 if rank_specific_output is None:
                     total_workers_failed += 1
                     worker_failure_details.append(f"Worker {rank_id_processed}: Complete failure (no output)")
                     print(f"🔴 CRITICAL: Worker {rank_id_processed} failed completely - no output in shared_return_dict")
                     continue
-                    
+
                 if not isinstance(rank_specific_output, dict):
                     total_workers_failed += 1
                     worker_failure_details.append(f"Worker {rank_id_processed}: Invalid output type ({type(rank_specific_output)})")
                     print(f"🔴 ERROR: Worker {rank_id_processed} returned invalid type: {type(rank_specific_output)} instead of dict")
                     continue
-                
-                # Check for worker failure markers
+
+                # Worker self-reported failure marker
                 if "__worker_failure__" in rank_specific_output:
                     total_workers_failed += 1
                     error_msg = rank_specific_output.get("__error_message__", "Unknown error")
@@ -777,63 +751,67 @@ def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str],
                     worker_failure_details.append(f"Worker {rank_id_processed}: {error_type} - {error_msg}")
                     print(f"🔴 CRITICAL: Worker {rank_id_processed} reported failure: {error_type} - {error_msg}")
                     continue
-                
-                # Check for empty worker output
+
+                # Empty dict produced
                 if len(rank_specific_output) == 0:
                     total_workers_empty += 1
                     worker_failure_details.append(f"Worker {rank_id_processed}: Empty results dict")
                     print(f"⚠️  WARNING: Worker {rank_id_processed} returned empty results dict")
                     continue
-                
-                # Process valid worker output
+
+                # Valid output path
                 worker_task_count = 0
                 worker_empty_task_count = 0
                 for task_key, aug_results_list_from_worker in rank_specific_output.items():
                     if task_key not in aggregated_results_complex:
                         aggregated_results_complex[task_key] = []
-                    
-                    if isinstance(aug_results_list_from_worker, list): 
+
+                    if isinstance(aug_results_list_from_worker, list):
                         aggregated_results_complex[task_key].extend(aug_results_list_from_worker)
                         worker_task_count += 1
                         if len(aug_results_list_from_worker) == 0:
                             worker_empty_task_count += 1
                     else:
                         print(f"🔴 ERROR: Worker {rank_id_processed} task {task_key}: Expected list, got {type(aug_results_list_from_worker)}")
-                
+
                 if worker_empty_task_count > 0:
-                    worker_failure_details.append(f"Worker {rank_id_processed}: {worker_empty_task_count}/{worker_task_count} tasks returned empty results")
-                    print(f"⚠️  Worker {rank_id_processed}: {worker_empty_task_count}/{worker_task_count} tasks returned empty results")
-            
-            # Report distributed processing health
+                    worker_failure_details.append(
+                        f"Worker {rank_id_processed}: {worker_empty_task_count}/{worker_task_count} tasks returned empty results"
+                    )
+                    print(
+                        f"⚠️  Worker {rank_id_processed}: {worker_empty_task_count}/{worker_task_count} tasks returned empty results"
+                    )
+
             successful_workers = num_workers_to_spawn - total_workers_failed - total_workers_empty
-            print(f"\n📊 DISTRIBUTED PROCESSING SUMMARY:")
+            print("\n📊 DISTRIBUTED PROCESSING SUMMARY:")
             print(f"   Total workers spawned: {num_workers_to_spawn}")
             print(f"   Workers successful: {successful_workers}")
             print(f"   Workers failed: {total_workers_failed}")
             print(f"   Workers empty: {total_workers_empty}")
-            
+
             if worker_failure_details:
-                print(f"🔍 WORKER FAILURE DETAILS:")
+                print("🔍 WORKER FAILURE DETAILS:")
                 for detail in worker_failure_details:
                     print(f"   {detail}")
-            
-            # Critical failure check
-            if total_workers_failed > 0 or total_workers_empty > num_workers_to_spawn // 2:
-                print(f"🚨 CRITICAL: Distributed processing severely degraded!")
-                print(f"   This may be causing silent empty outputs!")
-                print(f"   Consider reducing batch sizes or using single-GPU fallback.")
 
+            if total_workers_failed > 0 or total_workers_empty > num_workers_to_spawn // 2:
+                print("🚨 CRITICAL: Distributed processing severely degraded!")
+                print("   This may be causing silent empty outputs!")
+                print("   Consider reducing batch sizes or using single-GPU fallback.")
+
+            # Ensure every key is present (even if empty)
             for key_item in keys:
-                if key_item not in aggregated_results_complex:
-                    aggregated_results_complex[key_item] = [] 
-            
+                aggregated_results_complex.setdefault(key_item, [])
+
             total_aug_results_count = sum(len(augs) for augs in aggregated_results_complex.values())
-            print(f"GPU/CPU Inference aggregation complete. Total augmented results: {total_aug_results_count} across {len(aggregated_results_complex)} task keys.")
+            print(
+                f"GPU/CPU Inference aggregation complete. Total augmented results: {total_aug_results_count} across {len(aggregated_results_complex)} task keys."
+            )
             return aggregated_results_complex
-            
+
     except ImportError as e_import:
         raise RuntimeError(f"Failed to import inference_worker module: {e_import}") from e_import
-    except Exception as e_spawn: 
+    except Exception as e_spawn:
         print(f"Error during distributed GPU/CPU inference execution: {e_spawn}", file=sys.stderr)
         traceback.print_exc(file=sys.stderr)
         return {key_item: [] for key_item in keys}
