@@ -18,7 +18,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 
-from .config import get_ttrl_config, USE_TPU
+from .config import get_ttrl_config, USE_TPU, RELOAD_PATH
 from .flax_beam_search_inference import run_beam_search_for_ttrl
 
 logger = logging.getLogger(__name__)
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 class TTRLExecutor:
     """Executes TTRL workflow for a given model."""
     
-    def __init__(self, model_path: str, work_dir: str):
+    def __init__(self, model_path: str, work_dir: str, final_output_dir: str = None):
         """
         Initialize TTRL executor.
         
@@ -37,6 +37,9 @@ class TTRLExecutor:
         """
         self.model_path = model_path
         self.work_dir = Path(work_dir)
+        # Final output directory where the updated (DPO) model must reside.
+        # Default: overwrite global RELOAD_PATH (model_fine_tuned) to avoid nested dirs.
+        self.final_output_dir = Path(final_output_dir) if final_output_dir else Path(RELOAD_PATH)
         self.ttrl_config = get_ttrl_config(model_path)
         
         if self.ttrl_config is None:
@@ -49,7 +52,7 @@ class TTRLExecutor:
         self.models_dir = self.ttrl_dir / "models"
         
         for dir_path in [self.ttrl_dir, self.candidates_dir, self.dpo_dir, self.models_dir]:
-            dir_path.mkdir(parents=True, exist_ok=True)
+                dir_path.mkdir(parents=True, exist_ok=True)
             
         logger.info(f"Initialized TTRL executor for model: {model_path}")
         logger.info(f"TTRL working directory: {self.ttrl_dir}")
@@ -267,13 +270,15 @@ class TTRLExecutor:
             logger.info("DPO training disabled, skipping TTRL DPO phase")
             return input_model_path
         
-        # Save TTRL model directly to work directory (like TTT does) instead of nested ttrl/models/
-        output_model_path = self.work_dir / f"{os.path.basename(self.model_path)}_ttrl_dpo"
+    # Train into a temporary output directory, then copy OVER the final_output_dir (model_fine_tuned)
+    temp_output_model_path = self.work_dir / f"{os.path.basename(self.model_path)}_ttrl_dpo_tmp"
+    output_model_path = temp_output_model_path  # used for training script output
         
         logger.info("Starting DPO training for TTRL")
         logger.info(f"DPO config: {dpo_config}")
         logger.info(f"Input model: {input_model_path}")
-        logger.info(f"Output model: {output_model_path}")
+    logger.info(f"Temporary DPO output model dir: {output_model_path}")
+    logger.info(f"Final model overwrite target: {self.final_output_dir}")
         
         # Create DPO training configuration file
         dpo_training_config = {
@@ -365,9 +370,41 @@ class TTRLExecutor:
         # Verify output model exists
         if not output_model_path.exists():
             raise RuntimeError(f"DPO training completed but output model not found: {output_model_path}")
-        
-        logger.info(f"DPO-trained model saved to: {output_model_path}")
-        return str(output_model_path)
+
+        # Copy/overwrite into final_output_dir (model_fine_tuned)
+        try:
+            import shutil
+            if self.final_output_dir.exists():
+                logger.info(f"Overwriting existing model directory: {self.final_output_dir}")
+                # Remove existing contents but keep directory
+                for root, dirs, files in os.walk(self.final_output_dir, topdown=False):
+                    for name in files:
+                        try:
+                            os.remove(os.path.join(root, name))
+                        except Exception as e:
+                            logger.warning(f"Could not remove file {name}: {e}")
+                    for name in dirs:
+                        try:
+                            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+                        except Exception as e:
+                            logger.warning(f"Could not remove dir {name}: {e}")
+            else:
+                self.final_output_dir.mkdir(parents=True, exist_ok=True)
+
+            # Copy new model artifacts
+            for item in os.listdir(output_model_path):
+                s = os.path.join(output_model_path, item)
+                d = os.path.join(self.final_output_dir, item)
+                if os.path.isdir(s):
+                    shutil.copytree(s, d, dirs_exist_ok=True)
+                else:
+                    shutil.copy2(s, d)
+            logger.info(f"DPO-trained model copied to final location: {self.final_output_dir}")
+        except Exception as e:
+            logger.error(f"Failed to copy DPO-trained model to final location: {e}")
+            raise
+
+        return str(self.final_output_dir)
     
     def run_ttrl_workflow(
         self, 
@@ -452,7 +489,7 @@ def run_ttrl_for_model(
             logger.info(f"Using original model for TTRL (no TTT required): {model_path}")
     
     try:
-        executor = TTRLExecutor(model_path, work_dir)
+    executor = TTRLExecutor(model_path, work_dir, final_output_dir=RELOAD_PATH)
         ttrl_model_path = executor.run_ttrl_workflow(base_model_for_ttrl, training_dataset_path)
         return ttrl_model_path
         
