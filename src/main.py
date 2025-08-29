@@ -1915,7 +1915,10 @@ def main():
                                     print(f"   Continuing with TTT model: {RELOAD_PATH}")
                         except Exception as e_train:
                             error_msg = f"TTT failed for {model_basename}: {str(e_train)}"
-                            print(f"TTT (fine-tuning) failed for model {model_basename}: {e_train}", file=sys.stderr)
+                            try:
+                                print(f"TTT (fine-tuning) failed for model {model_basename}: {e_train}", file=sys.stderr)
+                            except Exception:
+                                print(f"TTT (fine-tuning) failed for model {model_basename}: {e_train}")
                             traceback.print_exc(file=sys.stderr)
                             error_tracker['training_errors'].append({
                                 'model': model_basename,
