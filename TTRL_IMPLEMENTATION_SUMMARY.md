@@ -24,7 +24,7 @@ I have successfully implemented a complete TTRL system for your ARC Prize 2025 s
 - **Key Features**:
   - Implements DPO loss function for preference learning
   - Supports both standard and reference-free DPO
-  - Compatible with CFPR (Cyclic Forward Pass Revision) models
+    - (Former CFPR compatibility removed; now standard models only)
   - Configurable DPO parameters (beta, learning rate, etc.)
   - Full JAX/Flax implementation for TPU training
 
@@ -328,7 +328,7 @@ The system provides comprehensive logging for:
 ✅ **🆕 Row-wise Difference Calculation**: Implemented and tested  
 ✅ **🆕 Multiple Selection Strategies**: max_diff, min_diff, min_max_diff  
 ✅ **Backward Compatibility**: Legacy percentage-based system maintained  
-✅ **TPU Support**: Full JAX/Flax acceleration with CFPR integration  
+✅ **TPU Support**: Full JAX/Flax acceleration (CFPR integration removed)  
 ✅ **Pipeline Integration**: Seamlessly integrated into existing ARC solution  
 ✅ **Documentation**: Comprehensive configuration and troubleshooting guide  
 
