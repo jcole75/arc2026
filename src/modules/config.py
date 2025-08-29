@@ -877,20 +877,6 @@ MODEL_SETTINGS = {
                 }
             }
         },
-        'cfpr': {
-            'enabled': False,
-            'checkpoint_dir': './cfpr_checkpoints',  # Use separate directory for CFPR parameters
-            'num_cycles_train': 3,
-            'num_cycles_inference': 3,
-            'controller_hidden_size': 512,
-            'simplified_mode': False,
-            'adaptive_stopping_inference': True,
-            'convergence_threshold': 0.99,
-            'context_injection_method': 'gated',
-            'show_visualization': True,
-            'visualization_delay': 0.3,
-            'learning_rate': 1e-4  # Separate learning rate for CFPR parameters (higher than T5)
-        },
         'training': {
             'self_ensemble_count': 1,
             'task_group_size': 5,
@@ -902,7 +888,7 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 3,  # Use batch size 1 for CFPR to prevent memory issues
+            'train_batch_size': 3,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
             'logging_steps': 10,
@@ -1004,20 +990,6 @@ MODEL_SETTINGS = {
                 }
             }
         },
-        'cfpr': {
-            'enabled': False,
-            'checkpoint_dir': './cfpr_checkpoints',  # Use separate directory for CFPR parameters
-            'num_cycles_train': 3,
-            'num_cycles_inference': 3,
-            'controller_hidden_size': 512,
-            'simplified_mode': False,
-            'adaptive_stopping_inference': True,
-            'convergence_threshold': 0.99,
-            'context_injection_method': 'gated',
-            'show_visualization': True,
-            'visualization_delay': 0.3,
-            'learning_rate': 1e-4  # Separate learning rate for CFPR parameters (higher than T5)
-        },
         'training': {
             'self_ensemble_count': 4,
             'task_group_size': 5,
@@ -1029,7 +1001,7 @@ MODEL_SETTINGS = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 3,  # Use batch size 1 for CFPR to prevent memory issues
+            'train_batch_size': 3,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': TEST_MODE_TTT_ITEMS if TEST_MODE else 50000,
             'logging_steps': 10,
@@ -1973,76 +1945,18 @@ def is_ttrl_enabled(model_path):
     ttrl_config = get_ttrl_config(model_path)
     return ttrl_config is not None
 
-# =============================================================================
-# CYCLIC FORWARD PASS REVISION (CFPR) WRAPPER CONFIGURATION
-# =============================================================================
-
-# Global toggle for the CFPR iterative wrapper system. If False, it won't be used
-# regardless of per-model settings.
-CFPR_ENABLED = False
-
-# Default configuration for the CFPR wrapper. These can be overridden in
-# the `cfpr` section of a model's settings in MODEL_SETTINGS.
-CFPR_DEFAULT_CONFIG = {
-    'enabled': False,  # Whether to use the CFPR wrapper for a specific model
-    'simplified_mode': False,  # Enable simplified mode for reduced complexity (more like mcdo)
-    # --- Training (TTT) Settings ---
-    'num_cycles_train': 3,  # Number of reasoning cycles during training (reduced for memory)
-    'random_cycles_train': False,  # Use fixed number of cycles for consistent memory usage
-    
-    # --- Inference Settings ---
-    'num_cycles_inference': 6,  # Number of reasoning cycles during inference
-    'adaptive_stopping_inference': True,  # Enable early stopping if output converges
-    'convergence_threshold': 0.99, # Similarity threshold for adaptive stopping
-    
-    # --- Architecture Settings ---
-    'controller_hidden_size': 64,  # Hidden dimension of the GRU controller.
-                                    # Should ideally match the T5 model's hidden size (d_model).
-    'context_injection_method': 'gated', # Method to inject context ('gated' or 'additive')
-    
-    # --- Learning Rate Settings ---
-    'learning_rate': None,  # Separate learning rate for CFPR parameters (if None, uses main T5 learning rate)
-    
-    # --- Persistence Settings ---
-    'checkpoint_dir': './cfpr_checkpoints',  # Directory to save/load CFPR parameters
-    # --- Visualization Settings ---
-    'show_visualization': True,   # Enable terminal visualization of CFPR cycles (disabled for cleaner logs)
-    'visualization_delay': 0.3      # Delay between cycle displays (seconds)
-}
 
 # =============================================================================
 # CONFIG VALIDATION FUNCTIONS
 # =============================================================================
 
 def validate_model_config(model_path, model_config):
-    """
-    Validate model configuration for common incompatibilities and issues.
-    
-    Args:
-        model_path (str): Path/name of the model
-        model_config (dict): Model configuration dictionary
-        
-    Raises:
-        ValueError: If configuration contains incompatible settings
-    """
-    # Check CFPR + beam search incompatibility
-    cfpr_enabled = model_config.get('cfpr', {}).get('enabled', False)
-    num_beams = model_config.get('inference', {}).get('num_beams', 1)
-    
-    if cfpr_enabled and num_beams > 1:
-        print(f"⚠️  Warning for model '{model_path}': CFPR (enabled=True) is incompatible with beam search (num_beams={num_beams}).")
-        print(f"   CFPR provides diversity through iterative reasoning cycles. Auto-correcting to num_beams=1.")
-        # Auto-correct the configuration
-        model_config.setdefault('inference', {})['num_beams'] = 1
-        model_config['inference']['num_return_sequences'] = 1  # Also fix return sequences
+    """Placeholder (CFPR validation removed)."""
+    return
 
 def validate_all_model_configs():
-    """Validate all model configurations in MODEL_SETTINGS"""
     for model_path, model_config in MODEL_SETTINGS.items():
-        try:
-            validate_model_config(model_path, model_config)
-        except ValueError as e:
-            print(f"❌ {e}")
+        validate_model_config(model_path, model_config)
             raise
 
 # =============================================================================

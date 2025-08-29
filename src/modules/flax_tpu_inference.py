@@ -31,20 +31,6 @@ from flax.training.common_utils import shard
 from datasets import Dataset
 from tqdm import tqdm
 from transformers import FlaxAutoModelForSeq2SeqLM, AutoConfig, AutoTokenizer
-try:
-    from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
-except ImportError:
-    # Fallback for when script is run directly
-    import sys
-    import os
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    if current_dir not in sys.path:
-        sys.path.insert(0, current_dir)
-    try:
-        from flax_cfpr_wrapper import FlaxCFPRIterativeT5
-    except ImportError as e:
-        print(f"Failed to import CFPR wrapper: {e}")
-        FlaxCFPRIterativeT5 = None
 
 logger = logging.getLogger(__name__)
 
@@ -184,7 +170,7 @@ def main():
     parser.add_argument('--model_type', type=str, default='seq2seq', help='Model type (seq2seq or causal_lm)')
     parser.add_argument('--tokenizer_dropout_enabled', action='store_true', help="Enable tokenizer BPE dropout.")
     parser.add_argument('--tokenizer_dropout_rate', type=float, default=0.1, help="Rate for tokenizer BPE dropout.")
-    parser.add_argument('--cfpr_params_dir', type=str, help="Directory containing CFPR parameters to load (for incremental learning)")
+    # CFPR removed
     
     args = parser.parse_args()
 
@@ -194,29 +180,8 @@ def main():
     # <--- KEY FIX: Use the dtype argument when loading the model --->
     logger.info(f"Loading model from {args.model_path} with dtype: {args.dtype}")
     
-    # Check if this is a CFPR model by looking for CFPR config file
-    cfpr_config_path = os.path.join(args.model_path, "cfpr_config.json")
-    use_cfpr = os.path.exists(cfpr_config_path) and FlaxCFPRIterativeT5 is not None
-    
-    if use_cfpr:
-        import json
-        with open(cfpr_config_path, 'r') as f:
-            cfpr_config = json.load(f)
-        
-        logger.info(f"🔄 Loading CFPR model for inference with {cfpr_config.get('num_cycles_inference', 6)} cycles")
-        model = FlaxCFPRIterativeT5.from_pretrained(
-            args.model_path, 
-            cfpr_config,
-            config_path=None,
-            cfpr_params_dir=args.cfpr_params_dir,
-            seed=42,
-            dtype=getattr(jnp, args.dtype),
-            from_pt=False  # Should be Flax format
-        )
-        logger.info("✅ CFPR model loaded for inference")
-    else:
-        logger.info("Loading standard T5 model (no CFPR)")
-        model = FlaxAutoModelForSeq2SeqLM.from_pretrained(args.model_path, dtype=getattr(jnp, args.dtype))
+    logger.info("Loading standard T5 model (CFPR removed)")
+    model = FlaxAutoModelForSeq2SeqLM.from_pretrained(args.model_path, dtype=getattr(jnp, args.dtype))
     
     # Load tokenizer with optional dropout
     sp_model_kwargs = {}

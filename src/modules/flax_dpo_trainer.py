@@ -52,21 +52,6 @@ print(f"DEBUG: JAX devices after import: {jax.devices()}")
 print(f"DEBUG: JAX backend: {jax.default_backend()}")
 import jax.numpy as jnp
 
-try:
-    from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
-except ImportError:
-    # Fallback for when script is run directly
-    import sys
-    import os
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    if current_dir not in sys.path:
-        sys.path.insert(0, current_dir)
-    try:
-        from flax_cfpr_wrapper import FlaxCFPRIterativeT5
-    except ImportError as e:
-        print(f"Failed to import CFPR wrapper: {e}")
-        FlaxCFPRIterativeT5 = None
-
 logger = logging.getLogger(__name__)
 
 
@@ -96,14 +81,7 @@ class DPOModelArguments:
     dtype: str = "float32"
     model_type: str = "seq2seq"
     is_causal_lm: bool = False
-    # CFPR parameters
-    use_cfpr: bool = False
-    cfpr_num_cycles_train: int = 3
-    cfpr_controller_hidden_size: int = 512
-    cfpr_show_visualization: bool = False
-    cfpr_params_load_dir: Optional[str] = None
-    cfpr_params_save_dir: Optional[str] = None
-    cfpr_learning_rate: Optional[float] = None
+    # CFPR parameters removed
 
 
 @dataclass
@@ -211,29 +189,12 @@ def create_learning_rate_fn(train_ds_size, train_batch_size, num_train_epochs, n
     return optax.join_schedules(schedules=[warmup_fn, decay_fn], boundaries=[num_warmup_steps])
 
 
-def create_optimizer(learning_rate_fn, weight_decay, cfpr_learning_rate_fn=None):
+def create_optimizer(learning_rate_fn, weight_decay):
     def decay_mask_fn(params):
         flat_params = traverse_util.flatten_dict(params)
         return traverse_util.unflatten_dict({path: (path[-1] != "bias") for path in flat_params})
     
-    if cfpr_learning_rate_fn is not None:
-        # Create separate optimizers for CFPR and T5 parameters
-        def param_label_fn(params):
-            flat_params = traverse_util.flatten_dict(params)
-            labels = {}
-            for path in flat_params:
-                is_cfpr_param = any(cfpr_key in path for cfpr_key in ['cfpr_controller', 'output_encoder'])
-                labels[path] = 'cfpr' if is_cfpr_param else 't5'
-            return traverse_util.unflatten_dict(labels)
-        
-        transforms = {
-            'cfpr': optax.adamw(learning_rate=cfpr_learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn),
-            't5': optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
-        }
-        
-        return optax.multi_transform(transforms, param_label_fn)
-    else:
-        return optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
+    return optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
 
 
 def compute_dpo_loss(correct_logits, incorrect_logits, correct_labels, incorrect_labels, 
@@ -285,7 +246,7 @@ def compute_dpo_loss(correct_logits, incorrect_logits, correct_labels, incorrect
     return loss.mean()
 
 
-def dpo_train_step(state, batch, apply_fn, learning_rate_fn, beta=0.1, reference_free=False, use_cfpr=False):
+def dpo_train_step(state, batch, apply_fn, learning_rate_fn, beta=0.1, reference_free=False):
     """DPO training step with both correct and incorrect answer processing."""
     step_rng, new_dropout_rng = jax.random.split(state.dropout_rng)
     dropout_rng, _ = jax.random.split(step_rng)
@@ -307,10 +268,7 @@ def dpo_train_step(state, batch, apply_fn, learning_rate_fn, beta=0.1, reference
             "decoder_input_ids": correct_decoder_input_ids
         }
         
-        if use_cfpr:
-            correct_output = apply_fn(**correct_batch, params=params, dropout_rng=dropout_rng, train=True, deterministic=False)
-        else:
-            correct_output = apply_fn(**correct_batch, params=params, dropout_rng=dropout_rng)
+    correct_output = apply_fn(**correct_batch, params=params, dropout_rng=dropout_rng)
         
         # Forward pass for incorrect answers
         incorrect_batch = {
@@ -319,10 +277,7 @@ def dpo_train_step(state, batch, apply_fn, learning_rate_fn, beta=0.1, reference
             "decoder_input_ids": incorrect_decoder_input_ids
         }
         
-        if use_cfpr:
-            incorrect_output = apply_fn(**incorrect_batch, params=params, dropout_rng=dropout_rng, train=True, deterministic=False)
-        else:
-            incorrect_output = apply_fn(**incorrect_batch, params=params, dropout_rng=dropout_rng)
+    incorrect_output = apply_fn(**incorrect_batch, params=params, dropout_rng=dropout_rng)
         
         # Extract logits
         if isinstance(correct_output, dict):
@@ -340,18 +295,14 @@ def dpo_train_step(state, batch, apply_fn, learning_rate_fn, beta=0.1, reference
             beta=beta, reference_free=reference_free
         )
         
-        return loss, use_cfpr
+        return loss
 
     grad_fn = jax.value_and_grad(compute_loss, has_aux=True)
-    (loss, is_cfpr), grad = grad_fn(state.params)
+    loss, grad = grad_fn(state.params)
     grad = jax.lax.psum(grad, "batch")
     
     new_state = state.apply_gradients(grads=grad, dropout_rng=new_dropout_rng)
-    metrics = {
-        "dpo_loss": jax.lax.psum(loss, "batch"), 
-        "learning_rate": learning_rate_fn(state.step),
-        "is_cfpr": jax.lax.psum(is_cfpr, "batch") > 0
-    }
+    metrics = {"dpo_loss": jax.lax.psum(loss, "batch"), "learning_rate": learning_rate_fn(state.step)}
     return new_state, metrics
 
 
@@ -390,39 +341,15 @@ def main():
     
     flax_model_path = os.path.join(model_args.model_name_or_path, "flax_model.msgpack")
     
-    # Load model with CFPR wrapper if enabled
-    if model_args.use_cfpr and FlaxCFPRIterativeT5 is not None:
-        logger.info(f"🔄 Loading model with CFPR wrapper for DPO training...")
-        cfpr_config = {
-            'enabled': True,
-            'num_cycles_train': model_args.cfpr_num_cycles_train,
-            'num_cycles_inference': model_args.cfpr_num_cycles_train,
-            'adaptive_stopping_inference': False,
-            'convergence_threshold': 0.98,
-            'controller_hidden_size': model_args.cfpr_controller_hidden_size,
-            'show_visualization': model_args.cfpr_show_visualization
-        }
-        model = FlaxCFPRIterativeT5.from_pretrained(
-            model_args.model_name_or_path,
-            cfpr_config,
-            config_path=None,
-            cfpr_params_dir=model_args.cfpr_params_load_dir,
-            seed=42,
-            dtype=getattr(jnp, model_args.dtype),
-            from_pt=not os.path.exists(flax_model_path),
-        )
-        logger.info(f"✓ Loaded seq2seq model with CFPR for DPO training")
-    else:
-        if model_args.use_cfpr and FlaxCFPRIterativeT5 is None:
-            logger.warning("⚠️ CFPR requested but FlaxCFPRIterativeT5 not available. Using standard model.")
-        model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
-            model_args.model_name_or_path,
-            config=config,
-            seed=42,
-            dtype=getattr(jnp, model_args.dtype),
-            from_pt=not os.path.exists(flax_model_path),
-            cache_dir=model_args.cache_dir
-        )
+    # Always load standard model (CFPR removed)
+    model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
+        model_args.model_name_or_path,
+        config=config,
+        seed=42,
+        dtype=getattr(jnp, model_args.dtype),
+        from_pt=not os.path.exists(flax_model_path),
+        cache_dir=model_args.cache_dir
+    )
 
     if training_args.gradient_checkpointing:
         model.enable_gradient_checkpointing()
@@ -437,24 +364,15 @@ def main():
     steps_per_epoch = len(train_dataset) // train_batch_size
     
     if steps_per_epoch == 0:
-        logger.warning(f"DPO dataset too small. No training steps. Saving original model.")
+        logger.warning("DPO dataset too small. No training steps. Saving original model.")
         if jax.process_index() == 0:
-            if model_args.use_cfpr and model_args.cfpr_params_save_dir:
-                model.save_pretrained(training_args.output_dir, params=model.params, save_cfpr_params_to=model_args.cfpr_params_save_dir)
-            else:
-                model.save_pretrained(training_args.output_dir, params=model.params)
+            model.save_pretrained(training_args.output_dir, params=model.params)
             tokenizer.save_pretrained(training_args.output_dir)
         return
 
     learning_rate_fn = create_learning_rate_fn(len(train_dataset), train_batch_size, num_epochs, training_args.warmup_steps, training_args.learning_rate)
     
-    # Create separate CFPR learning rate schedule if specified
-    cfpr_learning_rate_fn = None
-    if model_args.use_cfpr and model_args.cfpr_learning_rate is not None:
-        cfpr_learning_rate_fn = create_learning_rate_fn(len(train_dataset), train_batch_size, num_epochs, training_args.warmup_steps, model_args.cfpr_learning_rate)
-        logger.info(f"Using separate CFPR learning rate for DPO: {model_args.cfpr_learning_rate}")
-    
-    optimizer = create_optimizer(learning_rate_fn, training_args.weight_decay, cfpr_learning_rate_fn)
+    optimizer = create_optimizer(learning_rate_fn, training_args.weight_decay)
     
     # Training state with dropout RNG
     class TrainStateWithRng(train_state.TrainState):
@@ -470,12 +388,11 @@ def main():
     
     p_train_step = jax.pmap(
         partial(
-            dpo_train_step, 
-            apply_fn=model.__call__, 
+            dpo_train_step,
+            apply_fn=model.__call__,
             learning_rate_fn=learning_rate_fn,
             beta=training_args.beta,
-            reference_free=training_args.reference_free,
-            use_cfpr=model_args.use_cfpr
+            reference_free=training_args.reference_free
         ), 
         axis_name="batch", 
         donate_argnums=(0,)
@@ -494,10 +411,7 @@ def main():
     logger.info(f"  DPO Beta = {training_args.beta}")
     logger.info(f"  Reference-free DPO = {training_args.reference_free}")
     
-    if model_args.use_cfpr:
-        logger.info("***** DPO + CFPR Configuration *****")
-        logger.info(f"  CFPR Training Cycles: {model_args.cfpr_num_cycles_train}")
-        logger.info(f"  CFPR Controller Hidden Size: {model_args.cfpr_controller_hidden_size}")
+    # CFPR logging removed
     
     for epoch in tqdm(range(num_epochs), desc="DPO Epoch ...", position=0):
         rng, input_rng = jax.random.split(rng)
@@ -510,30 +424,16 @@ def main():
                 train_metric = unreplicate(train_metric)
                 
                 loss_value = float(train_metric['dpo_loss'])
-                is_cfpr = bool(train_metric.get('is_cfpr', False))
-                
-                # Enhanced progress display
-                mode_str = "CFPR" if is_cfpr else "STD"
-                train_progress.set_postfix(dpo_loss=f"{loss_value:.4f}", mode=mode_str)
-                
-                # Log at specified intervals
+                train_progress.set_postfix(dpo_loss=f"{loss_value:.4f}")
                 if step % training_args.logging_steps == 0:
-                    logger.info(f"Step {step}: DPO Loss = {loss_value:.4f}, Mode = {mode_str}")
+                    logger.info(f"Step {step}: DPO Loss = {loss_value:.4f}")
 
         final_loss = float(train_metric['dpo_loss'])
         final_lr = float(train_metric['learning_rate'])
-        final_is_cfpr = bool(train_metric.get('is_cfpr', False))
-        
-        # Enhanced epoch summary
-        mode_str = f"CFPR ({model_args.cfpr_num_cycles_train} cycles)" if final_is_cfpr else "Standard T5"
-        logger.info(f"DPO Epoch {epoch + 1}/{num_epochs} | Loss: {final_loss:.4f}, LR: {final_lr:.6f} | Mode: {mode_str}")
-        
+        logger.info(f"DPO Epoch {epoch + 1}/{num_epochs} | Loss: {final_loss:.4f}, LR: {final_lr:.6f}")
         if jax.process_index() == 0:
             params = jax.device_get(jax.tree_util.tree_map(lambda x: x[0], state.params))
-            if model_args.use_cfpr and model_args.cfpr_params_save_dir:
-                model.save_pretrained(training_args.output_dir, params=params, save_cfpr_params_to=model_args.cfpr_params_save_dir)
-            else:
-                model.save_pretrained(training_args.output_dir, params=params)
+            model.save_pretrained(training_args.output_dir, params=params)
             tokenizer.save_pretrained(training_args.output_dir)
 
     logger.info("✅ DPO Training completed successfully")

@@ -68,34 +68,11 @@ class TTRLExecutor:
             import jax.numpy as jnp
             from transformers import FlaxAutoModelForSeq2SeqLM, AutoTokenizer
             
-            try:
-                from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
-            except ImportError:
-                FlaxCFPRIterativeT5 = None
-            
-            # Check if this is a CFPR model
-            cfpr_config_path = os.path.join(model_path, "cfpr_config.json")
-            use_cfpr = os.path.exists(cfpr_config_path) and FlaxCFPRIterativeT5 is not None
-            
-            if use_cfpr:
-                with open(cfpr_config_path, 'r') as f:
-                    cfpr_config = json.load(f)
-                
-                logger.info(f"Loading CFPR model for TTRL: {model_path}")
-                model = FlaxCFPRIterativeT5.from_pretrained(
-                    model_path,
-                    cfpr_config,
-                    config_path=None,
-                    seed=42,
-                    dtype=jnp.float32,
-                    from_pt=False
-                )
-            else:
-                logger.info(f"Loading standard T5 model for TTRL: {model_path}")
-                model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
-                    model_path,
-                    dtype=jnp.float32
-                )
+            logger.info(f"Loading standard T5 model for TTRL: {model_path}")
+            model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
+                model_path,
+                dtype=jnp.float32
+            )
             
             tokenizer = AutoTokenizer.from_pretrained(model_path)
             return model, tokenizer
@@ -303,7 +280,7 @@ class TTRLExecutor:
             'model_args': {
                 'model_name_or_path': input_model_path,
                 'dtype': 'float32',
-                'use_cfpr': False,  # TODO: Support CFPR in DPO if needed
+                # CFPR removed
             },
             'data_args': {
                 'train_file': dpo_dataset_path,

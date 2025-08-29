@@ -26,19 +26,6 @@ from datasets import Dataset
 from tqdm import tqdm
 from transformers import FlaxAutoModelForSeq2SeqLM, AutoConfig, AutoTokenizer
 
-try:
-    from .flax_cfpr_wrapper import FlaxCFPRIterativeT5
-except ImportError:
-    import sys
-    import os
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    if current_dir not in sys.path:
-        sys.path.insert(0, current_dir)
-    try:
-        from flax_cfpr_wrapper import FlaxCFPRIterativeT5
-    except ImportError:
-        FlaxCFPRIterativeT5 = None
-
 logger = logging.getLogger(__name__)
 
 
@@ -762,7 +749,6 @@ def main():
     parser.add_argument('--diversity_penalty', type=float, default=1.0, help='Diversity penalty')
     parser.add_argument('--num_beam_groups', type=int, default=2, help='Beam groups')
     parser.add_argument('--dtype', type=str, default='float32', help='Model dtype')
-    parser.add_argument('--cfpr_params_dir', type=str, help='CFPR parameters directory')
     parser.add_argument('--temperature', type=float, default=1.2, help='Generation temperature')
     parser.add_argument('--max_input_length', type=int, default=3000, help='Max input length')
     parser.add_argument('--max_output_length', type=int, default=600, help='Max output length')
@@ -782,31 +768,12 @@ def main():
     logging.basicConfig(level=logging.INFO)
     logger.info(f"JAX devices: {jax.devices()}")
     
-    # Load model
-    cfpr_config_path = os.path.join(args.model_path, "cfpr_config.json")
-    use_cfpr = os.path.exists(cfpr_config_path) and FlaxCFPRIterativeT5 is not None
-    
-    if use_cfpr:
-        import json
-        with open(cfpr_config_path, 'r') as f:
-            cfpr_config = json.load(f)
-        
-        logger.info(f"Loading CFPR model for beam search inference")
-        model = FlaxCFPRIterativeT5.from_pretrained(
-            args.model_path,
-            cfpr_config,
-            config_path=None,
-            cfpr_params_dir=args.cfpr_params_dir,
-            seed=42,
-            dtype=getattr(jnp, args.dtype),
-            from_pt=False
-        )
-    else:
-        logger.info("Loading standard T5 model for beam search")
-        model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
-            args.model_path, 
-            dtype=getattr(jnp, args.dtype)
-        )
+    # Load standard model (CFPR removed)
+    logger.info("Loading standard T5 model for beam search")
+    model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
+        args.model_path,
+        dtype=getattr(jnp, args.dtype)
+    )
     
     # Load tokenizer
     tokenizer = AutoTokenizer.from_pretrained(args.model_path)
