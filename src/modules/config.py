@@ -66,9 +66,9 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 
 # TEST MODE CONFIGURATION
 TEST_MODE = False
-TEST_MODE_NUM_TASKS = 120
-TEST_MODE_TTT_ITEMS = 50000
-TEST_MODE_INFERENCE_ITEMS = 20000
+TEST_MODE_NUM_TASKS = 20
+TEST_MODE_TTT_ITEMS = 8250
+TEST_MODE_INFERENCE_ITEMS = 1910
 
 # ENVIRONMENT DETECTION
 def detect_environment():
@@ -881,7 +881,7 @@ MODEL_SETTINGS = {
             }
         },
         'training': {
-            'self_ensemble_count': 1,
+            'self_ensemble_count': 2,
             'task_group_size': 5,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
@@ -970,7 +970,7 @@ MODEL_SETTINGS = {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False,      # Track and report scores for individual runs
-            'iterative_ensemble_mode': False
+            'iterative_ensemble_mode': True
         }
     },     
     '/kaggle/working/model_fine_tuned': {
