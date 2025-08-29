@@ -646,11 +646,14 @@ def main():
                 # Determine task subset for this run if grouping
                 current_run_task_keys = active_task_keys
                 if model_task_groups:
+                    # If more ensemble runs than groups, reuse the first (or cycle)
                     if run_num >= len(model_task_groups):
-                        print(f"All task groups processed for TTT phase (run {run_num+1}). Stopping early.")
-                        break
-                    current_run_task_keys = model_task_groups[run_num]
-                    print(f"  Using task group {run_num+1}/{len(model_task_groups)} with {len(current_run_task_keys)} task(s) for this TTT run")
+                        # Reuse first group (stable) to get multiple stochastic passes
+                        current_run_task_keys = model_task_groups[0]
+                        print(f"  Reusing task group 1/{len(model_task_groups)} with {len(current_run_task_keys)} task(s) for TTT run {run_num+1}")
+                    else:
+                        current_run_task_keys = model_task_groups[run_num]
+                        print(f"  Using task group {run_num+1}/{len(model_task_groups)} with {len(current_run_task_keys)} task(s) for this TTT run")
                 
                 # Check early termination condition
                 scaling_config = get_nested_setting('augmentation_scaling', 'training', {})
@@ -1585,30 +1588,45 @@ def main():
             print(f"\n📝 Standard Mode: {num_ensemble_runs} combined TTT+Inference runs")
             
             # Perform multiple runs (original logic)
-            for run_num in range(num_ensemble_runs):
+            # Build run schedule when grouping enabled so every group runs at least once
+            if model_task_groups:
+                group_count = len(model_task_groups)
+                if num_ensemble_runs < group_count:
+                    run_group_indices = list(range(group_count))  # expand to cover all groups
+                else:
+                    # Cover each group once, then reuse first group for remaining runs
+                    run_group_indices = list(range(group_count)) + [0] * (num_ensemble_runs - group_count)
+                planned_runs = len(run_group_indices)
+            else:
+                run_group_indices = list(range(num_ensemble_runs))
+                planned_runs = num_ensemble_runs
+
+            for schedule_idx, run_selector in enumerate(run_group_indices):
+                run_num = schedule_idx  # preserve variable used later for logging
                 # Check time limit
                 if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
-                    print(f"Time limit approaching during run {run_num+1} for model {model_basename}. Stopping runs.", file=sys.stderr)
+                    print(f"Time limit approaching during run {run_num+1} (scheduled {planned_runs}) for model {model_basename}. Stopping runs.", file=sys.stderr)
                     break
                 
                 # Check early termination condition based on low item threshold
                 scaling_config = get_nested_setting('augmentation_scaling', 'training', {})
                 low_threshold = scaling_config.get('low_item_threshold', 10)
                 if len(active_task_keys) <= low_threshold:
-                    print(f"🎯 Early termination: Active tasks ({len(active_task_keys)}) at or below threshold ({low_threshold})")
-                    print(f"   Ending ensemble runs for model {model_basename} and proceeding to submission.")
-                    break
+                    # Defer early termination until all groups have been processed at least once
+                    if not model_task_groups or schedule_idx >= (len(model_task_groups) - 1):
+                        print(f"🎯 Early termination: Active tasks ({len(active_task_keys)}) at or below threshold ({low_threshold})")
+                        print(f"   Ending ensemble runs for model {model_basename} and proceeding to submission.")
+                        break
                 
                 run_start_time = time.time()
                 # Determine task subset for this run if grouping
                 current_run_task_keys = active_task_keys
                 if model_task_groups:
-                    if run_num >= len(model_task_groups):
-                        print(f"All task groups processed (run {run_num+1}). Ending further self-ensemble runs for this model.")
-                        break
-                    current_run_task_keys = model_task_groups[run_num]
-                    print(f"Using task group {run_num+1}/{len(model_task_groups)} with {len(current_run_task_keys)} task(s)")
-                print(f"\n--- Model '{model_basename}', Run {run_num+1}/{num_ensemble_runs} ---")
+                    group_idx = run_selector if run_selector < len(model_task_groups) else 0
+                    current_run_task_keys = model_task_groups[group_idx]
+                    reused = ' (reused)' if group_idx != schedule_idx and schedule_idx >= len(model_task_groups) else ''
+                    print(f"Using task group {group_idx+1}/{len(model_task_groups)} with {len(current_run_task_keys)} task(s){reused}")
+                print(f"\n--- Model '{model_basename}', Run {run_num+1}/{planned_runs} (requested self_ensemble_count={num_ensemble_runs}) ---")
                 
                 # Initialize per-run prediction tracking
                 per_run_predictions[model_idx][run_num] = {key: [] for key in all_task_keys_for_submission}
