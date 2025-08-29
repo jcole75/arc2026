@@ -579,6 +579,7 @@ def main():
         enable_self_ensemble = ensemble_settings['enable_self_ensemble']
         enable_model_ensemble = ensemble_settings['enable_model_ensemble']
         enable_run_tracking = ensemble_settings['enable_run_tracking']
+        iterative_ensemble_mode = ensemble_settings.get('iterative_ensemble_mode', False)
         
         print(f"\n{'='*70}")
         print(f"🚀 {RUN_TITLE}")
@@ -589,6 +590,8 @@ def main():
             print(f"  Task Group Size (per self-ensemble run): {task_group_size}")
         print(f"  Model Averaging: {model_averaging_enabled}")
         print(f"  Ensemble Control - Self: {enable_self_ensemble}, Model: {enable_model_ensemble}, Run Tracking: {enable_run_tracking}")
+        if iterative_ensemble_mode:
+            print(f"  Iterative Ensemble Mode: ENABLED (subsequent self-ensemble runs start from fine-tuned model at {RELOAD_PATH})")
         
         # Initialize tracking structures for this model
         model_paths_for_tracking.append(model_path_current)
@@ -1741,7 +1744,19 @@ def main():
                 elif DEBUG_MODE:
                     print(f"[DEBUG] TTT Dataset is empty!")
                 
-                model_path_for_this_run = model_path_current
+                # Determine starting model for this run (iterative ensemble continues from fine-tuned model)
+                if 'iterative_ensemble_mode' in locals() and iterative_ensemble_mode:
+                    if run_num == 0:
+                        start_model_path = model_path_current
+                    else:
+                        # Use fine-tuned model if available; fallback to original
+                        start_model_path = RELOAD_PATH if os.path.exists(RELOAD_PATH) else model_path_current
+                    if run_num > 0:
+                        print(f"🔁 Iterative mode: Starting run {run_num+1} from fine-tuned model: {start_model_path}")
+                else:
+                    start_model_path = model_path_current
+
+                model_path_for_this_run = start_model_path
                 
                 # Test-Time Training phase
                 if is_ttt_enabled_for_model and ttt_items_generated and not model_basename.startswith('local-dummy'):
@@ -1782,7 +1797,8 @@ def main():
                         
                         try:
                             error_tracker['total_training_attempts'] += 1
-                            train_distributed(model_path_current, train_hf_dataset, RELOAD_PATH, training_arguments_for_script)
+                            # In iterative mode, fine-tune from start_model_path (could be previously fine-tuned model)
+                            train_distributed(start_model_path, train_hf_dataset, RELOAD_PATH, training_arguments_for_script)
                             model_path_for_this_run = RELOAD_PATH
                             print("TTT successful. Using fine-tuned model from:", RELOAD_PATH)
                             
@@ -1891,8 +1907,10 @@ def main():
                                             print(f"  Inspectable copy saved: {inspection_path}")
                                             
                                             # Run TTRL workflow
+                                            # For TTRL we still reference the original configured model path for config lookup,
+                                            # but source weights should come from the freshly fine-tuned model path.
                                             ttrl_result = run_ttrl_for_model(
-                                                model_path=model_path_current,
+                                                model_path=start_model_path,
                                                 ttt_model_path=RELOAD_PATH,
                                                 training_dataset_path=ttrl_dataset_path,
                                                 work_dir=ttrl_work_dir
@@ -1935,7 +1953,7 @@ def main():
                 
                 # TTRL phase (independent of TTT)
                 # Run TTRL if enabled but TTT was not run or failed
-                if (not is_ttt_enabled_for_model or model_path_for_this_run == model_path_current) and is_ttrl_enabled(model_path_current) and not model_basename.startswith('local-dummy'):
+                if (not is_ttt_enabled_for_model or model_path_for_this_run == start_model_path) and is_ttrl_enabled(model_path_current) and not model_basename.startswith('local-dummy'):
                     print(f"🎯 Starting independent TTRL phase for model {model_basename}...")
                     try:
                         # TTRL needs a CSV dataset file for beam search generation
@@ -1956,12 +1974,12 @@ def main():
                             print(f"  Creating dedicated TTRL dataset with {ttrl_samples_per_task} samples per task using '{selection_strategy}' strategy...")
                             
                             # Create proper TTRL dataset using make_datasets with actual task IDs
-                            ttt_df = create_ttrl_dataset(
-                                active_task_keys=active_task_keys,
-                                all_task_data=all_task_data,
-                                samples_per_task=ttrl_samples_per_task,
-                                model_path_current=model_path_current
-                            )
+                                ttt_df = create_ttrl_dataset(
+                                    active_task_keys=active_task_keys,
+                                    all_task_data=all_task_data,
+                                    samples_per_task=ttrl_samples_per_task,
+                                    model_path_current=start_model_path
+                                )
                             
                             if ttt_df is not None and len(ttt_df) > 0:
                                 # Check for and remove duplicates in TTRL dataset
