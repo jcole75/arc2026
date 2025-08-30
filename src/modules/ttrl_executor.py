@@ -243,8 +243,44 @@ class TTRLExecutor:
                     logger.error(f"Beam search stderr: {e.stderr}")
                 raise RuntimeError(f"Beam search failed: {e}")
         else:
-            # TODO: Implement PyTorch version if needed
-            raise NotImplementedError("PyTorch beam search for TTRL not yet implemented")
+            # Direct in-process PyTorch implementation (no subprocess required)
+            try:
+                from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+                import torch
+                from .torch_beam_search_inference import run_beam_search_for_ttrl as torch_run_beam_search
+            except Exception as e:
+                raise RuntimeError(f"Failed importing PyTorch TTRL beam search dependencies: {e}")
+
+            logger.info("Running PyTorch beam search candidate generation (GPU/CPU path)")
+            device = 'cuda' if torch.cuda.is_available() else 'cpu'
+            logger.info(f"Using device: {device}")
+
+            # Load model/tokenizer (TTT fine-tuned weights if provided)
+            model = AutoModelForSeq2SeqLM.from_pretrained(ttt_model_path).to(device)
+            tokenizer = AutoTokenizer.from_pretrained(ttt_model_path)
+
+            # Diverse beam search activation logic similar to Flax path
+            use_diverse = (beam_config.get('num_beam_groups', 1) > 1 or beam_config.get('diversity_penalty', 0.0) > 0)
+
+            dpo_dataset_path = torch_run_beam_search(
+                model=model,
+                tokenizer=tokenizer,
+                dataset_file=training_dataset_path,
+                output_file=str(output_file),
+                batch_size=beam_config.get('batch_size', 4),
+                num_beams=beam_config.get('num_beams', 8),
+                num_return_sequences=beam_config.get('num_return_sequences', 6),
+                diversity_penalty=beam_config.get('diversity_penalty', 1.0) if use_diverse else 0.0,
+                num_beam_groups=beam_config.get('num_beam_groups', 2) if use_diverse else 1,
+                max_input_length=3000,
+                max_output_length=600,
+                temperature=beam_config.get('temperature', 1.2),
+                samples_per_task=beam_config.get('samples_per_task'),
+                selection_strategy=beam_config.get('selection_strategy', 'max_diff'),
+                diff_method=beam_config.get('diff_method', 'rowwise_char'),
+                exclude_when_first_correct=beam_config.get('exclude_when_first_correct', True),
+            )
+            logger.info("PyTorch beam search completed successfully")
         
         logger.info(f"Generated DPO candidates: {dpo_dataset_path}")
         return dpo_dataset_path
@@ -311,16 +347,17 @@ class TTRLExecutor:
             json.dump(dpo_training_config, f, indent=2)
         
         # Run DPO training script
-        script_path = Path(__file__).parent / "flax_dpo_trainer.py"
-        cmd = [
-            sys.executable, str(script_path), str(dpo_config_path)
-        ]
+        if USE_TPU:
+            script_path = Path(__file__).parent / "flax_dpo_trainer.py"
+        else:
+            script_path = Path(__file__).parent / "torch_dpo_trainer.py"
+        cmd = [sys.executable, str(script_path), str(dpo_config_path)]
         
         logger.info(f"Running DPO training command: {' '.join(cmd)}")
         
         # Set up environment for subprocess to inherit TPU settings
         env = os.environ.copy()
-        if USE_TPU:
+    if USE_TPU:
             env.update({
                 'JAX_PLATFORMS': '',
                 'TF_CPP_MIN_LOG_LEVEL': '3',
