@@ -285,7 +285,6 @@ class TTRLExecutor:
             'model_args': {
                 'model_name_or_path': input_model_path,
                 'dtype': 'float32',
-                # CFPR removed
             },
             'data_args': {
                 'train_file': dpo_dataset_path,
