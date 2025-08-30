@@ -372,24 +372,24 @@ def main():
         with open(DATA_PATH, 'r') as f:
             challenges_data = json.load(f)
         
-        # if '00576224' in challenges_data:
-        #     print("🧪 Detected task ID 00576224 in challenges file - automatically enabling TEST_MODE")
-        #     # Update both global and imported variables
-        #     import src.modules.config as config_module
-        #     config_module.TEST_MODE = True
-        #     globals()['TEST_MODE'] = True
+        if '00576224' in challenges_data:
+            print("🧪 Detected task ID 00576224 in challenges file - automatically enabling TEST_MODE")
+            # Update both global and imported variables
+            import src.modules.config as config_module
+            config_module.TEST_MODE = True
+            globals()['TEST_MODE'] = True
             
-        #     # Override model settings to use test mode values
-        #     for model_path in config_module.MODEL_SETTINGS:
-        #         if 'training' in config_module.MODEL_SETTINGS[model_path]:
-        #             config_module.MODEL_SETTINGS[model_path]['training']['target_total_ttt_items'] = config_module.TEST_MODE_TTT_ITEMS
-        #             # Update augmentation scaling thresholds for test mode
-        #             if 'augmentation_scaling' in config_module.MODEL_SETTINGS[model_path]['training']:
-        #                 scaling_config = config_module.MODEL_SETTINGS[model_path]['training']['augmentation_scaling']
-        #                 # Re-evaluate conditional threshold for test mode
-        #                 scaling_config['low_item_threshold'] = 2  # TEST_MODE value
-        #         if 'inference' in config_module.MODEL_SETTINGS[model_path]:
-        #             config_module.MODEL_SETTINGS[model_path]['inference']['target_total_inference_items'] = config_module.TEST_MODE_INFERENCE_ITEMS
+            # Override model settings to use test mode values
+            for model_path in config_module.MODEL_SETTINGS:
+                if 'training' in config_module.MODEL_SETTINGS[model_path]:
+                    config_module.MODEL_SETTINGS[model_path]['training']['target_total_ttt_items'] = config_module.TEST_MODE_TTT_ITEMS
+                    # Update augmentation scaling thresholds for test mode
+                    if 'augmentation_scaling' in config_module.MODEL_SETTINGS[model_path]['training']:
+                        scaling_config = config_module.MODEL_SETTINGS[model_path]['training']['augmentation_scaling']
+                        # Re-evaluate conditional threshold for test mode
+                        scaling_config['low_item_threshold'] = 2  # TEST_MODE value
+                if 'inference' in config_module.MODEL_SETTINGS[model_path]:
+                    config_module.MODEL_SETTINGS[model_path]['inference']['target_total_inference_items'] = config_module.TEST_MODE_INFERENCE_ITEMS
     except (FileNotFoundError, json.JSONDecodeError, KeyError) as e:
         print(f"Warning: Could not check for task ID 00576224: {e}")
 
