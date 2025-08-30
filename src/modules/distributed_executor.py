@@ -182,8 +182,6 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str,
             # Add gradient noise settings
             "add_gradient_noise": train_args.get('add_gradient_noise', False),
             "gradient_noise_scale": train_args.get('gradient_noise_scale', 0.001),
-            
-            # (CFPR removed)
         },
         "data_args": {
             "train_file": train_csv_path,
@@ -583,7 +581,6 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str],
         cmd.extend(["--num_beam_groups", str(num_groups)])
         cmd.extend(["--diversity_penalty", str(penalty)])
 
-    # (CFPR parameter directory support removed)
 
     print(f"Executing TPU inference command: {' '.join(cmd)}")
     process = None

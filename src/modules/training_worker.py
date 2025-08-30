@@ -38,7 +38,7 @@ from transformers import (
 from torch.optim import AdamW
 import torch.nn as nn
 
-from . import config  # CFPR wrapper removed
+from . import config
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -213,7 +213,6 @@ def main():
     parser.add_argument('--add_gradient_noise', action='store_true', help="Add gradient noise during training")
     parser.add_argument('--gradient_noise_scale', type=float, default=0.001, help="Scale of gradient noise")
     
-    # (CFPR arguments removed)
     
     args = parser.parse_args()
     

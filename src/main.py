@@ -895,7 +895,6 @@ def main():
                             use_fp16 = get_nested_setting('use_fp16', 'training', False)
                             train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
                             
-                            # CFPR removed
                             training_arguments_for_script.update({
                                 'use_mixed_precision': use_bf16 or use_fp16, 
                                 'use_bf16': use_bf16, 
@@ -912,7 +911,6 @@ def main():
                                 'tokenizer_dropout_rate': get_nested_setting('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
                                 'enable_token_filtering': enable_token_filtering,
                                 'filter_tokens_early': filter_tokens_early,
-                                # (CFPR fields removed)
                             })
                             
                             print(f"  Starting TTT training for ensemble {run_num+1}...")
@@ -1382,7 +1380,6 @@ def main():
                 max_input_length_inf = get_nested_setting('max_input_length', 'general')
                 if max_input_length_inf is not None: prediction_script_settings['max_input_length'] = max_input_length_inf
                 
-                # CFPR removed: no special configuration
                 prediction_script_settings.update({
                     'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
                     'expand_factor': EXPAND_FACTOR if is_airv_enabled_for_model else 0.0,
@@ -1835,7 +1832,6 @@ def main():
                         use_fp16 = get_nested_setting('use_fp16', 'training', False)
                         train_batch_size = get_nested_setting('train_batch_size', 'training', 1)
                         
-                        # CFPR removed
                         training_arguments_for_script.update({
                             'use_mixed_precision': use_bf16 or use_fp16, 'use_bf16': use_bf16, 'use_fp16': use_fp16,
                             'use_gradient_checkpointing': get_nested_setting('gradient_checkpointing', 'training', False),
@@ -2148,7 +2144,6 @@ def main():
                         max_input_length_inf = get_nested_setting('max_input_length', 'general')
                         if max_input_length_inf is not None: prediction_script_settings['max_input_length'] = max_input_length_inf
                         
-                        # CFPR removed
                         prediction_script_settings.update({
                             'use_torch_compile': get_nested_setting('use_torch_compile', 'training', False),
                             'expand_factor': EXPAND_FACTOR if is_airv_enabled_for_model else 0.0,
