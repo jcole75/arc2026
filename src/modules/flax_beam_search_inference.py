@@ -768,7 +768,6 @@ def main():
     logging.basicConfig(level=logging.INFO)
     logger.info(f"JAX devices: {jax.devices()}")
     
-    # Load standard model (CFPR removed)
     logger.info("Loading standard T5 model for beam search")
     model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
         args.model_path,

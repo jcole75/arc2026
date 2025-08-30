@@ -82,7 +82,7 @@ class ModelArguments:
     gradient_noise_scale: float = 0.001
     model_type: str = "seq2seq"
     is_causal_lm: bool = False
-    # CFPR parameters removed
+    pass
 
 @dataclass
 class DataTrainingArguments:
@@ -245,7 +245,6 @@ def main():
     
     flax_model_path = os.path.join(model_args.model_name_or_path, "flax_model.msgpack")
     
-    # CFPR removed: always load standard model
     model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
         resolved_model_id,
         config=config,
@@ -313,7 +312,6 @@ def main():
     logger.info(f"  Total train batch size = {train_batch_size}")
     logger.info(f"  Total optimization steps = {steps_per_epoch * num_epochs}")
     
-    # CFPR logging removed
     # <------------------------------>
     
     for epoch in tqdm(range(num_epochs), desc="Epoch ...", position=0):

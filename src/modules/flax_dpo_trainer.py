@@ -81,7 +81,7 @@ class DPOModelArguments:
     dtype: str = "float32"
     model_type: str = "seq2seq"
     is_causal_lm: bool = False
-    # CFPR parameters removed
+    pass
 
 
 @dataclass
@@ -341,7 +341,6 @@ def main():
     
     flax_model_path = os.path.join(model_args.model_name_or_path, "flax_model.msgpack")
     
-    # Always load standard model (CFPR removed)
     model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
         model_args.model_name_or_path,
         config=config,
@@ -411,7 +410,6 @@ def main():
     logger.info(f"  DPO Beta = {training_args.beta}")
     logger.info(f"  Reference-free DPO = {training_args.reference_free}")
     
-    # CFPR logging removed
     
     for epoch in tqdm(range(num_epochs), desc="DPO Epoch ...", position=0):
         rng, input_rng = jax.random.split(rng)

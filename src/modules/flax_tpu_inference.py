@@ -170,8 +170,6 @@ def main():
     parser.add_argument('--model_type', type=str, default='seq2seq', help='Model type (seq2seq or causal_lm)')
     parser.add_argument('--tokenizer_dropout_enabled', action='store_true', help="Enable tokenizer BPE dropout.")
     parser.add_argument('--tokenizer_dropout_rate', type=float, default=0.1, help="Rate for tokenizer BPE dropout.")
-    # CFPR removed
-    
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
@@ -180,7 +178,7 @@ def main():
     # <--- KEY FIX: Use the dtype argument when loading the model --->
     logger.info(f"Loading model from {args.model_path} with dtype: {args.dtype}")
     
-    logger.info("Loading standard T5 model (CFPR removed)")
+    logger.info("Loading standard T5 model")
     model = FlaxAutoModelForSeq2SeqLM.from_pretrained(args.model_path, dtype=getattr(jnp, args.dtype))
     
     # Load tokenizer with optional dropout
