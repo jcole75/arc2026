@@ -972,7 +972,7 @@ MODEL_SETTINGS = {
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False,      # Track and report scores for individual runs
             'iterative_ensemble_mode': True,
-            'airv_last_cycle_only': False
+            'airv_last_cycle_only': True
         }
     },     
     '/kaggle/working/model_fine_tuned': {
@@ -1964,8 +1964,7 @@ def is_ttrl_enabled(model_path):
 # =============================================================================
 
 def validate_model_config(model_path, model_config):
-    """Placeholder (CFPR validation removed)."""
-    return
+    return  # Validation currently no-op
 
 def validate_all_model_configs():
     for model_path, model_config in MODEL_SETTINGS.items():
