@@ -882,8 +882,8 @@ MODEL_SETTINGS = {
             }
         },
         'training': {
-            'self_ensemble_count': 2,
-            'task_group_size': 5,
+            'self_ensemble_count': 1,
+            'task_group_size': 2,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -972,7 +972,7 @@ MODEL_SETTINGS = {
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False,      # Track and report scores for individual runs
             'iterative_ensemble_mode': True,
-            'airv_last_cycle_only': True
+            'airv_last_cycle_only': False
         }
     },     
     '/kaggle/working/model_fine_tuned': {

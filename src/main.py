@@ -1584,7 +1584,14 @@ def main():
                     print(f"Time limit approaching during run {run_num+1} (scheduled {planned_runs}) for model {model_basename}. Stopping runs.", file=sys.stderr)
                     break
 
-                # Dynamic AIRV gating: optionally enable only on final cycle when iterative_ensemble_mode active
+                # AIRV gating rules:
+                # 1. When iterative_ensemble_mode == False: always honor base airv_enabled every run (ignore airv_last_cycle_only)
+                # 2. When iterative_ensemble_mode == True and airv_last_cycle_only == True: disable AIRV for all but final run
+                # 3. When iterative_ensemble_mode == True and airv_last_cycle_only == False: enable AIRV every run
+                base_airv_setting = get_nested_setting('airv_enabled', 'general', True)
+                # Reset each run so prior run's disable can't leak
+                is_airv_enabled_for_model = base_airv_setting
+                airv_last_cycle_only = False
                 if iterative_ensemble_mode:
                     try:
                         from .modules.config import get_ensemble_settings as _get_ens
@@ -1592,16 +1599,27 @@ def main():
                         airv_last_cycle_only = ens_cfg.get('airv_last_cycle_only', False)
                     except Exception:
                         airv_last_cycle_only = False
-                    if airv_last_cycle_only and run_num != (planned_runs - 1):
-                        if is_airv_enabled_for_model:
-                            print(f"🛑 AIRV disabled for run {run_num+1}/{planned_runs} (airv_last_cycle_only=True; will enable on final run only)")
-                        is_airv_enabled_for_model = False
-                    elif airv_last_cycle_only and run_num == (planned_runs - 1):
-                        # Re-enable if base config has it True
-                        base_airv_setting = get_nested_setting('airv_enabled', 'general', True)
+                    if airv_last_cycle_only:
+                        if run_num != (planned_runs - 1):
+                            # Disable for non-final runs
+                            if base_airv_setting and is_airv_enabled_for_model:
+                                print(f"🛑 AIRV disabled for run {run_num+1}/{planned_runs} (iterative mode; airv_last_cycle_only=True)")
+                            is_airv_enabled_for_model = False
+                        else:
+                            # Final run uses base setting
+                            is_airv_enabled_for_model = base_airv_setting
+                            if is_airv_enabled_for_model:
+                                print(f"✅ AIRV enabled for FINAL run {run_num+1}/{planned_runs} (iterative mode; airv_last_cycle_only=True)")
+                    else:
+                        # Iterative mode but not last-cycle-only: ensure enabled if base allows
                         is_airv_enabled_for_model = base_airv_setting
-                        if is_airv_enabled_for_model:
-                            print(f"✅ AIRV enabled for FINAL run {run_num+1}/{planned_runs} (airv_last_cycle_only=True)")
+                        if run_num == 0:  # log once for clarity
+                            if is_airv_enabled_for_model:
+                                print(f"🔁 AIRV enabled for all {planned_runs} iterative runs (airv_last_cycle_only=False)")
+                else:
+                    # Non-iterative mode; ignore airv_last_cycle_only value
+                    if run_num == 0 and not base_airv_setting:
+                        print("ℹ️ AIRV globally disabled in base config (non-iterative mode)")
                 
                 # Check early termination condition based on low item threshold
                 scaling_config = get_nested_setting('augmentation_scaling', 'training', {})
