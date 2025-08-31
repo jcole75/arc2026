@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 
 from .config import get_ttrl_config, USE_TPU, RELOAD_PATH
-from .flax_beam_search_inference import run_beam_search_for_ttrl
 
 logger = logging.getLogger(__name__)
 
@@ -357,7 +356,7 @@ class TTRLExecutor:
         
         # Set up environment for subprocess to inherit TPU settings
         env = os.environ.copy()
-    if USE_TPU:
+        if USE_TPU:
             env.update({
                 'JAX_PLATFORMS': '',
                 'TF_CPP_MIN_LOG_LEVEL': '3',

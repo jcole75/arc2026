@@ -66,9 +66,9 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 
 # TEST MODE CONFIGURATION
 TEST_MODE = False
-TEST_MODE_NUM_TASKS = 20
-TEST_MODE_TTT_ITEMS = 8250
-TEST_MODE_INFERENCE_ITEMS = 1910
+TEST_MODE_NUM_TASKS = 10
+TEST_MODE_TTT_ITEMS = 200
+TEST_MODE_INFERENCE_ITEMS = 200
 
 # ENVIRONMENT DETECTION
 def detect_environment():
@@ -149,9 +149,9 @@ def get_data_path():
             # '/kaggle/input/arc-prize-2024/arc-agi_training_challenges.json' if TEST_MODE
             # else '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
             # '/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json'
-            # "/kaggle/input/arc-1-5-json/challenges.json"
+            "/kaggle/input/arc-1-5-json/challenges.json"
             # "/kaggle/input/arc-prize-2025/arc-agi_training_challenges.json"
-            '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
+            # '/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json'
         )
     elif IS_SKYPILOT:
         # SkyPilot cluster - data files in ./data directory
@@ -883,7 +883,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
-            'task_group_size': 2,
+            'task_group_size': 5,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -971,7 +971,7 @@ MODEL_SETTINGS = {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False,      # Track and report scores for individual runs
-            'iterative_ensemble_mode': True,
+            'iterative_ensemble_mode': False,
             'airv_last_cycle_only': False
         }
     },     

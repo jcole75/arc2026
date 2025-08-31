@@ -657,7 +657,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         flash_attention_enabled = worker_settings.get('flash_attention_enabled', False)
         flash_attention_require_fp16_bf16 = worker_settings.get('flash_attention_require_fp16_bf16', True)
         flash_attention_fallback_on_error = worker_settings.get('flash_attention_fallback_on_error', True)
-    model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm, tokenizer_dropout_enabled, tokenizer_dropout_rate, flash_attention_enabled, flash_attention_require_fp16_bf16, flash_attention_fallback_on_error)
+        model, tokenizer, device = get_model(model_path_for_worker, rank, use_torch_compile_setting, model_type, is_causal_lm, tokenizer_dropout_enabled, tokenizer_dropout_rate, flash_attention_enabled, flash_attention_require_fp16_bf16, flash_attention_fallback_on_error)
         
         eval_batch_size = worker_settings.get('eval_batch_size', 16) # This is max batch size for fixed batching
         use_dynamic_batching_setting = worker_settings.get('use_dynamic_batching', False)

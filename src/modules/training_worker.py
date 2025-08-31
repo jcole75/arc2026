@@ -38,7 +38,14 @@ from transformers import (
 from torch.optim import AdamW
 import torch.nn as nn
 
-from . import config
+try:
+    from . import config
+except ImportError:
+    # Handle case when script is run directly (not as module)
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent))
+    import config
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -220,7 +227,7 @@ def main():
     
     try:
         print(f"Loading model from {args.model_path}...", flush=True)
-    print(f"Model type: {args.model_type}, Is causal LM: {args.is_causal_lm}", flush=True)
+        print(f"Model type: {args.model_type}, Is causal LM: {args.is_causal_lm}", flush=True)
         
         if args.is_causal_lm or args.model_type == 'causal_lm':
             model = AutoModelForCausalLM.from_pretrained(args.model_path)
@@ -721,7 +728,11 @@ def main():
         import glob
         checkpoint_dirs = glob.glob(os.path.join(args.reload_path, "checkpoint-*"))
         if checkpoint_dirs:
-            from . import config as _config_mod
+            try:
+                from . import config as _config_mod
+            except ImportError:
+                # Handle case when script is run directly (not as module)
+                import config as _config_mod
             if _config_mod.PRESERVE_FINETUNED_MODEL:
                 print(f"Preservation enabled; leaving {len(checkpoint_dirs)} checkpoint dirs intact in {args.reload_path}.", flush=True)
             else:
