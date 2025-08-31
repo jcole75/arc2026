@@ -34,6 +34,7 @@ from .modules.utils import (setup_multiprocessing, cleanup_directories, setup_ka
                              display_working_directory_contents, average_model_weights, validate_models_for_averaging,
                              get_model_ensemble_paths, cleanup_ensemble_models)
 from .modules.scoring import score_if_solutions_available
+from .modules.session_logger import initialize_session_logger, finalize_session_logger, get_session_logger
 
 # Ensure these are available for the new post-processing logic
 from .modules.grid_utils import output_to_grid, is_valid_prediction # is_valid_prediction for filtering
@@ -266,17 +267,25 @@ def main():
     
     start_time = time.time()
     
+    # Initialize session logger early to capture all activity
+    session_logger = initialize_session_logger()
+    session_logger.log_custom_event("session_start", "Starting ARC Prize 2025 solution execution")
+    
     # Setup Kaggle environment and code first
     code_setup_success, is_kaggle = setup_kaggle_environment()
     
     if is_kaggle:
         display_working_directory_contents()
+        session_logger.log_custom_event("environment", "Running in Kaggle environment")
+    else:
+        session_logger.log_custom_event("environment", "Running in local environment")
         
     # Initialize run logging system
     global current_run_logger
     current_run_logger = RunLogger()
     print(f"🎯 Starting: {RUN_TITLE}")
     print(f"🆔 Run ID: {current_run_logger.run_id}")
+    session_logger.log_custom_event("run_id", f"Run ID: {current_run_logger.run_id}")
     
     # Initialize global statistics counters
     total_raw_model_outputs_all_runs = 0
@@ -549,6 +558,9 @@ def main():
         
         # Log model start
         logged_model_idx = current_run_logger.log_model_start(model_path_current, current_model_settings)
+        
+        # Log model usage in session logger
+        session_logger.log_model_usage(model_basename, current_model_settings)
         
         # Helper function to get nested config values with fallback to top level
         def get_nested_setting(setting_name, section=None, default=None):
@@ -2472,6 +2484,17 @@ def main():
                 # Log the run
                 current_run_logger.log_model_run(logged_model_idx, run_num + 1, run_stats)
                 
+                # Log run completion in session logger
+                run_score = run_stats.get("score", 0)
+                session_logger.log_run_completion(run_score, {
+                    'model': model_basename,
+                    'run_number': run_num + 1,
+                    'duration': run_duration,
+                    'solved_tasks': run_stats.get("solved_tasks", 0),
+                    'total_tasks': run_stats.get("total_tasks", 0),
+                    'active_tasks_remaining': len(active_task_keys)
+                })
+                
                 print(f"\nRun {run_num+1} for model '{model_basename}' completed in {run_duration:.1f}s.")
                 print(f"Total elapsed time: {total_elapsed_time:.1f}s. Active tasks remaining: {len(active_task_keys)}.")
 
@@ -2754,6 +2777,14 @@ def main():
         print(f"   python -m http.server {port}")
         print(f"   Then open: http://localhost:{port}/scoring_report.html")
         print(f"\n📝 Or use: make serve PORT={port}")
+    
+    # Finalize session logger and create comprehensive archive
+    session_logger.log_custom_event("session_end", "Finalizing session and creating archive")
+    session_zip_path = finalize_session_logger()
+    if session_zip_path:
+        print(f"\n📦 Session archive created: {session_zip_path}")
+    else:
+        print(f"\n⚠️  Failed to create session archive")
     
     print(f"{'='*70}")
 
