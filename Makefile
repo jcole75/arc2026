@@ -31,6 +31,7 @@ help:
 	@echo "  serve         Start web server for scoring visualization"
 	@echo "                Usage: make serve [PORT=8000]"
 	@echo "  logs          View recent run logs and generate leaderboard"
+	@echo "  implicit-grid Run implicit list-based grid search with reporting"
 	@echo ""
 	@echo "Deployment Commands:"
 	@echo "  upload-kaggle Upload solution to Kaggle (requires setup)"
@@ -212,3 +213,8 @@ logs:
 	@echo "  1. Generate scoring visualizations: make score SUBMISSION=submission.json"
 	@echo "  2. Start web server: make serve"
 	@echo "  3. Open: http://localhost:8000/leaderboard.html"
+
+# Run implicit grid search (list-based MODEL_SETTINGS sweep)
+implicit-grid:
+	@echo "Running implicit grid search (list-based parameters)..."
+	python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),)

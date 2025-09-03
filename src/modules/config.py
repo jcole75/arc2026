@@ -883,7 +883,7 @@ MODEL_SETTINGS = {
         },
         'training': {
             'self_ensemble_count': 1,
-            'task_group_size': 5,
+            'task_group_size': None,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -944,8 +944,8 @@ MODEL_SETTINGS = {
                 'temperature': 1.2,             # Generation temperature
                 
                 # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': 10,              # Number of samples per task for TTRL training
-                'selection_strategy': 'min_max_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
+                'samples_per_task': [10,20,40,80],              # Number of samples per task for TTRL training
+                'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
             },
@@ -953,11 +953,11 @@ MODEL_SETTINGS = {
                 'enabled': True,                # Enable DPO training phase
                 'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
                 'num_train_epochs': 1.0,        # Number of DPO training epochs
-                'batch_size': 4,                # DPO training batch size per device
-                'beta': 0.1,                    # DPO temperature parameter
+                'batch_size': 2,                # DPO training batch size per device
+                'beta': 0.6,                    # DPO temperature parameter
                 'reference_free': False,        # Use reference-free DPO
-                'warmup_steps': 20,             # Warmup steps for DPO
-                'gradient_accumulation_steps': 16, # Gradient accumulation for DPO
+                'warmup_steps': 5,             # Warmup steps for DPO
+                'gradient_accumulation_steps': 2, # Gradient accumulation for DPO
                 'weight_decay': 0.05,            # Weight decay for DPO
                 'logging_steps': 50,            # Logging frequency for DPO
             },
@@ -2145,36 +2145,50 @@ import itertools
 import copy
 
 def detect_list_parameters(model_settings):
-    """
-    Detect parameters that contain list values for implicit grid search.
-    
-    Args:
-        model_settings (dict): Model settings dictionary
-        
-    Returns:
-        dict: Dictionary mapping model paths to their list parameters
-              Format: {model_path: {section: {param_name: [values]}}}
+    """Detect parameters that contain list values for implicit grid search.
+
+    Now supports one nested level (e.g. ttrl.beam_search.samples_per_task) so that
+    lists inside structured subsections are also expanded.
+
+    Returns
+    -------
+    dict
+        Mapping: { model_path: { section: { param_or_subpath: [values] } } }
+        Where param_or_subpath may include dot notation for nested keys.
     """
     list_parameters = {}
-    
+
     for model_path, model_config in model_settings.items():
+        if not isinstance(model_config, dict):
+            continue
+
         model_list_params = {}
-        
+
         for section_name, section_config in model_config.items():
             if not isinstance(section_config, dict):
                 continue
-                
+
             section_list_params = {}
+
+            # First pass: direct keys
             for param_name, param_value in section_config.items():
                 if isinstance(param_value, list) and len(param_value) > 1:
                     section_list_params[param_name] = param_value
-                    
+
+            # Second pass: one nested dict level (e.g. beam_search, dpo_training, compatibility)
+            for param_name, param_value in section_config.items():
+                if isinstance(param_value, dict):
+                    for sub_key, sub_val in param_value.items():
+                        if isinstance(sub_val, list) and len(sub_val) > 1:
+                            dotted_name = f"{param_name}.{sub_key}"
+                            section_list_params[dotted_name] = sub_val
+
             if section_list_params:
                 model_list_params[section_name] = section_list_params
-                
+
         if model_list_params:
             list_parameters[model_path] = model_list_params
-    
+
     return list_parameters
 
 def expand_model_configurations(model_settings):
@@ -2236,8 +2250,24 @@ def expand_model_configurations(model_settings):
                 param_name = all_param_names[i]
                 model_path, section_name = param_locations[i]
                 
-                # Update the setting
-                expanded_settings[model_path][section_name][param_name] = param_value
+                # Update the setting (dot notation allowed for nested keys)
+                if '.' in param_name:
+                    top_key, *rest = param_name.split('.')
+                    target = expanded_settings[model_path][section_name]
+                    # Traverse / create intermediate dicts (only one level expected currently)
+                    if top_key not in target or not isinstance(target[top_key], dict):
+                        target[top_key] = {}
+                    if len(rest) == 1:
+                        target[top_key][rest[0]] = param_value
+                    else:  # Support deeper future nesting if provided
+                        inner = target[top_key]
+                        for r in rest[:-1]:
+                            if r not in inner or not isinstance(inner[r], dict):
+                                inner[r] = {}
+                            inner = inner[r]
+                        inner[rest[-1]] = param_value
+                else:
+                    expanded_settings[model_path][section_name][param_name] = param_value
                 
                 # Track what was changed
                 param_key = f"{model_path}.{section_name}.{param_name}"
@@ -2279,7 +2309,22 @@ def expand_model_configurations(model_settings):
                 param_name = all_param_names[i]
                 model_path, section_name = param_locations[i]
                 
-                expanded_settings[model_path][section_name][param_name] = param_value
+                if '.' in param_name:
+                    top_key, *rest = param_name.split('.')
+                    target = expanded_settings[model_path][section_name]
+                    if top_key not in target or not isinstance(target[top_key], dict):
+                        target[top_key] = {}
+                    if len(rest) == 1:
+                        target[top_key][rest[0]] = param_value
+                    else:
+                        inner = target[top_key]
+                        for r in rest[:-1]:
+                            if r not in inner or not isinstance(inner[r], dict):
+                                inner[r] = {}
+                            inner = inner[r]
+                        inner[rest[-1]] = param_value
+                else:
+                    expanded_settings[model_path][section_name][param_name] = param_value
                 
                 param_key = f"{model_path}.{section_name}.{param_name}"
                 parameters_used[param_key] = param_value
