@@ -2362,7 +2362,7 @@ def main():
                             print(f"[DEBUG] Enhanced inference results written to {csv_path}")
 
                 else:
-                    print("No inference data generated or no active tasks for inference in this run. Skipping inference.", file=sys.stderr)
+                    print("No inference data generated or no active tasks for inference in this run. Skipping inference.")
 
                 # Cleanup: In grouped iterative mode we keep fine-tuned dir for alternating runs.
                 if not (iterative_ensemble_mode and isinstance(task_group_size, int) and task_group_size > 0):

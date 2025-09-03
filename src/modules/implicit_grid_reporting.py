@@ -33,9 +33,15 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
 
     # Filter successful scores
     top1_scores = [c.get('score', {}).get('top1_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top1_score') is not None]
+    top_max_scores = [c.get('score', {}).get('top_max_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top_max_score') is not None]
+    
     best_top1 = f"{max(top1_scores):.4f}" if top1_scores else "N/A"
     worst_top1 = f"{min(top1_scores):.4f}" if top1_scores else "N/A"
     avg_top1 = f"{statistics.mean(top1_scores):.4f}" if top1_scores else "N/A"
+    
+    best_top_max = f"{max(top_max_scores):.4f}" if top_max_scores else "N/A"
+    worst_top_max = f"{min(top_max_scores):.4f}" if top_max_scores else "N/A"
+    avg_top_max = f"{statistics.mean(top_max_scores):.4f}" if top_max_scores else "N/A"
     
     total = len(combinations)
     successes = sum(1 for c in combinations if c.get('status') == 'success')
@@ -58,7 +64,8 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
         score_dict = c.get('score')
         if isinstance(score_dict, dict):
             top1 = score_dict.get('top1_score')
-            top2 = score_dict.get('top2_score') 
+            top2 = score_dict.get('top2_score')
+            top_max = score_dict.get('top_max_score')
             pixel1 = score_dict.get('pixel_acc_top1')
             pixel2 = score_dict.get('pixel_acc_top2')
             num_cases = score_dict.get('num_test_cases')
@@ -67,6 +74,7 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
             <div class='score-details'>
                 <div>Top1: {top1:.3f}</div>
                 <div>Top2: {top2:.3f}</div>
+                <div>TopMax: {top_max:.3f}</div>
                 <div>Pixel1: {pixel1:.3f}</div>
                 <div>Pixel2: {pixel2:.3f}</div>
                 <div>Cases: {num_cases}</div>
@@ -136,6 +144,12 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
       <div class='metric'><span>Best</span><span>{best_top1}</span></div>
       <div class='metric'><span>Worst</span><span>{worst_top1}</span></div>
       <div class='metric'><span>Average</span><span>{avg_top1}</span></div>
+    </div>
+    <div class='card'>
+      <h3>Top-Max Scores</h3>
+      <div class='metric'><span>Best</span><span>{best_top_max}</span></div>
+      <div class='metric'><span>Worst</span><span>{worst_top_max}</span></div>
+      <div class='metric'><span>Average</span><span>{avg_top_max}</span></div>
     </div>
   </div>
   <div class='table-wrapper'>
@@ -241,6 +255,20 @@ def calculate_arc_scores(submission_path: str, solution_path: str = None) -> Dic
         with open(solution_path, 'r') as f:
             solutions = json.load(f)
         
+        # Create mapping from task_N format to hex IDs if needed
+        task_id_mapping = {}
+        if any(key.startswith('task_') for key in submission.keys()):
+            # Load challenges file to get ordered hex IDs
+            challenges_path = solution_path.replace('_solutions.json', '_challenges.json')
+            if os.path.exists(challenges_path):
+                with open(challenges_path, 'r') as f:
+                    challenges = json.load(f)
+                sorted_hex_ids = sorted(challenges.keys())
+                
+                for i, hex_id in enumerate(sorted_hex_ids, 1):
+                    task_key = f"task_{i}"
+                    task_id_mapping[task_key] = hex_id
+        
         # Initialize counters
         top1_correct = 0
         top2_correct = 0 
@@ -250,10 +278,13 @@ def calculate_arc_scores(submission_path: str, solution_path: str = None) -> Dic
         num_test_cases = 0
         
         for task_id, task_predictions in submission.items():
-            if task_id not in solutions:
+            # Map task_N format to hex ID if needed
+            actual_task_id = task_id_mapping.get(task_id, task_id)
+            
+            if actual_task_id not in solutions:
                 continue
                 
-            expected_outputs = solutions[task_id]
+            expected_outputs = solutions[actual_task_id]
             
             for test_idx, test_predictions in enumerate(task_predictions):
                 if test_idx >= len(expected_outputs):
@@ -331,5 +362,5 @@ def count_pixels(grid):
     return sum(len(row) for row in grid)
 
 __all__ = [
-    'write_reports', 'extract_score_from_latest_run', 'calculate_arc_scores'
+    'write_reports', 'extract_score_from_latest_run'
 ]
