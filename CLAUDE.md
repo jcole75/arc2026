@@ -17,6 +17,7 @@ This is an **ARC Prize 2025 competition solution** for abstract reasoning challe
 arc2025solution/
 ├── src/                          # Main source package
 │   ├── main.py                   # Entry point - orchestrates the entire pipeline
+│   ├── main_implicit_grid_search.py # Implicit grid search runner for hyperparameter optimization
 │   ├── modules/                  # Core functionality modules
 │   │   ├── config.py             # Configuration and environment detection
 │   │   ├── data_loader.py        # ARC challenge data loading
@@ -29,7 +30,9 @@ arc2025solution/
 │   │   ├── transformations.py    # Grid augmentation transformations
 │   │   ├── grid_utils.py         # Grid manipulation utilities
 │   │   ├── utils.py              # General utilities
-│   │   └── worker_scripts.py     # Worker script management
+│   │   ├── worker_scripts.py     # Worker script management
+│   │   ├── implicit_grid_reporting.py # HTML/JSON reporting for grid search results
+│   │   └── scoring.py            # ARC evaluation scoring system
 │   └── tests/                    # Test files and validation data
 ├── docs/                         # Documentation
 ├── mindsai-2025.ipynb           # Kaggle submission notebook
@@ -58,8 +61,11 @@ arc2025solution/
 # Activate virtual environment
 source .venv/bin/activate
 
-# Run with Python module syntax
+# Run main solution pipeline
 python -m src.main
+
+# Run implicit grid search for hyperparameter optimization
+python -m src.main_implicit_grid_search --report-prefix my_grid_search --max-combinations 10
 ```
 
 ### Kaggle Environment
@@ -68,6 +74,9 @@ The solution is designed to run in Kaggle notebooks. The `mindsai-2025.ipynb` no
 2. Applies configuration overrides
 3. Executes the main solution pipeline
 
+### Implicit Grid Search
+The implicit grid search system automatically explores hyperparameter combinations defined in `MODEL_SETTINGS`. It generates HTML and JSON reports with comprehensive ARC scoring metrics including top-1, top-2, top-max accuracy, and pixel accuracy scores.
+
 ## 🛠️ Common Tasks
 
 ### Adding New Models
@@ -75,15 +84,23 @@ The solution is designed to run in Kaggle notebooks. The `mindsai-2025.ipynb` no
 2. Add model-specific settings to `MODEL_SETTINGS`
 3. Ensure model compatibility with the T5/sequence-to-sequence format
 
+### Hyperparameter Optimization
+1. Define parameter ranges as lists in `MODEL_SETTINGS` (e.g., `learning_rate: [1e-4, 2e-4, 5e-4]`)
+2. Run implicit grid search: `python -m src.main_implicit_grid_search`
+3. Review generated HTML reports in `test_reports/` directory
+4. Select best performing combination based on ARC scores
+
 ### Debugging
 - Check logs for distributed worker status
 - Verify GPU availability and memory usage
 - Monitor dataset generation progress and TTT training metrics
+- Use implicit grid search reports to diagnose scoring issues
 
 ### Testing Changes
 - Use `TEST_MODE = True` for faster iteration
 - Run local tests before Kaggle deployment
 - Verify configuration overrides work correctly
+- Test scoring system with `TEST_MODE_NUM_TASKS` for smaller datasets
 
 ## 📝 Code Conventions
 
@@ -105,10 +122,13 @@ The solution is designed to run in Kaggle notebooks. The `mindsai-2025.ipynb` no
 ## 🔍 Key Files to Understand
 
 1. **`src/main.py`**: Main execution flow, model iteration, and pipeline coordination
-2. **`src/modules/config.py`**: All configuration constants and environment detection
-3. **`src/modules/distributed_executor.py`**: Training and inference distribution logic
-4. **`src/modules/dataset_generator.py`**: TTT and inference dataset creation
-5. **`mindsai-2025.ipynb`**: Kaggle notebook with configuration overrides
+2. **`src/main_implicit_grid_search.py`**: Hyperparameter optimization with automatic scoring and reporting
+3. **`src/modules/config.py`**: All configuration constants and environment detection
+4. **`src/modules/distributed_executor.py`**: Training and inference distribution logic
+5. **`src/modules/dataset_generator.py`**: TTT and inference dataset creation
+6. **`src/modules/scoring.py`**: ARC evaluation scoring system with top-1/2/max and pixel accuracy
+7. **`src/modules/implicit_grid_reporting.py`**: HTML/JSON report generation for grid search results
+8. **`mindsai-2025.ipynb`**: Kaggle notebook with configuration overrides
 
 ## ⚠️ Important Notes
 
@@ -122,6 +142,9 @@ The `--mixed_precision no` parameter is used when `use_mixed_precision` is disab
 
 ### Configuration Overrides
 The notebook can override config.py settings using the `apply_notebook_config()` function, allowing Kaggle-specific customization without modifying core code.
+
+### Implicit Grid Search Scoring
+The grid search system handles task ID format mismatches between submission files (task_N format) and solution files (hex IDs) through automatic hex-mapping. It supports both test mode (limited tasks via `TEST_MODE_NUM_TASKS`) and production mode, with placeholder prediction detection for accurate scoring.
 
 ## 🎯 When Working on This Codebase
 
