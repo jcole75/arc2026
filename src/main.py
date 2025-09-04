@@ -477,40 +477,6 @@ def main():
     print("Creating initial submission file...")
     make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
 
-    # Optional simple pretraining phase
-    from .modules.pretraining import run_pretraining_for_model, has_pretraining_config, get_pretraining_config_for_model  # type: ignore
-    models_needing_pretrain = [mp for mp in MODEL_PATHS if has_pretraining_config(mp)]
-    if models_needing_pretrain:
-        print("\n" + "="*70 + "\n🚀 SIMPLE PRETRAINING PHASE\n" + "="*70)
-        for idx, mpath in enumerate(MODEL_PATHS):
-            if not has_pretraining_config(mpath):
-                continue
-            basename = os.path.basename(mpath)
-            if basename.startswith('local-dummy'):
-                print(f"Skipping pre-training for dummy model: {basename}")
-                continue
-            if (time.time() - t0 + BUFFER_TIME) >= TOTAL_TIME:
-                print("Time limit approaching. Stopping pre-training.")
-                break
-            pcfg = get_pretraining_config_for_model(mpath)
-            out_dir = pcfg.get('output_directory') or f"{mpath}_pretrained"
-            if os.path.exists(out_dir) and os.path.exists(os.path.join(out_dir, "config.json")):
-                print(f"✅ Pre-trained exists: {out_dir}")
-                MODEL_PATHS[idx] = out_dir
-                continue
-            print(f"\n--- Pre-training {idx+1}/{len(MODEL_PATHS)}: {basename} ---")
-            t1 = time.time()
-            ok = run_pretraining_for_model(mpath)
-            dur = time.time() - t1
-            if ok:
-                print(f"✅ Pre-training completed in {dur:.1f}s -> {out_dir}")
-                MODEL_PATHS[idx] = out_dir
-            else:
-                print(f"❌ Pre-training failed in {dur:.1f}s; keep original: {mpath}")
-        print("\n✅ PRETRAINING PHASE COMPLETED\n" + "="*70)
-    else:
-        print("No models with pretraining config. Proceeding with original models.")
-
     # Global counters & stats
     counters = {
         'total_raw': 0,

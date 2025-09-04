@@ -85,9 +85,9 @@ try:
     
     # Generate small test datasets
     from src.modules.config import TEST_MODE_INFERENCE_ITEMS
-    ttt_items, inference_data = make_datasets(
-        all_task_data, 
-        list(all_task_data.keys()), 
+    ttt_items, inference_data, _ = make_datasets(
+        all_task_data,
+        list(all_task_data.keys()),
         target_ttt=TEST_MODE_TTT_ITEMS,
         target_inference=TEST_MODE_INFERENCE_ITEMS
     )
@@ -96,8 +96,8 @@ try:
     print(f"  - Inference data keys: {len(inference_data)}")
     
     if ttt_items:
-        print(f"  - Sample TTT item prompt length: {len(ttt_items[0][0])}")
-        print(f"  - Sample TTT item target length: {len(ttt_items[0][1])}")
+        print(f"  - Sample TTT item prompt length: {len(ttt_items[0]['prompt'])}")
+        print(f"  - Sample TTT item target length: {len(ttt_items[0]['target'])}")
     
     # Test submission handler
     print("\n6. Testing submission handler...")
@@ -108,7 +108,8 @@ try:
     for key in all_task_data.keys():
         mock_predictions[key] = [[[1, 0], [0, 1]], [[0, 1], [1, 0]]]  # Mock grid predictions
     
-    submission_path = "/kaggle/working/test_submission.json"
+    os.makedirs("./test_output", exist_ok=True)
+    submission_path = "./test_output/test_submission.json"
     submission = make_submission(mock_predictions, list(all_task_data.keys()), submission_path)
     print(f"✓ Submission handler working")
     print(f"  - Submission file created: {submission_path}")
