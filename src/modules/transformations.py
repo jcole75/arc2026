@@ -171,23 +171,13 @@ def mix_augms(
     n = max(n1, n2)
     if n == 0:
         return [], []
-    a = items1_list + ([items1_list[-1]] * (n - n1)) if n1 else [None] * n
-    b = items2_list + ([items2_list[-1]] * (n - n2)) if n2 else [None] * n
+    a = (items1_list + [items1_list[-1]] * (n - n1)) if n1 else [None] * n
+    b = (items2_list + [items2_list[-1]] * (n - n2)) if n2 else [None] * n
     paired = list(zip(a, b))
-
     base_len = min(n1, n2)
-    if base_len > 0 and float(expansion_factor) > 0:
-        dup_k = min(int(base_len * float(expansion_factor)), base_len)
-        if dup_k > 0:
-            idxs = sample(range(base_len), dup_k)
-            paired += [paired[i] for i in idxs]
-
-    keep = len(paired)
-    if 0.0 <= float(pruning_factor) < 1.0:
-        keep = max(0, int(keep * (1.0 - float(pruning_factor))))
-    kept_idx = sample(range(len(paired)), keep) if keep and paired else []
-    selected = [paired[i] for i in sorted(kept_idx)]
-    if not selected:
-        return [], []
-    out1, out2 = zip(*selected)
-    return list(out1), list(out2)
+    if base_len and expansion_factor > 0:
+        idxs = sample(range(base_len), min(int(base_len * expansion_factor), base_len))
+        paired += [paired[i] for i in idxs] if idxs else []
+    keep = max(0, int(len(paired) * (1.0 - pruning_factor))) if 0.0 <= pruning_factor < 1.0 else len(paired)
+    selected = [paired[i] for i in sorted(sample(range(len(paired)), keep))] if keep and paired else []
+    return (list(t) for t in zip(*selected)) if selected else ([], [])
