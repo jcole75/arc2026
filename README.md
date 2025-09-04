@@ -38,7 +38,6 @@ Our solution uses a sophisticated approach combining multiple advanced technique
 - `inference_worker.py` - Distributed inference worker
 - `pretraining_worker.py` - Pretraining worker for base model training
 - `flax_trainer.py` - Flax/JAX trainer implementation
-- `arc_tpu_training.py` - TPU-specific training logic
 - `flax_tpu_inference.py` - TPU inference implementation
 
 **Data Processing:**
@@ -184,7 +183,6 @@ arc2025solution/
     │   ├── inference_worker.py         # Distributed inference worker
     │   ├── pretraining_worker.py       # Pretraining worker
     │   ├── flax_trainer.py             # Flax/JAX trainer
-    │   ├── arc_tpu_training.py         # TPU training logic
     │   ├── flax_tpu_inference.py       # TPU inference
     │   ├── dataset_generator.py        # Dataset generation
     │   ├── augmentation_framework.py   # Data augmentation system
