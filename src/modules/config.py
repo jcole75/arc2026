@@ -67,6 +67,7 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 # TEST MODE CONFIGURATION
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
+TEST_MODE_TASK_IDS = []
 TEST_MODE_TTT_ITEMS = 200
 TEST_MODE_INFERENCE_ITEMS = 200
 
@@ -1919,7 +1920,7 @@ def deep_update(d, u):
 
 def apply_notebook_config(notebook_config=None, notebook_model_settings=None, notebook_augmentation_config=None):
     """Apply configuration from Kaggle notebook to override defaults"""
-    global TEST_MODE, TEST_MODE_NUM_TASKS, TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
+    global TEST_MODE, TEST_MODE_NUM_TASKS, TEST_MODE_TASK_IDS, TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS
     global GLOBAL_TTT_ENABLED, EXPAND_FACTOR, PRUNE_FACTOR
     global MODEL_PATHS, MODEL_SETTINGS, DATA_PATH
     global DEBUG_MODE, VERBOSE_LOGGING, RUN_TITLE
@@ -1930,6 +1931,7 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None, no
         # Override main config values
         TEST_MODE = notebook_config.get('TEST_MODE', TEST_MODE)
         TEST_MODE_NUM_TASKS = notebook_config.get('TEST_MODE_NUM_TASKS', TEST_MODE_NUM_TASKS)
+        TEST_MODE_TASK_IDS = notebook_config.get('TEST_MODE_TASK_IDS', TEST_MODE_TASK_IDS)
         TEST_MODE_TTT_ITEMS = notebook_config.get('TEST_MODE_TTT_ITEMS', TEST_MODE_TTT_ITEMS)
         TEST_MODE_INFERENCE_ITEMS = notebook_config.get('TEST_MODE_INFERENCE_ITEMS', TEST_MODE_INFERENCE_ITEMS)
         GLOBAL_TTT_ENABLED = notebook_config.get('GLOBAL_TTT_ENABLED', GLOBAL_TTT_ENABLED)

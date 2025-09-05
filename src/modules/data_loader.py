@@ -9,7 +9,7 @@ from typing import Dict, Optional
 from random import sample, seed
 from .grid_utils import is_grid
 
-def load_data(data_path: str, limit: Optional[int] = None, random_seed: Optional[int] = None) -> Dict[str, Dict]:
+def load_data(data_path: str, limit: Optional[int] = None, task_ids: Optional[list] = None, random_seed: Optional[int] = None) -> Dict[str, Dict]:
     """Loads and preprocesses data from JSON file."""
     print(f"Loading data from {data_path}...")
     
@@ -26,7 +26,12 @@ def load_data(data_path: str, limit: Optional[int] = None, random_seed: Optional
     # First, determine which challenges to include
     all_challenge_ids = sorted(raw_data.keys())
     
-    if limit is not None and limit > 0:
+    if task_ids:
+        # If specific task_ids are provided, filter challenges based on them
+        challenge_ids_from_tasks = sorted(list(set([tid.split('_')[0] for tid in task_ids])))
+        sampled_challenge_ids = [cid for cid in challenge_ids_from_tasks if cid in all_challenge_ids]
+        print(f"Limiting to {len(sampled_challenge_ids)} challenges based on {len(task_ids)} specified task IDs.")
+    elif limit is not None and limit > 0:
         # Set random seed for reproducible sampling if provided
         if random_seed is not None:
             seed(random_seed)
@@ -66,6 +71,12 @@ def load_data(data_path: str, limit: Optional[int] = None, random_seed: Optional
                 'test': [{'input': test_ex_data['input']}]
             }
             processed_tasks[task_key] = task_dict_for_item
+
+    # If specific task_ids are provided, filter the processed_tasks dict
+    if task_ids:
+        filtered_tasks = {tid: processed_tasks[tid] for tid in task_ids if tid in processed_tasks}
+        print(f"Filtered to {len(filtered_tasks)} specific tasks from the initially processed {len(processed_tasks)} tasks.")
+        processed_tasks = filtered_tasks
         
     print(f"Data loading complete. {len(processed_tasks)} tasks processed from {len(sampled_challenge_ids)} challenges.")
     return processed_tasks

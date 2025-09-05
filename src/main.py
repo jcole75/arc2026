@@ -452,8 +452,12 @@ def main():
     if TEST_MODE:
         print("TEST_MODE: Loading all challenges for complete submission...")
         all_complete = load_data(DATA_PATH, limit=None)
-        print(f"TEST_MODE: Sampling {TEST_MODE_NUM_TASKS} challenges for processing...")
-        all_proc = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS, random_seed=42)
+        if TEST_MODE_TASK_IDS:
+            print(f"TEST_MODE: Loading specific tasks by ID: {TEST_MODE_TASK_IDS}")
+            all_proc = load_data(DATA_PATH, task_ids=TEST_MODE_TASK_IDS)
+        else:
+            print(f"TEST_MODE: Sampling {TEST_MODE_NUM_TASKS} challenges for processing...")
+            all_proc = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS, random_seed=42)
         if not all_complete or not all_proc:
             print("Critical Error: missing data in TEST_MODE.", file=sys.stderr)
             make_submission({}, [], SUBMISSION_PATH)
