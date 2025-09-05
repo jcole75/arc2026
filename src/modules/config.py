@@ -67,9 +67,9 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 # TEST MODE CONFIGURATION
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TASK_IDS = []
-TEST_MODE_TTT_ITEMS = 200
-TEST_MODE_INFERENCE_ITEMS = 200
+TEST_MODE_TASK_IDS = ['task_24']
+TEST_MODE_TTT_ITEMS = 20
+TEST_MODE_INFERENCE_ITEMS = 20
 
 # ENVIRONMENT DETECTION
 def detect_environment():
@@ -2617,40 +2617,3 @@ def get_all_run_logs(max_file_size_mb=50):
 
 # Global run logger instance (will be initialized in main.py)
 current_run_logger = None
-
-# =============================================================================
-# GOOGLE CLOUD STORAGE CONFIGURATION
-# =============================================================================
-
-# GCS bucket and authentication configuration
-GCS_CONFIG = {
-    # Bucket name for storing models, datasets, and results
-    'bucket_name': _env_vars.get('GCS_BUCKET_NAME', None),
-    
-    # Authentication method: 'service_account', 'application_default', or 'key_file'
-    'auth_method': _env_vars.get('GCS_AUTH_METHOD', 'application_default'),
-    
-    # Path to service account key file (if using service_account method)
-    'service_account_key_path': _env_vars.get('GCS_SERVICE_ACCOUNT_KEY_PATH', None),
-    
-    # Project ID (required for some operations)
-    'project_id': _env_vars.get('GCS_PROJECT_ID', None),
-    
-    # Paths within bucket for different types of data
-    'paths': {
-        'models': _env_vars.get('GCS_MODELS_PATH', 'models/'),
-        'datasets': _env_vars.get('GCS_DATASETS_PATH', 'datasets/'),
-        'results': _env_vars.get('GCS_RESULTS_PATH', 'results/'),
-        'checkpoints': _env_vars.get('GCS_CHECKPOINTS_PATH', 'checkpoints/'),
-        'logs': _env_vars.get('GCS_LOGS_PATH', 'logs/')
-    },
-    
-    # Transfer settings
-    'chunk_size': int(_env_vars.get('GCS_CHUNK_SIZE', 262144)),  # 256KB chunks
-    'timeout': int(_env_vars.get('GCS_TIMEOUT', 300)),  # 5 minutes
-    'max_retries': int(_env_vars.get('GCS_MAX_RETRIES', 3)),
-    
-    # Enable/disable GCS integration
-    'enabled': _env_vars.get('GCS_ENABLED', 'false').lower() == 'true'
-}
-

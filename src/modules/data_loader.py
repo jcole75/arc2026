@@ -27,9 +27,19 @@ def load_data(data_path: str, limit: Optional[int] = None, task_ids: Optional[li
     all_challenge_ids = sorted(raw_data.keys())
     
     if task_ids:
-        # If specific task_ids are provided, filter challenges based on them
-        challenge_ids_from_tasks = sorted(list(set([tid.split('_')[0] for tid in task_ids])))
-        sampled_challenge_ids = [cid for cid in challenge_ids_from_tasks if cid in all_challenge_ids]
+        # Support base id (e.g., 'task_24') to select all test cases, and full id (e.g., 'task_24_0') for specific
+        base_ids = set()
+        full_ids = set()
+        for tid in task_ids:
+            if tid in all_challenge_ids:
+                base_ids.add(tid)
+            elif tid in [f"{cid}_{i}" for cid in all_challenge_ids for i in range(100)]:
+                full_ids.add(tid)
+            elif '_' in tid:
+                base_ids.add(tid.split('_')[0])
+            else:
+                base_ids.add(tid)
+        sampled_challenge_ids = [cid for cid in base_ids if cid in all_challenge_ids]
         print(f"Limiting to {len(sampled_challenge_ids)} challenges based on {len(task_ids)} specified task IDs.")
     elif limit is not None and limit > 0:
         # Set random seed for reproducible sampling if provided
@@ -74,7 +84,16 @@ def load_data(data_path: str, limit: Optional[int] = None, task_ids: Optional[li
 
     # If specific task_ids are provided, filter the processed_tasks dict
     if task_ids:
-        filtered_tasks = {tid: processed_tasks[tid] for tid in task_ids if tid in processed_tasks}
+        filtered_tasks = {}
+        for tid in task_ids:
+            # If base id, include all matching keys
+            if tid in sampled_challenge_ids:
+                for k in processed_tasks:
+                    if k.startswith(f"{tid}_") or k == tid:
+                        filtered_tasks[k] = processed_tasks[k]
+            # If full id, include only that key
+            elif tid in processed_tasks:
+                filtered_tasks[tid] = processed_tasks[tid]
         print(f"Filtered to {len(filtered_tasks)} specific tasks from the initially processed {len(processed_tasks)} tasks.")
         processed_tasks = filtered_tasks
         

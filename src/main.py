@@ -117,7 +117,9 @@ def _enable_test_mode_and_overrides(reason: str):
             tr = cfg.MODEL_SETTINGS[mpath]['training']
             tr['target_total_ttt_items'] = cfg.TEST_MODE_TTT_ITEMS
             if 'augmentation_scaling' in tr:
-                tr['augmentation_scaling']['low_item_threshold'] = 2
+                # Only set low_item_threshold to 2 if not already set
+                if 'low_item_threshold' not in tr['augmentation_scaling']:
+                    tr['augmentation_scaling']['low_item_threshold'] = 2
         if 'inference' in cfg.MODEL_SETTINGS[mpath]:
             cfg.MODEL_SETTINGS[mpath]['inference']['target_total_inference_items'] = cfg.TEST_MODE_INFERENCE_ITEMS
     cfg.DATA_PATH = cfg.get_data_path()
@@ -867,11 +869,12 @@ def main():
                         print("ℹ️ AIRV globally disabled (non-iterative)")
 
                 low_thr = scaling_cfg.get('low_item_threshold', 10)
-                if len(active_task_keys) <= low_thr:
-                    if not model_task_groups or s_idx >= (len(model_task_groups) - 1):
-                        print(f"🎯 Early termination: Active tasks {len(active_task_keys)} <= {low_thr}")
-                        print("   Ending ensemble runs for this model.")
-                        break
+                if low_thr is not None and low_thr > 0:
+                    if len(active_task_keys) <= low_thr:
+                        if not model_task_groups or s_idx >= (len(model_task_groups) - 1):
+                            print(f"🎯 Early termination: Active tasks {len(active_task_keys)} <= {low_thr}")
+                            print("   Ending ensemble runs for this model.")
+                            break
 
                 run_start = time.time()
                 if model_task_groups:
