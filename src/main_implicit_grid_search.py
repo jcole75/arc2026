@@ -198,14 +198,19 @@ def main():
     paths = write_reports('Implicit Grid Search', run_id, results, args.report_prefix)
     print(f"\n📝 Reports written: {paths['html']} | {paths['json']}")
     # Simple best summary
-    successful = [r for r in results if r['status'] == 'success' and isinstance(r.get('score'), dict) and r.get('score', {}).get('top1_score') is not None]
+    successful = [r for r in results if r['status'] == 'success' and isinstance(r.get('score'), dict)]
+    best = None
     if successful:
-        best = max(successful, key=lambda r: r['score']['top1_score'])
+        # Prefer top1_score if it's > 0, else use pixel_acc_top1
+        best = max(
+            successful,
+            key=lambda r: r['score']['top1_score'] if r['score'].get('top1_score', 0) > 0 else r['score'].get('pixel_acc_top1', 0)
+        )
         scores = best['score']
         print(f"🏆 Best combination: {best['combination_id']}")
-        print(f"   Top-1: {scores['top1_score']:.4f} | Top-2: {scores['top2_score']:.4f}")
-        print(f"   Pixel Acc (Top-1): {scores['pixel_acc_top1']:.4f} | Pixel Acc (Top-2): {scores['pixel_acc_top2']:.4f}")
-        print(f"   Test Cases: {scores['num_test_cases']} | Params: {best['parameters_used']}")
+        print(f"   Top-1: {scores.get('top1_score', 0):.4f} | Top-2: {scores.get('top2_score', 0):.4f}")
+        print(f"   Pixel Acc (Top-1): {scores.get('pixel_acc_top1', 0):.4f} | Pixel Acc (Top-2): {scores.get('pixel_acc_top2', 0):.4f}")
+        print(f"   Test Cases: {scores.get('num_test_cases', 0)} | Params: {best['parameters_used']}")
 
 if __name__ == '__main__':
     main()

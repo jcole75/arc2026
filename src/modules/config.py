@@ -67,9 +67,9 @@ RUN_TITLE = None  # Will be set after MODEL_PATHS and DATA_PATH are defined
 # TEST MODE CONFIGURATION
 TEST_MODE = False
 TEST_MODE_NUM_TASKS = 10
-TEST_MODE_TASK_IDS = ['task_24']
-TEST_MODE_TTT_ITEMS = 20
-TEST_MODE_INFERENCE_ITEMS = 20
+TEST_MODE_TASK_IDS = ['task_94'] #'task_24'
+TEST_MODE_TTT_ITEMS = 200
+TEST_MODE_INFERENCE_ITEMS = 200
 
 # ENVIRONMENT DETECTION
 def detect_environment():
@@ -945,7 +945,7 @@ MODEL_SETTINGS = {
                 'temperature': 1.2,             # Generation temperature
                 
                 # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': [10,20,40,80,160,320],              # Number of samples per task for TTRL training
+                'samples_per_task': [10,20,40,80,160,320,640],              # Number of samples per task for TTRL training
                 'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
