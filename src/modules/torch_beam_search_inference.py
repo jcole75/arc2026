@@ -47,15 +47,25 @@ def calculate_rowwise_char_difference_from_strings(str1: str, str2: str) -> floa
     return diff / total if total else 1.0
 
 
-def sample_tasks_for_per_task_strategy(df: pd.DataFrame, samples_per_task: int) -> pd.DataFrame:
+def sample_tasks_for_per_task_strategy(df: pd.DataFrame, samples_per_task) -> pd.DataFrame:
+    """
+    Sample a specified number of rows per task. If samples_per_task is a list, sample for each value and concatenate.
+    """
     if 'task_id' not in df.columns:
         logger.warning("No 'task_id' column present; using head() heuristic for sampling")
+        if isinstance(samples_per_task, list):
+            # If list, just take max for fallback
+            return df.head(max(samples_per_task) * 10)
         return df.head(samples_per_task * 10)
     sampled = []
     for task_id, task_df in df.groupby('task_id'):
-        sampled.append(task_df.head(samples_per_task))
+        if isinstance(samples_per_task, list):
+            for n in samples_per_task:
+                sampled.append(task_df.head(n))
+        else:
+            sampled.append(task_df.head(samples_per_task))
     out = pd.concat(sampled, ignore_index=True)
-    logger.info("Per-task sampling: %d tasks x %d samples = %d rows", out['task_id'].nunique(), samples_per_task, len(out))
+    logger.info("Per-task sampling: %d tasks x %s samples = %d rows", out['task_id'].nunique(), samples_per_task, len(out))
     return out
 
 
