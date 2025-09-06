@@ -69,7 +69,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
         },
         'training': {
             'self_ensemble_count': 1,
-            'task_group_size': 1,
+            'task_group_size': None,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
             'weight_decay': 0.01,
@@ -121,7 +121,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': False,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input

@@ -738,6 +738,8 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                     items_to_batch.append((aug_task_dict, prompt, i))  # i is original index in mixed_tasks_list
                 
                 if not items_to_batch:
+                    skipped = len(mixed_tasks_list)
+                    logger.warning(f"[Rank {rank}] No valid prompts to batch for task {task_key}. Skipping {skipped} augmentations.")
                     worker_predictions_map[task_key] = []
                     continue
 
@@ -753,7 +755,16 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                 # This will store raw_text_lists, ordered according to items_to_batch
                 all_raw_text_groups_ordered = [None] * len(mixed_tasks_list) # Initialize with None for all augs
 
-                for batch_with_indices in task_batches_for_inference_with_indices:
+                # Optional per-batch progress (rank 0 only to avoid noise)
+                batch_iter = task_batches_for_inference_with_indices
+                if rank == 0:
+                    try:
+                        total_batches = len(task_batches_for_inference_with_indices)
+                        batch_iter = tqdm.tqdm(task_batches_for_inference_with_indices, desc=f"Batches for {task_key}", unit="batch", total=total_batches)
+                    except Exception:
+                        batch_iter = task_batches_for_inference_with_indices
+
+                for batch_with_indices in batch_iter:
                     if not batch_with_indices: continue
                     
                     # Extract only prompts for the model
@@ -807,6 +818,11 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                         'texts': raw_texts_for_one_aug, 
                         'decoder': current_decoder
                     })
+
+                # Warn about any unprocessed augmentations
+                skipped_after = sum(1 for x in all_raw_text_groups_ordered if x is None)
+                if skipped_after:
+                    logger.warning(f"[Rank {rank}] {skipped_after} augmentations for task {task_key} produced no outputs (skipped or failed)")
 
                 worker_predictions_map[task_key] = results_for_this_task_key
                 
