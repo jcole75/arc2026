@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+from typing import Any, Dict, List
+
+
+# Timing and logging toggles
+START_TIME = time.time()
+TOTAL_TIME = 999 * 60 * 60  # 12 hours
+BUFFER_TIME = 15 * 60       # 15 minutes
+
+DEBUG_MODE = False
+VERBOSE_LOGGING = False
+
+
+def _load_env_file() -> Dict[str, Any]:
+    project_root = Path(__file__).resolve().parents[3]
+    env_file = project_root / '.env'
+    env_vars: Dict[str, Any] = {}
+    if env_file.exists():
+        try:
+            for raw in env_file.read_text().splitlines():
+                line = raw.strip()
+                if not line or line.startswith('#'):
+                    continue
+                if '=' in line:
+                    k, v = line.split('=', 1)
+                    k, v = k.strip(), v.strip()
+                    if isinstance(v, str) and v.lower() in ('true', 'false'):
+                        env_vars[k] = v.lower() == 'true'
+                    else:
+                        env_vars[k] = v
+        except Exception as e:
+            print(f"Warning: Could not load .env file: {e}")
+    return env_vars
+
+
+_ENV = _load_env_file()
+
+
+def _get_bool(env_name: str, default: bool) -> bool:
+    raw = _ENV.get(env_name, os.environ.get(env_name, default))
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        return raw.lower() in ('true', '1', 'yes')
+    return bool(raw)
+
+
+USE_TPU = _get_bool('USE_TPU', False)
+
+# Optional logging toggles from env
+DEBUG_MODE = _get_bool('DEBUG_MODE', DEBUG_MODE)
+VERBOSE_LOGGING = _get_bool('VERBOSE_LOGGING', VERBOSE_LOGGING)
+
+# Hard-code Kaggle-style environment
+ENVIRONMENT = 'kaggle'
+IS_KAGGLE = True
+IS_LOCAL = False
+IS_SKYPILOT = False
+
+
+# Test mode and related toggles
+TEST_MODE = _get_bool('TEST_MODE', False)
+def _get_int(env_name: str, default: int) -> int:
+    raw = _ENV.get(env_name, os.environ.get(env_name))
+    try:
+        return int(raw) if raw is not None else default
+    except Exception:
+        return default
+
+TEST_MODE_NUM_TASKS = _get_int('TEST_MODE_NUM_TASKS', 10)
+TEST_MODE_TASK_IDS: List[str] = [s.strip() for s in str(_ENV.get('TEST_MODE_TASK_IDS', os.environ.get('TEST_MODE_TASK_IDS', 'task_94'))).split(',') if s.strip()] if TEST_MODE else ['task_94']
+TEST_MODE_TTT_ITEMS = _get_int('TEST_MODE_TTT_ITEMS', 200)
+TEST_MODE_INFERENCE_ITEMS = _get_int('TEST_MODE_INFERENCE_ITEMS', 200)
+
+TEST_SIZE = 0.0
+GLOBAL_TTT_ENABLED = _get_bool('GLOBAL_TTT_ENABLED', True)
+EXPAND_FACTOR = 0
+PRUNE_FACTOR = 0
+
+PRESERVE_FINETUNED_MODEL = _get_bool('PRESERVE_FINETUNED_MODEL', False)
+
+# Optional timing overrides from env
+_total_hours = _ENV.get('TOTAL_TIME_HOURS', os.environ.get('TOTAL_TIME_HOURS'))
+_total_minutes = _ENV.get('TOTAL_TIME_MINUTES', os.environ.get('TOTAL_TIME_MINUTES'))
+_buffer_minutes = _ENV.get('BUFFER_TIME_MINUTES', os.environ.get('BUFFER_TIME_MINUTES'))
+try:
+    if _total_hours is not None:
+        TOTAL_TIME = int(float(_total_hours) * 60 * 60)
+    elif _total_minutes is not None:
+        TOTAL_TIME = int(float(_total_minutes) * 60)
+except Exception:
+    pass
+try:
+    if _buffer_minutes is not None:
+        BUFFER_TIME = int(float(_buffer_minutes) * 60)
+except Exception:
+    pass
+
+
+def debug_print(*args, **kwargs):
+    if DEBUG_MODE:
+        print("[DEBUG]", *args, **kwargs)
+
+
+def verbose_print(*args, **kwargs):
+    if VERBOSE_LOGGING:
+        print("[VERBOSE]", *args, **kwargs)
