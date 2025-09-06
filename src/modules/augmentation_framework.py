@@ -604,7 +604,16 @@ class CombineAugmentation(AugmentationBase):
             sizes = decoder_desc.get("original_sizes", [])
             sep = decoder_desc.get("separator_color", 9)
             transforms = decoder_desc.get("variant_transformations", [])
+            # If dimensions mismatch, attempt lenient adjustment to expected dims
+            exp_h, exp_w = self._expected_dims(method, sizes)
+            act_h, act_w = (len(combined), len(combined[0]) if combined else 0)
+            if exp_h and exp_w and (act_h != exp_h or act_w != exp_w):
+                # Adjust by padding or cropping to expected dims (best-effort salvage)
+                combined = self._fit_to_dims(combined, exp_h, exp_w)
             split, ok = self._split_combined_grid(combined, method, sizes, sep)
+            if not ok and method.startswith('color_separator'):
+                # Fallback: ignore separators and split by expected sizes directly
+                split, ok = self._fallback_split_without_separators(combined, method, sizes)
             if not ok or not split:
                 return [combined], combined
             if len(split) != len(transforms):
@@ -617,6 +626,52 @@ class CombineAugmentation(AugmentationBase):
             return ([model_output] if isinstance(model_output, list) else []), None
 
     # ---- Internal helpers ----
+
+    @staticmethod
+    def _fit_to_dims(grid: List[List[int]], h: int, w: int) -> List[List[int]]:
+        """Best-effort adjust grid to exact (h, w) via crop/pad."""
+        if not grid:
+            return [[0]*w for _ in range(h)]
+        gh, gw = len(grid), len(grid[0])
+        # Crop if too large
+        g2 = [row[:min(gw, w)] for row in grid[:min(gh, h)]]
+        # Pad if too small
+        return _pad_to(g2, h, w)
+
+    @staticmethod
+    def _fallback_split_without_separators(grid: List[List[int]], method: str, sizes: List[Dict]) -> Tuple[List[List[List[int]]], bool]:
+        """Split combined grid by expected sizes ignoring separators (lenient mode)."""
+        if not grid or not sizes:
+            return [], False
+        H, W = len(grid), len(grid[0])
+        parts: List[List[List[int]]] = []
+        try:
+            if method.endswith('horizontal'):  # stacked vertically
+                r = 0
+                for s in sizes:
+                    h = int(s.get('height', 0))
+                    if h <= 0:
+                        return [], False
+                    parts.append(grid[r:min(r+h, H)])
+                    r += h
+                # Pad/crop each part to its expected width using dominant color
+                for i, s in enumerate(sizes):
+                    w = int(s.get('width', 0))
+                    parts[i] = _pad_to([row[:min(len(row), w)] for row in parts[i]], len(parts[i]), w)
+            else:  # vertical side-by-side
+                c = 0
+                for s in sizes:
+                    w = int(s.get('width', 0))
+                    if w <= 0:
+                        return [], False
+                    seg = [row[c:min(c+w, W)] for row in grid]
+                    h = int(s.get('height', 0))
+                    seg = _pad_to(seg, h, len(seg[0]) if seg and seg[0] else w)
+                    parts.append(seg)
+                    c += w
+            return parts, True
+        except Exception:
+            return [], False
 
     def _parse_combined_grid_from_text(self, text: str, decoder_desc: Dict) -> Optional[List[List[int]]]:
         try:
