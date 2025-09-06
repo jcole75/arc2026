@@ -72,7 +72,14 @@ def _get_int(env_name: str, default: int) -> int:
         return default
 
 TEST_MODE_NUM_TASKS = _get_int('TEST_MODE_NUM_TASKS', 10)
-TEST_MODE_TASK_IDS: List[str] = [s.strip() for s in str(_ENV.get('TEST_MODE_TASK_IDS', os.environ.get('TEST_MODE_TASK_IDS', 'task_94'))).split(',') if s.strip()] if TEST_MODE else ['task_94']
+# Parse explicit task IDs only if provided; otherwise leave empty to use count-based selection
+_ids_raw = os.environ.get('TEST_MODE_TASK_IDS', _ENV.get('TEST_MODE_TASK_IDS'))
+if isinstance(_ids_raw, str) and _ids_raw.strip():
+    TEST_MODE_TASK_IDS = [s.strip() for s in _ids_raw.split(',') if s.strip()]
+elif isinstance(_ids_raw, (list, tuple)):
+    TEST_MODE_TASK_IDS = [str(s).strip() for s in _ids_raw if str(s).strip()]
+else:
+    TEST_MODE_TASK_IDS = []
 TEST_MODE_TTT_ITEMS = _get_int('TEST_MODE_TTT_ITEMS', 200)
 TEST_MODE_INFERENCE_ITEMS = _get_int('TEST_MODE_INFERENCE_ITEMS', 200)
 

@@ -130,7 +130,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'temperature': 1.2,             # Generation temperature
                 
                 # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': [80],              # Number of samples per task for TTRL training
+                'samples_per_task': 80,               # Number of samples per task for TTRL training
                 'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
