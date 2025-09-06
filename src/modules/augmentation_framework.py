@@ -1084,6 +1084,11 @@ class AugmentationManager:
                 enabled.append(aug)
         return enabled
 
+    @staticmethod
+    def _weight_for(name: str, use_case: str) -> float:
+        cfg = AUGMENTATION_CONFIG.get(name, {})
+        return float(cfg.get(f"weight_{use_case}", cfg.get("weight", 1.0)))
+
     def set_task_pool_for_mixup(self, tasks: List[Dict]):
         aug = self.augmentations.get("mixup")
         if isinstance(aug, MixupAugmentation):
@@ -1097,10 +1102,17 @@ class AugmentationManager:
         if not enabled:
             debug_print(f"No augmentations enabled for use case: {use_case}")
             return [], [], stats
-        weights = [AUGMENTATION_CONFIG.get(a.name, {}).get("weight", 1.0) for a in enabled]
-        s = sum(weights) or 1.0
-        weights = [w / s for w in weights]
-        counts = self._distribute(n, weights)
+        # Improved stochastic allocation: floor + highest fractional remainder
+        raw = [self._weight_for(a.name, use_case) for a in enabled]
+        s = sum(raw) or 1.0
+        probs = [w / s for w in raw]
+        base = [int(n * p) for p in probs]
+        rem = n - sum(base)
+        fracs = [(i, (n * probs[i]) - base[i]) for i in range(len(enabled))]
+        fracs.sort(key=lambda x: x[1], reverse=True)
+        counts = base[:]
+        for i in range(rem):
+            counts[fracs[i % len(fracs)][0]] += 1
 
         all_tasks, all_decs = [], []
         for aug, k in zip(enabled, counts):
@@ -1108,7 +1120,30 @@ class AugmentationManager:
                 continue
             aug_stat = {"requested": k, "generated": 0, "failed": 0}
             try:
-                tasks, decs = aug.augment(task, k)
+                cfg = AUGMENTATION_CONFIG.get(aug.name, {})
+                pre_name = cfg.get('aug_before_with')
+                if pre_name:
+                    pre_aug = self.augmentations.get(pre_name)
+                    if not pre_aug:
+                        tasks, decs = aug.augment(task, k)
+                    else:
+                        # Generate k pre-augmentations, then apply current aug to each
+                        pre_tasks, pre_decs = pre_aug.augment(task, k)
+                        tasks, decs = [], []
+                        for pt, pd in zip(pre_tasks, pre_decs):
+                            t2, d2 = aug.augment(pt, 1)
+                            if t2:
+                                tasks.append(t2[0])
+                                # Compose decoder chain: apply current decoder then pre decoder
+                                if d2:
+                                    decs.append({
+                                        'type': 'chain',
+                                        'sequence': [d2[0], pd]  # decode in order
+                                    })
+                                else:
+                                    decs.append(pd)
+                else:
+                    tasks, decs = aug.augment(task, k)
                 aug_stat["generated"] = len(tasks)
                 stats["successful"] += len(tasks)
                 all_tasks.extend(tasks)
@@ -1129,6 +1164,11 @@ class AugmentationManager:
 
     def apply_decoder(self, grid: List[List[int]], desc: Dict) -> List[List[int]]:
         t = desc.get("type", "geometric")
+        if t == 'chain':
+            out = grid
+            for sub in desc.get('sequence', []):
+                out = self.apply_decoder(out, sub)
+            return out
         aug = self.augmentations.get(t)
         return aug.apply_decoder(grid, desc) if aug else grid
 
