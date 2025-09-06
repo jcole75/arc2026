@@ -47,7 +47,12 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         # 'weight_ttt': 1.0,
         'aug_before_with': 'geometric_color',
         'max_tasks_to_combine': 2,
-        'test_board_combination_methods': ['horizontal', 'vertical'],
+        'test_board_combination_methods': [
+            'horizontal',
+            'vertical',
+            'color_separator_horizontal',
+            'color_separator_vertical'
+        ],
         'augment_train_pairs': True,
         'description': 'Combine multiple riddles in various ways',
     },
