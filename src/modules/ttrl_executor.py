@@ -203,7 +203,7 @@ class TTRLExecutor:
                     raise subprocess.CalledProcessError(return_code, cmd)
                 
                 logger.info("Beam search completed successfully")
-                dpo_dataset_path = str(output_file)
+                dpo_dataset_path = str(output_file.resolve())
                 
                 # Save inspection copy of the DPO training dataset in persistent location
                 if os.path.exists(dpo_dataset_path):
@@ -280,6 +280,8 @@ class TTRLExecutor:
                 exclude_when_first_correct=beam_config.get('exclude_when_first_correct', True),
             )
             logger.info("PyTorch beam search completed successfully")
+            # Ensure absolute path for downstream subprocess
+            dpo_dataset_path = str(Path(dpo_dataset_path).resolve())
         
         logger.info(f"Generated DPO candidates: {dpo_dataset_path}")
         return dpo_dataset_path
