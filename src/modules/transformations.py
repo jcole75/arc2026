@@ -9,6 +9,8 @@ Exposed API (used elsewhere):
 - get_colormaps(n_colors, n_maps) -> List[List[int]]
 - mix_augms(items1_list, items2_list, expansion_factor, pruning_factor)
 - apply_decoder_description(grid, decoder_desc)  # legacy entry point kept for main.py
+\n+Back-compat shims:
+- get_n_augs(task, n, use_case='inference', task_pool=None) -> (tasks, decs)
 """
 
 from typing import List, Dict, Tuple, Any, Callable
@@ -181,3 +183,20 @@ def mix_augms(
     keep = max(0, int(len(paired) * (1.0 - pruning_factor))) if 0.0 <= pruning_factor < 1.0 else len(paired)
     selected = [paired[i] for i in sorted(sample(range(len(paired)), keep))] if keep and paired else []
     return (list(t) for t in zip(*selected)) if selected else ([], [])
+
+# -----------------------------------------------------------------------------
+# Backward compatibility shim for augmentation API
+# -----------------------------------------------------------------------------
+
+def get_n_augs(task: Dict, n: int, use_case: str = 'inference', task_pool: Any = None) -> Tuple[List[Dict], List[Dict]]:
+    """
+    Legacy wrapper for the old transformations.get_n_augs API.
+    Delegates to augmentation_framework.get_n_augs_flexible and returns (tasks, decoders).
+    """
+    try:
+        from .augmentation_framework import get_n_augs_flexible
+        tasks, decs, _stats = get_n_augs_flexible(task, n, use_case, task_pool)
+        return tasks, decs
+    except Exception as e:
+        debug_print(f"get_n_augs shim error: {e}")
+        return [], []

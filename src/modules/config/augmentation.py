@@ -9,7 +9,7 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'reversible': True,
         'use_for_ttt': True,
         'use_for_inference': True,
-        'weight': 1.0,
+        'weight': 0.5,
         # Optional specialized weights per use-case (fallback to 'weight')
         # 'weight_ttt': 1.0,
         # 'weight_inference': 1.0,
@@ -39,11 +39,11 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'description': 'Input-output swap augmentation',
     },
     'combine': {
-        'enabled': False,
+        'enabled': True,
         'reversible': True,
         'use_for_ttt': True,
         'use_for_inference': False,
-        'weight': 1.0,
+        'weight': 0.2,
         # 'weight_ttt': 1.0,
         'aug_before_with': 'geometric_color',
         'max_tasks_to_combine': 2,
@@ -54,6 +54,6 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
             'color_separator_vertical'
         ],
         'augment_train_pairs': True,
-        'description': 'Combine multiple riddles in various ways',
+        'description': 'Combine with augmented boards of the same task',
     },
 }
