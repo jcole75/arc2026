@@ -73,7 +73,48 @@ def test_combine_inference_decoder_salvage():
         )
 
 
+def test_combine_separator_vertical_salvage():
+    # Enable combine for inference; keep geocolor chaining default
+    AUGMENTATION_CONFIG['combine']['enabled'] = True
+    AUGMENTATION_CONFIG['combine']['use_for_inference'] = True
+
+    # Two simple boards
+    a = _mk_grid(3, 3, 7)
+    task = _task_from_grid(a)
+
+    mgr = AugmentationManager()
+    combine_aug = mgr.augmentations.get('combine')
+    assert combine_aug is not None
+
+    combined, decs = combine_aug.augment(task, 1, method='color_separator_vertical', num_to_combine=2)
+    assert combined and decs, 'Failed to create combined with separator vertical'
+
+    decoder = decs[0]
+    sizes = decoder.get('original_sizes', [])
+    assert len(sizes) == 2
+
+    cgrid = combined[0]['test'][0]['input']
+    # Remove the separator column to force separator detection failure
+    idx = int(sizes[0].get('width', 0))
+    if cgrid and cgrid[0] and idx < len(cgrid[0]):
+        mal = [row[:idx] + row[idx+1:] for row in cgrid]
+    else:
+        mal = cgrid
+
+    decoded, adjusted = combine_aug.apply_decoder_multi_task(mal, decoder)
+    assert decoded, 'No decoded splits returned'
+    assert len(decoded) == 2, f'Expected 2 splits, got {len(decoded)}'
+
+    for g, s in zip(decoded, sizes):
+        exp_h = s.get('height', 0)
+        exp_w = s.get('width', 0)
+        assert len(g) == exp_h and (len(g[0]) if g else 0) == exp_w, (
+            f'Decoded grid dims mismatch. Expected {exp_w}x{exp_h}, got '
+            f"{(len(g[0]) if g else 0)}x{len(g)}"
+        )
+
+
 if __name__ == '__main__':
     test_combine_inference_decoder_salvage()
-    print('OK: combine inference decoder salvages mismatched grid and splits correctly')
-
+    test_combine_separator_vertical_salvage()
+    print('OK: combine inference decoder salvages mismatched grids and splits correctly for horizontal and separator vertical')
