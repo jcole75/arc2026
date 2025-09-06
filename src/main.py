@@ -189,9 +189,25 @@ def ensure_task_ids(df, model_path_for_config: str, expected_tasks_hint: int | N
     test_mode = getattr(cfg, 'TEST_MODE', False) or os.getenv('TEST_MODE', '').lower() in ('true', '1', 'yes')
     n = len(df)
     if test_mode:
+        # Prefer TTRL config's samples_per_task when grouping for TTRL input
+        try:
+            from src.modules.config import get_ttrl_config  # local import
+            ttrl_cfg = get_ttrl_config(model_path_for_config) or {}
+            beam = ttrl_cfg.get('beam_search', {}) if isinstance(ttrl_cfg, dict) else {}
+            sp = beam.get('samples_per_task')
+        except Exception:
+            sp = None
         exp_tasks = expected_tasks_hint or getattr(cfg, 'TEST_MODE_NUM_TASKS', 10)
-        exp_items = min(n, getattr(cfg, 'TEST_MODE_TTT_ITEMS', 1000))
-        spp = max(1, exp_items // max(1, exp_tasks))
+        if isinstance(sp, int) and sp > 0:
+            spp = sp
+            # Optionally truncate total rows to maintain roughly exp_tasks * spp
+            target_rows = exp_tasks * spp
+            if n > target_rows:
+                df = df.head(target_rows)
+                n = len(df)
+        else:
+            exp_items = min(n, getattr(cfg, 'TEST_MODE_TTT_ITEMS', 1000))
+            spp = max(1, exp_items // max(1, exp_tasks))
     else:
         if n <= 1000:
             spp = max(1, n // 20)
