@@ -68,7 +68,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             }
         },
         'training': {
-            'self_ensemble_count': 1,
+            'self_ensemble_count': 5,
             'task_group_size': None,
             'model_averaging': False,  # Disabled because TTT is disabled (nothing to average)
             'learning_rate': 3e-5,
@@ -78,7 +78,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 3,
+            'train_batch_size': 2,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else 50000,
             'logging_steps': 10,
@@ -121,7 +121,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': False,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input
@@ -130,7 +130,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'temperature': 1.2,             # Generation temperature
                 
                 # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': 80,               # Number of samples per task for TTRL training
+                'samples_per_task': 10,               # Number of samples per task for TTRL training
                 'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct

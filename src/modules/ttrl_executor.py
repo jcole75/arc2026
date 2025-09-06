@@ -342,6 +342,7 @@ class TTRLExecutor:
         
         # Save DPO config
         dpo_config_path = self.dpo_dir / "dpo_training_config.json"
+        self.dpo_dir.mkdir(parents=True, exist_ok=True)
         with open(dpo_config_path, 'w') as f:
             json.dump(dpo_training_config, f, indent=2)
         
@@ -350,7 +351,8 @@ class TTRLExecutor:
             script_path = Path(__file__).parent / "flax_dpo_trainer.py"
         else:
             script_path = Path(__file__).parent / "torch_dpo_trainer.py"
-        cmd = [sys.executable, str(script_path), str(dpo_config_path)]
+        # Use absolute path for config to avoid cwd-relative issues in subprocess
+        cmd = [sys.executable, str(script_path), str(dpo_config_path.resolve())]
         
         logger.info(f"Running DPO training command: {' '.join(cmd)}")
         
