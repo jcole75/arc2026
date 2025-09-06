@@ -179,6 +179,15 @@ def generate_augmentation_report(num_tasks=3, num_augs_per_type=2, output_dir="a
     
     # Initialize augmentation manager
     manager = AugmentationManager()
+    # If we need to ensure coverage, build a broader pool for mixup
+    mixup_pool = None
+    if ensure_all_types:
+        try:
+            pool_data = load_data(data_path, limit=None)
+            if pool_data and len(pool_data) >= 2:
+                mixup_pool = list(pool_data.values())
+        except Exception:
+            mixup_pool = None
     
     # Get all enabled augmentation types
     ttt_augs = manager.get_augmentations_for_use_case('ttt')
@@ -229,10 +238,13 @@ def generate_augmentation_report(num_tasks=3, num_augs_per_type=2, output_dir="a
                 if ensure_all_types:
                     enabled_objs = manager.get_augmentations_for_use_case(use_case)
                     enabled_names = [a.name for a in enabled_objs]
-                    # Provide task pool for mixup if needed (use available training data values)
+                    # Provide task pool for mixup if needed; prefer a broader pool
                     if 'mixup' in enabled_names:
                         try:
-                            manager.set_task_pool_for_mixup(list(train_data.values()))
+                            if mixup_pool and len(mixup_pool) >= 2:
+                                manager.set_task_pool_for_mixup(mixup_pool)
+                            else:
+                                manager.set_task_pool_for_mixup(list(train_data.values()))
                         except Exception:
                             pass
                     for a in enabled_objs:

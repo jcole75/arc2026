@@ -410,7 +410,19 @@ class MixupAugmentation(AugmentationBase):
         augmented, decs = [], []
         for i in range(num_variants):
             try:
-                other = choice(self.other_tasks)
+                # Try to select an 'other' task different from the current task (by test grid)
+                other = None
+                attempts = 0
+                base_test = (task.get('test') or [{}])[0].get('input')
+                while attempts < 10 and self.other_tasks:
+                    candidate = choice(self.other_tasks)
+                    other_test = (candidate.get('test') or [{}])[0].get('input')
+                    if other_test != base_test:
+                        other = candidate
+                        break
+                    attempts += 1
+                if other is None:
+                    other = choice(self.other_tasks)
                 if not self.valid_task(other):
                     continue
                 mixed_train = []
