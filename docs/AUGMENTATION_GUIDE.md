@@ -142,7 +142,36 @@ AUGMENTATION_CONFIG = {
 - **use_for_ttt**: Use in TTT (Test-Time Training) dataset generation
 - **use_for_inference**: Use in inference dataset generation
 - **weight**: Relative frequency (higher = more frequent)
+- **weight_ttt / weight_inference**: Optional specialized weights per use-case (fallback to `weight`)
+- **aug_before_with**: Optional chaining hook; runs the named augmentation before this one
 - **description**: Human-readable description
+
+#### Chaining with `aug_before_with`
+
+Some augmentations benefit from running a reversible normalization step first (e.g., geometric/color) before a complex or non-reversible augmentation. You can specify:
+
+```python
+AUGMENTATION_CONFIG['mixup']['aug_before_with'] = 'geometric_color'
+AUGMENTATION_CONFIG['combine']['aug_before_with'] = 'geometric_color'
+```
+
+When set, the manager will:
+- Generate k pre-augmented tasks with the specified augmentation.
+- Apply the target augmentation to each pre-augmented task.
+- Compose decoders into a chain so decoding applies in the correct order.
+
+Decoder format for chains:
+
+```python
+decoder = {
+  'type': 'chain',
+  'sequence': [ decoder_for_target_aug, decoder_for_pre_aug ]
+}
+```
+
+Decoding order follows the sequence as listed; each sub-decoder is applied in turn, which reverses the application order.
+
+Note: If the target augmentation is non-reversible (e.g., mixup), only the reversible parts are undone.
 
 ## Training Example Shuffling ⭐
 
