@@ -156,7 +156,7 @@ def create_detailed_comparison_html(original_task, augmented_task, decoder_info,
     return html_content
 
 
-def generate_augmentation_report(num_tasks=3, num_augs_per_type=2, output_dir="augmentation_visualization"):
+def generate_augmentation_report(num_tasks=3, num_augs_per_type=2, output_dir="augmentation_visualization", ensure_all_types: bool = False):
     """Generate comprehensive augmentation visualization report."""
     
     print(f"Generating augmentation visualization report...")
@@ -224,6 +224,28 @@ def generate_augmentation_report(num_tasks=3, num_augs_per_type=2, output_dir="a
                     if aug_type not in augs_by_type:
                         augs_by_type[aug_type] = []
                     augs_by_type[aug_type].append((aug, decoder))
+
+                # Ensure at least one example appears for each enabled augmentation type
+                if ensure_all_types:
+                    enabled_objs = manager.get_augmentations_for_use_case(use_case)
+                    enabled_names = [a.name for a in enabled_objs]
+                    # Provide task pool for mixup if needed (use available training data values)
+                    if 'mixup' in enabled_names:
+                        try:
+                            manager.set_task_pool_for_mixup(list(train_data.values()))
+                        except Exception:
+                            pass
+                    for a in enabled_objs:
+                        need = max(0, num_augs_per_type - len(augs_by_type.get(a.name, [])))
+                        if need <= 0:
+                            continue
+                        try:
+                            forced_tasks, forced_decs = a.augment(task, need)
+                            if forced_tasks and forced_decs:
+                                pairs = list(zip(forced_tasks, forced_decs))[:need]
+                                augs_by_type.setdefault(a.name, []).extend(pairs)
+                        except Exception as e:
+                            print(f"      ⚠ Unable to force augmentation for {a.name}: {e}")
                 
                 # Create visualizations for each augmentation type
                 for aug_type, aug_list in augs_by_type.items():

@@ -47,7 +47,7 @@ def main():
     # Monkey call the report generator using 1 task
     # It will detect enabled augmentations and render both TTT and Inference pipelines
     # with the number of examples per type as requested.
-    out = generate_augmentation_report(num_tasks=1, num_augs_per_type=args.num_augs, output_dir=args.output_dir)
+    out = generate_augmentation_report(num_tasks=1, num_augs_per_type=args.num_augs, output_dir=args.output_dir, ensure_all_types=True)
     if not out:
         print('❌ Failed to generate single-task augmentation report')
         return 1
@@ -57,4 +57,3 @@ def main():
 
 if __name__ == '__main__':
     raise SystemExit(main())
-

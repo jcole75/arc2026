@@ -28,7 +28,7 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'description': 'Mixup augmentation that combines tasks (mod 10)',
     },
     'input_output_swap': {
-        'enabled': False,
+        'enabled': True,
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
