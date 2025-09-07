@@ -130,9 +130,9 @@ class TTRLExecutor:
             script_path = Path(__file__).parent / "flax_beam_search_inference.py"
             cmd = [
                 sys.executable, str(script_path),
-                '--model_path', str(ttt_model_path),
-                '--input_file', training_dataset_path,
-                '--output_file', str(output_file),
+                '--model_path', str(Path(ttt_model_path).resolve()),
+                '--input_file', str(Path(training_dataset_path).resolve()),
+                '--output_file', str(output_file.resolve()),
                 '--batch_size', str(beam_config.get('batch_size', 4)),
                 '--num_beams', str(beam_config.get('num_beams', 8)),
                 '--num_return_sequences', str(beam_config.get('num_return_sequences', 6)),
@@ -231,6 +231,18 @@ class TTRLExecutor:
                             unique_tasks = dpo_df['original_task_id'].nunique()
                             avg_pairs_per_task = len(dpo_df) / unique_tasks if unique_tasks > 0 else 0
                             logger.info(f"DPO pairs distribution: {unique_tasks} tasks, avg {avg_pairs_per_task:.1f} pairs per task")
+
+                        # Also generate an HTML inspection report that includes incorrect answers
+                        try:
+                            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+                            from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
+                            html_name = f"ttrl_inspection_{model_basename}_ttrl_{timestamp}.html"
+                            html_path = os.path.join(inspection_dir, html_name)
+                            create_ttrl_inspection_report(dpo_df, html_path, f"{model_basename}_ttrl")
+                            # Print a user-facing line so notebooks/CLI capture it
+                            print(f"    📊 TTRL DPO inspection report: {html_path}")
+                        except Exception as rep_e:
+                            logger.warning(f"Could not create TTRL DPO inspection HTML: {rep_e}")
                     except Exception as e:
                         logger.warning(f"Could not analyze DPO dataset stats: {e}")
                 
@@ -282,6 +294,34 @@ class TTRLExecutor:
             logger.info("PyTorch beam search completed successfully")
             # Ensure absolute path for downstream subprocess
             dpo_dataset_path = str(Path(dpo_dataset_path).resolve())
+
+            # Persist a copy and generate a user-facing HTML report with incorrect answers
+            try:
+                inspection_dir = os.path.join(os.getcwd(), "ttrl_datasets")
+                os.makedirs(inspection_dir, exist_ok=True)
+                from datetime import datetime
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                model_basename = os.path.basename(self.model_path)
+                inspection_filename = f"ttrl_dpo_{model_basename}_{timestamp}.csv"
+                inspection_dpo_path = os.path.join(inspection_dir, inspection_filename)
+                import shutil
+                shutil.copy2(dpo_dataset_path, inspection_dpo_path)
+                logger.info(f"DPO training dataset inspection copy saved: {inspection_dpo_path}")
+
+                # Load and generate HTML
+                import pandas as pd
+                dpo_df = pd.read_csv(dpo_dataset_path)
+                try:
+                    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+                    from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
+                    html_name = f"ttrl_inspection_{model_basename}_ttrl_{timestamp}.html"
+                    html_path = os.path.join(inspection_dir, html_name)
+                    create_ttrl_inspection_report(dpo_df, html_path, f"{model_basename}_ttrl")
+                    print(f"    📊 TTRL DPO inspection report: {html_path}")
+                except Exception as rep_e:
+                    logger.warning(f"Could not create TTRL DPO inspection HTML: {rep_e}")
+            except Exception as e:
+                logger.warning(f"Failed to persist/generate TTRL inspection artifacts: {e}")
         
         logger.info(f"Generated DPO candidates: {dpo_dataset_path}")
         return dpo_dataset_path
@@ -318,13 +358,17 @@ class TTRLExecutor:
         logger.info(f"Final model overwrite target: {self.final_output_dir}")
         
         # Create DPO training configuration file
+        # Ensure absolute paths for model and dataset to avoid HF Hub lookup on relative names
+        model_abs = str(Path(input_model_path).resolve())
+        dataset_abs = str(Path(dpo_dataset_path).resolve())
+
         dpo_training_config = {
             'model_args': {
-                'model_name_or_path': input_model_path,
+                'model_name_or_path': model_abs,
                 'dtype': 'float32',
             },
             'data_args': {
-                'train_file': dpo_dataset_path,
+                'train_file': dataset_abs,
                 'max_source_length': 1024,
                 'max_target_length': 128,
             },

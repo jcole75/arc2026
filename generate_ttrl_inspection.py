@@ -120,12 +120,17 @@ def plot_grid(ax, grid: List[List[int]], title: str = "", highlight_differences:
                     ax.plot([j-0.3, j+0.3], [i-0.3, i+0.3], 'r-', linewidth=2, alpha=0.9)
                     ax.plot([j-0.3, j+0.3], [i+0.3, i-0.3], 'r-', linewidth=2, alpha=0.9)
     
-    # Set up the plot
-    ax.set_xlim(-0.5, width-0.5)
-    ax.set_ylim(height-0.5, -0.5)
-    ax.set_xticks(range(width))
-    ax.set_yticks(range(height))
-    ax.grid(True, color='white', linewidth=1)
+    # Set up the plot with gridlines aligned to cell boundaries
+    ax.set_xlim(-0.5, width - 0.5)
+    ax.set_ylim(height - 0.5, -0.5)
+    # Major ticks off (avoid lines through centers)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    # Minor ticks at cell boundaries
+    ax.set_xticks(np.arange(-0.5, width, 1), minor=True)
+    ax.set_yticks(np.arange(-0.5, height, 1), minor=True)
+    # Draw grid on minor ticks so lines sit on the sides of pixels
+    ax.grid(which='minor', color='#94a3b8', linewidth=0.8, alpha=0.6)
     ax.set_title(title, fontsize=10, pad=10)
 
 def extract_test_input_and_answers(prompt: str, correct_answer: str, incorrect_answer: str = None) -> tuple:
@@ -299,17 +304,30 @@ def create_ttrl_inspection_report(ttrl_df: pd.DataFrame, output_path: str, model
     <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
     <title>TTRL {dataset_type} Dataset Inspection - {model_name}</title>
     <style>
+        :root {{
+            color-scheme: dark;
+            --bg: #0b0f17;
+            --panel: #111827;
+            --panel-border: #243244;
+            --text: #e5e7eb;
+            --muted: #94a3b8;
+            --accent: #6366f1;
+            --accent-2: #0ea5e9;
+            --img-border: #334155;
+        }}
         body {{
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             line-height: 1.6;
-            color: #333;
+            color: var(--text);
             max-width: 1200px;
             margin: 0 auto;
             padding: 20px;
-            background-color: #f5f5f5;
+            background-color: var(--bg);
         }}
+        a { color: #93c5fd; text-decoration: none; }
+        a:hover { color: #bfdbfe; }
         .header {{
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, var(--accent-2) 0%, var(--accent) 100%);
             color: white;
             padding: 30px;
             border-radius: 10px;
@@ -323,31 +341,31 @@ def create_ttrl_inspection_report(ttrl_df: pd.DataFrame, output_path: str, model
             margin-bottom: 30px;
         }}
         .stat-card {{
-            background: white;
+            background: var(--panel);
             padding: 20px;
             border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            border: 1px solid var(--panel-border);
             text-align: center;
         }}
         .stat-number {{
             font-size: 2.5em;
             font-weight: bold;
-            color: #667eea;
+            color: var(--accent);
             margin-bottom: 5px;
         }}
         .task-section {{
-            background: white;
+            background: var(--panel);
             margin-bottom: 30px;
             padding: 20px;
             border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            border: 1px solid var(--panel-border);
         }}
         .task-title {{
             font-size: 1.5em;
-            color: #333;
+            color: var(--text);
             margin-bottom: 15px;
             padding-bottom: 10px;
-            border-bottom: 2px solid #667eea;
+            border-bottom: 2px solid var(--accent);
         }}
         .task-image {{
             text-align: center;
@@ -356,30 +374,31 @@ def create_ttrl_inspection_report(ttrl_df: pd.DataFrame, output_path: str, model
         .task-image img {{
             max-width: 100%;
             height: auto;
-            border: 1px solid #ddd;
+            border: 1px solid var(--img-border);
             border-radius: 5px;
             cursor: pointer;
             transition: transform 0.2s;
+            background: #0b0f17;
         }}
         .task-image img:hover {{
             transform: scale(1.05);
         }}
         .description {{
-            background-color: #f8f9fa;
+            background-color: #0f172a;
             padding: 15px;
             border-radius: 5px;
             margin: 15px 0;
-            font-style: italic;
+            color: var(--muted);
         }}
         .footer {{
             text-align: center;
             margin-top: 40px;
             padding: 20px;
-            color: #666;
-            border-top: 1px solid #ddd;
+            color: var(--muted);
+            border-top: 1px solid var(--panel-border);
         }}
         .dataset-type {{
-            background: {'#28a745' if has_incorrect_answers else '#007bff'};
+            background: {'#16a34a' if has_incorrect_answers else '#2563eb'};
             color: white;
             padding: 5px 15px;
             border-radius: 20px;

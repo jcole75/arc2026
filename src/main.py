@@ -237,15 +237,18 @@ def save_ttrl_artifacts(df, work_dir: str, model_basename: str, tag: str):
     except Exception as e:
         print(f"    ⚠️ Could not write TTRL CSV: {e}")
 
-    # Optional HTML inspection
+    # Defer HTML inspection: only generate when incorrect answers exist (after beam search)
     try:
-        sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-        from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
-        html_path = os.path.join(inspect_dir, f"ttrl_inspection_{model_basename}_{tag}_{ts}.html")
-        create_ttrl_inspection_report(df, html_path, f"{model_basename}_{tag}")
-        print(f"    📊 Visual inspection report: {html_path}")
+        if 'incorrect_answer' in df.columns and df['incorrect_answer'].notna().any():
+            sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+            from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
+            html_path = os.path.join(inspect_dir, f"ttrl_inspection_{model_basename}_{tag}_{ts}.html")
+            create_ttrl_inspection_report(df, html_path, f"{model_basename}_{tag}")
+            print(f"    📊 Visual inspection report: {html_path}")
+        else:
+            print("    🔎 Skipping HTML report for now (no incorrect answers yet). A DPO report will be generated after beam search.")
     except Exception as e:
-        print(f"    ⚠️ Could not generate visual inspection report: {e}")
+        print(f"    ⚠️ Could not (yet) generate visual inspection report: {e}")
 
     return csv_path
 

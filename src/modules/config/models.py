@@ -121,7 +121,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': False,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input
@@ -136,7 +136,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
             },
             'dpo_training': {
-                'enabled': True,                # Enable DPO training phase
+                'enabled': False,                # Enable DPO training phase
                 'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
                 'num_train_epochs': 1.0,        # Number of DPO training epochs
                 'batch_size': 2,                # DPO training batch size per device
