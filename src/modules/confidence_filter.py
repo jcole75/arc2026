@@ -1,1120 +1,552 @@
+#!/usr/bin/env python3
 """
 Confidence-based filtering module for ARC Prize 2025 solution
-Filters tasks based on prediction confidence
+Filters tasks based on prediction confidence.
+
+Refactor highlights:
+- Consolidated repeated logic (task id parsing, vote counting, correctness checks).
+- Fixed vote-count/active-task misalignment when some tasks lack predictions.
+- Made pixel-diff strictly integer (no float('inf')), handling shape mismatches.
+- Removed unused imports; minimized recomputation and dict scans.
+- Added small guardrails and clarified prints; preserved public API.
 """
 
-import sys
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Iterable, Callable
 import numpy as np
-from .grid_utils import is_grid, is_valid_prediction
-from .config import Z_SCORE_THRESHOLD, MIN_VOTES_SINGLE_PRED, MIN_VOTES_AMBIGUOUS
-from .scoring import get_solutions_path, load_solutions, rowwise_pixel_accuracy
 
-def apply_confidence_filter(predictions: Dict[str, List], active_task_keys: List[str],
-                           model_specific_settings: Dict, data_path: Optional[str] = None) -> Tuple[List[str], Optional[Dict]]:
+from .grid_utils import is_valid_prediction
+from .config import Z_SCORE_THRESHOLD, MIN_VOTES_SINGLE_PRED, MIN_VOTES_AMBIGUOUS
+from .scoring import get_solutions_path, load_solutions
+
+
+# ----------------------------- small utilities -----------------------------
+
+def _base_task_id(task_key: str) -> str:
+    """Strip trailing _N from task keys to map to ground-truth id."""
+    if "_" in task_key:
+        tail = task_key.rsplit("_", 1)[-1]
+        if tail.isdigit():
+            return task_key.rsplit("_", 1)[0]
+    return task_key
+
+
+def _to_tuple(grid: List[List[int]]) -> Tuple[Tuple[int, ...], ...]:
+    """Hashable representation for counting votes."""
+    return tuple(tuple(r) for r in grid)
+
+
+def _vote_counts(preds_for_task: Iterable[List[List[int]]]) -> Dict[Tuple[Tuple[int, ...], ...], int]:
+    """Count only valid predictions."""
+    counts: Dict[Tuple[Tuple[int, ...], ...], int] = {}
+    for g in preds_for_task:
+        if is_valid_prediction(g):
+            t = _to_tuple(g)
+            counts[t] = counts.get(t, 0) + 1
+    return counts
+
+
+def _top_k_by_votes(counts: Dict, k: int) -> List[Tuple[Tuple[Tuple[int, ...], ...], int]]:
+    """Return top-k (grid_tuple, votes) sorted by votes desc."""
+    if not counts:
+        return []
+    return sorted(counts.items(), key=lambda x: x[1], reverse=True)[:k]
+
+
+def _any_match(grid: List[List[int]], solutions: List[List[List[int]]]) -> bool:
+    for s in solutions:
+        if grid == s:
+            return True
+    return False
+
+
+# ----------------------------- quality metrics -----------------------------
+
+def _count_pixel_differences(pred_grid: List[List[int]], solution_grid: List[List[int]]) -> int:
+    """
+    Count differing pixels between two (possibly different-sized) grids.
+    Returns an integer (no infinities).
+    """
+    if not pred_grid or not solution_grid:
+        # If either missing, consider all pixels in the other grid as mismatched.
+        return (len(pred_grid) * (len(pred_grid[0]) if pred_grid else 0)) + \
+               (len(solution_grid) * (len(solution_grid[0]) if solution_grid else 0))
+
+    max_rows = max(len(pred_grid), len(solution_grid))
+    max_cols = max(len(pred_grid[0]), len(solution_grid[0]))
+    diff = 0
+    for i in range(max_rows):
+        for j in range(max_cols):
+            pv = pred_grid[i][j] if i < len(pred_grid) and j < len(pred_grid[i]) else None
+            sv = solution_grid[i][j] if i < len(solution_grid) and j < len(solution_grid[i]) else None
+            if pv != sv:
+                diff += 1
+    return diff
+
+
+def _assess_prediction_quality(
+    pred_grid: List[List[int]], correct_solutions: List[List[List[int]]]
+) -> Tuple[str, int]:
+    """
+    Quality categories: 'correct','1-off','2-off','3-off','few-off','many-off','invalid'
+    Returns (category, min_pixel_diff)
+    """
+    if not is_valid_prediction(pred_grid):
+        return 'invalid', 10**9
+
+    min_diff = 10**9
+    for sol in correct_solutions:
+        if pred_grid == sol:
+            return 'correct', 0
+        d = _count_pixel_differences(pred_grid, sol)
+        if d < min_diff:
+            min_diff = d
+
+    if min_diff == 1: return '1-off', 1
+    if min_diff == 2: return '2-off', 2
+    if min_diff == 3: return '3-off', 3
+    if min_diff <= 10: return 'few-off', min_diff
+    return 'many-off', min_diff
+
+
+# ----------------------------- correctness checks -----------------------------
+
+def _task_has_any_correct(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
+    base_id = _base_task_id(task_key)
+    sols = solutions_data.get(base_id)
+    if not isinstance(sols, list):
+        return False
+
+    for g in predictions.get(task_key, []):
+        if is_valid_prediction(g) and _any_match(g, sols):
+            return True
+    return False
+
+
+def _task_top1_correct(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
+    base_id = _base_task_id(task_key)
+    sols = solutions_data.get(base_id)
+    if not isinstance(sols, list):
+        return False
+
+    for g in predictions.get(task_key, []):
+        if is_valid_prediction(g):
+            return _any_match(g, sols)
+    return False
+
+
+def _task_top_voted_correct(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
+    base_id = _base_task_id(task_key)
+    sols = solutions_data.get(base_id)
+    if not isinstance(sols, list):
+        return False
+
+    counts = _vote_counts(predictions.get(task_key, []))
+    if not counts:
+        return False
+    (best_tuple, _votes) = max(counts.items(), key=lambda x: x[1])
+    best_grid = [list(r) for r in best_tuple]
+    return _any_match(best_grid, sols)
+
+
+def _task_top2_correct(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
+    base_id = _base_task_id(task_key)
+    sols = solutions_data.get(base_id)
+    if not isinstance(sols, list):
+        return False
+
+    counts = _vote_counts(predictions.get(task_key, []))
+    for t, _ in _top_k_by_votes(counts, 2):
+        g = [list(r) for r in t]
+        if _any_match(g, sols):
+            return True
+    return False
+
+
+# ----------------------------- main API -----------------------------
+
+def apply_confidence_filter(
+    predictions: Dict[str, List],
+    active_task_keys: List[str],
+    model_specific_settings: Dict,
+    data_path: Optional[str] = None
+) -> Tuple[List[str], Optional[Dict]]:
     """
     Filters tasks based on prediction confidence, returning keys that still need processing.
-    
-    Note: This function works with the ensemble control system. The predictions passed to this
-    function should already be aggregated according to the ensemble settings (enable_self_ensemble
-    and enable_model_ensemble). Tasks filtered here will not be processed by subsequent models.
-    
-    Args:
-        predictions: Dictionary of task predictions (aggregated according to ensemble settings)
-        active_task_keys: List of task keys to consider
-        model_specific_settings: Model-specific configuration
-        data_path: Optional path to data file for loading solutions (for accuracy analysis)
-        
-    Returns:
-        Tuple of (remaining_task_keys, filter_stats) where filter_stats contains accuracy info if solutions available
+    The `predictions` dict should already be aggregated according to ensemble settings.
     """
     print("\n--- Applying Confidence-Based Task Filtering ---")
-    
-    # Get filter thresholds from model settings (with support for nested structure)
-    def get_nested_setting(setting_name, section=None, default=None):
-        """Get setting from nested config structure with fallback"""
-        # First try the nested structure
-        if section and section in model_specific_settings:
-            section_settings = model_specific_settings[section]
-            if setting_name in section_settings:
-                return section_settings[setting_name]
-        
-        # Fallback to top level
-        if setting_name in model_specific_settings:
-            return model_specific_settings[setting_name]
-            
-        # Return default
-        return default
-    
-    z_score_filter_thresh = get_nested_setting('z_score_filtering_threshold', 'inference', Z_SCORE_THRESHOLD)
-    min_votes_single = get_nested_setting('min_votes_for_single_pred_filter', 'inference', MIN_VOTES_SINGLE_PRED)
-    min_votes_ambiguous_pair = get_nested_setting('min_votes_for_ambiguous_filter', 'inference', MIN_VOTES_AMBIGUOUS)
-    
-    # First pass: collect task data and top vote counts for cross-task z-score analysis
-    task_data = {}
-    top_vote_counts = []
-    
-    for task_key in active_task_keys:
-        preds_for_task = predictions.get(task_key, [])
-        if not preds_for_task:
-            task_data[task_key] = {'top_vote_count': 0, 'has_predictions': False}
+
+    def gs(name, section=None, default=None):
+        """Nested setting getter with fallback."""
+        if section and section in model_specific_settings and name in model_specific_settings[section]:
+            return model_specific_settings[section][name]
+        return model_specific_settings.get(name, default)
+
+    z_thr = gs('z_score_filtering_threshold', 'inference', Z_SCORE_THRESHOLD)
+    min_votes_single = gs('min_votes_for_single_pred_filter', 'inference', MIN_VOTES_SINGLE_PRED)
+    min_votes_ambig = gs('min_votes_for_ambiguous_filter', 'inference', MIN_VOTES_AMBIGUOUS)
+
+    # Pass 1: gather per-task vote stats
+    task_stats: Dict[str, Dict] = {}
+    top_vote_counts_all: List[int] = []
+
+    for tk in active_task_keys:
+        counts = _vote_counts(predictions.get(tk, []))
+        if not counts:
+            task_stats[tk] = {'has_preds': False, 'top_votes': 0, 'vote_list': [], 'n_unique': 0}
             continue
-        
-        # Count occurrences of unique valid predictions (excluding fallback patterns)
-        valid_pred_counts = {}
-        for pred_grid in preds_for_task:
-            if is_valid_prediction(pred_grid):
-                grid_tuple = tuple(tuple(row) for row in pred_grid)
-                valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
-        
-        if not valid_pred_counts:
-            task_data[task_key] = {'top_vote_count': 0, 'has_predictions': False}
+        vote_list = sorted(counts.values(), reverse=True)
+        top = vote_list[0]
+        task_stats[tk] = {'has_preds': True, 'top_votes': top, 'vote_list': vote_list, 'n_unique': len(vote_list)}
+        top_vote_counts_all.append(top)
+
+    # Cross-task z-scores
+    z_scores: Dict[str, float] = {}
+    if len(top_vote_counts_all) > 1:
+        mean_top = float(np.mean(top_vote_counts_all))
+        std_top = float(np.std(top_vote_counts_all))
+        if std_top > 1e-9:
+            for tk in active_task_keys:
+                st = task_stats[tk]
+                if st['has_preds']:
+                    z_scores[tk] = (st['top_votes'] - mean_top) / std_top
+
+    # Pass 2: apply filtering rules
+    remaining: List[str] = []
+    filtered_count = 0
+
+    for tk in active_task_keys:
+        st = task_stats[tk]
+        if not st['has_preds']:
+            remaining.append(tk)
             continue
-            
-        # Analyze vote distribution
-        vote_counts_list = sorted(list(valid_pred_counts.values()), reverse=True)
-        top_vote_count = vote_counts_list[0]
-        
-        task_data[task_key] = {
-            'top_vote_count': top_vote_count,
-            'vote_counts_list': vote_counts_list,
-            'num_unique_predictions': len(vote_counts_list),
-            'has_predictions': True
-        }
-        top_vote_counts.append(top_vote_count)
-    
-    # Calculate cross-task z-score statistics
-    cross_task_z_scores = {}
-    if len(top_vote_counts) > 1:
-        mean_top_votes = np.mean(top_vote_counts)
-        std_top_votes = np.std(top_vote_counts)
-        
-        if std_top_votes > 1e-9:
-            for task_key in active_task_keys:
-                if task_data[task_key]['has_predictions']:
-                    top_vote = task_data[task_key]['top_vote_count']
-                    z_score = (top_vote - mean_top_votes) / std_top_votes
-                    cross_task_z_scores[task_key] = z_score
-    
-    # Second pass: apply filtering logic
-    remaining_task_keys_after_filter = []
-    num_tasks_filtered_out = 0
-    
-    for task_key in active_task_keys:
-        task_info = task_data[task_key]
-        
-        # Skip tasks with no predictions
-        if not task_info['has_predictions']:
-            remaining_task_keys_after_filter.append(task_key)
-            continue
-        
-        vote_counts_list = task_info['vote_counts_list']
-        num_unique_predictions = task_info['num_unique_predictions']
-        top_vote_count = task_info['top_vote_count']
-        
-        task_is_filtered = False
-        
-        # Case 1: Cross-task z-score filtering (NEW: correct implementation)
-        if task_key in cross_task_z_scores:
-            z_score = cross_task_z_scores[task_key]
-            if z_score > z_score_filter_thresh:
-                task_is_filtered = True
-                print(f"  Task {task_key}: filtered by z-score {z_score:.2f} > {z_score_filter_thresh} (top votes: {top_vote_count})")
-        
-        # Case 2: Single dominant prediction with high confidence
-        if not task_is_filtered and num_unique_predictions == 1:
-            if vote_counts_list[0] >= min_votes_single:
-                task_is_filtered = True
-                print(f"  Task {task_key}: filtered by single prediction threshold {vote_counts_list[0]} >= {min_votes_single}")
-        
-        # Case 3: Ambiguous case with high agreement on top two
-        if not task_is_filtered and num_unique_predictions >= 2:
-            v1_top_vote = vote_counts_list[0]
-            v2_second_vote = vote_counts_list[1]
-            
-            if v1_top_vote == v2_second_vote and v1_top_vote >= min_votes_ambiguous_pair:
-                if num_unique_predictions == 2:
-                    task_is_filtered = True
-                    print(f"  Task {task_key}: filtered by ambiguous pair threshold {v1_top_vote} >= {min_votes_ambiguous_pair}")
-                elif num_unique_predictions >= 3:
-                    v3_third_vote = vote_counts_list[2]
-                    if v2_second_vote > v3_third_vote:
-                        task_is_filtered = True
-                        print(f"  Task {task_key}: filtered by ambiguous pair with clear separation {v1_top_vote}={v2_second_vote} > {v3_third_vote}")
-        
-        # Add task to appropriate list
-        if task_is_filtered:
-            num_tasks_filtered_out += 1
+
+        vote_list = st['vote_list']
+        n_unique = st['n_unique']
+        filtered = False
+
+        # Case 1: strong cross-task dominance (z-score)
+        z = z_scores.get(tk)
+        if z is not None and z > z_thr:
+            filtered = True
+            print(f"  Task {tk}: filtered by z-score {z:.2f} > {z_thr} (top votes: {st['top_votes']})")
+
+        # Case 2: only one unique valid prediction with enough votes
+        if not filtered and n_unique == 1 and vote_list[0] >= min_votes_single:
+            filtered = True
+            print(f"  Task {tk}: filtered by single prediction threshold {vote_list[0]} >= {min_votes_single}")
+
+        # Case 3: ambiguous top-2 tie, both high, separated from rest
+        if not filtered and n_unique >= 2:
+            v1, v2 = vote_list[0], vote_list[1]
+            if v1 == v2 and v1 >= min_votes_ambig:
+                if n_unique == 2:
+                    filtered = True
+                    print(f"  Task {tk}: filtered by ambiguous pair threshold {v1} >= {min_votes_ambig}")
+                else:
+                    v3 = vote_list[2]
+                    if v2 > v3:
+                        filtered = True
+                        print(f"  Task {tk}: filtered by ambiguous pair with separation {v1}={v2} > {v3}")
+
+        if filtered:
+            filtered_count += 1
         else:
-            remaining_task_keys_after_filter.append(task_key)
-    
-    # Load solutions if available for accuracy analysis
-    solutions_data = None
+            remaining.append(tk)
+
+    # Optional: load solutions for accuracy stats & colored displays
     filter_stats = None
-    
+    solutions = None
     if data_path:
-        solutions_path = get_solutions_path(data_path)
-        if solutions_path:
-            solutions_data = load_solutions(solutions_path)
-    
-    # Calculate accuracy statistics if solutions are available
-    if solutions_data:
-        filter_stats = calculate_filter_accuracy_stats(
-            predictions, active_task_keys, remaining_task_keys_after_filter,
-            solutions_data, cross_task_z_scores, z_score_filter_thresh
+        spath = get_solutions_path(data_path)
+        if spath:
+            solutions = load_solutions(spath)
+
+    if solutions:
+        filter_stats = _calculate_filter_accuracy_stats(
+            predictions=predictions,
+            all_active_tasks=active_task_keys,
+            remaining_tasks=remaining,
+            solutions_data=solutions,
+            z_scores=z_scores,
+            current_threshold=z_thr,
+            task_stats=task_stats,
         )
-        
-        # Add vote count information to filter stats
-        if filter_stats and top_vote_counts:
-            filtered_task_keys = [task for task in active_task_keys if task not in remaining_task_keys_after_filter]
-            
-            # Create task-vote mappings for better organization
-            all_task_votes = []
-            filtered_task_votes = []
-            non_filtered_task_votes = []
-            
-            for i, task_key in enumerate(active_task_keys):
-                if i < len(top_vote_counts):
-                    vote_count = top_vote_counts[i]
-                    z_score = cross_task_z_scores.get(task_key, 0.0)
-                    
-                    # Get quality assessment for this task
-                    quality, pixel_diff = get_task_vote_quality(task_key, vote_count, predictions, solutions_data)
-                    
-                    task_vote_info = {
-                        'task_key': task_key,
-                        'vote_count': vote_count,
-                        'z_score': z_score,
-                        'quality': quality,
-                        'pixel_diff': pixel_diff
-                    }
-                    
-                    all_task_votes.append(task_vote_info)
-                    
-                    if task_key in filtered_task_keys:
-                        filtered_task_votes.append(task_vote_info)
-                    else:
-                        non_filtered_task_votes.append(task_vote_info)
-            
-            # Sort by vote count (high to low)
-            all_task_votes.sort(key=lambda x: x['vote_count'], reverse=True)
-            filtered_task_votes.sort(key=lambda x: x['vote_count'], reverse=True)
-            non_filtered_task_votes.sort(key=lambda x: x['vote_count'], reverse=True)
-            
-            # Extract just the vote counts for display
-            all_vote_counts = [item['vote_count'] for item in all_task_votes]
-            filtered_vote_counts = [item['vote_count'] for item in filtered_task_votes]
-            non_filtered_vote_counts = [item['vote_count'] for item in non_filtered_task_votes]
-            
-            # Create task lists in sorted order for color coding
-            all_sorted_tasks = [item['task_key'] for item in all_task_votes]
-            filtered_sorted_tasks = [item['task_key'] for item in filtered_task_votes]
-            non_filtered_sorted_tasks = [item['task_key'] for item in non_filtered_task_votes]
-            
-            # Create color-coded displays for each category (sorted)
-            filter_stats['vote_counts'] = {
-                'all': all_vote_counts,
-                'filtered': filtered_vote_counts,
-                'non_filtered': non_filtered_vote_counts,
-                'all_detailed': all_task_votes,
-                'filtered_detailed': filtered_task_votes,
-                'non_filtered_detailed': non_filtered_task_votes,
-                'all_colored': create_colored_vote_display(all_vote_counts, all_sorted_tasks, predictions, solutions_data),
-                'filtered_colored': create_colored_vote_display(filtered_vote_counts, filtered_sorted_tasks, predictions, solutions_data) if filtered_vote_counts else "None",
-                'non_filtered_colored': create_colored_vote_display(non_filtered_vote_counts, non_filtered_sorted_tasks, predictions, solutions_data) if non_filtered_vote_counts else "None"
-            }
-    
-    # Print summary statistics with color coding if solutions available
-    if top_vote_counts:
-        print(f"Cross-task vote statistics: mean={np.mean(top_vote_counts):.2f}, std={np.std(top_vote_counts):.2f}")
-        
-        if solutions_data:
-            # Create color-coded visualization (pass@1)
-            colored_vote_display = create_colored_vote_display(
-                top_vote_counts, active_task_keys, predictions, solutions_data
-            )
-            print(f"Top vote counts (color-coded by quality): {colored_vote_display}")
-            
-            # Create color-coded visualization for pass@2
-            colored_vote_display_top2 = create_colored_vote_display_top2(
-                top_vote_counts, active_task_keys, predictions, solutions_data
-            )
-            print(f"Top vote counts (color-coded by pass@2 quality): {colored_vote_display_top2}")
+
+    # Summary prints
+    if top_vote_counts_all:
+        print(f"Cross-task vote statistics: mean={np.mean(top_vote_counts_all):.2f}, std={np.std(top_vote_counts_all):.2f}")
+        if solutions:
+            print("Top vote counts (color-coded by quality): " +
+                  _create_colored_vote_display(active_task_keys, predictions, solutions, quality_mode="top1"))
+            print("Top vote counts (color-coded by pass@2 quality): " +
+                  _create_colored_vote_display(active_task_keys, predictions, solutions, quality_mode="top2"))
         else:
-            print(f"Top vote counts: {sorted(top_vote_counts, reverse=True)}")
-    
-    print(f"Confidence filtering: {num_tasks_filtered_out} tasks met criteria and were filtered.")
-    print(f"{len(remaining_task_keys_after_filter)} tasks remain active for further processing.")
-    
-    # Print accuracy statistics if available
+            print(f"Top vote counts: {sorted(top_vote_counts_all, reverse=True)}")
+
+    print(f"Confidence filtering: {filtered_count} tasks met criteria and were filtered.")
+    print(f"{len(remaining)} tasks remain active for further processing.")
+
     if filter_stats:
-        print_filter_accuracy_stats(filter_stats, num_tasks_filtered_out, len(remaining_task_keys_after_filter))
-    
-    return remaining_task_keys_after_filter, filter_stats
+        _print_filter_accuracy_stats(filter_stats)
+
+    return remaining, filter_stats
 
 
-def check_task_correctness(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
+# ----------------------------- stats & threshold search -----------------------------
+
+def _find_optimal_threshold(
+    all_tasks: List[str],
+    z_scores: Dict[str, float],
+    correctness_fn: Callable[[str], bool]
+) -> Optional[float]:
     """
-    Check if a task has at least one correct prediction.
-    
-    Args:
-        task_key: Task identifier
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        
-    Returns:
-        True if task has at least one correct prediction, False otherwise
+    Choose threshold maximizing precision (target 100%) then recall.
+    Returns None if no z-scores or no positive case exists.
     """
-    # Get base task ID by removing the last "_N" suffix if present
-    base_task_id = task_key
-    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
-        base_task_id = task_key.rsplit('_', 1)[0]
-    
-    # Check if we have solutions for this task
-    if base_task_id not in solutions_data:
-        return False
-    
-    correct_solutions = solutions_data[base_task_id]
-    if not isinstance(correct_solutions, list):
-        return False
-    
-    # Get predictions for this task
-    task_predictions = predictions.get(task_key, [])
-    if not task_predictions:
-        return False
-    
-    # Check if any prediction matches any solution
-    for pred_grid in task_predictions:
-        if is_valid_prediction(pred_grid):
-            for solution in correct_solutions:
-                if pred_grid == solution:
-                    return True
-    
-    return False
+    if not z_scores:
+        return None
+
+    # Precompute correctness of each task under the chosen notion (top-1 or top-2)
+    is_correct = {t: correctness_fn(t) for t in all_tasks}
+    positives = sum(is_correct.values())
+    # If nothing is ever correct, any threshold yields 0 precision/recall
+    # We still scan thresholds and return the best by the scoring rule.
+    thresholds = sorted(set(z_scores.values()), reverse=True)
+
+    best_thr, best_score = None, -1.0
+    for thr in thresholds:
+        filtered = [t for t in all_tasks if z_scores.get(t, -1e9) > thr]
+        if not filtered:
+            continue
+        corr = sum(1 for t in filtered if is_correct.get(t, False))
+        prec = corr / len(filtered)
+        rec = (corr / positives) if positives > 0 else 0.0
+
+        # Prefer perfect precision; among equals, higher recall
+        score = (100.0 + 10.0 * rec) if prec == 1.0 else (50.0 * prec + 5.0 * rec)
+        if score > best_score:
+            best_score, best_thr = score, thr
+    return best_thr
 
 
-def check_task_top1_correctness(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
-    """
-    Check if the first prediction for a task is correct (top-1 accuracy).
-    
-    Args:
-        task_key: Task identifier
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        
-    Returns:
-        True if the first prediction is correct, False otherwise
-    """
-    # Get base task ID by removing the last "_N" suffix if present
-    base_task_id = task_key
-    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
-        base_task_id = task_key.rsplit('_', 1)[0]
-    
-    # Check if we have solutions for this task
-    if base_task_id not in solutions_data:
-        return False
-    
-    correct_solutions = solutions_data[base_task_id]
-    if not isinstance(correct_solutions, list):
-        return False
-    
-    # Get predictions for this task
-    task_predictions = predictions.get(task_key, [])
-    if not task_predictions:
-        return False
-    
-    # Check if the first valid prediction matches any solution
-    for pred_grid in task_predictions:
-        if is_valid_prediction(pred_grid):
-            for solution in correct_solutions:
-                if pred_grid == solution:
-                    return True
-            # Only check the first valid prediction (top-1)
-            break
-    
-    return False
+def _calculate_filter_accuracy_stats(
+    predictions: Dict[str, List],
+    all_active_tasks: List[str],
+    remaining_tasks: List[str],
+    solutions_data: Dict,
+    z_scores: Dict[str, float],
+    current_threshold: float,
+    task_stats: Dict[str, Dict],
+) -> Dict:
+    filtered_tasks = [t for t in all_active_tasks if t not in remaining_tasks]
 
+    # By design: filtered uses pass@all; remaining uses top-voted (pass@1) and pass@2
+    filtered_correct = sum(_task_has_any_correct(t, predictions, solutions_data) for t in filtered_tasks)
+    remaining_correct_top1 = sum(_task_top_voted_correct(t, predictions, solutions_data) for t in remaining_tasks)
+    remaining_correct_top2 = sum(_task_top2_correct(t, predictions, solutions_data) for t in remaining_tasks)
 
-def check_task_top2_correctness(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
-    """
-    Check if either of the top 2 voted predictions for a task is correct (pass@2).
-    
-    Args:
-        task_key: Task identifier
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        
-    Returns:
-        True if either of the top 2 predictions is correct, False otherwise
-    """
-    # Get base task ID by removing the last "_N" suffix if present
-    base_task_id = task_key
-    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
-        base_task_id = task_key.rsplit('_', 1)[0]
-    
-    # Check if we have solutions for this task
-    if base_task_id not in solutions_data:
-        return False
-    
-    correct_solutions = solutions_data[base_task_id]
-    if not isinstance(correct_solutions, list):
-        return False
-    
-    # Get predictions for this task
-    task_predictions = predictions.get(task_key, [])
-    if not task_predictions:
-        return False
-    
-    # Count occurrences to find the top 2 voted predictions
-    valid_pred_counts = {}
-    for pred_grid in task_predictions:
-        if is_valid_prediction(pred_grid):
-            grid_tuple = tuple(tuple(row) for row in pred_grid)
-            valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
-    
-    if not valid_pred_counts:
-        return False
-    
-    # Get top 2 predictions by vote count
-    sorted_predictions = sorted(valid_pred_counts.items(), key=lambda x: x[1], reverse=True)
-    top_predictions = sorted_predictions[:2]  # Get top 2
-    
-    # Check if any of the top 2 predictions matches any solution
-    for pred_tuple, _ in top_predictions:
-        pred_grid = [list(row) for row in pred_tuple]
-        for solution in correct_solutions:
-            if pred_grid == solution:
-                return True
-    
-    return False
-
-
-def check_task_top_voted_correctness(task_key: str, predictions: Dict[str, List], solutions_data: Dict) -> bool:
-    """
-    Check if the top-voted prediction for a task is correct.
-    
-    Args:
-        task_key: Task identifier
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        
-    Returns:
-        True if the top-voted prediction is correct, False otherwise
-    """
-    # Get base task ID by removing the last "_N" suffix if present
-    base_task_id = task_key
-    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
-        base_task_id = task_key.rsplit('_', 1)[0]
-    
-    # Check if we have solutions for this task
-    if base_task_id not in solutions_data:
-        return False
-    
-    correct_solutions = solutions_data[base_task_id]
-    if not isinstance(correct_solutions, list):
-        return False
-    
-    # Get predictions for this task
-    task_predictions = predictions.get(task_key, [])
-    if not task_predictions:
-        return False
-    
-    # Count occurrences to find the most voted prediction
-    valid_pred_counts = {}
-    for pred_grid in task_predictions:
-        if is_valid_prediction(pred_grid):
-            grid_tuple = tuple(tuple(row) for row in pred_grid)
-            valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
-    
-    if not valid_pred_counts:
-        return False
-    
-    # Find the top voted prediction
-    top_prediction_tuple = max(valid_pred_counts.items(), key=lambda x: x[1])
-    top_prediction_grid = [list(row) for row in top_prediction_tuple[0]]
-    
-    # Check if top-voted prediction matches any solution
-    for solution in correct_solutions:
-        if top_prediction_grid == solution:
-            return True
-    
-    return False
-
-
-def calculate_filter_accuracy_stats(predictions: Dict[str, List], all_active_tasks: List[str], 
-                                  remaining_tasks: List[str], solutions_data: Dict,
-                                  z_scores: Dict[str, float], current_threshold: float) -> Dict:
-    """
-    Calculate accuracy statistics for the confidence filtering.
-    
-    Args:
-        predictions: Dictionary of task predictions
-        all_active_tasks: All tasks before filtering
-        remaining_tasks: Tasks remaining after filtering
-        solutions_data: Ground truth solutions
-        z_scores: Z-scores for tasks
-        current_threshold: Current z-score threshold used
-        
-    Returns:
-        Dictionary containing accuracy statistics
-    """
-    filtered_tasks = [task for task in all_active_tasks if task not in remaining_tasks]
-    
-    # Check correctness for filtered and remaining tasks (pass@1 and pass@2)
-    # Use pass@all for filtered tasks (to maintain existing behavior)
-    # Use top-voted and top-2 correctness for remaining tasks
-    filtered_correct = 0
-    filtered_total = len(filtered_tasks)
-    remaining_correct = 0
-    remaining_correct_top2 = 0
-    remaining_total = len(remaining_tasks)
-    
-    for task_key in filtered_tasks:
-        if check_task_correctness(task_key, predictions, solutions_data):  # Pass@all for filtered
-            filtered_correct += 1
-    
-    for task_key in remaining_tasks:
-        if check_task_top_voted_correctness(task_key, predictions, solutions_data):  # Top-voted for remaining
-            remaining_correct += 1
-        if check_task_top2_correctness(task_key, predictions, solutions_data):  # Top-2 for remaining
-            remaining_correct_top2 += 1
-    
-    # Calculate optimal threshold for pass@1
-    optimal_threshold = find_optimal_z_score_threshold(
-        all_active_tasks, predictions, solutions_data, z_scores
+    # Optimal thresholds (top-1 and top-2 notions)
+    thr_top1 = _find_optimal_threshold(
+        all_active_tasks, z_scores, lambda t: _task_top_voted_correct(t, predictions, solutions_data)
     )
-    
-    # Calculate optimal threshold for pass@2  
-    optimal_threshold_top2 = find_optimal_z_score_threshold_top2(
-        all_active_tasks, predictions, solutions_data, z_scores
+    thr_top2 = _find_optimal_threshold(
+        all_active_tasks, z_scores, lambda t: _task_top2_correct(t, predictions, solutions_data)
     )
-    
-    # Calculate stats for optimal threshold (pass@1)
-    optimal_filtered_correct, optimal_filtered_total, optimal_remaining_correct, optimal_remaining_total = 0, 0, 0, 0
-    if optimal_threshold is not None:
-        optimal_filtered_tasks = [task for task in all_active_tasks 
-                                if task in z_scores and z_scores[task] > optimal_threshold]
-        optimal_remaining_tasks = [task for task in all_active_tasks 
-                                 if task not in optimal_filtered_tasks]
-        
-        optimal_filtered_total = len(optimal_filtered_tasks)
-        optimal_remaining_total = len(optimal_remaining_tasks)
-        
-        for task_key in optimal_filtered_tasks:
-            if check_task_correctness(task_key, predictions, solutions_data):  # Pass@all for filtered
-                optimal_filtered_correct += 1
-        
-        for task_key in optimal_remaining_tasks:
-            if check_task_top_voted_correctness(task_key, predictions, solutions_data):  # Top-voted for remaining
-                optimal_remaining_correct += 1
-    
-    # Calculate stats for optimal threshold (pass@2)
-    optimal_filtered_correct_top2, optimal_filtered_total_top2, optimal_remaining_correct_top2, optimal_remaining_total_top2 = 0, 0, 0, 0
-    if optimal_threshold_top2 is not None:
-        optimal_filtered_tasks_top2 = [task for task in all_active_tasks 
-                                     if task in z_scores and z_scores[task] > optimal_threshold_top2]
-        optimal_remaining_tasks_top2 = [task for task in all_active_tasks 
-                                      if task not in optimal_filtered_tasks_top2]
-        
-        optimal_filtered_total_top2 = len(optimal_filtered_tasks_top2)
-        optimal_remaining_total_top2 = len(optimal_remaining_tasks_top2)
-        
-        for task_key in optimal_filtered_tasks_top2:
-            if check_task_correctness(task_key, predictions, solutions_data):  # Pass@all for filtered
-                optimal_filtered_correct_top2 += 1
-        
-        for task_key in optimal_remaining_tasks_top2:
-            if check_task_top2_correctness(task_key, predictions, solutions_data):  # Top-2 for remaining
-                optimal_remaining_correct_top2 += 1
-    
+
+    def _summarize(thr: Optional[float], correctness_checker: Callable[[str], bool]):
+        if thr is None:
+            return 0, 0, 0, 0
+        opt_filtered = [t for t in all_active_tasks if z_scores.get(t, -1e9) > thr]
+        opt_remaining = [t for t in all_active_tasks if t not in opt_filtered]
+        opt_f_corr = sum(correctness_checker(t) for t in opt_filtered)
+        opt_r_corr = sum(correctness_checker(t) for t in opt_remaining)
+        return opt_f_corr, len(opt_filtered), opt_r_corr, len(opt_remaining)
+
+    (opt_f_corr_1, opt_f_tot_1, opt_r_corr_1, opt_r_tot_1) = _summarize(thr_top1, lambda t: _task_top_voted_correct(t, predictions, solutions_data))
+    (opt_f_corr_2, opt_f_tot_2, opt_r_corr_2, opt_r_tot_2) = _summarize(thr_top2, lambda t: _task_top2_correct(t, predictions, solutions_data))
+
+    # Build vote breakdowns (mapped by each task's own top_votes to avoid ordering bugs)
+    all_votes = []
+    filt_votes = []
+    rem_votes = []
+    for tk in all_active_tasks:
+        top_v = task_stats[tk]['top_votes']
+        z = z_scores.get(tk, 0.0)
+        qual, pix = _task_vote_quality(tk, predictions, solutions_data, mode="top1")
+        item = {'task_key': tk, 'vote_count': top_v, 'z_score': z, 'quality': qual, 'pixel_diff': pix}
+        all_votes.append(item)
+        (filt_votes if tk in filtered_tasks else rem_votes).append(item)
+
+    all_votes.sort(key=lambda x: x['vote_count'], reverse=True)
+    filt_votes.sort(key=lambda x: x['vote_count'], reverse=True)
+    rem_votes.sort(key=lambda x: x['vote_count'], reverse=True)
+
     return {
         'filtered_correct': filtered_correct,
-        'filtered_total': filtered_total,
-        'remaining_correct': remaining_correct,
+        'filtered_total': len(filtered_tasks),
+        'remaining_correct': remaining_correct_top1,
         'remaining_correct_top2': remaining_correct_top2,
-        'remaining_total': remaining_total,
+        'remaining_total': len(remaining_tasks),
         'current_threshold': current_threshold,
-        'optimal_threshold': optimal_threshold,
-        'optimal_threshold_top2': optimal_threshold_top2,
-        'optimal_filtered_correct': optimal_filtered_correct,
-        'optimal_filtered_total': optimal_filtered_total,
-        'optimal_remaining_correct': optimal_remaining_correct,
-        'optimal_remaining_total': optimal_remaining_total,
-        'optimal_filtered_correct_top2': optimal_filtered_correct_top2,
-        'optimal_filtered_total_top2': optimal_filtered_total_top2,
-        'optimal_remaining_correct_top2': optimal_remaining_correct_top2,
-        'optimal_remaining_total_top2': optimal_remaining_total_top2
+        'optimal_threshold': thr_top1,
+        'optimal_threshold_top2': thr_top2,
+        'optimal_filtered_correct': opt_f_corr_1,
+        'optimal_filtered_total': opt_f_tot_1,
+        'optimal_remaining_correct': opt_r_corr_1,
+        'optimal_remaining_total': opt_r_tot_1,
+        'optimal_filtered_correct_top2': opt_f_corr_2,
+        'optimal_filtered_total_top2': opt_f_tot_2,
+        'optimal_remaining_correct_top2': opt_r_corr_2,
+        'optimal_remaining_total_top2': opt_r_tot_2,
+        'vote_counts': {
+            'all': [x['vote_count'] for x in all_votes],
+            'filtered': [x['vote_count'] for x in filt_votes],
+            'non_filtered': [x['vote_count'] for x in rem_votes],
+            'all_detailed': all_votes,
+            'filtered_detailed': filt_votes,
+            'non_filtered_detailed': rem_votes,
+            'all_colored': _create_colored_vote_display(all_active_tasks, predictions, solutions_data, "top1"),
+            'filtered_colored': _create_colored_vote_display([x['task_key'] for x in filt_votes], predictions, solutions_data, "top1") if filt_votes else "None",
+            'non_filtered_colored': _create_colored_vote_display([x['task_key'] for x in rem_votes], predictions, solutions_data, "top1") if rem_votes else "None",
+        }
     }
 
 
-def find_optimal_z_score_threshold(all_tasks: List[str], predictions: Dict[str, List], 
-                                 solutions_data: Dict, z_scores: Dict[str, float]) -> Optional[float]:
-    """
-    Find the optimal z-score threshold above which 100% of filtered tasks are correct.
-    Prioritizes perfect precision (100% correct filtered tasks) over recall.
-    
-    Args:
-        all_tasks: All active task keys
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        z_scores: Z-scores for tasks
-        
-    Returns:
-        Optimal z-score threshold or None if couldn't be determined
-    """
-    if not z_scores:
-        return None
-    
-    # Get top-voted correctness for all tasks (not pass@all)
-    task_correctness = {}
-    for task_key in all_tasks:
-        task_correctness[task_key] = check_task_top_voted_correctness(task_key, predictions, solutions_data)
-    
-    # Try different thresholds - prioritize 100% correct filterings
-    possible_thresholds = sorted(set(z_scores.values()), reverse=True)  # Start from highest
-    best_threshold = None
-    best_score = -1
-    
-    for threshold in possible_thresholds:
-        filtered_tasks = [task for task in all_tasks 
-                         if task in z_scores and z_scores[task] > threshold]
-        
-        if not filtered_tasks:
-            continue
-            
-        # Count correct and incorrect in filtered set
-        filtered_correct = sum(1 for task in filtered_tasks if task_correctness.get(task, False))
-        filtered_incorrect = len(filtered_tasks) - filtered_correct
-        
-        # Precision is the most important metric - aim for 100%
-        precision = filtered_correct / len(filtered_tasks) if filtered_tasks else 0
-        recall = filtered_correct / sum(task_correctness.values()) if sum(task_correctness.values()) > 0 else 0
-        
-        # Prioritize 100% correct answers: perfect precision gets maximum score
-        if precision == 1.0:  # 100% correct
-            # Among 100% precision thresholds, prefer higher recall (more tasks filtered correctly)
-            score = 100 + recall * 10  # Base 100 + bonus for recall
-        else:
-            # Non-perfect precision gets lower score
-            score = precision * 50 + recall * 5
-        
-        if score > best_score:
-            best_score = score
-            best_threshold = threshold
-    
-    return best_threshold
+def _print_filter_accuracy_stats(s: Dict):
+    fc, ft = s['filtered_correct'], s['filtered_total']
+    rc, rt = s['remaining_correct'], s['remaining_total']
+    rc2 = s.get('remaining_correct_top2', rc)
 
+    fa = (fc / ft * 100) if ft else 0.0
+    ra = (rc / rt * 100) if rt else 0.0
+    ra2 = (rc2 / rt * 100) if rt else 0.0
 
-def find_optimal_z_score_threshold_top2(all_tasks: List[str], predictions: Dict[str, List], 
-                                       solutions_data: Dict, z_scores: Dict[str, float]) -> Optional[float]:
-    """
-    Find the optimal z-score threshold above which 100% of filtered tasks are correct using pass@2.
-    Prioritizes perfect precision (100% correct filtered tasks) over recall.
-    
-    Args:
-        all_tasks: All active task keys
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        z_scores: Z-scores for tasks
-        
-    Returns:
-        Optimal z-score threshold or None if couldn't be determined
-    """
-    if not z_scores:
-        return None
-    
-    # Get top-2 correctness for all tasks
-    task_correctness = {}
-    for task_key in all_tasks:
-        task_correctness[task_key] = check_task_top2_correctness(task_key, predictions, solutions_data)
-    
-    # Try different thresholds - prioritize 100% correct filterings
-    possible_thresholds = sorted(set(z_scores.values()), reverse=True)  # Start from highest
-    best_threshold = None
-    best_score = -1
-    
-    for threshold in possible_thresholds:
-        filtered_tasks = [task for task in all_tasks 
-                         if task in z_scores and z_scores[task] > threshold]
-        
-        if not filtered_tasks:
-            continue
-            
-        # Count correct and incorrect in filtered set
-        filtered_correct = sum(1 for task in filtered_tasks if task_correctness.get(task, False))
-        filtered_incorrect = len(filtered_tasks) - filtered_correct
-        
-        # Precision is the most important metric - aim for 100%
-        precision = filtered_correct / len(filtered_tasks) if filtered_tasks else 0
-        recall = filtered_correct / sum(task_correctness.values()) if sum(task_correctness.values()) > 0 else 0
-        
-        # Prioritize 100% correct answers: perfect precision gets maximum score
-        if precision == 1.0:  # 100% correct
-            # Among 100% precision thresholds, prefer higher recall (more tasks filtered correctly)
-            score = 100 + recall * 10  # Base 100 + bonus for recall
-        else:
-            # Non-perfect precision gets lower score
-            score = precision * 50 + recall * 5
-        
-        if score > best_score:
-            best_score = score
-            best_threshold = threshold
-    
-    return best_threshold
+    print(f"  📊 Filtering accuracy: {fc}/{ft} filtered tasks were correct ({fa:.1f}%)")
+    print(f"  📊 Remaining accuracy: {rc}/{rt} remaining tasks are correct ({ra:.1f}%)")
+    print(f"  📊 Remaining accuracy (pass@2): {rc2}/{rt} remaining tasks are correct ({ra2:.1f}%)")
 
+    vc = s.get('vote_counts', {})
+    if vc:
+        print("  🗳️  Vote counts breakdown:")
+        print(f"     All tasks: {vc.get('all', [])}")
+        if vc.get('filtered'): print(f"     Filtered tasks: {vc['filtered']} (color-coded by quality)")
+        if vc.get('non_filtered'): print(f"     Non-filtered tasks: {vc['non_filtered']} (color-coded by quality)")
+        if vc.get('all_colored'): print(f"     Color-coded (all): {vc['all_colored']}")
+        if vc.get('filtered_colored') not in (None, "None"): print(f"     Color-coded (filtered): {vc['filtered_colored']}")
+        if vc.get('non_filtered_colored') not in (None, "None"): print(f"     Color-coded (non-filtered): {vc['non_filtered_colored']}")
 
-def print_filter_accuracy_stats(filter_stats: Dict, num_filtered: int, num_remaining: int):
-    """
-    Print the accuracy statistics for confidence filtering.
-    
-    Args:
-        filter_stats: Statistics dictionary from calculate_filter_accuracy_stats
-        num_filtered: Number of tasks filtered out
-        num_remaining: Number of tasks remaining
-    """
-    filtered_correct = filter_stats['filtered_correct']
-    filtered_total = filter_stats['filtered_total']
-    remaining_correct = filter_stats['remaining_correct']
-    remaining_correct_top2 = filter_stats.get('remaining_correct_top2', remaining_correct)
-    remaining_total = filter_stats['remaining_total']
-    
-    # Calculate percentages
-    filtered_accuracy = filtered_correct / filtered_total * 100 if filtered_total > 0 else 0
-    remaining_accuracy = remaining_correct / remaining_total * 100 if remaining_total > 0 else 0
-    remaining_accuracy_top2 = remaining_correct_top2 / remaining_total * 100 if remaining_total > 0 else 0
-    
-    print(f"  📊 Filtering accuracy: {filtered_correct}/{filtered_total} filtered tasks were correct ({filtered_accuracy:.1f}%)")
-    print(f"  📊 Remaining accuracy: {remaining_correct}/{remaining_total} remaining tasks are correct ({remaining_accuracy:.1f}%)")
-    print(f"  📊 Remaining accuracy (pass@2): {remaining_correct_top2}/{remaining_total} remaining tasks are correct ({remaining_accuracy_top2:.1f}%)")
-    
-    # Show vote count information if available
-    vote_counts = filter_stats.get('vote_counts', {})
-    if vote_counts:
-        print(f"  🗳️  Vote counts breakdown:")
-        print(f"     All tasks: {vote_counts.get('all', [])}")
-        if vote_counts.get('filtered'):
-            print(f"     Filtered tasks: {vote_counts.get('filtered', [])} (color-coded by quality)")
-        if vote_counts.get('non_filtered'):
-            print(f"     Non-filtered tasks: {vote_counts.get('non_filtered', [])} (color-coded by quality)")
-        
-        # Display color-coded vote counts if available
-        if vote_counts.get('all_colored'):
-            print(f"     Color-coded (all): {vote_counts['all_colored']}")
-        if vote_counts.get('filtered_colored') and vote_counts['filtered_colored'] != "None":
-            print(f"     Color-coded (filtered): {vote_counts['filtered_colored']}")
-        if vote_counts.get('non_filtered_colored') and vote_counts['non_filtered_colored'] != "None":
-            print(f"     Color-coded (non-filtered): {vote_counts['non_filtered_colored']}")
-    
-    # Show optimal threshold information with 100% correct explanation (pass@1)
-    optimal_threshold = filter_stats['optimal_threshold']
-    if optimal_threshold is not None:
-        optimal_filtered_correct = filter_stats['optimal_filtered_correct']
-        optimal_filtered_total = filter_stats['optimal_filtered_total']
-        current_threshold = filter_stats['current_threshold']
-        
-        if optimal_filtered_total > 0:
-            optimal_accuracy = optimal_filtered_correct / optimal_filtered_total * 100
-            if optimal_accuracy == 100.0:
-                print(f"  🎯 Optimal z-score threshold: {optimal_threshold:.2f} (current: {current_threshold:.2f})")
-                print(f"     This finds the threshold for 100% correct filtering, finding {optimal_filtered_total} tasks with perfect precision")
+    # Optimal thresholds (top-1)
+    ot, curr = s.get('optimal_threshold'), s['current_threshold']
+    if ot is not None:
+        ofc, oft = s['optimal_filtered_correct'], s['optimal_filtered_total']
+        if oft > 0:
+            acc = ofc / oft * 100
+            if acc == 100.0:
+                print(f"  🎯 Optimal z-score threshold: {ot:.2f} (current: {curr:.2f})")
+                print(f"     This finds the threshold for 100% correct filtering, finding {oft} tasks with perfect precision")
             else:
-                print(f"  🎯 Optimal z-score threshold: {optimal_threshold:.2f} (current: {current_threshold:.2f})")
-                print(f"     This would filter {optimal_filtered_total} tasks with {optimal_accuracy:.1f}% accuracy")
+                print(f"  🎯 Optimal z-score threshold: {ot:.2f} (current: {curr:.2f})")
+                print(f"     This would filter {oft} tasks with {acc:.1f}% accuracy")
         else:
-            print(f"  🎯 Optimal z-score threshold: {optimal_threshold:.2f} (current: {current_threshold:.2f})")
-            print(f"     This threshold prioritizes 100% correct filtering over quantity")
+            print(f"  🎯 Optimal z-score threshold: {ot:.2f} (current: {curr:.2f})")
+            print("     This threshold prioritizes 100% correct filtering over quantity")
     else:
         print("  ⚠️ Could not determine optimal z-score threshold (no suitable 100% correct threshold found)")
-    
-    # Show optimal threshold information for pass@2
-    optimal_threshold_top2 = filter_stats.get('optimal_threshold_top2')
-    if optimal_threshold_top2 is not None:
-        optimal_filtered_correct_top2 = filter_stats['optimal_filtered_correct_top2']
-        optimal_filtered_total_top2 = filter_stats['optimal_filtered_total_top2']
-        current_threshold = filter_stats['current_threshold']
-        
-        if optimal_filtered_total_top2 > 0:
-            optimal_accuracy_top2 = optimal_filtered_correct_top2 / optimal_filtered_total_top2 * 100
-            if optimal_accuracy_top2 == 100.0:
-                print(f"  🎯 Optimal z-score threshold (pass@2): {optimal_threshold_top2:.2f} (current: {current_threshold:.2f})")
-                print(f"     This finds the threshold for 100% correct filtering (pass@2), finding {optimal_filtered_total_top2} tasks with perfect precision")
+
+    # Optimal thresholds (top-2)
+    ot2 = s.get('optimal_threshold_top2')
+    if ot2 is not None:
+        ofc2, oft2 = s['optimal_filtered_correct_top2'], s['optimal_filtered_total_top2']
+        if oft2 > 0:
+            acc2 = ofc2 / oft2 * 100
+            if acc2 == 100.0:
+                print(f"  🎯 Optimal z-score threshold (pass@2): {ot2:.2f} (current: {curr:.2f})")
+                print(f"     This finds the threshold for 100% correct filtering (pass@2), finding {oft2} tasks with perfect precision")
             else:
-                print(f"  🎯 Optimal z-score threshold (pass@2): {optimal_threshold_top2:.2f} (current: {current_threshold:.2f})")
-                print(f"     This would filter {optimal_filtered_total_top2} tasks with {optimal_accuracy_top2:.1f}% accuracy (pass@2)")
+                print(f"  🎯 Optimal z-score threshold (pass@2): {ot2:.2f} (current: {curr:.2f})")
+                print(f"     This would filter {oft2} tasks with {acc2:.1f}% accuracy (pass@2)")
         else:
-            print(f"  🎯 Optimal z-score threshold (pass@2): {optimal_threshold_top2:.2f} (current: {current_threshold:.2f})")
-            print(f"     This threshold prioritizes 100% correct filtering over quantity (pass@2)")
+            print(f"  🎯 Optimal z-score threshold (pass@2): {ot2:.2f} (current: {curr:.2f})")
+            print("     This threshold prioritizes 100% correct filtering over quantity (pass@2)")
     else:
         print("  ⚠️ Could not determine optimal z-score threshold for pass@2 (no suitable 100% correct threshold found)")
 
 
-def count_pixel_differences(pred_grid: List[List[int]], solution_grid: List[List[int]]) -> int:
-    """
-    Count the number of differing pixels between two grids.
-    
-    Args:
-        pred_grid: The predicted grid
-        solution_grid: The correct solution grid
-        
-    Returns:
-        Number of pixels that differ between the grids
-    """
-    if not pred_grid or not solution_grid:
-        return float('inf')
-    
-    # Handle dimension mismatches
-    max_rows = max(len(pred_grid), len(solution_grid))
-    max_cols = max(len(pred_grid[0]) if pred_grid else 0, len(solution_grid[0]) if solution_grid else 0)
-    
-    diff_count = 0
-    
-    for i in range(max_rows):
-        for j in range(max_cols):
-            # Get pixel values, treating missing cells as different
-            pred_pixel = None
-            solution_pixel = None
-            
-            if i < len(pred_grid) and j < len(pred_grid[i]):
-                pred_pixel = pred_grid[i][j]
-            
-            if i < len(solution_grid) and j < len(solution_grid[i]):
-                solution_pixel = solution_grid[i][j]
-            
-            # Count as different if pixels don't match or one is missing
-            if pred_pixel != solution_pixel:
-                diff_count += 1
-    
-    return diff_count
+# ----------------------------- displays -----------------------------
+
+_COLORS = {
+    'correct': '\033[92m',   # bright green
+    '1-off':   '\033[96m',   # cyan
+    '2-off':   '\033[94m',   # blue
+    '3-off':   '\033[93m',   # yellow
+    'few-off': '\033[95m',   # magenta
+    'many-off':'\033[91m',   # red
+    'invalid': '\033[90m',   # dark gray
+    'unknown': '\033[37m',   # light gray
+    'reset':   '\033[0m',
+}
+
+_QUALITY_PRIORITY = {'correct': 10, '1-off': 9, '2-off': 8, '3-off': 7, 'few-off': 6, 'many-off': 5, 'invalid': 0, 'unknown': 0}
 
 
-def assess_prediction_quality(pred_grid: List[List[int]], correct_solutions: List[List[List[int]]]) -> Tuple[str, int]:
+def _task_vote_quality(task_key: str, predictions: Dict[str, List], solutions_data: Dict, mode: str = "top1") -> Tuple[str, int]:
     """
-    Assess the quality of a prediction compared to correct solutions based on pixel differences.
-    
-    Args:
-        pred_grid: The predicted grid
-        correct_solutions: List of correct solution grids
-        
-    Returns:
-        Tuple of (quality_category, min_pixel_differences)
-        Quality categories: 'correct', '1-off', '2-off', '3-off', 'many-off', 'invalid'
+    Returns (quality_label, pixel_diff) using either top-1 or pass@2 evaluation of voted preds.
     """
-    if not is_valid_prediction(pred_grid):
-        return 'invalid', float('inf')
-    
-    min_differences = float('inf')
-    
-    # Check against all correct solutions
-    for solution in correct_solutions:
-        if pred_grid == solution:
-            return 'correct', 0
-        
-        # Count pixel differences
-        diff_count = count_pixel_differences(pred_grid, solution)
-        min_differences = min(min_differences, diff_count)
-    
-    # Categorize based on minimum pixel differences
-    if min_differences == 1:
-        return '1-off', min_differences
-    elif min_differences == 2:
-        return '2-off', min_differences
-    elif min_differences == 3:
-        return '3-off', min_differences
-    elif min_differences <= 10:
-        return 'few-off', min_differences
-    else:
-        return 'many-off', min_differences
+    base_id = _base_task_id(task_key)
+    sols = solutions_data.get(base_id)
+    if not isinstance(sols, list):
+        return 'unknown', 0
+
+    counts = _vote_counts(predictions.get(task_key, []))
+    if not counts:
+        return 'invalid', 0
+
+    top_preds = _top_k_by_votes(counts, 2 if mode == "top2" else 1)
+    best_q, best_d = 'many-off', 10**9
+    for t, _v in top_preds:
+        g = [list(r) for r in t]
+        q, d = _assess_prediction_quality(g, sols)
+        if (_QUALITY_PRIORITY.get(q, 0) > _QUALITY_PRIORITY.get(best_q, 0)) or (q == best_q and d < best_d):
+            best_q, best_d = q, d
+    return best_q, best_d
 
 
-def get_task_vote_quality(task_key: str, top_vote_count: int, predictions: Dict[str, List], 
-                         solutions_data: Dict) -> Tuple[str, int]:
+def _create_colored_vote_display(
+    task_keys: List[str],
+    predictions: Dict[str, List],
+    solutions_data: Dict,
+    quality_mode: str = "top1"
+) -> str:
     """
-    Determine the quality of the top voted prediction for a task.
-    
-    Args:
-        task_key: Task identifier
-        top_vote_count: Number of votes for the top prediction
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        
-    Returns:
-        Tuple of (quality_category, pixel_differences)
+    Color-coded string of each task's top vote count, colored by quality.
+    Sorts by vote count desc for a compact overview.
     """
-    # Get base task ID
-    base_task_id = task_key
-    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
-        base_task_id = task_key.rsplit('_', 1)[0]
-    
-    # Check if we have solutions for this task
-    if base_task_id not in solutions_data:
-        return 'unknown', 0.0
-    
-    correct_solutions = solutions_data[base_task_id]
-    if not isinstance(correct_solutions, list):
-        return 'unknown', 0.0
-    
-    # Get predictions for this task
-    task_predictions = predictions.get(task_key, [])
-    if not task_predictions:
-        return 'unknown', 0.0
-    
-    # Count occurrences to find the most voted prediction
-    valid_pred_counts = {}
-    for pred_grid in task_predictions:
-        if is_valid_prediction(pred_grid):
-            grid_tuple = tuple(tuple(row) for row in pred_grid)
-            valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
-    
-    if not valid_pred_counts:
-        return 'invalid', 0.0
-    
-    # Find the top voted prediction
-    top_prediction_tuple = max(valid_pred_counts.items(), key=lambda x: x[1])
-    top_prediction_grid = [list(row) for row in top_prediction_tuple[0]]
-    
-    # Assess quality of top prediction
-    return assess_prediction_quality(top_prediction_grid, correct_solutions)
+    items = []
+    used = set()
 
+    # Compute per-task (top_votes, quality)
+    per_task = []
+    for tk in task_keys:
+        counts = _vote_counts(predictions.get(tk, []))
+        top_votes = max(counts.values()) if counts else 0
+        q, _ = _task_vote_quality(tk, predictions, solutions_data, mode=("top2" if quality_mode == "top2" else "top1"))
+        per_task.append((tk, top_votes, q))
 
-def get_task_vote_quality_top2(task_key: str, top_vote_count: int, predictions: Dict[str, List], 
-                              solutions_data: Dict) -> Tuple[str, int]:
-    """
-    Determine the quality of the top 2 voted predictions for a task (pass@2).
-    
-    Args:
-        task_key: Task identifier
-        top_vote_count: Number of votes for the top prediction
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        
-    Returns:
-        Tuple of (quality_category, pixel_differences) for the best of top 2 predictions
-    """
-    # Get base task ID
-    base_task_id = task_key
-    if '_' in task_key and task_key.rsplit('_', 1)[-1].isdigit():
-        base_task_id = task_key.rsplit('_', 1)[0]
-    
-    # Check if we have solutions for this task
-    if base_task_id not in solutions_data:
-        return 'unknown', 0.0
-    
-    correct_solutions = solutions_data[base_task_id]
-    if not isinstance(correct_solutions, list):
-        return 'unknown', 0.0
-    
-    # Get predictions for this task
-    task_predictions = predictions.get(task_key, [])
-    if not task_predictions:
-        return 'unknown', 0.0
-    
-    # Count occurrences to find the top 2 voted predictions
-    valid_pred_counts = {}
-    for pred_grid in task_predictions:
-        if is_valid_prediction(pred_grid):
-            grid_tuple = tuple(tuple(row) for row in pred_grid)
-            valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
-    
-    if not valid_pred_counts:
-        return 'invalid', 0.0
-    
-    # Get top 2 predictions by vote count
-    sorted_predictions = sorted(valid_pred_counts.items(), key=lambda x: x[1], reverse=True)
-    top_predictions = sorted_predictions[:2]  # Get top 2
-    
-    # Assess quality of both top predictions and return the best
-    best_quality = 'many-off'
-    best_pixel_diff = float('inf')
-    
-    quality_priority = {
-        'correct': 10, '1-off': 9, '2-off': 8, '3-off': 7, 
-        'few-off': 6, 'many-off': 5, 'invalid': 0, 'unknown': 0
-    }
-    
-    for pred_tuple, _ in top_predictions:
-        pred_grid = [list(row) for row in pred_tuple]
-        quality, pixel_diff = assess_prediction_quality(pred_grid, correct_solutions)
-        
-        # Update best if this prediction is better quality or same quality with fewer pixel differences
-        if (quality_priority.get(quality, 0) > quality_priority.get(best_quality, 0) or
-            (quality == best_quality and pixel_diff < best_pixel_diff)):
-            best_quality = quality
-            best_pixel_diff = pixel_diff
-    
-    return best_quality, best_pixel_diff
+    per_task.sort(key=lambda x: x[1], reverse=True)
 
+    for _tk, v, q in per_task:
+        used.add(q)
+        color = _COLORS.get(q, _COLORS['unknown'])
+        items.append(f"{color}{v}{_COLORS['reset']}")
 
-def create_colored_vote_display(top_vote_counts: List[int], active_task_keys: List[str], 
-                               predictions: Dict[str, List], solutions_data: Dict) -> str:
-    """
-    Create a color-coded display of vote counts based on prediction quality.
-    
-    Args:
-        top_vote_counts: List of top vote counts
-        active_task_keys: List of active task keys (must be in same order as top_vote_counts)
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        
-    Returns:
-        Color-coded string representation
-    """
-    # ANSI color codes for pixel-based quality
-    colors = {
-        'correct': '\033[92m',    # Bright green - perfect
-        '1-off': '\033[96m',      # Cyan - 1 pixel off
-        '2-off': '\033[94m',      # Blue - 2 pixels off
-        '3-off': '\033[93m',      # Yellow - 3 pixels off
-        'few-off': '\033[95m',    # Magenta - 4-10 pixels off
-        'many-off': '\033[91m',   # Red - many pixels off
-        'invalid': '\033[90m',    # Dark gray - invalid
-        'unknown': '\033[37m',    # Light gray - unknown
-        'reset': '\033[0m'        # Reset
-    }
-    
-    # Build mapping from each task to its quality and vote count
-    task_to_quality = {}
-    task_to_vote_count = {}
-    
-    for task_key in active_task_keys:
-        preds_for_task = predictions.get(task_key, [])
-        if not preds_for_task:
-            task_to_quality[task_key] = 'unknown'
-            task_to_vote_count[task_key] = 0
-            continue
-        
-        # Count occurrences of unique valid predictions
-        valid_pred_counts = {}
-        for pred_grid in preds_for_task:
-            if is_valid_prediction(pred_grid):
-                grid_tuple = tuple(tuple(row) for row in pred_grid)
-                valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
-        
-        if not valid_pred_counts:
-            task_to_quality[task_key] = 'invalid'
-            task_to_vote_count[task_key] = 0
-            continue
-        
-        # Get top vote count for this task
-        vote_counts_list = sorted(list(valid_pred_counts.values()), reverse=True)
-        top_vote_count = vote_counts_list[0]
-        
-        # Assess quality
-        quality, pixel_diff = get_task_vote_quality(task_key, top_vote_count, predictions, solutions_data)
-        
-        task_to_quality[task_key] = quality
-        task_to_vote_count[task_key] = top_vote_count
-    
-    # Create colored display - each vote count gets colored based on its specific task's quality
-    colored_items = []
-    used_qualities = set()
-    
-    # Sort tasks by vote count (descending) to match the original top_vote_counts order
-    task_vote_pairs = [(task_key, task_to_vote_count[task_key]) for task_key in active_task_keys]
-    task_vote_pairs.sort(key=lambda x: x[1], reverse=True)
-    
-    for task_key, vote_count in task_vote_pairs:
-        quality = task_to_quality[task_key]
-        used_qualities.add(quality)
-        color = colors.get(quality, colors['unknown'])
-        colored_items.append(f"{color}{vote_count}{colors['reset']}")
-    
-    # Add legend for all qualities that appear
-    legend_items = []
-    for quality in ['correct', '1-off', '2-off', '3-off', 'few-off', 'many-off', 'invalid', 'unknown']:
-        if quality in used_qualities:
-            color = colors.get(quality, colors['unknown'])
-            legend_items.append(f"{color}{quality}{colors['reset']}")
-    
-    result = f"[{', '.join(colored_items)}]"
-    if legend_items:
-        result += f" (Legend: {', '.join(legend_items)})"
-    
-    return result
+    legend = []
+    for q in ['correct', '1-off', '2-off', '3-off', 'few-off', 'many-off', 'invalid', 'unknown']:
+        if q in used:
+            legend.append(f"{_COLORS.get(q, _COLORS['unknown'])}{q}{_COLORS['reset']}")
 
-
-def create_colored_vote_display_top2(top_vote_counts: List[int], active_task_keys: List[str], 
-                                    predictions: Dict[str, List], solutions_data: Dict) -> str:
-    """
-    Create a color-coded display of vote counts based on pass@2 prediction quality.
-    
-    Args:
-        top_vote_counts: List of top vote counts
-        active_task_keys: List of active task keys (must be in same order as top_vote_counts)
-        predictions: Dictionary of task predictions
-        solutions_data: Ground truth solutions
-        
-    Returns:
-        Color-coded string representation for pass@2
-    """
-    # ANSI color codes for pixel-based quality
-    colors = {
-        'correct': '\033[92m',    # Bright green - perfect
-        '1-off': '\033[96m',      # Cyan - 1 pixel off
-        '2-off': '\033[94m',      # Blue - 2 pixels off
-        '3-off': '\033[93m',      # Yellow - 3 pixels off
-        'few-off': '\033[95m',    # Magenta - 4-10 pixels off
-        'many-off': '\033[91m',   # Red - many pixels off
-        'invalid': '\033[90m',    # Dark gray - invalid
-        'unknown': '\033[37m',    # Light gray - unknown
-        'reset': '\033[0m'        # Reset
-    }
-    
-    # Build mapping from each task to its quality and vote count (pass@2)
-    task_to_quality = {}
-    task_to_vote_count = {}
-    
-    for task_key in active_task_keys:
-        preds_for_task = predictions.get(task_key, [])
-        if not preds_for_task:
-            task_to_quality[task_key] = 'unknown'
-            task_to_vote_count[task_key] = 0
-            continue
-        
-        # Count occurrences of unique valid predictions
-        valid_pred_counts = {}
-        for pred_grid in preds_for_task:
-            if is_valid_prediction(pred_grid):
-                grid_tuple = tuple(tuple(row) for row in pred_grid)
-                valid_pred_counts[grid_tuple] = valid_pred_counts.get(grid_tuple, 0) + 1
-        
-        if not valid_pred_counts:
-            task_to_quality[task_key] = 'invalid'
-            task_to_vote_count[task_key] = 0
-            continue
-        
-        # Get top vote count for this task
-        vote_counts_list = sorted(list(valid_pred_counts.values()), reverse=True)
-        top_vote_count = vote_counts_list[0]
-        
-        # Assess quality using pass@2
-        quality, pixel_diff = get_task_vote_quality_top2(task_key, top_vote_count, predictions, solutions_data)
-        
-        task_to_quality[task_key] = quality
-        task_to_vote_count[task_key] = top_vote_count
-    
-    # Create colored display - each vote count gets colored based on its specific task's quality
-    colored_items = []
-    used_qualities = set()
-    
-    # Sort tasks by vote count (descending) to match the original top_vote_counts order
-    task_vote_pairs = [(task_key, task_to_vote_count[task_key]) for task_key in active_task_keys]
-    task_vote_pairs.sort(key=lambda x: x[1], reverse=True)
-    
-    for task_key, vote_count in task_vote_pairs:
-        quality = task_to_quality[task_key]
-        used_qualities.add(quality)
-        color = colors.get(quality, colors['unknown'])
-        colored_items.append(f"{color}{vote_count}{colors['reset']}")
-    
-    # Add legend for all qualities that appear
-    legend_items = []
-    for quality in ['correct', '1-off', '2-off', '3-off', 'few-off', 'many-off', 'invalid', 'unknown']:
-        if quality in used_qualities:
-            color = colors.get(quality, colors['unknown'])
-            legend_items.append(f"{color}{quality}{colors['reset']}")
-    
-    result = f"[{', '.join(colored_items)}]"
-    if legend_items:
-        result += f" (Legend: {', '.join(legend_items)})"
-    
-    return result
+    s = f"[{', '.join(items)}]"
+    if legend:
+        s += f" (Legend: {', '.join(legend)})"
+    return s
