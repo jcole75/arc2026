@@ -38,7 +38,8 @@ class TTRLExecutor:
         self.work_dir = Path(work_dir)
         # Final output directory where the updated (DPO) model must reside.
         # Default: overwrite global RELOAD_PATH (model_fine_tuned) to avoid nested dirs.
-        self.final_output_dir = Path(final_output_dir) if final_output_dir else Path(RELOAD_PATH)
+        # Always use absolute path for final output location
+        self.final_output_dir = Path(final_output_dir).resolve() if final_output_dir else Path(RELOAD_PATH).resolve()
         self.ttrl_config = get_ttrl_config(model_path)
         
         if self.ttrl_config is None:
@@ -207,8 +208,9 @@ class TTRLExecutor:
                 
                 # Save inspection copy of the DPO training dataset in persistent location
                 if os.path.exists(dpo_dataset_path):
-                    # Create persistent inspection directory
-                    inspection_dir = os.path.join(os.getcwd(), "ttrl_datasets")
+                    # Create persistent inspection directory at repo root
+                    repo_root = Path(__file__).resolve().parents[2]
+                    inspection_dir = os.path.join(str(repo_root), "ttrl_datasets")
                     os.makedirs(inspection_dir, exist_ok=True)
                     
                     # Include timestamp and model name for uniqueness
@@ -234,7 +236,8 @@ class TTRLExecutor:
 
                         # Also generate an HTML inspection report that includes incorrect answers
                         try:
-                            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+                            repo_root = Path(__file__).resolve().parents[2]
+                            sys.path.insert(0, str(repo_root))
                             from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
                             html_name = f"ttrl_inspection_{model_basename}_ttrl_{timestamp}.html"
                             html_path = os.path.join(inspection_dir, html_name)
@@ -297,7 +300,8 @@ class TTRLExecutor:
 
             # Persist a copy and generate a user-facing HTML report with incorrect answers
             try:
-                inspection_dir = os.path.join(os.getcwd(), "ttrl_datasets")
+                repo_root = Path(__file__).resolve().parents[2]
+                inspection_dir = os.path.join(str(repo_root), "ttrl_datasets")
                 os.makedirs(inspection_dir, exist_ok=True)
                 from datetime import datetime
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -312,7 +316,7 @@ class TTRLExecutor:
                 import pandas as pd
                 dpo_df = pd.read_csv(dpo_dataset_path)
                 try:
-                    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+                    sys.path.insert(0, str(repo_root))
                     from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
                     html_name = f"ttrl_inspection_{model_basename}_ttrl_{timestamp}.html"
                     html_path = os.path.join(inspection_dir, html_name)
@@ -483,6 +487,14 @@ class TTRLExecutor:
                 else:
                     shutil.copy2(s, d)
             logger.info(f"DPO-trained model copied to final location: {self.final_output_dir}")
+            print(f"    ✅ TTRL model written to: {self.final_output_dir}")
+
+            # Clean up temporary DPO output model in work dir to avoid confusion
+            try:
+                shutil.rmtree(output_model_path, ignore_errors=True)
+                logger.info(f"Cleaned temporary TTRL model artifacts from work dir: {output_model_path}")
+            except Exception as ce:
+                logger.warning(f"Failed to remove temporary TTRL model dir {output_model_path}: {ce}")
         except Exception as e:
             logger.error(f"Failed to copy DPO-trained model to final location: {e}")
             raise
