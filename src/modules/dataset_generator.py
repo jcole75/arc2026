@@ -37,7 +37,7 @@ from random import shuffle, sample # Added sample
 import tqdm
 from .augmentation_framework import get_n_augs_flexible
 from .grid_utils import makeprompt, output_prefix, grid_to_string, is_grid
-from .config import debug_print, verbose_print
+from .config import debug_print, verbose_print, SYMBOL_ENCODING
 from transformers import AutoTokenizer
 
 def get_token_count_estimate(text: str, tokenizer=None) -> int:
@@ -59,6 +59,17 @@ def make_datasets(train_data: Dict, keys: List[str],
     """Generates TTT and inference datasets with token length filtering."""
     ttt_items = []
     inference_data_dict = {key: {'tasks': [], 'decs': []} for key in keys}
+
+    # Report symbol encoding status
+    try:
+        enc_enabled = bool(SYMBOL_ENCODING.get('enabled'))
+        enc_scheme = SYMBOL_ENCODING.get('scheme', 'letters') if enc_enabled else 'disabled'
+        if enc_enabled:
+            print(f"  Symbol Encoding: ENABLED ({enc_scheme})")
+        else:
+            print("  Symbol Encoding: DISABLED")
+    except Exception:
+        pass
     
     # Default limits if not provided (maintains backward compatibility)
     if augmentation_limits is None:
