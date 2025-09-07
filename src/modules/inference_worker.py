@@ -22,19 +22,8 @@ from torch.cuda import empty_cache
 from transformers import AutoModelForSeq2SeqLM, AutoModelForCausalLM, AutoTokenizer
 import tqdm  # for rank 0 progress
 
-try:
-    from .diverse_beam_search import (
-        diverse_beam_search_generate,
-        DiverseBeamSearchConfig,
-        DiverseBeamSearch,
-    )
-except ImportError:
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from diverse_beam_search import (
-        diverse_beam_search_generate,
-        DiverseBeamSearchConfig,
-        DiverseBeamSearch,
-    )
+# Note: Diverse beam search is handled via built-in generate() params
+# (num_beam_groups + diversity_penalty). No custom module needed.
 
 try:
     from .grid_utils import makeprompt
@@ -351,39 +340,17 @@ def multipredict(
             gen["top_p"] = float(top_p)
 
     try:
-        with torch.no_grad():
-            model_outputs = None
-            if use_diverse_beam_search and num_beams > 1:
-                try:
-                    with _maybe_autocast(use_mixed_precision):
-                        model_outputs = diverse_beam_search_generate(
-                            model=model,
-                            input_ids=input_ids,
-                            attention_mask=attn,
-                            num_groups=diverse_num_groups,
-                            num_return_sequences=nrs,
-                            diversity_penalty=diverse_penalty,
-                            max_length=max_generation_length,
-                            min_length=gen.get("min_length", 1),
-                            early_stopping=gen.get("early_stopping", True),
-                            length_penalty=gen.get("length_penalty", 1.0),
-                            no_repeat_ngram_size=gen.get("no_repeat_ngram_size", 0),
-                        )
-                    bsz, beam, seqlen = model_outputs.shape
-                    model_outputs = model_outputs.view(-1, seqlen)
-                    if (model_outputs == 0).all() or model_outputs.shape[-1] <= 1:
-                        logger.warning(f"[Rank {os.getenv('LOCAL_RANK','N/A')}] Diverse beam returned empty/invalid; falling back")
-                        model_outputs = None
-                except Exception as e:
-                    logger.error(f"[Rank {os.getenv('LOCAL_RANK','N/A')}] Diverse beam failed: {e}; falling back")
+        # Enable built-in diverse beam search via generate parameters
+        if use_diverse_beam_search and num_beams > 1:
+            gen["num_beam_groups"] = int(diverse_num_groups)
+            gen["diversity_penalty"] = float(diverse_penalty)
+            gen["do_sample"] = False
 
-            if model_outputs is None:
-                with _maybe_autocast(use_mixed_precision):
-                    model_outputs = model.generate(input_ids, attention_mask=attn, **gen)
-                    if os.getenv("LOCAL_RANK", "0") == "0":
-                        logger.debug(f"[Rank 0] Generated (mixed_precision={use_mixed_precision})")
-
-        decoded_flat = tokenizer.batch_decode(model_outputs, skip_special_tokens=True)
+        with torch.no_grad(), _maybe_autocast(use_mixed_precision):
+            sequences = model.generate(input_ids, attention_mask=attn, **gen)
+            if hasattr(sequences, "sequences"):
+                sequences = sequences.sequences
+        decoded_flat = tokenizer.batch_decode(sequences, skip_special_tokens=True)
         empty = sum(1 for t in decoded_flat if not t.strip())
         if empty:
             total = len(decoded_flat)
@@ -393,7 +360,7 @@ def multipredict(
             elif empty > total * 0.5:
                 logger.warning(f"[Rank {rank}] {empty}/{total} outputs empty (>50%).")
             if empty > total * 0.3:
-                logger.debug(f"[Rank {rank}] use_diverse={use_diverse_beam_search}, mixed={use_mixed_precision}; out_shape={getattr(model_outputs, 'shape', None)}")
+                logger.debug(f"[Rank {rank}] use_diverse={use_diverse_beam_search}, mixed={use_mixed_precision}")
 
         B = len(prompts_for_batch)
         return [decoded_flat[i * nrs : (i + 1) * nrs] for i in range(B)]
