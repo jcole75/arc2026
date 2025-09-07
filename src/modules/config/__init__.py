@@ -34,6 +34,27 @@ if _sym_enabled_raw is not None or _sym_scheme_raw is not None:
         se['scheme'] = str(_sym_scheme_raw).strip().lower() or se.get('scheme', 'letters')
     _models.SYMBOL_ENCODING = se
 
+# Optional: MODEL_PATHS override via environment
+_mp_raw = os.environ.get('MODEL_PATHS')
+if not _mp_raw:
+    # Also check .env loaded values
+    try:
+        _mp_raw = getattr(_env, '_ENV', {}).get('MODEL_PATHS')
+    except Exception:
+        _mp_raw = None
+if _mp_raw:
+    try:
+        if isinstance(_mp_raw, str) and _mp_raw.strip().startswith('['):
+            import json as _json
+            _models.MODEL_PATHS = list(_json.loads(_mp_raw))
+        elif isinstance(_mp_raw, str):
+            _models.MODEL_PATHS = [p.strip() for p in _mp_raw.split(',') if p.strip()]
+        elif isinstance(_mp_raw, (list, tuple)):
+            _models.MODEL_PATHS = list(_mp_raw)
+    except Exception:
+        # Leave defaults if parsing fails
+        pass
+
 # Re-exports: environment flags and timers
 START_TIME = _env.START_TIME
 TOTAL_TIME = _env.TOTAL_TIME

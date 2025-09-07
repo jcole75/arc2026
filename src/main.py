@@ -106,6 +106,22 @@ def _apply_persistent_overrides(is_kaggle: bool):
         globals()['DATA_PATH'] = os.getenv('ARC_DATA_PATH')
         print(f"🌍 Applied environment DATA_PATH: {os.getenv('ARC_DATA_PATH')}")
 
+    # MODEL_PATHS from environment (comma-separated or JSON list)
+    mp_env = os.getenv('MODEL_PATHS')
+    if mp_env:
+        try:
+            if mp_env.strip().startswith('['):
+                import json as _json
+                mps = list(_json.loads(mp_env))
+            else:
+                mps = [p.strip() for p in mp_env.split(',') if p.strip()]
+            if mps:
+                config.MODEL_PATHS[:] = mps
+                globals()['MODEL_PATHS'] = config.MODEL_PATHS
+                print(f"🌍 Applied environment MODEL_PATHS: {config.MODEL_PATHS}")
+        except Exception as e:
+            print(f"⚠️  Failed to parse MODEL_PATHS env var: {e}")
+
 
 def _enable_test_mode_and_overrides(reason: str):
     """Turn on TEST_MODE and adjust per-model settings as original code does."""
