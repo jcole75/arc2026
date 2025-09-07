@@ -16,6 +16,14 @@ MAX_GRID_SIZE = 100
 MAX_SYMBOLS = 10
 MAX_PERMUTATIONS_TO_SAMPLE = 500
 
+# Symbol encoding configuration
+# When enabled, grids in prompts/targets use letters (a-j) instead of digits (0-9).
+# Decoding logic translates letters back to digits after inference.
+SYMBOL_ENCODING: Dict[str, Any] = {
+    'enabled': True,
+    'scheme': 'letters',  # currently supports 'letters' for a-j
+}
+
 
 CAUSAL_LM_CONFIG: Dict[str, Any] = {
     'prompt_format': {
@@ -51,9 +59,9 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'model_type': 'seq2seq',
             'airv_enabled': True,
             'ttt_enabled': True,
-            'max_input_length': 3000,
-            'max_target_length': 800,
-            'max_generation_length': 800,
+            'max_input_length': 5000,
+            'max_target_length': 1200,
+            'max_generation_length': 1200,
             'enable_token_filtering': False,  # Disable token filtering completely for this model
             'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
@@ -78,7 +86,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 2,
+            'train_batch_size': 1,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else 50000,
             'logging_steps': 10,
@@ -99,7 +107,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
         },
         'inference': {
             'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 20000,
-            'eval_batch_size': 6 if not env_mod.USE_TPU else 5,
+            'eval_batch_size': 3 if not env_mod.USE_TPU else 5,
             'num_beams': 4,
             'num_return_sequences': 4,
             'top_k': 50,

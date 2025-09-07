@@ -687,6 +687,12 @@ class CombineAugmentation(AugmentationBase):
 
     def _parse_combined_grid_from_text(self, text: str, decoder_desc: Dict) -> Optional[List[List[int]]]:
         try:
+            # Allow letter-encoded symbols by decoding them back to digits first
+            try:
+                from .grid_utils import decode_symbols_in_text
+                text = decode_symbols_in_text(text)
+            except Exception:
+                pass
             cleaned = re.sub(r"[^0-9 .]", "", text)
             parts = [p for p in cleaned.split(".")[0].strip().split(" ") if p]
             if len(parts) <= 4:

@@ -6,13 +6,40 @@ Contains grid validation, conversion, and transformation functions
 import re
 from typing import List, Tuple, Any, Optional
 try:
-    from .config import MAX_GRID_SIZE, MAX_SYMBOLS
+    from .config import MAX_GRID_SIZE, MAX_SYMBOLS, SYMBOL_ENCODING
 except ImportError:
     # Fallback for when script is run directly (e.g., in Kaggle)
     import sys
     import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from config import MAX_GRID_SIZE, MAX_SYMBOLS
+    from config import MAX_GRID_SIZE, MAX_SYMBOLS  # type: ignore
+    SYMBOL_ENCODING = {'enabled': False, 'scheme': 'letters'}  # type: ignore
+
+# ------------------------------------------------------------
+# Symbol encoding helpers (digits <-> letters)
+# ------------------------------------------------------------
+
+_DIGITS = '0123456789'
+_LETTERS = 'abcdefghij'
+
+def _encode_symbol(val: int) -> str:
+    if SYMBOL_ENCODING.get('enabled') and SYMBOL_ENCODING.get('scheme') == 'letters':
+        if isinstance(val, int) and 0 <= val < 10:
+            return _LETTERS[val]
+    return str(val)
+
+def decode_symbols_in_text(text: str) -> str:
+    """Map letter symbols back to digits in free-form text.
+    a->0, b->1, ..., j->9 (case-insensitive). Other chars preserved.
+    """
+    if not isinstance(text, str):
+        text = str(text)
+    # Build translation table for both lowercase and uppercase letters
+    trans = {}
+    for i, ch in enumerate(_LETTERS):
+        trans[ord(ch)] = ord(_DIGITS[i])
+        trans[ord(ch.upper())] = ord(_DIGITS[i])
+    return text.translate(trans)
 
 def shape(grid: List[List[int]]) -> Tuple[int, int]:
     """Returns (height, width) of a grid."""
@@ -58,7 +85,8 @@ def grid_to_string(grid: List[List[int]]) -> str:
     if not is_grid(grid):
         return ""
     try:
-        return ' '.join([''.join(map(str, row)) for row in grid])
+        # Encode symbols (optionally to letters) row-wise without spaces between cells
+        return ' '.join([''.join(_encode_symbol(cell) for cell in row) for row in grid])
     except Exception:
         return ""
 
@@ -82,7 +110,8 @@ def output_prefix(grid):
         for sym in r:
             if sym not in outputnums:
                 outputnums.append(sym)
-    outputnums = ''.join([str(sym) for sym in outputnums])
+    # Encode unique symbols as a compact string (optionally letters)
+    outputnums = ''.join([_encode_symbol(sym) for sym in outputnums])
     h, w = shape(grid)
     totsiz = w * h + h - 1
     return f'{totsiz} {h} {w} {outputnums} '
@@ -132,7 +161,9 @@ def makeprompt(task: dict) -> str:
 def output_to_string(output: str) -> str:
     """Extracts grid string from model output."""
     original_length = len(output)
-    
+    # First decode any letter symbols back to digits for robust parsing
+    output = decode_symbols_in_text(output)
+
     # remove anything non-numeric, non-literal-space, or non-period
     cleaned_output = re.sub(r'[^0-9 .]', '', output)
     cleaned_length = len(cleaned_output)

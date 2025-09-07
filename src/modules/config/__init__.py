@@ -13,6 +13,27 @@ from . import augmentation as _aug
 from . import grid_search as _grid
 from . import run_logging as _log
 
+# Apply environment overrides for symbol encoding before re-exports
+import os as _os
+_env_map = getattr(_env, '_ENV', {}) if hasattr(_env, '_ENV') else {}
+_sym_enabled_raw = _env_map.get('SYMBOL_ENCODING_ENABLED', _os.environ.get('SYMBOL_ENCODING_ENABLED'))
+_sym_scheme_raw = _env_map.get('SYMBOL_ENCODING_SCHEME', _os.environ.get('SYMBOL_ENCODING_SCHEME'))
+if _sym_enabled_raw is not None or _sym_scheme_raw is not None:
+    try:
+        se = _models.SYMBOL_ENCODING if isinstance(getattr(_models, 'SYMBOL_ENCODING', {}), dict) else {}
+    except Exception:
+        se = {}
+    if _sym_enabled_raw is not None:
+        if isinstance(_sym_enabled_raw, bool):
+            se['enabled'] = _sym_enabled_raw
+        elif isinstance(_sym_enabled_raw, str):
+            se['enabled'] = _sym_enabled_raw.strip().lower() in ('1','true','yes','on')
+        else:
+            se['enabled'] = bool(_sym_enabled_raw)
+    if _sym_scheme_raw is not None:
+        se['scheme'] = str(_sym_scheme_raw).strip().lower() or se.get('scheme', 'letters')
+    _models.SYMBOL_ENCODING = se
+
 # Re-exports: environment flags and timers
 START_TIME = _env.START_TIME
 TOTAL_TIME = _env.TOTAL_TIME
@@ -53,6 +74,7 @@ MIN_VOTES_AMBIGUOUS = _models.MIN_VOTES_AMBIGUOUS
 MAX_GRID_SIZE = _models.MAX_GRID_SIZE
 MAX_SYMBOLS = _models.MAX_SYMBOLS
 MAX_PERMUTATIONS_TO_SAMPLE = _models.MAX_PERMUTATIONS_TO_SAMPLE
+SYMBOL_ENCODING = _models.SYMBOL_ENCODING
 
 CAUSAL_LM_CONFIG = _models.CAUSAL_LM_CONFIG
 MODEL_PATHS = _models.MODEL_PATHS
@@ -170,4 +192,3 @@ detect_list_parameters = _grid.detect_list_parameters
 expand_model_configurations = _grid.expand_model_configurations
 STANDARD_PARAMETER_GRIDS = _grid.STANDARD_PARAMETER_GRIDS
 create_grid_search = _grid.create_grid_search
-

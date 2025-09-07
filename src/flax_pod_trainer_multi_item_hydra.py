@@ -220,8 +220,17 @@ class DataProcessor:
     def _parse_simple_grid_string(s: str) -> Optional[List[List[int]]]:
         """Parses a grid string like '000 010 000'."""
         try:
-            rows_str = s.strip().split(' ')
-            grid = [[int(c) for c in row] for row in rows_str]
+            from src.modules.config import SYMBOL_ENCODING as _SYM
+            def _decode_letters(txt: str) -> str:
+                if not _SYM.get('enabled'):
+                    return txt
+                trans_map = str.maketrans({
+                    **{chr(ord('a')+i): str(i) for i in range(10)},
+                    **{chr(ord('A')+i): str(i) for i in range(10)},
+                })
+                return txt.translate(trans_map)
+            rows_str = _decode_letters(s.strip()).split(' ')
+            grid = [[int(c) for c in row] for row in rows_str if row]
             if not DataProcessor._is_grid(grid):
                 return None
             return grid
@@ -232,7 +241,16 @@ class DataProcessor:
     def _parse_prefixed_grid_string(s: str) -> Optional[List[List[int]]]:
         """Parses a grid string with a prefix like '... <h> <w> ... <grid_data>'."""
         try:
-            parts = s.strip().replace('.', '').split()
+            from src.modules.config import SYMBOL_ENCODING as _SYM
+            def _decode_letters(txt: str) -> str:
+                if not _SYM.get('enabled'):
+                    return txt
+                trans_map = str.maketrans({
+                    **{chr(ord('a')+i): str(i) for i in range(10)},
+                    **{chr(ord('A')+i): str(i) for i in range(10)},
+                })
+                return txt.translate(trans_map)
+            parts = _decode_letters(s.strip()).replace('.', '').split()
             if len(parts) < 3: return None
             
             h = int(parts[1])

@@ -145,7 +145,13 @@ def parse_grid_from_string(grid_str: str) -> List[List[int]]:
     Returns:
         Grid as list of lists of integers
     """
+    # Normalize and decode any letter-encoded symbols into digits first
     grid_str = grid_str.strip()
+    try:
+        from .grid_utils import decode_symbols_in_text
+        grid_str = decode_symbols_in_text(grid_str)
+    except Exception:
+        pass
     
     # Try standard Python list format first
     try:
@@ -708,26 +714,19 @@ def run_beam_search_for_ttrl(
     dpo_df.to_csv(output_file, index=False)
     logger.info(f"Saved {len(dpo_df)} DPO training pairs to {output_file}")
     
-    # Generate HTML inspection report automatically
+    # Optional work-dir HTML report (disabled by default). Set TTRL_GENERATE_LOCAL_HTML=1 to enable.
     try:
         import os
-        import sys
-        # Import the inspection function
-        current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        sys.path.insert(0, current_dir)
-        from generate_ttrl_inspection import create_ttrl_inspection_report
-        
-        # Create HTML report path
-        html_output = output_file.replace('.csv', '_inspection.html')
-        
-        # Extract model name from output file path
-        filename = os.path.basename(output_file)
-        model_name = filename.replace('ttrl_dpo_', '').replace('.csv', '').replace('_', '-')
-        
-        # Generate the inspection report
-        create_ttrl_inspection_report(dpo_df, html_output, model_name)
-        logger.info(f"📊 Visual inspection report: {html_output}")
-        
+        if os.getenv('TTRL_GENERATE_LOCAL_HTML', '').lower() in ('1', 'true', 'yes'):
+            import sys
+            current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            sys.path.insert(0, current_dir)
+            from generate_ttrl_inspection import create_ttrl_inspection_report
+            html_output = output_file.replace('.csv', '_inspection.html')
+            filename = os.path.basename(output_file)
+            model_name = filename.replace('ttrl_dpo_', '').replace('.csv', '').replace('_', '-')
+            create_ttrl_inspection_report(dpo_df, html_output, model_name)
+            logger.info(f"📊 Visual inspection report: {html_output}")
     except Exception as e:
         logger.warning(f"Failed to generate HTML inspection report: {e}")
         # Don't fail the whole process if report generation fails
@@ -806,25 +805,19 @@ def main():
     dpo_df.to_csv(args.output_file, index=False)
     logger.info(f"Saved {len(dpo_df)} DPO training pairs to {args.output_file}")
     
-    # Generate HTML inspection report automatically
+    # Optional work-dir HTML report (disabled by default). Set TTRL_GENERATE_LOCAL_HTML=1 to enable.
     try:
-        import sys
-        # Import the inspection function
-        current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        sys.path.insert(0, current_dir)
-        from generate_ttrl_inspection import create_ttrl_inspection_report
-        
-        # Create HTML report path
-        html_output = args.output_file.replace('.csv', '_inspection.html')
-        
-        # Extract model name from output file path
-        filename = os.path.basename(args.output_file)
-        model_name = filename.replace('ttrl_dpo_', '').replace('.csv', '').replace('_', '-')
-        
-        # Generate the inspection report
-        create_ttrl_inspection_report(dpo_df, html_output, model_name)
-        logger.info(f"📊 Visual inspection report: {html_output}")
-        
+        import os
+        if os.getenv('TTRL_GENERATE_LOCAL_HTML', '').lower() in ('1', 'true', 'yes'):
+            import sys
+            current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            sys.path.insert(0, current_dir)
+            from generate_ttrl_inspection import create_ttrl_inspection_report
+            html_output = args.output_file.replace('.csv', '_inspection.html')
+            filename = os.path.basename(args.output_file)
+            model_name = filename.replace('ttrl_dpo_', '').replace('.csv', '').replace('_', '-')
+            create_ttrl_inspection_report(dpo_df, html_output, model_name)
+            logger.info(f"📊 Visual inspection report: {html_output}")
     except Exception as e:
         logger.warning(f"Failed to generate HTML inspection report: {e}")
         # Don't fail the whole process if report generation fails
