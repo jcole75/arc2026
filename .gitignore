@@ -187,3 +187,4 @@ data
 ttrl_work
 session_logs
 package_project_for_pasting_jack.ipynb
+.venv/
