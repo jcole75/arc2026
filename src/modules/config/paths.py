@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def get_data_path() -> str:
-    kaggle_path = "/kaggle/input/arc-1-5-json/challenges.json"
+    kaggle_path = "./data/arc-agi-1-5_challenges.json"
     if os.path.exists(kaggle_path):
         return kaggle_path
     project_root = Path(__file__).resolve().parents[3]

@@ -140,6 +140,7 @@ def get_model(
     flash_attention_enabled=False,
     flash_attention_require_fp16_bf16=True,
     flash_attention_fallback_on_error=True,
+    attn_implementation=None,
 ):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
 
@@ -148,14 +149,20 @@ def get_model(
         logger.info(f"[Rank {rank}] Tokenizer BPE dropout enabled: {sp_kwargs}")
     tokenizer = AutoTokenizer.from_pretrained(model_path, **sp_kwargs)
 
+    # Prepare model loading kwargs
+    model_kwargs = {}
+    if attn_implementation:
+        model_kwargs['attn_implementation'] = attn_implementation
+        logger.info(f"[Rank {rank}] Using attention implementation: {attn_implementation}")
+
     if is_causal_lm or model_type == "causal_lm":
-        model = AutoModelForCausalLM.from_pretrained(model_path)
+        model = AutoModelForCausalLM.from_pretrained(model_path, **model_kwargs)
         logger.info(f"[Rank {rank}] Loaded causal LM")
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
             logger.info(f"[Rank {rank}] pad_token set to eos_token for causal LM")
     else:
-        model = AutoModelForSeq2SeqLM.from_pretrained(model_path)
+        model = AutoModelForSeq2SeqLM.from_pretrained(model_path, **model_kwargs)
         logger.info(f"[Rank {rank}] Loaded seq2seq LM")
 
     logger.info(f"[Rank {rank}] pad_id={tokenizer.pad_token_id} eos_id={tokenizer.eos_token_id}")
@@ -522,6 +529,15 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
     setup_timeout(timeout_duration)
     try:
         model_type = worker_settings.get("model_type", "seq2seq")
+        
+        # Get attention implementation from config
+        attn_implementation = None
+        try:
+            model_settings = getattr(config, 'MODEL_SETTINGS', {}).get(model_path_for_worker, {})
+            attn_implementation = model_settings.get('general', {}).get('attn_implementation')
+        except Exception as e:
+            logger.warning(f"[Rank {rank}] Could not retrieve attn_implementation from config: {e}")
+        
         model, tokenizer, device = get_model(
             model_path_for_worker,
             rank,
@@ -533,6 +549,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             worker_settings.get("flash_attention_enabled", False),
             worker_settings.get("flash_attention_require_fp16_bf16", True),
             worker_settings.get("flash_attention_fallback_on_error", True),
+            attn_implementation,
         )
 
         eval_batch_size = worker_settings.get("eval_batch_size", 16)

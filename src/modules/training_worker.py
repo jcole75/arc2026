@@ -229,11 +229,26 @@ def main():
         print(f"Loading model from {args.model_path}...", flush=True)
         print(f"Model type: {args.model_type}, Is causal LM: {args.is_causal_lm}", flush=True)
         
+        # Get attention implementation setting from config
+        attn_implementation = None
+        try:
+            model_settings = getattr(config, 'MODEL_SETTINGS', {}).get(args.model_path, {})
+            attn_implementation = model_settings.get('general', {}).get('attn_implementation')
+            if attn_implementation:
+                print(f"Using attention implementation: {attn_implementation}", flush=True)
+        except Exception as e:
+            print(f"Could not retrieve attn_implementation from config: {e}", flush=True)
+        
+        # Prepare model loading kwargs
+        model_kwargs = {}
+        if attn_implementation:
+            model_kwargs['attn_implementation'] = attn_implementation
+        
         if args.is_causal_lm or args.model_type == 'causal_lm':
-            model = AutoModelForCausalLM.from_pretrained(args.model_path)
+            model = AutoModelForCausalLM.from_pretrained(args.model_path, **model_kwargs)
             print("Loaded causal LM (decoder-only) model", flush=True)
         else:
-            model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path)
+            model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path, **model_kwargs)
             print("Loaded seq2seq (encoder-decoder) model", flush=True)
         
         # Load tokenizer with optional dropout
