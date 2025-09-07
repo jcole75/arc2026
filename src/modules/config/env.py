@@ -90,6 +90,27 @@ PRUNE_FACTOR = 0
 
 PRESERVE_FINETUNED_MODEL = _get_bool('PRESERVE_FINETUNED_MODEL', False)
 
+# -----------------------------------------------------------------------------
+# Global run/sample settings (rename from LARGE_* to GLOBAL_* per request)
+# -----------------------------------------------------------------------------
+def _get_optional_int(env_name: str, default: int | None) -> int | None:
+    raw = _ENV.get(env_name, os.environ.get(env_name))
+    if raw is None:
+        return default
+    try:
+        if isinstance(raw, str) and raw.strip().lower() in ('none', ''):
+            return None
+        return int(raw)
+    except Exception:
+        return default
+
+# Defaults based on user request
+GLOBAL_TTT_SAMPLES = _get_int('GLOBAL_TTT_SAMPLES', 42000)
+GLOBAL_INF_SAMPLES = _get_int('GLOBAL_INF_SAMPLES', 20000)
+USE_TTRL = _get_bool('USE_TTRL', False)
+SE = _get_int('SE', 1)
+GROUP_SIZE = _get_optional_int('GROUP_SIZE', None)
+
 # Optional timing overrides from env
 _total_hours = _ENV.get('TOTAL_TIME_HOURS', os.environ.get('TOTAL_TIME_HOURS'))
 _total_minutes = _ENV.get('TOTAL_TIME_MINUTES', os.environ.get('TOTAL_TIME_MINUTES'))
