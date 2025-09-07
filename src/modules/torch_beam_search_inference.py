@@ -280,13 +280,16 @@ def run_beam_search_for_ttrl(
     dpo_df.to_csv(output_file, index=False)
     logger.info("[Torch] Saved %d DPO training pairs to %s", len(dpo_df), output_file)
 
-    # Optional HTML report if available
+    # Optional work-dir HTML report (disabled by default to reduce clutter).
+    # Set TTRL_GENERATE_LOCAL_HTML=1 to re-enable.
     try:
-        from generate_ttrl_inspection import create_ttrl_inspection_report
-        html_output = output_file.replace('.csv', '_inspection.html')
-        model_name = os.path.basename(output_file).replace('ttrl_dpo_', '').replace('.csv', '')
-        create_ttrl_inspection_report(dpo_df, html_output, model_name)
-        logger.info("[Torch] Inspection report: %s", html_output)
+        import os as _os
+        if _os.getenv('TTRL_GENERATE_LOCAL_HTML', '').lower() in ('1', 'true', 'yes'):
+            from generate_ttrl_inspection import create_ttrl_inspection_report
+            html_output = output_file.replace('.csv', '_inspection.html')
+            model_name = os.path.basename(output_file).replace('ttrl_dpo_', '').replace('.csv', '')
+            create_ttrl_inspection_report(dpo_df, html_output, model_name)
+            logger.info("[Torch] Inspection report: %s", html_output)
     except Exception as e:
         logger.warning("[Torch] Failed to generate inspection report: %s", e)
     return output_file

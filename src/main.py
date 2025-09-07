@@ -225,7 +225,8 @@ def save_ttrl_artifacts(df, work_dir: str, model_basename: str, tag: str):
     """Save CSV and (best-effort) HTML inspection for TTRL."""
     os.makedirs(work_dir, exist_ok=True)
     csv_path = os.path.join(work_dir, "ttrl_training_data.csv")
-    inspect_dir = os.path.join(os.getcwd(), "ttrl_datasets")
+    repo_root = Path(__file__).resolve().parents[1].parent
+    inspect_dir = os.path.join(str(repo_root), "ttrl_datasets")
     os.makedirs(inspect_dir, exist_ok=True)
     ts = _now_stamp()
     inspect_csv = os.path.join(inspect_dir, f"ttrl_input_{model_basename}_{tag}_{ts}.csv")
@@ -240,7 +241,7 @@ def save_ttrl_artifacts(df, work_dir: str, model_basename: str, tag: str):
     # Defer HTML inspection: only generate when incorrect answers exist (after beam search)
     try:
         if 'incorrect_answer' in df.columns and df['incorrect_answer'].notna().any():
-            sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+            sys.path.insert(0, str(repo_root))
             from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
             html_path = os.path.join(inspect_dir, f"ttrl_inspection_{model_basename}_{tag}_{ts}.html")
             create_ttrl_inspection_report(df, html_path, f"{model_basename}_{tag}")
