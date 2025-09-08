@@ -363,12 +363,23 @@ class TTRLExecutor:
         
         # Step 2: Generate beam search candidates
         logger.info("Step 2: Generating beam search candidates")
+        try:
+            logger.info(f"Pre-DPO check: RELOAD_PATH exists? {self.final_output_dir.exists()} at {self.final_output_dir}")
+            if self.final_output_dir.exists():
+                files = list(self.final_output_dir.iterdir())
+                logger.info(f"Pre-DPO RELOAD_PATH file count: {len(files)}")
+        except Exception as _e:
+            logger.warning(f"Could not list RELOAD_PATH before DPO: {_e}")
         dpo_dataset_path = self.generate_beam_search_candidates(
             ttt_model_path, training_dataset_path
         )
         
         # Step 3: Run DPO training
         logger.info("Step 3: Running DPO training")
+        try:
+            logger.info(f"Pre-clean check: RELOAD_PATH exists? {self.final_output_dir.exists()} at {self.final_output_dir}")
+        except Exception:
+            pass
         ttrl_model_path = self.run_dpo_training(dpo_dataset_path, ttt_model_path)
         
         logger.info(f"TTRL workflow completed successfully!")
