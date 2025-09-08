@@ -237,6 +237,11 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
     )
 
     total_steps = math.ceil(len(loader) * float(train_args.num_train_epochs) / max(1, train_args.gradient_accumulation_steps))
+    logger.info(
+        "DPO setup: batches/epoch=%d, epochs=%.2f, grad_accum=%d, total_optim_steps=%d, bs=%d, lr=%.2e",
+        len(loader), train_args.num_train_epochs, train_args.gradient_accumulation_steps,
+        total_steps, train_args.per_device_train_batch_size, train_args.learning_rate
+    )
     optimizer = torch.optim.AdamW(model.parameters(), lr=train_args.learning_rate, weight_decay=train_args.weight_decay)
     scheduler = get_linear_schedule_with_warmup(optimizer, train_args.warmup_steps, total_steps)
 
@@ -246,6 +251,11 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
 
     model.train()
     global_step = 0
+    t0 = torch.cuda.Event(enable_timing=True) if torch.cuda.is_available() else None
+    t1 = torch.cuda.Event(enable_timing=True) if torch.cuda.is_available() else None
+    wall_start = torch.cuda.Event(enable_timing=False) if False else None
+    import time
+    wall_t0 = time.time()
     for epoch in range(int(train_args.num_train_epochs)):
         pbar = enumerate(loader)
         for step, batch in pbar:
@@ -288,8 +298,17 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
                 scheduler.step()
                 global_step += 1
 
-                if global_step % max(1, train_args.logging_steps) == 0:
-                    logger.info(f"Step {global_step} | dpo_loss={loss.item():.4f}")
+                if global_step % max(1, train_args.logging_steps) == 0 or global_step == 1:
+                    # progress + ETA
+                    elapsed = max(1e-6, time.time() - wall_t0)
+                    avg_step = elapsed / max(1, global_step)
+                    remaining_steps = max(0, total_steps - global_step)
+                    eta_sec = remaining_steps * avg_step
+                    pct = 100.0 * global_step / max(1, total_steps)
+                    logger.info(
+                        "Step %d/%d (%.1f%%) | dpo_loss=%.4f | eta=%dm%02ds",
+                        global_step, total_steps, pct, loss.item(), int(eta_sec//60), int(eta_sec%60)
+                    )
 
     os.makedirs(train_args.output_dir, exist_ok=True)
     model.save_pretrained(train_args.output_dir)
