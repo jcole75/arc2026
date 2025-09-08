@@ -2,28 +2,61 @@
 """torch_dpo_trainer.py
 
 Lightweight PyTorch implementation of Direct Preference Optimization (DPO) for
-seq2seq models, used in TTRL when running on GPU/CPU (non-TPU). Mirrors the
-configuration JSON consumed by `flax_dpo_trainer.py` for drop‐in executor usage.
+seq2seq models, used in TTRL when running on GPU/CPU (non-TPU).
+
+Key features:
+- True DPO when a reference model is provided (Rafailov et al., 2023).
+- Reference-free fallback (length-normalized log-probs) similar in spirit to SimPO/ORPO variants.
+- Mixed precision (AMP) on CUDA, gradient accumulation, linear LR schedule, grad clipping.
+- Length-normalization toggle for sequence log-probs to control length bias.
+
+Config JSON structure (example):
+{
+  "model_args": {
+    "model_name_or_path": "google/long-t5-tglobal-base",
+    "reference_model_name_or_path": "google/long-t5-tglobal-base",  # optional
+    "dtype": "bfloat16"  # one of: float32, bfloat16, float16
+  },
+  "data_args": {
+    "train_file": "/path/to/dpo_pairs.csv",
+    "max_source_length": 2300,
+    "max_target_length": 550
+  },
+  "training_args": {
+    "output_dir": "./out",
+    "per_device_train_batch_size": 2,
+    "gradient_accumulation_steps": 8,
+    "learning_rate": 1e-6,
+    "weight_decay": 0.0,
+    "num_train_epochs": 1.0,
+    "warmup_steps": 0,
+    "logging_steps": 50,
+    "beta": 0.1,
+    "reference_free": false,
+    "normalize_by_length": true,
+    "margin": 0.0,
+    "max_grad_norm": 1.0,
+    "seed": 42
+  }
+}
 """
 from __future__ import annotations
-
-import json
-import logging
-import math
-import os
-import sys
+import json, logging, math, os, sys
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Dict
 
 import pandas as pd
 import torch
 from torch import nn
 from torch.utils.data import Dataset, DataLoader
-from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, AutoConfig, get_linear_schedule_with_warmup
-from tqdm import tqdm
+from transformers import (
+    AutoTokenizer, AutoModelForSeq2SeqLM, get_linear_schedule_with_warmup
+)
 
 logger = logging.getLogger(__name__)
 
+
+# ------------------------- Dataclasses -------------------------
 
 @dataclass
 class DPOTrainingArgs:
@@ -37,12 +70,17 @@ class DPOTrainingArgs:
     logging_steps: int = 50
     beta: float = 0.1
     reference_free: bool = False
+    normalize_by_length: bool = True
+    margin: float = 0.0         # reference-free margin (SimPO-style), 0 disables
+    max_grad_norm: float = 1.0
+    seed: int = 42
 
 
 @dataclass
 class DPOModelArgs:
     model_name_or_path: str
-    dtype: str = 'float32'
+    reference_model_name_or_path: Optional[str] = None  # if given -> true DPO
+    dtype: str = "float32"  # float32 | bfloat16 | float16
 
 
 @dataclass
@@ -52,136 +90,207 @@ class DPODataArgs:
     max_target_length: int = 128
 
 
+# ------------------------- Dataset -------------------------
+
 class DpoPairDataset(Dataset):
+    REQ_COLS = ("prompt", "correct_answer", "incorrect_answer")
+
     def __init__(self, df: pd.DataFrame, tokenizer: AutoTokenizer, data_args: DPODataArgs):
+        missing = set(self.REQ_COLS) - set(df.columns)
+        if missing:
+            raise ValueError(f"DPO dataset missing columns: {missing}")
         self.df = df.reset_index(drop=True)
         self.tok = tokenizer
         self.da = data_args
+        # ensure pad token
+        if self.tok.pad_token_id is None:
+            # safest fallback for encoder-decoder models
+            self.tok.pad_token = self.tok.eos_token or self.tok.sep_token or "</s>"
 
-    def __len__(self):
-        return len(self.df)
+    def __len__(self): return len(self.df)
+
+    def _encode_text(self, text: str, max_len: int) -> Dict[str, torch.Tensor]:
+        return self.tok(text, max_length=max_len, truncation=True,
+                        padding="max_length", return_tensors="pt")
+
+    def _shift_right(self, labels: torch.Tensor, pad_id: int) -> torch.Tensor:
+        """Shift labels right by one position to build decoder_input_ids.
+        Accepts either [T] or [B, T] and returns a tensor with the same rank.
+        """
+        if labels.dim() == 1:
+            dec_in = labels.clone()
+            # shift right within 1D
+            dec_in = torch.roll(dec_in, shifts=1, dims=0)
+            dec_in[0] = pad_id
+            return dec_in
+        elif labels.dim() == 2:
+            dec_in = labels.clone()
+            dec_in[:, 1:] = labels[:, :-1]
+            dec_in[:, 0] = pad_id
+            return dec_in
+        else:
+            # Fallback: flatten last dim semantics
+            view = labels.view(-1, labels.size(-1))
+            shifted = self._shift_right(view, pad_id)
+            return shifted.view_as(labels)
 
     def __getitem__(self, idx):
-        row = self.df.iloc[idx]
-        batch = self.tok(
-            row['prompt'],
-            max_length=self.da.max_source_length,
-            truncation=True,
-            padding='max_length',
-            return_tensors='pt'
-        )
-        correct = self.tok(
-            row['correct_answer'],
-            max_length=self.da.max_target_length,
-            truncation=True,
-            padding='max_length',
-            return_tensors='pt'
-        )
-        incorrect = self.tok(
-            row['incorrect_answer'],
-            max_length=self.da.max_target_length,
-            truncation=True,
-            padding='max_length',
-            return_tensors='pt'
-        )
+        r = self.df.iloc[idx]
+        enc = self._encode_text(r["prompt"], self.da.max_source_length)
+        pos = self._encode_text(r["correct_answer"], self.da.max_target_length)
+        neg = self._encode_text(r["incorrect_answer"], self.da.max_target_length)
+
+        # mask pads with -100 (common in HF loss conventions)
+        pad_id = self.tok.pad_token_id
+        pos_labels = pos["input_ids"].squeeze(0)
+        neg_labels = neg["input_ids"].squeeze(0)
+        pos_labels[pos_labels == pad_id] = -100
+        neg_labels[neg_labels == pad_id] = -100
+
         return {
-            'input_ids': batch['input_ids'].squeeze(0),
-            'attention_mask': batch['attention_mask'].squeeze(0),
-            'correct_labels': correct['input_ids'].squeeze(0),
-            'incorrect_labels': incorrect['input_ids'].squeeze(0),
+            "input_ids": enc["input_ids"].squeeze(0),
+            "attention_mask": enc["attention_mask"].squeeze(0),
+            "pos_labels": pos_labels,
+            "neg_labels": neg_labels,
+            "pos_decoder_input_ids": self._shift_right(pos_labels.masked_fill(pos_labels == -100, pad_id), pad_id),
+            "neg_decoder_input_ids": self._shift_right(neg_labels.masked_fill(neg_labels == -100, pad_id), pad_id),
         }
 
 
-def collate(batch, pad_token_id: int):
-    keys = batch[0].keys()
-    out = {}
-    for k in keys:
-        out[k] = torch.stack([b[k] for b in batch])
-    # decoder inputs (shift right)
-    def shift_right(labels):
-        decoder_input = labels.clone()
-        decoder_input[:, 1:] = labels[:, :-1]
-        decoder_input[:, 0] = pad_token_id
-        return decoder_input
-    out['correct_decoder_input_ids'] = shift_right(out['correct_labels'])
-    out['incorrect_decoder_input_ids'] = shift_right(out['incorrect_labels'])
-    return out
+# ------------------------- Utils -------------------------
+
+def sequence_log_probs(model, input_ids, attention_mask, decoder_input_ids, labels, normalize: bool) -> torch.Tensor:
+    """Compute (length-normalized) sequence log-probabilities of labels given inputs."""
+    out = model(input_ids=input_ids, attention_mask=attention_mask, decoder_input_ids=decoder_input_ids)
+    # logits: [B, T, V]
+    logp = nn.functional.log_softmax(out.logits, dim=-1)
+    tok_logp = logp.gather(-1, labels.unsqueeze(-1).clamp(min=0)).squeeze(-1)  # clamp for -100 handled by mask
+    mask = (labels != -100)
+    tok_logp = tok_logp * mask
+    denom = mask.sum(-1).clamp_min(1)
+    return (tok_logp.sum(-1) / denom) if normalize else tok_logp.sum(-1)
 
 
-def sequence_log_probs(model, input_ids, attention_mask, decoder_input_ids, labels):
-    outputs = model(
-        input_ids=input_ids,
-        attention_mask=attention_mask,
-        decoder_input_ids=decoder_input_ids,
-    )
-    logits = outputs.logits  # [B, T, V]
-    log_probs = nn.functional.log_softmax(logits, dim=-1)
-    token_lp = log_probs.gather(-1, labels.unsqueeze(-1)).squeeze(-1)
-    mask = (labels != -100) & (labels != model.config.pad_token_id)
-    token_lp = token_lp * mask
-    seq_lp = token_lp.sum(-1) / mask.sum(-1).clamp_min(1)
-    return seq_lp
+def dpo_pairwise_logits(
+    pos_lp: torch.Tensor, neg_lp: torch.Tensor, beta: float,
+    ref_pos_lp: Optional[torch.Tensor] = None, ref_neg_lp: Optional[torch.Tensor] = None,
+    margin: float = 0.0
+) -> torch.Tensor:
+    """
+    DPO logit:
+      beta * [ (log pi_theta(y+|x) - log pi_theta(y-|x)) - (log pi_ref(y+|x) - log pi_ref(y-|x)) ]
+    If reference LPs are None -> reference-free (beta * (pos - neg - margin)).
+    """
+    if ref_pos_lp is not None and ref_neg_lp is not None:
+        return beta * ((pos_lp - neg_lp) - (ref_pos_lp - ref_neg_lp))
+    return beta * ((pos_lp - neg_lp) - margin)
 
 
-def dpo_loss(correct_lp, incorrect_lp, beta: float, reference_free: bool):
-    if reference_free:
-        diff = correct_lp - incorrect_lp
-    else:
-        diff = beta * (correct_lp - incorrect_lp)
-    return -torch.log(torch.sigmoid(diff)).mean()
+def dpo_loss_from_logits(logits: torch.Tensor) -> torch.Tensor:
+    # -log(sigmoid(logit)) == softplus(-logit)
+    return nn.functional.softplus(-logits).mean()
 
+
+def set_seed(seed: int):
+    import random, numpy as np
+    random.seed(seed); np.random.seed(seed); torch.manual_seed(seed); torch.cuda.manual_seed_all(seed)
+
+
+def torch_dtype_from_str(s: str) -> torch.dtype:
+    return {"float32": torch.float32, "bfloat16": torch.bfloat16, "float16": torch.float16}.get(s.lower(), torch.float32)
+
+
+# ------------------------- Training -------------------------
 
 def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrainingArgs):
     logging.basicConfig(level=logging.INFO)
+    set_seed(train_args.seed)
+
     df = pd.read_csv(data_args.train_file)
-    required = {'prompt','correct_answer','incorrect_answer'}
-    if not required.issubset(df.columns):
-        raise ValueError(f"DPO dataset missing columns: {required - set(df.columns)}")
+    if df.empty:
+        logger.warning("Empty DPO dataset; saving copy of base model.")
+        tok = AutoTokenizer.from_pretrained(model_args.model_name_or_path)
+        mdl = AutoModelForSeq2SeqLM.from_pretrained(model_args.model_name_or_path)
+        os.makedirs(train_args.output_dir, exist_ok=True)
+        mdl.save_pretrained(train_args.output_dir); tok.save_pretrained(train_args.output_dir)
+        return
+
     tokenizer = AutoTokenizer.from_pretrained(model_args.model_name_or_path)
     model = AutoModelForSeq2SeqLM.from_pretrained(model_args.model_name_or_path)
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    model.to(device)
+    ref_model = None
+    if not train_args.reference_free and model_args.reference_model_name_or_path:
+        ref_model = AutoModelForSeq2SeqLM.from_pretrained(model_args.reference_model_name_or_path)
+        ref_model.eval()
+        for p in ref_model.parameters(): p.requires_grad_(False)
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model.to(device); 
+    if ref_model is not None: ref_model.to(device)
+
     ds = DpoPairDataset(df, tokenizer, data_args)
-    if len(ds) == 0:
-        logger.warning("Empty DPO dataset; skipping training and copying model")
-        os.makedirs(train_args.output_dir, exist_ok=True)
-        model.save_pretrained(train_args.output_dir)
-        tokenizer.save_pretrained(train_args.output_dir)
-        return
     loader = DataLoader(
         ds,
         batch_size=train_args.per_device_train_batch_size,
         shuffle=True,
-        collate_fn=lambda b: collate(b, tokenizer.pad_token_id)
+        pin_memory=(device == "cuda"),
+        num_workers=0  # keep simple/portable
     )
-    total_steps = math.ceil(len(loader) * train_args.num_train_epochs / train_args.gradient_accumulation_steps)
+
+    total_steps = math.ceil(len(loader) * float(train_args.num_train_epochs) / max(1, train_args.gradient_accumulation_steps))
     optimizer = torch.optim.AdamW(model.parameters(), lr=train_args.learning_rate, weight_decay=train_args.weight_decay)
     scheduler = get_linear_schedule_with_warmup(optimizer, train_args.warmup_steps, total_steps)
-    global_step = 0
+
+    amp_enabled = (device == "cuda") and (model_args.dtype.lower() in ("bfloat16", "float16"))
+    amp_dtype = torch.bfloat16 if model_args.dtype.lower() == "bfloat16" else torch.float16
+    scaler = torch.cuda.amp.GradScaler(enabled=amp_enabled)
+
     model.train()
+    global_step = 0
     for epoch in range(int(train_args.num_train_epochs)):
-        pbar = tqdm(loader, desc=f"DPO Epoch {epoch+1}")
-        optimizer.zero_grad()
-        for step, batch in enumerate(pbar):
-            batch = {k: v.to(device) for k, v in batch.items()}
-            correct_lp = sequence_log_probs(
-                model,
-                batch['input_ids'], batch['attention_mask'], batch['correct_decoder_input_ids'], batch['correct_labels']
-            )
-            incorrect_lp = sequence_log_probs(
-                model,
-                batch['input_ids'], batch['attention_mask'], batch['incorrect_decoder_input_ids'], batch['incorrect_labels']
-            )
-            loss = dpo_loss(correct_lp, incorrect_lp, beta=train_args.beta, reference_free=train_args.reference_free)
-            (loss / train_args.gradient_accumulation_steps).backward()
+        pbar = enumerate(loader)
+        for step, batch in pbar:
+            batch = {k: v.to(device, non_blocking=True) for k, v in batch.items()}
+
+            with torch.cuda.amp.autocast(enabled=amp_enabled, dtype=amp_dtype):
+                pos_lp = sequence_log_probs(model, batch["input_ids"], batch["attention_mask"],
+                                            batch["pos_decoder_input_ids"], batch["pos_labels"],
+                                            normalize=train_args.normalize_by_length)
+                neg_lp = sequence_log_probs(model, batch["input_ids"], batch["attention_mask"],
+                                            batch["neg_decoder_input_ids"], batch["neg_labels"],
+                                            normalize=train_args.normalize_by_length)
+
+                if ref_model is not None:
+                    with torch.no_grad():
+                        pos_ref_lp = sequence_log_probs(ref_model, batch["input_ids"], batch["attention_mask"],
+                                                        batch["pos_decoder_input_ids"], batch["pos_labels"],
+                                                        normalize=train_args.normalize_by_length)
+                        neg_ref_lp = sequence_log_probs(ref_model, batch["input_ids"], batch["attention_mask"],
+                                                        batch["neg_decoder_input_ids"], batch["neg_labels"],
+                                                        normalize=train_args.normalize_by_length)
+                else:
+                    pos_ref_lp = neg_ref_lp = None
+
+                logits = dpo_pairwise_logits(
+                    pos_lp, neg_lp, beta=train_args.beta,
+                    ref_pos_lp=pos_ref_lp, ref_neg_lp=neg_ref_lp,
+                    margin=train_args.margin if (ref_model is None) else 0.0
+                )
+                loss = dpo_loss_from_logits(logits) / max(1, train_args.gradient_accumulation_steps)
+
+            scaler.scale(loss).backward()
+
             if (step + 1) % train_args.gradient_accumulation_steps == 0:
-                optimizer.step()
+                if train_args.max_grad_norm and train_args.max_grad_norm > 0:
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), train_args.max_grad_norm)
+                scaler.step(optimizer); scaler.update()
+                optimizer.zero_grad(set_to_none=True)
                 scheduler.step()
-                optimizer.zero_grad()
                 global_step += 1
-            if global_step % train_args.logging_steps == 0:
-                pbar.set_postfix(dpo_loss=f"{loss.item():.4f}")
-                logger.info(f"Step {global_step} DPO Loss {loss.item():.4f}")
+
+                if global_step % max(1, train_args.logging_steps) == 0:
+                    logger.info(f"Step {global_step} | dpo_loss={loss.item():.4f}")
+
     os.makedirs(train_args.output_dir, exist_ok=True)
     model.save_pretrained(train_args.output_dir)
     tokenizer.save_pretrained(train_args.output_dir)
@@ -189,14 +298,19 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
 
 
 def main():
-    config_file = sys.argv[1]
-    with open(config_file, 'r') as f:
+    if len(sys.argv) < 2:
+        print("Usage: torch_dpo_trainer.py <config.json>", file=sys.stderr); sys.exit(2)
+    with open(sys.argv[1], "r") as f:
         cfg = json.load(f)
-    model_args = DPOModelArgs(**cfg.get('model_args', {}))
-    data_args = DPODataArgs(**cfg.get('data_args', {}))
-    train_args = DPOTrainingArgs(**cfg.get('training_args', {}))
+
+    model_args = DPOModelArgs(**cfg.get("model_args", {}))
+    data_args = DPODataArgs(**cfg.get("data_args", {}))
+    train_args = DPOTrainingArgs(**cfg.get("training_args", {}))
+
+    # set dtype preference (used by AMP context)
+    _ = torch_dtype_from_str(model_args.dtype)
     train(model_args, data_args, train_args)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

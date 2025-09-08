@@ -324,8 +324,8 @@ def create_ttrl_inspection_report(ttrl_df: pd.DataFrame, output_path: str, model
             padding: 20px;
             background-color: var(--bg);
         }}
-        a { color: #93c5fd; text-decoration: none; }
-        a:hover { color: #bfdbfe; }
+        a {{ color: #93c5fd; text-decoration: none; }}
+        a:hover {{ color: #bfdbfe; }}
         .header {{
             background: linear-gradient(135deg, var(--accent-2) 0%, var(--accent) 100%);
             color: white;
