@@ -35,7 +35,8 @@ class TTRLExecutor:
             work_dir: Working directory for temporary files
         """
         self.model_path = model_path
-        self.work_dir = Path(work_dir)
+        # Use absolute paths to avoid cwd-relative confusion in subprocesses
+        self.work_dir = Path(work_dir).resolve()
         # Final output directory where the updated (DPO) model must reside.
         # Default: overwrite global RELOAD_PATH (model_fine_tuned) to avoid nested dirs.
         # Always use absolute path for final output location
@@ -126,206 +127,75 @@ class TTRLExecutor:
         logger.info(f"Beam search config: {beam_config}")
         logger.info(f"Processing TTT dataset with {total_ttt_samples} samples")
         
-        if USE_TPU:
-            # Use Flax implementation - run in subprocess to avoid JAX conflicts
-            script_path = Path(__file__).parent / "flax_beam_search_inference.py"
-            cmd = [
-                sys.executable, str(script_path),
-                '--model_path', str(Path(ttt_model_path).resolve()),
-                '--input_file', str(Path(training_dataset_path).resolve()),
-                '--output_file', str(output_file.resolve()),
-                '--batch_size', str(beam_config.get('batch_size', 4)),
-                '--num_beams', str(beam_config.get('num_beams', 8)),
-                '--num_return_sequences', str(beam_config.get('num_return_sequences', 6)),
-                '--diversity_penalty', str(beam_config.get('diversity_penalty', 1.0)),
-                '--num_beam_groups', str(beam_config.get('num_beam_groups', 2)),
-                '--temperature', str(beam_config.get('temperature', 1.2))
-            ]
-            
-            # Add diverse beam search flag if enabled
-            if beam_config.get('num_beam_groups', 1) > 1 or beam_config.get('diversity_penalty', 0.0) > 0:
-                cmd.append('--use_diverse_beam_search')
-            
-            # Add per-task sampling configuration
-            if beam_config.get('samples_per_task') is not None:
-                # Use per-task intelligent sampling
-                cmd.extend(['--samples_per_task', str(beam_config['samples_per_task'])])
-                cmd.extend(['--selection_strategy', beam_config.get('selection_strategy', 'max_diff')])
-                cmd.extend(['--diff_method', beam_config.get('diff_method', 'rowwise_char')])
-                logger.info(f"Using per-task sampling: {beam_config['samples_per_task']} samples per task")
-                logger.info(f"Selection strategy: {beam_config.get('selection_strategy', 'max_diff')}")
-                logger.info(f"Difference method: {beam_config.get('diff_method', 'rowwise_char')}")
-            else:
-                logger.info("No per-task sampling configured, using full dataset")
-            
-            # Add exclude_when_first_correct configuration
-            if beam_config.get('exclude_when_first_correct', True):
-                cmd.append('--exclude_when_first_correct')
-                logger.info("Excluding items where first candidate is already correct")
-            else:
-                logger.info("Including all items regardless of first candidate correctness")
-            
-            logger.info(f"Running beam search command: {' '.join(cmd)}")
-            
-            # Set up environment for subprocess to inherit TPU settings
-            env = os.environ.copy()
-            env.update({
-                'JAX_PLATFORMS': '',
-                'TF_CPP_MIN_LOG_LEVEL': '3',
-                'TPU_LIBRARY_PATH': '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
-            })
-            
+        # Unified path: use PyTorch implementation (works on CPU/GPU). Simplifies TPU branch.
+        try:
+            from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+            import torch
+            from .torch_beam_search_inference import run_beam_search_for_ttrl as torch_run_beam_search
+        except Exception as e:
+            raise RuntimeError(f"Failed importing PyTorch TTRL beam search dependencies: {e}")
+
+        logger.info("Running PyTorch beam search candidate generation (CPU/GPU path)")
+        device = 'cuda' if (not USE_TPU and torch.cuda.is_available()) else 'cpu'
+        logger.info(f"Using device: {device}")
+
+        # Load model/tokenizer (TTT fine-tuned weights if provided)
+        model = AutoModelForSeq2SeqLM.from_pretrained(ttt_model_path).to(device)
+        tokenizer = AutoTokenizer.from_pretrained(ttt_model_path)
+
+        # Diverse beam search activation via generate() parameters
+        use_diverse = (beam_config.get('num_beam_groups', 1) > 1 or beam_config.get('diversity_penalty', 0.0) > 0)
+
+        dpo_dataset_path = torch_run_beam_search(
+            model=model,
+            tokenizer=tokenizer,
+            dataset_file=training_dataset_path,
+            output_file=str(output_file),
+            batch_size=beam_config.get('batch_size', 4),
+            num_beams=beam_config.get('num_beams', 8),
+            num_return_sequences=beam_config.get('num_return_sequences', 6),
+            diversity_penalty=beam_config.get('diversity_penalty', 1.0) if use_diverse else 0.0,
+            num_beam_groups=beam_config.get('num_beam_groups', 2) if use_diverse else 1,
+            max_input_length=3000,
+            max_output_length=600,
+            temperature=beam_config.get('temperature', 1.2),
+            samples_per_task=beam_config.get('samples_per_task'),
+            selection_strategy=beam_config.get('selection_strategy', 'max_diff'),
+            diff_method=beam_config.get('diff_method', 'rowwise_char'),
+            exclude_when_first_correct=beam_config.get('exclude_when_first_correct', True),
+        )
+        logger.info("PyTorch beam search completed successfully")
+        # Ensure absolute path for downstream subprocess
+        dpo_dataset_path = str(Path(dpo_dataset_path).resolve())
+
+        # Persist a copy and generate a user-facing HTML report with incorrect answers
+        try:
+            repo_root = Path(__file__).resolve().parents[2]
+            inspection_dir = os.path.join(str(repo_root), "ttrl_datasets")
+            os.makedirs(inspection_dir, exist_ok=True)
+            from datetime import datetime
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            model_basename = os.path.basename(self.model_path)
+            inspection_filename = f"ttrl_dpo_{model_basename}_{timestamp}.csv"
+            inspection_dpo_path = os.path.join(inspection_dir, inspection_filename)
+            import shutil
+            shutil.copy2(dpo_dataset_path, inspection_dpo_path)
+            logger.info(f"DPO training dataset inspection copy saved: {inspection_dpo_path}")
+
+            # Load and generate HTML
+            import pandas as pd
+            dpo_df = pd.read_csv(dpo_dataset_path)
             try:
-                # Run subprocess with real-time output streaming
-                logger.info("Starting beam search subprocess...")
-                process = subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    env=env,
-                    bufsize=1,
-                    universal_newlines=True
-                )
-                
-                # Stream output in real-time
-                output_lines = []
-                while True:
-                    output = process.stdout.readline()
-                    if output == '' and process.poll() is not None:
-                        break
-                    if output:
-                        print(f"[TTRL Beam Search] {output.strip()}")
-                        output_lines.append(output.strip())
-                
-                # Wait for process to complete
-                return_code = process.poll()
-                if return_code != 0:
-                    raise subprocess.CalledProcessError(return_code, cmd)
-                
-                logger.info("Beam search completed successfully")
-                dpo_dataset_path = str(output_file.resolve())
-                
-                # Save inspection copy of the DPO training dataset in persistent location
-                if os.path.exists(dpo_dataset_path):
-                    # Create persistent inspection directory at repo root
-                    repo_root = Path(__file__).resolve().parents[2]
-                    inspection_dir = os.path.join(str(repo_root), "ttrl_datasets")
-                    os.makedirs(inspection_dir, exist_ok=True)
-                    
-                    # Include timestamp and model name for uniqueness
-                    from datetime import datetime
-                    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                    model_basename = os.path.basename(self.model_path)
-                    inspection_filename = f"ttrl_dpo_{model_basename}_{timestamp}.csv"
-                    inspection_dpo_path = os.path.join(inspection_dir, inspection_filename)
-                    
-                    import shutil
-                    shutil.copy2(dpo_dataset_path, inspection_dpo_path)
-                    logger.info(f"DPO training dataset inspection copy saved: {inspection_dpo_path}")
-                    
-                    # Log basic stats about the DPO dataset
-                    try:
-                        import pandas as pd
-                        dpo_df = pd.read_csv(dpo_dataset_path)
-                        logger.info(f"Generated DPO training pairs: {len(dpo_df)} pairs")
-                        if 'original_task_id' in dpo_df.columns:
-                            unique_tasks = dpo_df['original_task_id'].nunique()
-                            avg_pairs_per_task = len(dpo_df) / unique_tasks if unique_tasks > 0 else 0
-                            logger.info(f"DPO pairs distribution: {unique_tasks} tasks, avg {avg_pairs_per_task:.1f} pairs per task")
-
-                        # Also generate an HTML inspection report that includes incorrect answers
-                        try:
-                            repo_root = Path(__file__).resolve().parents[2]
-                            sys.path.insert(0, str(repo_root))
-                            from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
-                            html_name = f"ttrl_inspection_{model_basename}_ttrl_{timestamp}.html"
-                            html_path = os.path.join(inspection_dir, html_name)
-                            create_ttrl_inspection_report(dpo_df, html_path, f"{model_basename}_ttrl")
-                            # Print a user-facing line so notebooks/CLI capture it
-                            print(f"    📊 TTRL DPO inspection report: {html_path}")
-                        except Exception as rep_e:
-                            logger.warning(f"Could not create TTRL DPO inspection HTML: {rep_e}")
-                    except Exception as e:
-                        logger.warning(f"Could not analyze DPO dataset stats: {e}")
-                
-            except subprocess.CalledProcessError as e:
-                logger.error(f"Beam search failed with return code {e.returncode}")
-                if hasattr(e, 'stdout') and e.stdout:
-                    logger.error(f"Beam search stdout: {e.stdout}")
-                if hasattr(e, 'stderr') and e.stderr:
-                    logger.error(f"Beam search stderr: {e.stderr}")
-                raise RuntimeError(f"Beam search failed: {e}")
-        else:
-            # Direct in-process PyTorch implementation (no subprocess required)
-            try:
-                from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
-                import torch
-                from .torch_beam_search_inference import run_beam_search_for_ttrl as torch_run_beam_search
-            except Exception as e:
-                raise RuntimeError(f"Failed importing PyTorch TTRL beam search dependencies: {e}")
-
-            logger.info("Running PyTorch beam search candidate generation (GPU/CPU path)")
-            device = 'cuda' if torch.cuda.is_available() else 'cpu'
-            logger.info(f"Using device: {device}")
-
-            # Load model/tokenizer (TTT fine-tuned weights if provided)
-            model = AutoModelForSeq2SeqLM.from_pretrained(ttt_model_path).to(device)
-            tokenizer = AutoTokenizer.from_pretrained(ttt_model_path)
-
-            # Diverse beam search activation logic similar to Flax path
-            use_diverse = (beam_config.get('num_beam_groups', 1) > 1 or beam_config.get('diversity_penalty', 0.0) > 0)
-
-            dpo_dataset_path = torch_run_beam_search(
-                model=model,
-                tokenizer=tokenizer,
-                dataset_file=training_dataset_path,
-                output_file=str(output_file),
-                batch_size=beam_config.get('batch_size', 4),
-                num_beams=beam_config.get('num_beams', 8),
-                num_return_sequences=beam_config.get('num_return_sequences', 6),
-                diversity_penalty=beam_config.get('diversity_penalty', 1.0) if use_diverse else 0.0,
-                num_beam_groups=beam_config.get('num_beam_groups', 2) if use_diverse else 1,
-                max_input_length=3000,
-                max_output_length=600,
-                temperature=beam_config.get('temperature', 1.2),
-                samples_per_task=beam_config.get('samples_per_task'),
-                selection_strategy=beam_config.get('selection_strategy', 'max_diff'),
-                diff_method=beam_config.get('diff_method', 'rowwise_char'),
-                exclude_when_first_correct=beam_config.get('exclude_when_first_correct', True),
-            )
-            logger.info("PyTorch beam search completed successfully")
-            # Ensure absolute path for downstream subprocess
-            dpo_dataset_path = str(Path(dpo_dataset_path).resolve())
-
-            # Persist a copy and generate a user-facing HTML report with incorrect answers
-            try:
-                repo_root = Path(__file__).resolve().parents[2]
-                inspection_dir = os.path.join(str(repo_root), "ttrl_datasets")
-                os.makedirs(inspection_dir, exist_ok=True)
-                from datetime import datetime
-                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                model_basename = os.path.basename(self.model_path)
-                inspection_filename = f"ttrl_dpo_{model_basename}_{timestamp}.csv"
-                inspection_dpo_path = os.path.join(inspection_dir, inspection_filename)
-                import shutil
-                shutil.copy2(dpo_dataset_path, inspection_dpo_path)
-                logger.info(f"DPO training dataset inspection copy saved: {inspection_dpo_path}")
-
-                # Load and generate HTML
-                import pandas as pd
-                dpo_df = pd.read_csv(dpo_dataset_path)
-                try:
-                    sys.path.insert(0, str(repo_root))
-                    from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
-                    html_name = f"ttrl_inspection_{model_basename}_ttrl_{timestamp}.html"
-                    html_path = os.path.join(inspection_dir, html_name)
-                    create_ttrl_inspection_report(dpo_df, html_path, f"{model_basename}_ttrl")
-                    print(f"    📊 TTRL DPO inspection report: {html_path}")
-                except Exception as rep_e:
-                    logger.warning(f"Could not create TTRL DPO inspection HTML: {rep_e}")
-            except Exception as e:
-                logger.warning(f"Failed to persist/generate TTRL inspection artifacts: {e}")
+                sys.path.insert(0, str(repo_root))
+                from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
+                html_name = f"ttrl_inspection_{model_basename}_ttrl_{timestamp}.html"
+                html_path = os.path.join(inspection_dir, html_name)
+                create_ttrl_inspection_report(dpo_df, html_path, f"{model_basename}_ttrl")
+                print(f"    📊 TTRL DPO inspection report: {html_path}")
+            except Exception as rep_e:
+                logger.warning(f"Could not create TTRL DPO inspection HTML: {rep_e}")
+        except Exception as e:
+            logger.warning(f"Failed to persist/generate TTRL inspection artifacts: {e}")
         
         logger.info(f"Generated DPO candidates: {dpo_dataset_path}")
         return dpo_dataset_path
@@ -352,8 +222,8 @@ class TTRLExecutor:
             return input_model_path
         
         # Train into a temporary output directory, then copy OVER the final_output_dir (model_fine_tuned)
-        temp_output_model_path = self.work_dir / f"{os.path.basename(self.model_path)}_ttrl_dpo_tmp"
-        output_model_path = temp_output_model_path  # used for training script output
+        # Write DPO output directly into final_output_dir (RELOAD_PATH)
+        output_model_path = self.final_output_dir
             
         logger.info("Starting DPO training for TTRL")
         logger.info(f"DPO config: {dpo_config}")
@@ -377,7 +247,8 @@ class TTRLExecutor:
                 'max_target_length': 128,
             },
             'training_args': {
-                'output_dir': str(output_model_path),
+                # Ensure absolute output path so trainer doesn't depend on cwd
+                'output_dir': str(Path(output_model_path).resolve()),
                 'per_device_train_batch_size': dpo_config.get('batch_size', 4),
                 'learning_rate': dpo_config.get('learning_rate', 1e-6),
                 'num_train_epochs': dpo_config.get('num_train_epochs', 1.0),
@@ -416,6 +287,14 @@ class TTRLExecutor:
             })
         
         try:
+            # Prepare/clean final output dir so trainer writes fresh files
+            try:
+                import shutil
+                if output_model_path.exists():
+                    logger.info(f"Overwriting existing model directory: {output_model_path}")
+                    shutil.rmtree(output_model_path, ignore_errors=True)
+            except Exception as ce:
+                logger.warning(f"Could not pre-clean output dir {output_model_path}: {ce}")
             # Run DPO training subprocess with real-time output streaming
             logger.info("Starting DPO training subprocess...")
             process = subprocess.Popen(
@@ -454,52 +333,11 @@ class TTRLExecutor:
                 logger.error(f"DPO training stderr: {e.stderr}")
             raise RuntimeError(f"DPO training failed: {e}")
         
-        # Verify output model exists
+        # Verify output model exists at final location (RELOAD_PATH)
         if not output_model_path.exists():
             raise RuntimeError(f"DPO training completed but output model not found: {output_model_path}")
-
-        # Copy/overwrite into final_output_dir (model_fine_tuned)
-        try:
-            import shutil
-            if self.final_output_dir.exists():
-                logger.info(f"Overwriting existing model directory: {self.final_output_dir}")
-                # Remove existing contents but keep directory
-                for root, dirs, files in os.walk(self.final_output_dir, topdown=False):
-                    for name in files:
-                        try:
-                            os.remove(os.path.join(root, name))
-                        except Exception as e:
-                            logger.warning(f"Could not remove file {name}: {e}")
-                    for name in dirs:
-                        try:
-                            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
-                        except Exception as e:
-                            logger.warning(f"Could not remove dir {name}: {e}")
-            else:
-                self.final_output_dir.mkdir(parents=True, exist_ok=True)
-
-            # Copy new model artifacts
-            for item in os.listdir(output_model_path):
-                s = os.path.join(output_model_path, item)
-                d = os.path.join(self.final_output_dir, item)
-                if os.path.isdir(s):
-                    shutil.copytree(s, d, dirs_exist_ok=True)
-                else:
-                    shutil.copy2(s, d)
-            logger.info(f"DPO-trained model copied to final location: {self.final_output_dir}")
-            print(f"    ✅ TTRL model written to: {self.final_output_dir}")
-
-            # Clean up temporary DPO output model in work dir to avoid confusion
-            try:
-                shutil.rmtree(output_model_path, ignore_errors=True)
-                logger.info(f"Cleaned temporary TTRL model artifacts from work dir: {output_model_path}")
-            except Exception as ce:
-                logger.warning(f"Failed to remove temporary TTRL model dir {output_model_path}: {ce}")
-        except Exception as e:
-            logger.error(f"Failed to copy DPO-trained model to final location: {e}")
-            raise
-
-        return str(self.final_output_dir)
+        print(f"    ✅ TTRL model written to: {output_model_path}")
+        return str(output_model_path)
     
     def run_ttrl_workflow(
         self, 

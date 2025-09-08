@@ -662,7 +662,7 @@ def main():
                             print("TTT successful. Using:", RELOAD_PATH)
                             if is_ttrl_enabled(model_path_current):
                                 print("🎯 Starting TTRL phase ...")
-                                work_dir = os.path.join(os.path.dirname(RELOAD_PATH), "ttrl_work")
+                                work_dir = os.path.abspath(os.path.join(os.path.dirname(RELOAD_PATH), "ttrl_work"))
                                 df = train_ds.to_pandas() if hasattr(train_ds, 'to_pandas') else None
                                 if df is not None and {'prompt', 'correct_answer'}.issubset(df.columns):
                                     df = ensure_task_ids(df, model_path_current, len(cur_run_keys))
@@ -684,7 +684,7 @@ def main():
                 if ((not ttt_enabled) or (model_for_run == start_model)) and is_ttrl_enabled(model_path_current) and not model_basename.startswith('local-dummy'):
                     print("🎯 Starting independent TTRL ...")
                     try:
-                        work_dir = os.path.join(os.path.dirname(RELOAD_PATH), "ttrl_work")
+                        work_dir = os.path.abspath(os.path.join(os.path.dirname(RELOAD_PATH), "ttrl_work"))
                         df = ttt_items_to_df(ttt_items)
                         if df is not None and {'prompt', 'correct_answer'}.issubset(df.columns):
                             df = ensure_task_ids(df, model_path_current, len(cur_run_keys))
