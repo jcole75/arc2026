@@ -60,41 +60,140 @@ def setup_timeout(timeout_seconds):
     signal.signal(signal.SIGALRM, timeout_handler)
     signal.alarm(int(timeout_seconds))
 
+def _compute_tokenwise_weights(labels, tokenizer, eos_weight: float = 1.0,
+                               pos_scheme: str = 'none', pos_max: float = 1.0) -> torch.Tensor:
+    """Build per-token weights (same shape as labels) for weighting CE loss.
+    - labels: tensor [B, T] with -100 for ignored tokens
+    - eos_weight: multiply tokens == eos_id by this weight
+    - pos_scheme: 'none' | 'linear' | 'exp' — later positions weighted higher
+    - pos_max: maximum weight at the last valid label position
+    Returns weights with zeros at ignored positions.
+    """
+    with torch.no_grad():
+        device = labels.device
+        B, T = labels.shape
+        weights = torch.ones((B, T), device=device)
+        # Mask ignored positions
+        ignore_mask = labels.eq(-100)
+        weights = weights.masked_fill(ignore_mask, 0.0)
+
+        # Position-based schedule per sequence length (counting valid tokens)
+        if pos_scheme and pos_scheme != 'none' and pos_max and pos_max > 1.0:
+            # Compute per-row valid lengths
+            valid_mask = labels.ne(-100)
+            lengths = valid_mask.sum(dim=1).clamp(min=1)
+            # Build normalized positions 0..1 for valid tokens in each row
+            # Use arange then divide by (len-1) for each row
+            pos_idx = torch.arange(T, device=device).unsqueeze(0).expand(B, T)
+            # Map -100 to last index to avoid divide-by-zero; will be masked anyway
+            norm = (lengths - 1).clamp(min=1).unsqueeze(1).expand_as(pos_idx)
+            pos_frac = (pos_idx / norm).clamp(0, 1)
+            if pos_scheme == 'linear':
+                w_pos = 1.0 + (pos_max - 1.0) * pos_frac
+            elif pos_scheme == 'exp':
+                # Exponential growth from 1 -> pos_max roughly
+                w_pos = (pos_max) ** pos_frac
+            else:
+                w_pos = torch.ones_like(weights)
+            weights = torch.where(valid_mask, weights * w_pos, weights)
+
+        # EOS emphasis
+        if eos_weight and eos_weight != 1.0 and tokenizer is not None and getattr(tokenizer, 'eos_token_id', None) is not None:
+            eos_id = tokenizer.eos_token_id
+            eos_mask = labels.eq(eos_id)
+            weights = torch.where(eos_mask, weights * float(eos_weight), weights)
+
+        return weights
+
+
+def _token_ce_loss(logits, labels, label_smoothing: float = 0.0,
+                   reduction: str = 'none') -> torch.Tensor:
+    """Standard token CE (optionally smoothed), masked with -100 labels.
+    Returns per-token loss of shape [B, T].
+    """
+    vocab = logits.size(-1)
+    loss_fct = nn.CrossEntropyLoss(ignore_index=-100, reduction='none', label_smoothing=label_smoothing)
+    # Flatten to [B*T] then reshape back
+    loss_flat = loss_fct(logits.view(-1, vocab), labels.view(-1))
+    return loss_flat.view_as(labels)
+
+
+def _token_focal_loss(logits, labels, gamma: float = 2.0, alpha: float | None = 0.25) -> torch.Tensor:
+    """Compute focal loss per token for true class at each step; ignores -100 labels.
+    Returns per-token loss [B, T].
+    """
+    B, T, V = logits.shape
+    log_probs = torch.nn.functional.log_softmax(logits, dim=-1)
+    # Gather log prob of true class
+    labels_clamped = labels.clamp(min=0)
+    lp = log_probs.view(-1, V).gather(1, labels_clamped.view(-1, 1)).view(B, T)
+    # Mask ignored
+    ignore = labels.eq(-100)
+    lp = lp.masked_fill(ignore, 0.0)
+    p = lp.exp().clamp(min=1e-8, max=1.0)
+    mod = (1.0 - p) ** float(gamma)
+    if alpha is not None:
+        mod = mod * float(alpha)
+    loss = -mod * lp
+    loss = loss.masked_fill(ignore, 0.0)
+    return loss
+
+
 class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
     """Enhanced trainer with improved loss computation and optimization."""
-    
-    def __init__(self, label_smoothing: float = 0.1, max_grad_norm: float = 1.0, 
-                 add_gradient_noise: bool = False, gradient_noise_scale: float = 0.001, **kwargs):
+
+    def __init__(self, label_smoothing: float = 0.1, max_grad_norm: float = 1.0,
+                 add_gradient_noise: bool = False, gradient_noise_scale: float = 0.001,
+                 loss_variant: str = 'standard', focal_gamma: float = 2.0,
+                 focal_alpha: Optional[float] = 0.25, eos_weight: float = 1.0,
+                 position_weight_scheme: str = 'none', position_weight_max: float = 1.0,
+                 **kwargs):
         super().__init__(**kwargs)
         self.label_smoothing = label_smoothing
         self.max_grad_norm = max_grad_norm
         self.add_gradient_noise = add_gradient_noise
         self.gradient_noise_scale = gradient_noise_scale
-        
+        self.loss_variant = (loss_variant or 'standard').lower()
+        self.focal_gamma = float(focal_gamma)
+        self.focal_alpha = float(focal_alpha) if focal_alpha is not None else None
+        self.eos_weight = float(eos_weight)
+        self.position_weight_scheme = (position_weight_scheme or 'none').lower()
+        self.position_weight_max = float(position_weight_max)
+
     def compute_loss(self, model, inputs, return_outputs=False, *args, **kwargs):
-        """Compute loss with label smoothing and proper input handling."""
         # Clean inputs of any non-standard keys
-        cleaned_inputs = {k: v for k, v in inputs.items() 
-                         if k in ['input_ids', 'attention_mask', 'labels', 'decoder_input_ids']}
-        
-        # Handle label smoothing
-        if 'labels' in cleaned_inputs and self.label_smoothing > 0:
-            labels = cleaned_inputs['labels']
-            # Apply label smoothing
-            outputs = model(**{k: v for k, v in cleaned_inputs.items() if k != 'labels'})
-            logits = outputs.logits
-            
-            # Compute smoothed loss
-            loss_fct = nn.CrossEntropyLoss(ignore_index=-100, label_smoothing=self.label_smoothing)
-            loss = loss_fct(logits.view(-1, logits.size(-1)), labels.view(-1))
-            
-            if return_outputs:
-                outputs.loss = loss
-                return (loss, outputs)
-            return loss
-        
-        return super().compute_loss(model, cleaned_inputs, return_outputs, *args, **kwargs)
-    
+        cleaned_inputs = {k: v for k, v in inputs.items()
+                          if k in ['input_ids', 'attention_mask', 'labels', 'decoder_input_ids']}
+
+        # Forward pass (without labels for manual loss) to obtain logits
+        outputs = model(**{k: v for k, v in cleaned_inputs.items() if k != 'labels'})
+        logits = outputs.logits  # [B, T, V]
+        labels = cleaned_inputs.get('labels')
+        if labels is None:
+            return super().compute_loss(model, cleaned_inputs, return_outputs, *args, **kwargs)
+
+        # Compute base per-token loss variant
+        if self.loss_variant == 'focal':
+            per_token = _token_focal_loss(logits, labels, gamma=self.focal_gamma, alpha=self.focal_alpha)
+        else:
+            # standard CE with optional smoothing
+            per_token = _token_ce_loss(logits, labels, label_smoothing=self.label_smoothing)
+
+        # Build weights
+        weights = _compute_tokenwise_weights(labels, getattr(self, 'tokenizer', None),
+                                             eos_weight=self.eos_weight,
+                                             pos_scheme=self.position_weight_scheme,
+                                             pos_max=self.position_weight_max)
+        # Apply weights and normalize by sum of weights (avoid division by zero)
+        weighted = per_token * weights
+        denom = torch.clamp(weights.sum(), min=1.0)
+        loss = weighted.sum() / denom
+
+        if return_outputs:
+            outputs.loss = loss
+            return (loss, outputs)
+        return loss
+
     def create_optimizer(self):
         """Create AdamW optimizer with proper beta parameters and weight decay."""
         if self.optimizer is None:
@@ -207,7 +306,7 @@ def main():
     parser.add_argument('--dataloader_num_workers', type=int, default=0)
     parser.add_argument('--use_bf16', action='store_true')
     parser.add_argument('--seed', type=int, default=42)
-    parser.add_argument('--label_smoothing', type=float, default=0.1, help="Label smoothing factor")
+    parser.add_argument('--label_smoothing', type=float, default=0.1, help="Label smoothing factor (standard CE)")
     parser.add_argument('--max_grad_norm', type=float, default=1.0, help="Maximum gradient norm for clipping")
     parser.add_argument('--eval_strategy', type=str, default='no', choices=['steps', 'epoch', 'no'])
     parser.add_argument('--eval_steps', type=int, default=500, help="Evaluation frequency")
@@ -219,6 +318,14 @@ def main():
     parser.add_argument('--max_length', type=int, default=4096, help="Max length for causal LM models")
     parser.add_argument('--add_gradient_noise', action='store_true', help="Add gradient noise during training")
     parser.add_argument('--gradient_noise_scale', type=float, default=0.001, help="Scale of gradient noise")
+
+    # Loss variants for high-precision outputs
+    parser.add_argument('--loss_variant', type=str, default='standard', choices=['standard', 'focal'], help="Loss variant: standard (CE) or focal")
+    parser.add_argument('--focal_gamma', type=float, default=2.0, help="Gamma for focal loss")
+    parser.add_argument('--focal_alpha', type=float, default=0.25, help="Alpha for focal loss (None to disable)")
+    parser.add_argument('--eos_weight', type=float, default=1.0, help="Extra weight for EOS tokens in labels")
+    parser.add_argument('--position_weight_scheme', type=str, default='none', choices=['none','linear','exp'], help="Position-based token weighting scheme")
+    parser.add_argument('--position_weight_max', type=float, default=1.0, help="Max weight at last token when using positional weighting")
     
     
     args = parser.parse_args()
@@ -641,11 +748,46 @@ def main():
             
             # Create a causal LM trainer (extended from base Trainer)
             class EnhancedCausalLMTrainer(Trainer):
-                def __init__(self, max_grad_norm=1.0, add_gradient_noise=False, gradient_noise_scale=0.001, **kwargs):
+                def __init__(self, max_grad_norm=1.0, add_gradient_noise=False, gradient_noise_scale=0.001,
+                             loss_variant: str = 'standard', label_smoothing: float = 0.0,
+                             focal_gamma: float = 2.0, focal_alpha: Optional[float] = 0.25,
+                             eos_weight: float = 1.0, position_weight_scheme: str = 'none', position_weight_max: float = 1.0,
+                             **kwargs):
                     super().__init__(**kwargs)
                     self.max_grad_norm = max_grad_norm
                     self.add_gradient_noise = add_gradient_noise
                     self.gradient_noise_scale = gradient_noise_scale
+                    self.loss_variant = (loss_variant or 'standard').lower()
+                    self.label_smoothing = float(label_smoothing)
+                    self.focal_gamma = float(focal_gamma)
+                    self.focal_alpha = float(focal_alpha) if focal_alpha is not None else None
+                    self.eos_weight = float(eos_weight)
+                    self.position_weight_scheme = (position_weight_scheme or 'none').lower()
+                    self.position_weight_max = float(position_weight_max)
+
+                def compute_loss(self, model, inputs, return_outputs=False):
+                    inputs = self._prepare_inputs(inputs)
+                    outputs = model(**{k: v for k, v in inputs.items() if k != 'labels'})
+                    logits = outputs.logits
+                    labels = inputs.get('labels')
+                    if labels is None:
+                        return super().compute_loss(model, inputs, return_outputs)
+
+                    if self.loss_variant == 'focal':
+                        per_token = _token_focal_loss(logits, labels, gamma=self.focal_gamma, alpha=self.focal_alpha)
+                    else:
+                        per_token = _token_ce_loss(logits, labels, label_smoothing=self.label_smoothing)
+                    weights = _compute_tokenwise_weights(labels, getattr(self, 'tokenizer', None),
+                                                         eos_weight=self.eos_weight,
+                                                         pos_scheme=self.position_weight_scheme,
+                                                         pos_max=self.position_weight_max)
+                    weighted = per_token * weights
+                    denom = torch.clamp(weights.sum(), min=1.0)
+                    loss = weighted.sum() / denom
+                    if return_outputs:
+                        outputs.loss = loss
+                        return (loss, outputs)
+                    return loss
                 
                 def training_step(self, model, inputs, num_items_in_batch=None):
                     """Training step with gradient clipping for causal LM."""
@@ -689,6 +831,13 @@ def main():
                 max_grad_norm=args.max_grad_norm,
                 add_gradient_noise=args.add_gradient_noise,
                 gradient_noise_scale=args.gradient_noise_scale,
+                loss_variant=args.loss_variant,
+                label_smoothing=args.label_smoothing,
+                focal_gamma=args.focal_gamma,
+                focal_alpha=(None if args.focal_alpha is None else args.focal_alpha),
+                eos_weight=args.eos_weight,
+                position_weight_scheme=args.position_weight_scheme,
+                position_weight_max=args.position_weight_max,
             )
         else:
             training_args = Seq2SeqTrainingArguments(**training_args_dict)
@@ -704,6 +853,12 @@ def main():
                 max_grad_norm=args.max_grad_norm,
                 add_gradient_noise=args.add_gradient_noise,
                 gradient_noise_scale=args.gradient_noise_scale,
+                loss_variant=args.loss_variant,
+                focal_gamma=args.focal_gamma,
+                focal_alpha=(None if args.focal_alpha is None else args.focal_alpha),
+                eos_weight=args.eos_weight,
+                position_weight_scheme=args.position_weight_scheme,
+                position_weight_max=args.position_weight_max,
             )
         
         logger.info("Starting training...")

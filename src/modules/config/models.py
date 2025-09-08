@@ -73,6 +73,14 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            # Loss settings: keep defaults; enable variants via model config or env
+            'label_smoothing': 0.1,
+            'loss_variant': 'standard',  # 'standard' | 'focal'
+            'focal_gamma': 2.0,
+            'focal_alpha': 0.25,
+            'eos_weight': 1.0,
+            'position_weight_scheme': 'none',  # 'none' | 'linear' | 'exp'
+            'position_weight_max': 1.0,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
             'augmentation_scaling': {
@@ -110,7 +118,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': False,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input
@@ -125,7 +133,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
             },
             'dpo_training': {
-                'enabled': False,                # Enable DPO training phase
+                'enabled': env_mod.USE_TTRL,                # Enable DPO training phase
                 'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
                 'num_train_epochs': 1.0,        # Number of DPO training epochs
                 'batch_size': 2,                # DPO training batch size per device
@@ -192,6 +200,13 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'label_smoothing': 0.1,
+            'loss_variant': 'standard',
+            'focal_gamma': 2.0,
+            'focal_alpha': 0.25,
+            'eos_weight': 1.0,
+            'position_weight_scheme': 'none',
+            'position_weight_max': 1.0,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 300,
                 'max_inference_augs_per_task': 120,
@@ -227,7 +242,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,
         },
         'ttrl': {
-            'enabled': False,
+            'enabled': env_mod.USE_TTRL,
             'beam_search': {
                 'num_beams': 2,
                 'num_return_sequences': 2,
@@ -240,7 +255,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'exclude_when_first_correct': True,
             },
             'dpo_training': {
-                'enabled': False,
+                'enabled': env_mod.USE_TTRL,
                 'learning_rate': 1e-6,
                 'num_train_epochs': 1.0,
                 'batch_size': 1,
@@ -307,6 +322,13 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'label_smoothing': 0.1,
+            'loss_variant': 'standard',
+            'focal_gamma': 2.0,
+            'focal_alpha': 0.25,
+            'eos_weight': 1.0,
+            'position_weight_scheme': 'none',
+            'position_weight_max': 1.0,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 400,
                 'max_inference_augs_per_task': 400,
@@ -420,6 +442,14 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            # Causal LM example: demonstrate high-precision loss defaults (can adjust)
+            'label_smoothing': 0.05,
+            'loss_variant': 'focal',
+            'focal_gamma': 2.0,
+            'focal_alpha': 0.25,
+            'eos_weight': 1.5,
+            'position_weight_scheme': 'linear',
+            'position_weight_max': 1.5,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 400,
                 'max_inference_augs_per_task': 400,
