@@ -333,6 +333,7 @@ def main():
     setup_timeout(args.timeout)
     
     try:
+        print(f"LOSS_SETTINGS: variant={args.loss_variant} label_smoothing={args.label_smoothing} focal_gamma={args.focal_gamma} focal_alpha={args.focal_alpha} eos_weight={args.eos_weight} pos_scheme={args.position_weight_scheme} pos_max={args.position_weight_max}", flush=True)
         print(f"Loading model from {args.model_path}...", flush=True)
         print(f"Model type: {args.model_type}, Is causal LM: {args.is_causal_lm}", flush=True)
         
