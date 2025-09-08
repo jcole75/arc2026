@@ -133,6 +133,10 @@ class RunLogger:
         self.data["status"] = status
         self._save()
 
+    # Backward-compat shim for older callsites expecting `run_data`
+    @property
+    def run_data(self) -> Dict[str, Any]:
+        return self.data
+
 
 current_run_logger: Optional[RunLogger] = None
-
