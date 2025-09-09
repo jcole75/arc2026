@@ -75,7 +75,8 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'use_torch_compile': False,
             # Loss settings: keep defaults; enable variants via model config or env
             'label_smoothing': 0.1,
-            'loss_variant': ['standard', 'focal'],  # 'standard' | 'focal'
+            # Use a single value here to satisfy training_worker argparse choices
+            'loss_variant': 'standard',  # 'standard' | 'focal'
             'focal_gamma': 2.0,
             'focal_alpha': 0.25,
             'eos_weight': 1.0,
@@ -131,6 +132,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
+                'prefer_unparsable_as_negative': True, # Prefer unparsable generations as negative examples
             },
             'dpo_training': {
                 'enabled': env_mod.USE_TTRL,                # Enable DPO training phase
@@ -253,6 +255,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'selection_strategy': 'min_diff',
                 'diff_method': 'rowwise_char',
                 'exclude_when_first_correct': True,
+                'prefer_unparsable_as_negative': True,
             },
             'dpo_training': {
                 'enabled': env_mod.USE_TTRL,
@@ -373,6 +376,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'selection_strategy': 'min_max_diff',
                 'diff_method': 'rowwise_char',
                 'exclude_when_first_correct': True,
+                'prefer_unparsable_as_negative': True,
             },
             'dpo_training': {
                 'enabled': env_mod.USE_TTRL,
@@ -494,6 +498,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'selection_strategy': 'min_max_diff',
                 'diff_method': 'rowwise_char',
                 'exclude_when_first_correct': True,
+                'prefer_unparsable_as_negative': True,
             },
             'dpo_training': {
                 'enabled': env_mod.USE_TTRL,
@@ -614,6 +619,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'selection_strategy': 'min_max_diff',
                 'diff_method': 'rowwise_char',
                 'exclude_when_first_correct': True,
+                'prefer_unparsable_as_negative': True,
             },
             'dpo_training': {
                 'enabled': env_mod.USE_TTRL,
