@@ -15,6 +15,35 @@ DEBUG_MODE = False
 VERBOSE_LOGGING = False
 
 
+def _strip_inline_comment(value: str) -> str:
+    """Remove inline comments starting with '#' unless inside quotes.
+
+    Example: "2 # comment" -> "2"; "'abc # not comment'" -> "'abc # not comment'".
+    """
+    in_single = False
+    in_double = False
+    out_chars = []
+    for ch in value:
+        if ch == "'" and not in_double:
+            in_single = not in_single
+            out_chars.append(ch)
+            continue
+        if ch == '"' and not in_single:
+            in_double = not in_double
+            out_chars.append(ch)
+            continue
+        if ch == '#' and not in_single and not in_double:
+            break
+        out_chars.append(ch)
+    return ''.join(out_chars).strip()
+
+
+def _unquote(value: str) -> str:
+    if len(value) >= 2 and ((value[0] == value[-1] == '"') or (value[0] == value[-1] == "'")):
+        return value[1:-1]
+    return value
+
+
 def _load_env_file() -> Dict[str, Any]:
     project_root = Path(__file__).resolve().parents[3]
     env_file = project_root / '.env'
@@ -25,9 +54,15 @@ def _load_env_file() -> Dict[str, Any]:
                 line = raw.strip()
                 if not line or line.startswith('#'):
                     continue
+                # Allow shell-style `export KEY=VALUE`
+                if line.lower().startswith('export '):
+                    line = line[7:].strip()
                 if '=' in line:
                     k, v = line.split('=', 1)
-                    k, v = k.strip(), v.strip()
+                    k = k.strip()
+                    v = _strip_inline_comment(v.strip())
+                    v = _unquote(v)
+                    # Store booleans directly for convenience; other types parsed later
                     if isinstance(v, str) and v.lower() in ('true', 'false'):
                         env_vars[k] = v.lower() == 'true'
                     else:
