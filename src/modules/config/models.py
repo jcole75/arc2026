@@ -20,7 +20,7 @@ MAX_PERMUTATIONS_TO_SAMPLE = 500
 # When enabled, grids in prompts/targets use letters (a-j) instead of digits (0-9).
 # Decoding logic translates letters back to digits after inference.
 SYMBOL_ENCODING: Dict[str, Any] = {
-    'enabled': True,
+    'enabled': False,
     'scheme': 'letters',  # currently supports 'letters' for a-j
 }
 
@@ -40,7 +40,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'model_type': 'seq2seq',
             'airv_enabled': True,
             'ttt_enabled': True,
-            'max_input_length': 5000,
+            'max_input_length': 3200,
             'max_target_length': 1200,
             'max_generation_length': 1200,
             'enable_token_filtering': False,  # Disable token filtering completely for this model
@@ -75,7 +75,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'use_torch_compile': False,
             # Loss settings: keep defaults; enable variants via model config or env
             'label_smoothing': 0.1,
-            'loss_variant': 'standard',  # 'standard' | 'focal'
+            'loss_variant': ['standard', 'focal'],  # 'standard' | 'focal'
             'focal_gamma': 2.0,
             'focal_alpha': 0.25,
             'eos_weight': 1.0,
@@ -96,7 +96,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
         },
         'inference': {
             'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-            'eval_batch_size': 8 if not env_mod.USE_TPU else 5,
+            'eval_batch_size': 15 if not env_mod.USE_TPU else 5,
             'num_beams': 4,
             'num_return_sequences': 4,
             'top_k': 50,
@@ -118,7 +118,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': [True,False], #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input
@@ -127,7 +127,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'temperature': 1.2,             # Generation temperature
                 
                 # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': 10,               # Number of samples per task for TTRL training
+                'samples_per_task': [10,40],               # Number of samples per task for TTRL training
                 'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
@@ -323,7 +323,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'label_smoothing': 0.1,
-            'loss_variant': 'standard',
+            'loss_variant': 'focal',
             'focal_gamma': 2.0,
             'focal_alpha': 0.25,
             'eos_weight': 1.0,
@@ -563,6 +563,13 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
+            'label_smoothing': 0.1,
+            'loss_variant': 'focal',
+            'focal_gamma': 2.0,
+            'focal_alpha': 0.25,
+            'eos_weight': 1.0,
+            'position_weight_scheme': 'none',
+            'position_weight_max': 1.0,            
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 400,
                 'max_inference_augs_per_task': 400,

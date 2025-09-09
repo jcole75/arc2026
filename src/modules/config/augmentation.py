@@ -9,7 +9,7 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'reversible': True,
         'use_for_ttt': True,
         'use_for_inference': True,
-        'weight': 1.0,
+        'weight': 0.6,
         # Optional specialized weights per use-case (fallback to 'weight')
         # 'weight_ttt': 1.0,
         # 'weight_inference': 1.0,
