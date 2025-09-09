@@ -32,27 +32,32 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
     timestamp = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
 
     # Filter successful scores
-    top1_scores = [c.get('score', {}).get('top1_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top1_score') is not None]
+    top2_scores = [c.get('score', {}).get('top2_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top2_score') is not None]
     top_max_scores = [c.get('score', {}).get('top_max_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top_max_score') is not None]
+    pix2_scores = [c.get('score', {}).get('pixel_acc_top2') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('pixel_acc_top2') is not None]
     
-    best_top1 = f"{max(top1_scores):.4f}" if top1_scores else "N/A"
-    worst_top1 = f"{min(top1_scores):.4f}" if top1_scores else "N/A"
-    avg_top1 = f"{statistics.mean(top1_scores):.4f}" if top1_scores else "N/A"
+    best_top2 = f"{max(top2_scores):.4f}" if top2_scores else "N/A"
+    worst_top2 = f"{min(top2_scores):.4f}" if top2_scores else "N/A"
+    avg_top2 = f"{statistics.mean(top2_scores):.4f}" if top2_scores else "N/A"
     
     best_top_max = f"{max(top_max_scores):.4f}" if top_max_scores else "N/A"
     worst_top_max = f"{min(top_max_scores):.4f}" if top_max_scores else "N/A"
     avg_top_max = f"{statistics.mean(top_max_scores):.4f}" if top_max_scores else "N/A"
     
+    best_pix2 = f"{max(pix2_scores):.4f}" if pix2_scores else "N/A"
+    worst_pix2 = f"{min(pix2_scores):.4f}" if pix2_scores else "N/A"
+    avg_pix2 = f"{statistics.mean(pix2_scores):.4f}" if pix2_scores else "N/A"
+    
     total = len(combinations)
     successes = sum(1 for c in combinations if c.get('status') == 'success')
     failures = sum(1 for c in combinations if c.get('status') == 'failed')
 
-    # Sort combos (successful by descending top1_score first, then failures)
+    # Sort combos (successful by descending top2_score first, then failures)
     def sort_key(c):
         score_dict = c.get('score')
-        if not isinstance(score_dict, dict) or score_dict.get('top1_score') is None:
+        if not isinstance(score_dict, dict) or score_dict.get('top2_score') is None:
             return (1, 0)  # failures last
-        return (0, -score_dict.get('top1_score', 0))
+        return (0, -score_dict.get('top2_score', 0))
     sorted_combos = sorted(combinations, key=sort_key)
 
     rows_html = []
@@ -98,6 +103,89 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
         </tr>
         """)
 
+    # Build inline script separately to avoid f-string brace escaping
+    script_block = """
+<script>
+// Lightweight charts with Canvas2D, parsing the table
+(function(){
+  function parseRows(){
+    const rows = Array.from(document.querySelectorAll('tbody tr'));
+    const out = [];
+    for(const tr of rows){
+      const tds = tr.querySelectorAll('td');
+      if(tds.length < 4) continue;
+      const id = (tds[0].textContent||'').trim();
+      const scoreBox = tds[1];
+      const durTxt = (tds[2].textContent||'').trim();
+      const durSec = parseFloat(durTxt.replace(/s$/,'')) || 0;
+      const m = {top1:null, top2:null, topmax:null, pix1:null, pix2:null, cases:null};
+      scoreBox.querySelectorAll('.score-details div').forEach(div=>{
+        const s = div.textContent.trim();
+        const [k,v] = s.split(':').map(x=>x.trim());
+        if(!k||!v) return;
+        const val = parseFloat(v);
+        const kk = k.toLowerCase();
+        if(kk.startsWith('top1')) m.top1 = val;
+        else if(kk.startsWith('top2')) m.top2 = val;
+        else if(kk.startsWith('topmax')) m.topmax = val;
+        else if(kk.startsWith('pixel1')) m.pix1 = val;
+        else if(kk.startsWith('pixel2')) m.pix2 = val;
+        else if(kk.startsWith('cases')) m.cases = parseInt(v,10);
+      });
+      out.push({id, durSec, ...m});
+    }
+    out.sort((a,b)=>(parseInt(a.id,10)||0)-(parseInt(b.id,10)||0));
+    return out;
+  }
+  function drawAxes(ctx, rect, yMin, yMax){
+    const {x,y,w,h} = rect; ctx.save(); ctx.strokeStyle='#ccc'; ctx.lineWidth=1; ctx.strokeRect(x,y,w,h);
+    const steps=5; ctx.fillStyle='#666'; ctx.font='10px sans-serif';
+    for(let i=0;i<=steps;i++){ const yy=y+h-(h*i/steps); ctx.beginPath(); ctx.moveTo(x,yy); ctx.lineTo(x+w,yy); ctx.stroke();
+      const val=(yMin+(yMax-yMin)*i/steps).toFixed(2); ctx.fillText(val, x-28, yy+3); }
+    ctx.restore();
+  }
+  function bar(canvas, labels, values, color){
+    const ctx=canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
+    const pad={l:40,r:10,t:10,b:28}; const area={x:pad.l,y:pad.t,w:canvas.width-pad.l-pad.r,h:canvas.height-pad.t-pad.b};
+    const min=0, max=Math.max(1, ...values, 1); drawAxes(ctx, area, min, max);
+    const n=values.length; const barW=Math.max(8, (area.w/Math.max(1,n))*0.7);
+    ctx.fillStyle=color||'#667eea'; ctx.strokeStyle='#556cd6'; ctx.lineWidth=1;
+    values.forEach((v,i)=>{ const x=area.x+(i+0.5)*(area.w/n)-barW/2; const h=((v-min)/(max-min||1))*area.h; const y=area.y+area.h-h;
+      ctx.fillRect(x,y,barW,h); ctx.strokeRect(x,y,barW,h); ctx.fillStyle='#333'; ctx.font='10px sans-serif'; ctx.textAlign='center';
+      ctx.fillText(String(labels[i]), x+barW/2, area.y+area.h+14); ctx.fillStyle=color||'#667eea'; });
+  }
+  function scatter(canvas, xs, ys, color){
+    const ctx=canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
+    const pad={l:40,r:10,t:10,b:28}; const area={x:pad.l,y:pad.t,w:canvas.width-pad.l-pad.r,h:canvas.height-pad.t-pad.b};
+    const xMin=Math.min(...xs), xMax=Math.max(...xs); const yMin=0, yMax=Math.max(1, ...ys, 1); drawAxes(ctx, area, yMin, yMax);
+    ctx.fillStyle=color||'#e67e22'; const toXY=(xv,yv)=>({ x: area.x + ((xv-xMin)/(xMax-xMin||1))*area.w, y: area.y+area.h - ((yv-yMin)/(yMax-yMin||1))*area.h });
+    for(let i=0;i<xs.length;i++){ const p=toXY(xs[i], ys[i]); ctx.beginPath(); ctx.arc(p.x,p.y,4,0,Math.PI*2); ctx.fill(); }
+  }
+  function grouped(canvas, labels, series, colors, legend){
+    const ctx=canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
+    const pad={l:40,r:10,t:10,b:28}; const area={x:pad.l,y:pad.t,w:canvas.width-pad.l-pad.r,h:canvas.height-pad.t-pad.b};
+    const all=series.flat(); const min=0, max=Math.max(1, ...all, 1); drawAxes(ctx, area, min, max);
+    const n=labels.length, g=series.length; const groupW=(area.w/Math.max(1,n))*0.8; const barW=Math.max(6, groupW/Math.max(1,g));
+    for(let i=0;i<n;i++){ const baseX=area.x+(i+0.5)*(area.w/n)-groupW/2; for(let j=0;j<g;j++){ const v=series[j][i]; const h=((v-min)/(max-min||1))*area.h;
+        const x=baseX+j*barW; const y=area.y+area.h-h; ctx.fillStyle=colors[j%colors.length]; ctx.fillRect(x,y,barW,h); }
+      ctx.fillStyle='#333'; ctx.font='10px sans-serif'; ctx.textAlign='center'; ctx.fillText(String(labels[i]), baseX+groupW/2, area.y+area.h+14); }
+    // legend
+    let lx=area.x+area.w-110, ly=area.y+6; for(let k=0;k<legend.length;k++){ ctx.fillStyle=colors[k%colors.length]; ctx.fillRect(lx, ly+k*14,10,10);
+      ctx.fillStyle='#333'; ctx.fillText(legend[k], lx+14, ly+9+k*14); }
+  }
+  function init(){
+    const d=parseRows(); if(!d.length) return; const labels=d.map(x=>x.id), top2=d.map(x=>x.top2||0), topmax=d.map(x=>x.topmax||0), dur=d.map(x=>x.durSec||0), pix1=d.map(x=>x.pix1||0), pix2=d.map(x=>x.pix2||0);
+    bar(document.getElementById('chartTop2Bar'), labels, top2, '#667eea');
+    scatter(document.getElementById('chartDurScatter'), dur, top2, '#e67e22');
+    grouped(document.getElementById('chartTopCompare'), labels, [top2, topmax], ['#4caf50','#03a9f4'], ['Top‑2','Top‑Max']);
+    bar(document.getElementById('chartPix2Bar'), labels, pix2, '#9c27b0');
+    grouped(document.getElementById('chartPixCompare'), labels, [pix1, pix2], ['#ff9800','#9c27b0'], ['Pixel‑1','Pixel‑2']);
+  }
+  try{ init(); }catch(e){ console && console.warn && console.warn('Chart init failed', e); }
+})();
+</script>
+"""
+
     html = f"""<!DOCTYPE html>
 <html lang='en'>
 <head>
@@ -140,16 +228,45 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
       <div class='metric'><span>Success Rate</span><span>{(successes/total*100 if total else 0):.1f}%</span></div>
     </div>
     <div class='card'>
-      <h3>Top-1 Scores</h3>
-      <div class='metric'><span>Best</span><span>{best_top1}</span></div>
-      <div class='metric'><span>Worst</span><span>{worst_top1}</span></div>
-      <div class='metric'><span>Average</span><span>{avg_top1}</span></div>
+      <h3>Top-2 Scores</h3>
+      <div class='metric'><span>Best</span><span>{best_top2}</span></div>
+      <div class='metric'><span>Worst</span><span>{worst_top2}</span></div>
+      <div class='metric'><span>Average</span><span>{avg_top2}</span></div>
     </div>
     <div class='card'>
       <h3>Top-Max Scores</h3>
       <div class='metric'><span>Best</span><span>{best_top_max}</span></div>
       <div class='metric'><span>Worst</span><span>{worst_top_max}</span></div>
       <div class='metric'><span>Average</span><span>{avg_top_max}</span></div>
+    </div>
+    <div class='card'>
+      <h3>Pixel Acc (Top‑2)</h3>
+      <div class='metric'><span>Best</span><span>{best_pix2}</span></div>
+      <div class='metric'><span>Worst</span><span>{worst_pix2}</span></div>
+      <div class='metric'><span>Average</span><span>{avg_pix2}</span></div>
+    </div>
+  </div>
+  <h2 style="margin-top:28px;">📈 Visualizations</h2>
+  <div class="charts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin:14px 0 24px;align-items:start;">
+    <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
+      <div style="font-weight:600;margin:2px 0 8px;">Top‑2 Score by Run</div>
+      <canvas id="chartTop2Bar" width="520" height="260"></canvas>
+    </div>
+    <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
+      <div style="font-weight:600;margin:2px 0 8px;">Duration vs Top‑2 (scatter)</div>
+      <canvas id="chartDurScatter" width="520" height="260"></canvas>
+    </div>
+    <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
+      <div style="font-weight:600;margin:2px 0 8px;">Top‑Max vs Top‑2 (comparison)</div>
+      <canvas id="chartTopCompare" width="520" height="260"></canvas>
+    </div>
+    <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
+      <div style="font-weight:600;margin:2px 0 8px;">Pixel‑2 by Run</div>
+      <canvas id="chartPix2Bar" width="520" height="260"></canvas>
+    </div>
+    <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
+      <div style="font-weight:600;margin:2px 0 8px;">Pixel‑1 vs Pixel‑2 (comparison)</div>
+      <canvas id="chartPixCompare" width="520" height="260"></canvas>
     </div>
   </div>
   <div class='table-wrapper'>
@@ -165,7 +282,7 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
     </table>
   </div>
   <footer>Implicit Grid Search Report · {timestamp}</footer>
-</div>
+{script_block}
 </body></html>"""
     return html
 
@@ -173,8 +290,9 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
 def write_reports(title: str, run_id: str, combinations: List[Dict[str, Any]], output_prefix: str) -> Dict[str, str]:
     ensure_report_dir()
     html = build_html_report(title, run_id, combinations, output_prefix)
-    html_path = os.path.join(REPORT_DIR, f"{output_prefix}.html")
-    json_path = os.path.join(REPORT_DIR, f"{output_prefix}.json")
+    # Include run_id in filenames to avoid overwriting and improve traceability
+    html_path = os.path.join(REPORT_DIR, f"{output_prefix}_{run_id}.html")
+    json_path = os.path.join(REPORT_DIR, f"{output_prefix}_{run_id}.json")
     with open(html_path, 'w', encoding='utf-8') as f:
         f.write(html)
     with open(json_path, 'w', encoding='utf-8') as f:

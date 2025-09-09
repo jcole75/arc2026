@@ -193,23 +193,42 @@ def main():
             print(f"   ⚠ Error: {run_meta['error']}")
         results.append(run_meta)
 
-    # Build report
+    # Derive a meaningful report prefix when not provided
     run_id = time.strftime('%Y%m%d_%H%M%S')
-    paths = write_reports('Implicit Grid Search', run_id, results, args.report_prefix)
+    report_prefix = args.report_prefix
+    if report_prefix == 'implicit_grid_search':
+        # Collect parameter keys that varied across combinations
+        keys = set()
+        for combo in combinations:
+            for k in combo.get('parameters_used', {}).keys():
+                # Use last segment after dot for brevity
+                keys.add(k.split('.')[-1])
+        key_list = sorted(keys)
+        if key_list:
+            slug = '_'.join(key_list)
+            # Limit length to keep filenames reasonable
+            if len(slug) > 64:
+                import hashlib
+                slug_hash = hashlib.sha1(slug.encode('utf-8')).hexdigest()[:8]
+                slug = '_'.join(key_list[:6]) + f"_{slug_hash}"
+            report_prefix = f"implicit_grid__{slug}"
+        else:
+            report_prefix = 'implicit_grid__no_params'
+    paths = write_reports('Implicit Grid Search', run_id, results, report_prefix)
     print(f"\n📝 Reports written: {paths['html']} | {paths['json']}")
     # Simple best summary
     successful = [r for r in results if r['status'] == 'success' and isinstance(r.get('score'), dict)]
     best = None
     if successful:
-        # Prefer top1_score if it's > 0, else use pixel_acc_top1
+        # Prefer top2_score; fallback to pixel_acc_top2 if top2 unavailable
         best = max(
             successful,
-            key=lambda r: r['score']['top1_score'] if r['score'].get('top1_score', 0) > 0 else r['score'].get('pixel_acc_top1', 0)
+            key=lambda r: r['score']['top2_score'] if r['score'].get('top2_score', 0) > 0 else r['score'].get('pixel_acc_top2', 0)
         )
         scores = best['score']
         print(f"🏆 Best combination: {best['combination_id']}")
-        print(f"   Top-1: {scores.get('top1_score', 0):.4f} | Top-2: {scores.get('top2_score', 0):.4f}")
-        print(f"   Pixel Acc (Top-1): {scores.get('pixel_acc_top1', 0):.4f} | Pixel Acc (Top-2): {scores.get('pixel_acc_top2', 0):.4f}")
+        print(f"   Top-2: {scores.get('top2_score', 0):.4f} | Top-1: {scores.get('top1_score', 0):.4f}")
+        print(f"   Pixel Acc (Top-2): {scores.get('pixel_acc_top2', 0):.4f} | Pixel Acc (Top-1): {scores.get('pixel_acc_top1', 0):.4f}")
         print(f"   Test Cases: {scores.get('num_test_cases', 0)} | Params: {best['parameters_used']}")
 
 if __name__ == '__main__':
