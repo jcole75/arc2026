@@ -49,6 +49,8 @@ import pandas as pd
 import torch
 from torch import nn
 from torch.utils.data import Dataset, DataLoader
+from tqdm import tqdm
+from contextlib import nullcontext
 from transformers import (
     AutoTokenizer, AutoModelForSeq2SeqLM, get_linear_schedule_with_warmup
 )
@@ -247,21 +249,22 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
 
     amp_enabled = (device == "cuda") and (model_args.dtype.lower() in ("bfloat16", "float16"))
     amp_dtype = torch.bfloat16 if model_args.dtype.lower() == "bfloat16" else torch.float16
-    scaler = torch.cuda.amp.GradScaler(enabled=amp_enabled)
+    # Use new torch.amp APIs to avoid deprecation warnings
+    scaler = torch.amp.GradScaler("cuda", enabled=amp_enabled)
 
     model.train()
     global_step = 0
-    t0 = torch.cuda.Event(enable_timing=True) if torch.cuda.is_available() else None
-    t1 = torch.cuda.Event(enable_timing=True) if torch.cuda.is_available() else None
-    wall_start = torch.cuda.Event(enable_timing=False) if False else None
     import time
     wall_t0 = time.time()
+
+    # Progress bar over optimizer steps
+    pbar = tqdm(total=total_steps, desc="DPO", dynamic_ncols=True, leave=True)
     for epoch in range(int(train_args.num_train_epochs)):
-        pbar = enumerate(loader)
-        for step, batch in pbar:
+        for step, batch in enumerate(loader):
             batch = {k: v.to(device, non_blocking=True) for k, v in batch.items()}
 
-            with torch.cuda.amp.autocast(enabled=amp_enabled, dtype=amp_dtype):
+            ctx = torch.amp.autocast(device_type="cuda", dtype=amp_dtype, enabled=amp_enabled) if amp_enabled else nullcontext()
+            with ctx:
                 pos_lp = sequence_log_probs(model, batch["input_ids"], batch["attention_mask"],
                                             batch["pos_decoder_input_ids"], batch["pos_labels"],
                                             normalize=train_args.normalize_by_length)
@@ -298,6 +301,10 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
                 scheduler.step()
                 global_step += 1
 
+                # Update tqdm every optimizer step
+                pbar.update(1)
+                pbar.set_postfix({"loss": f"{loss.item():.4f}", "step": global_step})
+
                 if global_step % max(1, train_args.logging_steps) == 0 or global_step == 1:
                     # progress + ETA
                     elapsed = max(1e-6, time.time() - wall_t0)
@@ -309,6 +316,13 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
                         "Step %d/%d (%.1f%%) | dpo_loss=%.4f | eta=%dm%02ds",
                         global_step, total_steps, pct, loss.item(), int(eta_sec//60), int(eta_sec%60)
                     )
+
+                if global_step >= total_steps:
+                    break
+        if global_step >= total_steps:
+            break
+
+    pbar.close()
 
     os.makedirs(train_args.output_dir, exist_ok=True)
     model.save_pretrained(train_args.output_dir)
