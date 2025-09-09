@@ -98,7 +98,7 @@ def test_import_dependencies():
     print("="*60)
     
     dependencies = [
-        'src.modules.flax_beam_search_inference',
+        'src.modules.torch_beam_search_inference',
         'src.modules.flax_dpo_trainer',
         'src.modules.ttrl_executor'
     ]
