@@ -227,7 +227,7 @@ class TTRLExecutor:
             
         logger.info("Starting DPO training for TTRL")
         logger.info(f"DPO config: {dpo_config}")
-        logger.info(f"Input model: {input_model_path}")
+        logger.info(f"Input model: {Path(input_model_path).resolve()}")
         logger.info(f"Temporary DPO output model dir: {output_model_path}")
         logger.info(f"Final model overwrite target: {self.final_output_dir}")
         
@@ -288,11 +288,16 @@ class TTRLExecutor:
         
         try:
             # Prepare/clean final output dir so trainer writes fresh files
+            # IMPORTANT: Do not pre-clean if the input model path equals the output path,
+            # because the trainer needs to load the base model before saving back.
             try:
                 import shutil
-                if output_model_path.exists():
-                    logger.info(f"Overwriting existing model directory: {output_model_path}")
-                    shutil.rmtree(output_model_path, ignore_errors=True)
+                if Path(input_model_path).resolve() != output_model_path.resolve():
+                    if output_model_path.exists():
+                        logger.info(f"Overwriting existing model directory: {output_model_path}")
+                        shutil.rmtree(output_model_path, ignore_errors=True)
+                else:
+                    logger.info("Input and output model paths are identical; skipping pre-clean to allow loading base model.")
             except Exception as ce:
                 logger.warning(f"Could not pre-clean output dir {output_model_path}: {ce}")
             # Run DPO training subprocess with real-time output streaming

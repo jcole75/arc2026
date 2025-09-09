@@ -822,12 +822,12 @@ def main():
                             
                     return loss.detach() / self.args.gradient_accumulation_steps
             
-            trainer = EnhancedCausalLMTrainer(
+            # Build common kwargs
+            _trainer_common = dict(
                 model=model,
                 args=training_args,
                 train_dataset=tokenized_train,
                 eval_dataset=tokenized_eval,
-                tokenizer=tokenizer,
                 data_collator=data_collator,
                 max_grad_norm=args.max_grad_norm,
                 add_gradient_noise=args.add_gradient_noise,
@@ -840,15 +840,22 @@ def main():
                 position_weight_scheme=args.position_weight_scheme,
                 position_weight_max=args.position_weight_max,
             )
+            # Prefer new HF API: processing_class over tokenizer; fall back if unsupported
+            try:
+                trainer = EnhancedCausalLMTrainer(processing_class=tokenizer, **_trainer_common)
+            except TypeError as e:
+                if 'processing_class' in str(e):
+                    trainer = EnhancedCausalLMTrainer(tokenizer=tokenizer, **_trainer_common)
+                else:
+                    raise
         else:
             training_args = Seq2SeqTrainingArguments(**training_args_dict)
             
-            trainer = EnhancedSeq2SeqTrainer(
+            _trainer_common = dict(
                 model=model,
                 args=training_args,
                 train_dataset=tokenized_train,
                 eval_dataset=tokenized_eval,  # Will be None if eval_strategy is 'no'
-                tokenizer=tokenizer,
                 data_collator=data_collator,
                 label_smoothing=args.label_smoothing,
                 max_grad_norm=args.max_grad_norm,
@@ -861,6 +868,13 @@ def main():
                 position_weight_scheme=args.position_weight_scheme,
                 position_weight_max=args.position_weight_max,
             )
+            try:
+                trainer = EnhancedSeq2SeqTrainer(processing_class=tokenizer, **_trainer_common)
+            except TypeError as e:
+                if 'processing_class' in str(e):
+                    trainer = EnhancedSeq2SeqTrainer(tokenizer=tokenizer, **_trainer_common)
+                else:
+                    raise
         
         logger.info("Starting training...")
         
