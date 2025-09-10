@@ -8,6 +8,9 @@ Key utilities:
 - calculate_reduced_batch_size_gpu(bs, factor, min_bs): shrink batch on OOM
 - wait_and_clear_gpu_memory(attempt,...): exponential backoff + CUDA cache clear
 - multipredict_adaptive(...): wrapper around multipredict with OOM retries
+
+New:
+- refine_predict_iterative_batch(...): iterative refine-only for seq2seq models
 """
 
 import os, sys, time, signal, logging, warnings, traceback
@@ -36,6 +39,13 @@ except ImportError:
     import config  # noqa: F401
 
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Special tokens used by refine flow (should exist in the trained tokenizer)
+# ---------------------------------------------------------------------------
+REFINE_SEP = "<sep>"
+DRAFT_OPEN = "<draft>"
+DRAFT_CLOSE = "</draft>"
 
 # -----------------------------------------------------------------------------
 # OOM & misc utils
@@ -136,10 +146,14 @@ def get_model(
     sp_kwargs = {"enable_sampling": True, "alpha": float(tokenizer_dropout_rate)} if (tokenizer_dropout_enabled and tokenizer_dropout_rate > 0) else {}
     if sp_kwargs:
         logger.info(f"[Rank {rank}] Tokenizer BPE dropout enabled: {sp_kwargs}")
-    tokenizer = AutoTokenizer.from_pretrained(model_path, **sp_kwargs)
+    tokenizer = AutoTokenizer.from_pretrained(
+        model_path,
+        trust_remote_code=True,
+        **sp_kwargs,
+    )
 
     # Prepare model loading kwargs
-    model_kwargs = {}
+    model_kwargs = {"trust_remote_code": True}
     if attn_implementation:
         model_kwargs['attn_implementation'] = attn_implementation
         logger.info(f"[Rank {rank}] Using attention implementation: {attn_implementation}")
@@ -489,6 +503,70 @@ def multipredict_adaptive(
 
 
 # -----------------------------------------------------------------------------
+# Refine (seq2seq only)
+# -----------------------------------------------------------------------------
+def refine_predict_iterative_batch(
+    model,
+    tokenizer,
+    device,
+    base_prompts,          # list[str] aligned with drafts
+    drafts,                # list[str] initial answers
+    steps=2,
+    *,
+    num_beams=1,
+    temperature=0.0,
+    top_k=None,
+    top_p=None,
+    max_generation_length=600,
+    max_input_length=2048,
+    use_mixed_precision=False,
+):
+    """
+    Iteratively refine drafts for seq2seq models, batched with OOM-adaptive generate.
+    Returns: list[str] refined drafts (same length/order as input).
+    """
+    assert len(base_prompts) == len(drafts), "refine: base_prompts and drafts length mismatch"
+    if not drafts:
+        return drafts
+
+    # one output per input during refine
+    n = len(drafts)
+    cur = drafts[:]
+
+    for _ in range(max(1, int(steps))):
+        refine_prompts = [
+            f"{base_prompts[i]} {REFINE_SEP} DRAFT: {DRAFT_OPEN} {cur[i]} {DRAFT_CLOSE} REFINE:"
+            for i in range(n)
+        ]
+        # Use multipredict_adaptive with seq2seq path (num_return_sequences=1)
+        outs = multippredict_adaptive(
+            model,
+            tokenizer,
+            device,
+            refine_prompts,
+            num_beams=num_beams,
+            num_return_sequences=1,
+            top_k=top_k,
+            top_p=top_p,
+            temperature=temperature,
+            max_generation_length=max_generation_length,
+            max_input_length=max_input_length,
+            use_mixed_precision=use_mixed_precision,
+            use_diverse_beam_search=False,
+            diverse_num_groups=2,
+            diverse_penalty=0.0,
+            oom_reduction_factor=0.5,
+            min_batch_size=1,
+            max_oom_retries=3,
+            model_type="seq2seq",
+            is_causal_lm=False,
+        )
+        # outs is List[List[str]] with inner length 1
+        cur = [ (outs[i][0] if outs[i] and isinstance(outs[i], list) and outs[i][0] else cur[i]) for i in range(n) ]
+    return cur
+
+
+# -----------------------------------------------------------------------------
 # Worker
 # -----------------------------------------------------------------------------
 def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_worker, worker_settings, return_dict_mp):
@@ -522,6 +600,17 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         eval_batch_size = worker_settings.get("eval_batch_size", 16)
         use_dynamic_batching = worker_settings.get("use_dynamic_batching", False)
         max_tokens_batch = worker_settings.get("max_tokens_per_batch", 8192)
+
+        # refine controls (seq2seq only)
+        use_refine_predict = bool(worker_settings.get("use_refine_predict", False)) and (not worker_settings.get("is_causal_lm", False)) and (model_type != "causal_lm")
+        refine_steps = int(worker_settings.get("refine_steps", 2))
+        refine_num_beams = int(worker_settings.get("refine_num_beams", 1))
+        refine_temperature = float(worker_settings.get("refine_temperature", 0.0))
+        refine_top_k = worker_settings.get("refine_top_k", None)
+        refine_top_p = worker_settings.get("refine_top_p", None)
+        refine_max_generation_length = int(worker_settings.get("refine_max_generation_length", worker_settings.get("max_generation_length", 600)))
+        refine_max_input_length = int(worker_settings.get("refine_max_input_length", worker_settings.get("max_input_length", 2048)))
+        refine_use_mixed_precision = bool(worker_settings.get("refine_use_mixed_precision", worker_settings.get("use_mixed_precision_inference", False)))
 
         worker_predictions_map = {}
         infer_data = data_subsets_for_spawn.get(rank, {})
@@ -616,6 +705,48 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                         is_causal_lm=worker_settings.get("is_causal_lm", False),
                         max_length=worker_settings.get("max_length", 4096),
                     )
+
+                    # -------------------- Optional refine pass (seq2seq only) --------------------
+                    if use_refine_predict:
+                        try:
+                            # Flatten (prompt, candidate) pairs
+                            flat_base_prompts, flat_drafts, sizes = [], [], []
+                            for k in range(len(prompts)):
+                                outs_k = texts_batch[k] if k < len(texts_batch) else []
+                                sizes.append(len(outs_k))
+                                if outs_k:
+                                    for cand in outs_k:
+                                        flat_base_prompts.append(prompts[k])
+                                        flat_drafts.append(cand)
+                            if flat_drafts:
+                                refined = refine_predict_iterative_batch(
+                                    model,
+                                    tokenizer,
+                                    device,
+                                    flat_base_prompts,
+                                    flat_drafts,
+                                    steps=refine_steps,
+                                    num_beams=refine_num_beams,
+                                    temperature=refine_temperature,
+                                    top_k=refine_top_k,
+                                    top_p=refine_top_p,
+                                    max_generation_length=refine_max_generation_length,
+                                    max_input_length=refine_max_input_length,
+                                    use_mixed_precision=refine_use_mixed_precision,
+                                )
+                                # Re-pack to original structure
+                                repacked, pos = [], 0
+                                for sz in sizes:
+                                    if sz == 0:
+                                        repacked.append([])
+                                    else:
+                                        repacked.append(refined[pos : pos + sz])
+                                    pos += sz
+                                texts_batch = repacked
+                        except Exception as e:
+                            logger.warning(f"[Rank {rank}] Refine pass failed; using drafts. Error: {e}", exc_info=True)
+                    # -----------------------------------------------------------------------------
+
                     for k, idx in enumerate(orig_idx):
                         ordered[idx] = texts_batch[k] if k < len(texts_batch) else [""] * min(
                             worker_settings.get("num_return_sequences", 1), worker_settings.get("num_beams", 1)

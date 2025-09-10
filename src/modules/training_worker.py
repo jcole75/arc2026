@@ -351,6 +351,8 @@ def main():
         model_kwargs = {}
         if attn_implementation:
             model_kwargs['attn_implementation'] = attn_implementation
+        # Allow loading repositories with custom code implementations (e.g., Nemotron)
+        model_kwargs['trust_remote_code'] = True
         
         if args.is_causal_lm or args.model_type == 'causal_lm':
             model = AutoModelForCausalLM.from_pretrained(args.model_path, **model_kwargs)
@@ -365,7 +367,12 @@ def main():
             sp_model_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
             print(f"Tokenizer BPE dropout enabled with rate (alpha): {args.tokenizer_dropout_rate}. Passing sp_model_kwargs: {sp_model_kwargs}")
         
-        tokenizer = AutoTokenizer.from_pretrained(args.model_path, **(sp_model_kwargs if sp_model_kwargs else {}))
+        # Ensure tokenizer also permits custom code when required
+        tokenizer = AutoTokenizer.from_pretrained(
+            args.model_path,
+            trust_remote_code=True,
+            **(sp_model_kwargs if sp_model_kwargs else {})
+        )
         
         # Fix padding token for causal LM models
         if args.is_causal_lm or args.model_type == 'causal_lm':

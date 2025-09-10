@@ -119,7 +119,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': env_mod.USE_TTRL, #[True,False], #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': [True,False], #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input
@@ -691,6 +691,8 @@ def get_ensemble_settings(model_path: Optional[str] = None) -> Dict[str, Any]:
         'enable_model_ensemble': True,
         'enable_run_tracking': False,
         'iterative_ensemble_mode': False,
+        # Ensure this option is surfaced to callers when present in model config
+        'airv_last_cycle_only': False,
     }
     cfg = MODEL_SETTINGS.get(model_path or '', {}).get('ensembling', {})
     out = defaults.copy()

@@ -249,6 +249,22 @@ def update_augmentation_stats(global_stats: dict, dataset_stats: dict):
         if tot > 0:
             ent['success_rate'] = (prev_r * prev_c + new_r * new_c) / tot
         ent['count'] = tot
+
+def _rebuild_aggregated_predictions(per_model_store: dict, model_ensemble_flags: list, upto_model_idx: int, all_task_keys: list) -> dict:
+    """Compose aggregated predictions from per-model stores up to a given model index,
+    including only models whose enable_model_ensemble flag is True.
+    """
+    agg = {k: [] for k in all_task_keys}
+    for mi in range(0, upto_model_idx + 1):
+        if mi not in per_model_store:
+            continue
+        include = model_ensemble_flags[mi] if mi < len(model_ensemble_flags) else True
+        if not include:
+            continue
+        for tk, grids in per_model_store[mi].items():
+            if tk in agg and grids:
+                agg[tk].extend(grids)
+    return agg
 def postprocess_predictions(
     raw_pred_complex: dict,
     model_basename: str,
@@ -271,6 +287,8 @@ def postprocess_predictions(
     if tgt_run not in per_run_store[model_idx]:
         per_run_store[model_idx][tgt_run] = {k: [] for k in aggregated_store.keys()}
     use_mp = _get_setting(model_settings, "", 'use_mixed_precision_inference', 'inference', False)
+    # Track exactly what this call contributes (per task) so callers can rebuild/compose aggregates
+    run_contrib = {k: [] for k in aggregated_store.keys()}
     for task_key, aug_list in raw_pred_complex.items():
         if task_key not in aggregated_store:
             aggregated_store[task_key] = []
@@ -317,11 +335,16 @@ def postprocess_predictions(
                 run_delta['valid_outputs'] += 1
                 final_grids_this_task.append(final_grid)
         per_run_store[model_idx][tgt_run][task_key].extend(final_grids_this_task)
+        # If self-ensemble is disabled, keep only the latest run's predictions for this model (independent runs)
         if enable_self_ensemble:
             per_model_store[model_idx][task_key].extend(final_grids_this_task)
+        else:
+            per_model_store[model_idx][task_key] = list(final_grids_this_task)
         if enable_model_ensemble:
             aggregated_store[task_key].extend(final_grids_this_task)
-    return run_delta, empty_delta
+        # record contribution for callers to optionally rebuild global aggregate deterministically
+        run_contrib[task_key].extend(final_grids_this_task)
+    return run_delta, empty_delta, run_contrib
 # ======================================================================================
 # Main
 # ======================================================================================
@@ -368,6 +391,8 @@ def main():
     per_run_predictions = {}
     per_model_predictions = {}
     model_paths_for_tracking = []
+    # Track per-model ensemble participation for correct global aggregation
+    model_ensemble_flags = []
     last_score = 0.0
     last_solved = 0
     progress_log = []
@@ -395,6 +420,7 @@ def main():
         enable_model_ens = ens['enable_model_ensemble']
         enable_run_tracking = ens['enable_run_tracking']
         iterative_ens = ens.get('iterative_ensemble_mode', False)
+        model_ensemble_flags.append(bool(enable_model_ens))
         print("\n" + "="*70 + f"\n🚀 {RUN_TITLE}\n📍 Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}\n Type: {model_type.upper()} ({'decoder-only' if is_causal else 'encoder-decoder'})\n TTT: {ttt_enabled}, AIRV: {airv_enabled}, Self-Ensemble Runs: {num_runs}")
         if task_group_size is not None:
             print(f" Task Group Size: {task_group_size}")
@@ -541,7 +567,15 @@ def main():
                 inf_settings = build_inference_settings(current_model_settings, model_path_current, airv_enabled)
                 raw_pred = predict_distributed(model_for_infer, inf_payload, list(inf_payload.keys()), inf_settings)
                 _safe_gpu_clear()
-                run_delta, _ = postprocess_predictions(raw_pred, model_basename, current_model_settings, per_run_predictions, per_model_predictions, aggregated_predictions, model_idx, 0, counters, enable_self_ens, enable_model_ens, averaged_mode=True)
+                # Build per-model aggregate only; rebuild global aggregation explicitly after
+                run_delta, _, _ = postprocess_predictions(
+                    raw_pred, model_basename, current_model_settings,
+                    per_run_predictions, per_model_predictions, aggregated_predictions,
+                    model_idx, 0, counters, enable_self_ens, False, averaged_mode=True
+                )
+                aggregated_predictions = _rebuild_aggregated_predictions(
+                    per_model_predictions, model_ensemble_flags, model_idx, all_task_keys_for_submission
+                )
                 run_stats.update(run_delta)
                 del raw_pred
                 _safe_gpu_clear()
@@ -722,7 +756,15 @@ def main():
                             raw_pred = {}
                         _safe_gpu_clear()
                     print(f"Post-processing {sum(len(v) for v in raw_pred.values())} augmented predictions ...")
-                    run_delta, _ = postprocess_predictions(raw_pred, model_basename, current_model_settings, per_run_predictions, per_model_predictions, aggregated_predictions, model_idx, run_num, counters, enable_self_ens, enable_model_ens)
+                    # Build per-model aggregate only; rebuild global aggregation explicitly after
+                    run_delta, _, _ = postprocess_predictions(
+                        raw_pred, model_basename, current_model_settings,
+                        per_run_predictions, per_model_predictions, aggregated_predictions,
+                        model_idx, run_num, counters, enable_self_ens, False
+                    )
+                    aggregated_predictions = _rebuild_aggregated_predictions(
+                        per_model_predictions, model_ensemble_flags, model_idx, all_task_keys_for_submission
+                    )
                     run_stats.update(run_delta)
                     del raw_pred
                     _safe_gpu_clear()
