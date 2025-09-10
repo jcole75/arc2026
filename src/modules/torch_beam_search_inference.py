@@ -13,6 +13,7 @@ import pandas as pd
 import torch
 from torch.utils.data import Dataset as TorchDataset, DataLoader
 from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
+from .grid_utils import output_to_grid
 
 logger = logging.getLogger(__name__)
 
@@ -141,9 +142,30 @@ def generate_beam_search_candidates(
 
 # ------------------------- Candidate filtering -> DPO pairs -------------------------
 
-def _select_incorrects(cands: List[str], correct: str, k: Optional[int], strategy: str, diff_method: str) -> List[str]:
+def _normalize_k(k: Optional[object], max_len: int) -> Optional[int]:
+    """Normalize k to a safe integer within [0, max_len]. Returns None for unlimited."""
+    if k is None:
+        return None
+    try:
+        if isinstance(k, (list, tuple)):
+            k_ints = [int(x) for x in k if x is not None]
+            k = max(k_ints) if k_ints else None
+        else:
+            k = int(k)
+    except Exception:
+        k = None
+    if k is None:
+        return None
+    if k < 0:
+        k = 0
+    return min(k, max_len)
+
+
+def _select_incorrects(cands: List[str], correct: str, k: Optional[object], strategy: str, diff_method: str) -> List[str]:
     cands = [c for c in cands if c and c != correct]
-    if not k: return cands
+    k_norm = _normalize_k(k, len(cands))
+    if not k_norm:
+        return cands
     if diff_method == "rowwise_char":
         scored = [(rowwise_char_diff(correct, c), c) for c in cands]
     else:
@@ -151,15 +173,15 @@ def _select_incorrects(cands: List[str], correct: str, k: Optional[int], strateg
         scored = [(0.0 if (correct.strip() == c.strip()) else 1.0, c) for c in cands]
 
     if strategy == "max_diff":
-        scored.sort(key=lambda x: x[0], reverse=True); return [c for _, c in scored[:k]]
+        scored.sort(key=lambda x: x[0], reverse=True); return [c for _, c in scored[:k_norm]]
     if strategy == "min_diff":
-        scored.sort(key=lambda x: x[0]); return [c for _, c in scored[:k]]
+        scored.sort(key=lambda x: x[0]); return [c for _, c in scored[:k_norm]]
     if strategy == "min_max_diff":
-        scored.sort(key=lambda x: x[0]); half = k // 2
+        scored.sort(key=lambda x: x[0]); half = k_norm // 2
         low = [c for _, c in scored[:half]]
-        high = [c for _, c in scored[-(k - half):]] if k > half else []
+        high = [c for _, c in scored[-(k_norm - half):]] if k_norm > half else []
         return low + high
-    return cands[:k]
+    return cands[:k_norm]
 
 
 def filter_incorrect_candidates(
@@ -170,6 +192,7 @@ def filter_incorrect_candidates(
     selection_strategy: str = "max_diff",
     diff_method: str = "rowwise_char",
     exclude_when_first_correct: bool = True,
+    prefer_unparsable_as_negative: bool = False,
 ) -> pd.DataFrame:
     candidate_cols = candidate_cols or [c for c in df_with_candidates.columns if c.startswith("candidate_")]
     rows = []
@@ -187,7 +210,26 @@ def filter_incorrect_candidates(
                 continue
 
         cands = [str(r[c]).strip() for c in candidate_cols if isinstance(r[c], str)]
-        for cand in _select_incorrects(cands, correct, samples_per_task, selection_strategy, diff_method):
+
+        # Optionally prioritize unparsable generations as negatives
+        chosen: List[str] = []
+        k_norm = _normalize_k(samples_per_task, len(cands))
+        if prefer_unparsable_as_negative and cands:
+            unparsable = [c for c in cands if output_to_grid(c) is None]
+            parsable = [c for c in cands if c not in unparsable]
+            if k_norm is None:
+                # Unlimited negatives: take all unparsable first, then all parsable
+                chosen = list(unparsable) + _select_incorrects(parsable, correct, None, selection_strategy, diff_method)
+            else:
+                take_u = min(k_norm, len(unparsable))
+                chosen = list(unparsable[:take_u])
+                rem = k_norm - take_u
+                if rem > 0 and parsable:
+                    chosen.extend(_select_incorrects(parsable, correct, rem, selection_strategy, diff_method))
+        else:
+            chosen = _select_incorrects(cands, correct, k_norm, selection_strategy, diff_method)
+
+        for cand in chosen:
             rows.append({
                 "prompt": prompt,
                 "correct_answer": correct,
@@ -223,6 +265,7 @@ def run_beam_search_for_ttrl(
     selection_strategy: str = "max_diff",
     diff_method: str = "rowwise_char",
     exclude_when_first_correct: bool = True,
+    prefer_unparsable_as_negative: bool = False,
 ) -> str:
     logging.basicConfig(level=logging.INFO)
     logger.info("[Torch] Starting beam search candidate generation for TTRL")
@@ -235,6 +278,7 @@ def run_beam_search_for_ttrl(
     dpo_df = filter_incorrect_candidates(
         cdf, samples_per_task=samples_per_task, selection_strategy=selection_strategy,
         diff_method=diff_method, exclude_when_first_correct=exclude_when_first_correct,
+        prefer_unparsable_as_negative=prefer_unparsable_as_negative,
     )
     dpo_df.to_csv(output_file, index=False)
     logger.info("[Torch] Saved %d DPO training pairs to %s", len(dpo_df), output_file)
@@ -271,6 +315,7 @@ if __name__ == "__main__":
     ap.add_argument("--selection_strategy", default="max_diff", choices=["max_diff", "min_diff", "min_max_diff"])
     ap.add_argument("--diff_method", default="rowwise_char", choices=["rowwise_char", "wordwise"])
     ap.add_argument("--exclude_when_first_correct", action="store_true")
+    ap.add_argument("--prefer_unparsable_as_negative", action="store_true")
     args = ap.parse_args()
 
     tok = AutoTokenizer.from_pretrained(args.model_path)
@@ -284,4 +329,5 @@ if __name__ == "__main__":
         temperature=args.temperature, samples_per_task=args.samples_per_task,
         selection_strategy=args.selection_strategy, diff_method=args.diff_method,
         exclude_when_first_correct=args.exclude_when_first_correct,
+        prefer_unparsable_as_negative=args.prefer_unparsable_as_negative,
     )

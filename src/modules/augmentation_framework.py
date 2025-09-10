@@ -390,16 +390,61 @@ class MixupAugmentation(AugmentationBase):
     def __init__(self):
         super().__init__("mixup", reversible=False)
         self.other_tasks: List[Dict] = []
+        cfg = AUGMENTATION_CONFIG.get("mixup", {})
+        self.overlay_mode: str = str(cfg.get("overlay_mode", "replace_nonzero"))
+        try:
+            self.shift_inc: int = int(cfg.get("color_shift_increment", 1))
+        except Exception:
+            self.shift_inc = 1
 
     def set_task_pool(self, tasks: List[Dict]):
         self.other_tasks = tasks or []
 
-    def _mix(self, g1: List[List[int]], g2: List[List[int]]) -> Optional[List[List[int]]]:
+    def _mix(self, g1: List[List[int]], g2: List[List[int]], align: str = "center") -> Optional[List[List[int]]]:
+        """Overlay smaller grid onto larger at alignment.
+        Modes:
+          - replace_nonzero: foreground non-zero cells replace background.
+          - add_mod: add foreground to background modulo 10 in overlap.
+        align in {topleft, topright, bottomleft, bottomright, center}.
+        """
         try:
-            H = max(len(g1), len(g2))
-            W = max(len(g1[0]) if g1 else 0, len(g2[0]) if g2 else 0)
-            p1, p2 = _pad_to(g1, H, W), _pad_to(g2, H, W)
-            return [[(a + b) % 10 for a, b in zip(r1, r2)] for r1, r2 in zip(p1, p2)]
+            if not g1 or not g2:
+                return None
+            h1, w1 = len(g1), (len(g1[0]) if g1 and g1[0] else 0)
+            h2, w2 = len(g2), (len(g2[0]) if g2 and g2[0] else 0)
+            area1, area2 = h1 * w1, h2 * w2
+            bg, fg = (g1, g2) if area1 >= area2 else (g2, g1)
+            Hb, Wb = len(bg), (len(bg[0]) if bg and bg[0] else 0)
+            Hf, Wf = len(fg), (len(fg[0]) if fg and fg[0] else 0)
+
+            if align == "topleft":
+                r0, c0 = 0, 0
+            elif align == "topright":
+                r0, c0 = 0, max(0, Wb - Wf)
+            elif align == "bottomleft":
+                r0, c0 = max(0, Hb - Hf), 0
+            elif align == "bottomright":
+                r0, c0 = max(0, Hb - Hf), max(0, Wb - Wf)
+            else:  # center
+                r0 = max(0, (Hb - Hf) // 2)
+                c0 = max(0, (Wb - Wf) // 2)
+
+            out = [row[:] for row in bg]
+            for r in range(Hf):
+                rr = r0 + r
+                if rr >= Hb:
+                    break
+                for c in range(Wf):
+                    cc = c0 + c
+                    if cc >= Wb:
+                        break
+                    if self.overlay_mode == "add_mod":
+                        out[rr][cc] = (out[rr][cc] + fg[r][c]) % 10
+                    else:
+                        v = fg[r][c]
+                        if v != 0:
+                            out[rr][cc] = v
+            return out
         except Exception as e:
             debug_print(f"Error mixing grids: {e}")
             return None
@@ -425,6 +470,7 @@ class MixupAugmentation(AugmentationBase):
                     other = choice(self.other_tasks)
                 if not self.valid_task(other):
                     continue
+                align_choice = choice(["topleft", "topright", "bottomleft", "bottomright", "center"])
                 mixed_train = []
                 for j, ex in enumerate(task.get("train", [])):
                     if not self.valid_example(ex) or j >= len(other.get("train", [])):
@@ -432,17 +478,30 @@ class MixupAugmentation(AugmentationBase):
                     oex = other["train"][j]
                     if not self.valid_example(oex):
                         continue
-                    mi, mo = self._mix(ex["input"], oex["input"]), self._mix(ex["output"], oex["output"])
-                    if mi and mo:
+                    # Optional color shift of foreground before overlay
+                    oi = oex["input"]
+                    oo = oex.get("output")
+                    if self.shift_inc:
+                        def _shift(g):
+                            return [[(v + self.shift_inc) % 10 for v in row] for row in g]
+                        oi = _shift(oi)
+                        if oo is not None:
+                            oo = _shift(oo)
+                    mi = self._mix(ex["input"], oi, align_choice)
+                    mo = self._mix(ex["output"], oo, align_choice) if oo is not None else None
+                    if mi is not None and mo is not None:
                         mixed_train.append({"input": mi, "output": mo})
                 if not mixed_train:
                     continue
                 shuffle(mixed_train)
-                ti = self._mix(task["test"][0]["input"], other.get("test", [{}])[0].get("input", task["test"][0]["input"]))
+                toi = other.get("test", [{}])[0].get("input", task["test"][0]["input"]) or task["test"][0]["input"]
+                if self.shift_inc:
+                    toi = [[(v + self.shift_inc) % 10 for v in row] for row in toi]
+                ti = self._mix(task["test"][0]["input"], toi, align_choice)
                 if not ti:
                     continue
                 augmented.append({"train": mixed_train, "test": [{"input": ti}]})
-                decs.append({"type": "mixup", "mix_ratio": 0.5})
+                decs.append({"type": "mixup", "mix_ratio": 0.5, "alignment": align_choice, "overlay_mode": self.overlay_mode})
             except Exception as e:
                 debug_print(f"Error in mixup augmentation {i}: {e}")
         return augmented, decs
@@ -544,6 +603,12 @@ class CombinedAugmentation(AugmentationBase):
 class CombineAugmentation(AugmentationBase):
     def __init__(self):
         super().__init__("combine", reversible=True)
+        cfg = AUGMENTATION_CONFIG.get("combine", {})
+        self._enforce_seq_shift: bool = bool(cfg.get("enforce_sequential_color_shift", True))
+        try:
+            self._shift_inc: int = int(cfg.get("color_shift_increment", 1))
+        except Exception:
+            self._shift_inc = 1
 
     # ---- Public API ----
 
@@ -562,8 +627,15 @@ class CombineAugmentation(AugmentationBase):
             success = False
             for _ in range(attempts):
                 try:
-                    m = method or choice(methods)
-                    k = num_to_combine or randint(2, min(max_combine, 3))
+                    m_raw = method or choice(methods)
+                    k = num_to_combine or randint(2, max(2, int(max_combine)))
+                    # Resolve grid placeholder to a concrete shape if selected
+                    if m_raw.startswith("grid") and not re.match(r"grid_\d+x\d+", m_raw):
+                        r, c = self._choose_grid_dims(max(2, k))
+                        k = r * c
+                        m = f"grid_{r}x{c}"
+                    else:
+                        m = m_raw
                     result = self._create_combined_task(task, k, m, augment_train_pairs)
                     if not result or result[0] is None:
                         continue
@@ -721,7 +793,24 @@ class CombineAugmentation(AugmentationBase):
     @staticmethod
     def _expected_dims(method: str, sizes: List[Dict]) -> Tuple[int, int]:
         n = len(sizes)
-        if method == "horizontal":
+        # Grid method: parse grid_RxC
+        if method.startswith("grid_"):
+            try:
+                shp = method.split("_", 1)[1]
+                r_str, c_str = shp.split("x")
+                R, C = int(r_str), int(c_str)
+            except Exception:
+                R, C = 1, n
+            # Row heights: max height per row; Col widths: max width per col
+            row_heights = [0] * R
+            col_widths = [0] * C
+            for idx, s in enumerate(sizes[: R * C]):
+                rr, cc = divmod(idx, C)
+                row_heights[rr] = max(row_heights[rr], int(s.get("height", 0)))
+                col_widths[cc] = max(col_widths[cc], int(s.get("width", 0)))
+            h = sum(row_heights)
+            w = sum(col_widths)
+        elif method == "horizontal":
             h = max(s.get("height", 0) for s in sizes)
             w = sum(s.get("width", 0) for s in sizes)
         elif method == "vertical":
@@ -738,31 +827,87 @@ class CombineAugmentation(AugmentationBase):
             w = sum(s.get("width", 0) for s in sizes)
         return h, w
 
+    @staticmethod
+    def _choose_grid_dims(k: int) -> Tuple[int, int]:
+        """Pick near-square grid dims R x C for k items, R,C>=1, R<=C.
+        Prefer factors when possible; else fall back to 1 x k.
+        """
+        if k <= 0:
+            return 1, 1
+        # Perfect square near sqrt
+        best = (1, k)
+        diff = k - 1
+        r = 1
+        while r * r <= k:
+            if k % r == 0:
+                c = k // r
+                if c < r:
+                    r, c = c, r
+                if c - r < diff:
+                    diff = c - r
+                    best = (r, c)
+            r += 1
+        return best
+
     def _create_combined_task(self, task: Dict, num_to_combine: int, method: str, augment_train_pairs: bool = True) -> Tuple[Optional[Dict], List[Dict], List[Dict]]:
         import copy
         original_train = task.get("train", [])
         variation = choice(["train_more", "test_more", "same"])  # variety strategy
         train_k = num_to_combine if variation != "test_more" else max(2, num_to_combine - 1)
         test_k = num_to_combine if variation != "train_more" else max(2, num_to_combine - 1)
+        # Enforce exact count for grid layouts
+        if isinstance(method, str) and method.startswith("grid_"):
+            try:
+                shp = method.split("_", 1)[1]
+                R, C = map(int, shp.split("x"))
+                required = max(1, R * C)
+                train_k = required
+                test_k = required
+            except Exception:
+                pass
 
-        # Build training variants
-        train_variants = []
-        for i in range(train_k):
-            v = copy.deepcopy(task) if i == 0 else self._create_task_variant(task, i, "enhanced")
-            train_variants.append(v)
+        # Build training variants (optionally enforce sequential color shifts)
+        train_variants: List[Dict] = []
+        if self._enforce_seq_shift:
+            for i in range(train_k):
+                if i == 0:
+                    v = copy.deepcopy(task)
+                else:
+                    shift = (i * self._shift_inc) % 10
+                    v = self._apply_color_shift(task, shift)
+                train_variants.append(v)
+        else:
+            for i in range(train_k):
+                v = copy.deepcopy(task) if i == 0 else self._create_task_variant(task, i, "enhanced")
+                train_variants.append(v)
 
         # Build test variants + transform info
         test_variants, transforms, sizes = [], [], []
-        for i in range(test_k):
-            if i == 0:
-                v, info = copy.deepcopy(task), {"type": "original", "params": None, "variant_index": 0}
-            else:
-                v, info = self._create_task_variant_with_transform_info(task, i, "enhanced")
-            test_variants.append(v)
-            transforms.append(info)
-            ti = v.get("test", [{}])[0].get("input", [])
-            if ti:
-                sizes.append({"width": len(ti[0]) if ti and ti[0] else 1, "height": len(ti)})
+        if self._enforce_seq_shift:
+            for i in range(test_k):
+                if i == 0:
+                    v = copy.deepcopy(task)
+                    info = {"type": "original", "params": None, "variant_index": 0}
+                else:
+                    shift = (i * self._shift_inc) % 10
+                    v = self._apply_color_shift(task, shift)
+                    info = {"type": "color_shift", "params": shift, "variant_index": i}
+                test_variants.append(v)
+                transforms.append(info)
+                ti = v.get("test", [{}])[0].get("input", [])
+                if ti:
+                    sizes.append({"width": len(ti[0]) if ti and ti[0] else 1, "height": len(ti)})
+        else:
+            for i in range(test_k):
+                if i == 0:
+                    v, info = copy.deepcopy(task), {"type": "original", "params": None, "variant_index": 0}
+                else:
+                    v, info = self._create_task_variant_with_transform_info(task, i, "enhanced")
+                test_variants.append(v)
+                transforms.append(info)
+                ti = v.get("test", [{}])[0].get("input", [])
+                if ti:
+                    sizes.append({"width": len(ti[0]) if ti and ti[0] else 1, "height": len(ti)})
 
         # Build combined training pairs if requested
         combined_train: List[Dict] = []
@@ -942,7 +1087,24 @@ class CombineAugmentation(AugmentationBase):
             return [], [], False
 
         # pre-limit checks
-        if method == "horizontal":
+        if method.startswith("grid_"):
+            try:
+                shp = method.split("_", 1)[1]
+                R, C = map(int, shp.split("x"))
+            except Exception:
+                R, C = 1, len(valid)
+            # Compute expected overall dims based on row/col maxima
+            row_heights = [0] * R
+            col_widths = [0] * C
+            for idx, s in enumerate(sizes[: R * C]):
+                rr, cc = divmod(idx, C)
+                row_heights[rr] = max(row_heights[rr], s["height"])
+                col_widths[cc] = max(col_widths[cc], s["width"])
+            W, H = sum(col_widths), sum(row_heights)
+            if W > 200 or H > 200:
+                debug_print(f"Combine validation failed: Combined grid too large ({W}x{H}) for grid {R}x{C}")
+                return [], [], False
+        elif method == "horizontal":
             W, H = sum(s["width"] for s in sizes), max(s["height"] for s in sizes)
             if W > 200 or H > 100:
                 debug_print(f"Combine validation failed: Combined horizontal too large ({W}x{H})")
@@ -967,7 +1129,9 @@ class CombineAugmentation(AugmentationBase):
             return [], [], False
 
         # actual combine
-        if method == "horizontal":
+        if method.startswith("grid_"):
+            out = self._combine_grid(valid, method)
+        elif method == "horizontal":
             out = self._combine_h(valid)
         elif method == "vertical":
             out = self._combine_v(valid)
@@ -1046,10 +1210,61 @@ class CombineAugmentation(AugmentationBase):
                         out[r].extend([dom] * W)
             return out
 
+    def _combine_grid(self, grids: List[List[List[int]]], method: str) -> List[List[int]]:
+        # Parse shape
+        try:
+            shp = method.split("_", 1)[1]
+            R, C = map(int, shp.split("x"))
+        except Exception:
+            R, C = 1, len(grids)
+        total = R * C
+        cells = grids[:total]
+        # If not enough cells, pad with copies of the last grid to fill the grid
+        if len(cells) < total:
+            filler = cells[-1] if cells else ([[0]],)
+            while len(cells) < total:
+                cells.append(filler)
+        # Compute per-row height and per-col width
+        row_heights = [0] * R
+        col_widths = [0] * C
+        for idx, g in enumerate(cells):
+            rr, cc = divmod(idx, C)
+            row_heights[rr] = max(row_heights[rr], len(g))
+            col_widths[cc] = max(col_widths[cc], len(g[0]) if g and g[0] else 0)
+        H = sum(row_heights)
+        W = sum(col_widths)
+        # Initialize canvas with 0s (will get overwritten fully)
+        out: List[List[int]] = [[0] * W for _ in range(H)]
+        # Place each grid in its cell aligned top-left, pad with its dominant color
+        r_off = 0
+        for rr in range(R):
+            c_off = 0
+            for cc in range(C):
+                idx = rr * C + cc
+                if idx >= len(cells):
+                    break
+                g = cells[idx]
+                gh = len(g)
+                gw = len(g[0]) if g and g[0] else 0
+                cell_h = row_heights[rr]
+                cell_w = col_widths[cc]
+                dom = _dominant_color(g)
+                for r in range(cell_h):
+                    for c in range(cell_w):
+                        if r < gh and c < gw:
+                            out[r_off + r][c_off + c] = g[r][c]
+                        else:
+                            out[r_off + r][c_off + c] = dom
+                c_off += cell_w
+            r_off += row_heights[rr]
+        return out
+
     def _split_combined_grid(self, grid: List[List[int]], method: str, sizes: List[Dict], sep_color: int = 9) -> Tuple[List[List[List[int]]], bool]:
         if not grid or not sizes:
             debug_print("Split failed: Empty grid or missing sizes")
             return [], False
+        if method.startswith("grid_"):
+            return self._split_grid(grid, method, sizes)
         if method == "horizontal":
             return self._split_h(grid, sizes)
         if method == "vertical":
@@ -1060,6 +1275,46 @@ class CombineAugmentation(AugmentationBase):
             return self._split_sep(grid, sizes, sep_color, direction="vertical")
         debug_print(f"Split failed: Unknown method '{method}'")
         return [], False
+
+    def _split_grid(self, grid: List[List[int]], method: str, sizes: List[Dict]) -> Tuple[List[List[List[int]]], bool]:
+        # Parse shape
+        try:
+            shp = method.split("_", 1)[1]
+            R, C = map(int, shp.split("x"))
+        except Exception:
+            return [], False
+        total = R * C
+        if not sizes or len(sizes) < total:
+            return [], False
+        # Compute row heights and col widths using expected maxima (as in combine)
+        row_heights = [0] * R
+        col_widths = [0] * C
+        for idx, s in enumerate(sizes[:total]):
+            rr, cc = divmod(idx, C)
+            row_heights[rr] = max(row_heights[rr], int(s.get("height", 0)))
+            col_widths[cc] = max(col_widths[cc], int(s.get("width", 0)))
+        parts: List[List[List[int]]] = []
+        r0 = 0
+        idx = 0
+        for rr in range(R):
+            c0 = 0
+            for cc in range(C):
+                if idx >= total:
+                    break
+                cell_h = row_heights[rr]
+                cell_w = col_widths[cc]
+                # Slice the cell region
+                block = [row[c0:c0 + cell_w] for row in grid[r0:r0 + cell_h]]
+                # Crop back to original size for this cell
+                s = sizes[idx]
+                h = int(s.get("height", 0))
+                w = int(s.get("width", 0))
+                block = [row[:w] for row in block[:h]]
+                parts.append(block)
+                c0 += cell_w
+                idx += 1
+            r0 += row_heights[rr]
+        return parts, True
 
     def _split_h(self, grid: List[List[int]], sizes: List[Dict]) -> Tuple[List[List[List[int]]], bool]:
         parts, c = [], 0
@@ -1131,7 +1386,13 @@ class CombineAugmentation(AugmentationBase):
 
 class AugmentationManager:
     def __init__(self):
-        swap_prob = AUGMENTATION_CONFIG.get("input_output_swap", {}).get("swap_probability", 0.5)
+        swap_raw = AUGMENTATION_CONFIG.get("input_output_swap", {}).get("swap_probability", 0.5)
+        if isinstance(swap_raw, (list, tuple)):
+            swap_raw = swap_raw[0] if swap_raw else 0.5
+        try:
+            swap_prob = float(swap_raw)
+        except Exception:
+            swap_prob = 0.5
         self.augmentations: Dict[str, AugmentationBase] = {
             "geometric": GeometricAugmentation(),
             "color": ColorAugmentation(),
@@ -1148,9 +1409,19 @@ class AugmentationManager:
     def get_augmentations_for_use_case(self, use_case: str) -> List[AugmentationBase]:
         enabled: List[AugmentationBase] = []
         for name, cfg in AUGMENTATION_CONFIG.items():
-            if not cfg.get("enabled", False):
+            # Some configs may be expressed as lists to support implicit grid sweep.
+            # Resolve booleans by taking the first list element when encountered.
+            def _as_bool(v, default=False):
+                try:
+                    if isinstance(v, (list, tuple)):
+                        return bool(v[0]) if v else bool(default)
+                    return bool(v)
+                except Exception:
+                    return bool(default)
+
+            if not _as_bool(cfg.get("enabled", False), False):
                 continue
-            if not cfg.get(f"use_for_{use_case}", False):
+            if not _as_bool(cfg.get(f"use_for_{use_case}", False), False):
                 continue
             aug = self.augmentations.get(name)
             if aug is not None:
@@ -1160,7 +1431,14 @@ class AugmentationManager:
     @staticmethod
     def _weight_for(name: str, use_case: str) -> float:
         cfg = AUGMENTATION_CONFIG.get(name, {})
-        return float(cfg.get(f"weight_{use_case}", cfg.get("weight", 1.0)))
+        raw = cfg.get(f"weight_{use_case}", cfg.get("weight", 1.0))
+        # Accept list-valued weights (implicit grid): pick first element
+        try:
+            if isinstance(raw, (list, tuple)):
+                raw = raw[0] if raw else 1.0
+            return float(raw)
+        except Exception:
+            return 1.0
 
     def set_task_pool_for_mixup(self, tasks: List[Dict]):
         aug = self.augmentations.get("mixup")

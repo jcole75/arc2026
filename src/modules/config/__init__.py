@@ -210,5 +210,7 @@ current_run_logger = _log.current_run_logger
 
 detect_list_parameters = _grid.detect_list_parameters
 expand_model_configurations = _grid.expand_model_configurations
+detect_list_parameters_in_augmentations = _grid.detect_list_parameters_in_augmentations
+expand_augmentation_configurations = _grid.expand_augmentation_configurations
 STANDARD_PARAMETER_GRIDS = _grid.STANDARD_PARAMETER_GRIDS
 create_grid_search = _grid.create_grid_search

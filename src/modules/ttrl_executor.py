@@ -163,6 +163,7 @@ class TTRLExecutor:
             selection_strategy=beam_config.get('selection_strategy', 'max_diff'),
             diff_method=beam_config.get('diff_method', 'rowwise_char'),
             exclude_when_first_correct=beam_config.get('exclude_when_first_correct', True),
+            prefer_unparsable_as_negative=beam_config.get('prefer_unparsable_as_negative', False),
         )
         logger.info("PyTorch beam search completed successfully")
         # Ensure absolute path for downstream subprocess

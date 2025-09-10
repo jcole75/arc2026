@@ -65,12 +65,17 @@ def _safe_gpu_clear():
     gc.collect()
     if torch and torch.cuda.is_available():
         torch.cuda.empty_cache()
+def _resolve_scalar(value):
+    if isinstance(value, (list, tuple)):
+        return value[0] if value else None
+    return value
+
 def _get_setting(model_settings: dict, model_path: str, name: str, section: str | None = None, default=None):
     if section and section in model_settings and name in model_settings[section]:
-        return model_settings[section][name]
+        return _resolve_scalar(model_settings[section][name])
     if name in model_settings:
-        return model_settings[name]
-    return get_nested_setting(name, section, default, model_path)
+        return _resolve_scalar(model_settings[name])
+    return _resolve_scalar(get_nested_setting(name, section, default, model_path))
 def _apply_persistent_overrides(is_kaggle: bool):
     cfg_file = '/kaggle/working/notebook_config.json' if is_kaggle else 'notebook_config.json'
     if os.path.exists(cfg_file):

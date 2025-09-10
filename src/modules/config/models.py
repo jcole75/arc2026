@@ -41,8 +41,8 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'airv_enabled': True,
             'ttt_enabled': True,
             'max_input_length': 3200,
-            'max_target_length': 1200,
-            'max_generation_length': 1200,
+            'max_target_length': 800,
+            'max_generation_length': 800,
             'enable_token_filtering': False,  # Disable token filtering completely for this model
             'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
@@ -67,7 +67,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'gradient_checkpointing': False,
             'use_bf16': True,
             'use_fp16': False,
-            'train_batch_size': 3,
+            'train_batch_size': 2,
             'trainable_layer_patterns': None,
             'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
             'logging_steps': 10,
@@ -119,7 +119,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': [True,False], #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': env_mod.USE_TTRL, #[True,False], #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input
@@ -138,7 +138,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'enabled': env_mod.USE_TTRL,                # Enable DPO training phase
                 'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
                 'num_train_epochs': 1.0,        # Number of DPO training epochs
-                'batch_size': 2,                # DPO training batch size per device
+                'batch_size': 5,                # DPO training batch size per device
                 'beta': 0.6,                    # DPO temperature parameter
                 'reference_free': False,        # Use reference-free DPO
                 'warmup_steps': 5,             # Warmup steps for DPO
@@ -156,7 +156,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False,      # Track and report scores for individual runs
-            'iterative_ensemble_mode': False,
+            'iterative_ensemble_mode': [False,True], # False: all at once; True: iterative until convergence
             'airv_last_cycle_only': False
         }
     },
@@ -649,6 +649,14 @@ MODEL_SETTINGS: Dict[str, Any] = {
     },
 }
 
+def _resolve_scalar(value: Any) -> Any:
+    """If value is a list/tuple intended for implicit-grid, return its first element.
+    Leaves other types unchanged. Returns None for empty lists.
+    """
+    if isinstance(value, (list, tuple)):
+        return value[0] if value else None
+    return value
+
 
 def get_model_type(model_path: Optional[str] = None) -> str:
     if model_path is None and MODEL_PATHS:
@@ -662,7 +670,7 @@ def get_nested_setting(setting_name: str, section: str, default_value: Any, mode
     mc = MODEL_SETTINGS.get(model_path or '', {})
     sec = mc.get(section, {}) if isinstance(mc, dict) else {}
     if setting_name in sec:
-        return sec[setting_name]
+        return _resolve_scalar(sec[setting_name])
     if mc.get('general', {}).get('model_type') == 'causal_lm':
         if setting_name == 'max_input_length':
             return get_nested_setting('max_length', section, 4096, model_path)
@@ -672,7 +680,7 @@ def get_nested_setting(setting_name: str, section: str, default_value: Any, mode
             return min(max_len // 4, base)
         if setting_name == 'max_generation_length':
             return default_value if default_value is not None else 600
-    return default_value
+    return _resolve_scalar(default_value)
 
 
 def get_ensemble_settings(model_path: Optional[str] = None) -> Dict[str, Any]:
@@ -686,8 +694,8 @@ def get_ensemble_settings(model_path: Optional[str] = None) -> Dict[str, Any]:
     }
     cfg = MODEL_SETTINGS.get(model_path or '', {}).get('ensembling', {})
     out = defaults.copy()
-    out.update({k: v for k, v in cfg.items() if k in defaults})
-    return out
+    out.update({k: _resolve_scalar(v) for k, v in cfg.items() if k in defaults})
+    return {k: _resolve_scalar(v) for k, v in out.items()}
 
 
 def get_ttrl_config(model_path: str) -> Optional[Dict[str, Any]]:

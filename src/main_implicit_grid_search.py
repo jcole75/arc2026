@@ -17,18 +17,29 @@ import time, copy, importlib, argparse, traceback, os, json
 from typing import List, Dict, Any
 
 from .modules import config as config_mod
-from .modules.config import expand_model_configurations, MODEL_SETTINGS
+from .modules.config import (
+    expand_model_configurations,
+    expand_augmentation_configurations,
+    MODEL_SETTINGS,
+    AUGMENTATION_CONFIG,
+)
 from .modules.implicit_grid_reporting import write_reports, extract_score_from_latest_run
 from .modules.scoring import score_submission, get_solutions_path
 
 
-def run_single_combination(expanded_settings: Dict[str, Any], combination_id: int) -> Dict[str, Any]:
+def run_single_combination(expanded_settings: Dict[str, Any], combination_id: int, aug_settings: Dict[str, Any] | None = None) -> Dict[str, Any]:
     """Run one configuration combination, returning metadata dict."""
     # Backup original
     original = copy.deepcopy(config_mod.MODEL_SETTINGS)
+    original_aug = copy.deepcopy(config_mod.AUGMENTATION_CONFIG)
     config_mod.MODEL_SETTINGS.clear()
     for k, v in expanded_settings.items():
         config_mod.MODEL_SETTINGS[k] = v
+    if aug_settings is not None:
+        # Mutate in place to preserve references held by other modules
+        config_mod.AUGMENTATION_CONFIG.clear()
+        for k, v in aug_settings.items():
+            config_mod.AUGMENTATION_CONFIG[k] = v
 
     start = time.time()
     status = 'success'
@@ -157,6 +168,10 @@ def run_single_combination(expanded_settings: Dict[str, Any], combination_id: in
         config_mod.MODEL_SETTINGS.clear()
         for k, v in original.items():
             config_mod.MODEL_SETTINGS[k] = v
+        # Restore augmentation config
+        config_mod.AUGMENTATION_CONFIG.clear()
+        for k, v in original_aug.items():
+            config_mod.AUGMENTATION_CONFIG[k] = v
     duration = time.time() - start
     return {
         'combination_id': combination_id,
@@ -175,18 +190,35 @@ def main():
     ap.add_argument('--max-combinations', type=int, default=None, help='Limit number of combinations')
     args = ap.parse_args()
 
-    combinations = expand_model_configurations(config_mod.MODEL_SETTINGS)
-    if args.max_combinations is not None:
-        combinations = combinations[:args.max_combinations]
+    model_combos = expand_model_configurations(config_mod.MODEL_SETTINGS)
+    aug_combos = expand_augmentation_configurations(config_mod.AUGMENTATION_CONFIG)
 
-    print(f"📊 Implicit grid search: {len(combinations)} combinations detected")
+    # Cross-product of model + augmentation combinations
+    combined: List[Dict[str, Any]] = []
+    for mc in model_combos:
+        for ac in aug_combos:
+            cid = len(combined)
+            params = {}
+            params.update(mc.get('parameters_used', {}))
+            params.update(ac.get('parameters_used', {}))
+            combined.append({
+                'combination_id': cid,
+                'model_settings': mc['model_settings'],
+                'augmentation_config': ac['augmentation_config'],
+                'parameters_used': params,
+            })
+
+    if args.max_combinations is not None:
+        combined = combined[:args.max_combinations]
+
+    print(f"📊 Implicit grid search: {len(combined)} combinations detected")
 
     results: List[Dict[str, Any]] = []
-    for combo in combinations:
+    for combo in combined:
         cid = combo['combination_id']
         params_used = combo['parameters_used']
         print(f"\n▶ Running combination {cid}: {params_used}")
-        run_meta = run_single_combination(combo['model_settings'], cid)
+        run_meta = run_single_combination(combo['model_settings'], cid, combo['augmentation_config'])
         run_meta['parameters_used'] = params_used
         print(f"   ↳ Status: {run_meta['status']} | Score: {run_meta['score']} | Duration: {run_meta['duration_sec']:.1f}s")
         if run_meta.get('error'):
@@ -199,7 +231,7 @@ def main():
     if report_prefix == 'implicit_grid_search':
         # Collect parameter keys that varied across combinations
         keys = set()
-        for combo in combinations:
+        for combo in combined:
             for k in combo.get('parameters_used', {}).keys():
                 # Use last segment after dot for brevity
                 keys.add(k.split('.')[-1])

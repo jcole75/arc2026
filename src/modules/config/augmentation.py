@@ -25,7 +25,11 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'weight': 0.2,
         # 'weight_ttt': 1.0,
         'aug_before_with': 'geometric_color',
-        'description': 'Mixup augmentation that combines tasks (mod 10)',
+        # Overlay mode: 'replace_nonzero' or 'add_mod'
+        'overlay_mode': 'add_mod',
+        # Optional color shift applied to the smaller (foreground) task before overlay
+        'color_shift_increment': 1,
+        'description': 'Mixup augmentation with aligned overlay',
     },
     'input_output_swap': {
         'enabled': True,
@@ -42,17 +46,25 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'enabled': True,
         'reversible': True,
         'use_for_ttt': True,
-        'use_for_inference': False,
-        'weight': 0.1,
-        # 'weight_ttt': 1.0,
+        'use_for_inference': [True,False],
+        'weight': [0.1,0.2],
+        # 'weight_ttt': 0.2,
+        # 'weight_inference': 0.1,        
         'aug_before_with': 'geometric_color',
-        'max_tasks_to_combine': 2,
+        # Allow up to 4 to enable 2x2 grid combinations
+        'max_tasks_to_combine': 4,
         'test_board_combination_methods': [
             'horizontal',
             'vertical',
             'color_separator_horizontal',
-            'color_separator_vertical'
+            'color_separator_vertical',
+            # Placeholder; resolved to 'grid_RxC' at runtime (e.g., grid_2x2)
+            'grid'
         ],
+        # Ensure each subsequent combined board is color-shifted by +1 mod 10
+        # relative to the previous board to keep a consistent pattern.
+        'enforce_sequential_color_shift': True,
+        'color_shift_increment': 1,
         'augment_train_pairs': True,
         'description': 'Combine with augmented boards of the same task',
     },
