@@ -25,6 +25,19 @@ from torch.cuda import empty_cache
 from transformers import AutoModelForSeq2SeqLM, AutoModelForCausalLM, AutoTokenizer
 import tqdm  # for rank 0 progress
 
+# Fix T5GemmaConfig compatibility with newer transformers versions
+try:
+    from transformers.models.t5gemma.configuration_t5gemma import T5GemmaConfig
+    # Monkey patch to add num_hidden_layers to T5GemmaConfig
+    def t5gemma_getattribute(self, key):
+        if key == 'num_hidden_layers' and hasattr(self, 'decoder') and hasattr(self.decoder, 'num_hidden_layers'):
+            return self.decoder.num_hidden_layers
+        return object.__getattribute__(self, key)
+    T5GemmaConfig.__getattribute__ = t5gemma_getattribute
+    print("Applied T5GemmaConfig compatibility fix for num_hidden_layers")
+except ImportError:
+    print("T5GemmaConfig not found, skipping compatibility fix")
+
 # Note: Diverse beam search is handled via built-in generate() params
 # (num_beam_groups + diversity_penalty). No custom module needed.
 

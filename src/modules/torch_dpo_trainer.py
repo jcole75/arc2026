@@ -138,9 +138,15 @@ class DpoPairDataset(Dataset):
 
     def __getitem__(self, idx):
         r = self.df.iloc[idx]
-        enc = self._encode_text(r["prompt"], self.da.max_source_length)
-        pos = self._encode_text(r["correct_answer"], self.da.max_target_length)
-        neg = self._encode_text(r["incorrect_answer"], self.da.max_target_length)
+        
+        # Ensure all text fields are strings and handle any remaining data type issues
+        prompt = str(r["prompt"]) if not pd.isna(r["prompt"]) else ""
+        correct_answer = str(r["correct_answer"]) if not pd.isna(r["correct_answer"]) else ""
+        incorrect_answer = str(r["incorrect_answer"]) if not pd.isna(r["incorrect_answer"]) else ""
+        
+        enc = self._encode_text(prompt, self.da.max_source_length)
+        pos = self._encode_text(correct_answer, self.da.max_target_length)
+        neg = self._encode_text(incorrect_answer, self.da.max_target_length)
 
         # mask pads with -100 (common in HF loss conventions)
         pad_id = self.tok.pad_token_id
