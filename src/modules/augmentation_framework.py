@@ -1517,9 +1517,13 @@ class MixupCombineAugmentation(CombineAugmentation):
                         try:
                             # Pick a random geometric pair and a color map of full symbol space
                             enc_geom, dec_geom = choice(_GEOM_PAIRS)
-                            # Simple fixed color permutation: rotate digits by 0..9 mapping based on shift 0 (identity)
-                            # For more variety, we can sample from get_colormaps, but we only need a bijection.
-                            cmap = {i: (i + 0) % 10 for i in range(MAX_SYMBOLS)}
+                            # Sample a single color permutation and apply to ALL selected tasks
+                            try:
+                                maps = get_colormaps(MAX_SYMBOLS, 1)
+                                cmap_list = maps[0] if maps else list(range(MAX_SYMBOLS))
+                            except Exception:
+                                cmap_list = list(range(MAX_SYMBOLS))
+                            cmap = {i: (cmap_list[i] if i < len(cmap_list) else i) for i in range(MAX_SYMBOLS)}
                             inv = {v: k for k, v in cmap.items()}
 
                             def _apply_geocolor(t: Dict) -> Dict:
