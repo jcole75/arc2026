@@ -253,13 +253,15 @@ def update_augmentation_stats(global_stats: dict, dataset_stats: dict):
 def _rebuild_aggregated_predictions(per_model_store: dict, model_ensemble_flags: list, upto_model_idx: int, all_task_keys: list) -> dict:
     """Compose aggregated predictions from per-model stores up to a given model index,
     including only models whose enable_model_ensemble flag is True.
+    Special case: if there's only one model, include it even if enable_model_ensemble=False.
     """
     agg = {k: [] for k in all_task_keys}
     for mi in range(0, upto_model_idx + 1):
         if mi not in per_model_store:
             continue
         include = model_ensemble_flags[mi] if mi < len(model_ensemble_flags) else True
-        if not include:
+        # Special case: include single model even if model ensemble is disabled
+        if not include and upto_model_idx > 0:  # Only skip if there are multiple models
             continue
         for tk, grids in per_model_store[mi].items():
             if tk in agg and grids:
@@ -326,6 +328,61 @@ def postprocess_predictions(
                     continue
                 counters['total_parsed'] += 1
                 run_delta['parsed_outputs'] += 1
+                # Special handling for multi-task mixup_combine: split and route to each underlying task key
+                # Also handle chain decoders where the first element is mixup_combine
+                def _extract_mixup_chain(dec):
+                    if isinstance(dec, dict) and dec.get('type') == 'mixup_combine':
+                        return dec, None
+                    if isinstance(dec, dict) and dec.get('type') == 'chain':
+                        seq = dec.get('sequence') or []
+                        if seq and isinstance(seq[0], dict) and seq[0].get('type') == 'mixup_combine':
+                            return seq[0], (seq[1] if len(seq) > 1 else None)
+                    return None, None
+
+                mixc_dec, post_split_decoder = _extract_mixup_chain(decoder)
+                if mixc_dec is not None:
+                    try:
+                        from src.modules.augmentation_framework import AugmentationManager
+                        mgr = AugmentationManager()
+                        aug = mgr.augmentations.get('mixup_combine')
+                        if aug:
+                            decoded_list, _ = aug.apply_decoder_multi_task(parsed, mixc_dec)
+                        else:
+                            decoded_list = []
+                    except Exception as e:
+                        debug_print(f"mixup_combine multi-task decode failed: {e}")
+                        decoded_list = []
+                    if not decoded_list:
+                        continue
+                    # If there is a post-split decoder (e.g., inverse of pre-aug), apply to each split
+                    if post_split_decoder:
+                        try:
+                            decoded_list = [apply_decoder_description(g, post_split_decoder) for g in decoded_list]
+                        except Exception:
+                            pass
+                    # Route splits to their respective task keys
+                    split_keys = list((mixc_dec.get('task_keys') or []))
+                    # Fill unknown base slot with current key if needed
+                    while len(split_keys) < len(decoded_list):
+                        split_keys.append(None)
+                    for i, grid_i in enumerate(decoded_list):
+                        if not is_valid_prediction(grid_i):
+                            continue
+                        dest_key = split_keys[i] or task_key
+                        counters['total_valid'] += 1
+                        run_delta['valid_outputs'] += 1
+                        # Append to per-run, per-model, and aggregated stores under dest_key
+                        per_run_store[model_idx][tgt_run][dest_key].append(grid_i)
+                        if enable_self_ensemble:
+                            per_model_store[model_idx][dest_key].append(grid_i)
+                        else:
+                            per_model_store[model_idx][dest_key] = per_model_store[model_idx].get(dest_key, []) + [grid_i]
+                        if enable_model_ensemble:
+                            aggregated_store[dest_key].append(grid_i)
+                        run_contrib[dest_key].append(grid_i)
+                    # Do not also add to base task
+                    continue
+                # Default path (single-task decoders, including 'combine')
                 final_grid = apply_decoder_description(parsed, decoder)
                 if not is_valid_prediction(final_grid):
                     if DEBUG_MODE or VERBOSE_LOGGING:

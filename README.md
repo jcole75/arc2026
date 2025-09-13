@@ -21,13 +21,13 @@ Our solution uses a sophisticated approach combining multiple advanced technique
 
 ### Core Files
 - `src/main.py` - Main entry point that orchestrates the entire pipeline
-- `mindsai-2025.ipynb` - Kaggle submission notebook with configuration overrides
+- `tufa-2025-v4.ipynb` - Primary notebook with configuration overrides (current path: `/home/jcole75/arc2025solution/tufa-2025-v4.ipynb`)
 - `requirements.txt` - Python dependencies
 
 ### Modules Directory (`src/modules/`)
 
 **Core Infrastructure:**
-- `config.py` - Configuration constants and environment detection
+- `config/` - Configuration package (env, paths, models, grid)
 - `data_loader.py` - ARC challenge data loading and preprocessing
 - `utils.py` - General utility functions
 - `grid_utils.py` - Grid manipulation and validation utilities
@@ -59,8 +59,6 @@ Our solution uses a sophisticated approach combining multiple advanced technique
 - **Test-Time Training (TTT)**: Dynamic fine-tuning during inference
 - **Confidence Filtering**: Intelligent task filtering based on prediction confidence
 - **Ensemble Methods**: Multiple model runs with sophisticated voting
-- **Environment Detection**: Automatic Kaggle vs local environment detection
-- **Robust Error Handling**: Comprehensive error handling and fallback mechanisms
 
 ## Getting Started
 
@@ -80,7 +78,7 @@ pip install -r requirements.txt
 ### Usage
 
 #### Kaggle Environment
-The solution automatically detects Kaggle environment and configures accordingly. The `mindsai-2025.ipynb` notebook:
+The solution automatically detects Kaggle environment and configures accordingly. The `tufa-2025-v4.ipynb` notebook:
 1. Copies code from Kaggle dataset
 2. Applies configuration overrides
 3. Executes the main solution pipeline
@@ -95,33 +93,34 @@ For local testing and development:
 source .venv/bin/activate
 
 # Run the main solution (automatic environment detection)
+# Preferred:
+make run
+# Or directly:
 python -m src.main
+
+# Test Mode:
+# Preferred:
+make run-test
+# Or directly:
+TEST_MODE=True python -m src.main
 
 # Test module imports
 python src/tests/test_imports.py
 
-# Run with grid search
-python -m src.main_grid_search
-
-# Run pretraining
-python run_pretraining.py
+# Run implicit grid search (list-based parameters)
+# Preferred:
+make implicit-grid
+# Or directly:
+python -m src.main_implicit_grid_search
 ```
-
-### Configuration
-
-The solution uses environment-aware configuration:
-
-#### Environment Detection
-- **Kaggle**: Automatically detected via `/kaggle` directory existence
-- **Local**: Uses local development paths and dummy models for testing
 
 #### Execution Modes
 - **Production Mode**: Full dataset, multiple models, production filtering thresholds
 - **Test Mode**: Limited dataset (3 tasks), faster execution for development
 
 #### Key Configuration Files
-- `src/modules/config.py` - Main configuration and environment detection
-- `mindsai-2025.ipynb` - Kaggle-specific configuration overrides
+- `src/modules/config/` - Configuration package and environment detection
+- `tufa-2025-v4.ipynb` - Notebook-specific configuration overrides
 
 #### Configurable Settings
 - Model paths and settings (environment-aware)
@@ -138,7 +137,7 @@ arc2025solution/
 ├── README.md                         # This file
 ├── CLAUDE.md                         # AI assistant instructions
 ├── requirements.txt                  # Python dependencies
-├── mindsai-2025.ipynb               # Kaggle submission notebook
+├── tufa-2025-v4.ipynb               # Primary notebook (Kaggle/local)
 ├── update_dataset.sh                # Script to update Kaggle dataset
 ├── submission.json                  # Generated submission file
 ├── data/                            # ARC challenge datasets
@@ -170,11 +169,18 @@ arc2025solution/
 └── src/                          # Source code
     ├── __init__.py
     ├── main.py                   # Main entry point
-    ├── main_grid_search.py      # Grid search execution
+    ├── main_implicit_grid_search.py # Implicit grid search execution
     ├── run_pretraining.py       # Pretraining script
     ├── modules/                 # Core library modules
     │   ├── __init__.py
-    │   ├── config.py                    # Configuration and environment detection
+    │   ├── config/                      # Configuration package
+    │   │   ├── __init__.py              # Public API aggregator
+    │   │   ├── env.py                   # Environment flags and detection
+    │   │   ├── paths.py                 # Paths and data locations
+    │   │   ├── models.py                # Model paths/settings and helpers
+    │   │   ├── grid_search.py           # Implicit and explicit grid utilities
+    │   │   ├── augmentation.py          # Augmentation config defaults
+    │   │   └── run_logging.py           # Run logging helpers
     │   ├── data_loader.py              # Data loading and preprocessing
     │   ├── utils.py                    # General utilities
     │   ├── grid_utils.py               # Grid manipulation utilities
@@ -197,7 +203,7 @@ arc2025solution/
         ├── test_data.json
         ├── test_imports.py
         ├── test_augmentation_framework.py
-        ├── test_grid_search.py
+        ├── test_dataset_visualization.py
         ├── test_training_worker.py
         └── [additional test files]
 ```
@@ -207,7 +213,7 @@ arc2025solution/
 ### Adding New Features
 1. Create new modules in the `src/modules/` directory
 2. Import them in `src/main.py` or relevant entry points
-3. Update configuration in `src/modules/config.py` as needed
+3. Update configuration in `src/modules/config/` as needed
 4. Test imports with `src/tests/test_imports.py`
 5. Update notebook configuration to match if needed
 
@@ -217,11 +223,11 @@ The solution includes comprehensive testing infrastructure:
 - **Import Testing**: `src/tests/test_imports.py` - Verify module imports
 - **Augmentation Testing**: `src/tests/test_augmentation_framework.py` - Test data augmentation
 - **Training Testing**: `src/tests/test_training_worker.py` - Test training workflows
-- **Grid Search Testing**: `src/tests/test_grid_search.py` - Test hyperparameter search
+- **Implicit Grid Search**: Run `make implicit-grid` or `python -m src.main_implicit_grid_search` and review reports
 - **Integration Testing**: Various test files for end-to-end validation
 
 #### Quick Testing
-- Set `TEST_MODE = True` in `src/modules/config.py` for rapid iteration
+- Set `TEST_MODE = True` in `src/modules/config/env.py` for rapid iteration
 - Adjust `TEST_MODE_NUM_TASKS` (default: 3) for smaller test runs
 - Use local environment for faster testing with dummy models
 

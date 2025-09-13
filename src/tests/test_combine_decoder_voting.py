@@ -23,6 +23,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 from src.modules.visuals import plot_riddle_two_rows
+from src.modules.implicit_grid_reporting import write_reports_index
 
 import matplotlib
 matplotlib.use('Agg')
@@ -533,7 +534,8 @@ def create_decoder_voting_visualization_html(encode_decode_result, voting_result
                                         gridlines=True, return_base64=True, max_train_pairs=3)
         
         # Mock prediction visualization
-        pred_img = plot_riddle_two_rows([], [], [mock_prediction], [], 
+        # Visualize as model OUTPUT (single board), not as an input
+        pred_img = plot_riddle_two_rows([], [], [], [mock_prediction], 
                                         gridlines=True, return_base64=True)
         
         # Decoded grids visualization
@@ -615,7 +617,7 @@ def create_decoder_voting_visualization_html(encode_decode_result, voting_result
             voting_boards_html += "</div>\n\n"
         
         # Show final voted results with grid-based voting statistics
-        voting_boards_html += "<h4>Final Grid-Based Voting Results</h4>\n"
+        voting_boards_html += "<h4>Final Grid-Based Voting Results (Per-Split)</h4>\n"
         voting_boards_html += "<p><strong>Grid-based voting: entire grids are voted on as units</strong></p>\n"
         voting_boards_html += "<div class='grid-row'>\n"
         
@@ -813,6 +815,11 @@ def main():
             print(f"  - {report}")
         print(f"\n🌐 Open these files in a web browser to view the test results")
         print(f"🎯 These reports demonstrate the complete encode-decode-vote pipeline")
+        try:
+            idx = write_reports_index(args.output_dir, title="Combine Decoder & Voting Reports")
+            print(f"\nIndex: {idx}")
+        except Exception as e:
+            print(f"Could not write index: {e}")
     
     return 0
 

@@ -74,7 +74,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             # Loss settings: keep defaults; enable variants via model config or env
-            'label_smoothing': 0.1,
+            'label_smoothing': 0.0,
             # Use a single value here to satisfy training_worker argparse choices
             'loss_variant': 'standard',  # 'standard' | 'focal'
             'focal_gamma': 2.0,
@@ -119,7 +119,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
         'ttrl': {
-            'enabled': [True,False], #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
+            'enabled': False, #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
             'beam_search': {
                 'num_beams': 4,                 # Number of beams for candidate generation
                 'num_return_sequences': 4,      # Number of candidates per input
@@ -128,7 +128,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'temperature': 1.2,             # Generation temperature
                 
                 # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': [10,40],               # Number of samples per task for TTRL training
+                'samples_per_task': 10,               # Number of samples per task for TTRL training
                 'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
                 'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
                 'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
@@ -153,10 +153,10 @@ MODEL_SETTINGS: Dict[str, Any] = {
             }
         },
         'ensembling': {
-            'enable_self_ensemble': True,      # Aggregate predictions within model runs
-            'enable_model_ensemble': True,     # Aggregate predictions across different models
+            'enable_self_ensemble': False,      # Aggregate predictions within model runs
+            'enable_model_ensemble': False,     # Aggregate predictions across different models
             'enable_run_tracking': False,      # Track and report scores for individual runs
-            'iterative_ensemble_mode': [False,True], # False: all at once; True: iterative until convergence
+            'iterative_ensemble_mode': False, # False: all at once; True: iterative until convergence
             'airv_last_cycle_only': False
         }
     },
@@ -295,7 +295,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'filter_tokens_early': False,
             'tokenizer_dropout': {
                 'train': {'enabled': True, 'rate': 0.2},
-                'inference': {'enabled': True, 'rate': 0.1},
+                'inference': {'enabled': False, 'rate': 0.1},
             },
             'flash_attention': {
                 'enabled': False,
@@ -326,7 +326,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'label_smoothing': 0.1,
-            'loss_variant': 'focal',
+            'loss_variant': 'standard',
             'focal_gamma': 2.0,
             'focal_alpha': 0.25,
             'eos_weight': 1.0,
@@ -448,7 +448,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'use_torch_compile': False,
             # Causal LM example: demonstrate high-precision loss defaults (can adjust)
             'label_smoothing': 0.05,
-            'loss_variant': 'focal',
+            'loss_variant': 'standard',
             'focal_gamma': 2.0,
             'focal_alpha': 0.25,
             'eos_weight': 1.5,
@@ -569,7 +569,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'label_smoothing': 0.1,
-            'loss_variant': 'focal',
+            'loss_variant': 'standard',
             'focal_gamma': 2.0,
             'focal_alpha': 0.25,
             'eos_weight': 1.0,

@@ -20,7 +20,7 @@ arc2025solution/
 │   ├── main.py                   # Entry point
 │   ├── modules/                  # Core modules
 │   │   ├── __init__.py
-│   │   ├── config.py             # Configuration with notebook override support
+│   │   ├── config/               # Configuration package (env, paths, models, grid, etc.)
 │   │   ├── data_loader.py        # Data loading utilities
 │   │   ├── dataset_generator.py  # TTT/inference dataset generation
 │   │   ├── distributed_executor.py # Training and inference orchestration
@@ -36,7 +36,7 @@ arc2025solution/
 │       ├── test_data.json
 │       └── *.py test files
 ├── docs/                         # Documentation
-├── mindsai-2025.ipynb           # Kaggle submission notebook
+├── tufa-2025-v4.ipynb           # Primary notebook (Kaggle/local)
 ├── requirements.txt
 └── README.md
 ```
@@ -109,7 +109,7 @@ In your Kaggle notebook:
 4. Add the dataset by user "jcole75"
 
 ### 2. Run the Notebook
-The notebook (`mindsai-2025.ipynb`) automatically:
+The notebook (`tufa-2025-v4.ipynb`) automatically:
 1. Detects the dataset at `/kaggle/input/arc2025-solution-code/`
 2. Copies all files to `/kaggle/working/`
 3. Sets up Python paths
@@ -132,7 +132,7 @@ The notebook will show:
 Edit any files in your local solution directory:
 - Update modules in `src/modules/`
 - Modify `src/main.py`
-- Update configuration in `src/modules/config.py`
+- Update configuration in `src/modules/config/`
 
 ### 2. Test Locally (Optional)
 ```bash
@@ -230,20 +230,15 @@ NOTEBOOK_CONFIG = {
 - ✅ Clear visibility of settings in notebook
 
 #### Method 2: Local Configuration (For Local Development)
-Edit `src/modules/config.py` for local development and testing:
+Edit `src/modules/config/env.py` for local development and testing of environment flags:
 
 ```python
 # For testing
 TEST_MODE = True
 TEST_MODE_NUM_TASKS = 5
 
-# For production  
+# For production
 TEST_MODE = False
-
-# Model paths for local testing
-MODEL_PATHS = [
-    '/path/to/local/models/model1',
-]
 ```
 
 **Benefits:**
@@ -253,7 +248,7 @@ MODEL_PATHS = [
 
 ### Configuration Priority
 1. **Kaggle Notebook**: Notebook config overrides dataset config
-2. **Local Development**: Uses `src/modules/config.py` directly
+2. **Local Development**: Uses `src/modules/config/` directly
 
 ## 🔍 Troubleshooting
 

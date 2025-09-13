@@ -7,7 +7,7 @@ Minimal, dependency-light implementation: pure string templates.
 """
 from __future__ import annotations
 import os, json, datetime, statistics
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 REPORT_DIR = "test_reports"
 
@@ -18,6 +18,55 @@ REPORT_DIR = "test_reports"
 def ensure_report_dir(path: str = REPORT_DIR) -> str:
     os.makedirs(path, exist_ok=True)
     return path
+
+# ---------------------------------------------------------------------------
+# Simple index builder for test report directories
+# ---------------------------------------------------------------------------
+
+def write_reports_index(output_dir: str, title: str = "Augmentation Reports") -> str:
+    """Create a minimal index.html in output_dir linking to all *.html reports.
+
+    Returns path to the created index file.
+    """
+    ensure_report_dir(output_dir)
+    try:
+        files = [f for f in os.listdir(output_dir) if f.endswith('.html') and f != 'index.html']
+        files.sort()
+        items = "\n".join(
+            f"<li><a href=\"{name}\">{name}</a></li>" for name in files
+        ) or "<li><em>No reports found</em></li>"
+        html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset='utf-8'>
+            <title>{title}</title>
+            <style>
+                body {{ font-family: Arial, sans-serif; margin: 20px; }}
+                h1 {{ margin-bottom: 8px; }}
+                .meta {{ color: #666; margin-bottom: 16px; }}
+                ul {{ line-height: 1.7; }}
+            </style>
+        </head>
+        <body>
+            <h1>{title}</h1>
+            <div class='meta'>Directory: {output_dir}</div>
+            <ul>
+                {items}
+            </ul>
+        </body>
+        </html>
+        """
+        index_path = os.path.join(output_dir, 'index.html')
+        with open(index_path, 'w', encoding='utf-8') as fh:
+            fh.write(html)
+        return index_path
+    except Exception:
+        # Fallback: best-effort empty index
+        index_path = os.path.join(output_dir, 'index.html')
+        with open(index_path, 'w', encoding='utf-8') as fh:
+            fh.write("<html><body><p>No reports found.</p></body></html>")
+        return index_path
 
 # ---------------------------------------------------------------------------
 # Core reporting
@@ -32,7 +81,7 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
     timestamp = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
 
     # Filter successful scores
-    top2_scores = [c.get('score', {}).get('top2_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top2_score') is not None]
+    top2_scores = [c.get('score', {}).get('top2_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top2_score') is not None and c.get('status') == 'success']
     top_max_scores = [c.get('score', {}).get('top_max_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top_max_score') is not None]
     pix2_scores = [c.get('score', {}).get('pixel_acc_top2') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('pixel_acc_top2') is not None]
     
@@ -60,10 +109,100 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
         return (0, -score_dict.get('top2_score', 0))
     sorted_combos = sorted(combinations, key=sort_key)
 
+    # ---------------- Aggregations (collapsed across levels) ----------------
+    def _score_tuple(c: Dict[str, Any]) -> Optional[Tuple[float, float, float, float, float]]:
+        s = c.get('score', {}) if isinstance(c.get('score'), dict) else {}
+        if not s:
+            return None
+        try:
+            return (
+                float(s.get('top1_score')),
+                float(s.get('top2_score')),
+                float(s.get('top_max_score')),
+                float(s.get('pixel_acc_top1')),
+                float(s.get('pixel_acc_top2')),
+            )
+        except Exception:
+            return None
+
+    def _group_and_collapse(rows: List[Dict[str, Any]], group_param: str) -> Dict[str, Dict[str, float]]:
+        # Build map from signature->latest combo when self-ensemble enabled
+        latest_by_signature: Dict[Tuple[Tuple[str, Any], ...], Dict[str, Any]] = {}
+        for r in rows:
+            params = r.get('parameters_used', {}) or {}
+            sig = tuple(sorted(params.items()))
+            if params.get('ensembling.enable_self_ensemble') is True:
+                # Keep the last (highest combination_id)
+                prev = latest_by_signature.get(sig)
+                if prev is None or (r.get('combination_id', -1) > prev.get('combination_id', -1)):
+                    latest_by_signature[sig] = r
+            else:
+                # For non-self-ensemble, include all runs with unique signatures
+                # but preserve original parameters_used for grouping
+                unique_sig = (*sig, ('_run', r.get('combination_id', 0)))
+                latest_by_signature[unique_sig] = r
+
+        groups: Dict[str, List[Tuple[float, float, float, float, float, float]]] = {}
+        for r in latest_by_signature.values():
+            if r.get('status') != 'success':
+                continue
+            st = _score_tuple(r)
+            if not st:
+                continue
+            params = r.get('parameters_used', {}) or {}
+            gval = params.get(group_param)
+            if gval is None:
+                continue
+            dur = float(r.get('duration_sec') or 0.0)
+            groups.setdefault(str(gval), []).append((*st, dur))
+
+        # Aggregate means
+        out: Dict[str, Dict[str, float]] = {}
+        for key, vals in groups.items():
+            if not vals:
+                continue
+            # Unzip tuples
+            t1 = [v[0] for v in vals]
+            t2 = [v[1] for v in vals]
+            tm = [v[2] for v in vals]
+            p1 = [v[3] for v in vals]
+            p2 = [v[4] for v in vals]
+            du = [v[5] for v in vals]
+            out[key] = {
+                'avg_top1': statistics.mean(t1),
+                'avg_top2': statistics.mean(t2),
+                'avg_topmax': statistics.mean(tm),
+                'avg_pixel1': statistics.mean(p1),
+                'avg_pixel2': statistics.mean(p2),
+                'avg_duration': statistics.mean(du),
+                'count': float(len(vals)),
+            }
+        return out
+
+    # Identify common interesting params
+    all_params = set()
+    for c in combinations:
+        for k in (c.get('parameters_used') or {}).keys():
+            all_params.add(k)
+    agg_enabled = None
+    if 'ttrl.enabled' in all_params:
+        agg_enabled = _group_and_collapse(combinations, 'ttrl.enabled')
+    # Beam samples per task
+    agg_samples = None
+    key_samples = None
+    for cand in ['ttrl.beam_search.samples_per_task', 'ttrl.samples_per_task']:
+        if cand in all_params:
+            key_samples = cand
+            agg_samples = _group_and_collapse(combinations, cand)
+            break
+
     rows_html = []
     for c in sorted_combos:
+        def _label_for(k: str) -> str:
+            parts = k.split('.')
+            return parts[-2] + '.' + parts[-1] if len(parts) >= 2 else parts[-1]
         params_html = "".join(
-            f"<div class='param-item'><strong>{k.split('.')[-1]}</strong>=<code>{v}</code></div>" for k, v in c.get('parameters_used', {}).items()
+            f"<div class='param-item'><strong>{_label_for(k)}</strong>=<code>{v}</code></div>" for k, v in c.get('parameters_used', {}).items()
         ) or "<em>None</em>"
         
         score_dict = c.get('score')
@@ -104,6 +243,28 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
         """)
 
     # Build inline script separately to avoid f-string brace escaping
+    # Serialize aggregated data for client-side charts
+    import json as _json
+    # Auto-detect varying parameters across combinations and aggregate for each
+    # Only include parameters that vary across runs (more than one unique value)
+    param_values: Dict[str, set] = {}
+    for c in combinations:
+        for k, v in (c.get('parameters_used') or {}).items():
+            param_values.setdefault(k, set()).add(str(v))
+    varying_params = [k for k, s in param_values.items() if len(s) > 1]
+
+    # Build aggregations for all varying params
+    agg_all: Dict[str, Dict[str, Any]] = {}
+    for k in varying_params:
+        data = _group_and_collapse(combinations, k)
+        if data:
+            agg_all[k] = {
+                'label': '.'.join(k.split('.')[-2:]) if len(k.split('.')) >= 2 else k,
+                'groups': data,
+            }
+
+    agg_json = _json.dumps({ 'all': agg_all })
+
     script_block = """
 <script>
 // Lightweight charts with Canvas2D, parsing the table
@@ -180,11 +341,47 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
     grouped(document.getElementById('chartTopCompare'), labels, [top2, topmax], ['#4caf50','#03a9f4'], ['Top‑2','Top‑Max']);
     bar(document.getElementById('chartPix2Bar'), labels, pix2, '#9c27b0');
     grouped(document.getElementById('chartPixCompare'), labels, [pix1, pix2], ['#ff9800','#9c27b0'], ['Pixel‑1','Pixel‑2']);
+
+    // Aggregated charts (automatic for all varying parameters)
+    const agg = __AGG_JSON__;
+    const aggWrap = document.getElementById('aggSections');
+    if (agg && agg.all && aggWrap){
+      const colorPalette = ['#2ecc71','#03a9f4','#9c27b0','#ff9800','#667eea','#e67e22'];
+      Object.keys(agg.all).forEach((paramKey, idx) => {
+        const entry = agg.all[paramKey];
+        const label = entry.label || paramKey;
+        const groups = entry.groups || {};
+        const block = document.createElement('div');
+        block.className = 'chart-card';
+        block.style.cssText = 'background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;';
+        const title = document.createElement('div');
+        title.style.cssText = 'font-weight:600;margin:2px 0 8px;';
+        title.textContent = label + ' (avg Top‑2)';
+        block.appendChild(title);
+        const canvas = document.createElement('canvas'); canvas.width=520; canvas.height=240; block.appendChild(canvas);
+        const tw = document.createElement('div'); tw.className='table-wrapper';
+        const table = document.createElement('table'); table.style.cssText='width:100%; border-collapse:collapse;';
+        table.innerHTML = '<thead><tr><th>'+label+'</th><th>Top1</th><th>Top2</th><th>TopMax</th><th>Pixel1</th><th>Pixel2</th><th>Duration(s)</th><th>N</th></tr></thead><tbody></tbody>';
+        tw.appendChild(table); block.appendChild(tw); aggWrap.appendChild(block);
+        const keysRaw = Object.keys(groups);
+        const numeric = keysRaw.every(k => !isNaN(Number(k)));
+        const keys = numeric ? keysRaw.map(Number).sort((a,b)=>a-b) : keysRaw.sort();
+        const vals = keys.map(k => groups[String(k)].avg_top2 || 0);
+        bar(canvas, keys, vals, colorPalette[idx % colorPalette.length]);
+        const tbody = table.querySelector('tbody');
+        keys.forEach(k => { const m = groups[String(k)]; const tr = document.createElement('tr');
+          tr.innerHTML = `<td>${k}</td><td>${(m.avg_top1||0).toFixed(3)}</td><td>${(m.avg_top2||0).toFixed(3)}</td><td>${(m.avg_topmax||0).toFixed(3)}</td><td>${(m.avg_pixel1||0).toFixed(3)}</td><td>${(m.avg_pixel2||0).toFixed(3)}</td><td>${(m.avg_duration||0).toFixed(1)}</td><td>${(m.count||0)}</td>`;
+          tbody.appendChild(tr);
+        });
+      });
+    }
   }
   try{ init(); }catch(e){ console && console.warn && console.warn('Chart init failed', e); }
 })();
 </script>
 """
+    # Safely inject JSON without interfering with JS braces in the template
+    script_block = script_block.replace('__AGG_JSON__', agg_json)
 
     html = f"""<!DOCTYPE html>
 <html lang='en'>
@@ -269,6 +466,8 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
       <canvas id="chartPixCompare" width="520" height="260"></canvas>
     </div>
   </div>
+  <h2 style="margin-top:28px;">📊 Aggregations (Collapsed Across Levels)</h2>
+  <div id="aggSections" class="charts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px;margin:14px 0 24px;align-items:start;"></div>
   <div class='table-wrapper'>
     <table>
       <thead>

@@ -308,7 +308,9 @@ def make_datasets(train_data: Dict, keys: List[str],
                         continue
                     
                     original_task = train_data[task_key]
-                    augmented_task_dicts_list, decoder_descs_list, inf_aug_stats = get_n_augs_flexible(original_task, augs_for_this_task, 'inference')
+                    # Provide a pool with task keys so mixup_combine can record source IDs
+                    task_pool = [{'task_key': k, 'task': train_data[k]} for k in keys]
+                    augmented_task_dicts_list, decoder_descs_list, inf_aug_stats = get_n_augs_flexible(original_task, augs_for_this_task, 'inference', task_pool=task_pool)
                     
                     # Update augmentation statistics for inference
                     augmentation_stats['total_augmentations_generated'] += inf_aug_stats.get('total_requested', 0)

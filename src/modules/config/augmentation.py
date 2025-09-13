@@ -18,7 +18,7 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'description': 'Combined geometric + color augmentation',
     },
     'mixup': {
-        'enabled': True,
+        'enabled': True,  # Enable/disable via env_mod.COMBINE_AUGMENTATION
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
@@ -43,16 +43,16 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'description': 'Input-output swap augmentation',
     },
     'combine': {
-        'enabled': True,
+        'enabled': False,  # Enable/disable via env_mod.COMBINE_AUGMENTATION
         'reversible': True,
         'use_for_ttt': True,
         'use_for_inference': True,
-        'weight': [0.05,0.1,0.2],
-        # 'weight_ttt': 0.2,
-        # 'weight_inference': 0.1,        
+        # 'weight': 0.1,
+        'weight_ttt': 0.2,
+        'weight_inference': 0.1,        
         'aug_before_with': 'geometric_color',
         # Allow up to 4 to enable 2x2 grid combinations
-        'max_tasks_to_combine': 4,
+        'max_tasks_to_combine': 2,
         'test_board_combination_methods': [
             'horizontal',
             'vertical',
@@ -67,5 +67,35 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'color_shift_increment': 1,
         'augment_train_pairs': True,
         'description': 'Combine with augmented boards of the same task',
+    },
+    'mixup_combine': {
+        'enabled': True,
+        'reversible': True,
+        'use_for_ttt': True,
+        'use_for_inference': True,
+        'weight_ttt': 0.15,
+        'weight_inference': 0.1,
+        # Optionally apply a pre-augmentation to the base task before mixing
+        'aug_before_with': 'geometric_color',
+        # Select how many distinct tasks to concatenate (>=2)
+        'max_tasks_to_combine': 2,
+        'test_board_combination_methods': [
+            'horizontal',
+            'vertical',
+            'color_separator_horizontal',
+            'color_separator_vertical',
+            # Placeholder; resolved to 'grid_RxC' at runtime (e.g., grid_2x2)
+            'grid'
+        ],
+        # Require truly distinct tasks (by test input signature). If not enough
+        # distinct tasks exist in the pool, skip generating this variant.
+        'require_distinct_tasks': True,
+        'allow_duplicates_if_insufficient': False,
+        # Maintain reversibility by ensuring each subsequent task is color-shifted.
+        'enforce_sequential_color_shift': True,
+        'color_shift_increment': 1,
+        # Build combined training pairs across selected tasks
+        'augment_train_pairs': True,
+        'description': 'Combine multiple different tasks side-by-side (reversible)',
     },
 }

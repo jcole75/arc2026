@@ -19,7 +19,14 @@ arc2025solution/
 │   ├── main.py                   # Entry point - orchestrates the entire pipeline
 │   ├── main_implicit_grid_search.py # Implicit grid search runner for hyperparameter optimization
 │   ├── modules/                  # Core functionality modules
-│   │   ├── config.py             # Configuration and environment detection
+│   │   ├── config/               # Configuration module directory
+│   │   │   ├── __init__.py       # Main config exports and initialization
+│   │   │   ├── env.py            # Environment detection and setup
+│   │   │   ├── models.py         # Model paths and settings
+│   │   │   ├── paths.py          # File and directory paths
+│   │   │   ├── augmentation.py   # Augmentation configuration
+│   │   │   ├── grid_search.py    # Grid search parameters
+│   │   │   └── run_logging.py    # Logging configuration
 │   │   ├── data_loader.py        # ARC challenge data loading
 │   │   ├── dataset_generator.py  # TTT/inference dataset generation
 │   │   ├── distributed_executor.py # Training/inference coordination
@@ -35,7 +42,7 @@ arc2025solution/
 │   │   └── scoring.py            # ARC evaluation scoring system
 │   └── tests/                    # Test files and validation data
 ├── docs/                         # Documentation
-├── mindsai-2025.ipynb           # Kaggle submission notebook
+├── tufa-2025-v4.ipynb           # Primary notebook (Kaggle/local)
 ├── requirements.txt             # Python dependencies
 └── README.md                    # Main documentation
 ```
@@ -65,11 +72,13 @@ source .venv/bin/activate
 python -m src.main
 
 # Run implicit grid search for hyperparameter optimization
+make implicit-grid
+# Or directly
 python -m src.main_implicit_grid_search --report-prefix my_grid_search --max-combinations 10
 ```
 
 ### Kaggle Environment
-The solution is designed to run in Kaggle notebooks. The `mindsai-2025.ipynb` notebook:
+The solution is designed to run in Kaggle notebooks. The `tufa-2025-v4.ipynb` notebook:
 1. Copies code from Kaggle dataset
 2. Applies configuration overrides
 3. Executes the main solution pipeline
@@ -80,15 +89,16 @@ The implicit grid search system automatically explores hyperparameter combinatio
 ## 🛠️ Common Tasks
 
 ### Adding New Models
-1. Update `MODEL_PATHS` in `config.py` or notebook configuration
-2. Add model-specific settings to `MODEL_SETTINGS`
+1. Update `MODEL_PATHS` in `src/modules/config/models.py` or notebook configuration
+2. Add model-specific settings to `MODEL_SETTINGS` in `src/modules/config/models.py`
 3. Ensure model compatibility with the T5/sequence-to-sequence format
 
 ### Hyperparameter Optimization
-1. Define parameter ranges as lists in `MODEL_SETTINGS` (e.g., `learning_rate: [1e-4, 2e-4, 5e-4]`)
-2. Run implicit grid search: `python -m src.main_implicit_grid_search`
-3. Review generated HTML reports in `test_reports/` directory
-4. Select best performing combination based on ARC scores
+1. Define parameter ranges as lists in `MODEL_SETTINGS` in `src/modules/config/models.py` (e.g., `learning_rate: [1e-4, 2e-4, 5e-4]`)
+2. Configure grid search parameters in `src/modules/config/grid_search.py`
+3. Run implicit grid search: `python -m src.main_implicit_grid_search`
+4. Review generated HTML reports in `test_reports/` directory
+5. Select best performing combination based on ARC scores
 
 ### Debugging
 - Check logs for distributed worker status
@@ -97,7 +107,7 @@ The implicit grid search system automatically explores hyperparameter combinatio
 - Use implicit grid search reports to diagnose scoring issues
 
 ### Testing Changes
-- Use `TEST_MODE = True` for faster iteration
+- Use `TEST_MODE = True` in `src/modules/config/env.py` for faster iteration
 - Run local tests before Kaggle deployment
 - Verify configuration overrides work correctly
 - Test scoring system with `TEST_MODE_NUM_TASKS` for smaller datasets
@@ -123,12 +133,15 @@ The implicit grid search system automatically explores hyperparameter combinatio
 
 1. **`src/main.py`**: Main execution flow, model iteration, and pipeline coordination
 2. **`src/main_implicit_grid_search.py`**: Hyperparameter optimization with automatic scoring and reporting
-3. **`src/modules/config.py`**: All configuration constants and environment detection
-4. **`src/modules/distributed_executor.py`**: Training and inference distribution logic
-5. **`src/modules/dataset_generator.py`**: TTT and inference dataset creation
-6. **`src/modules/scoring.py`**: ARC evaluation scoring system with top-1/2/max and pixel accuracy
-7. **`src/modules/implicit_grid_reporting.py`**: HTML/JSON report generation for grid search results
-8. **`mindsai-2025.ipynb`**: Kaggle notebook with configuration overrides
+3. **`src/modules/config/__init__.py`**: Main configuration exports and initialization
+4. **`src/modules/config/env.py`**: Environment detection and test mode settings
+5. **`src/modules/config/models.py`**: Model paths, settings, and configurations
+6. **`src/modules/config/paths.py`**: File and directory path configurations
+7. **`src/modules/distributed_executor.py`**: Training and inference distribution logic
+8. **`src/modules/dataset_generator.py`**: TTT and inference dataset creation
+9. **`src/modules/scoring.py`**: ARC evaluation scoring system with top-1/2/max and pixel accuracy
+10. **`src/modules/implicit_grid_reporting.py`**: HTML/JSON report generation for grid search results
+11. **`tufa-2025-v4.ipynb`**: Kaggle notebook with configuration overrides
 
 ## ⚠️ Important Notes
 
@@ -141,7 +154,7 @@ The `--mixed_precision no` parameter is used when `use_mixed_precision` is disab
 - Temporary files are cleaned up after processing
 
 ### Configuration Overrides
-The notebook can override config.py settings using the `apply_notebook_config()` function, allowing Kaggle-specific customization without modifying core code.
+The notebook can override config module settings using the `apply_notebook_config()` function, allowing Kaggle-specific customization without modifying core code. Configuration is now organized across multiple files in `src/modules/config/`.
 
 ### Implicit Grid Search Scoring
 The grid search system handles task ID format mismatches between submission files (task_N format) and solution files (hex IDs) through automatic hex-mapping. It supports both test mode (limited tasks via `TEST_MODE_NUM_TASKS`) and production mode, with placeholder prediction detection for accurate scoring.
@@ -153,7 +166,7 @@ The grid search system handles task ID format mismatches between submission file
 3. **Verify distributed workers** can find required files
 4. **Update documentation** when changing structure
 5. **Test configuration overrides** work from notebook
-6. **Keep notebook synchronized** - When making changes to `config.py`, always update the notebook configuration to match. The notebook represents the actual Kaggle submission and must reflect the latest settings.
+6. **Keep notebook synchronized** - When making changes to config files in `src/modules/config/`, always update the notebook configuration to match. The notebook represents the actual Kaggle submission and must reflect the latest settings.
 
 ## 📚 Additional Resources
 

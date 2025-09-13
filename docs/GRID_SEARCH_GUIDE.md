@@ -32,10 +32,11 @@ Simply specify lists in your model configuration:
 ### Check for Grid Search
 
 ```python
-from src.modules.config import has_implicit_grid_search, MODEL_SETTINGS
+from src.modules.config import detect_list_parameters, MODEL_SETTINGS
 
-# Check if current configuration has grid search
-if has_implicit_grid_search(MODEL_SETTINGS):
+# Check if current configuration has implicit grid search
+has_grid = bool(detect_list_parameters(MODEL_SETTINGS))
+if has_grid:
     print("Grid search detected!")
 ```
 
@@ -241,17 +242,10 @@ Monitor batch sizes and model combinations:
 
 ## Comparison with Old System
 
-### Old System (Complex)
+### Old System (Legacy, removed)
 ```python
-# Required separate classes and configuration
-from src.modules.config import GridSearch, create_grid_search
-
-gs = create_grid_search(
-    grid_names=['learning_rate_sweep'],
-    custom_grids={'my_grid': {'learning_rate': [1e-5, 3e-5]}}
-)
-combinations = gs.generate_combinations()
-# ... complex application logic
+# Legacy explicit grid helpers (create_grid_search, GridSearch) were removed.
+# Use list-valued parameters + expand_model_configurations instead.
 ```
 
 ### New System (Simple)
@@ -325,10 +319,9 @@ If you have existing grid search code:
 2. **Replace**: Convert parameter grids to list values in model settings
 3. **Simplify**: Use `expand_model_configurations()` instead of complex grid classes
 
-### Before
+### Before (legacy API, removed)
 ```python
-from src.modules.config import create_grid_search
-gs = create_grid_search(custom_grids={'test': {'learning_rate': [1e-5, 3e-5]}})
+# old_create_grid_search(custom_grids={...})
 ```
 
 ### After  

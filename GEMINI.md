@@ -39,9 +39,12 @@ pip install -r requirements.txt
   ```bash
   python -m src.main
   ```
-- **Grid Search**:
+- **Implicit Grid Search**:
   ```bash
-  python -m src.main_grid_search
+  # Preferred
+  make implicit-grid
+  # Or directly
+  python -m src.main_implicit_grid_search
   ```
 - **Pretraining**:
   ```bash
@@ -66,10 +69,17 @@ pip install -r requirements.txt
 ## File Structure
 
 - `src/main.py`: Main entry point for the solution pipeline.
-- `mindsai-2025.ipynb`: Kaggle submission notebook.
+- `tufa-2025-v4.ipynb`: Primary notebook with configuration overrides.
 - `requirements.txt`: Python dependencies.
 - `src/modules/`: Core library modules.
-  - `config.py`: Configuration and environment detection.
+  - `config/`: Configuration package.
+    - `__init__.py`: Main config exports and initialization.
+    - `env.py`: Environment detection and setup.
+    - `models.py`: Model paths and settings.
+    - `paths.py`: File and directory paths.
+    - `augmentation.py`: Augmentation configuration.
+    - `grid_search.py`: Implicit and explicit grid utilities.
+    - `run_logging.py`: Logging configuration.
   - `data_loader.py`: Data loading and preprocessing.
   - `distributed_executor.py`: Training and inference coordination.
   - `training_worker.py`: Distributed training worker.
@@ -86,19 +96,19 @@ This project uses a dual-configuration system, which is important to understand 
 ### Local Development
 
 1.  Modify code in the `src/` directory.
-2.  Adjust configuration in `src/modules/config.py`.
+2.  Adjust configuration in the appropriate files within `src/modules/config/` (e.g., `env.py` for test settings, `models.py` for model configurations).
 3.  Run tests locally using the commands in the "Testing" section.
 
 ### Kaggle Development
 
 1.  For code changes, modify the relevant files in `src/` and then update the Kaggle dataset using the `./update_dataset.sh` script.
-2.  For configuration changes that don't involve code modification, edit the `NOTEBOOK_CONFIG` dictionary directly in the `mindsai-2025.ipynb` notebook. This avoids the need to re-upload the dataset.
+2.  For configuration changes that don't involve code modification, edit the `NOTEBOOK_CONFIG` dictionary directly in the `tufa-2025-v4.ipynb` notebook. This avoids the need to re-upload the dataset.
 
 ### Adding New Features
 
 1.  Create new modules in the `src/modules/` directory.
 2.  Import them in `src/main.py` or other relevant entry points.
-3.  Update configuration in `src/modules/config.py` and the `NOTEBOOK_CONFIG` in `mindsai-2025.ipynb` as needed.
+3.  Update configuration in the appropriate config files in `src/modules/config/` and the `NOTEBOOK_CONFIG` in `tufa-2025-v4.ipynb` as needed.
 4.  Add tests for the new feature in the `src/tests/` directory.
 5.  Run `python src/tests/test_imports.py` to verify module imports.
 

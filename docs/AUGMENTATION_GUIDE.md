@@ -93,7 +93,7 @@ The augmentation framework provides:
 
 ## Configuration
 
-Edit `src/modules/config.py` to configure augmentations:
+Edit `src/modules/config/augmentation.py` to configure augmentations:
 
 ```python
 AUGMENTATION_CONFIG = {
@@ -415,7 +415,7 @@ class AugmentationManager:
 
 ### Step 3: Add Configuration
 
-Add to `AUGMENTATION_CONFIG` in `src/modules/config.py`:
+Add to `AUGMENTATION_CONFIG` in `src/modules/config/augmentation.py`:
 
 ```python
 AUGMENTATION_CONFIG = {

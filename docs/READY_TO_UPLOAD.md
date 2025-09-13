@@ -18,7 +18,7 @@ Your ARC 2025 solution has been successfully refactored and is ready for Kaggle 
 - ✅ `modules/` - 11 Python modules
   - `__init__.py`
   - `confidence_filter.py`
-  - `config.py`
+  - `config/`
   - `data_loader.py`
   - `dataset_generator.py`
   - `distributed_executor.py`
@@ -26,14 +26,13 @@ Your ARC 2025 solution has been successfully refactored and is ready for Kaggle 
   - `submission_handler.py`
   - `transformations.py`
   - `utils.py`
-  - `worker_scripts.py`
 - ✅ `requirements.txt` - Dependencies
 - ✅ `README.md` - Documentation
 - ✅ `TEST_RESULTS.md` - Test results
 - ✅ Supporting files
 
 ### Files Excluded (as intended):
-- ❌ `mindsai-2025.ipynb` - Stays in Kaggle notebook
+- ❌ `tufa-2025-v4.ipynb` - Stays in Kaggle notebook
 - ❌ `kaggle_credentials.json` - Security (gitignored)
 - ❌ `__pycache__/` - Python cache files
 - ❌ Test output files
@@ -81,9 +80,9 @@ python3 test_upload_system.py
 After upload: `https://www.kaggle.com/datasets/jcole75/arc2025-solution-code`
 
 ### Configuration
-- **Test Mode**: Edit `modules/config.py` → `TEST_MODE = True/False`
-- **Models**: Update `MODEL_PATHS` in `modules/config.py`
-- **Parameters**: Adjust settings in `modules/config.py`
+- **Test Mode**: Edit `src/modules/config/env.py` → `TEST_MODE = True/False`
+- **Models**: Update `MODEL_PATHS` in `src/modules/config/models.py`
+- **Parameters**: Adjust settings in `src/modules/config/`
 
 ## 🔧 Development Workflow
 

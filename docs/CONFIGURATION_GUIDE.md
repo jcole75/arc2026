@@ -5,7 +5,7 @@
 Your ARC 2025 solution now supports **dual configuration modes** to give you maximum flexibility:
 
 1. **Notebook Configuration** - Configure directly in Kaggle notebook (no re-uploads needed)
-2. **Local Configuration** - Use `config.py` for local development
+2. **Local Configuration** - Use the `src/modules/config/` package for local development
 
 ## 🚀 Kaggle Notebook Configuration (Recommended)
 
@@ -82,17 +82,15 @@ NOTEBOOK_CONFIG = {
 ## 🏠 Local Development Configuration
 
 ### For Local Testing
-Edit `modules/config.py` directly:
+Edit `src/modules/config/env.py` (environment flags) and `src/modules/config/models.py` (model paths/settings):
 
 ```python
 # Test mode for local development
 TEST_MODE = True
 TEST_MODE_NUM_TASKS = 3
 
-# Local model paths
-MODEL_PATHS = [
-    '/path/to/your/local/models/model1',
-]
+# In src/modules/config/models.py set local model paths, e.g.
+MODEL_PATHS = ['/path/to/your/local/models/model1']
 
 # Local data path (create test data)
 DATA_PATH = '/path/to/test_data.json'
@@ -118,7 +116,7 @@ python3 main.py
 
 ### Typical Local Workflow  
 1. **Edit Code**: Modify modules in `modules/`
-2. **Configure**: Edit `modules/config.py` for local settings
+2. **Configure**: Edit `src/modules/config/` for local settings
 3. **Test**: Run `python3 test_local_run.py` or `python3 main.py`
 4. **Upload**: Use `./update_dataset.sh "description"` when ready
 
@@ -153,7 +151,7 @@ These are set automatically based on environment:
 
 ### Configuration Priority
 1. **Kaggle**: Notebook config → overwrites → dataset config
-2. **Local**: Uses `modules/config.py` directly
+2. **Local**: Uses `src/modules/config/` directly
 
 ### Automatic Detection
 The system automatically detects:
@@ -162,7 +160,7 @@ The system automatically detects:
 
 ### Configuration Override Process
 1. **Copy**: Dataset files copied to `/kaggle/working/`
-2. **Override**: Notebook config applied to `config.py`
+2. **Override**: Notebook config applied via `apply_notebook_config()` into the config package
 3. **Import**: Modules imported with updated config
 4. **Execute**: Solution runs with effective configuration
 
@@ -177,7 +175,7 @@ The system automatically detects:
 ### For Local Development
 - ✅ Use smaller test datasets for faster iteration
 - ✅ Test with `test_local_run.py` before full runs
-- ✅ Keep `modules/config.py` in version control
+- ✅ Keep `src/modules/config/` in version control
 - ✅ Use virtual environments for dependencies
 
 ### General
