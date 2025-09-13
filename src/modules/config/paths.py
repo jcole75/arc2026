@@ -36,11 +36,14 @@ def get_data_path() -> str:
 
     # 2) Kaggle dataset path (only if it exists; harmless on local)
     kaggle_default = "/kaggle/input/arc-1-5-json/challenges.json"
+    
     if os.path.exists(kaggle_default):
         return kaggle_default
 
     # 3) Local file shipped with repo (if user synced datasets locally)
     local_repo_path = "./data/arc-agi-1-5_challenges.json"
+    # local_repo_path = "./data/arc-agi-2_evaluation_challenges.json"
+    # local_repo_path = "./data/arc-agi-2_training_challenges.json"
     if os.path.exists(local_repo_path):
         return local_repo_path
 
