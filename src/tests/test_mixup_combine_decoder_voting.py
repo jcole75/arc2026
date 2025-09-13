@@ -23,6 +23,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 from src.modules.visuals import plot_riddle_two_rows
+from src.modules.implicit_grid_reporting import write_reports_index
 
 
 def _load_tasks(limit: int):
@@ -315,6 +316,11 @@ def main():
                     reports.append(rep)
 
     print(f"\nSummary: {len(reports)} reports written to {args.output_dir}")
+    try:
+        idx = write_reports_index(args.output_dir, title="Mixup-Combine Decoder & Voting Reports")
+        print(f"Index: {idx}")
+    except Exception as e:
+        print(f"Could not write index: {e}")
     return 0
 
 

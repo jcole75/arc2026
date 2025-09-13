@@ -23,6 +23,7 @@ from src.modules.data_loader import load_data
 from src.modules.augmentation_framework import AugmentationManager, get_n_augs_flexible, apply_decoder_description_flexible
 from src.modules.visuals import plot_riddle_two_rows
 from src.modules.grid_utils import makeprompt
+from src.modules.implicit_grid_reporting import write_reports_index
 
 import matplotlib
 # Set non-interactive backend for headless environments
@@ -384,6 +385,11 @@ def generate_augmentation_report(num_tasks=3, num_augs_per_type=2, output_dir="a
         f.write(full_html)
     
     print(f"\n✓ Report generated: {report_path}")
+    try:
+        idx = write_reports_index(str(output_path), title="Augmentation Visualization Reports")
+        print(f"✓ Index: {idx}")
+    except Exception as e:
+        print(f"Could not write index: {e}")
     print(f"✓ Total augmentations visualized: {summary_stats['augmentations_generated']}")
     print(f"✓ Success rate: {summary_stats['successful_augmentations']}/{summary_stats['successful_augmentations'] + summary_stats['failed_augmentations']}")
     

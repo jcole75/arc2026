@@ -20,6 +20,55 @@ def ensure_report_dir(path: str = REPORT_DIR) -> str:
     return path
 
 # ---------------------------------------------------------------------------
+# Simple index builder for test report directories
+# ---------------------------------------------------------------------------
+
+def write_reports_index(output_dir: str, title: str = "Augmentation Reports") -> str:
+    """Create a minimal index.html in output_dir linking to all *.html reports.
+
+    Returns path to the created index file.
+    """
+    ensure_report_dir(output_dir)
+    try:
+        files = [f for f in os.listdir(output_dir) if f.endswith('.html') and f != 'index.html']
+        files.sort()
+        items = "\n".join(
+            f"<li><a href=\"{name}\">{name}</a></li>" for name in files
+        ) or "<li><em>No reports found</em></li>"
+        html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset='utf-8'>
+            <title>{title}</title>
+            <style>
+                body {{ font-family: Arial, sans-serif; margin: 20px; }}
+                h1 {{ margin-bottom: 8px; }}
+                .meta {{ color: #666; margin-bottom: 16px; }}
+                ul {{ line-height: 1.7; }}
+            </style>
+        </head>
+        <body>
+            <h1>{title}</h1>
+            <div class='meta'>Directory: {output_dir}</div>
+            <ul>
+                {items}
+            </ul>
+        </body>
+        </html>
+        """
+        index_path = os.path.join(output_dir, 'index.html')
+        with open(index_path, 'w', encoding='utf-8') as fh:
+            fh.write(html)
+        return index_path
+    except Exception:
+        # Fallback: best-effort empty index
+        index_path = os.path.join(output_dir, 'index.html')
+        with open(index_path, 'w', encoding='utf-8') as fh:
+            fh.write("<html><body><p>No reports found.</p></body></html>")
+        return index_path
+
+# ---------------------------------------------------------------------------
 # Core reporting
 # ---------------------------------------------------------------------------
 

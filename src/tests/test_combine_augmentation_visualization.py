@@ -18,6 +18,7 @@ from src.modules.config import get_data_path
 from src.modules.data_loader import load_data
 from src.modules.augmentation_framework import AugmentationManager
 from src.modules.visuals import plot_riddle_two_rows
+from src.modules.implicit_grid_reporting import write_reports_index
 
 import matplotlib
 matplotlib.use('Agg')
@@ -337,6 +338,11 @@ def main():
             print(f"  - {report}")
         print(f"\n🌐 Open these files in a web browser to view the interactive visualizations")
         print(f"🎯 These reports demonstrate the improved combine augmentation functionality")
+        try:
+            idx = write_reports_index(args.output_dir, title="Combine Augmentation Reports")
+            print(f"\nIndex: {idx}")
+        except Exception as e:
+            print(f"Could not write index: {e}")
     
     return 0
 

@@ -23,6 +23,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 from src.modules.visuals import plot_riddle_two_rows
+from src.modules.implicit_grid_reporting import write_reports_index
 
 import matplotlib
 matplotlib.use('Agg')
@@ -814,6 +815,11 @@ def main():
             print(f"  - {report}")
         print(f"\n🌐 Open these files in a web browser to view the test results")
         print(f"🎯 These reports demonstrate the complete encode-decode-vote pipeline")
+        try:
+            idx = write_reports_index(args.output_dir, title="Combine Decoder & Voting Reports")
+            print(f"\nIndex: {idx}")
+        except Exception as e:
+            print(f"Could not write index: {e}")
     
     return 0
 
