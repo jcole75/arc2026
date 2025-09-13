@@ -44,7 +44,7 @@ arc2025solution/
 │   ├── CLAUDE.md                 # Specific instructions for Claude-like agents
 │   ├── PROJECT_DOCUMENTATION.md  # Detailed project overview
 │   └── ...                       # Other guides and references
-├── mindsai-2025.ipynb           # Kaggle submission notebook
+├── tufa-2025-v4.ipynb           # Primary notebook (Kaggle/local)
 ├── requirements.txt             # Python dependencies
 ├── update_dataset.sh            # Script to update Kaggle dataset code
 └── README.md                    # General project information
@@ -52,14 +52,14 @@ arc2025solution/
 
 - **`src/main.py`**: The main script that orchestrates the entire solution pipeline.
 - **`src/modules/`**: Contains all core logic. Each module is specialized for a specific part of the pipeline.
-- **`mindsai-2025.ipynb`**: The Jupyter notebook used for Kaggle submissions. It handles setup and calls `src/main.py`.
+- **`tufa-2025-v4.ipynb`**: The Jupyter notebook used for Kaggle submissions. It handles setup and calls `src/main.py`.
 - **`docs/`**: Contains all documentation. `CLAUDE.md` may have more specific instructions tailored to certain agent capabilities.
 
 ## 3. Configuration
 
 The solution uses a dual configuration system:
 
-1.  **Notebook Configuration (Kaggle)**: Settings can be modified directly within the `mindsai-2025.ipynb` notebook using the `NOTEBOOK_CONFIG` dictionary. This is the primary way to configure runs on Kaggle as it doesn't require re-uploading the codebase.
+1.  **Notebook Configuration (Kaggle)**: Settings can be modified directly within the `tufa-2025-v4.ipynb` notebook using the `NOTEBOOK_CONFIG` dictionary. This is the primary way to configure runs on Kaggle as it doesn't require re-uploading the codebase.
 2.  **Local Configuration (`src/modules/config/`)**: For local development, settings are organized across multiple files in the config module directory:
     - `env.py`: Environment detection and test mode settings
     - `models.py`: Model paths and training/inference settings
@@ -84,7 +84,7 @@ Always check `docs/CONFIGURATION_GUIDE.md` for a detailed explanation of all set
 3.  Run the solution using: `python -m src.main`
 
 ### Kaggle Environment
-1.  The `mindsai-2025.ipynb` notebook is the entry point.
+1.  The `tufa-2025-v4.ipynb` notebook is the entry point.
 2.  Code from the associated Kaggle dataset (which you might update using `./update_dataset.sh`) is copied into the working directory.
 3.  Configuration is applied via the `NOTEBOOK_CONFIG` dictionary in the notebook.
 4.  The notebook then executes the solution pipeline.
@@ -117,7 +117,7 @@ To effectively work on this codebase, familiarize yourself with:
 -   **`src/modules/config/models.py`**: Model configurations, paths, and training/inference settings.
 -   **`src/modules/dataset_generator.py`**: Crucial for understanding how training/inference data is prepared, especially for TTT.
 -   **`src/modules/distributed_executor.py`**: Explains how training and inference tasks are distributed across hardware.
--   **`mindsai-2025.ipynb`**: See how the solution is packaged and run in the Kaggle environment, including configuration overrides.
+-   **`tufa-2025-v4.ipynb`**: See how the solution is packaged and run in the Kaggle environment, including configuration overrides.
 -   **`docs/ARC_TECHNICAL_REFERENCE.md`**: For details on data formats and evaluation.
 
 ## 7. Interaction Workflow
@@ -131,7 +131,7 @@ A general workflow for making changes:
     - Use scripts from `src/tests/` to validate your changes.
     - Run the full pipeline locally with `TEST_MODE = True`.
 5.  **Update Kaggle Dataset**: If code changes were made, use `./update_dataset.sh "Your descriptive commit message"` to push changes to the Kaggle dataset.
-6.  **Test on Kaggle**: Run the `mindsai-2025.ipynb` notebook on Kaggle, first with `TEST_MODE = True` and your changes.
+6.  **Test on Kaggle**: Run the `tufa-2025-v4.ipynb` notebook on Kaggle, first with `TEST_MODE = True` and your changes.
 7.  **Validate**: Ensure the changes work as expected in the Kaggle environment and produce the correct output format.
 8.  **Iterate**: If issues arise, debug and repeat the process.
 

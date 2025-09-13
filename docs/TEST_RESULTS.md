@@ -91,8 +91,8 @@ The test confirms that:
 ## Next Steps
 
 To run with actual ML models in Kaggle environment:
-1. Set `TEST_MODE = False` in `config.py`
+1. Set `TEST_MODE = False` in `src/modules/config/env.py`
 2. Ensure model paths in `MODEL_PATHS` are available
-3. Execute via `mindsai-2025.ipynb` notebook or `main.py`
+3. Execute via `tufa-2025-v4.ipynb` notebook or `main.py`
 
 The solution is ready for production deployment!

@@ -42,7 +42,7 @@ arc2025solution/
 │   │   └── scoring.py            # ARC evaluation scoring system
 │   └── tests/                    # Test files and validation data
 ├── docs/                         # Documentation
-├── mindsai-2025.ipynb           # Kaggle submission notebook
+├── tufa-2025-v4.ipynb           # Primary notebook (Kaggle/local)
 ├── requirements.txt             # Python dependencies
 └── README.md                    # Main documentation
 ```
@@ -72,11 +72,13 @@ source .venv/bin/activate
 python -m src.main
 
 # Run implicit grid search for hyperparameter optimization
+make implicit-grid
+# Or directly
 python -m src.main_implicit_grid_search --report-prefix my_grid_search --max-combinations 10
 ```
 
 ### Kaggle Environment
-The solution is designed to run in Kaggle notebooks. The `mindsai-2025.ipynb` notebook:
+The solution is designed to run in Kaggle notebooks. The `tufa-2025-v4.ipynb` notebook:
 1. Copies code from Kaggle dataset
 2. Applies configuration overrides
 3. Executes the main solution pipeline
@@ -139,7 +141,7 @@ The implicit grid search system automatically explores hyperparameter combinatio
 8. **`src/modules/dataset_generator.py`**: TTT and inference dataset creation
 9. **`src/modules/scoring.py`**: ARC evaluation scoring system with top-1/2/max and pixel accuracy
 10. **`src/modules/implicit_grid_reporting.py`**: HTML/JSON report generation for grid search results
-11. **`mindsai-2025.ipynb`**: Kaggle notebook with configuration overrides
+11. **`tufa-2025-v4.ipynb`**: Kaggle notebook with configuration overrides
 
 ## ⚠️ Important Notes
 

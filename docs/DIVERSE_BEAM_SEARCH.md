@@ -20,7 +20,7 @@ Diverse beam search is an enhanced decoding algorithm that generates more divers
 
 ### Model Settings
 
-Diverse beam search can be configured per model in `src/modules/config.py`:
+Diverse beam search can be configured per model in `src/modules/config/models.py`:
 
 ```python
 'inference': {

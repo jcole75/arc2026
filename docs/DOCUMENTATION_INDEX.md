@@ -39,7 +39,7 @@ This project now includes comprehensive documentation for all aspects of develop
 ### 🔧 **I want to change configuration**
 1. Read: `CONFIGURATION_GUIDE.md` - Complete config guide
 2. Quick ref: Notebook `NOTEBOOK_CONFIG` section for Kaggle
-3. Quick ref: `modules/config.py` for local development
+3. Quick ref: `src/modules/config/` for local development
 
 ### 🏆 **I want to understand the competition**
 1. Read: `ARC_TECHNICAL_REFERENCE.md` - Competition details

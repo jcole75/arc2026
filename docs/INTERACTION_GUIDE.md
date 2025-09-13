@@ -39,7 +39,7 @@ python3 test_run_simple.py
     '/kaggle/input/your-new-model',  # Add here
 ],
 
-# Or for local testing in modules/config.py:
+# Or for local testing in src/modules/config/env.py:
 MODEL_PATHS = [
     '/path/to/local/model',
 ]
@@ -188,13 +188,13 @@ NOTEBOOK_CONFIG = {
 
 ### Core Implementation
 - `main.py` - Entry point, orchestrates everything
-- `modules/config.py` - All configuration constants
+- `modules/config/` - Configuration package (env, paths, models, grid)
 - `modules/grid_utils.py` - Grid validation and conversion
 - `modules/dataset_generator.py` - TTT and inference data generation
 
 ### Infrastructure
 - `upload_to_kaggle.py` - Dataset upload automation
-- `mindsai-2025.ipynb` - Kaggle notebook with inline config
+- `tufa-2025-v4.ipynb` - Kaggle notebook with inline config
 - `update_dataset.sh` - Quick update script
 
 ### Documentation

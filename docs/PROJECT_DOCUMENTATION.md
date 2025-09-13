@@ -35,9 +35,9 @@ This is the **MindsAI Team** solution for the **ARC Prize 2025** competition on 
 ```
 arc2025solution/
 ├── main.py                    # Main execution script (Kaggle entry point)
-├── mindsai-2025.ipynb        # Kaggle notebook (with inline config)
+├── tufa-2025-v4.ipynb        # Kaggle notebook (with inline config)
 ├── modules/                  # Modular solution components
-│   ├── config.py             # Configuration constants
+│   ├── config/               # Configuration package (env, paths, models, grid)
 │   ├── grid_utils.py         # Grid validation and manipulation
 │   ├── transformations.py    # Geometric transformations
 │   ├── data_loader.py        # Data loading and preprocessing
@@ -62,7 +62,7 @@ arc2025solution/
 
 ### Dual Configuration Approach
 1. **Kaggle Notebook**: Inline `NOTEBOOK_CONFIG` (no re-uploads needed)
-2. **Local Development**: `modules/config.py` (version controlled)
+2. **Local Development**: `modules/config/` (version controlled)
 
 ### Key Configuration Areas
 - **Test vs Production Mode**: Dataset size, thresholds
@@ -157,7 +157,8 @@ python3 test_run_simple.py     # Core pipeline
 python3 main.py                # Full execution (with models)
 
 # Configuration
-vim modules/config.py          # Edit local settings
+vim modules/config/env.py      # Edit local env flags
+vim modules/config/models.py   # Edit model settings
 ```
 
 ### Kaggle Deployment
@@ -254,7 +255,7 @@ vim modules/config.py          # Edit local settings
 ## 🔄 Future Interaction Guidelines
 
 ### When Modifying This Project
-1. **Read Current Config**: Check both `modules/config.py` and notebook config
+1. **Read Current Config**: Check both `modules/config/` and notebook config
 2. **Test Locally First**: Use test scripts before Kaggle submission
 3. **Update Documentation**: Modify this file for significant changes
 4. **Version Control**: Use descriptive commit messages and dataset updates
