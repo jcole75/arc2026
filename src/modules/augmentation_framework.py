@@ -707,6 +707,14 @@ class CombineAugmentation(AugmentationBase):
                 debug_print("Warning: Mismatch between split grids and transform info; returning raw splits.")
                 return split, combined
             decoded = [self._reverse_transformation(g, t) if is_grid(g) else g for g, t in zip(split, transforms)]
+            # If a global pre-augmentation was applied uniformly, reverse it per split
+            try:
+                gp = decoder_desc.get('global_pre')
+                if gp and isinstance(gp, dict):
+                    mgr = AugmentationManager()
+                    decoded = [mgr.apply_decoder(g, gp) for g in decoded]
+            except Exception:
+                pass
             return decoded, combined
         except Exception as e:
             debug_print(f"Error applying multi-task combine decoder: {e}")
@@ -1435,6 +1443,9 @@ class MixupCombineAugmentation(CombineAugmentation):
             "horizontal", "vertical", "color_separator_horizontal", "color_separator_vertical", "grid"
         ])
         augment_train_pairs = cfg.get("augment_train_pairs", True)
+        # If a pre-augmentation is requested (e.g., geometric_color), apply it
+        # consistently to ALL selected tasks for the combined riddle.
+        pre_aug_name = str(cfg.get('aug_before_with') or '').strip()
 
         augmented, decs = [], []
         attempts = 5
@@ -1498,6 +1509,33 @@ class MixupCombineAugmentation(CombineAugmentation):
 
                     if len(selected) < 2:
                         continue
+
+                    # Optionally apply a UNIFORM pre-augmentation to all selected tasks
+                    global_pre_decoder = None
+                    if pre_aug_name == 'geometric_color':
+                        # Choose a single geom+color mapping for entire riddle
+                        try:
+                            # Pick a random geometric pair and a color map of full symbol space
+                            enc_geom, dec_geom = choice(_GEOM_PAIRS)
+                            # Simple fixed color permutation: rotate digits by 0..9 mapping based on shift 0 (identity)
+                            # For more variety, we can sample from get_colormaps, but we only need a bijection.
+                            cmap = {i: (i + 0) % 10 for i in range(MAX_SYMBOLS)}
+                            inv = {v: k for k, v in cmap.items()}
+
+                            def _apply_geocolor(t: Dict) -> Dict:
+                                def f(g):
+                                    return enc_geom(_map_grid_colors(g, cmap))
+                                return _apply_to_task(t, f)
+
+                            selected = [_apply_geocolor(t) for t in selected]
+                            # Record inverse so decoder can reverse per split
+                            global_pre_decoder = {
+                                'type': 'geometric_color',
+                                'geom_name': GEOM_FUNCTION_NAMES.get(dec_geom, 'identity'),
+                                'colmap_inv': inv,
+                            }
+                        except Exception:
+                            global_pre_decoder = None
 
                     # Build per-task transformed variants + transform descriptors
                     test_variants: List[Dict] = []
@@ -1574,6 +1612,8 @@ class MixupCombineAugmentation(CombineAugmentation):
                         # Map each split to a specific source task key when available
                         "task_keys": selected_keys,
                     }
+                    if global_pre_decoder:
+                        dec['global_pre'] = global_pre_decoder
                     augmented.append(combined_task)
                     decs.append(dec)
                     success = True

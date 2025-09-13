@@ -329,13 +329,24 @@ def postprocess_predictions(
                 counters['total_parsed'] += 1
                 run_delta['parsed_outputs'] += 1
                 # Special handling for multi-task mixup_combine: split and route to each underlying task key
-                if isinstance(decoder, dict) and decoder.get('type') == 'mixup_combine':
+                # Also handle chain decoders where the first element is mixup_combine
+                def _extract_mixup_chain(dec):
+                    if isinstance(dec, dict) and dec.get('type') == 'mixup_combine':
+                        return dec, None
+                    if isinstance(dec, dict) and dec.get('type') == 'chain':
+                        seq = dec.get('sequence') or []
+                        if seq and isinstance(seq[0], dict) and seq[0].get('type') == 'mixup_combine':
+                            return seq[0], (seq[1] if len(seq) > 1 else None)
+                    return None, None
+
+                mixc_dec, post_split_decoder = _extract_mixup_chain(decoder)
+                if mixc_dec is not None:
                     try:
                         from src.modules.augmentation_framework import AugmentationManager
                         mgr = AugmentationManager()
                         aug = mgr.augmentations.get('mixup_combine')
                         if aug:
-                            decoded_list, _ = aug.apply_decoder_multi_task(parsed, decoder)
+                            decoded_list, _ = aug.apply_decoder_multi_task(parsed, mixc_dec)
                         else:
                             decoded_list = []
                     except Exception as e:
@@ -343,8 +354,14 @@ def postprocess_predictions(
                         decoded_list = []
                     if not decoded_list:
                         continue
+                    # If there is a post-split decoder (e.g., inverse of pre-aug), apply to each split
+                    if post_split_decoder:
+                        try:
+                            decoded_list = [apply_decoder_description(g, post_split_decoder) for g in decoded_list]
+                        except Exception:
+                            pass
                     # Route splits to their respective task keys
-                    split_keys = list(decoder.get('task_keys') or [])
+                    split_keys = list((mixc_dec.get('task_keys') or []))
                     # Fill unknown base slot with current key if needed
                     while len(split_keys) < len(decoded_list):
                         split_keys.append(None)
