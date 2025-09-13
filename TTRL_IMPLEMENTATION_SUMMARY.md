@@ -269,7 +269,7 @@ Solutions:
 - `src/modules/flax_beam_search_inference.py`: Beam search candidate generation
 - `src/modules/flax_dpo_trainer.py`: DPO training implementation
 - `src/modules/ttrl_executor.py`: Workflow coordination
-- `src/modules/config.py`: Configuration system (updated)
+- `src/modules/config/`: Configuration package (env, paths, models, grid)
 - `src/main.py`: Main pipeline integration (updated)
 
 ## Testing
