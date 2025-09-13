@@ -1,13 +1,7 @@
 """
-Flexible augmentation framework for ARC Prize 2025 solution (refactored).
+Flexible augmentation framework for ARC Prize 2025 solution.
 
-Goals of this refactor
-- Preserve existing public API and behavior.
-- Reduce duplication and module length via shared helpers.
-- Harden edge cases (dimension checks, None handling, invalid tasks).
-- Fix clear bugs noted in the original implementation (see notes below).
-
-Key public objects (unchanged):
+Key public objects:
 - Classes: AugmentationBase, GeometricAugmentation, ColorAugmentation, OrderAugmentation,
           NoiseAugmentation, CropAugmentation, DuplicateAugmentation, MixupAugmentation,
           InputOutputSwapAugmentation, CombinedAugmentation, CombineAugmentation,
@@ -15,11 +9,6 @@ Key public objects (unchanged):
           AugmentationManager.
 - Functions: get_n_augs_flexible, apply_decoder_description_flexible
 
-Notable bug fixes:
-1) CombineAugmentation._create_combined_task could return only two values on failure; now always returns a triple.
-2) Dimension logic for vertical/horizontal + separator combinations fixed and centralized.
-3) _parse_combined_grid_from_text now computes expected dims per method explicitly and validates robustly.
-4) Safer list copies and uniform validation across all augmentations.
 """
 
 from typing import Any, Dict, List, Tuple, Optional
