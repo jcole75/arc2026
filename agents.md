@@ -23,7 +23,14 @@ arc2025solution/
 ├── src/                          # Main source package
 │   ├── main.py                   # Entry point for the solution pipeline
 │   ├── modules/                  # Core functional modules
-│   │   ├── config.py             # Configuration settings
+│   │   ├── config/               # Configuration module directory
+│   │   │   ├── __init__.py       # Main config exports and initialization
+│   │   │   ├── env.py            # Environment detection and setup
+│   │   │   ├── models.py         # Model paths and settings
+│   │   │   ├── paths.py          # File and directory paths
+│   │   │   ├── augmentation.py   # Augmentation configuration
+│   │   │   ├── grid_search.py    # Grid search parameters
+│   │   │   └── run_logging.py    # Logging configuration
 │   │   ├── data_loader.py        # Loads ARC challenge data
 │   │   ├── dataset_generator.py  # Generates TTT/inference datasets
 │   │   ├── distributed_executor.py # Manages distributed training/inference
@@ -53,7 +60,13 @@ arc2025solution/
 The solution uses a dual configuration system:
 
 1.  **Notebook Configuration (Kaggle)**: Settings can be modified directly within the `mindsai-2025.ipynb` notebook using the `NOTEBOOK_CONFIG` dictionary. This is the primary way to configure runs on Kaggle as it doesn't require re-uploading the codebase.
-2.  **Local Configuration (`src/modules/config.py`)**: For local development, settings are managed in `src/modules/config.py`.
+2.  **Local Configuration (`src/modules/config/`)**: For local development, settings are organized across multiple files in the config module directory:
+    - `env.py`: Environment detection and test mode settings
+    - `models.py`: Model paths and training/inference settings
+    - `paths.py`: File and directory path configurations
+    - `augmentation.py`: Data augmentation parameters
+    - `grid_search.py`: Grid search configuration
+    - `run_logging.py`: Logging setup
 
 Key configuration options to be aware of:
 -   `TEST_MODE` (boolean): If `True`, runs the solution on a small subset of tasks for faster testing.
@@ -67,7 +80,7 @@ Always check `docs/CONFIGURATION_GUIDE.md` for a detailed explanation of all set
 
 ### Local Development
 1.  Ensure all dependencies from `requirements.txt` are installed.
-2.  Modify `src/modules/config.py` for your local setup (e.g., model paths, `TEST_MODE`).
+2.  Modify configuration files in `src/modules/config/` for your local setup (e.g., model paths in `models.py`, `TEST_MODE` in `env.py`).
 3.  Run the solution using: `python -m src.main`
 
 ### Kaggle Environment
@@ -81,12 +94,12 @@ Always check `docs/CONFIGURATION_GUIDE.md` for a detailed explanation of all set
 Refer to `CLAUDE.md` for more detailed, potentially model-specific instructions.
 
 ### Adding New Models
-1.  Update `MODEL_PATHS` in the configuration (either notebook or `config.py`).
-2.  If the model requires specific settings, update `MODEL_SETTINGS` in `config.py`.
+1.  Update `MODEL_PATHS` in the configuration (either notebook or `src/modules/config/models.py`).
+2.  If the model requires specific settings, update `MODEL_SETTINGS` in `src/modules/config/models.py`.
 3.  Ensure the model is compatible with the T5/sequence-to-sequence format expected by the pipeline.
 
 ### Debugging
--   Set `TEST_MODE = True` for faster iterations.
+-   Set `TEST_MODE = True` in `src/modules/config/env.py` for faster iterations.
 -   Check logs produced by the script, paying attention to distributed worker status.
 -   Verify GPU availability and memory usage.
 -   Examine the intermediate files or outputs if the pipeline fails.
@@ -99,7 +112,9 @@ Refer to `CLAUDE.md` for more detailed, potentially model-specific instructions.
 
 To effectively work on this codebase, familiarize yourself with:
 -   **`src/main.py`**: Understand the main execution flow and how different modules are orchestrated.
--   **`src/modules/config.py`**: Know how configuration is managed and what options are available.
+-   **`src/modules/config/__init__.py`**: Main configuration exports and how the config system is organized.
+-   **`src/modules/config/env.py`**: Environment detection and test mode settings.
+-   **`src/modules/config/models.py`**: Model configurations, paths, and training/inference settings.
 -   **`src/modules/dataset_generator.py`**: Crucial for understanding how training/inference data is prepared, especially for TTT.
 -   **`src/modules/distributed_executor.py`**: Explains how training and inference tasks are distributed across hardware.
 -   **`mindsai-2025.ipynb`**: See how the solution is packaged and run in the Kaggle environment, including configuration overrides.
@@ -133,10 +148,10 @@ A general workflow for making changes:
 ## 9. Tips for AI Agents
 
 -   **Understand Data Flow**: The general data flow is: Load ARC tasks -> Augment (geometric/color) -> Generate TTT/Inference datasets -> (Optional TTT Fine-tuning) -> Inference -> Aggregate/Filter predictions -> Format for submission.
--   **Configuration is Key**: Distinguish between local (`config.py`) and Kaggle (`NOTEBOOK_CONFIG`) configurations. Changes might be needed in one or both.
+-   **Configuration is Key**: Distinguish between local config files (in `src/modules/config/`) and Kaggle (`NOTEBOOK_CONFIG`) configurations. Changes might be needed in one or both.
 -   **Leverage `TEST_MODE`**: For most changes, `TEST_MODE = True` will allow for much faster iteration and debugging.
 -   **Consult Existing Docs**: Before asking for clarification, review the `docs/` directory. The answer might already be there. `CLAUDE.md` might also contain useful, specific instructions.
 -   **Consider Both Environments**: When making changes, think about how they will affect both local execution and Kaggle notebook execution. Paths, available packages, and hardware can differ.
--   **Be Specific About File Paths**: When referring to files, use their full path from the project root (e.g., `src/modules/config.py`).
+-   **Be Specific About File Paths**: When referring to files, use their full path from the project root (e.g., `src/modules/config/models.py`).
 -   **State Assumptions**: If you make any assumptions about the codebase or environment, please state them.
 -   **Small, Incremental Changes**: Prefer making small, incremental changes and testing them rather than large, complex modifications.

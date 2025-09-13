@@ -533,7 +533,8 @@ def create_decoder_voting_visualization_html(encode_decode_result, voting_result
                                         gridlines=True, return_base64=True, max_train_pairs=3)
         
         # Mock prediction visualization
-        pred_img = plot_riddle_two_rows([], [], [mock_prediction], [], 
+        # Visualize as model OUTPUT (single board), not as an input
+        pred_img = plot_riddle_two_rows([], [], [], [mock_prediction], 
                                         gridlines=True, return_base64=True)
         
         # Decoded grids visualization
@@ -615,7 +616,7 @@ def create_decoder_voting_visualization_html(encode_decode_result, voting_result
             voting_boards_html += "</div>\n\n"
         
         # Show final voted results with grid-based voting statistics
-        voting_boards_html += "<h4>Final Grid-Based Voting Results</h4>\n"
+        voting_boards_html += "<h4>Final Grid-Based Voting Results (Per-Split)</h4>\n"
         voting_boards_html += "<p><strong>Grid-based voting: entire grids are voted on as units</strong></p>\n"
         voting_boards_html += "<div class='grid-row'>\n"
         

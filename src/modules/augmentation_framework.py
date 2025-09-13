@@ -11,6 +11,7 @@ Key public objects (unchanged):
 - Classes: AugmentationBase, GeometricAugmentation, ColorAugmentation, OrderAugmentation,
           NoiseAugmentation, CropAugmentation, DuplicateAugmentation, MixupAugmentation,
           InputOutputSwapAugmentation, CombinedAugmentation, CombineAugmentation,
+          
           AugmentationManager.
 - Functions: get_n_augs_flexible, apply_decoder_description_flexible
 
@@ -620,6 +621,8 @@ class CombineAugmentation(AugmentationBase):
         max_combine = cfg.get("max_tasks_to_combine", 3)
         methods = cfg.get("test_board_combination_methods", ["horizontal", "vertical", "color_separator_horizontal", "color_separator_vertical"])
         augment_train_pairs = cfg.get("augment_train_pairs", True)
+        require_distinct = bool(cfg.get("require_distinct_tasks", True))
+        allow_dupes = bool(cfg.get("allow_duplicates_if_insufficient", False))
 
         augmented, decs = [], []
         attempts = 5
@@ -707,7 +710,7 @@ class CombineAugmentation(AugmentationBase):
             return decoded, combined
         except Exception as e:
             debug_print(f"Error applying multi-task combine decoder: {e}")
-            return ([model_output] if isinstance(model_output, list) else []), None
+        return ([model_output] if isinstance(model_output, list) else []), None
 
     # ---- Internal helpers ----
 
@@ -1320,11 +1323,14 @@ class CombineAugmentation(AugmentationBase):
         parts, c = [], 0
         Wtot = len(grid[0])
         for s in sizes:
-            w = s.get("width", 0)
+            w = int(s.get("width", 0))
+            h = int(s.get("height", 0))
             if w <= 0 or c + w > Wtot:
                 debug_print(f"Split horizontal failed at col {c} width {w}")
                 return [], False
-            parts.append([row[c:c + w] for row in grid])
+            block_full = [row[c:c + w] for row in grid]
+            # Crop to original height (top-aligned)
+            parts.append(block_full[:h] if h > 0 else block_full)
             c += w
         return parts, True
 
@@ -1332,11 +1338,14 @@ class CombineAugmentation(AugmentationBase):
         parts, r = [], 0
         Htot = len(grid)
         for s in sizes:
-            h = s.get("height", 0)
+            h = int(s.get("height", 0))
+            w = int(s.get("width", 0))
             if h <= 0 or r + h > Htot:
                 debug_print(f"Split vertical failed at row {r} height {h}")
                 return [], False
-            parts.append(grid[r:r + h])
+            block_rows = grid[r:r + h]
+            # Crop each row to original width (left-aligned)
+            parts.append([row[:w] for row in block_rows] if w > 0 else block_rows)
             r += h
         return parts, True
 
@@ -1351,11 +1360,13 @@ class CombineAugmentation(AugmentationBase):
                     if not all(v == sep for v in grid[r]):
                         debug_print(f"Split sep-horiz warn: row {r} not all sep color {sep}")
                     r += 1
-                h = s.get("height", 0)
+                h = int(s.get("height", 0))
+                w = int(s.get("width", 0))
                 if h <= 0 or r + h > len(grid):
                     debug_print("Split sep-horiz failed: invalid height")
                     return [], False
-                parts.append(grid[r:r + h])
+                rows = grid[r:r + h]
+                parts.append([row[:w] for row in rows] if w > 0 else rows)
                 r += h
             return parts, True
         else:  # vertical separators between blocks
@@ -1371,16 +1382,208 @@ class CombineAugmentation(AugmentationBase):
                             debug_print(f"Split sep-vert warn: col {c} not sep {sep}")
                             break
                     c += 1
-                w = s.get("width", 0)
+                w = int(s.get("width", 0))
+                h = int(s.get("height", 0))
                 if w <= 0 or c + w > Wtot:
                     debug_print("Split sep-vert failed: invalid width")
                     return [], False
-                parts.append([row[c:c + w] for row in grid])
+                block_full = [row[c:c + w] for row in grid]
+                parts.append(block_full[:h] if h > 0 else block_full)
                 c += w
             return parts, True
 
 
 # -----------------------------------------------------------------------------
+# Mixup-Combine: Combine multiple different tasks side-by-side (reversible)
+# -----------------------------------------------------------------------------
+
+class MixupCombineAugmentation(CombineAugmentation):
+    """Combine multiple different tasks by placing their boards adjacent.
+
+    This behaves like Mixup (draws from a task pool) but uses Combine's
+    concatenation strategies (horizontal/vertical/separators/grid) instead of
+    overlaying. It is reversible via the inherited split + reverse transforms.
+    """
+
+    def __init__(self):
+        super().__init__()
+        # Override identity and config
+        self.name = "mixup_combine"
+        self.other_tasks: List[Dict] = []
+        cfg = AUGMENTATION_CONFIG.get("mixup_combine", {})
+        self._enforce_seq_shift = bool(cfg.get("enforce_sequential_color_shift", True))
+        try:
+            self._shift_inc = int(cfg.get("color_shift_increment", 1))
+        except Exception:
+            self._shift_inc = 1
+
+    # Public API to set the available pool of other tasks
+    def set_task_pool(self, tasks: List[Dict]):
+        self.other_tasks = tasks or []
+
+    def augment(self, task: Dict, num_variants: int, method: str = None, num_to_combine: int = None) -> Tuple[List[Dict], List[Dict]]:
+        if not self.valid_task(task):
+            debug_print("  Task validation failed for mixup_combine augmentation")
+            return [], []
+        if not self.other_tasks:
+            debug_print("  mixup_combine requires a non-empty task pool; skipping")
+            return [], []
+
+        cfg = AUGMENTATION_CONFIG.get("mixup_combine", {})
+        max_combine = cfg.get("max_tasks_to_combine", 2)
+        methods = cfg.get("test_board_combination_methods", [
+            "horizontal", "vertical", "color_separator_horizontal", "color_separator_vertical", "grid"
+        ])
+        augment_train_pairs = cfg.get("augment_train_pairs", True)
+
+        augmented, decs = [], []
+        attempts = 5
+        for i in range(num_variants):
+            success = False
+            for _ in range(attempts):
+                try:
+                    # Choose method and number to combine
+                    m_raw = method or choice(methods)
+                    k = num_to_combine or randint(2, max(2, int(max_combine)))
+                    if m_raw.startswith("grid") and not re.match(r"grid_\d+x\d+", m_raw):
+                        R, C = self._choose_grid_dims(max(2, k))
+                        k = R * C
+                        m = f"grid_{R}x{C}"
+                    else:
+                        m = m_raw
+
+                    # Select k DISTINCT tasks (by test input signature)
+                    def _sig(t):
+                        try:
+                            ti = (t.get('test') or [{}])[0].get('input')
+                            return str(ti)
+                        except Exception:
+                            return None
+                    def _task_and_key(entry):
+                        if isinstance(entry, dict) and 'task' in entry:
+                            return entry['task'], entry.get('task_key')
+                        return entry, None
+
+                    selected: List[Dict] = []
+                    selected_keys: List[Optional[str]] = []
+                    seen = set()
+                    # Always attempt to include the base task first
+                    s0 = _sig(task)
+                    if s0:
+                        selected.append(task)
+                        selected_keys.append(None)  # base task key unknown at this scope
+                        seen.add(s0)
+                    pool = self.other_tasks[:]
+                    shuffle(pool)
+                    for cand in pool:
+                        if len(selected) >= k:
+                            break
+                        t_cand, key_cand = _task_and_key(cand)
+                        if not self.valid_task(t_cand):
+                            continue
+                        sc = _sig(t_cand)
+                        if not sc or sc in seen:
+                            continue
+                        selected.append(t_cand)
+                        selected_keys.append(key_cand)
+                        seen.add(sc)
+                    # If still short and duplicates not allowed, retry/skip
+                    if len(selected) < k and require_distinct and not allow_dupes:
+                        continue
+                    # Else, fill remaining slots (may include duplicates)
+                    while len(selected) < k and self.other_tasks:
+                        t_fill, k_fill = _task_and_key(choice(self.other_tasks))
+                        selected.append(t_fill)
+                        selected_keys.append(k_fill)
+
+                    if len(selected) < 2:
+                        continue
+
+                    # Build per-task transformed variants + transform descriptors
+                    test_variants: List[Dict] = []
+                    transforms: List[Dict] = []
+                    sizes: List[Dict] = []
+                    if self._enforce_seq_shift:
+                        for idx, task_i in enumerate(selected):
+                            if idx == 0:
+                                v = _apply_to_task(task_i, identity)
+                                info = {"type": "original", "params": None, "variant_index": idx}
+                            else:
+                                shift = (idx * self._shift_inc) % 10
+                                v = self._apply_color_shift(task_i, shift)
+                                info = {"type": "color_shift", "params": shift, "variant_index": idx}
+                            test_variants.append(v)
+                            ti = (v.get('test') or [{}])[0].get('input')
+                            if is_grid(ti):
+                                sizes.append({"width": len(ti[0]) if ti and ti[0] else 1, "height": len(ti)})
+                            transforms.append(info)
+                    else:
+                        for idx, task_i in enumerate(selected):
+                            v, info = self._create_task_variant_with_transform_info(task_i, idx, "enhanced")
+                            test_variants.append(v)
+                            ti = (v.get('test') or [{}])[0].get('input')
+                            if is_grid(ti):
+                                sizes.append({"width": len(ti[0]) if ti and ti[0] else 1, "height": len(ti)})
+                            transforms.append(info)
+
+                    # Combine training pairs across tasks if requested
+                    combined_train: List[Dict] = []
+                    if augment_train_pairs:
+                        cols = [tv.get("train", []) for tv in test_variants]
+                        max_n = max((len(c) for c in cols), default=0)
+                        for idx in range(max_n):
+                            in_boards, out_boards = [], []
+                            for col in cols:
+                                ex = col[idx] if idx < len(col) else (col[-1] if col else {})
+                                if ex:
+                                    in_boards.append(ex.get("input", []))
+                                    out_boards.append(ex.get("output", []))
+                            ci, _, ok_i = self._validate_and_combine_grids(in_boards, m, 9)
+                            co, _, ok_o = self._validate_and_combine_grids(out_boards, m, 9)
+                            if ok_i and ok_o:
+                                combined_train.append({"input": ci, "output": co})
+
+                    # Combine test input/output
+                    test_inputs = [(tv.get("test") or [{}])[0].get("input", []) for tv in test_variants]
+                    test_outputs = [(tv.get("test") or [{}])[0].get("output") for tv in test_variants]
+                    test_outputs = [to for to in test_outputs if to is not None]
+
+                    cti, sizes_checked, ok = self._validate_and_combine_grids(test_inputs, m, 9)
+                    if not ok:
+                        continue
+                    cto, _, ok_o = (None, [], False)
+                    if test_outputs and len(test_outputs) == len(test_inputs):
+                        cto, _, ok_o = self._validate_and_combine_grids(test_outputs, m, 9)
+                        if not ok_o:
+                            cto = None
+
+                    shuffle(combined_train)
+                    test_case = {"input": cti}
+                    if cto is not None:
+                        test_case["output"] = cto
+                    combined_task = {"train": combined_train, "test": [test_case]}
+
+                    # Decoder description
+                    dec = {
+                        "type": "mixup_combine",
+                        "method": m,
+                        "num_combined": len(test_variants),
+                        "original_sizes": sizes_checked,
+                        "separator_color": 9 if m.startswith("color_separator") else None,
+                        "variant_transformations": transforms,
+                        # Map each split to a specific source task key when available
+                        "task_keys": selected_keys,
+                    }
+                    augmented.append(combined_task)
+                    decs.append(dec)
+                    success = True
+                    break
+                except Exception as e:
+                    debug_print(f"Error in mixup_combine augmentation variant {i+1}: {e}")
+            if not success:
+                debug_print(f"  Failed to generate mixup_combine variant {i+1} after {attempts} attempts - excluding this item")
+        return augmented, decs
+
 # Manager & convenience wrappers
 # -----------------------------------------------------------------------------
 
@@ -1402,6 +1605,7 @@ class AugmentationManager:
             "crop": CropAugmentation(),
             "duplicate": DuplicateAugmentation(),
             "mixup": MixupAugmentation(),
+            "mixup_combine": MixupCombineAugmentation(),
             "input_output_swap": InputOutputSwapAugmentation(swap_prob),
             "combine": CombineAugmentation(),
         }
@@ -1441,9 +1645,26 @@ class AugmentationManager:
             return 1.0
 
     def set_task_pool_for_mixup(self, tasks: List[Dict]):
-        aug = self.augmentations.get("mixup")
-        if isinstance(aug, MixupAugmentation):
-            aug.set_task_pool(tasks)
+        """Populate task pools for mixup-style augs.
+
+        Accepts either a list of raw task dicts or a list of structured entries
+        like {'task_key': <key>, 'task': <task_dict>}.
+        - For 'mixup': only task dicts are used.
+        - For 'mixup_combine': structured entries are preserved when available
+          so decoders can record source task keys.
+        """
+        # Normalize to both forms
+        if not isinstance(tasks, list):
+            return
+        # Raw task dicts for mixup
+        plain_tasks = [t.get('task', t) if isinstance(t, dict) else t for t in tasks]
+        aug1 = self.augmentations.get("mixup")
+        if isinstance(aug1, MixupAugmentation):
+            aug1.set_task_pool(plain_tasks)
+        # Structured entries for mixup_combine
+        aug2 = self.augmentations.get("mixup_combine")
+        if isinstance(aug2, MixupCombineAugmentation):
+            aug2.set_task_pool(tasks)
 
     def generate_augmentations(self, task: Dict, n: int, use_case: str, task_pool: Optional[List[Dict]] = None) -> Tuple[List[Dict], List[Dict], Dict]:
         stats = {"total_requested": n, "total_generated": 0, "successful": 0, "failed": 0, "by_type": {}}
