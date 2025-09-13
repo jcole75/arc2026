@@ -69,7 +69,7 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'description': 'Combine with augmented boards of the same task',
     },
     'mixup_combine': {
-        'enabled': True,
+        'enabled': False,
         'reversible': True,
         'use_for_ttt': True,
         'use_for_inference': True,
