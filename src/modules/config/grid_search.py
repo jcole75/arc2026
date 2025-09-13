@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 import copy
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 
 def detect_list_parameters(model_settings: Dict[str, Any]) -> Dict[str, Dict[str, Dict[str, List[Any]]]]:
@@ -161,65 +161,5 @@ def expand_augmentation_configurations(augmentation_config: Dict[str, Any]) -> L
     return results
 
 
-STANDARD_PARAMETER_GRIDS: Dict[str, Dict[str, List[Any]]] = {
-    'learning_rate_sweep': {
-        'learning_rate': [1e-5, 3e-5, 5e-5],
-    },
-    'beam_search_sweep': {
-        'num_beams': [1, 2, 4],
-        'num_return_sequences': [1, 2, 4],
-    },
-    'generation_params_sweep': {
-        'temperature': [0.0, 0.3, 0.7],
-        'top_p': [0.9, 0.95],
-    },
-    'ttt_inference_items_sweep': {
-        'target_total_ttt_items': [500, 2000],
-        'target_total_inference_items': [200, 1000],
-    },
-    'mixed_precision_sweep': {
-        'use_bf16': [True, False],
-    },
-}
-
-
-class _GridSearch:
-    def __init__(self, grid_names: Optional[List[str]] = None, custom_grids: Optional[Dict[str, Dict[str, List[Any]]]] = None, test_mode_overrides: Optional[Dict[str, Any]] = None):
-        self.grid_names = grid_names or []
-        self.custom_grids = custom_grids or {}
-        self.fixed: Dict[str, Any] = {}
-        self.test_overrides = test_mode_overrides or {}
-
-    def add_fixed_parameters(self, params: Dict[str, Any]):
-        self.fixed.update(params)
-
-    def generate_combinations(self) -> List[Dict[str, Any]]:
-        space: Dict[str, List[Any]] = {}
-        for name in self.grid_names:
-            for k, v in STANDARD_PARAMETER_GRIDS.get(name, {}).items():
-                space.setdefault(k, []).extend([x for x in v if x not in space.get(k, [])])
-        if self.custom_grids:
-            first = next(iter(self.custom_grids))
-            for k, v in self.custom_grids[first].items():
-                space.setdefault(k, []).extend([x for x in v if x not in space.get(k, [])])
-        if not space:
-            return []
-        keys = list(space.keys())
-        values = [space[k] for k in keys]
-        combos = []
-        for vals in itertools.product(*values):
-            combo = {'grid_name': '+'.join(self.grid_names) if self.grid_names else 'custom', 'parameters': {k: v for k, v in zip(keys, vals)}}
-            if self.fixed:
-                combo['parameters'].update(self.fixed)
-            if self.test_overrides:
-                combo['parameters'].update({
-                    'num_tasks': self.test_overrides.get('num_tasks'),
-                    'ttt_items': self.test_overrides.get('ttt_items'),
-                    'inference_items': self.test_overrides.get('inference_items'),
-                })
-            combos.append(combo)
-        return combos
-
-
-def create_grid_search(grid_names: Optional[List[str]] = None, custom_grids: Optional[Dict[str, Dict[str, List[Any]]]] = None, test_mode_overrides: Optional[Dict[str, Any]] = None) -> _GridSearch:
-    return _GridSearch(grid_names=grid_names, custom_grids=custom_grids, test_mode_overrides=test_mode_overrides)
+# Note: legacy explicit grid search helpers (STANDARD_PARAMETER_GRIDS, create_grid_search)
+# have been removed in favor of implicit (list-based) grid search.
