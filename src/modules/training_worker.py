@@ -456,6 +456,8 @@ def main():
             if tokenizer.pad_token is None:
                 tokenizer.pad_token = tokenizer.eos_token
                 print(f"Set pad_token to eos_token for causal LM: {tokenizer.pad_token}")
+            tokenizer.padding_side = 'left'
+            print(f"Set padding_side to 'left' for decoder-only model")
         
         print(f"Tokenizer pad token ID: {tokenizer.pad_token_id}")
         print(f"Tokenizer EOS token ID: {tokenizer.eos_token_id}")
