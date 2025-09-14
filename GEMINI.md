@@ -46,10 +46,6 @@ pip install -r requirements.txt
   # Or directly
   python -m src.main_implicit_grid_search
   ```
-- **Pretraining**:
-  ```bash
-  python run_pretraining.py
-  ```
 
 ### Testing
 

@@ -138,6 +138,34 @@ def _try_import_flash_patch():
     raise ImportError("enable_flash_attention_for_model not found in known locations")
 
 
+def _truthy(val) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, str):
+        return val.strip().lower() in ("1", "true", "yes", "on")
+    return bool(val)
+
+
+def _ensure_bitsandbytes_available(allow_install: bool = False) -> bool:
+    """Return True if BitsAndBytesConfig is importable. Optionally try to install.
+    Never raises; logs and returns False on failure.
+    """
+    try:
+        from transformers import BitsAndBytesConfig  # noqa: F401
+        return True
+    except Exception:
+        if not allow_install:
+            return False
+        try:
+            import subprocess, sys as _sys
+            subprocess.run([_sys.executable, "-m", "pip", "install", "-q", "bitsandbytes"], check=False)
+            from transformers import BitsAndBytesConfig  # noqa: F401
+            return True
+        except Exception as e:
+            logger.warning(f"bitsandbytes auto-install failed or unavailable: {e}")
+            return False
+
+
 # -----------------------------------------------------------------------------
 # Model loading
 # -----------------------------------------------------------------------------
@@ -167,6 +195,70 @@ def get_model(
 
     # Prepare model loading kwargs
     model_kwargs = {"trust_remote_code": True}
+
+    # Optional: bitsandbytes 4-bit quantization (per-model config)
+    # Config path: MODEL_SETTINGS[model_path]['general']['bitsandbytes']
+    # Example:
+    #   'bitsandbytes': {
+    #       'enabled': True,
+    #       'load_in_4bit': True,
+    #       'compute_dtype': 'bfloat16',  # or 'float16'
+    #       'quant_type': 'nf4',          # or 'fp4'
+    #       'use_double_quant': True,
+    #       'device_map': 'auto'          # 'auto' | None (we map to rank by default)
+    #   }
+    bnb_enabled = False
+    try:
+        from . import config as _cfg  # local import alias
+        _ms = getattr(_cfg, 'MODEL_SETTINGS', {}).get(model_path, {})
+        _bb = (_ms.get('general', {}) or {}).get('bitsandbytes', {}) or {}
+        want_4bit = bool(_bb.get('enabled') or _bb.get('load_in_4bit'))
+        # Global runtime kill-switch via environment
+        if _truthy(os.getenv('ARC_DISABLE_BNB', '0')):
+            want_4bit = False
+            logger.info(f"[Rank {rank}] ARC_DISABLE_BNB set; skipping bitsandbytes.")
+        if want_4bit:
+            # Require CUDA for bitsandbytes
+            if not torch.cuda.is_available() or not getattr(torch.version, 'cuda', None):
+                logger.warning(f"[Rank {rank}] bitsandbytes 4-bit requested but CUDA is unavailable; continuing without 4-bit.")
+                want_4bit = False
+        if want_4bit:
+            try:
+                # Optionally attempt install if requested
+                allow_install = _truthy(_bb.get('install_if_missing')) or _truthy(os.getenv('ARC_AUTO_INSTALL_BNB', '0'))
+                if not _ensure_bitsandbytes_available(allow_install=allow_install):
+                    raise ImportError("BitsAndBytesConfig not available")
+                from transformers import BitsAndBytesConfig
+                compute = str(_bb.get('compute_dtype', 'bfloat16')).lower()
+                dtype = torch.bfloat16 if compute in ('bfloat16', 'bf16') else torch.float16
+                quant_type = str(_bb.get('quant_type', 'nf4')).lower()
+                use_double = bool(_bb.get('use_double_quant', True))
+                # Map everything to the local rank GPU for this worker
+                dm = _bb.get('device_map', None)
+                if dm == 'auto':
+                    device_map = {"": f"cuda:{rank}"} if torch.cuda.is_available() else None
+                elif isinstance(dm, dict):
+                    device_map = dm
+                else:
+                    device_map = {"": f"cuda:{rank}"} if torch.cuda.is_available() else None
+
+                qconf = BitsAndBytesConfig(
+                    load_in_4bit=True,
+                    bnb_4bit_compute_dtype=dtype,
+                    bnb_4bit_quant_type=quant_type,
+                    bnb_4bit_use_double_quant=use_double,
+                )
+                model_kwargs.update({
+                    'quantization_config': qconf,
+                    'device_map': device_map,
+                    'torch_dtype': dtype,
+                })
+                bnb_enabled = True
+                logger.info(f"[Rank {rank}] bitsandbytes 4-bit enabled (dtype={dtype}, quant_type={quant_type}, double={use_double})")
+            except Exception as _e:
+                logger.warning(f"[Rank {rank}] bitsandbytes 4-bit requested but unavailable or failed to configure: {_e}")
+    except Exception as _e:
+        logger.debug(f"[Rank {rank}] bitsandbytes config lookup failed: {_e}")
     if attn_implementation:
         model_kwargs['attn_implementation'] = attn_implementation
         logger.info(f"[Rank {rank}] Using attention implementation: {attn_implementation}")
@@ -204,8 +296,13 @@ def get_model(
     else:
         logger.info(f"[Rank {rank}] Optimized attention disabled; using standard attention")
 
-    model.to(device).eval()
-    if use_torch_compile and hasattr(torch, "compile"):
+    # If using bitsandbytes/device_map, model is already placed; avoid redundant .to(device)
+    if not bnb_enabled or ('device_map' not in model_kwargs or model_kwargs.get('device_map') is None):
+        model.to(device)
+    model.eval()
+
+    # torch.compile typically does not play well with quantized bnb modules
+    if use_torch_compile and (not bnb_enabled) and hasattr(torch, "compile"):
         try:
             model = torch.compile(model, mode="reduce-overhead")
             logger.info(f"[Rank {rank}] torch.compile(mode='reduce-overhead') active")

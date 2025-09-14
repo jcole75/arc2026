@@ -43,13 +43,13 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'description': 'Input-output swap augmentation',
     },
     'combine': {
-        'enabled': False,  # Enable/disable via env_mod.COMBINE_AUGMENTATION
+        'enabled': True,  # Enable/disable via env_mod.COMBINE_AUGMENTATION
         'reversible': True,
         'use_for_ttt': True,
         'use_for_inference': True,
         # 'weight': 0.1,
-        'weight_ttt': 0.2,
-        'weight_inference': 0.1,        
+        'weight_ttt': 0.1,
+        'weight_inference': 0.05,        
         'aug_before_with': 'geometric_color',
         # Allow up to 4 to enable 2x2 grid combinations
         'max_tasks_to_combine': 2,
@@ -69,12 +69,12 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'description': 'Combine with augmented boards of the same task',
     },
     'mixup_combine': {
-        'enabled': False,
+        'enabled': True,
         'reversible': True,
         'use_for_ttt': True,
         'use_for_inference': True,
-        'weight_ttt': 0.15,
-        'weight_inference': 0.1,
+        'weight_ttt': [0.05,0.1],
+        'weight_inference': [0.0,0.05,0.1],
         # Optionally apply a pre-augmentation to the base task before mixing
         'aug_before_with': 'geometric_color',
         # Select how many distinct tasks to concatenate (>=2)

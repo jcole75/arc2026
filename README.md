@@ -36,7 +36,6 @@ Our solution uses a sophisticated approach combining multiple advanced technique
 - `distributed_executor.py` - Training and inference coordination
 - `training_worker.py` - Distributed training worker
 - `inference_worker.py` - Distributed inference worker
-- `pretraining_worker.py` - Pretraining worker for base model training
 - `flax_trainer.py` - Flax/JAX trainer implementation
 - `flax_tpu_inference.py` - TPU inference implementation
 
@@ -130,6 +129,23 @@ python -m src.main_implicit_grid_search
 - Test mode settings and dataset limits
 - TPU/GPU preferences and distributed settings
 
+### BitsAndBytes 4-bit (optional)
+- Enable per model in `src/modules/config/models.py` under `MODEL_SETTINGS[MODEL]['general']['bitsandbytes']`:
+  - `enabled` or `load_in_4bit`: turn on 4-bit loading for inference.
+  - `compute_dtype`: `bfloat16` (default) or `float16`.
+  - `quant_type`: `nf4` (default) or `fp4`.
+  - `use_double_quant`: boolean.
+  - `device_map`: `auto` maps to the worker GPU; also accepts a custom dict.
+  - `install_if_missing`: if true, attempts `pip install bitsandbytes` when not available.
+  - `allow_training`: if true, training worker attempts 4-bit load (advanced; typically requires PEFT/LoRA).
+
+Runtime env toggles:
+- `ARC_AUTO_INSTALL_BNB=1` allows auto-install of bitsandbytes at runtime.
+- `ARC_DISABLE_BNB=1` forces bitsandbytes off even if enabled in config.
+
+Fallback behavior:
+- If CUDA is unavailable, bitsandbytes import fails, or installation fails, the run continues in standard precision with a warning.
+
 ## File Structure
 
 ```
@@ -155,7 +171,6 @@ arc2025solution/
 │   ├── ARC_TECHNICAL_REFERENCE.md
 │   ├── AUGMENTATION_GUIDE.md
 │   ├── CONFIGURATION_GUIDE.md
-│   ├── PRETRAINING.md
 │   ├── TRAINING_IMPROVEMENTS.md
 │   └── [additional documentation files]
 ├── scripts/                        # Utility scripts
@@ -170,7 +185,6 @@ arc2025solution/
     ├── __init__.py
     ├── main.py                   # Main entry point
     ├── main_implicit_grid_search.py # Implicit grid search execution
-    ├── run_pretraining.py       # Pretraining script
     ├── modules/                 # Core library modules
     │   ├── __init__.py
     │   ├── config/                      # Configuration package
@@ -187,7 +201,6 @@ arc2025solution/
     │   ├── distributed_executor.py     # Training/inference coordination
     │   ├── training_worker.py          # Distributed training worker
     │   ├── inference_worker.py         # Distributed inference worker
-    │   ├── pretraining_worker.py       # Pretraining worker
     │   ├── flax_trainer.py             # Flax/JAX trainer
     │   ├── flax_tpu_inference.py       # TPU inference
     │   ├── dataset_generator.py        # Dataset generation

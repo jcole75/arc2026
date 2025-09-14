@@ -326,6 +326,10 @@ def main():
     parser.add_argument('--eos_weight', type=float, default=1.0, help="Extra weight for EOS tokens in labels")
     parser.add_argument('--position_weight_scheme', type=str, default='none', choices=['none','linear','exp'], help="Position-based token weighting scheme")
     parser.add_argument('--position_weight_max', type=float, default=1.0, help="Max weight at last token when using positional weighting")
+
+    # Optional: 4-bit quantization controls (training is disabled by default)
+    parser.add_argument('--allow_4bit_training', action='store_true', help="Allow loading model in 4-bit for training (advanced; may require LoRA/PEFT)")
+    parser.add_argument('--install_bitsandbytes_if_missing', action='store_true', help="Attempt to auto-install bitsandbytes if not available")
     
     
     args = parser.parse_args()
@@ -353,6 +357,79 @@ def main():
             model_kwargs['attn_implementation'] = attn_implementation
         # Allow loading repositories with custom code implementations (e.g., Nemotron)
         model_kwargs['trust_remote_code'] = True
+
+        # Per-model bitsandbytes config
+        bnb_applied = False
+        try:
+            _ms = getattr(config, 'MODEL_SETTINGS', {}).get(args.model_path, {})
+            _bb = (_ms.get('general', {}) or {}).get('bitsandbytes', {}) or {}
+            want_4bit = bool(_bb.get('enabled') or _bb.get('load_in_4bit'))
+            allow_install = bool(_bb.get('install_if_missing')) or bool(os.getenv('ARC_AUTO_INSTALL_BNB', '0') in ('1', 'true', 'True')) or bool(args.install_bitsandbytes_if_missing)
+            allow_train_4bit = bool(_bb.get('allow_training')) or bool(args.allow_4bit_training)
+
+            # Global runtime kill-switch via environment
+            if os.getenv('ARC_DISABLE_BNB', '0').strip().lower() in ('1','true','yes','on'):
+                want_4bit = False
+                print("ARC_DISABLE_BNB set; skipping bitsandbytes for training.", flush=True)
+
+            if want_4bit:
+                # Require CUDA for bitsandbytes
+                if not torch.cuda.is_available() or not getattr(torch.version, 'cuda', None):
+                    print("bitsandbytes 4-bit requested but CUDA is unavailable; continuing without 4-bit.", flush=True)
+                    want_4bit = False
+            if want_4bit:
+                if not allow_train_4bit:
+                    print("bitsandbytes 4-bit requested in config, but disabled during training. Proceeding without 4-bit.", flush=True)
+                else:
+                    # Attempt to import/install BitsAndBytesConfig
+                    def _ensure_bnb(allow_install_flag: bool) -> bool:
+                        try:
+                            from transformers import BitsAndBytesConfig  # noqa: F401
+                            return True
+                        except Exception:
+                            if not allow_install_flag:
+                                return False
+                            try:
+                                import subprocess
+                                subprocess.run([sys.executable, "-m", "pip", "install", "-q", "bitsandbytes"], check=False)
+                                from transformers import BitsAndBytesConfig  # noqa: F401
+                                return True
+                            except Exception:
+                                return False
+
+                    if _ensure_bnb(allow_install):
+                        try:
+                            from transformers import BitsAndBytesConfig
+                            compute = str(_bb.get('compute_dtype', 'bfloat16')).lower()
+                            dtype = torch.bfloat16 if compute in ('bfloat16', 'bf16') else torch.float16
+                            quant_type = str(_bb.get('quant_type', 'nf4')).lower()
+                            use_double = bool(_bb.get('use_double_quant', True))
+                            dm = _bb.get('device_map', None)
+                            if dm == 'auto':
+                                device_map = {"": f"cuda:{os.getenv('LOCAL_RANK','0')}"} if torch.cuda.is_available() else None
+                            elif isinstance(dm, dict):
+                                device_map = dm
+                            else:
+                                device_map = {"": f"cuda:{os.getenv('LOCAL_RANK','0')}"} if torch.cuda.is_available() else None
+                            qconf = BitsAndBytesConfig(
+                                load_in_4bit=True,
+                                bnb_4bit_compute_dtype=dtype,
+                                bnb_4bit_quant_type=quant_type,
+                                bnb_4bit_use_double_quant=use_double,
+                            )
+                            model_kwargs.update({
+                                'quantization_config': qconf,
+                                'device_map': device_map,
+                                'torch_dtype': dtype,
+                            })
+                            bnb_applied = True
+                            print(f"bitsandbytes 4-bit ENABLED for training load (dtype={dtype}, quant_type={quant_type}). Note: full training requires PEFT/LoRA.", flush=True)
+                        except Exception as e:
+                            print(f"bitsandbytes 4-bit configuration failed; continuing without it. Error: {e}", flush=True)
+                    else:
+                        print("bitsandbytes not available and/or installation failed; continuing without 4-bit.", flush=True)
+        except Exception as e:
+            print(f"bitsandbytes configuration lookup failed: {e}", flush=True)
         
         if args.is_causal_lm or args.model_type == 'causal_lm':
             model = AutoModelForCausalLM.from_pretrained(args.model_path, **model_kwargs)
@@ -459,6 +536,11 @@ def main():
         else:
             print("Optimized attention disabled in configuration - using standard attention", flush=True)
         
+        # If 4-bit quantization was applied with device_map, avoid redundant to(device)
+        if not bnb_applied or ('device_map' not in model_kwargs or model_kwargs.get('device_map') is None):
+            if torch.cuda.is_available():
+                model.to(f"cuda:{os.getenv('LOCAL_RANK','0')}")
+
         # Trainer will handle enabling gradient checkpointing on the model based on TrainingArguments
         # Manual enabling here can sometimes conflict if not perfectly aligned.
         if args.use_gradient_checkpointing:
