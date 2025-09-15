@@ -13,6 +13,7 @@ import time
 import traceback
 import logging
 from typing import Optional
+from contextlib import nullcontext
 
 # Disable output buffering for real-time logs
 sys.stdout.reconfigure(line_buffering=True)
@@ -492,6 +493,7 @@ def main():
 
         model = None
         tokenizer = None
+        label_tokenizer = None
         target_model_id = args.model_path
         try:
             model, tokenizer = _try_load(target_model_id)
@@ -514,6 +516,32 @@ def main():
                     raise
             else:
                 raise
+
+        # When tokenizer dropout is enabled we keep a deterministic copy for labels/targets.
+        label_tokenizer = tokenizer
+        dropout_active = (
+            args.tokenizer_dropout_enabled
+            and args.tokenizer_dropout_rate > 0.0
+            and not (args.is_causal_lm or args.model_type == 'causal_lm')
+        )
+        if dropout_active:
+            try:
+                label_tokenizer = AutoTokenizer.from_pretrained(
+                    target_model_id,
+                    trust_remote_code=True,
+                    use_fast=getattr(tokenizer, 'is_fast', False)
+                )
+                # Mirror padding configuration so label padding stays consistent.
+                try:
+                    label_tokenizer.padding_side = getattr(tokenizer, 'padding_side', label_tokenizer.padding_side)
+                except Exception:
+                    pass
+                if getattr(tokenizer, 'pad_token', None) is not None and getattr(label_tokenizer, 'pad_token', None) is None:
+                    label_tokenizer.pad_token = tokenizer.pad_token
+                print("Tokenizer dropout enabled; using deterministic tokenizer for targets.", flush=True)
+            except Exception as e:
+                print(f"Warning: failed to create dropout-free tokenizer for targets ({e}). Falling back to shared tokenizer.", flush=True)
+                label_tokenizer = tokenizer
 
         # Fix padding token for causal LM models
         if args.is_causal_lm or args.model_type == 'causal_lm':
@@ -664,7 +692,7 @@ def main():
                 if args.enable_token_filtering and not args.filter_tokens_early:
                     # First tokenize without truncation to get actual lengths
                     test_inputs = tokenizer(inputs, truncation=False, padding=False)
-                    test_targets = tokenizer(targets, truncation=False, padding=False)
+                    test_targets = label_tokenizer(targets, truncation=False, padding=False)
                     
                     # Create masks for sequences that fit within limits
                     input_lengths = [len(inp) for inp in test_inputs["input_ids"]]
@@ -698,8 +726,13 @@ def main():
 
                 # Tokenize targets properly - use the targets directly, not text_target
                 # text_target is for models with separate encoder/decoder vocabularies
-                with tokenizer.as_target_tokenizer():
-                    labels = tokenizer(
+                target_ctx = (
+                    label_tokenizer.as_target_tokenizer()
+                    if hasattr(label_tokenizer, 'as_target_tokenizer')
+                    else nullcontext()
+                )
+                with target_ctx:
+                    labels_batch = label_tokenizer(
                         targets,
                         max_length=args.max_target_length,
                         truncation=True,
@@ -707,7 +740,8 @@ def main():
                     )["input_ids"]
 
                 # Replace padding token id's in labels with -100 for proper loss computation
-                labels = [[(l if l != tokenizer.pad_token_id else -100) for l in label] for label in labels]
+                pad_id = label_tokenizer.pad_token_id if label_tokenizer.pad_token_id is not None else tokenizer.pad_token_id
+                labels = [[(l if pad_id is None or l != pad_id else -100) for l in label] for label in labels_batch]
                 model_inputs["labels"] = labels
                 return model_inputs
                 
