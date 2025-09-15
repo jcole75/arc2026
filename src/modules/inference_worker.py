@@ -196,6 +196,23 @@ def get_model(
     # Prepare model loading kwargs
     model_kwargs = {"trust_remote_code": True}
 
+    # Helper: decide if from_flax should be used (local directory case)
+    def _should_from_flax(path: str) -> bool:
+        try:
+            if os.path.isdir(path):
+                torch_files = (
+                    'pytorch_model.bin',
+                    'model.safetensors',
+                    'pytorch_model.safetensors',
+                    'model.bin',
+                )
+                has_torch = any(os.path.exists(os.path.join(path, f)) for f in torch_files)
+                has_flax = os.path.exists(os.path.join(path, 'flax_model.msgpack'))
+                return (not has_torch) and has_flax
+        except Exception:
+            pass
+        return False
+
     # Optional: bitsandbytes 4-bit quantization (per-model config)
     # Config path: MODEL_SETTINGS[model_path]['general']['bitsandbytes']
     # Example:
@@ -263,8 +280,20 @@ def get_model(
         model_kwargs['attn_implementation'] = attn_implementation
         logger.info(f"[Rank {rank}] Using attention implementation: {attn_implementation}")
 
+    # If local directory has only Flax weights, hint from_flax
+    if _should_from_flax(model_path):
+        model_kwargs['from_flax'] = True
+        logger.info(f"[Rank {rank}] No PyTorch weights detected; attempting from_flax=True")
+
     if is_causal_lm or model_type == "causal_lm":
-        model = AutoModelForCausalLM.from_pretrained(model_path, **model_kwargs)
+        try:
+            model = AutoModelForCausalLM.from_pretrained(model_path, **model_kwargs)
+        except Exception as e:
+            if not model_kwargs.get('from_flax'):
+                logger.info(f"[Rank {rank}] Causal LM load failed, retrying with from_flax=True: {e}")
+                model = AutoModelForCausalLM.from_pretrained(model_path, from_flax=True, **model_kwargs)
+            else:
+                raise
         logger.info(f"[Rank {rank}] Loaded causal LM")
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
@@ -272,7 +301,14 @@ def get_model(
         tokenizer.padding_side = 'left'
         logger.info(f"[Rank {rank}] padding_side set to 'left' for decoder-only model")
     else:
-        model = AutoModelForSeq2SeqLM.from_pretrained(model_path, **model_kwargs)
+        try:
+            model = AutoModelForSeq2SeqLM.from_pretrained(model_path, **model_kwargs)
+        except Exception as e:
+            if not model_kwargs.get('from_flax'):
+                logger.info(f"[Rank {rank}] Seq2Seq load failed, retrying with from_flax=True: {e}")
+                model = AutoModelForSeq2SeqLM.from_pretrained(model_path, from_flax=True, **model_kwargs)
+            else:
+                raise
         logger.info(f"[Rank {rank}] Loaded seq2seq LM")
 
     logger.info(f"[Rank {rank}] pad_id={tokenizer.pad_token_id} eos_id={tokenizer.eos_token_id}")

@@ -436,11 +436,43 @@ def main():
             print(f"bitsandbytes configuration lookup failed: {e}", flush=True)
         
         def _try_load(model_id: str):
+            # Hint from_flax when local dir has only Flax weights
+            def _should_from_flax(path: str) -> bool:
+                try:
+                    if os.path.isdir(path):
+                        torch_files = (
+                            'pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin'
+                        )
+                        has_torch = any(os.path.exists(os.path.join(path, f)) for f in torch_files)
+                        has_flax = os.path.exists(os.path.join(path, 'flax_model.msgpack'))
+                        return (not has_torch) and has_flax
+                except Exception:
+                    return False
+                return False
+
+            if _should_from_flax(model_id):
+                model_kwargs['from_flax'] = True
+                print("No PyTorch weights detected; attempting from_flax=True", flush=True)
+
             if args.is_causal_lm or args.model_type == 'causal_lm':
-                mdl = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
+                try:
+                    mdl = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
+                except Exception as e:
+                    if not model_kwargs.get('from_flax'):
+                        print(f"Causal LM load failed, retrying with from_flax=True: {e}", flush=True)
+                        mdl = AutoModelForCausalLM.from_pretrained(model_id, from_flax=True, **model_kwargs)
+                    else:
+                        raise
                 print("Loaded causal LM (decoder-only) model", flush=True)
             else:
-                mdl = AutoModelForSeq2SeqLM.from_pretrained(model_id, **model_kwargs)
+                try:
+                    mdl = AutoModelForSeq2SeqLM.from_pretrained(model_id, **model_kwargs)
+                except Exception as e:
+                    if not model_kwargs.get('from_flax'):
+                        print(f"Seq2Seq load failed, retrying with from_flax=True: {e}", flush=True)
+                        mdl = AutoModelForSeq2SeqLM.from_pretrained(model_id, from_flax=True, **model_kwargs)
+                    else:
+                        raise
                 print("Loaded seq2seq (encoder-decoder) model", flush=True)
 
             sp_kwargs = {}
