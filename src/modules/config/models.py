@@ -111,6 +111,16 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'inference_aug_item_max_multiplier': 1.0,
                 'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
             },
+            # Refine training configuration
+            'refine': {
+                'enabled': True,
+                'train_prob': 0.20,          # fraction of TTT rows converted to refine pairs
+                'iterative_steps': 5,        # refine passes at inference
+                'mask_frac_start': 0.70,     # corruption fraction schedule (start)
+                'mask_frac_end': 0.10,       # ...end
+                'arc_only': True,            # only build refine rows for ARC prompts
+                'add_confidence_masks': True # reserved flag; not used yet
+            }
         },
         'inference': {
             'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
@@ -134,6 +144,22 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+            # Optional: refine after voting on predicted grids
+            'refine_after_vote': {
+                'enabled': True,
+                'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
+                'top_k': 1,               # number of top-voted unique predictions to refine per task
+                'iterative_steps': 5,     # refine passes for this phase (override)
+                'apply_masking': True,    # mask drafts before refining
+                'mask_frac_start': 0.70,  # corruption schedule start
+                'mask_frac_end': 0.10,    # corruption schedule end
+                'add_confidence_masks': False, # reserved flag; not used yet
+                # optional overrides for generation during refine
+                'temperature': None,
+                'num_beams': None,
+                'top_p': None,
+                'top_k_sampling': None,
+            },
         },
         'ttrl': {
             'enabled': False, #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
@@ -246,6 +272,15 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'inference_aug_item_max_multiplier': 1.0,
                 'low_item_threshold': 0,
             },
+            'refine': {
+                'enabled': True,
+                'train_prob': 0.20,
+                'iterative_steps': 2,
+                'mask_frac_start': 0.50,
+                'mask_frac_end': 0.10,
+                'arc_only': True,
+                'add_confidence_masks': True
+            },
         },
         'inference': {
             'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
@@ -269,6 +304,20 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.2,
             'min_batch_size': 1,
             'max_oom_retries': 5,
+            'refine_after_vote': {
+                'enabled': True,
+                'model_path': None,
+                'top_k': 1,
+                'iterative_steps': 5,
+                'apply_masking': False,
+                'mask_frac_start': 0.70,
+                'mask_frac_end': 0.10,
+                'add_confidence_masks': False,
+                'temperature': None,
+                'num_beams': None,
+                'top_p': None,
+                'top_k_sampling': None,
+            },
         },
         'ttrl': {
             'enabled': env_mod.USE_TTRL,
@@ -379,6 +428,15 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'inference_aug_item_max_multiplier': 1.0,
                 'low_item_threshold': 0,
             },
+            'refine': {
+                'enabled': True,
+                'train_prob': 0.20,
+                'iterative_steps': 2,
+                'mask_frac_start': 0.50,
+                'mask_frac_end': 0.10,
+                'arc_only': True,
+                'add_confidence_masks': True
+            },
         },
         'inference': {
             'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
@@ -400,6 +458,20 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.2,
             'min_batch_size': 1,
             'max_oom_retries': 5,
+            'refine_after_vote': {
+                'enabled': True,
+                'model_path': None,
+                'top_k': 1,
+                'iterative_steps': 5,
+                'apply_masking': False,
+                'mask_frac_start': 0.70,
+                'mask_frac_end': 0.10,
+                'add_confidence_masks': False,
+                'temperature': None,
+                'num_beams': None,
+                'top_p': None,
+                'top_k_sampling': None,
+            },
         },
         'ttrl': {
             'enabled': env_mod.USE_TTRL,
@@ -522,6 +594,20 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.2,
             'min_batch_size': 1,
             'max_oom_retries': 5,
+            'refine_after_vote': {
+                'enabled': True,
+                'model_path': None,
+                'top_k': 1,
+                'iterative_steps': 5,
+                'apply_masking': False,
+                'mask_frac_start': 0.70,
+                'mask_frac_end': 0.10,
+                'add_confidence_masks': False,
+                'temperature': None,
+                'num_beams': None,
+                'top_p': None,
+                'top_k_sampling': None,
+            },
         },
         'ttrl': {
             'enabled': env_mod.USE_TTRL,

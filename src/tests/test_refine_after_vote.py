@@ -1,0 +1,78 @@
+import os
+import json
+import tempfile
+import unittest
+
+
+class TestRefineAfterVote(unittest.TestCase):
+    def _make_task(self):
+        # Build minimal ARC-like task with single train/test example
+        return {
+            'train': [
+                {'input': [[0]], 'output': [[1]]}
+            ],
+            'test': [
+                {'input': [[0]]}
+            ]
+        }
+
+    def test_refine_after_vote_appends_refined(self):
+        from src import main as main_mod
+        from src.modules import inference_worker as iw
+
+        # Aggregated predictions with votes: grid [[1]] appears twice, [[2]] once
+        aggregated = {'task_001': [[[1]], [[2]], [[1]]]}
+        task_data = {'task_001': self._make_task()}
+
+        captured = {}
+
+        def fake_get_model(model_path, rank, *args, **kwargs):
+            captured['model_path'] = model_path
+            return None, None, None
+
+        def fake_refine_iter(model, tokenizer, device, base_prompts, drafts, **kwargs):
+            # Return a single refined prediction that decodes to [[1]]
+            # Text format: size height width symbols grid
+            return ["1 1 1 1 1" for _ in drafts]
+
+        orig_get_model = iw.get_model
+        orig_refine = iw.refine_predict_iterative_batch
+        iw.get_model = fake_get_model  # type: ignore
+        iw.refine_predict_iterative_batch = fake_refine_iter  # type: ignore
+        try:
+            # Run enhancement with masking enabled to exercise the masking path
+            rfv = {
+                'apply_masking': True,
+                'mask_frac_start': 0.5,
+                'mask_frac_end': 0.5,
+                'top_k': 1,
+            }
+            before = len(aggregated['task_001'])
+            main_mod.refine_after_vote_enhancement(aggregated, task_data, model_path_for_refine='/kaggle/input/codet5-small', top_k=1, steps=2, rfv_settings=rfv)
+            after = len(aggregated['task_001'])
+            self.assertEqual(after, before + 1, 'Refined grid should be appended')
+            self.assertIn('model_path', captured)
+        finally:
+            iw.get_model = orig_get_model
+            iw.refine_predict_iterative_batch = orig_refine
+
+    def test_resolve_refine_model_path_prefers_reload(self):
+        from src import main as main_mod
+        with tempfile.TemporaryDirectory() as tmpd:
+            # Create a dummy model indicator file
+            with open(os.path.join(tmpd, 'config.json'), 'w') as f:
+                json.dump({'architectures': []}, f)
+            # Monkeypatch RELOAD_PATH to point to tmp dir
+            old_reload = main_mod.RELOAD_PATH
+            main_mod.RELOAD_PATH = tmpd
+            try:
+                rfv = {'enabled': True}
+                sel = main_mod.resolve_refine_model_path(rfv, default_model_path='/kaggle/input/base-model')
+                self.assertEqual(sel, tmpd)
+            finally:
+                main_mod.RELOAD_PATH = old_reload
+
+
+if __name__ == '__main__':
+    unittest.main()
+

@@ -690,17 +690,31 @@ def main():
             
             try:
                 # For causal LM, combine input and target into single sequence
-                # Format: "<prompt> <response_template> <target>"
+                # Default format: "<prompt> Output: <target>"
+                # Special case for Refiner prompts: if input already ends with
+                # "... |||  refine: <<<DRAFT>>> ... <<<END_DRAFT>>> final:",
+                # then append target directly to preserve exact pretraining tokens.
                 combined_texts = []
                 prompt_lengths = []
                 
                 for inp, tgt in zip(inputs, targets):
-                    # Add response template to separate prompt from answer
-                    combined_text = f"{inp} Output: {tgt}"
+                    is_refine = (
+                        isinstance(inp, str)
+                        and 'refine:' in inp
+                        and '<<<DRAFT>>>' in inp
+                        and 'final:' in inp
+                    )
+                    if is_refine:
+                        prompt_with_template = inp.rstrip()
+                        if not prompt_with_template.endswith(' '):
+                            prompt_with_template = prompt_with_template + ' '
+                        combined_text = f"{prompt_with_template}{tgt}"
+                    else:
+                        # Add response template to separate prompt from answer
+                        combined_text = f"{inp} Output: {tgt}"
+                        prompt_with_template = f"{inp} Output:"
+
                     combined_texts.append(combined_text)
-                    
-                    # Calculate prompt length for masking
-                    prompt_with_template = f"{inp} Output:"
                     prompt_tokens = tokenizer(prompt_with_template, add_special_tokens=False)["input_ids"]
                     prompt_lengths.append(len(prompt_tokens))
                 

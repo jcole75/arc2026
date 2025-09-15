@@ -46,7 +46,7 @@ except ImportError:
 from .modules.scoring import score_if_solutions_available
 from .modules.session_logger import initialize_session_logger, finalize_session_logger, get_session_logger
 from .modules.config import RunLogger
-from .modules.grid_utils import output_to_grid, is_valid_prediction
+from .modules.grid_utils import output_to_grid, is_valid_prediction, makeprompt, output_prefix, grid_to_string
 from .modules.transformations import apply_decoder_description
 # --- Torch lazy import ---
 if not USE_TPU:
@@ -76,6 +76,123 @@ def _get_setting(model_settings: dict, model_path: str, name: str, section: str 
     if name in model_settings:
         return _resolve_scalar(model_settings[name])
     return _resolve_scalar(get_nested_setting(name, section, default, model_path))
+
+# ------------------------------
+# Refiner helpers (training)
+# ------------------------------
+REFINE_SEP = "|||"
+DRAFT_OPEN = "<<<DRAFT>>>"
+DRAFT_CLOSE = "<<<END_DRAFT>>>"
+
+def _mask_answer_text(ans: str, frac: float, add_confidence_masks: bool = False) -> str:
+    """Simple whitespace-token masking of the correct_answer string.
+    Replaces approximately frac of tokens with [MASK].
+    """
+    try:
+        if not isinstance(ans, str):
+            ans = str(ans)
+        # Strip trailing period for stability; keep tokens
+        core = ans.strip()
+        if core.endswith('.'):
+            core = core[:-1].rstrip()
+        toks = [t for t in core.split(' ') if t != '']
+        if not toks:
+            return "[MASK]"
+        import random as _rnd
+        n = len(toks)
+        k = max(1, int(round(float(frac) * n)))
+        idxs = set(_rnd.sample(range(n), k=k if k < n else n))
+        out = []
+        for i, t in enumerate(toks):
+            if i in idxs:
+                out.append('[MASK]')
+            else:
+                # Placeholder for optional confidence mask feature; keep token as-is
+                out.append(t)
+        return ' '.join(out)
+    except Exception:
+        return "[MASK]"
+
+def apply_refine_training(ttt_items, model_path_for_config: str):
+    """Transform a fraction of TTT items into refine training pairs.
+    - Respects training.refine settings from MODEL_SETTINGS
+    - Skips when TPU is enabled
+    - Returns a new list of items in the same schema as input
+    """
+    try:
+        if USE_TPU:
+            # Explicitly skip refine implementation for TPU, as requested
+            return ttt_items
+        settings = MODEL_SETTINGS.get(model_path_for_config, {})
+        refine_cfg = (settings.get('training', {}) or {}).get('refine', {}) or {}
+        if not refine_cfg.get('enabled', False):
+            return ttt_items
+        import random as _rnd
+        train_prob = float(refine_cfg.get('train_prob', 0.0) or 0.0)
+        mask_start = float(refine_cfg.get('mask_frac_start', 0.5))
+        mask_end = float(refine_cfg.get('mask_frac_end', 0.1))
+        arc_only = bool(refine_cfg.get('arc_only', True))
+        add_conf = bool(refine_cfg.get('add_confidence_masks', False))
+
+        if mask_start < mask_end:
+            mask_start, mask_end = mask_end, mask_start
+        refine_frac = max(0.0, min(1.0, train_prob))
+        if refine_frac <= 0.0:
+            return ttt_items
+
+        # Normalize item schema: dict with prompt/target
+        as_dict = isinstance(ttt_items, list) and ttt_items and isinstance(ttt_items[0], dict)
+        items = ttt_items[:] if ttt_items else []
+
+        # Candidate indices satisfying arc_only if requested
+        cand_idxs = []
+        for i, it in enumerate(items):
+            if as_dict:
+                pr = it.get('prompt', '')
+            else:
+                # legacy tuple (prompt, target)
+                pr = it[0] if (isinstance(it, (list, tuple)) and len(it) >= 1) else ''
+            if not arc_only or (isinstance(pr, str) and pr.strip().startswith('solve:')):
+                cand_idxs.append(i)
+
+        if not cand_idxs:
+            return ttt_items
+
+        num_refine = max(1, int(round(refine_frac * len(items))))
+        num_refine = min(num_refine, len(cand_idxs))
+        refine_idxs = set(_rnd.sample(cand_idxs, k=num_refine))
+
+        new_items = []
+        for i, it in enumerate(items):
+            if i not in refine_idxs:
+                new_items.append(it)
+                continue
+
+            if as_dict:
+                prompt = it.get('prompt', '')
+                target = it.get('target') or it.get('correct_answer') or ''
+            else:
+                prompt = it[0] if (isinstance(it, (list, tuple)) and len(it) >= 1) else ''
+                target = it[1] if (isinstance(it, (list, tuple)) and len(it) >= 2) else ''
+
+            # Sample mask fraction per example within schedule
+            import random as _rnd
+            frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
+            draft = _mask_answer_text(target, frac, add_confidence_masks=add_conf)
+            refine_prompt = f"{prompt.rstrip()} {REFINE_SEP}  refine: {DRAFT_OPEN} {draft} {DRAFT_CLOSE} final:"
+
+            if as_dict:
+                ne = dict(it)
+                ne['prompt'] = refine_prompt
+                # keep target/labels the same
+                new_items.append(ne)
+            else:
+                new_items.append((refine_prompt, target))
+
+        return new_items
+    except Exception as _e:
+        print(f"[Refine] Warning: refine training transformation failed: {_e}")
+        return ttt_items
 def _apply_persistent_overrides(is_kaggle: bool):
     cfg_file = '/kaggle/working/notebook_config.json' if is_kaggle else 'notebook_config.json'
     if os.path.exists(cfg_file):
@@ -232,9 +349,169 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
         'prune_factor': PRUNE_FACTOR if airv_enabled else 0.0,
         'filter_tokens_early': _get_setting(model_settings, model_path, 'filter_tokens_early', 'general', True),
     })
+    # Refine inference controls: read from training.refine or inference.refine if present
+    try:
+        tr_refine = (model_settings.get('training', {}) or {}).get('refine', {})
+        inf_refine = (model_settings.get('inference', {}) or {}).get('refine', {})
+        ref_cfg = {}
+        ref_cfg.update(tr_refine or {})
+        ref_cfg.update(inf_refine or {})
+        if ref_cfg:
+            if 'enabled' in ref_cfg:
+                s['use_refine_predict'] = bool(ref_cfg.get('enabled'))
+            if 'iterative_steps' in ref_cfg:
+                s['refine_steps'] = int(ref_cfg.get('iterative_steps', 2))
+    except Exception:
+        pass
     if s.get('num_return_sequences', 1) > s.get('num_beams', 1):
         s['num_return_sequences'] = s.get('num_beams', 1)
     return s
+
+# ------------------------------
+# Refine-after-vote enhancement
+# ------------------------------
+def resolve_refine_model_path(rfv_settings: dict, default_model_path: str) -> str:
+    """Select which model path to use for refine-after-vote.
+    Preference order:
+      1) rfv_settings['model_path'] if provided and not 'reload'
+      2) RELOAD_PATH if it appears to contain a saved model
+      3) default_model_path
+    """
+    # 1) explicit
+    mp = (rfv_settings or {}).get('model_path')
+    if isinstance(mp, str) and mp.strip() and mp.strip().lower() != 'reload':
+        return mp
+    # 2) try reload
+    try:
+        saved_files = ['config.json', 'pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin']
+        if os.path.isdir(RELOAD_PATH) and any(os.path.exists(os.path.join(RELOAD_PATH, f)) for f in saved_files):
+            return RELOAD_PATH
+    except Exception:
+        pass
+    # 3) fallback
+    return default_model_path
+
+def _grid_to_answer_text(grid) -> str:
+    try:
+        return f"{output_prefix(grid)}{grid_to_string(grid)}"
+    except Exception:
+        return ""
+
+def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict, model_path_for_refine: str, *, top_k: int = 1, steps: int = 2, rfv_settings: dict | None = None) -> None:
+    """Optionally refine top-K voted predictions per task and append refined outputs.
+    Uses the specified model_path_for_refine. No-op on errors.
+    """
+    try:
+        from .modules import inference_worker as iw
+        model_type = config.get_model_type(model_path_for_refine)
+        is_causal = (model_type == 'causal_lm')
+        # Load model+tokenizer (single rank)
+        model, tokenizer, device = iw.get_model(
+            model_path_for_refine,
+            rank=0,
+            use_torch_compile=False,
+            model_type=model_type,
+            is_causal_lm=is_causal,
+            tokenizer_dropout_enabled=False,
+            tokenizer_dropout_rate=0.0,
+            flash_attention_enabled=False,
+            flash_attention_require_fp16_bf16=True,
+            flash_attention_fallback_on_error=True,
+            attn_implementation=None,
+        )
+
+        # Generation knobs from model config
+        ms = config.MODEL_SETTINGS.get(model_path_for_refine, {})
+        inf = (ms.get('inference', {}) or {})
+        use_mp = bool(inf.get('use_mixed_precision_inference', False))
+        max_in = int((ms.get('general', {}) or {}).get('max_input_length', 2048) if not is_causal else (ms.get('general', {}) or {}).get('max_length', 4096))
+        max_gen = int((ms.get('general', {}) or {}).get('max_generation_length', 600))
+        # Allow overrides from rfv_settings
+        num_beams = int((rfv_settings or {}).get('num_beams') or inf.get('num_beams', 1))
+        temperature = float((rfv_settings or {}).get('temperature') or inf.get('temperature', 0.0))
+        samp_top_k = (rfv_settings or {}).get('top_k_sampling')
+        top_p_val = (rfv_settings or {}).get('top_p')
+        if samp_top_k is None:
+            samp_top_k = inf.get('top_k', None)
+
+        # Build refine prompts for top-k voted predictions per task
+        apply_masking = bool((rfv_settings or {}).get('apply_masking', False))
+        # Masking schedule from refine_after_vote overrides or fallback to training.refine
+        tr_ref = (config.MODEL_SETTINGS.get(model_path_for_refine, {}).get('training', {}) or {}).get('refine', {})
+        mask_start_cfg = (rfv_settings or {}).get('mask_frac_start')
+        mask_end_cfg = (rfv_settings or {}).get('mask_frac_end')
+        mask_start = float(mask_start_cfg if mask_start_cfg is not None else tr_ref.get('mask_frac_start', 0.5))
+        mask_end = float(mask_end_cfg if mask_end_cfg is not None else tr_ref.get('mask_frac_end', 0.1))
+        if mask_start < mask_end:
+            mask_start, mask_end = mask_end, mask_start
+        base_prompts, drafts, owners = [], [], []
+        for task_key, grids in aggregated_predictions.items():
+            if not grids:
+                continue
+            # vote counts per unique grid
+            counts = {}
+            for g in grids:
+                if g is None:
+                    continue
+                counts[str(g)] = counts.get(str(g), 0) + 1
+            # top-k by votes
+            uniq_map = {}
+            for g in grids:
+                if g is not None:
+                    uniq_map.setdefault(str(g), g)
+            unique_grids = list(uniq_map.values())
+            unique_grids.sort(key=lambda g: counts.get(str(g), 0), reverse=True)
+            selected = unique_grids[: max(1, int(top_k))]
+            # make base prompt from original task
+            base_task = task_data.get(task_key)
+            if not base_task:
+                continue
+            bprompt = makeprompt(base_task).rstrip() + ' '
+            for g in selected:
+                d = _grid_to_answer_text(g)
+                if not d:
+                    continue
+                if apply_masking:
+                    import random as _rnd
+                    frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
+                    d = _mask_answer_text(d, frac, add_confidence_masks=False)
+                base_prompts.append(bprompt)
+                drafts.append(d)
+                owners.append(task_key)
+
+        if not drafts:
+            return
+
+        # steps override from rfv_settings if provided
+        steps_local = int((rfv_settings or {}).get('iterative_steps') or steps)
+
+        refined = iw.refine_predict_iterative_batch(
+            model,
+            tokenizer,
+            device,
+            base_prompts,
+            drafts,
+            steps=steps_local,
+            num_beams=num_beams,
+            temperature=temperature,
+            top_k=samp_top_k,
+            top_p=top_p_val,
+            max_generation_length=max_gen,
+            max_input_length=max_in,
+            use_mixed_precision=use_mp,
+            model_type=model_type,
+            is_causal_lm=is_causal,
+            max_length=(ms.get('general', {}) or {}).get('max_length', 4096),
+        )
+
+        # Decode refined back to grids and append to aggregated predictions
+        for i, text in enumerate(refined):
+            g = output_to_grid(text or '')
+            if g is None:
+                continue
+            aggregated_predictions.setdefault(owners[i], []).append(g)
+    except Exception as _e:
+        print(f"[Refine-After-Vote] Skipped due to error: {_e}")
 def log_empty_output_sample(task_key, aug_idx, text_idx, model_name, mp_inference, raw_text, prompt, context=""):
     print(f"\n=== EMPTY OUTPUT SAMPLE {context} === Task: {task_key} (aug {aug_idx}, text {text_idx}) | Model: {model_name} | Mixed precision: {mp_inference}\nRaw output: '{raw_text}'\nPrompt: {prompt[:500]}...\n{'=' * 60}")
 def update_augmentation_stats(global_stats: dict, dataset_stats: dict):
@@ -731,7 +1008,21 @@ def main():
                 early_tf = _S('filter_tokens_early', 'general', True)
                 cur_ttt_cap = int(scaling_cfg.get('max_ttt_augs_per_task', 100) * (scaling_cfg.get('ttt_aug_item_max_multiplier', 1.0) ** run_num))
                 aug_limits = {'max_ttt_augs_per_task': cur_ttt_cap, 'max_inference_augs_per_task': 0}
-                ttt_items, _, _ = make_datasets(data_for_keys, list(data_for_keys.keys()), target_ttt, 0, max_in, max_tg, model_path_current, airv_enabled_for_model=airv_enabled, augmentation_limits=aug_limits, filter_tokens_early=early_tf, enable_token_filtering=enable_tf)
+                ttt_items, _, _ = make_datasets(
+                    data_for_keys,
+                    list(data_for_keys.keys()),
+                    target_ttt,
+                    0,
+                    max_in,
+                    max_tg,
+                    model_path_current,
+                    airv_enabled_for_model=airv_enabled,
+                    augmentation_limits=aug_limits,
+                    filter_tokens_early=early_tf,
+                    enable_token_filtering=enable_tf,
+                )
+                # Apply refine training transformation if enabled and not TPU
+                ttt_items = apply_refine_training(ttt_items, model_path_current)
                 success = False
                 if ttt_items:
                     print(f" Generated {len(ttt_items)} TTT items.")
@@ -920,7 +1211,21 @@ def main():
                 enable_tf = _S('enable_token_filtering', 'general', True)
                 early_tf = _S('filter_tokens_early', 'general', True)
                 aug_limits = {'max_ttt_augs_per_task': cur_ttt_cap, 'max_inference_augs_per_task': cur_inf_cap}
-                ttt_items, inf_data, ds_stats = make_datasets(data_for_keys, list(data_for_keys.keys()), target_ttt, target_inf, max_in, max_tg, model_path_current, airv_enabled_for_model=airv_enabled_run, augmentation_limits=aug_limits, filter_tokens_early=early_tf, enable_token_filtering=enable_tf)
+                ttt_items, inf_data, ds_stats = make_datasets(
+                    data_for_keys,
+                    list(data_for_keys.keys()),
+                    target_ttt,
+                    target_inf,
+                    max_in,
+                    max_tg,
+                    model_path_current,
+                    airv_enabled_for_model=airv_enabled_run,
+                    augmentation_limits=aug_limits,
+                    filter_tokens_early=early_tf,
+                    enable_token_filtering=enable_tf,
+                )
+                # Apply refine training transformation if enabled and not TPU
+                ttt_items = apply_refine_training(ttt_items, model_path_current)
                 update_augmentation_stats(global_aug_stats, ds_stats)
                 run_stats = {"start_time": run_start, "ttt_items": len(ttt_items or []), "inference_items": sum(len(v.get('tasks', [])) for v in inf_data.values()), "active_tasks_before": len(cur_run_keys), "raw_outputs": 0, "parsed_outputs": 0, "valid_outputs": 0}
                 if iterative_ens:
@@ -1111,6 +1416,30 @@ def main():
     print("\n" + "="*70 + "\nALL MODEL PROCESSING COMPLETE\n" + "="*70)
     total_time = time.time() - t0
     print(f"Total execution time: {total_time:.1f}s\nActive tasks remaining: {len(active_task_keys)}\nFinal submission: {SUBMISSION_PATH}")
+    # Optional refine-after-vote enhancement before final submission
+    try:
+        # Use per-config settings to control refine-after-vote
+        if MODEL_PATHS:
+            # default to first model
+            default_model = MODEL_PATHS[0]
+            cfg_default = MODEL_SETTINGS.get(default_model, {})
+            rfv = (cfg_default.get('inference', {}) or {}).get('refine_after_vote', {}) or {}
+            if rfv.get('enabled', False):
+                refine_model_path = resolve_refine_model_path(rfv, default_model)
+                # Determine steps: prefer refine_after_vote.iterative_steps, else training.refine.iterative_steps
+                steps = int(rfv.get('iterative_steps') or (MODEL_SETTINGS.get(refine_model_path, {}) or {}).get('training', {}).get('refine', {}).get('iterative_steps', 2))
+                top_k = int(rfv.get('top_k', 1))
+                print(f"\n🔧 Refine-After-Vote enabled: refining top-{top_k} per task using {os.path.basename(refine_model_path)} (steps={steps})")
+                refine_after_vote_enhancement(
+                    aggregated_predictions,
+                    all_task_data,
+                    refine_model_path,
+                    top_k=top_k,
+                    steps=steps,
+                    rfv_settings=rfv,
+                )
+    except Exception as e:
+        print(f"[Refine-After-Vote] Error: {e}")
     make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
     print("Submission generation finished.\n--- Final Post-processing Stats (All Runs) ---")
     print(f"Total raw model outputs: {counters['total_raw']}")
