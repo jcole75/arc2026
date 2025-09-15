@@ -84,34 +84,107 @@ REFINE_SEP = "|||"
 DRAFT_OPEN = "<<<DRAFT>>>"
 DRAFT_CLOSE = "<<<END_DRAFT>>>"
 
-def _mask_answer_text(ans: str, frac: float, add_confidence_masks: bool = False) -> str:
-    """Simple whitespace-token masking of the correct_answer string.
-    Replaces approximately frac of tokens with [MASK].
+def _select_mask_token_str(tokenizer) -> str:
+    """Pick a single-token mask string for the given tokenizer when possible.
+    Preference order: tokenizer.mask_token, '<mask>', '<extra_id_0>', else '[MASK]'.
+    """
+    try:
+        if hasattr(tokenizer, 'mask_token') and tokenizer.mask_token:
+            return str(tokenizer.mask_token)
+        vocab = {}
+        try:
+            vocab = tokenizer.get_vocab() or {}
+        except Exception:
+            vocab = {}
+        if '<mask>' in vocab:
+            return '<mask>'
+        if '<extra_id_0>' in vocab:
+            return '<extra_id_0>'
+    except Exception:
+        pass
+    return '[MASK]'
+
+def _mask_answer_text(
+    ans: str,
+    frac: float,
+    add_confidence_masks: bool = False,
+    *,
+    tokenizer=None,
+    mask_token_str: str | None = None,
+) -> str:
+    """Mask approximately `frac` of tokens in the answer.
+
+    - If `tokenizer` is provided, perform tokenizer-aware masking using offsets to replace
+      individual subword tokens with a single mask token string.
+    - Otherwise, fall back to whitespace-token masking (historical behavior).
     """
     try:
         if not isinstance(ans, str):
             ans = str(ans)
-        # Strip trailing period for stability; keep tokens
         core = ans.strip()
         if core.endswith('.'):
             core = core[:-1].rstrip()
+
+        # Tokenizer-aware masking
+        if tokenizer is not None:
+            try:
+                enc = tokenizer(
+                    core,
+                    return_offsets_mapping=True,
+                    add_special_tokens=False,
+                )
+                offsets = enc.get('offset_mapping') or []
+                ids = enc.get('input_ids') or []
+                if not offsets or not ids:
+                    raise ValueError('No offsets/ids from tokenizer')
+
+                # Build candidate token indices: non-empty spans that cover non-space chars
+                cand = []
+                for i, (a, b) in enumerate(offsets):
+                    if b <= a:
+                        continue
+                    span = core[a:b]
+                    if span.strip() == '':  # skip pure whitespace
+                        continue
+                    cand.append((i, a, b))
+
+                if not cand:
+                    return mask_token_str or '[MASK]'
+
+                import random as _rnd
+                n = len(cand)
+                k = max(1, int(round(float(frac) * n)))
+                sel = set(_rnd.sample(range(n), k=k if k < n else n))
+
+                # Build masked string by replacing selected spans (right-to-left to keep indices stable)
+                mstr = mask_token_str or _select_mask_token_str(tokenizer)
+                s = core
+                for idx in sorted(sel, reverse=True):
+                    _, a, b = cand[idx]
+                    s = s[:a] + mstr + s[b:]
+                return s
+            except Exception:
+                # Fallback to whitespace masking if tokenizer path fails
+                pass
+
+        # Whitespace-token masking (row-level for ARC answer strings)
         toks = [t for t in core.split(' ') if t != '']
         if not toks:
-            return "[MASK]"
+            return mask_token_str or '[MASK]'
         import random as _rnd
         n = len(toks)
         k = max(1, int(round(float(frac) * n)))
         idxs = set(_rnd.sample(range(n), k=k if k < n else n))
+        mstr = mask_token_str or '[MASK]'
         out = []
         for i, t in enumerate(toks):
             if i in idxs:
-                out.append('[MASK]')
+                out.append(mstr)
             else:
-                # Placeholder for optional confidence mask feature; keep token as-is
                 out.append(t)
         return ' '.join(out)
     except Exception:
-        return "[MASK]"
+        return mask_token_str or '[MASK]'
 
 def apply_refine_training(ttt_items, model_path_for_config: str):
     """Transform a fraction of TTT items into refine training pairs.
@@ -162,6 +235,17 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
         num_refine = min(num_refine, len(cand_idxs))
         refine_idxs = set(_rnd.sample(cand_idxs, k=num_refine))
 
+        # Try to load tokenizer for tokenizer-aware masking
+        tok = None
+        mask_tok_str = None
+        try:
+            from transformers import AutoTokenizer  # type: ignore
+            tok = AutoTokenizer.from_pretrained(model_path_for_config)
+            mask_tok_str = _select_mask_token_str(tok)
+        except Exception:
+            tok = None
+            mask_tok_str = None
+
         new_items = []
         for i, it in enumerate(items):
             if i not in refine_idxs:
@@ -178,7 +262,13 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
             # Sample mask fraction per example within schedule
             import random as _rnd
             frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
-            draft = _mask_answer_text(target, frac, add_confidence_masks=add_conf)
+            draft = _mask_answer_text(
+                target,
+                frac,
+                add_confidence_masks=add_conf,
+                tokenizer=tok,
+                mask_token_str=mask_tok_str,
+            )
             refine_prompt = f"{prompt.rstrip()} {REFINE_SEP}  refine: {DRAFT_OPEN} {draft} {DRAFT_CLOSE} final:"
 
             if as_dict:
@@ -445,6 +535,9 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
         if mask_start < mask_end:
             mask_start, mask_end = mask_end, mask_start
         base_prompts, drafts, owners = [], [], []
+        # Choose mask token string once based on loaded tokenizer
+        mask_tok_str = _select_mask_token_str(tokenizer)
+
         for task_key, grids in aggregated_predictions.items():
             if not grids:
                 continue
@@ -474,7 +567,13 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
                 if apply_masking:
                     import random as _rnd
                     frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
-                    d = _mask_answer_text(d, frac, add_confidence_masks=False)
+                    d = _mask_answer_text(
+                        d,
+                        frac,
+                        add_confidence_masks=False,
+                        tokenizer=tokenizer,
+                        mask_token_str=mask_tok_str,
+                    )
                 base_prompts.append(bprompt)
                 drafts.append(d)
                 owners.append(task_key)

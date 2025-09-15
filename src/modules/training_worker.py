@@ -181,7 +181,11 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
             per_token = _token_ce_loss(logits, labels, label_smoothing=self.label_smoothing)
 
         # Build weights
-        weights = _compute_tokenwise_weights(labels, getattr(self, 'tokenizer', None),
+        # Prefer processing_class (HF >= 4.42); fall back to tokenizer attribute
+        proc = getattr(self, 'processing_class', None)
+        if proc is None:
+            proc = getattr(self, 'tokenizer', None)
+        weights = _compute_tokenwise_weights(labels, proc,
                                              eos_weight=self.eos_weight,
                                              pos_scheme=self.position_weight_scheme,
                                              pos_max=self.position_weight_max)
@@ -950,7 +954,10 @@ def main():
                         per_token = _token_focal_loss(logits, labels, gamma=self.focal_gamma, alpha=self.focal_alpha)
                     else:
                         per_token = _token_ce_loss(logits, labels, label_smoothing=self.label_smoothing)
-                    weights = _compute_tokenwise_weights(labels, getattr(self, 'tokenizer', None),
+                    proc = getattr(self, 'processing_class', None)
+                    if proc is None:
+                        proc = getattr(self, 'tokenizer', None)
+                    weights = _compute_tokenwise_weights(labels, proc,
                                                          eos_weight=self.eos_weight,
                                                          pos_scheme=self.position_weight_scheme,
                                                          pos_max=self.position_weight_max)
@@ -1012,12 +1019,18 @@ def main():
                 position_weight_scheme=args.position_weight_scheme,
                 position_weight_max=args.position_weight_max,
             )
-            # Prefer new HF API: processing_class over tokenizer; fall back if unsupported
+            # Prefer new HF API: processing_class over tokenizer
             try:
                 trainer = EnhancedCausalLMTrainer(processing_class=tokenizer, **_trainer_common)
             except TypeError as e:
                 if 'processing_class' in str(e):
-                    trainer = EnhancedCausalLMTrainer(tokenizer=tokenizer, **_trainer_common)
+                    # Older HF: create without tokenizer arg to avoid deprecation warnings
+                    trainer = EnhancedCausalLMTrainer(**_trainer_common)
+                    # Attach processor/tokenizer post-init
+                    if hasattr(trainer, 'processing_class'):
+                        setattr(trainer, 'processing_class', tokenizer)
+                    elif hasattr(trainer, 'tokenizer'):
+                        setattr(trainer, 'tokenizer', tokenizer)
                 else:
                     raise
         else:
@@ -1044,7 +1057,12 @@ def main():
                 trainer = EnhancedSeq2SeqTrainer(processing_class=tokenizer, **_trainer_common)
             except TypeError as e:
                 if 'processing_class' in str(e):
-                    trainer = EnhancedSeq2SeqTrainer(tokenizer=tokenizer, **_trainer_common)
+                    # Older HF: create without tokenizer arg to avoid deprecation warnings
+                    trainer = EnhancedSeq2SeqTrainer(**_trainer_common)
+                    if hasattr(trainer, 'processing_class'):
+                        setattr(trainer, 'processing_class', tokenizer)
+                    elif hasattr(trainer, 'tokenizer'):
+                        setattr(trainer, 'tokenizer', tokenizer)
                 else:
                     raise
         

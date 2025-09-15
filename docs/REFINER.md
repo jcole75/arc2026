@@ -29,10 +29,15 @@ For a designated fraction of your training data:
 
 1.  **Select a Training Pair:** Start with a `(prompt, correct_answer)` pair.
 
-2.  **Generate a Corrupted "Draft":** Create an imperfect version of the `correct_answer`. Your training script uses token-level masking:
-    *   Tokenize the `correct_answer`.
-    *   Randomly replace a fraction of tokens with a `[MASK]` token. The fraction can be scheduled to decrease as training progresses (e.g., from 50% corruption down to 10%).
-    *   Re-join the modified tokens into a string to create the `draft_answer`.
+2.  **Generate a Corrupted "Draft":** Create an imperfect version of the `correct_answer`. Masking is applied at the level of model tokens when a tokenizer is available, with a safe fallback:
+    *   Tokenizer‑aware path (default): use the model tokenizer with offsets to identify subword tokens inside the answer string and replace a random fraction with a single mask marker (see Tokenizer note below). This can place masks inside a row (e.g., `33<MASK>3`).
+    *   Fallback path: when a tokenizer is not available, split the answer on spaces and replace a fraction of whitespace‑separated tokens with a mask marker. For ARC‑formatted answers, each whitespace token corresponds to a full row, so this fallback masks whole rows.
+    *   The corruption fraction can be scheduled to decrease as training progresses (e.g., from 50% down to 10%).
+    
+    Notes on granularity:
+    - We do not mask the entire answer; corruption selects individual tokens.
+    - With tokenizer‑aware masking, a numeric sequence like `3333` may be split into multiple sub‑tokens, and any of those sub‑tokens can be masked individually.
+    - With the whitespace fallback, a contiguous sequence like `3333` is treated as one token (a whole row in ARC’s text format) and is replaced as a unit when selected.
 
 3.  **Construct the Final Training Record:** Assemble the new training example according to a strict format.
 
@@ -80,6 +85,8 @@ During inference, this learned skill is applied in a loop to improve the model's
 
         b. **Run Generation:** Feed this new prompt to the model.
            *   **Output:** The model's refined answer. This becomes **`draft_i+1`**.
+
+        Masking at inference: by default, drafts are not masked during the iterative loop. When the optional Refine‑After‑Vote enhancement enables masking, it uses the same tokenizer‑aware masking as training (with the same whitespace fallback when a tokenizer is not available).
 
 3.  **Final Output:** The last generated draft (`draft_N+1`) is the final answer.
 
@@ -129,6 +136,14 @@ solve: test tinput1 888 toutput1  |||  refine: <<<DRAFT>>> 9 3 3 888 808 888 <<<
 
 The target/label during training remains the uncorrupted correct answer string. No other labels (e.g., `DRAFT:` or `REFINE:`) are used anywhere — only the tokens above.
 
+Tokenizer note about mask markers:
+- The refiner uses a single‑token mask marker when available. Preference order: `tokenizer.mask_token`, then `<mask>`, then `<extra_id_0>`. If none exists, it falls back to the plain text string `[MASK]`.
+- Double‑check results for common model families:
+  - CodeT5 (e.g., `Salesforce/codet5-small`): no `[MASK]`, but has `<mask>` and `<extra_id_0>`.
+  - T5 (e.g., `t5-small`): no `[MASK]`, uses `<extra_id_0>`‑style sentinel tokens.
+  - Qwen (e.g., `Qwen/Qwen3-0.6B`): no `[MASK]`.
+- When a dedicated mask token exists, drafts use it to ensure the mask is a single tokenizer token. Otherwise, the fallback `[MASK]` is treated as ordinary text and may be split by the tokenizer.
+
 ---
 
 ### **Config Example (Python dict, not YAML)**
@@ -153,6 +168,7 @@ Add a `refine` block under a model’s `training` section in `src/modules/config
 Notes:
 - Training data transformation happens in `src/main.py` and is skipped on TPU.
 - Inference refine is enabled automatically if `training.refine.enabled` is true; steps come from `iterative_steps`.
+- Masking granularity is tokenizer‑level when possible (both in training `apply_refine_training` and the optional Refine‑After‑Vote masking). If loading a tokenizer fails, it falls back to whitespace‑token masking.
 
 ---
 
