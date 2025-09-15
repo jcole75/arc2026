@@ -269,6 +269,8 @@ def get_model(
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
             logger.info(f"[Rank {rank}] pad_token set to eos_token for causal LM")
+        tokenizer.padding_side = 'left'
+        logger.info(f"[Rank {rank}] padding_side set to 'left' for decoder-only model")
     else:
         model = AutoModelForSeq2SeqLM.from_pretrained(model_path, **model_kwargs)
         logger.info(f"[Rank {rank}] Loaded seq2seq LM")
