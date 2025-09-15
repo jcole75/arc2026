@@ -613,7 +613,7 @@ def multipredict_adaptive(
 
 
 # -----------------------------------------------------------------------------
-# Refine (seq2seq only)
+# Refine (generic: seq2seq or causal)
 # -----------------------------------------------------------------------------
 def refine_predict_iterative_batch(
     model,
@@ -630,9 +630,12 @@ def refine_predict_iterative_batch(
     max_generation_length=600,
     max_input_length=2048,
     use_mixed_precision=False,
+    model_type: str = "seq2seq",
+    is_causal_lm: bool = False,
+    max_length: int = 4096,
 ):
     """
-    Iteratively refine drafts for seq2seq models, batched with OOM-adaptive generate.
+    Iteratively refine drafts for seq2seq or causal models, batched with OOM-adaptive generate.
     Returns: list[str] refined drafts (same length/order as input).
     """
     assert len(base_prompts) == len(drafts), "refine: base_prompts and drafts length mismatch"
@@ -645,10 +648,10 @@ def refine_predict_iterative_batch(
 
     for _ in range(max(1, int(steps))):
         refine_prompts = [
-            f"{base_prompts[i]} {REFINE_SEP} DRAFT: {DRAFT_OPEN} {cur[i]} {DRAFT_CLOSE} REFINE:"
+            f"{base_prompts[i].rstrip()} {REFINE_SEP} refine: {DRAFT_OPEN} {cur[i]} {DRAFT_CLOSE} final:"
             for i in range(n)
         ]
-        # Use multipredict_adaptive with seq2seq path (num_return_sequences=1)
+        # Use multipredict_adaptive with single return per input
         outs = multipredict_adaptive(
             model,
             tokenizer,
@@ -668,8 +671,9 @@ def refine_predict_iterative_batch(
             oom_reduction_factor=0.5,
             min_batch_size=1,
             max_oom_retries=3,
-            model_type="seq2seq",
-            is_causal_lm=False,
+            model_type=model_type,
+            is_causal_lm=is_causal_lm,
+            max_length=max_length,
         )
         # outs is List[List[str]] with inner length 1
         cur = [ (outs[i][0] if outs[i] and isinstance(outs[i], list) and outs[i][0] else cur[i]) for i in range(n) ]
@@ -711,8 +715,8 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         use_dynamic_batching = worker_settings.get("use_dynamic_batching", False)
         max_tokens_batch = worker_settings.get("max_tokens_per_batch", 8192)
 
-        # refine controls (seq2seq only)
-        use_refine_predict = bool(worker_settings.get("use_refine_predict", False)) and (not worker_settings.get("is_causal_lm", False)) and (model_type != "causal_lm")
+        # refine controls
+        use_refine_predict = bool(worker_settings.get("use_refine_predict", False))
         refine_steps = int(worker_settings.get("refine_steps", 2))
         refine_num_beams = int(worker_settings.get("refine_num_beams", 1))
         refine_temperature = float(worker_settings.get("refine_temperature", 0.0))
@@ -721,6 +725,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         refine_max_generation_length = int(worker_settings.get("refine_max_generation_length", worker_settings.get("max_generation_length", 600)))
         refine_max_input_length = int(worker_settings.get("refine_max_input_length", worker_settings.get("max_input_length", 2048)))
         refine_use_mixed_precision = bool(worker_settings.get("refine_use_mixed_precision", worker_settings.get("use_mixed_precision_inference", False)))
+        refine_max_length = int(worker_settings.get("max_length", 4096))
 
         worker_predictions_map = {}
         infer_data = data_subsets_for_spawn.get(rank, {})
@@ -816,7 +821,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                         max_length=worker_settings.get("max_length", 4096),
                     )
 
-                    # -------------------- Optional refine pass (seq2seq only) --------------------
+                    # -------------------- Optional refine pass (seq2seq/causal) --------------------
                     if use_refine_predict:
                         try:
                             # Flatten (prompt, candidate) pairs
@@ -843,6 +848,9 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                                     max_generation_length=refine_max_generation_length,
                                     max_input_length=refine_max_input_length,
                                     use_mixed_precision=refine_use_mixed_precision,
+                                    model_type=model_type,
+                                    is_causal_lm=worker_settings.get("is_causal_lm", False) or (model_type == "causal_lm"),
+                                    max_length=refine_max_length,
                                 )
                                 # Re-pack to original structure
                                 repacked, pos = [], 0
