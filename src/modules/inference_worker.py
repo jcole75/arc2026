@@ -56,9 +56,9 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Special tokens used by refine flow (should exist in the trained tokenizer)
 # ---------------------------------------------------------------------------
-REFINE_SEP = "<sep>"
-DRAFT_OPEN = "<draft>"
-DRAFT_CLOSE = "</draft>"
+REFINE_SEP = "|||"
+DRAFT_OPEN = "<<<DRAFT>>>"
+DRAFT_CLOSE = "<<<END_DRAFT>>>"
 
 # -----------------------------------------------------------------------------
 # OOM & misc utils
@@ -649,7 +649,7 @@ def refine_predict_iterative_batch(
             for i in range(n)
         ]
         # Use multipredict_adaptive with seq2seq path (num_return_sequences=1)
-        outs = multippredict_adaptive(
+        outs = multipredict_adaptive(
             model,
             tokenizer,
             device,

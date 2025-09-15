@@ -18,7 +18,7 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'description': 'Combined geometric + color augmentation',
     },
     'mixup': {
-        'enabled': True,  # Enable/disable via env_mod.COMBINE_AUGMENTATION
+        'enabled': True, 
         'reversible': False,
         'use_for_ttt': True,
         'use_for_inference': False,
@@ -72,9 +72,9 @@ AUGMENTATION_CONFIG: Dict[str, Any] = {
         'enabled': True,
         'reversible': True,
         'use_for_ttt': True,
-        'use_for_inference': True,
-        'weight_ttt': [0.05,0.1],
-        'weight_inference': [0.0,0.05,0.1],
+        'use_for_inference': False,
+        'weight_ttt': 0.05,
+        'weight_inference': 0.05,
         # Optionally apply a pre-augmentation to the base task before mixing
         'aug_before_with': 'geometric_color',
         # Select how many distinct tasks to concatenate (>=2)
