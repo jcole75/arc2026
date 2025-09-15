@@ -52,12 +52,24 @@ install:
 # Run main solution
 run:
 	@echo "Running ARC Prize 2025 Solution (Production Mode)..."
-	python3 -m src.main
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash -c "source .venv/bin/activate && .venv/bin/python3 -m src.main"; \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		python3 -m src.main; \
+	fi
 
 # Run solution in test mode
 run-test:
 	@echo "Running ARC Prize 2025 Solution (Test Mode)..."
-	TEST_MODE=true python3 -m src.main
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash -c "source .venv/bin/activate && TEST_MODE=true .venv/bin/python3 -m src.main"; \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		TEST_MODE=true python3 -m src.main; \
+	fi
 
 # Basic tests
 test:
