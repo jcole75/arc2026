@@ -495,6 +495,211 @@ def main():
         model_task_groups = None
         grouping_total = None
         alt_state = {'next_use_original': True}
+
+        # ------------------------------------------------------------------
+        # Optional: simple pretraining phase (per-model) before everything.
+        # If a pretraining file is specified in the model settings, we run a
+        # single training pass on that data and switch the base model path to
+        # the newly saved weights. The file should have 'prompt' and
+        # 'correct_answer' columns already formatted for the model.
+        # GPU-only (skipped on TPU/Flax).
+        # ------------------------------------------------------------------
+        try:
+            # Support either a single file, or a directory of pretraining files
+            pretrain_file = _S('pretrain_file', 'training') or _S('pretraining_file', 'training') or _S('pretrain_file', None) or _S('pretraining_file', None)
+            pretrain_dir = _S('pretrain_dir', 'training') or os.environ.get('PRETRAINING_DATA_DIR') or os.environ.get('PRETRAIN_DIR') or os.environ.get('PRETRAIN_DATA_DIR')
+            pretraining_steps = _S('pretraining_steps', 'training') or os.environ.get('PRETRAINING_STEPS')
+            if isinstance(pretraining_steps, str):
+                try:
+                    pretraining_steps = int(pretraining_steps)
+                except Exception:
+                    pretraining_steps = None
+            # If a directory is specified, it overrides single-file pretrain unless no valid files found
+            if pretrain_dir and not USE_TPU:
+                import pandas as _pd
+                from datasets import Dataset as _HFDataset
+                if os.path.isdir(pretrain_dir):
+                    # Collect candidate data files
+                    cand_files = []
+                    for ext in ('.csv', '.jsonl', '.json', '.ndjson'):
+                        for root, _, files in os.walk(pretrain_dir):
+                            for fn in files:
+                                if fn.lower().endswith(ext):
+                                    cand_files.append(os.path.join(root, fn))
+                    if not cand_files:
+                        print(f"⚠️ No dataset files found in pretrain_dir: {pretrain_dir}")
+                    else:
+                        import random as _random
+                        _random.shuffle(cand_files)
+                        print(f"\n🧪 Pretraining from directory for {model_basename}: {pretrain_dir} ({len(cand_files)} files)")
+                        # Build a combined dataset by reading all files once in random order
+                        dfs = []
+                        for fp in cand_files:
+                            try:
+                                if fp.lower().endswith('.csv'):
+                                    df = _pd.read_csv(fp)
+                                else:
+                                    df = _pd.read_json(fp, lines=fp.lower().endswith(('jsonl', 'ndjson')))
+                            except Exception as _e_any:
+                                print(f"⚠️ Skipping unreadable file {fp}: {_e_any}")
+                                continue
+                            if not {'prompt','correct_answer'}.issubset(df.columns):
+                                print(f"⚠️ Skipping file missing required columns: {fp}")
+                                continue
+                            dfs.append(df[['prompt','correct_answer']])
+                        if not dfs:
+                            print("⚠️ No usable pretraining files after scanning. Skipping directory pretraining.")
+                        else:
+                            df_pt = _pd.concat(dfs, axis=0, ignore_index=True)
+                            before = len(df_pt)
+                            df_pt = df_pt.dropna().drop_duplicates()
+                            after = len(df_pt)
+                            if after < before:
+                                print(f" Pretraining directory dataset cleanup: {before} -> {after} rows")
+                            if after == 0:
+                                raise ValueError("Pretraining directory dataset is empty after cleanup")
+                            ds_pt = _HFDataset.from_pandas(df_pt, preserve_index=False)
+                            # Build training args using existing per-model settings
+                            args = {k: _S(k, 'training') for k in ['learning_rate', 'weight_decay', 'num_train_epochs', 'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 'trainable_layer_patterns', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max'] if _S(k, 'training') is not None}
+                            args.update({k: _S(k, 'general') for k in ['max_input_length', 'max_target_length'] if _S(k, 'general') is not None})
+                            use_bf16 = _S('use_bf16', 'training', False)
+                            use_fp16 = _S('use_fp16', 'training', False)
+                            args.update({
+                                'use_mixed_precision': (use_bf16 or use_fp16), 'use_bf16': use_bf16, 'use_fp16': use_fp16,
+                                'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
+                                'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
+                                'use_torch_compile': _S('use_torch_compile', 'training', False),
+                                'seed': int(time.time() * 1000) % 100000 + 17, 'warmup_ratio': 0.1, 'save_steps': 10000, 'eval_steps': 10000,
+                                'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
+                                'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
+                                'enable_token_filtering': _S('enable_token_filtering', 'general', True),
+                                'filter_tokens_early': _S('filter_tokens_early', 'general', True),
+                            })
+                            # Respect training log dir if provided
+                            log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                            if log_dir:
+                                args['log_dir'] = log_dir
+                            # Allow limiting by steps (max_steps overrides epochs)
+                            if isinstance(pretraining_steps, int) and pretraining_steps > 0:
+                                args['max_steps'] = int(pretraining_steps)
+                            # Choose dedicated output dir for pretraining
+                            pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
+                            if pre_dir_base:
+                                pre_dir_root = os.path.join(pre_dir_base)
+                            else:
+                                pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
+                            os.makedirs(pre_dir_root, exist_ok=True)
+                            pre_out = os.path.join(pre_dir_root, f"{model_basename}")
+                            if os.path.exists(pre_out) and not PRESERVE_FINETUNED_MODEL:
+                                cleanup_directories([pre_out])
+                            os.makedirs(pre_out, exist_ok=True)
+                            print(f" Starting directory pretraining on {after} examples -> {pre_out}")
+                            try:
+                                error_tracker['total_training_attempts'] += 1
+                                # Pass run_id for logging continuity
+                                if hasattr(current_run_logger, 'run_id'):
+                                    args['run_id'] = current_run_logger.run_id
+                                train_distributed(model_path_current, ds_pt, pre_out, args)
+                                saved_files = ['pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin', 'flax_model.msgpack']
+                                saved = any(os.path.exists(os.path.join(pre_out, f)) for f in saved_files)
+                                if saved:
+                                    print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
+                                    model_path_current = pre_out
+                                else:
+                                    print(f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}")
+                            except Exception as _e_pt:
+                                print(f" ❌ Pretraining error for {model_basename}: {_e_pt}", file=sys.stderr)
+                                traceback.print_exc(file=sys.stderr)
+                            finally:
+                                _safe_gpu_clear()
+                else:
+                    print(f"⚠️ Specified pretrain_dir is not a directory: {pretrain_dir}")
+            elif pretrain_file and not USE_TPU:
+                import pandas as _pd
+                from datasets import Dataset as _HFDataset
+                _exists = os.path.exists(pretrain_file)
+                if not _exists:
+                    # Try relative to repo root
+                    cand = os.path.join(os.getcwd(), pretrain_file)
+                    _exists = os.path.exists(cand)
+                    if _exists:
+                        pretrain_file = cand
+                if _exists:
+                    print(f"\n🧪 Pretraining detected for {model_basename}: {pretrain_file}")
+                    try:
+                        df_pt = _pd.read_csv(pretrain_file)
+                    except Exception as _e_csv:
+                        print(f"⚠️ Failed reading CSV; attempting JSON: {_e_csv}")
+                        df_pt = _pd.read_json(pretrain_file)
+                    missing = {"prompt", "correct_answer"} - set(df_pt.columns)
+                    if missing:
+                        raise ValueError(f"Pretraining file missing columns: {missing}")
+                    # Minimal cleanup: drop NaNs/dupes, keep required columns
+                    before = len(df_pt)
+                    df_pt = df_pt[["prompt", "correct_answer"]].dropna().drop_duplicates()
+                    after = len(df_pt)
+                    if after < before:
+                        print(f" Pretraining dataset cleanup: {before} -> {after} rows")
+                    if after == 0:
+                        raise ValueError("Pretraining dataset is empty after cleanup")
+                    ds_pt = _HFDataset.from_pandas(df_pt, preserve_index=False)
+                    # Build training args using existing per-model settings
+                    args = {k: _S(k, 'training') for k in ['learning_rate', 'weight_decay', 'num_train_epochs', 'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 'trainable_layer_patterns', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max'] if _S(k, 'training') is not None}
+                    args.update({k: _S(k, 'general') for k in ['max_input_length', 'max_target_length'] if _S(k, 'general') is not None})
+                    use_bf16 = _S('use_bf16', 'training', False)
+                    use_fp16 = _S('use_fp16', 'training', False)
+                    args.update({
+                        'use_mixed_precision': (use_bf16 or use_fp16), 'use_bf16': use_bf16, 'use_fp16': use_fp16,
+                        'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
+                        'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
+                        'use_torch_compile': _S('use_torch_compile', 'training', False),
+                        'seed': int(time.time() * 1000) % 100000 + 13, 'warmup_ratio': 0.1, 'save_steps': 10000, 'eval_steps': 10000,
+                        'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
+                        'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
+                        'enable_token_filtering': _S('enable_token_filtering', 'general', True),
+                        'filter_tokens_early': _S('filter_tokens_early', 'general', True),
+                    })
+                    # Choose a dedicated output dir for pretraining to avoid clobbering TTT runs
+                    pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
+                    if pre_dir_base:
+                        pre_dir_root = os.path.join(pre_dir_base)
+                    else:
+                        pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
+                    os.makedirs(pre_dir_root, exist_ok=True)
+                    pre_out = os.path.join(pre_dir_root, f"{model_basename}")
+                    if os.path.exists(pre_out) and not PRESERVE_FINETUNED_MODEL:
+                        cleanup_directories([pre_out])
+                    os.makedirs(pre_out, exist_ok=True)
+                    print(f" Starting pretraining on {after} examples -> {pre_out}")
+                    try:
+                        error_tracker['total_training_attempts'] += 1
+                        # Respect training log dir if provided and pretraining_steps if provided
+                        log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                        if log_dir:
+                            args['log_dir'] = log_dir
+                        if isinstance(pretraining_steps, int) and pretraining_steps > 0:
+                            args['max_steps'] = int(pretraining_steps)
+                        if hasattr(current_run_logger, 'run_id'):
+                            args['run_id'] = current_run_logger.run_id
+                        train_distributed(model_path_current, ds_pt, pre_out, args)
+                        saved_files = ['pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin']
+                        saved = any(os.path.exists(os.path.join(pre_out, f)) for f in saved_files)
+                        if saved:
+                            print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
+                            model_path_current = pre_out
+                        else:
+                            print(f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}")
+                    except Exception as _e_pt:
+                        print(f" ❌ Pretraining error for {model_basename}: {_e_pt}", file=sys.stderr)
+                        traceback.print_exc(file=sys.stderr)
+                    finally:
+                        _safe_gpu_clear()
+                else:
+                    if pretrain_file and USE_TPU:
+                        print("ℹ️ Pretraining specified but TPU/Flax is enabled; skipping as requested.")
+        except Exception as _e_prehook:
+            print(f"⚠️ Pretraining hook encountered an issue and was skipped: {_e_prehook}")
+
         if task_group_size and task_group_size > 0 and active_task_keys:
             ks = list(active_task_keys)
             model_task_groups = [ks[i:i+task_group_size] for i in range(0, len(ks), task_group_size)]
@@ -547,6 +752,12 @@ def main():
                             'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
                             'enable_token_filtering': enable_tf, 'filter_tokens_early': early_tf,
                         })
+                        # Add logging context if available
+                        tr_log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                        if tr_log_dir:
+                            args['log_dir'] = tr_log_dir
+                        if hasattr(current_run_logger, 'run_id'):
+                            args['run_id'] = current_run_logger.run_id
                         print(f" Starting TTT training for ensemble {run_num+1}...")
                         train_distributed(model_path_current, train_ds, ensemble_paths[run_num], args)
                         saved_files = ['pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin', 'flax_model.msgpack']
@@ -753,6 +964,12 @@ def main():
                             'enable_token_filtering': enable_tf, 'filter_tokens_early': early_tf,
                         })
                         try:
+                            # Add logging context if available
+                            tr_log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                            if tr_log_dir:
+                                args['log_dir'] = tr_log_dir
+                            if hasattr(current_run_logger, 'run_id'):
+                                args['run_id'] = current_run_logger.run_id
                             train_distributed(start_model, train_ds, RELOAD_PATH, args)
                             model_for_run = RELOAD_PATH
                             print("TTT successful. Using:", RELOAD_PATH)

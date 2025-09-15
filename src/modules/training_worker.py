@@ -37,6 +37,7 @@ from transformers import (
 )
 from torch.optim import AdamW
 import torch.nn as nn
+from transformers.trainer_callback import TrainerCallback
 
 try:
     from . import config
@@ -311,6 +312,9 @@ def main():
     parser.add_argument('--eval_strategy', type=str, default='no', choices=['steps', 'epoch', 'no'])
     parser.add_argument('--eval_steps', type=int, default=500, help="Evaluation frequency")
     parser.add_argument('--save_strategy', type=str, default='no', choices=['steps', 'epoch', 'no'])
+    parser.add_argument('--max_steps', type=int, default=-1, help="Override total training steps (HF TrainingArguments max_steps)")
+    parser.add_argument('--log_dir', type=str, default=None, help="Directory to write CSV logs for training")
+    parser.add_argument('--run_id', type=str, default=None, help="Optional run identifier for log filenames")
     
     # Causal LM specific arguments
     parser.add_argument('--is_causal_lm', action='store_true', help="Whether model is causal LM (decoder-only)")
@@ -431,26 +435,50 @@ def main():
         except Exception as e:
             print(f"bitsandbytes configuration lookup failed: {e}", flush=True)
         
-        if args.is_causal_lm or args.model_type == 'causal_lm':
-            model = AutoModelForCausalLM.from_pretrained(args.model_path, **model_kwargs)
-            print("Loaded causal LM (decoder-only) model", flush=True)
-        else:
-            model = AutoModelForSeq2SeqLM.from_pretrained(args.model_path, **model_kwargs)
-            print("Loaded seq2seq (encoder-decoder) model", flush=True)
-        
-        # Load tokenizer with optional dropout
-        sp_model_kwargs = {}
-        if args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate > 0.0:
-            sp_model_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
-            print(f"Tokenizer BPE dropout enabled with rate (alpha): {args.tokenizer_dropout_rate}. Passing sp_model_kwargs: {sp_model_kwargs}")
-        
-        # Ensure tokenizer also permits custom code when required
-        tokenizer = AutoTokenizer.from_pretrained(
-            args.model_path,
-            trust_remote_code=True,
-            **(sp_model_kwargs if sp_model_kwargs else {})
-        )
-        
+        def _try_load(model_id: str):
+            if args.is_causal_lm or args.model_type == 'causal_lm':
+                mdl = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
+                print("Loaded causal LM (decoder-only) model", flush=True)
+            else:
+                mdl = AutoModelForSeq2SeqLM.from_pretrained(model_id, **model_kwargs)
+                print("Loaded seq2seq (encoder-decoder) model", flush=True)
+
+            sp_kwargs = {}
+            if args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate > 0.0:
+                sp_kwargs = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
+                print(f"Tokenizer BPE dropout enabled with rate (alpha): {args.tokenizer_dropout_rate}. Passing sp_model_kwargs: {sp_kwargs}")
+            tok = AutoTokenizer.from_pretrained(
+                model_id,
+                trust_remote_code=True,
+                **(sp_kwargs if sp_kwargs else {})
+            )
+            return mdl, tok
+
+        model = None
+        tokenizer = None
+        target_model_id = args.model_path
+        try:
+            model, tokenizer = _try_load(target_model_id)
+        except Exception as e:
+            emsg = str(e)
+            needs_fallback = (
+                'Repository Not Found' in emsg or
+                'Unauthorized' in emsg or
+                'is not a valid model identifier' in emsg
+            )
+            is_tiny_t5 = isinstance(target_model_id, str) and 'sshleifer/tiny-t5' in target_model_id
+            if needs_fallback and is_tiny_t5:
+                fb = os.getenv('ARC_FALLBACK_MODEL_ID', 't5-small')
+                print(f"Model load failed for {target_model_id} due to hub access (\"{emsg.splitlines()[0]}\"). Falling back to '{fb}'.", flush=True)
+                try:
+                    model, tokenizer = _try_load(fb)
+                    target_model_id = fb
+                except Exception:
+                    # Re-raise original to preserve context
+                    raise
+            else:
+                raise
+
         # Fix padding token for causal LM models
         if args.is_causal_lm or args.model_type == 'causal_lm':
             if tokenizer.pad_token is None:
@@ -576,6 +604,12 @@ def main():
         elif args.eval_strategy == 'no':
             eval_dataset = None
         
+        # Default log_dir if not provided: ARC_TRAINING_LOG_DIR or ARC_LOG_DIR/training_logs or ./training_logs
+        if not args.log_dir:
+            args.log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (
+                os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs')
+            ) or 'training_logs'
+
         print(f"Train dataset size: {len(train_dataset)}", flush=True)
         if eval_dataset is not None:
             print(f"Eval dataset size: {len(eval_dataset)} {'(minimal for TTT)' if len(eval_dataset) <= 10 else ''}", flush=True)
@@ -794,6 +828,7 @@ def main():
         training_args_dict = {
             "output_dir": args.reload_path,
             "num_train_epochs": args.num_train_epochs,
+            "max_steps": args.max_steps if (args.max_steps is not None and args.max_steps > 0) else -1,
             "learning_rate": args.learning_rate,
             "weight_decay": args.weight_decay,
             "warmup_ratio": args.warmup_ratio,
@@ -972,6 +1007,53 @@ def main():
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(args.seed)
             
+        # Attach CSV logging callback if requested
+        class CSVLoggingCallback(TrainerCallback):
+            def __init__(self, out_dir: Optional[str], model_name: str, lr: float, context_size: int, run_id: Optional[str]):
+                self.enabled = bool(out_dir)
+                if not self.enabled:
+                    return
+                os.makedirs(out_dir, exist_ok=True)
+                ts = time.strftime('%Y%m%d_%H%M%S')
+                safe_model = model_name.replace('/', '_')
+                self.step_log_path = os.path.join(out_dir, f"training_steps_{run_id or ts}_{safe_model}.csv")
+                self.overall_path = os.path.join(out_dir, "training_overall.csv")
+                self.header_written = os.path.exists(self.step_log_path)
+                self.meta = {
+                    'model_name': model_name,
+                    'learning_rate': lr,
+                    'context_size': context_size,
+                    'run_id': run_id or ts,
+                }
+
+            def on_log(self, args, state, control, logs=None, **kwargs):
+                if not self.enabled or not logs:
+                    return
+                row = {
+                    'timestamp': time.time(),
+                    'step': state.global_step,
+                    'loss': logs.get('loss', logs.get('train_loss')),
+                    'learning_rate': logs.get('learning_rate'),
+                    'epoch': logs.get('epoch'),
+                    **self.meta
+                }
+                try:
+                    import csv
+                    write_header = not os.path.exists(self.step_log_path)
+                    with open(self.step_log_path, 'a', newline='') as f:
+                        w = csv.DictWriter(f, fieldnames=list(row.keys()))
+                        if write_header:
+                            w.writeheader()
+                        w.writerow(row)
+                except Exception as e:
+                    print(f"Warning: failed writing step CSV log: {e}", flush=True)
+
+        # Prepare callback
+        context_size = args.max_length if (args.is_causal_lm or args.model_type == 'causal_lm') else args.max_input_length
+        cb = CSVLoggingCallback(args.log_dir, os.path.basename(args.model_path), float(args.learning_rate), int(context_size), args.run_id)
+        if getattr(cb, 'enabled', False):
+            trainer.add_callback(cb)
+
         try:
             train_result = trainer.train()
             logger.info("Training completed successfully")
@@ -1018,6 +1100,32 @@ def main():
                     except Exception as e:
                         print(f"Warning: Could not clean up {checkpoint_dir}: {e}", flush=True)
         
+        # Write overall CSV row if requested
+        if args.log_dir:
+            try:
+                import csv
+                os.makedirs(args.log_dir, exist_ok=True)
+                overall_path = os.path.join(args.log_dir, "training_overall.csv")
+                metrics = {}
+                if 'train_result' in locals() and hasattr(train_result, 'metrics'):
+                    metrics = dict(train_result.metrics)
+                row = {
+                    'timestamp': time.time(),
+                    'model_name': os.path.basename(args.model_path),
+                    'run_id': args.run_id or '',
+                    'learning_rate': args.learning_rate,
+                    'context_size': context_size,
+                    'global_steps': getattr(trainer.state, 'global_step', None),
+                    **{k: metrics.get(k) for k in sorted(metrics.keys())}
+                }
+                with open(overall_path, 'a', newline='') as f:
+                    w = csv.DictWriter(f, fieldnames=list(row.keys()))
+                    if f.tell() == 0:
+                        w.writeheader()
+                    w.writerow(row)
+            except Exception as e:
+                print(f"Warning: failed writing overall CSV log: {e}", flush=True)
+
         print("Training completed successfully!", flush=True)
         
     except Exception as e:

@@ -38,9 +38,10 @@ class SessionLogger:
             'environment': {}
         }
         
-        # Create logs directory
-        self.logs_dir = Path("session_logs")
-        self.logs_dir.mkdir(exist_ok=True)
+        # Create logs directory (optionally under ARC_LOG_DIR)
+        base_dir = os.environ.get('ARC_LOG_DIR')
+        self.logs_dir = Path(base_dir) / "session_logs" if base_dir else Path("session_logs")
+        self.logs_dir.mkdir(parents=True, exist_ok=True)
         
         # Set up session-specific logger
         self.logger = self._setup_session_logger()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -10,7 +11,11 @@ from . import env as env_mod
 
 
 def _run_logs_dir() -> str:
-    d = Path('run_logs')
+    base = os.environ.get('ARC_LOG_DIR') or os.environ.get('RUN_LOGS_DIR')
+    if base:
+        d = Path(base) / 'run_logs'
+    else:
+        d = Path('run_logs')
     d.mkdir(parents=True, exist_ok=True)
     return str(d)
 

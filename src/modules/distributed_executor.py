@@ -227,7 +227,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         if train_args.get(key):
             cmd.append(f"--{key}")
 
-    value_keys = ['timeout', 'num_train_epochs', 'per_device_train_batch_size', 'per_device_eval_batch_size', 'gradient_accumulation_steps', 'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps', 'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length', 'max_length', 'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate', 'model_type', 'gradient_noise_scale', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max']
+    value_keys = ['timeout', 'num_train_epochs', 'max_steps', 'per_device_train_batch_size', 'per_device_eval_batch_size', 'gradient_accumulation_steps', 'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps', 'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length', 'max_length', 'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate', 'model_type', 'gradient_noise_scale', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max']
     for key in value_keys:
         val = train_args.get(key)
         if val is not None:
@@ -236,6 +236,12 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
     if 'trainable_layer_patterns' in train_args and train_args['trainable_layer_patterns']:
         for pat in train_args['trainable_layer_patterns']:
             cmd.extend(["--trainable_layer_patterns", pat])
+
+    # Optional logging directory and run_id for CSV logs
+    if train_args.get('log_dir'):
+        cmd.extend(["--log_dir", str(train_args['log_dir'])])
+    if train_args.get('run_id'):
+        cmd.extend(["--run_id", str(train_args['run_id'])])
 
     env = os.environ.copy()
     env.update({"OMP_NUM_THREADS": "1", "NCCL_DEBUG": "INFO", "PYTHONUNBUFFERED": "1", "TORCH_DISTRIBUTED_DEBUG": "DETAIL"})
