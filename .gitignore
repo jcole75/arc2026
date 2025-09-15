@@ -166,6 +166,10 @@ scoring_visualizations
 dataset_visualizations
 debug*.csv
 run_logs
+logs_*/
+training_logs/
+logs_smoke/
+logs_e2e/
 docs/TRAINING_IMPROVEMENTS.md
 tpu_train_data.csv
 tpu_inference_input.csv
@@ -187,3 +191,6 @@ test_reports
 ttrl_work
 llama*
 mixup_combine_decoder_voting_test
+model_pretrained/
+train_dataset_prepared_smoke/
+data/pretrain_samples/
