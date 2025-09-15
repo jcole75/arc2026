@@ -115,7 +115,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'refine': {
                 'enabled': True,
                 'train_prob': 0.20,          # fraction of TTT rows converted to refine pairs
-                'iterative_steps': 5,        # refine passes at inference
+                'iterative_steps': 2,        # refine passes at inference
                 'mask_frac_start': 0.70,     # corruption fraction schedule (start)
                 'mask_frac_end': 0.10,       # ...end
                 'arc_only': True,            # only build refine rows for ARC prompts
@@ -149,10 +149,10 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'enabled': True,
                 'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
                 'top_k': 1,               # number of top-voted unique predictions to refine per task
-                'iterative_steps': 5,     # refine passes for this phase (override)
+                'iterative_steps': 4,     # refine passes for this phase (override)
                 'apply_masking': True,    # mask drafts before refining
                 'mask_frac_start': 0.70,  # corruption schedule start
-                'mask_frac_end': 0.10,    # corruption schedule end
+                'mask_frac_end': 0.40,    # corruption schedule end
                 'add_confidence_masks': False, # reserved flag; not used yet
                 # optional overrides for generation during refine
                 'temperature': None,
