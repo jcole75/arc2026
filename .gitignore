@@ -183,6 +183,8 @@ google-cloud-sdk
 session_logs
 scaling_results
 data/datasets
+data/training/
+data/pretrain_smoke.csv
 arc-challenge-research-409722-11f2aabc510a.json
 eval_arc_1_5_100_easy.csv
 ttrl_datasets/ttrl_input_t5gemma-s-s-ul2_20250903_041306.csv
