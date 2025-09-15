@@ -129,6 +129,79 @@ python -m src.main_implicit_grid_search
 - Test mode settings and dataset limits
 - TPU/GPU preferences and distributed settings
 
+### Optional: Simple Per‑Model Pretraining (GPU)
+
+You can run a simple pretraining pass for a given model before any other steps (TTT, inference, etc.). The pretraining dataset must contain two columns: `prompt` and `correct_answer` (already formatted for your model). This reuses the existing training worker under Accelerate on GPU.
+
+- Add a `pretrain_file` (or `pretraining_file`) entry for the model in `src/modules/config/models.py` (typically under the model’s `training` section).
+- Example:
+
+```
+MODEL_SETTINGS = {
+  'google/flan-t5-small': {
+    'general': {
+      'model_type': 'seq2seq',
+    },
+    'training': {
+      'learning_rate': 3e-5,
+      'num_train_epochs': 1,
+      'train_batch_size': 4,
+      # New: path to CSV/JSON with columns [prompt, correct_answer]
+      'pretrain_file': './data/my_pretrain.csv'
+    }
+  }
+}
+```
+
+Notes:
+- Runs only when `pretrain_file` is present and TPU/Flax is disabled.
+- Saves the result to `./model_pretrained/<model_name>/` and uses that directory as the base model for subsequent steps.
+- Pretraining hyperparameters reuse the model’s existing `training` settings.
+
+### Cluster-Friendly Logging and Pretraining Controls
+
+You can configure log locations and pretraining behavior via environment variables or the per‑model `training` config.
+
+- Log roots
+  - `ARC_LOG_DIR`: Root directory for all run/session logs. Defaults to repo root.
+  - `ARC_TRAINING_LOG_DIR`: Directory for CSV training logs. Defaults to `$ARC_LOG_DIR/training_logs` or `./training_logs`.
+
+- Pretrained model output
+  - `ARC_PRETRAINED_DIR`: Where to save pretrained checkpoints. Defaults to `./model_pretrained`.
+
+- Pretraining dataset inputs
+  - Single file (CSV/JSON) via `training.pretrain_file` in `MODEL_SETTINGS`.
+  - Directory of files via `training.pretrain_dir` or `PRETRAINING_DATA_DIR` env. Supports `.csv`, `.json`, `.jsonl`, `.ndjson`.
+  - Directory mode shuffles file order, loads, concatenates, drops duplicates/NaNs, and trains over the combined data.
+
+- Step limit
+  - `training.pretraining_steps` or `PRETRAINING_STEPS` env sets HF `max_steps` for pretraining.
+  - If `max_steps` exceeds natural steps from data, training continues over multiple passes with shuffling (keeps going).
+
+Outputs written
+- Run logs (JSON): `${ARC_LOG_DIR}/run_logs/run_*.json`
+- Session logs (log + json + zip): `${ARC_LOG_DIR}/session_logs/*`
+- Training logs (CSV): `${ARC_TRAINING_LOG_DIR}`
+  - `training_steps_<run_id>_<model>.csv`: timestamp, step, loss, lr, epoch, model_name, learning_rate, context_size, run_id
+  - `training_overall.csv`: one row per training run including summary metrics and metadata
+- Pretrained model: `${ARC_PRETRAINED_DIR}/<model_basename>`
+
+Example .env
+
+```
+ARC_LOG_DIR=/mnt/logs
+ARC_TRAINING_LOG_DIR=/mnt/logs/training
+ARC_PRETRAINED_DIR=/mnt/models/pretrained
+PRETRAINING_DATA_DIR=/mnt/datasets/pretrain
+PRETRAINING_STEPS=2000
+# Use a Kaggle model path example
+# MODEL_PATHS=/kaggle/input/codet5-small
+```
+
+Notes
+- These settings apply to both simple pretraining and TTT training runs (per‑step CSV logging is attached to all training phases).
+- TPU/Flax path skips pretraining by design in this pipeline.
+
 ### BitsAndBytes 4-bit (optional)
 - Enable per model in `src/modules/config/models.py` under `MODEL_SETTINGS[MODEL]['general']['bitsandbytes']`:
   - `enabled` or `load_in_4bit`: turn on 4-bit loading for inference.
