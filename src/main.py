@@ -179,7 +179,7 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
             import random as _rnd
             frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
             draft = _mask_answer_text(target, frac, add_confidence_masks=add_conf)
-            refine_prompt = f"{prompt.rstrip()} {REFINE_SEP} refine: {DRAFT_OPEN} {draft} {DRAFT_CLOSE} final:"
+            refine_prompt = f"{prompt.rstrip()} {REFINE_SEP}  refine: {DRAFT_OPEN} {draft} {DRAFT_CLOSE} final:"
 
             if as_dict:
                 ne = dict(it)
@@ -370,13 +370,34 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
 # ------------------------------
 # Refine-after-vote enhancement
 # ------------------------------
+def resolve_refine_model_path(rfv_settings: dict, default_model_path: str) -> str:
+    """Select which model path to use for refine-after-vote.
+    Preference order:
+      1) rfv_settings['model_path'] if provided and not 'reload'
+      2) RELOAD_PATH if it appears to contain a saved model
+      3) default_model_path
+    """
+    # 1) explicit
+    mp = (rfv_settings or {}).get('model_path')
+    if isinstance(mp, str) and mp.strip() and mp.strip().lower() != 'reload':
+        return mp
+    # 2) try reload
+    try:
+        saved_files = ['config.json', 'pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin']
+        if os.path.isdir(RELOAD_PATH) and any(os.path.exists(os.path.join(RELOAD_PATH, f)) for f in saved_files):
+            return RELOAD_PATH
+    except Exception:
+        pass
+    # 3) fallback
+    return default_model_path
+
 def _grid_to_answer_text(grid) -> str:
     try:
         return f"{output_prefix(grid)}{grid_to_string(grid)}"
     except Exception:
         return ""
 
-def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict, model_path_for_refine: str, *, top_k: int = 1, steps: int = 2) -> None:
+def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict, model_path_for_refine: str, *, top_k: int = 1, steps: int = 2, rfv_settings: dict | None = None) -> None:
     """Optionally refine top-K voted predictions per task and append refined outputs.
     Uses the specified model_path_for_refine. No-op on errors.
     """
@@ -405,12 +426,24 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
         use_mp = bool(inf.get('use_mixed_precision_inference', False))
         max_in = int((ms.get('general', {}) or {}).get('max_input_length', 2048) if not is_causal else (ms.get('general', {}) or {}).get('max_length', 4096))
         max_gen = int((ms.get('general', {}) or {}).get('max_generation_length', 600))
-        num_beams = int(inf.get('num_beams', 1))
-        temperature = float(inf.get('temperature', 0.0))
-        top_k_val = inf.get('top_k', None)
-        top_p_val = inf.get('top_p', None)
+        # Allow overrides from rfv_settings
+        num_beams = int((rfv_settings or {}).get('num_beams') or inf.get('num_beams', 1))
+        temperature = float((rfv_settings or {}).get('temperature') or inf.get('temperature', 0.0))
+        samp_top_k = (rfv_settings or {}).get('top_k_sampling')
+        top_p_val = (rfv_settings or {}).get('top_p')
+        if samp_top_k is None:
+            samp_top_k = inf.get('top_k', None)
 
         # Build refine prompts for top-k voted predictions per task
+        apply_masking = bool((rfv_settings or {}).get('apply_masking', False))
+        # Masking schedule from refine_after_vote overrides or fallback to training.refine
+        tr_ref = (config.MODEL_SETTINGS.get(model_path_for_refine, {}).get('training', {}) or {}).get('refine', {})
+        mask_start_cfg = (rfv_settings or {}).get('mask_frac_start')
+        mask_end_cfg = (rfv_settings or {}).get('mask_frac_end')
+        mask_start = float(mask_start_cfg if mask_start_cfg is not None else tr_ref.get('mask_frac_start', 0.5))
+        mask_end = float(mask_end_cfg if mask_end_cfg is not None else tr_ref.get('mask_frac_end', 0.1))
+        if mask_start < mask_end:
+            mask_start, mask_end = mask_end, mask_start
         base_prompts, drafts, owners = [], [], []
         for task_key, grids in aggregated_predictions.items():
             if not grids:
@@ -438,6 +471,10 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
                 d = _grid_to_answer_text(g)
                 if not d:
                     continue
+                if apply_masking:
+                    import random as _rnd
+                    frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
+                    d = _mask_answer_text(d, frac, add_confidence_masks=False)
                 base_prompts.append(bprompt)
                 drafts.append(d)
                 owners.append(task_key)
@@ -445,16 +482,19 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
         if not drafts:
             return
 
+        # steps override from rfv_settings if provided
+        steps_local = int((rfv_settings or {}).get('iterative_steps') or steps)
+
         refined = iw.refine_predict_iterative_batch(
             model,
             tokenizer,
             device,
             base_prompts,
             drafts,
-            steps=steps,
+            steps=steps_local,
             num_beams=num_beams,
             temperature=temperature,
-            top_k=top_k_val,
+            top_k=samp_top_k,
             top_p=top_p_val,
             max_generation_length=max_gen,
             max_input_length=max_in,
@@ -1378,16 +1418,26 @@ def main():
     print(f"Total execution time: {total_time:.1f}s\nActive tasks remaining: {len(active_task_keys)}\nFinal submission: {SUBMISSION_PATH}")
     # Optional refine-after-vote enhancement before final submission
     try:
-        # Use first model's settings by default
+        # Use per-config settings to control refine-after-vote
         if MODEL_PATHS:
-            m0 = MODEL_PATHS[0]
-            cfg0 = MODEL_SETTINGS.get(m0, {})
-            rfv = (cfg0.get('inference', {}) or {}).get('refine_after_vote', {}) or {}
-            steps = int((cfg0.get('training', {}) or {}).get('refine', {}).get('iterative_steps', 2))
+            # default to first model
+            default_model = MODEL_PATHS[0]
+            cfg_default = MODEL_SETTINGS.get(default_model, {})
+            rfv = (cfg_default.get('inference', {}) or {}).get('refine_after_vote', {}) or {}
             if rfv.get('enabled', False):
+                refine_model_path = resolve_refine_model_path(rfv, default_model)
+                # Determine steps: prefer refine_after_vote.iterative_steps, else training.refine.iterative_steps
+                steps = int(rfv.get('iterative_steps') or (MODEL_SETTINGS.get(refine_model_path, {}) or {}).get('training', {}).get('refine', {}).get('iterative_steps', 2))
                 top_k = int(rfv.get('top_k', 1))
-                print(f"\n🔧 Refine-After-Vote enabled: refining top-{top_k} per task using {os.path.basename(m0)} (steps={steps})")
-                refine_after_vote_enhancement(aggregated_predictions, all_task_data, m0, top_k=top_k, steps=steps)
+                print(f"\n🔧 Refine-After-Vote enabled: refining top-{top_k} per task using {os.path.basename(refine_model_path)} (steps={steps})")
+                refine_after_vote_enhancement(
+                    aggregated_predictions,
+                    all_task_data,
+                    refine_model_path,
+                    top_k=top_k,
+                    steps=steps,
+                    rfv_settings=rfv,
+                )
     except Exception as e:
         print(f"[Refine-After-Vote] Error: {e}")
     make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)

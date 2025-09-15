@@ -648,7 +648,7 @@ def refine_predict_iterative_batch(
 
     for _ in range(max(1, int(steps))):
         refine_prompts = [
-            f"{base_prompts[i].rstrip()} {REFINE_SEP} refine: {DRAFT_OPEN} {cur[i]} {DRAFT_CLOSE} final:"
+            f"{base_prompts[i].rstrip()} {REFINE_SEP}  refine: {DRAFT_OPEN} {cur[i]} {DRAFT_CLOSE} final:"
             for i in range(n)
         ]
         # Use multipredict_adaptive with single return per input

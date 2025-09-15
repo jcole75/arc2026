@@ -146,8 +146,19 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
             # Optional: refine after voting on predicted grids
             'refine_after_vote': {
-                'enabled': False,
-                'top_k': 1,
+                'enabled': True,
+                'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
+                'top_k': 1,               # number of top-voted unique predictions to refine per task
+                'iterative_steps': 5,     # refine passes for this phase (override)
+                'apply_masking': True,    # mask drafts before refining
+                'mask_frac_start': 0.70,  # corruption schedule start
+                'mask_frac_end': 0.10,    # corruption schedule end
+                'add_confidence_masks': False, # reserved flag; not used yet
+                # optional overrides for generation during refine
+                'temperature': None,
+                'num_beams': None,
+                'top_p': None,
+                'top_k_sampling': None,
             },
         },
         'ttrl': {
@@ -294,8 +305,18 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'min_batch_size': 1,
             'max_oom_retries': 5,
             'refine_after_vote': {
-                'enabled': False,
+                'enabled': True,
+                'model_path': None,
                 'top_k': 1,
+                'iterative_steps': 5,
+                'apply_masking': False,
+                'mask_frac_start': 0.70,
+                'mask_frac_end': 0.10,
+                'add_confidence_masks': False,
+                'temperature': None,
+                'num_beams': None,
+                'top_p': None,
+                'top_k_sampling': None,
             },
         },
         'ttrl': {
@@ -438,8 +459,18 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'min_batch_size': 1,
             'max_oom_retries': 5,
             'refine_after_vote': {
-                'enabled': False,
+                'enabled': True,
+                'model_path': None,
                 'top_k': 1,
+                'iterative_steps': 5,
+                'apply_masking': False,
+                'mask_frac_start': 0.70,
+                'mask_frac_end': 0.10,
+                'add_confidence_masks': False,
+                'temperature': None,
+                'num_beams': None,
+                'top_p': None,
+                'top_k_sampling': None,
             },
         },
         'ttrl': {
@@ -564,8 +595,18 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'min_batch_size': 1,
             'max_oom_retries': 5,
             'refine_after_vote': {
-                'enabled': False,
+                'enabled': True,
+                'model_path': None,
                 'top_k': 1,
+                'iterative_steps': 5,
+                'apply_masking': False,
+                'mask_frac_start': 0.70,
+                'mask_frac_end': 0.10,
+                'add_confidence_masks': False,
+                'temperature': None,
+                'num_beams': None,
+                'top_p': None,
+                'top_k_sampling': None,
             },
         },
         'ttrl': {
