@@ -103,14 +103,21 @@ class RunLogger:
 
     def log_model_run(self, model_idx: int, run_num: int, run_stats: Dict[str, Any]):
         if model_idx < len(self.data["models"]):
-            self.data["models"][model_idx]["runs"].append({
+            entry = {
                 "run_number": run_num,
                 **{k: run_stats.get(k) for k in (
                     "start_time", "duration", "ttt_items", "inference_items",
                     "active_tasks_before", "active_tasks_after",
                     "raw_outputs", "parsed_outputs", "valid_outputs",
-                )},
-            })
+                ) if run_stats.get(k) is not None},
+            }
+
+            # Persist scoring metrics when available so downstream reports capture progress accurately
+            for extra_key in ("score", "solved_tasks", "total_tasks", "final_score", "final_solved"):
+                if run_stats.get(extra_key) is not None:
+                    entry[extra_key] = run_stats.get(extra_key)
+
+            self.data["models"][model_idx]["runs"].append(entry)
             self._save()
 
     def log_model_end(self, model_idx: int):

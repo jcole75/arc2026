@@ -15,6 +15,7 @@ import time
 import json
 import gc
 import traceback
+import csv
 from pathlib import Path
 from datetime import datetime
 import pandas as pd
@@ -487,9 +488,9 @@ def _grid_to_answer_text(grid) -> str:
     except Exception:
         return ""
 
-def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict, model_path_for_refine: str, *, top_k: int = 1, steps: int = 2, rfv_settings: dict | None = None) -> None:
+def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict, model_path_for_refine: str, *, top_k: int = 1, steps: int = 2, rfv_settings: dict | None = None):
     """Optionally refine top-K voted predictions per task and append refined outputs.
-    Uses the specified model_path_for_refine. No-op on errors.
+    Uses the specified model_path_for_refine. Returns a summary dict with counts or None on error.
     """
     try:
         from .modules import inference_worker as iw
@@ -579,7 +580,7 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
                 owners.append(task_key)
 
         if not drafts:
-            return
+            return {'refined_predictions': 0, 'affected_tasks': 0}
 
         # steps override from rfv_settings if provided
         steps_local = int((rfv_settings or {}).get('iterative_steps') or steps)
@@ -604,13 +605,19 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
         )
 
         # Decode refined back to grids and append to aggregated predictions
+        refined_count = 0
+        affected_tasks: set[str] = set()
         for i, text in enumerate(refined):
             g = output_to_grid(text or '')
             if g is None:
                 continue
             aggregated_predictions.setdefault(owners[i], []).append(g)
+            refined_count += 1
+            affected_tasks.add(owners[i])
+        return {'refined_predictions': refined_count, 'affected_tasks': len(affected_tasks)}
     except Exception as _e:
         print(f"[Refine-After-Vote] Skipped due to error: {_e}")
+        return None
 def log_empty_output_sample(task_key, aug_idx, text_idx, model_name, mp_inference, raw_text, prompt, context=""):
     print(f"\n=== EMPTY OUTPUT SAMPLE {context} === Task: {task_key} (aug {aug_idx}, text {text_idx}) | Model: {model_name} | Mixed precision: {mp_inference}\nRaw output: '{raw_text}'\nPrompt: {prompt[:500]}...\n{'=' * 60}")
 def update_augmentation_stats(global_stats: dict, dataset_stats: dict):
@@ -1516,6 +1523,7 @@ def main():
     total_time = time.time() - t0
     print(f"Total execution time: {total_time:.1f}s\nActive tasks remaining: {len(active_task_keys)}\nFinal submission: {SUBMISSION_PATH}")
     # Optional refine-after-vote enhancement before final submission
+    refine_stage_info = None
     try:
         # Use per-config settings to control refine-after-vote
         if MODEL_PATHS:
@@ -1529,7 +1537,35 @@ def main():
                 steps = int(rfv.get('iterative_steps') or (MODEL_SETTINGS.get(refine_model_path, {}) or {}).get('training', {}).get('refine', {}).get('iterative_steps', 2))
                 top_k = int(rfv.get('top_k', 1))
                 print(f"\n🔧 Refine-After-Vote enabled: refining top-{top_k} per task using {os.path.basename(refine_model_path)} (steps={steps})")
-                refine_after_vote_enhancement(
+                refine_stage_info = {
+                    'model_path': refine_model_path,
+                    'top_k': top_k,
+                    'steps': steps,
+                    'start_time': time.time(),
+                    'run_logger_idx': None,
+                    'result': None,
+                    'duration': 0.0,
+                }
+                if current_run_logger is not None:
+                    refine_stage_info['run_logger_idx'] = current_run_logger.log_model_start(
+                        'refine_after_vote',
+                        {
+                            'stage': 'refine_after_vote',
+                            'refine_model': refine_model_path,
+                            'top_k': top_k,
+                            'steps': steps,
+                        }
+                    )
+                session_logger.log_custom_event(
+                    'refine_after_vote_start',
+                    f"Refining with {os.path.basename(refine_model_path)}",
+                    {
+                        'model_path': refine_model_path,
+                        'top_k': top_k,
+                        'steps': steps,
+                    }
+                )
+                refine_result = refine_after_vote_enhancement(
                     aggregated_predictions,
                     all_task_data,
                     refine_model_path,
@@ -1537,6 +1573,8 @@ def main():
                     steps=steps,
                     rfv_settings=rfv,
                 )
+                refine_stage_info['duration'] = time.time() - refine_stage_info['start_time']
+                refine_stage_info['result'] = refine_result or {}
     except Exception as e:
         print(f"[Refine-After-Vote] Error: {e}")
     make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
@@ -1553,11 +1591,106 @@ def main():
     task_stats = {"total_tasks_loaded": len(all_task_keys_loaded), "active_tasks_remaining": len(active_task_keys), "tasks_processed": len(all_task_keys_loaded) - len(active_task_keys)}
     current_run_logger.log_task_stats(task_stats)
     granular_data = {'per_run_predictions': per_run_predictions, 'per_model_predictions': per_model_predictions, 'model_paths_for_tracking': model_paths_for_tracking, 'ensemble_settings_per_model': [get_ensemble_settings(mp) for mp in model_paths_for_tracking]}
-    aug_meta = {"total_model_outputs": counters['total_raw'], "unparseable_outputs": counters['total_raw'] - counters['total_parsed'], "total_augmentations_generated": global_aug_stats['total_augmentations_generated'], "successful_augmentations": global_aug_stats['successful_augmentations'], "failed_augmentations": global_aug_stats['failed_augmentations'], "augmentation_type_breakdown": global_aug_stats['augmentation_type_breakdown'], "parsing_error_breakdown": {"empty_output": counters['total_raw'] - counters['total_parsed'], "invalid_format": 0, "grid_validation_failed": counters['total_parsed'] - counters['total_valid']}, "filtering_stats": global_filter_stats}
+    aug_meta = {
+        "total_model_outputs": counters['total_raw'],
+        "unparseable_outputs": counters['total_raw'] - counters['total_parsed'],
+        "total_augmentations_generated": global_aug_stats['total_augmentations_generated'],
+        "successful_augmentations": global_aug_stats['successful_augmentations'],
+        "failed_augmentations": global_aug_stats['failed_augmentations'],
+        "augmentation_type_breakdown": global_aug_stats['augmentation_type_breakdown'],
+        "parsing_error_breakdown": {
+            "empty_output": counters['total_raw'] - counters['total_parsed'],
+            "invalid_format": 0,
+            "grid_validation_failed": counters['total_parsed'] - counters['total_valid'],
+        },
+        "filtering_stats": global_filter_stats,
+    }
+    if refine_stage_info:
+        rs = refine_stage_info
+        result_stats = rs.get('result') or {}
+        aug_meta['refine_after_vote'] = {
+            'model_path': rs.get('model_path'),
+            'model_name': os.path.basename(rs.get('model_path', '')) if rs.get('model_path') else None,
+            'top_k': rs.get('top_k'),
+            'steps': rs.get('steps'),
+            'duration_seconds': rs.get('duration', 0.0),
+            'refined_predictions': result_stats.get('refined_predictions', 0),
+            'affected_tasks': result_stats.get('affected_tasks', 0),
+        }
     run_log_data = current_run_logger.run_data
-    sres = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, aug_meta, run_log_data, aggregated_predictions, granular_data)
+    sres = score_if_solutions_available(
+        SUBMISSION_PATH,
+        DATA_PATH,
+        all_task_keys_loaded,
+        aug_meta,
+        run_log_data,
+        aggregated_predictions,
+        granular_data,
+    )
     if sres:
+        if refine_stage_info:
+            overall = sres.get('overall_stats', {})
+            task_results = sres.get('task_results', [])
+            score = overall.get('overall_top2_score', 0.0)
+            solved = sum(1 for t in task_results if t.get('task_score', 0) > 0)
+            total_tasks = overall.get('total_tasks', len(all_task_keys_loaded))
+            score_delta = score - last_score
+            solved_delta = solved - last_solved
+            checkpoint_name = f"Refine {os.path.basename(refine_stage_info['model_path'])}" if refine_stage_info.get('model_path') else "Refine-After-Vote"
+            progress_log.append({
+                'checkpoint': checkpoint_name,
+                'score': score,
+                'score_delta': score_delta,
+                'solved': solved,
+                'solved_delta': solved_delta,
+                'total': total_tasks,
+                'active_remaining': len(active_task_keys),
+                'time_elapsed': time.time() - t0,
+                'errors': [],
+                'has_errors': False,
+            })
+            last_score, last_solved = score, solved
+            if refine_stage_info.get('run_logger_idx') is not None:
+                refine_run_stats = {
+                    'start_time': refine_stage_info.get('start_time'),
+                    'duration': refine_stage_info.get('duration', 0.0),
+                    'active_tasks_after': len(active_task_keys),
+                    'score': score,
+                    'solved_tasks': solved,
+                    'total_tasks': total_tasks,
+                    'final_score': score,
+                    'final_solved': solved,
+                }
+                current_run_logger.log_model_run(refine_stage_info['run_logger_idx'], 'refine', refine_run_stats)
+                current_run_logger.log_model_end(refine_stage_info['run_logger_idx'])
+            session_logger.log_custom_event(
+                'refine_after_vote_complete',
+                'Refine stage completed',
+                {
+                    'score': score,
+                    'solved': solved,
+                    'total_tasks': total_tasks,
+                    'duration_seconds': refine_stage_info.get('duration', 0.0),
+                }
+            )
         current_run_logger.log_scoring_results(sres)
+    elif refine_stage_info:
+        if refine_stage_info.get('run_logger_idx') is not None:
+            refine_run_stats = {
+                'start_time': refine_stage_info.get('start_time'),
+                'duration': refine_stage_info.get('duration', 0.0),
+                'active_tasks_after': len(active_task_keys),
+            }
+            current_run_logger.log_model_run(refine_stage_info['run_logger_idx'], 'refine', refine_run_stats)
+            current_run_logger.log_model_end(refine_stage_info['run_logger_idx'])
+        session_logger.log_custom_event(
+            'refine_after_vote_complete',
+            'Refine stage completed without scoring',
+            {
+                'duration_seconds': refine_stage_info.get('duration', 0.0),
+                'reason': 'scoring_unavailable',
+            }
+        )
     if progress_log:
         print("\n" + "="*90 + "\n📊 PROGRESS SUMMARY TABLE\n" + "="*90)
         print(f"{'Checkpoint':<25} {'Score':<8} {'Delta':<8} {'Solved':<8} {'Delta':<6} {'Active':<7} {'Time(s)':<8} {'Status':<9}")
@@ -1590,6 +1723,27 @@ def main():
                     print(" Recent Errors:")
                     for line in recent:
                         print(f" • {line}")
+        try:
+            csv_dir = Path(getattr(current_run_logger, 'logs_dir', 'run_logs'))
+            csv_dir.mkdir(parents=True, exist_ok=True)
+            csv_path = csv_dir / f"{getattr(current_run_logger, 'run_id', 'run')}_progress.csv"
+            with csv_path.open('w', newline='') as f:
+                writer = csv.writer(f)
+                writer.writerow(['checkpoint', 'score', 'score_delta', 'solved', 'solved_delta', 'active', 'time_seconds', 'status'])
+                for e in progress_log:
+                    writer.writerow([
+                        e['checkpoint'],
+                        f"{e['score']:.3f}",
+                        f"{e['score_delta']:+.3f}",
+                        f"{e['solved']}/{e['total']}",
+                        f"{e['solved_delta']:+d}",
+                        e['active_remaining'],
+                        f"{e['time_elapsed']:.1f}",
+                        'ERROR' if e.get('has_errors') else 'OK',
+                    ])
+            print(f"🗂️ Progress summary CSV saved to {csv_path}")
+        except Exception as csv_err:
+            print(f"⚠️ Failed to write progress summary CSV: {csv_err}")
         print("="*90)
     current_run_logger.finalize_run("completed")
     print("\n" + "="*70 + f"\n✅ COMPLETED: {RUN_TITLE}\n🆔 Run ID: {current_run_logger.run_id}\n📁 Run logs: {current_run_logger.run_log_file}")

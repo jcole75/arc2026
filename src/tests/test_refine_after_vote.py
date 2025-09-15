@@ -48,10 +48,12 @@ class TestRefineAfterVote(unittest.TestCase):
                 'top_k': 1,
             }
             before = len(aggregated['task_001'])
-            main_mod.refine_after_vote_enhancement(aggregated, task_data, model_path_for_refine='/kaggle/input/codet5-small', top_k=1, steps=2, rfv_settings=rfv)
+            stats = main_mod.refine_after_vote_enhancement(aggregated, task_data, model_path_for_refine='/kaggle/input/codet5-small', top_k=1, steps=2, rfv_settings=rfv)
             after = len(aggregated['task_001'])
             self.assertEqual(after, before + 1, 'Refined grid should be appended')
             self.assertIn('model_path', captured)
+            self.assertIsNotNone(stats)
+            self.assertEqual(stats.get('refined_predictions'), 1)
         finally:
             iw.get_model = orig_get_model
             iw.refine_predict_iterative_batch = orig_refine
@@ -75,4 +77,3 @@ class TestRefineAfterVote(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
-
