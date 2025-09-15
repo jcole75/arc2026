@@ -93,6 +93,12 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'eos_weight': 1.0,
             'position_weight_scheme': 'none',  # 'none' | 'linear' | 'exp'
             'position_weight_max': 1.0,
+            # Pretraining controls:
+            # - Use single file or a directory (directory takes precedence if set)
+            # - Optionally cap steps via pretraining_steps (HF max_steps)
+            'pretrain_file': './data/pretrain_smoke.csv',
+            'pretrain_dir': os.environ.get('PRETRAINING_DATA_DIR'),
+            'pretraining_steps': (int(os.environ.get('PRETRAINING_STEPS')) if os.environ.get('PRETRAINING_STEPS') else None),
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
             'augmentation_scaling': {
