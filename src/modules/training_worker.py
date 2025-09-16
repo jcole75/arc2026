@@ -21,6 +21,8 @@ sys.stderr.reconfigure(line_buffering=True)
 # Suppress warnings
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers")
+# Suppress PyTorch meta parameter warnings for from_flax model loading
+warnings.filterwarnings("ignore", message=".*copying from a non-meta parameter.*assign=True.*", category=UserWarning)
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow logs
 
 from transformers import (
@@ -605,7 +607,16 @@ def main():
         # If 4-bit quantization was applied with device_map, avoid redundant to(device)
         if not bnb_applied or ('device_map' not in model_kwargs or model_kwargs.get('device_map') is None):
             if torch.cuda.is_available():
-                model.to(f"cuda:{os.getenv('LOCAL_RANK','0')}")
+                device = f"cuda:{os.getenv('LOCAL_RANK','0')}"
+                # Handle meta tensors properly when moving to device
+                try:
+                    model.to(device)
+                except NotImplementedError as e:
+                    if "Cannot copy out of meta tensor" in str(e):
+                        print(f"Model has meta tensors, using to_empty() instead of to()", flush=True)
+                        model = model.to_empty(device=device)
+                    else:
+                        raise
 
         # Trainer will handle enabling gradient checkpointing on the model based on TrainingArguments
         # Manual enabling here can sometimes conflict if not perfectly aligned.
