@@ -45,3 +45,19 @@ def test_env_override_uses_explicit_list(reload_models):
         'modules.config.model_configs.codet5_small',
         'modules.config.model_configs.codet5_large_v3',
     ]
+
+
+def test_custom_modules_from_modelslib_split(reload_models):
+    modules = '["t5gemma_2b", "arc_lt5_xl_mod", "arc_codet5_large_ar_refine"]'
+    models = reload_models(modules)
+    assert models.MODEL_PATHS == [
+        'google/t5gemma-2b-2b-ul2-it',
+        '/mnt/models/jack-arc/arc-lt5-xl-mod/arc-lt5-xl-mod',
+        '/mnt/models/jack-arc/arc-codet5-large-ar-refine',
+    ]
+    assert models.MODEL_CONFIG_MODULES == [
+        'modules.config.model_configs.t5gemma_2b',
+        'modules.config.model_configs.arc_lt5_xl_mod',
+        'modules.config.model_configs.arc_codet5_large_ar_refine',
+    ]
+    assert models.MODEL_CONFIG_SOURCES['google/t5gemma-2b-2b-ul2-it'] == 'modules.config.model_configs.t5gemma_2b'

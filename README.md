@@ -138,7 +138,14 @@ MODEL_CONFIG_MODULES=codet5_small,codet5_large
 ```
 
 Names without dots are resolved relative to `modules.config.model_configs`. You can mix in fully qualified
-paths if you maintain custom modules elsewhere.
+paths if you maintain custom modules elsewhere. New per-model configs split from
+`modelslib_b200.py` include:
+
+- `t5gemma_2b`
+- `arc_lt5_xl_mod`
+- `arc_codet5_large_ar_refine`
+- `meta_llama31_8b_instruct`
+- `meta_llama32_3b_instruct`
 
 ### Optional: Simple Per‑Model Pretraining (GPU)
 

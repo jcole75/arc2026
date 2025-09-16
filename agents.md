@@ -67,7 +67,10 @@ The solution uses a dual configuration system:
     - `models.py`: Model config loader; imports modules from `model_configs/`
       based on `MODEL_CONFIG_MODULES` env. Defaults to the list defined in
       `.env.example` (codet5_small,codet5_large) but accepts comma-separated
-      or JSON lists when overriding.
+      or JSON lists when overriding. Split configs from `modelslib_b200.py`
+      are available as `t5gemma_2b`, `arc_lt5_xl_mod`,
+      `arc_codet5_large_ar_refine`, `meta_llama31_8b_instruct`, and
+      `meta_llama32_3b_instruct`.
     - `paths.py`: File and directory path configurations
     - `augmentation.py`: Data augmentation parameters
     - `grid_search.py`: Grid search configuration
