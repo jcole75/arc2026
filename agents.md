@@ -26,7 +26,9 @@ arc2025solution/
 │   │   ├── config/               # Configuration module directory
 │   │   │   ├── __init__.py       # Main config exports and initialization
 │   │   │   ├── env.py            # Environment detection and setup
-│   │   │   ├── models.py         # Model paths and settings
+│   │   │   ├── models.py         # Loads modular configs based on MODEL_CONFIG_MODULES
+│   │   │   ├── model_common.py   # Shared scoring/grid constants
+│   │   │   ├── model_configs/    # Individual model config files
 │   │   │   ├── paths.py          # File and directory paths
 │   │   │   ├── augmentation.py   # Augmentation configuration
 │   │   │   ├── grid_search.py    # Grid search parameters
@@ -62,7 +64,10 @@ The solution uses a dual configuration system:
 1.  **Notebook Configuration (Kaggle)**: Settings can be modified directly within the `tufa-2025-v4.ipynb` notebook using the `NOTEBOOK_CONFIG` dictionary. This is the primary way to configure runs on Kaggle as it doesn't require re-uploading the codebase.
 2.  **Local Configuration (`src/modules/config/`)**: For local development, settings are organized across multiple files in the config module directory:
     - `env.py`: Environment detection and test mode settings
-    - `models.py`: Model paths and training/inference settings
+    - `models.py`: Model config loader; imports modules from `model_configs/`
+      based on `MODEL_CONFIG_MODULES` env. Defaults to the list defined in
+      `.env.example` (codet5_small,codet5_large) but accepts comma-separated
+      or JSON lists when overriding.
     - `paths.py`: File and directory path configurations
     - `augmentation.py`: Data augmentation parameters
     - `grid_search.py`: Grid search configuration

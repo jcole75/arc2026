@@ -129,6 +129,17 @@ python -m src.main_implicit_grid_search
 - Test mode settings and dataset limits
 - TPU/GPU preferences and distributed settings
 
+#### Selecting Model Config Modules
+Model definitions now live under `src/modules/config/model_configs/`. To choose which ones load, set
+`MODEL_CONFIG_MODULES` in your environment (comma-separated or JSON list). For example:
+
+```
+MODEL_CONFIG_MODULES=codet5_small,codet5_large
+```
+
+Names without dots are resolved relative to `modules.config.model_configs`. You can mix in fully qualified
+paths if you maintain custom modules elsewhere.
+
 ### Optional: Simple Per‑Model Pretraining (GPU)
 
 You can run a simple pretraining pass for a given model before any other steps (TTT, inference, etc.). The pretraining dataset must contain two columns: `prompt` and `correct_answer` (already formatted for your model). This reuses the existing training worker under Accelerate on GPU.
@@ -283,7 +294,11 @@ arc2025solution/
     │   │   ├── __init__.py              # Public API aggregator
     │   │   ├── env.py                   # Environment flags and detection
     │   │   ├── paths.py                 # Paths and data locations
-    │   │   ├── models.py                # Model paths/settings and helpers
+    │   │   ├── models.py                # Loads per-model configs based on MODEL_CONFIG_MODULES
+    │   │   ├── model_common.py          # Shared model constants
+    │   │   ├── model_configs/           # Individual model config modules
+    │   │   │   ├── codet5_small.py      # Example: /kaggle/input/codet5-small
+    │   │   │   └── ...                  # Add new modules per model
     │   │   ├── grid_search.py           # Implicit and explicit grid utilities
     │   │   ├── augmentation.py          # Augmentation config defaults
     │   │   └── run_logging.py           # Run logging helpers
@@ -307,6 +322,7 @@ arc2025solution/
         ├── __init__.py
         ├── test_data.json
         ├── test_imports.py
+        └── test_model_config_modules.py
         ├── test_augmentation_framework.py
         ├── test_dataset_visualization.py
         ├── test_training_worker.py
