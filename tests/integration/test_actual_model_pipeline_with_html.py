@@ -14,10 +14,11 @@ from io import BytesIO
 import ast
 from collections import Counter
 
-# Add src to path
-# Use absolute path to avoid issues with current working directory
-script_dir = Path(__file__).parent.resolve()
-sys.path.insert(0, str(script_dir.parent))
+# Add repository root to path to ensure src imports work
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 
 from src.modules.config import get_data_path, MODEL_PATHS, MODEL_SETTINGS, IS_LOCAL, debug_print

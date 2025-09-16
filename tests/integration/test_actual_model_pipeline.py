@@ -5,12 +5,12 @@ Uses the real model infrastructure to get predictions instead of mock data.
 """
 
 import sys
-import os
 from pathlib import Path
-import json
 
-# Add src to path
-sys.path.insert(0, str(Path(__file__).parent))
+# Add repository root to path so src can be imported
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from src.modules.config import get_data_path, MODEL_PATHS, MODEL_SETTINGS, IS_LOCAL, debug_print
 from src.modules.data_loader import load_data
