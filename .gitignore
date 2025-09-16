@@ -208,3 +208,4 @@ train_dataset_prepared_smoke/
 data/pretrain_samples/
 tmp_train_ds/
 .venv*
+src/modules/config/modelslib_b200.py
