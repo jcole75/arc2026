@@ -16,6 +16,7 @@ import json
 import gc
 import traceback
 import csv
+from typing import Optional
 from pathlib import Path
 from datetime import datetime
 import pandas as pd
@@ -440,18 +441,40 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
         'prune_factor': PRUNE_FACTOR if airv_enabled else 0.0,
         'filter_tokens_early': _get_setting(model_settings, model_path, 'filter_tokens_early', 'general', True),
     })
-    # Refine inference controls: read from training.refine or inference.refine if present
+    # Refine inference controls: merge training.refine with inference.refine.during overrides
     try:
-        tr_refine = (model_settings.get('training', {}) or {}).get('refine', {})
-        inf_refine = (model_settings.get('inference', {}) or {}).get('refine', {})
+        tr_refine = (model_settings.get('training', {}) or {}).get('refine', {}) or {}
+        inf_block = (model_settings.get('inference', {}) or {}).get('refine', {}) or {}
+        if isinstance(inf_block, dict) and 'during' in inf_block:
+            during_cfg = inf_block.get('during') or {}
+        else:
+            during_cfg = inf_block if isinstance(inf_block, dict) else {}
         ref_cfg = {}
-        ref_cfg.update(tr_refine or {})
-        ref_cfg.update(inf_refine or {})
+        if isinstance(tr_refine, dict):
+            ref_cfg.update(tr_refine)
+        if isinstance(during_cfg, dict):
+            ref_cfg.update(during_cfg)
         if ref_cfg:
-            if 'enabled' in ref_cfg:
-                s['use_refine_predict'] = bool(ref_cfg.get('enabled'))
+            enabled_val = ref_cfg.get('enabled')
+            if enabled_val is None and 'refine_during_inference' in ref_cfg:
+                enabled_val = ref_cfg.get('refine_during_inference')
+            if enabled_val is not None:
+                s['use_refine_predict'] = bool(enabled_val)
             if 'iterative_steps' in ref_cfg:
                 s['refine_steps'] = int(ref_cfg.get('iterative_steps', 2))
+            refine_key_map = {
+                'num_beams': 'refine_num_beams',
+                'temperature': 'refine_temperature',
+                'top_k': 'refine_top_k',
+                'top_p': 'refine_top_p',
+                'max_generation_length': 'refine_max_generation_length',
+                'max_input_length': 'refine_max_input_length',
+                'use_mixed_precision': 'refine_use_mixed_precision',
+                'max_length': 'refine_max_length',
+            }
+            for src_key, dest_key in refine_key_map.items():
+                if src_key in ref_cfg and ref_cfg[src_key] is not None:
+                    s[dest_key] = ref_cfg[src_key]
     except Exception:
         pass
     if s.get('num_return_sequences', 1) > s.get('num_beams', 1):
@@ -481,6 +504,36 @@ def resolve_refine_model_path(rfv_settings: dict, default_model_path: str) -> st
         pass
     # 3) fallback
     return default_model_path
+
+
+def select_refine_after_vote_source(model_paths: list[str], model_settings: dict[str, dict]) -> tuple[Optional[str], dict]:
+    """Pick which model config should drive refine-after-vote.
+
+    We prefer the first declared model whose refine_after_vote block is enabled so
+    notebooks can dedicate a later model purely for refinement. Falls back to the
+    first model path so legacy single-model runs behave the same.
+    """
+    for path in model_paths or []:
+        cfg = (model_settings.get(path, {}) or {})
+        inf_block = (cfg.get('inference', {}) or {})
+        refine_block = (inf_block.get('refine', {}) or {})
+        if isinstance(refine_block, dict) and 'after_vote' in refine_block:
+            rfv = refine_block.get('after_vote') or {}
+        else:
+            rfv = (inf_block.get('refine_after_vote', {}) or {})
+        if rfv.get('enabled'):
+            return path, rfv
+    if model_paths:
+        default_path = model_paths[0]
+        cfg = (model_settings.get(default_path, {}) or {})
+        inf_block = (cfg.get('inference', {}) or {})
+        refine_block = (inf_block.get('refine', {}) or {})
+        if isinstance(refine_block, dict) and 'after_vote' in refine_block:
+            rfv = refine_block.get('after_vote') or {}
+        else:
+            rfv = (inf_block.get('refine_after_vote', {}) or {})
+        return default_path, rfv
+    return None, {}
 
 def _grid_to_answer_text(grid) -> str:
     try:
@@ -1527,10 +1580,8 @@ def main():
     try:
         # Use per-config settings to control refine-after-vote
         if MODEL_PATHS:
-            # default to first model
-            default_model = MODEL_PATHS[0]
-            cfg_default = MODEL_SETTINGS.get(default_model, {})
-            rfv = (cfg_default.get('inference', {}) or {}).get('refine_after_vote', {}) or {}
+            refine_source, rfv = select_refine_after_vote_source(MODEL_PATHS, MODEL_SETTINGS)
+            default_model = refine_source or MODEL_PATHS[0]
             if rfv.get('enabled', False):
                 refine_model_path = resolve_refine_model_path(rfv, default_model)
                 # Determine steps: prefer refine_after_vote.iterative_steps, else training.refine.iterative_steps

@@ -144,21 +144,25 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
-            # Optional: refine after voting on predicted grids
-            'refine_after_vote': {
-                'enabled': True,
-                'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
-                'top_k': 1,               # number of top-voted unique predictions to refine per task
-                'iterative_steps': 4,     # refine passes for this phase (override)
-                'apply_masking': True,    # mask drafts before refining
-                'mask_frac_start': 0.70,  # corruption schedule start
-                'mask_frac_end': 0.40,    # corruption schedule end
-                'add_confidence_masks': False, # reserved flag; not used yet
-                # optional overrides for generation during refine
-                'temperature': None,
-                'num_beams': None,
-                'top_p': None,
-                'top_k_sampling': None,
+            'refine': {
+                'during': {
+                    'enabled': True,  # allow inference-time refine (overrides training.refine if desired)
+                },
+                'after_vote': {
+                    'enabled': True,
+                    'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
+                    'top_k': 1,               # number of top-voted unique predictions to refine per task
+                    'iterative_steps': 4,     # refine passes for this phase (override)
+                    'apply_masking': True,    # mask drafts before refining
+                    'mask_frac_start': 0.70,  # corruption schedule start
+                    'mask_frac_end': 0.40,    # corruption schedule end
+                    'add_confidence_masks': False, # reserved flag; not used yet
+                    # optional overrides for generation during refine
+                    'temperature': None,
+                    'num_beams': None,
+                    'top_p': None,
+                    'top_k_sampling': None,
+                },
             },
         },
         'ttrl': {
@@ -304,19 +308,24 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.2,
             'min_batch_size': 1,
             'max_oom_retries': 5,
-            'refine_after_vote': {
-                'enabled': True,
-                'model_path': None,
-                'top_k': 1,
-                'iterative_steps': 5,
-                'apply_masking': False,
-                'mask_frac_start': 0.70,
-                'mask_frac_end': 0.10,
-                'add_confidence_masks': False,
-                'temperature': None,
-                'num_beams': None,
-                'top_p': None,
-                'top_k_sampling': None,
+            'refine': {
+                'during': {
+                    'enabled': True,
+                },
+                'after_vote': {
+                    'enabled': True,
+                    'model_path': None,
+                    'top_k': 1,
+                    'iterative_steps': 5,
+                    'apply_masking': False,
+                    'mask_frac_start': 0.70,
+                    'mask_frac_end': 0.10,
+                    'add_confidence_masks': False,
+                    'temperature': None,
+                    'num_beams': None,
+                    'top_p': None,
+                    'top_k_sampling': None,
+                },
             },
         },
         'ttrl': {
@@ -429,10 +438,10 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'low_item_threshold': 0,
             },
             'refine': {
-                'enabled': True,
+                'enabled': False,
                 'train_prob': 0.20,
                 'iterative_steps': 2,
-                'mask_frac_start': 0.50,
+                'mask_frac_start': 0.60,
                 'mask_frac_end': 0.10,
                 'arc_only': True,
                 'add_confidence_masks': True
@@ -458,19 +467,24 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.2,
             'min_batch_size': 1,
             'max_oom_retries': 5,
-            'refine_after_vote': {
-                'enabled': True,
-                'model_path': None,
-                'top_k': 1,
-                'iterative_steps': 5,
-                'apply_masking': False,
-                'mask_frac_start': 0.70,
-                'mask_frac_end': 0.10,
-                'add_confidence_masks': False,
-                'temperature': None,
-                'num_beams': None,
-                'top_p': None,
-                'top_k_sampling': None,
+            'refine': {
+                'during': {
+                    'enabled': False,
+                },
+                'after_vote': {
+                    'enabled': False,
+                    'model_path': None,
+                    'top_k': 2,
+                    'iterative_steps': 3,
+                    'apply_masking': False,
+                    'mask_frac_start': 0.70,
+                    'mask_frac_end': 0.40,
+                    'add_confidence_masks': False,
+                    'temperature': None,
+                    'num_beams': None,
+                    'top_p': None,
+                    'top_k_sampling': None,
+                },
             },
         },
         'ttrl': {
@@ -518,14 +532,24 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'model_type': 'seq2seq',
             'airv_enabled': True,
             'ttt_enabled': True,
-            'max_input_length': 2800,
+            'max_input_length': 2900,
             'max_target_length': 600,
             'max_generation_length': 600,
             'enable_token_filtering': True,
             'filter_tokens_early': False,
+            'bitsandbytes': {
+                'enabled': False,
+                'load_in_4bit': False,
+                'compute_dtype': 'bfloat16',
+                'quant_type': 'nf4',
+                'use_double_quant': True,
+                'device_map': 'auto',
+                'install_if_missing': False,
+                'allow_training': False,
+            },
             'tokenizer_dropout': {
                 'train': {'enabled': True, 'rate': 0.2},
-                'inference': {'enabled': True, 'rate': 0.1},
+                'inference': {'enabled': False, 'rate': 0.1},
             },
             'flash_attention': {
                 'enabled': False,
@@ -542,7 +566,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'task_group_size': env_mod.GROUP_SIZE,
             'model_averaging': False,
             'learning_rate': 3e-5,
-            'weight_decay': 0.0,
+            'weight_decay': 0.01,
             'num_train_epochs': 1,
             'gradient_accumulation_steps': 16,
             'gradient_checkpointing': True,
@@ -555,14 +579,13 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'logging_steps': 10,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
-            # Causal LM example: demonstrate high-precision loss defaults (can adjust)
-            'label_smoothing': 0.05,
+            'label_smoothing': 0.1,
             'loss_variant': 'standard',
             'focal_gamma': 2.0,
             'focal_alpha': 0.25,
-            'eos_weight': 1.5,
-            'position_weight_scheme': 'linear',
-            'position_weight_max': 1.5,
+            'eos_weight': 1.0,
+            'position_weight_scheme': 'none',
+            'position_weight_max': 1.0,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 400,
                 'max_inference_augs_per_task': 400,
@@ -573,10 +596,19 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'inference_aug_item_max_multiplier': 1.0,
                 'low_item_threshold': 0,
             },
+            'refine': {
+                'enabled': False,
+                'train_prob': 0.20,
+                'iterative_steps': 2,
+                'mask_frac_start': 0.60,
+                'mask_frac_end': 0.10,
+                'arc_only': True,
+                'add_confidence_masks': True
+            },
         },
         'inference': {
             'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-            'eval_batch_size': 10 if not env_mod.USE_TPU else 4,
+            'eval_batch_size': 9 if not env_mod.USE_TPU else 4,
             'num_beams': 4,
             'num_return_sequences': 4,
             'top_k': 50,
@@ -594,19 +626,24 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.2,
             'min_batch_size': 1,
             'max_oom_retries': 5,
-            'refine_after_vote': {
-                'enabled': True,
-                'model_path': None,
-                'top_k': 1,
-                'iterative_steps': 5,
-                'apply_masking': False,
-                'mask_frac_start': 0.70,
-                'mask_frac_end': 0.10,
-                'add_confidence_masks': False,
-                'temperature': None,
-                'num_beams': None,
-                'top_p': None,
-                'top_k_sampling': None,
+            'refine': {
+                'during': {
+                    'enabled': False,
+                },
+                'after_vote': {
+                    'enabled': False,
+                    'model_path': None,
+                    'top_k': 2,
+                    'iterative_steps': 3,
+                    'apply_masking': False,
+                    'mask_frac_start': 0.70,
+                    'mask_frac_end': 0.40,
+                    'add_confidence_masks': False,
+                    'temperature': None,
+                    'num_beams': None,
+                    'top_p': None,
+                    'top_k_sampling': None,
+                },
             },
         },
         'ttrl': {
@@ -671,7 +708,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             },
             'tokenizer_dropout': {
                 'train': {'enabled': True, 'rate': 0.2},
-                'inference': {'enabled': True, 'rate': 0.1},
+                'inference': {'enabled': False, 'rate': 0.1},
             },
             'flash_attention': {
                 'enabled': False,
@@ -688,7 +725,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'task_group_size': env_mod.GROUP_SIZE,
             'model_averaging': False,
             'learning_rate': 3e-5,
-            'weight_decay': 0.0,
+            'weight_decay': 0.01,
             'num_train_epochs': 1,
             'gradient_accumulation_steps': 16,
             'gradient_checkpointing': True,
@@ -707,7 +744,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'focal_alpha': 0.25,
             'eos_weight': 1.0,
             'position_weight_scheme': 'none',
-            'position_weight_max': 1.0,            
+            'position_weight_max': 1.0,
             'augmentation_scaling': {
                 'max_ttt_augs_per_task': 400,
                 'max_inference_augs_per_task': 400,
@@ -717,6 +754,15 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'ttt_aug_item_max_multiplier': 1.0,
                 'inference_aug_item_max_multiplier': 1.0,
                 'low_item_threshold': 0,
+            },
+            'refine': {
+                'enabled': True,
+                'train_prob': 0.20,
+                'iterative_steps': 2,
+                'mask_frac_start': 0.60,
+                'mask_frac_end': 0.0,
+                'arc_only': True,
+                'add_confidence_masks': True
             },
         },
         'inference': {
@@ -739,6 +785,25 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.2,
             'min_batch_size': 1,
             'max_oom_retries': 5,
+            'refine': {
+                'during': {
+                    'enabled': True,
+                },
+                'after_vote': {
+                    'enabled': True,
+                    'model_path': None,
+                    'top_k': 2,
+                    'iterative_steps': 3,
+                    'apply_masking': False,
+                    'mask_frac_start': 0.70,
+                    'mask_frac_end': 0.40,
+                    'add_confidence_masks': False,
+                    'temperature': None,
+                    'num_beams': None,
+                    'top_p': None,
+                    'top_k_sampling': None,
+                },
+            },
         },
         'ttrl': {
             'enabled': env_mod.USE_TTRL,

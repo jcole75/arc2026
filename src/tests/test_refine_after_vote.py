@@ -74,6 +74,63 @@ class TestRefineAfterVote(unittest.TestCase):
             finally:
                 main_mod.RELOAD_PATH = old_reload
 
+    def test_select_refine_after_vote_source_prefers_enabled_model(self):
+        from src import main as main_mod
+
+        model_paths = ['/kaggle/input/codet5-large', '/kaggle/input/codet5-large-v3']
+        model_settings = {
+            '/kaggle/input/codet5-large': {
+                'inference': {
+                    'refine': {
+                        'after_vote': {
+                            'enabled': False,
+                        }
+                    }
+                }
+            },
+            '/kaggle/input/codet5-large-v3': {
+                'inference': {
+                    'refine': {
+                        'after_vote': {
+                            'enabled': True,
+                            'iterative_steps': 4,
+                        }
+                    }
+                }
+            },
+        }
+
+        path, rfv = main_mod.select_refine_after_vote_source(model_paths, model_settings)
+        self.assertEqual(path, '/kaggle/input/codet5-large-v3')
+        self.assertTrue(rfv.get('enabled'))
+
+    def test_refine_during_inference_knob(self):
+        from src import main as main_mod
+
+        model_cfg = {
+            'training': {
+                'refine': {
+                    'enabled': True,
+                    'iterative_steps': 3,
+                }
+            },
+            'inference': {
+                'refine': {
+                    'during': {
+                        'enabled': False,
+                    }
+                }
+            }
+        }
+
+        settings = main_mod.build_inference_settings(model_cfg, 'dummy-model', airv_enabled=False)
+        self.assertFalse(settings.get('use_refine_predict', True))
+        # Flip the knob to ensure override to True works
+        model_cfg['inference']['refine']['during']['enabled'] = True
+        settings_enabled = main_mod.build_inference_settings(model_cfg, 'dummy-model', airv_enabled=False)
+        self.assertTrue(settings_enabled.get('use_refine_predict', False))
+
+
 
 if __name__ == '__main__':
     unittest.main()

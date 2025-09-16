@@ -167,7 +167,7 @@ Add a `refine` block under a model’s `training` section in `src/modules/config
 
 Notes:
 - Training data transformation happens in `src/main.py` and is skipped on TPU.
-- Inference refine is enabled automatically if `training.refine.enabled` is true; steps come from `iterative_steps`.
+- Inference refine now uses the `inference.refine.during.enabled` knob. If that key is missing we fall back to `training.refine.enabled`. Override it when you want to disable refinement at inference time without changing training.
 - Masking granularity is tokenizer‑level when possible (both in training `apply_refine_training` and the optional Refine‑After‑Vote masking). If loading a tokenizer fails, it falls back to whitespace‑token masking.
 
 ---
@@ -179,20 +179,26 @@ This optional phase refines the top-K voted predictions per task just before wri
 Config (under a model’s `inference`):
 
 ```
-'refine_after_vote': {
-    'enabled': True,
-    'model_path': None,       # override refine model; defaults to first in MODEL_PATHS
-    'top_k': 1,               # number of top-voted unique predictions to refine per task
-    'iterative_steps': None,  # override number of refine passes for this phase
-    'apply_masking': False,   # when True, mask drafts before refining
-    'mask_frac_start': None,  # corruption schedule start; fallback to training.refine when None
-    'mask_frac_end': None,    # corruption schedule end; fallback to training.refine when None
-    'add_confidence_masks': False, # reserved flag; not implemented
-    # optional overrides for generation during refine
-    'temperature': None,
-    'num_beams': None,
-    'top_p': None,
-    'top_k_sampling': None,
+'refine': {
+    'during': {
+        'enabled': True,      # inference-time refine knob (defaults to training.refine.enabled)
+        # Optional overrides: 'iterative_steps', 'num_beams', 'temperature', etc.
+    },
+    'after_vote': {
+        'enabled': True,
+        'model_path': None,       # override refine model; defaults to first in MODEL_PATHS
+        'top_k': 1,               # number of top-voted unique predictions to refine per task
+        'iterative_steps': None,  # override number of refine passes for this phase
+        'apply_masking': False,   # when True, mask drafts before refining
+        'mask_frac_start': None,  # corruption schedule start; fallback to training.refine when None
+        'mask_frac_end': None,    # corruption schedule end; fallback to training.refine when None
+        'add_confidence_masks': False, # reserved flag; not implemented
+        # optional overrides for generation during refine
+        'temperature': None,
+        'num_beams': None,
+        'top_p': None,
+        'top_k_sampling': None,
+    }
 }
 ```
 
