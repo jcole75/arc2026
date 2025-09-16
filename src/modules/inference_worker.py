@@ -18,6 +18,8 @@ from random import randint
 
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers")
+# Suppress PyTorch meta parameter warnings for from_flax model loading
+warnings.filterwarnings("ignore", message=".*copying from a non-meta parameter.*assign=True.*", category=UserWarning)
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 
 import torch
@@ -336,7 +338,15 @@ def get_model(
 
     # If using bitsandbytes/device_map, model is already placed; avoid redundant .to(device)
     if not bnb_enabled or ('device_map' not in model_kwargs or model_kwargs.get('device_map') is None):
-        model.to(device)
+        # Handle meta tensors properly when moving to device
+        try:
+            model.to(device)
+        except NotImplementedError as e:
+            if "Cannot copy out of meta tensor" in str(e):
+                logger.info(f"[Rank {rank}] Model has meta tensors, using to_empty() instead of to()")
+                model = model.to_empty(device=device)
+            else:
+                raise
     model.eval()
 
     # torch.compile typically does not play well with quantized bnb modules
@@ -517,8 +527,12 @@ def multipredict(
         if empty:
             total = len(decoded_flat)
             rank = os.getenv("LOCAL_RANK", "N/A")
+            # Debug: log token IDs when all outputs are empty
             if empty == total:
                 logger.error(f"[Rank {rank}] ALL outputs empty! Check params/model/tokenizer.")
+                logger.debug(f"[Rank {rank}] Sample generated token IDs: {sequences[0][:20].tolist() if len(sequences) > 0 else 'None'}")
+                logger.debug(f"[Rank {rank}] Input token IDs sample: {input_ids[0][:10].tolist() if len(input_ids) > 0 else 'None'}")
+                logger.debug(f"[Rank {rank}] Tokenizer vocab size: {tokenizer.vocab_size}, pad_token_id: {tokenizer.pad_token_id}, eos_token_id: {tokenizer.eos_token_id}")
             elif empty > total * 0.5:
                 logger.warning(f"[Rank {rank}] {empty}/{total} outputs empty (>50%).")
             if empty > total * 0.3:

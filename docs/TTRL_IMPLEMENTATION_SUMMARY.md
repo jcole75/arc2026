@@ -274,7 +274,7 @@ Solutions:
 
 ## Testing
 
-A comprehensive test suite (`test_ttrl.py`) validates:
+A comprehensive test suite (`tests/integration/test_ttrl.py`) validates:
 - Configuration system functionality
 - Module imports and dependencies
 - TTRL executor initialization

@@ -8,17 +8,23 @@ help:
 	@echo "ARC Prize 2025 Solution - Available Commands:"
 	@echo ""
 	@echo "Setup Commands:"
-	@echo "  setup-venv    Create and setup Python virtual environment"
-	@echo "  install       Install Python dependencies"
+	@echo "  setup-venv       Create standard Python virtual environment"
+	@echo "  setup-modern     Create modern LLM environment (transformers 4.56.1+)"
+	@echo "  setup-legacy     Create legacy seq2seq environment (transformers 4.26.0)"
+	@echo "  setup-dual-envs  Create both modern and legacy environments"
+	@echo "  install          Install Python dependencies"
 	@echo ""
 	@echo "Development Commands:"
-	@echo "  run           Run the main solution (production mode)"
-	@echo "  run-test      Run the solution in test mode (faster, limited tasks)"
-	@echo "  test          Run basic import and simple tests"
-	@echo "  test-simple   Run simple dataset tests only"
-	@echo "  test-full     Run all available tests"
-	@echo "  visualize     Generate and visualize TTT/Inference datasets"
-	@echo "                Usage: make visualize [PLOTS=N] [PORT=N]"
+	@echo "  run              Run the main solution (production mode)"
+	@echo "  run-test         Run the solution in test mode (faster, limited tasks)"
+	@echo "  run-modern       Run with modern LLM environment (latest features)"
+	@echo "  run-legacy       Run with legacy seq2seq environment (T5/Flax stable)"
+	@echo "  run-test-legacy  Run test mode with legacy environment (for Flax T5)"
+	@echo "  test             Run basic import and simple tests"
+	@echo "  test-simple      Run simple dataset tests only"
+	@echo "  test-full        Run all available tests"
+	@echo "  visualize        Generate and visualize TTT/Inference datasets"
+	@echo "                   Usage: make visualize [PLOTS=N] [PORT=N]"
 	@echo ""
 	@echo "Code Quality Commands:"
 	@echo "  lint          Run basic Python linting (pyflakes if available)"
@@ -49,15 +55,89 @@ install:
 	pip install -r requirements.txt
 	@echo "Dependencies installed successfully"
 
+# Setup modern LLM environment (transformers 4.56.1+) using uv
+setup-modern:
+	@echo "Setting up Modern LLM environment (.venv-modern) with uv..."
+	uv venv .venv-modern --python 3.12
+	@echo "📦 Installing modern LLM dependencies with uv..."
+	bash -c "source .venv-modern/bin/activate && uv pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118"
+	bash -c "source .venv-modern/bin/activate && uv pip install transformers==4.56.1 datasets accelerate bitsandbytes flash-attn"
+	@echo "✅ Modern LLM environment ready for latest models"
+
+# Setup legacy seq2seq environment (transformers 4.26.0) using uv
+setup-legacy:
+	@echo "Setting up Legacy Seq2Seq environment (.venv-legacy) with uv..."
+	uv venv .venv-legacy --python 3.10
+	@echo "📦 Installing legacy seq2seq dependencies with uv..."
+	bash -c "source .venv-legacy/bin/activate && uv pip install torch==2.2.0 torchvision torchaudio"
+	bash -c "source .venv-legacy/bin/activate && uv pip install 'numpy<2' transformers==4.26.0 datasets accelerate pandas tqdm matplotlib scipy scikit-learn"
+	@echo "✅ Legacy Seq2Seq environment ready for T5/Flax models"
+
+# Setup both environments
+setup-dual-envs: setup-modern setup-legacy
+	@echo "🎯 Dual environment setup complete!"
+	@echo "  📱 Modern LLM: .venv-modern (transformers 4.56.1+)"
+	@echo "  🔧 Legacy Seq2Seq: .venv-legacy (transformers 4.26.0)"
+	@echo ""
+	@echo "Usage:"
+	@echo "  make run-modern      # Latest transformers for modern LLMs"
+	@echo "  make run-legacy      # Stable transformers for T5/Flax models"
+	@echo "  make run-test-legacy # Test mode with legacy environment"
+
 # Run main solution
 run:
 	@echo "Running ARC Prize 2025 Solution (Production Mode)..."
-	python3 -m src.main
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash -c "source .venv/bin/activate && .venv/bin/python3 -m src.main"; \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		python3 -m src.main; \
+	fi
 
 # Run solution in test mode
 run-test:
 	@echo "Running ARC Prize 2025 Solution (Test Mode)..."
-	TEST_MODE=true python3 -m src.main
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash -c "source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && TEST_MODE=true .venv/bin/python3 -m src.main"; \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash -c "set -a && [ -f .env ] && source .env && set +a && TEST_MODE=true python3 -m src.main"; \
+	fi
+
+# Run with modern LLM environment (transformers 4.56.1+)
+run-modern:
+	@echo "Running ARC Prize 2025 Solution with MODERN LLM environment..."
+	@if [ -f ".venv-modern/bin/python3" ]; then \
+		echo "Using modern LLM environment (transformers 4.56.1+)..."; \
+		bash -c "source .venv-modern/bin/activate && .venv-modern/bin/python3 -m src.main"; \
+	else \
+		echo "Modern LLM environment not found. Run: make setup-modern"; \
+		exit 1; \
+	fi
+
+# Run with legacy seq2seq environment (transformers 4.26.0)
+run-legacy:
+	@echo "Running ARC Prize 2025 Solution with LEGACY SEQ2SEQ environment..."
+	@if [ -f ".venv-legacy/bin/python3" ]; then \
+		echo "Using legacy seq2seq environment (transformers 4.26.0)..."; \
+		bash -c "source .venv-legacy/bin/activate && set -a && [ -f .env ] && source .env && set +a && .venv-legacy/bin/python3 -m src.main"; \
+	else \
+		echo "Legacy seq2seq environment not found. Run: make setup-legacy"; \
+		exit 1; \
+	fi
+
+# Run test mode with legacy environment (for Flax T5 models)
+run-test-legacy:
+	@echo "Running ARC Prize 2025 Solution (Test Mode) with LEGACY SEQ2SEQ environment..."
+	@if [ -f ".venv-legacy/bin/python3" ]; then \
+		echo "Using legacy seq2seq environment for Flax T5 compatibility..."; \
+		bash -c "source .venv-legacy/bin/activate && set -a && [ -f .env ] && source .env && set +a && TEST_MODE=true .venv-legacy/bin/python3 -m src.main"; \
+	else \
+		echo "Legacy seq2seq environment not found. Run: make setup-legacy"; \
+		exit 1; \
+	fi
 
 # Basic tests
 test:

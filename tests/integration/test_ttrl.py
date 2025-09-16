@@ -4,15 +4,17 @@
 Test script for TTRL implementation
 """
 
-import os
 import sys
 import tempfile
 import logging
+from pathlib import Path
 
-# Add the src directory to Python path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
+# Add the repository root to Python path so we can import src
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-from src.modules.config import get_ttrl_config, is_ttrl_enabled, MODEL_PATHS
+from src.modules.config import get_ttrl_config, is_ttrl_enabled
 from src.modules.ttrl_executor import TTRLExecutor
 
 # Set up logging

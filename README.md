@@ -261,7 +261,6 @@ Fallback behavior:
 ```
 arc2025solution/
 ├── README.md                         # This file
-├── CLAUDE.md                         # AI assistant instructions
 ├── requirements.txt                  # Python dependencies
 ├── tufa-2025-v4.ipynb               # Primary notebook (Kaggle/local)
 ├── update_dataset.sh                # Script to update Kaggle dataset
@@ -277,16 +276,26 @@ arc2025solution/
 │   └── arc-agi-2_evaluation_solutions.json
 ├── archive/                         # Archived/old files
 │   └── original_solution.py
-├── docs/                           # Documentation files
+├── docs/                             # Documentation files
 │   ├── ARC_TECHNICAL_REFERENCE.md
 │   ├── AUGMENTATION_GUIDE.md
+│   ├── CLAUDE.md                     # AI assistant instructions
 │   ├── CONFIGURATION_GUIDE.md
-│   ├── TRAINING_IMPROVEMENTS.md
+│   ├── GEMINI.md                     # Gemini agent instructions
+│   ├── NEAR_MISS_ANALYSIS.md         # Near miss analysis report
+│   ├── TTRL_IMPLEMENTATION_SUMMARY.md
+│   ├── TTRL_PERCENTAGE_SAMPLING.md
+│   ├── agents.md                     # AI agent quickstart guide
 │   └── [additional documentation files]
 ├── scripts/                        # Utility scripts
 │   ├── setup_kaggle.py
 │   ├── upload_to_kaggle.py
 │   └── score_submission.py
+├── tests/
+│   └── integration/
+│       ├── test_actual_model_pipeline.py
+│       ├── test_actual_model_pipeline_with_html.py
+│       └── test_ttrl.py
 ├── model_fine_tuned/              # Fine-tuned model artifacts
 ├── model_fine_tuned_averaged/     # Averaged model artifacts
 ├── run_logs/                      # Execution logs
