@@ -166,7 +166,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     'ensembling': {
         'enable_self_ensemble': True,
         'enable_model_ensemble': True,
-        'enable_run_tracking': False,
+        'enable_run_tracking': True,
         'iterative_ensemble_mode': False,
         'airv_last_cycle_only': False,
     },

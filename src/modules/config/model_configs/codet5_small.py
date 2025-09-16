@@ -188,10 +188,10 @@ MODEL_CONFIG: Dict[str, Any] = {
         }
     },
     'ensembling': {
-        'enable_self_ensemble': False,      # Aggregate predictions within model runs
-        'enable_model_ensemble': False,     # Aggregate predictions across different models
-        'enable_run_tracking': False,      # Track and report scores for individual runs
-        'iterative_ensemble_mode': False, # False: all at once; True: iterative until convergence
-        'airv_last_cycle_only': False
+        'enable_self_ensemble': True,
+        'enable_model_ensemble': True,
+        'enable_run_tracking': True,
+        'iterative_ensemble_mode': False,  # False: all at once; True: iterative until convergence
+        'airv_last_cycle_only': False,
     }
 }
