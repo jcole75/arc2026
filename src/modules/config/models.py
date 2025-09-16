@@ -96,9 +96,19 @@ MODEL_SETTINGS: Dict[str, Any] = {
             # Pretraining controls:
             # - Use single file or a directory (directory takes precedence if set)
             # - Optionally cap steps via pretraining_steps (HF max_steps)
-            'pretrain_file': './data/pretrain_smoke.csv',
+            'pretrain_file': None,  # Example: './data/pretrain_smoke.csv'
             'pretrain_dir': os.environ.get('PRETRAINING_DATA_DIR'),
             'pretraining_steps': (int(os.environ.get('PRETRAINING_STEPS')) if os.environ.get('PRETRAINING_STEPS') else None),
+            'rearc_pretraining': {
+                'enabled': True,
+                'exclude': ['ARC-2 eval'],
+                'shuffle': True,
+                'use_generators': True,
+                'augment': True,
+                'limit': None,
+                'record_limit': None,
+                'seed': None,
+            },
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
             'augmentation_scaling': {

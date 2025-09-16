@@ -17,3 +17,4 @@ hydra-core
 omegaconf
 flash-attn>=2.0.0
 google-cloud-storage>=2.10.0
+pytest>=8.4.2

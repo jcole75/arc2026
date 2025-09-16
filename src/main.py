@@ -950,8 +950,186 @@ def main():
                     pretraining_steps = int(pretraining_steps)
                 except Exception:
                     pretraining_steps = None
+            def _truthy_env(val) -> bool:
+                if isinstance(val, bool):
+                    return val
+                if isinstance(val, str):
+                    return val.strip().lower() in ('1', 'true', 'yes', 'on')
+                return bool(val)
+
+            def _coerce_int(val):
+                if val is None:
+                    return None
+                try:
+                    return int(val)
+                except (TypeError, ValueError):
+                    return None
+
+            did_rearc_pretrain = False
+            rearc_cfg = _S('rearc_pretraining', 'training') or {}
+            env_toggle = os.environ.get('RE_ARC_PRETRAIN') or os.environ.get('REARC_PRETRAIN')
+            if env_toggle is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['enabled'] = _truthy_env(env_toggle)
+            env_include = os.environ.get('RE_ARC_INCLUDE_DATASETS') or os.environ.get('REARC_INCLUDE_DATASETS')
+            env_exclude = os.environ.get('RE_ARC_EXCLUDE_DATASETS') or os.environ.get('REARC_EXCLUDE_DATASETS')
+            env_limit = os.environ.get('RE_ARC_PUZZLE_LIMIT') or os.environ.get('REARC_PUZZLE_LIMIT')
+            env_record_limit = os.environ.get('RE_ARC_RECORD_LIMIT') or os.environ.get('REARC_RECORD_LIMIT')
+            env_seed = os.environ.get('RE_ARC_SEED') or os.environ.get('REARC_SEED')
+            env_shuffle = os.environ.get('RE_ARC_SHUFFLE') or os.environ.get('REARC_SHUFFLE')
+            env_use_generators = os.environ.get('RE_ARC_USE_GENERATORS') or os.environ.get('REARC_USE_GENERATORS')
+            env_augment = os.environ.get('RE_ARC_AUGMENT') or os.environ.get('REARC_AUGMENT')
+            env_train_only = os.environ.get('RE_ARC_TRAIN_ONLY') or os.environ.get('REARC_TRAIN_ONLY')
+            env_max_examples = os.environ.get('RE_ARC_MAX_EXAMPLES') or os.environ.get('REARC_MAX_EXAMPLES')
+            env_min_examples = os.environ.get('RE_ARC_MIN_EXAMPLES') or os.environ.get('REARC_MIN_EXAMPLES')
+            if env_include:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['include'] = env_include
+            if env_exclude:
+                rearc_cfg = dict(rearc_cfg)
+                if env_include:
+                    print("⚠️ Ignoring RE_ARC_EXCLUDE_DATASETS because include list is provided.")
+                else:
+                    rearc_cfg['exclude'] = env_exclude
+            if env_limit is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['limit'] = _coerce_int(env_limit)
+            if env_record_limit is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['record_limit'] = _coerce_int(env_record_limit)
+            if env_seed is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['seed'] = _coerce_int(env_seed)
+            if env_shuffle is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['shuffle'] = _truthy_env(env_shuffle)
+            if env_use_generators is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['use_generators'] = _truthy_env(env_use_generators)
+            if env_augment is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['augment'] = _truthy_env(env_augment)
+            if env_train_only is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['train_only'] = _truthy_env(env_train_only)
+            if env_max_examples is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['max_examples_per_puzzle'] = _coerce_int(env_max_examples)
+            if env_min_examples is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['min_examples_per_puzzle'] = _coerce_int(env_min_examples)
+
+            if rearc_cfg.get('enabled') and not USE_TPU:
+                try:
+                    from datasets import Dataset as _HFDataset  # type: ignore
+                    from .modules.rearc_pretraining import build_rearc_pretrain_records
+                    max_examples = _coerce_int(rearc_cfg.get('max_examples_per_puzzle'))
+                    if not max_examples or max_examples <= 0:
+                        max_examples = 4
+                    min_examples = _coerce_int(rearc_cfg.get('min_examples_per_puzzle'))
+                    if not min_examples or min_examples <= 0:
+                        min_examples = 2
+                    shuffle_val = rearc_cfg.get('shuffle')
+                    use_generators_val = rearc_cfg.get('use_generators')
+                    augment_val = rearc_cfg.get('augment')
+                    train_only_val = rearc_cfg.get('train_only')
+                    shuffle_flag = True if shuffle_val is None else _truthy_env(shuffle_val)
+                    use_generators_flag = False if use_generators_val is None else _truthy_env(use_generators_val)
+                    augment_flag = False if augment_val is None else _truthy_env(augment_val)
+                    train_only_flag = False if train_only_val is None else _truthy_env(train_only_val)
+                    records = build_rearc_pretrain_records(
+                        include=rearc_cfg.get('include'),
+                        exclude=rearc_cfg.get('exclude'),
+                        repo_path=rearc_cfg.get('repo_path'),
+                        shuffle=shuffle_flag,
+                        use_generators=use_generators_flag,
+                        augment=augment_flag,
+                        seed=_coerce_int(rearc_cfg.get('seed')),
+                        limit=_coerce_int(rearc_cfg.get('limit')),
+                        max_examples_per_puzzle=max_examples,
+                        min_examples_per_puzzle=min_examples,
+                        train_only=train_only_flag,
+                    )
+                except Exception as rearc_err:
+                    print(f"⚠️ RE-ARC pretraining skipped: {rearc_err}")
+                    records = []
+                if records:
+                    record_limit = _coerce_int(rearc_cfg.get('record_limit'))
+                    if record_limit and record_limit > 0:
+                        records = records[:record_limit]
+                    df_pt = pd.DataFrame.from_records(records)
+                    missing = {"prompt", "correct_answer"} - set(df_pt.columns)
+                    if missing:
+                        print(f"⚠️ RE-ARC dataset missing columns: {missing}. Skipping.")
+                    else:
+                        before = len(df_pt)
+                        df_pt = df_pt[["prompt", "correct_answer"]].dropna().drop_duplicates()
+                        if record_limit and record_limit > 0:
+                            df_pt = df_pt.head(record_limit)
+                        after = len(df_pt)
+                        if after < before:
+                            print(f" RE-ARC dataset cleanup: {before} -> {after} rows")
+                        if after == 0:
+                            print("⚠️ RE-ARC pretraining dataset is empty after cleanup. Skipping.")
+                        else:
+                            did_rearc_pretrain = True
+                            pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
+                            if pre_dir_base:
+                                pre_dir_root = os.path.join(pre_dir_base)
+                            else:
+                                pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
+                            os.makedirs(pre_dir_root, exist_ok=True)
+                            pre_out = os.path.join(pre_dir_root, f"{model_basename}")
+                            if os.path.exists(pre_out) and not PRESERVE_FINETUNED_MODEL:
+                                cleanup_directories([pre_out])
+                            os.makedirs(pre_out, exist_ok=True)
+                            print(f"\n🧪 Pretraining from RE-ARC for {model_basename}: {len(df_pt)} examples")
+                            print(f" Starting RE-ARC pretraining on {len(df_pt)} examples -> {pre_out}")
+                            try:
+                                ds_pt = _HFDataset.from_pandas(df_pt, preserve_index=False)
+                                args = {k: _S(k, 'training') for k in ['learning_rate', 'weight_decay', 'num_train_epochs', 'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 'trainable_layer_patterns', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max'] if _S(k, 'training') is not None}
+                                args.update({k: _S(k, 'general') for k in ['max_input_length', 'max_target_length'] if _S(k, 'general') is not None})
+                                use_bf16 = _S('use_bf16', 'training', False)
+                                use_fp16 = _S('use_fp16', 'training', False)
+                                args.update({
+                                    'use_mixed_precision': (use_bf16 or use_fp16), 'use_bf16': use_bf16, 'use_fp16': use_fp16,
+                                    'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
+                                    'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
+                                    'use_torch_compile': _S('use_torch_compile', 'training', False),
+                                    'seed': int(time.time() * 1000) % 100000 + 13,
+                                    'warmup_ratio': 0.1,
+                                    'save_steps': 10000,
+                                    'eval_steps': 10000,
+                                    'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
+                                    'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
+                                    'enable_token_filtering': _S('enable_token_filtering', 'general', True),
+                                    'filter_tokens_early': _S('filter_tokens_early', 'general', True),
+                                })
+                                if isinstance(pretraining_steps, int) and pretraining_steps > 0:
+                                    args['max_steps'] = int(pretraining_steps)
+                                if hasattr(current_run_logger, 'run_id'):
+                                    args['run_id'] = current_run_logger.run_id
+                                error_tracker['total_training_attempts'] += 1
+                                log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                                if log_dir:
+                                    args['log_dir'] = log_dir
+                                train_distributed(model_path_current, ds_pt, pre_out, args)
+                                saved_files = ['pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin']
+                                saved = any(os.path.exists(os.path.join(pre_out, f)) for f in saved_files)
+                                if saved:
+                                    print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
+                                    model_path_current = pre_out
+                                else:
+                                    print(f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}")
+                            except Exception as _e_pt:
+                                did_rearc_pretrain = False
+                                print(f" ❌ Pretraining error for {model_basename}: {_e_pt}", file=sys.stderr)
+                                traceback.print_exc(file=sys.stderr)
+                            finally:
+                                _safe_gpu_clear()
+
             # If a directory is specified, it overrides single-file pretrain unless no valid files found
-            if pretrain_dir and not USE_TPU:
+            if not did_rearc_pretrain and pretrain_dir and not USE_TPU:
                 import pandas as _pd
                 from datasets import Dataset as _HFDataset
                 if os.path.isdir(pretrain_dir):
@@ -1050,7 +1228,7 @@ def main():
                                 _safe_gpu_clear()
                 else:
                     print(f"⚠️ Specified pretrain_dir is not a directory: {pretrain_dir}")
-            elif pretrain_file and not USE_TPU:
+            elif not did_rearc_pretrain and pretrain_file and not USE_TPU:
                 import pandas as _pd
                 from datasets import Dataset as _HFDataset
                 _exists = os.path.exists(pretrain_file)
