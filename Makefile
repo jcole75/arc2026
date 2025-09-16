@@ -65,10 +65,10 @@ run-test:
 	@echo "Running ARC Prize 2025 Solution (Test Mode)..."
 	@if [ -f ".venv/bin/python3" ]; then \
 		echo "Using virtual environment with compatible transformers version..."; \
-		bash -c "source .venv/bin/activate && TEST_MODE=true .venv/bin/python3 -m src.main"; \
+		bash -c "source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && TEST_MODE=true .venv/bin/python3 -m src.main"; \
 	else \
 		echo "Virtual environment not found. Using system Python..."; \
-		TEST_MODE=true python3 -m src.main; \
+		bash -c "set -a && [ -f .env ] && source .env && set +a && TEST_MODE=true python3 -m src.main"; \
 	fi
 
 # Basic tests
