@@ -99,6 +99,8 @@ SYMBOL_ENCODING = _models.SYMBOL_ENCODING
 
 MODEL_PATHS = _models.MODEL_PATHS
 MODEL_SETTINGS = _models.MODEL_SETTINGS
+MODEL_CONFIG_MODULES = _models.MODEL_CONFIG_MODULES
+MODEL_CONFIG_SOURCES = _models.MODEL_CONFIG_SOURCES
 get_model_type = _models.get_model_type
 get_nested_setting = _models.get_nested_setting
 get_ensemble_settings = _models.get_ensemble_settings
