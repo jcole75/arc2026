@@ -50,6 +50,7 @@ from .modules.session_logger import initialize_session_logger, finalize_session_
 from .modules.config import RunLogger
 from .modules.grid_utils import output_to_grid, is_valid_prediction, makeprompt, output_prefix, grid_to_string
 from .modules.transformations import apply_decoder_description
+from .modules.refine_utils import build_refine_prompt
 # --- Torch lazy import ---
 if not USE_TPU:
     try:
@@ -78,13 +79,6 @@ def _get_setting(model_settings: dict, model_path: str, name: str, section: str 
     if name in model_settings:
         return _resolve_scalar(model_settings[name])
     return _resolve_scalar(get_nested_setting(name, section, default, model_path))
-
-# ------------------------------
-# Refiner helpers (training)
-# ------------------------------
-REFINE_SEP = "|||"
-DRAFT_OPEN = "<<<DRAFT>>>"
-DRAFT_CLOSE = "<<<END_DRAFT>>>"
 
 def _select_mask_token_str(tokenizer) -> str:
     """Pick a single-token mask string for the given tokenizer when possible.
@@ -271,7 +265,7 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
                 tokenizer=tok,
                 mask_token_str=mask_tok_str,
             )
-            refine_prompt = f"{prompt.rstrip()} {REFINE_SEP}  refine: {DRAFT_OPEN} {draft} {DRAFT_CLOSE} final:"
+            refine_prompt = build_refine_prompt(prompt, draft)
 
             if as_dict:
                 ne = dict(it)
