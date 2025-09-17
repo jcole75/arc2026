@@ -113,7 +113,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-        'eval_batch_size': 10 if not env_mod.USE_TPU else 5,
+        'eval_batch_size': 6 if not env_mod.USE_TPU else 5,
         'num_beams': 4,
         'num_return_sequences': 4,
         'top_k': 50,
