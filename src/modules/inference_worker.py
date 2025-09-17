@@ -10,7 +10,7 @@ Key utilities:
 - multipredict_adaptive(...): wrapper around multipredict with OOM retries
 
 New:
-- refine_predict_iterative_batch(...): iterative refine-only for seq2seq models
+- refine_predict_iterative_batch(...): iterative refine utility for seq2seq/causal models
 """
 
 import os, sys, time, signal, logging, warnings, traceback
@@ -47,20 +47,15 @@ try:
     from .grid_utils import makeprompt
     from .transformations import mix_augms
     from . import config  # noqa: F401
+    from .refine_utils import build_refine_prompt
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from grid_utils import makeprompt
     from transformations import mix_augms
     import config  # noqa: F401
+    from refine_utils import build_refine_prompt
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Special tokens used by refine flow (should exist in the trained tokenizer)
-# ---------------------------------------------------------------------------
-REFINE_SEP = "|||"
-DRAFT_OPEN = "<<<DRAFT>>>"
-DRAFT_CLOSE = "<<<END_DRAFT>>>"
 
 # -----------------------------------------------------------------------------
 # OOM & misc utils
@@ -699,10 +694,8 @@ def refine_predict_iterative_batch(
     cur = drafts[:]
 
     for _ in range(max(1, int(steps))):
-        refine_prompts = [
-            f"{base_prompts[i].rstrip()} {REFINE_SEP}  refine: {DRAFT_OPEN} {cur[i]} {DRAFT_CLOSE} final:"
-            for i in range(n)
-        ]
+        # Shared builder keeps causal + seq2seq refine prompts identical
+        refine_prompts = [build_refine_prompt(base_prompts[i], cur[i]) for i in range(n)]
         # Use multipredict_adaptive with single return per input
         outs = multipredict_adaptive(
             model,
@@ -778,6 +771,16 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         refine_max_input_length = int(worker_settings.get("refine_max_input_length", worker_settings.get("max_input_length", 2048)))
         refine_use_mixed_precision = bool(worker_settings.get("refine_use_mixed_precision", worker_settings.get("use_mixed_precision_inference", False)))
         refine_max_length = int(worker_settings.get("max_length", 4096))
+        if use_refine_predict:
+            logger.info(
+                f"[Rank {rank}] Refine inference enabled: steps={refine_steps}, beams={refine_num_beams},"
+                f" temp={refine_temperature}, top_k={refine_top_k}, top_p={refine_top_p}."
+            )
+        else:
+            logger.info(f"[Rank {rank}] Refine inference disabled for this worker.")
+        refine_batches = 0
+        refine_predictions = 0
+        refine_failures = 0
 
         worker_predictions_map = {}
         infer_data = data_subsets_for_spawn.get(rank, {})
@@ -886,6 +889,8 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                                         flat_base_prompts.append(prompts[k])
                                         flat_drafts.append(cand)
                             if flat_drafts:
+                                refine_batches += 1
+                                refine_predictions += len(flat_drafts)
                                 refined = refine_predict_iterative_batch(
                                     model,
                                     tokenizer,
@@ -914,6 +919,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                                     pos += sz
                                 texts_batch = repacked
                         except Exception as e:
+                            refine_failures += 1
                             logger.warning(f"[Rank {rank}] Refine pass failed; using drafts. Error: {e}", exc_info=True)
                     # -----------------------------------------------------------------------------
 
@@ -941,6 +947,12 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                 if torch.cuda.is_available():
                     empty_cache()
 
+        if use_refine_predict:
+            total_iter = refine_batches * max(0, refine_steps)
+            logger.info(
+                f"[Rank {rank}] Refine summary: batches={refine_batches}, candidates={refine_predictions},"
+                f" total_iterations={total_iter}, failures={refine_failures}."
+            )
         logger.info(f"[Rank {rank}] Inference completed. Processed {len(worker_predictions_map)} task keys.")
         return_dict_mp[rank] = worker_predictions_map
     except Exception as e:

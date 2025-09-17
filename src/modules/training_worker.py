@@ -44,16 +44,54 @@ from transformers.trainer_callback import TrainerCallback
 
 try:
     from . import config
+    from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
 except ImportError:
     # Handle case when script is run directly (not as module)
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).parent))
     import config
+    from refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+
+def _log_refine_dataset_stats(dataset, split_name: str, sample_limit: int = 3) -> None:
+    """Print a quick summary of refine prompts present in the dataset split."""
+    try:
+        if dataset is None:
+            return
+        if not hasattr(dataset, 'column_names') or 'prompt' not in dataset.column_names:
+            logger.info(f"[Refine] {split_name} split missing 'prompt' column; skipping refine stats.")
+            return
+        total = len(dataset)
+        if total == 0:
+            logger.info(f"[Refine] {split_name} split empty; no refine stats available.")
+            return
+        prompts = dataset['prompt']
+        refine_flags = compute_refine_flags(prompts)
+        refine_count = sum(refine_flags)
+        frac = (refine_count / total) if total else 0.0
+        if refine_count == 0:
+            print(f" 🔧 Refine prompts in {split_name}: none detected out of {total} examples.", flush=True)
+            return
+        samples = []
+        for prompt, flag in zip(prompts, refine_flags):
+            if flag and len(samples) < sample_limit:
+                snippet = prompt.strip().replace('\n', ' ')
+                if len(snippet) > 120:
+                    snippet = snippet[:117] + '...'
+                samples.append(snippet)
+        sample_text = ' | '.join(samples) if samples else 'n/a'
+        print(
+            f" 🔧 Refine prompts in {split_name}: {refine_count}/{total} ({frac*100:.1f}%)."
+            f" Example snippets: {sample_text}",
+            flush=True,
+        )
+    except Exception as exc:
+        logger.warning(f"[Refine] Failed to compute {split_name} refine stats: {exc}")
 
 def timeout_handler(signum, frame):
     rank = os.getenv('LOCAL_RANK', 'N/A')
@@ -163,6 +201,47 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
         self.eos_weight = float(eos_weight)
         self.position_weight_scheme = (position_weight_scheme or 'none').lower()
         self.position_weight_max = float(position_weight_max)
+        self._reset_refine_tracker()
+
+    def _reset_refine_tracker(self) -> None:
+        self._refine_tracker = {
+            'refine_loss_sum': 0.0,
+            'refine_count': 0.0,
+            'base_loss_sum': 0.0,
+            'base_count': 0.0,
+            'total_examples': 0.0,
+        }
+
+    def _accumulate_refine_metrics(self, inputs: dict, weights: torch.Tensor, weighted: torch.Tensor) -> None:
+        if inputs is None or not isinstance(inputs, dict):
+            return
+        refine_mask = inputs.get('is_refine')
+        if refine_mask is None:
+            return
+        if not isinstance(refine_mask, torch.Tensor):
+            try:
+                refine_mask = torch.tensor(refine_mask, device=weights.device)
+            except Exception:
+                return
+        refine_mask = refine_mask.to(device=weights.device, dtype=torch.float32)
+        if refine_mask.ndim > 1:
+            refine_mask = refine_mask.view(-1)
+        batch_size = weights.size(0)
+        if refine_mask.numel() != batch_size:
+            return
+        refine_mask = refine_mask.clamp(0.0, 1.0)
+        base_mask = 1.0 - refine_mask
+
+        per_example_weighted = weighted.detach().sum(dim=1)
+        per_example_weight_totals = weights.detach().sum(dim=1).clamp(min=1e-8)
+        per_example_loss = per_example_weighted / per_example_weight_totals
+
+        tracker = self._refine_tracker
+        tracker['refine_loss_sum'] += float((per_example_loss * refine_mask).sum().item())
+        tracker['base_loss_sum'] += float((per_example_loss * base_mask).sum().item())
+        tracker['refine_count'] += float(refine_mask.sum().item())
+        tracker['base_count'] += float(base_mask.sum().item())
+        tracker['total_examples'] += float(batch_size)
 
     def compute_loss(self, model, inputs, return_outputs=False, *args, **kwargs):
         # Clean inputs of any non-standard keys
@@ -197,10 +276,37 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
         denom = torch.clamp(weights.sum(), min=1.0)
         loss = weighted.sum() / denom
 
+        if model.training:
+            try:
+                self._accumulate_refine_metrics(inputs, weights, weighted)
+            except Exception as tracking_exc:
+                logger.debug(f"[Refine] Metric accumulation failed: {tracking_exc}")
+
         if return_outputs:
             outputs.loss = loss
             return (loss, outputs)
         return loss
+
+    def log(self, logs: dict) -> None:  # type: ignore[override]
+        logs_copy = logs.copy() if logs is not None else {}
+        tracker = getattr(self, '_refine_tracker', None)
+        if tracker and tracker.get('total_examples', 0.0) > 0:
+            total = tracker.get('total_examples', 0.0)
+            refine_count = tracker.get('refine_count', 0.0)
+            base_count = tracker.get('base_count', 0.0)
+            if refine_count > 0:
+                logs_copy['refine_loss'] = tracker.get('refine_loss_sum', 0.0) / max(refine_count, 1e-8)
+            else:
+                logs_copy['refine_loss'] = 0.0
+            if base_count > 0:
+                logs_copy['base_loss'] = tracker.get('base_loss_sum', 0.0) / max(base_count, 1e-8)
+            else:
+                logs_copy['base_loss'] = 0.0
+            logs_copy['refine_frac'] = refine_count / max(total, 1e-8)
+            logs_copy['refine_examples'] = int(round(refine_count))
+            logs_copy['base_examples'] = int(round(base_count))
+            self._reset_refine_tracker()
+        super().log(logs_copy)
 
     def create_optimizer(self):
         """Create AdamW optimizer with proper beta parameters and weight decay."""
@@ -692,7 +798,10 @@ def main():
             print(f"Eval dataset size: {len(eval_dataset)} {'(minimal for TTT)' if len(eval_dataset) <= 10 else ''}", flush=True)
         else:
             print("Eval dataset: None (evaluation disabled)", flush=True)
-        
+        _log_refine_dataset_stats(train_dataset, "train")
+        if eval_dataset is not None:
+            _log_refine_dataset_stats(eval_dataset, "eval")
+
         def preprocess_function_seq2seq(examples):
             """Preprocess function for seq2seq models with proper tokenization and optional filtering."""
             inputs = examples["prompt"]
@@ -717,7 +826,7 @@ def main():
                     # Filter to only valid sequences
                     if not any(valid_mask):
                         # All sequences are too long, return empty batch
-                        return {"input_ids": [], "attention_mask": [], "labels": []}
+                        return {"input_ids": [], "attention_mask": [], "labels": [], "is_refine": []}
                     
                     # Filter inputs and targets
                     inputs = [inp for inp, valid in zip(inputs, valid_mask) if valid]
@@ -734,6 +843,7 @@ def main():
                     truncation=True,
                     padding=False
                 )
+                refine_flags = compute_refine_flags(inputs)
 
                 # Tokenize targets properly - use the targets directly, not text_target
                 # text_target is for models with separate encoder/decoder vocabularies
@@ -754,6 +864,7 @@ def main():
                 pad_id = label_tokenizer.pad_token_id if label_tokenizer.pad_token_id is not None else tokenizer.pad_token_id
                 labels = [[(l if pad_id is None or l != pad_id else -100) for l in label] for label in labels_batch]
                 model_inputs["labels"] = labels
+                model_inputs["is_refine"] = refine_flags
                 return model_inputs
                 
             except Exception as e:
@@ -777,27 +888,16 @@ def main():
                 # then append target directly to preserve exact pretraining tokens.
                 combined_texts = []
                 prompt_lengths = []
-                
+                refine_flags = []
+
                 for inp, tgt in zip(inputs, targets):
-                    is_refine = (
-                        isinstance(inp, str)
-                        and 'refine:' in inp
-                        and '<<<DRAFT>>>' in inp
-                        and 'final:' in inp
-                    )
-                    if is_refine:
-                        prompt_with_template = inp.rstrip()
-                        if not prompt_with_template.endswith(' '):
-                            prompt_with_template = prompt_with_template + ' '
-                        combined_text = f"{prompt_with_template}{tgt}"
-                    else:
-                        # Add response template to separate prompt from answer
-                        combined_text = f"{inp} Output: {tgt}"
-                        prompt_with_template = f"{inp} Output:"
+                    # Shared helper keeps refine formatting aligned with seq2seq logic
+                    combined_text, prompt_with_template, is_refine = prepare_causal_prompt_with_target(inp, tgt)
 
                     combined_texts.append(combined_text)
                     prompt_tokens = tokenizer(prompt_with_template, add_special_tokens=False)["input_ids"]
                     prompt_lengths.append(len(prompt_tokens))
+                    refine_flags.append(1 if is_refine else 0)
                 
                 # Tokenize combined sequences with padding=False (will be handled by data collator)
                 model_inputs = tokenizer(
@@ -821,6 +921,7 @@ def main():
                     labels.append(label)
                 
                 model_inputs["labels"] = labels
+                model_inputs["is_refine"] = refine_flags
                 return model_inputs
                 
             except Exception as e:
@@ -877,7 +978,7 @@ def main():
                     # Extract input_ids and labels
                     input_ids = [feature["input_ids"] for feature in features]
                     labels = [feature["labels"] for feature in features]
-                    attention_mask = [feature.get("attention_mask") for feature in features if "attention_mask" in feature]
+                    refine_flags = [feature.get("is_refine", 0) for feature in features]
                     
                     # Pad input_ids and labels to the same length
                     batch = self.tokenizer.pad(
@@ -895,6 +996,7 @@ def main():
                         padded_labels.append(padded_label)
                     
                     batch["labels"] = torch.tensor(padded_labels, dtype=torch.long)
+                    batch["is_refine"] = torch.tensor(refine_flags, dtype=torch.float32)
                     return batch
             
             data_collator = DataCollatorForCausalLM(
