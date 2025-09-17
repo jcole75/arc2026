@@ -976,6 +976,7 @@ def main():
             env_train_only = os.environ.get('RE_ARC_TRAIN_ONLY') or os.environ.get('REARC_TRAIN_ONLY')
             env_max_examples = os.environ.get('RE_ARC_MAX_EXAMPLES') or os.environ.get('REARC_MAX_EXAMPLES')
             env_min_examples = os.environ.get('RE_ARC_MIN_EXAMPLES') or os.environ.get('REARC_MIN_EXAMPLES')
+            env_epochs = os.environ.get('RE_ARC_EPOCHS') or os.environ.get('REARC_EPOCHS')
             if env_include:
                 rearc_cfg = dict(rearc_cfg)
                 rearc_cfg['include'] = env_include
@@ -1012,6 +1013,9 @@ def main():
             if env_min_examples is not None:
                 rearc_cfg = dict(rearc_cfg)
                 rearc_cfg['min_examples_per_puzzle'] = _coerce_int(env_min_examples)
+            if env_epochs is not None:
+                rearc_cfg = dict(rearc_cfg)
+                rearc_cfg['epochs'] = _coerce_int(env_epochs)
 
             if rearc_cfg.get('enabled') and not USE_TPU:
                 try:
@@ -1027,10 +1031,13 @@ def main():
                     use_generators_val = rearc_cfg.get('use_generators')
                     augment_val = rearc_cfg.get('augment')
                     train_only_val = rearc_cfg.get('train_only')
+                    epochs_val = _coerce_int(rearc_cfg.get('epochs'))
                     shuffle_flag = True if shuffle_val is None else _truthy_env(shuffle_val)
                     use_generators_flag = False if use_generators_val is None else _truthy_env(use_generators_val)
                     augment_flag = False if augment_val is None else _truthy_env(augment_val)
                     train_only_flag = False if train_only_val is None else _truthy_env(train_only_val)
+                    if epochs_val is not None and epochs_val <= 0:
+                        epochs_val = None
                     records = build_rearc_pretrain_records(
                         include=rearc_cfg.get('include'),
                         exclude=rearc_cfg.get('exclude'),
@@ -1043,6 +1050,7 @@ def main():
                         max_examples_per_puzzle=max_examples,
                         min_examples_per_puzzle=min_examples,
                         train_only=train_only_flag,
+                        epochs=epochs_val,
                     )
                 except Exception as rearc_err:
                     print(f"⚠️ RE-ARC pretraining skipped: {rearc_err}")

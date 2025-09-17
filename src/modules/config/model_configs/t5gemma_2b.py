@@ -82,6 +82,7 @@ MODEL_CONFIG: Dict[str, Any] = {
             'limit': None,
             'record_limit': 400_000,
             'seed': 1337,
+            'epochs': 1,
             'max_examples_per_puzzle': 6,
             'min_examples_per_puzzle': 2,
             'train_only': False,

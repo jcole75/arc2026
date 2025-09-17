@@ -37,6 +37,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument('--shuffle', dest='shuffle', action='store_true', help='Shuffle puzzles before expansion (default).')
     parser.add_argument('--no-shuffle', dest='shuffle', action='store_false', help='Disable shuffling.')
     parser.set_defaults(shuffle=True)
+    parser.add_argument('--epochs', type=int, default=1, help='Number of passes through the RE-ARC loader (set 0 to repeat until limit).')
     parser.add_argument('--use-generators', action='store_true', help='Enable RE-ARC puzzle generators when available.')
     parser.add_argument('--augment', action='store_true', help='Enable RE-ARC augmentations.')
     parser.add_argument('--train-only', action='store_true', help='Use training examples to create both train/test splits.')
@@ -75,6 +76,7 @@ def main() -> None:
         max_examples_per_puzzle=max(1, args.max_examples_per_puzzle),
         min_examples_per_puzzle=max(1, args.min_examples_per_puzzle),
         train_only=_truthy(args.train_only),
+        epochs=(None if args.epochs is None or args.epochs <= 0 else args.epochs),
     )
     if not records:
         print("No RE-ARC records generated. Check your include/exclude filters.")

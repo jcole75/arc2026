@@ -56,3 +56,17 @@ def test_rearc_puzzle_visualization_snapshot():
     # Visualization should contain multiple rows separated by newlines.
     assert '\n' in train_visual and len(train_visual.splitlines()) >= len(train_examples[0]['input'])
     assert '\n' in test_visual and len(test_visual.splitlines()) >= len(test_examples[0]['input'])
+
+
+@pytest.mark.slow
+def test_rearc_loader_multiple_epochs_respects_limit():
+    """Ensure multi-epoch sampling can exceed the base puzzle count."""
+    puzzles = load_rearc_puzzles(
+        include=["ARC-1 train"],
+        shuffle=False,
+        use_generators=False,
+        augment=False,
+        limit=450,
+        epochs=2,
+    )
+    assert len(puzzles) == 450, "Expected loader to repeat to satisfy limit"

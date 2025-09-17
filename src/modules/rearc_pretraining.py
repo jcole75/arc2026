@@ -88,8 +88,20 @@ def load_rearc_puzzles(
     train_only: bool = False,
     batch_size: int = 1,
     limit: Optional[int] = None,
+    epochs: Optional[int] = 1,
 ) -> List[Dict[str, Any]]:
-    """Load puzzles from RE-ARC with optional include/exclude filters."""
+    """Load puzzles from RE-ARC with optional include/exclude filters.
+
+    Parameters
+    ----------
+    epochs: Optional[int]
+        Number of complete passes through the underlying DataLoader. When
+        greater than 1, additional passes allow sampling fresh augmentations or
+        generator outputs. If ``None`` and ``limit`` is provided, the loader
+        repeats until the limit is satisfied. If both ``epochs`` and ``limit``
+        are ``None``, a single pass is performed (preserving previous
+        behaviour).
+    """
     repo = ensure_rearc_importable(repo_path and Path(repo_path))
     include_norm = _parse_dataset_list(include)
     exclude_norm = _parse_dataset_list(exclude)
@@ -124,14 +136,46 @@ def load_rearc_puzzles(
         narrowed_kwargs = {k: v for k, v in data_loader_kwargs.items() if k != 'include' and k != 'exclude'}
         loader = DataLoader(include=fallback_include, **narrowed_kwargs)
     puzzles: List[Dict[str, Any]] = []
+
+    # Normalise epoch tracking; allow None to mean "run until limit".
+    normalized_epochs: Optional[int]
+    if epochs is None:
+        normalized_epochs = None
+    else:
+        try:
+            normalized_epochs = int(epochs)
+        except (TypeError, ValueError):
+            normalized_epochs = 1
+        if normalized_epochs <= 0:
+            return []
+
+    target = limit if (limit is not None and limit > 0) else None
+    # Avoid infinite looping when neither epochs nor limit bound the sampling.
+    if normalized_epochs is None and target is None:
+        normalized_epochs = 1
+
     try:
-        for puzzle in loader:
-            puzzles.append(puzzle)
-            if limit is not None and len(puzzles) >= limit:
+        epochs_completed = 0
+        while True:
+            for puzzle in loader:
+                puzzles.append(puzzle)
+                if target is not None and len(puzzles) >= target:
+                    break
+
+            epochs_completed += 1
+            if target is not None and len(puzzles) >= target:
                 break
+            if normalized_epochs is not None and epochs_completed >= normalized_epochs:
+                break
+
+            if hasattr(loader, 'reset'):
+                loader.reset()
     finally:
         if hasattr(loader, 'reset'):
             loader.reset()
+
+    if limit is not None and limit > 0:
+        return puzzles[:limit]
     return puzzles
 
 
@@ -186,6 +230,7 @@ def build_rearc_pretrain_records(
     max_examples_per_puzzle: int = 4,
     min_examples_per_puzzle: int = 2,
     train_only: bool = False,
+    epochs: Optional[int] = 1,
 ) -> List[Record]:
     """Load RE-ARC puzzles and convert them into prompt/answer rows."""
     puzzles = load_rearc_puzzles(
@@ -200,6 +245,7 @@ def build_rearc_pretrain_records(
         min_examples_per_puzzle=min_examples_per_puzzle,
         train_only=train_only,
         limit=limit,
+        epochs=epochs,
     )
     return puzzles_to_records(puzzles)
 

@@ -193,8 +193,8 @@ You can configure log locations and pretraining behavior via environment variabl
   - Directory mode shuffles file order, loads, concatenates, drops duplicates/NaNs, and trains over the combined data.
   - RE-ARC submodule support via `training.rearc_pretraining`. Enable it (or set `RE_ARC_PRETRAIN=1`) to auto-build prompts from `external/re-arc-2`. Use `RE_ARC_INCLUDE_DATASETS` / `RE_ARC_EXCLUDE_DATASETS` (comma separated) to filter sources.
     - Script: `python scripts/build_rearc_pretraining.py --output data/rearc_pretraining.csv --include "ARC-1 train,ARC-2 train" --exclude ARC-2 eval`
-    - Env knobs: `RE_ARC_PUZZLE_LIMIT` (per-puzzle cap), `RE_ARC_RECORD_LIMIT` (final row clamp), `RE_ARC_SEED`, `RE_ARC_USE_GENERATORS`, `RE_ARC_AUGMENT`, `RE_ARC_TRAIN_ONLY`, `RE_ARC_MAX_EXAMPLES`, `RE_ARC_MIN_EXAMPLES`.
-    - Sizing tip: When `use_generators=0` each ARC puzzle yields only a few test rows (≈1k total). To reach large corpora (e.g., 100k rows) set `RE_ARC_USE_GENERATORS=1`, keep `RE_ARC_INCLUDE_DATASETS="ARC-1 train,ARC-1 eval,ARC-2 train"`, choose a generous puzzle limit (`RE_ARC_PUZZLE_LIMIT=120000`), and cap the final dataframe with `RE_ARC_RECORD_LIMIT=100000`.
+    - Env knobs: `RE_ARC_PUZZLE_LIMIT` (per-puzzle cap), `RE_ARC_RECORD_LIMIT` (final row clamp), `RE_ARC_SEED`, `RE_ARC_USE_GENERATORS`, `RE_ARC_AUGMENT`, `RE_ARC_TRAIN_ONLY`, `RE_ARC_MAX_EXAMPLES`, `RE_ARC_MIN_EXAMPLES`, `RE_ARC_EPOCHS` (repeat passes through the loader; `0`/`None` loops until the puzzle limit is met).
+    - Sizing tip: A single pass over ARC-1/ARC-2 yields ~1k–7k rows depending on augment/generator flags. To reach large corpora (e.g., 50k+) enable generators, raise the puzzle limit (`RE_ARC_PUZZLE_LIMIT=120000`), repeat epochs (`RE_ARC_EPOCHS=64`), and optionally clamp the final frame with `RE_ARC_RECORD_LIMIT`.
     - Equivalent model config snippet:
       ```python
       'rearc_pretraining': {

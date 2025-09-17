@@ -86,6 +86,7 @@ MODEL_CONFIG: Dict[str, Any] = {
             'limit': None,
             'record_limit': None,
             'seed': None,
+            'epochs': 1,
         },
         'add_gradient_noise': False,
         'gradient_noise_scale': 0.001,
