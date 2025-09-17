@@ -1,3 +1,3 @@
-[submodule "external/re-arc-2"]
-	path = external/re-arc-2
+[submodule "re-arc-2"]
+	path = re-arc-2
 	url = https://github.com/DriesSmit/re-arc-2
