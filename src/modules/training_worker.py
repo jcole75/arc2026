@@ -287,7 +287,7 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
             return (loss, outputs)
         return loss
 
-    def log(self, logs: dict) -> None:  # type: ignore[override]
+    def log(self, logs: dict, *args, **kwargs) -> None:  # type: ignore[override]
         logs_copy = logs.copy() if logs is not None else {}
         tracker = getattr(self, '_refine_tracker', None)
         if tracker and tracker.get('total_examples', 0.0) > 0:
@@ -306,7 +306,7 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
             logs_copy['refine_examples'] = int(round(refine_count))
             logs_copy['base_examples'] = int(round(base_count))
             self._reset_refine_tracker()
-        super().log(logs_copy)
+        super().log(logs_copy, *args, **kwargs)
 
     def create_optimizer(self):
         """Create AdamW optimizer with proper beta parameters and weight decay."""
