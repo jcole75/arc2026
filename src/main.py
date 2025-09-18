@@ -544,6 +544,7 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
         model_type = config.get_model_type(model_path_for_refine)
         is_causal = (model_type == 'causal_lm')
         # Load model+tokenizer (single rank)
+        refine_model_name = os.path.basename(model_path_for_refine) if model_path_for_refine else "unknown-model"
         model, tokenizer, device = iw.get_model(
             model_path_for_refine,
             rank=0,
@@ -583,12 +584,17 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
         if mask_start < mask_end:
             mask_start, mask_end = mask_end, mask_start
         base_prompts, drafts, owners = [], [], []
+        tasks_considered = 0
+        tasks_with_candidates = 0
+        total_candidates_selected = 0
         # Choose mask token string once based on loaded tokenizer
         mask_tok_str = _select_mask_token_str(tokenizer)
 
         for task_key, grids in aggregated_predictions.items():
+            tasks_considered += 1
             if not grids:
                 continue
+            tasks_with_candidates += 1
             # vote counts per unique grid
             counts = {}
             for g in grids:
@@ -603,6 +609,7 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
             unique_grids = list(uniq_map.values())
             unique_grids.sort(key=lambda g: counts.get(str(g), 0), reverse=True)
             selected = unique_grids[: max(1, int(top_k))]
+            total_candidates_selected += len(selected)
             # make base prompt from original task
             base_task = task_data.get(task_key)
             if not base_task:
@@ -627,11 +634,38 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
                 owners.append(task_key)
 
         if not drafts:
-            return {'refined_predictions': 0, 'affected_tasks': 0}
+            print("[Refine-After-Vote] No eligible drafts located; skipping refinement stage.")
+            return {
+                'refined_predictions': 0,
+                'affected_tasks': 0,
+                'invalid_refinements': 0,
+                'total_candidates': 0,
+                'tasks_considered': tasks_considered,
+                'tasks_with_candidates': tasks_with_candidates,
+            }
+
+        print(
+            f"[Refine-After-Vote] Prepared {len(drafts)} drafts from {tasks_with_candidates} tasks "
+            f"(top-{max(1, int(top_k))}, total candidates={total_candidates_selected})."
+        )
+        if tasks_considered and tasks_considered != tasks_with_candidates:
+            skipped = tasks_considered - tasks_with_candidates
+            print(f"[Refine-After-Vote] Skipped {skipped} tasks with no aggregated predictions available.")
+        if apply_masking:
+            print(
+                f"[Refine-After-Vote] Applying masking to drafts with fraction range {mask_start:.2f}->{mask_end:.2f} "
+                f"using token '{mask_tok_str}'."
+            )
 
         # steps override from rfv_settings if provided
         steps_local = int((rfv_settings or {}).get('iterative_steps') or steps)
 
+        print(
+            f"[Refine-After-Vote] Running refinement model '{refine_model_name}' "
+            f"(steps={steps_local}, beams={num_beams}, temperature={temperature}, "
+            f"mixed_precision={'on' if use_mp else 'off'})."
+        )
+        refine_start = time.time()
         refined = iw.refine_predict_iterative_batch(
             model,
             tokenizer,
@@ -650,18 +684,50 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
             is_causal_lm=is_causal,
             max_length=(ms.get('general', {}) or {}).get('max_length', 4096),
         )
+        print(f"[Refine-After-Vote] Refinement model completed in {time.time() - refine_start:.1f}s.")
 
         # Decode refined back to grids and append to aggregated predictions
         refined_count = 0
         affected_tasks: set[str] = set()
+        invalid_refinements = 0
+        invalid_samples: list[tuple[str, str]] = []
         for i, text in enumerate(refined):
             g = output_to_grid(text or '')
             if g is None:
+                invalid_refinements += 1
+                if len(invalid_samples) < 3:
+                    snippet = (text or '').replace('\n', ' ')[:160].strip()
+                    invalid_samples.append((owners[i], snippet))
                 continue
             aggregated_predictions.setdefault(owners[i], []).append(g)
             refined_count += 1
             affected_tasks.add(owners[i])
-        return {'refined_predictions': refined_count, 'affected_tasks': len(affected_tasks)}
+        total_attempts = len(refined)
+        if total_attempts:
+            if refined_count:
+                print(
+                    f"[Refine-After-Vote] Accepted {refined_count}/{total_attempts} refined outputs "
+                    f"across {len(affected_tasks)} tasks."
+                )
+            else:
+                print(
+                    f"[Refine-After-Vote] No refined outputs were valid (0/{total_attempts}). "
+                    "Keeping original votes."
+                )
+        if invalid_refinements:
+            print(
+                f"[Refine-After-Vote] Discarded {invalid_refinements} outputs due to invalid grid format."
+            )
+            for task_key, snippet in invalid_samples:
+                print(f"[Refine-After-Vote]   Sample invalid output for {task_key}: {snippet}")
+        return {
+            'refined_predictions': refined_count,
+            'affected_tasks': len(affected_tasks),
+            'invalid_refinements': invalid_refinements,
+            'total_candidates': total_attempts,
+            'tasks_considered': tasks_considered,
+            'tasks_with_candidates': tasks_with_candidates,
+        }
     except Exception as _e:
         print(f"[Refine-After-Vote] Skipped due to error: {_e}")
         return None

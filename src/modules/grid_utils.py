@@ -15,6 +15,26 @@ except ImportError:
     from config import MAX_GRID_SIZE, MAX_SYMBOLS  # type: ignore
     SYMBOL_ENCODING = {'enabled': False, 'scheme': 'letters'}  # type: ignore
 
+try:
+    from . import config as _config_module
+except ImportError:
+    _config_module = None
+
+
+def _is_debug_enabled() -> bool:
+    """Helper that checks runtime debug flags without importing logging globally."""
+    if _config_module is None:
+        return False
+    try:
+        return bool(getattr(_config_module, 'DEBUG_MODE', False) or getattr(_config_module, 'VERBOSE_LOGGING', False))
+    except Exception:
+        return False
+
+
+def _debug_print(message: str) -> None:
+    if _is_debug_enabled():
+        print(message)
+
 # ------------------------------------------------------------
 # Symbol encoding helpers (digits <-> letters)
 # ------------------------------------------------------------
@@ -196,12 +216,12 @@ def output_to_grid(output: str) -> Optional[List[List[int]]]:
                 parsed_rows_intermediate.append(row)
             except ValueError as ve:
                 # Handle cases where a row_str contains non-digits
-                print(f"[DEBUG] ValueError parsing row string '{row_str}': {ve}")
+                _debug_print(f"[DEBUG] ValueError parsing row string '{row_str}': {ve}")
                 return None
         
         if not parsed_rows_intermediate:
             # This means grid_str was non-empty but contained no valid row_str parts
-            print(f"[DEBUG] No valid rows parsed from grid_str: '{grid_str}'")
+            _debug_print(f"[DEBUG] No valid rows parsed from grid_str: '{grid_str}'")
             return None
 
         # Determine the maximum length among all successfully parsed rows
@@ -223,7 +243,7 @@ def output_to_grid(output: str) -> Optional[List[List[int]]]:
                 # This row is shorter than the longest row and needs padding.
                 if not p_row: 
                     # An empty row cannot be padded using its "last character".
-                    print(f"[DEBUG] Cannot pad an initially empty parsed row to meet max_len {max_len}. Original grid_str: '{grid_str}'")
+                    _debug_print(f"[DEBUG] Cannot pad an initially empty parsed row to meet max_len {max_len}. Original grid_str: '{grid_str}'")
                     return None 
                 
                 last_char = p_row[-1] # Get the character to use for padding
@@ -233,7 +253,7 @@ def output_to_grid(output: str) -> Optional[List[List[int]]]:
                 # print(f"[DEBUG] Padded a row from length {current_len} to {max_len} using char '{last_char}'.")
             else: # current_len > max_len
                 # This case should not be reached if max_len was correctly found.
-                print(f"[DEBUG] Row length {current_len} is unexpectedly greater than calculated max_len {max_len}. Row: {p_row}. Original grid_str: '{grid_str}'")
+                _debug_print(f"[DEBUG] Row length {current_len} is unexpectedly greater than calculated max_len {max_len}. Row: {p_row}. Original grid_str: '{grid_str}'")
                 return None
         
         # Validate the fully processed grid.
@@ -241,12 +261,12 @@ def output_to_grid(output: str) -> Optional[List[List[int]]]:
             h_debug = len(final_rows)
             w_debug = len(final_rows[0]) if h_debug > 0 and final_rows[0] is not None else 0
             sample_debug_str = "".join(map(str, final_rows[0][:5])) if h_debug > 0 and final_rows[0] else ("[]" if h_debug > 0 else "N/A")
-            print(f"[DEBUG] Final grid is invalid according to is_grid. Shape after processing: {h_debug}x{w_debug}, sample of first row: '{sample_debug_str}'. Original grid_str: '{grid_str}'")
+            _debug_print(f"[DEBUG] Final grid is invalid according to is_grid. Shape after processing: {h_debug}x{w_debug}, sample of first row: '{sample_debug_str}'. Original grid_str: '{grid_str}'")
             return None
             
         return final_rows
         
     except Exception as e:
         # Catch-all for any other unexpected errors.
-        print(f"[DEBUG] Exception in output_to_grid: {e}. Output was: {output[:200]}...")
+        _debug_print(f"[DEBUG] Exception in output_to_grid: {e}. Output was: {output[:200]}...")
         return None
