@@ -1,0 +1,3 @@
+[submodule "data/arc-dataset-collection"]
+	path = data/arc-dataset-collection
+	url = https://github.com/neoneye/arc-dataset-collection.git

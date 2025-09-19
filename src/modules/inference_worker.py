@@ -19,7 +19,7 @@ import tempfile
 import hashlib
 import re
 from random import randint
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers")
@@ -186,6 +186,8 @@ def _sanitize_model_cache_name(model_id: str) -> str:
 def _ensure_flax_weights(
     source_path: str,
     cache_dir: str,
+    *,
+    rank: Optional[int] = None,
     trust_remote_code: bool = True,
 ) -> str:
     """Ensure a Flax checkpoint exists for the given source path.
@@ -206,7 +208,8 @@ def _ensure_flax_weights(
     try:
         from transformers import FlaxAutoModelForSeq2SeqLM
 
-        logger.info(f"Converting PyTorch checkpoint to Flax at {cache_dir} ...")
+        rank_info = f"[Rank {rank}] " if rank is not None else ""
+        logger.info(f"{rank_info}Converting PyTorch checkpoint to Flax at {cache_dir} ...")
         tokenizer = AutoTokenizer.from_pretrained(
             source_path,
             trust_remote_code=trust_remote_code,
@@ -247,11 +250,64 @@ def get_model(
 ):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
 
+    model_settings_entry: Dict[str, Any] = {}
+    general_settings: Dict[str, Any] = {}
+    try:
+        model_settings_entry = getattr(config, 'MODEL_SETTINGS', {}).get(model_path, {}) or {}
+        general_settings = model_settings_entry.get('general', {}) or {}
+    except Exception as cfg_err:
+        logger.debug(f"[Rank {rank}] Model settings lookup failed for '{model_path}': {cfg_err}")
+        model_settings_entry = {}
+        general_settings = {}
+
+    force_from_flax = bool(general_settings.get('force_from_flax'))
+    convert_from_pt = bool(general_settings.get('force_from_flax_convert_from_pt', force_from_flax))
+    cache_dir_setting = general_settings.get('force_from_flax_cache_dir')
+    load_model_path = model_path
+
+    force_from_flax_active = False
+    if force_from_flax:
+        source_has_flax = False
+        try:
+            if os.path.isdir(model_path):
+                source_has_flax = os.path.exists(os.path.join(model_path, 'flax_model.msgpack'))
+        except Exception:
+            source_has_flax = False
+
+        if not source_has_flax and convert_from_pt:
+            if cache_dir_setting:
+                cache_dir = os.path.abspath(str(cache_dir_setting))
+            else:
+                cache_dir = os.path.join(
+                    os.getcwd(),
+                    ".cache",
+                    "flax",
+                    _sanitize_model_cache_name(model_path),
+                )
+            os.makedirs(cache_dir, exist_ok=True)
+            load_model_path = _ensure_flax_weights(
+                model_path,
+                cache_dir,
+                rank=rank,
+                trust_remote_code=True,
+            )
+            force_from_flax_active = True
+        elif source_has_flax:
+            load_model_path = model_path
+            force_from_flax_active = True
+        else:
+            logger.info(
+                f"[Rank {rank}] force_from_flax enabled but no Flax weights located; proceeding with original checkpoint."
+            )
+
+        if load_model_path != model_path:
+            logger.info(f"[Rank {rank}] Using Flax-converted checkpoint located at {load_model_path}")
+
     sp_kwargs = {"enable_sampling": True, "alpha": float(tokenizer_dropout_rate)} if (tokenizer_dropout_enabled and tokenizer_dropout_rate > 0) else {}
     if sp_kwargs:
         logger.info(f"[Rank {rank}] Tokenizer BPE dropout enabled: {sp_kwargs}")
     tokenizer = AutoTokenizer.from_pretrained(
-        model_path,
+        load_model_path,
         trust_remote_code=True,
         **sp_kwargs,
     )
@@ -259,13 +315,16 @@ def get_model(
     # Prepare model loading kwargs
     model_kwargs = {"trust_remote_code": True}
 
+    if force_from_flax_active:
+        model_kwargs['from_flax'] = True
+
     # Resolve model architecture with AutoConfig when available. We only adjust
     # the loader choice if the incoming settings look like defaults (e.g. seq2seq
     # + is_causal_lm=False) but the checkpoint is decoder-only, or vice-versa.
     initial_model_type = model_type
     initial_is_causal = bool(is_causal_lm or (model_type == "causal_lm"))
     try:
-        hf_config = AutoConfig.from_pretrained(model_path, trust_remote_code=True)
+        hf_config = AutoConfig.from_pretrained(load_model_path, trust_remote_code=True)
         model_kwargs.setdefault('config', hf_config)
         is_encoder_decoder = bool(getattr(hf_config, "is_encoder_decoder", False))
         inferred_model_type = "seq2seq" if is_encoder_decoder else "causal_lm"
@@ -318,9 +377,7 @@ def get_model(
     #   }
     bnb_enabled = False
     try:
-        from . import config as _cfg  # local import alias
-        _ms = getattr(_cfg, 'MODEL_SETTINGS', {}).get(model_path, {})
-        _bb = (_ms.get('general', {}) or {}).get('bitsandbytes', {}) or {}
+        _bb = (model_settings_entry.get('general', {}) or {}).get('bitsandbytes', {}) or {}
         want_4bit = bool(_bb.get('enabled') or _bb.get('load_in_4bit'))
         # Global runtime kill-switch via environment
         if _truthy(os.getenv('ARC_DISABLE_BNB', '0')):
@@ -373,17 +430,17 @@ def get_model(
         logger.info(f"[Rank {rank}] Using attention implementation: {attn_implementation}")
 
     # If local directory has only Flax weights, hint from_flax
-    if _should_from_flax(model_path):
+    if _should_from_flax(load_model_path):
         model_kwargs['from_flax'] = True
         logger.info(f"[Rank {rank}] No PyTorch weights detected; attempting from_flax=True")
 
     if is_causal_lm or model_type == "causal_lm":
         try:
-            model = AutoModelForCausalLM.from_pretrained(model_path, **model_kwargs)
+            model = AutoModelForCausalLM.from_pretrained(load_model_path, **model_kwargs)
         except Exception as e:
             if not model_kwargs.get('from_flax'):
                 logger.info(f"[Rank {rank}] Causal LM load failed, retrying with from_flax=True: {e}")
-                model = AutoModelForCausalLM.from_pretrained(model_path, from_flax=True, **model_kwargs)
+                model = AutoModelForCausalLM.from_pretrained(load_model_path, from_flax=True, **model_kwargs)
             else:
                 raise
         logger.info(f"[Rank {rank}] Loaded causal LM")
@@ -394,11 +451,11 @@ def get_model(
         logger.info(f"[Rank {rank}] padding_side set to 'left' for decoder-only model")
     else:
         try:
-            model = AutoModelForSeq2SeqLM.from_pretrained(model_path, **model_kwargs)
+            model = AutoModelForSeq2SeqLM.from_pretrained(load_model_path, **model_kwargs)
         except Exception as e:
             if not model_kwargs.get('from_flax'):
                 logger.info(f"[Rank {rank}] Seq2Seq load failed, retrying with from_flax=True: {e}")
-                model = AutoModelForSeq2SeqLM.from_pretrained(model_path, from_flax=True, **model_kwargs)
+                model = AutoModelForSeq2SeqLM.from_pretrained(load_model_path, from_flax=True, **model_kwargs)
             else:
                 raise
         logger.info(f"[Rank {rank}] Loaded seq2seq LM")

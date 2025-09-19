@@ -23,6 +23,9 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_generation_length': 800,
         'enable_token_filtering': False,  # Disable token filtering completely for this model
         'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
+        'force_from_flax': True,
+        'force_from_flax_convert_from_pt': True,
+        'force_from_flax_cache_dir': './model_caches/codet5_small_flax',
         # Optional per-model bitsandbytes 4-bit quantization for inference
         'bitsandbytes': {
             'enabled': False,            # set True to enable 4-bit loading

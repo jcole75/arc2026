@@ -1,0 +1,10 @@
+venv
+data/visualizations/
+data/re_arc/
+__pycache__
+*.egg-info/
+*.pyc
+*.pyo
+.pytest_cache/
+dist/
+build/
