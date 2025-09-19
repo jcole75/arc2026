@@ -116,6 +116,11 @@ Refer to `CLAUDE.md` for more detailed, potentially model-specific instructions.
 -   Utilize test scripts in `src/tests/` (e.g., `test_run_simple.py`) for local validation before deploying to Kaggle.
 -   Always test configuration overrides in the Kaggle notebook environment.
 
+### Clipboard Bundles
+- Run `python scripts/copy_files_to_clipboard.py <file...>` to collect file contents with file banners and copy them to the clipboard.
+- Use `--preview` to print the payload or `--no-copy` when you only want the report.
+
+
 ## 6. Key Files to Understand
 
 To effectively work on this codebase, familiarize yourself with:
