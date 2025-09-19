@@ -9,7 +9,7 @@ from ..model_common import (
     Z_SCORE_THRESHOLD,
 )
 
-MODEL_PATH = 'arc-codet5-large-ar-refine'
+MODEL_PATH = '/mnt/models/jack-arc/arc-codet5-large-latest' #'/mnt/models/jack-arc/arc-codet5-large-ar-refine'
 DEFAULT_ACTIVE = False
 
 MODEL_CONFIG: Dict[str, Any] = {
@@ -57,7 +57,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'gradient_checkpointing': True,
         'use_bf16': True,
         'use_fp16': False,
-        'train_batch_size': 1 if not env_mod.USE_TPU else 3,
+        'train_batch_size': 15 if not env_mod.USE_TPU else 3,
         'encoder_layer_numbers_for_training': 'all',
         'decoder_layer_numbers_for_training': 'all',
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
@@ -82,7 +82,7 @@ MODEL_CONFIG: Dict[str, Any] = {
             'low_item_threshold': 0,
         },
         'refine': {
-            'enabled': True,
+            'enabled': False,
             'train_prob': 0.20,
             'iterative_steps': 2,
             'mask_frac_start': 0.70,
@@ -93,7 +93,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-        'eval_batch_size': 9 if not env_mod.USE_TPU else 4,
+        'eval_batch_size': 20 if not env_mod.USE_TPU else 4,
         'num_beams': 4,
         'num_return_sequences': 4,
         'top_k': 50,
@@ -113,10 +113,10 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_oom_retries': 5,
         'refine': {
             'during': {
-                'enabled': True,
+                'enabled': False,
             },
             'after_vote': {
-                'enabled': True,
+                'enabled': False,
                 'model_path': None,
                 'top_k': 2,
                 'iterative_steps': 3,

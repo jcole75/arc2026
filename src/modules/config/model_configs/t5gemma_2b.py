@@ -50,7 +50,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'task_group_size': None,
         'model_averaging': False,
         'learning_rate': 3e-5,
-        'weight_decay': 0.0,
+        'weight_decay': 0.01,
         'num_train_epochs': 1,
         'gradient_accumulation_steps': 12,
         'gradient_checkpointing': True,
@@ -101,7 +101,7 @@ MODEL_CONFIG: Dict[str, Any] = {
             'low_item_threshold': 0,
         },
         'refine': {
-            'enabled': False,
+            'enabled': True,
             'train_prob': 0.20,
             'iterative_steps': 2,
             'mask_frac_start': 0.70,
