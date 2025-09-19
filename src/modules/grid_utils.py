@@ -4,6 +4,7 @@ Contains grid validation, conversion, and transformation functions
 """
 
 import re
+from collections import Counter
 from typing import List, Tuple, Any, Optional
 try:
     from .config import MAX_GRID_SIZE, MAX_SYMBOLS, SYMBOL_ENCODING
@@ -270,3 +271,158 @@ def output_to_grid(output: str) -> Optional[List[List[int]]]:
         # Catch-all for any other unexpected errors.
         _debug_print(f"[DEBUG] Exception in output_to_grid: {e}. Output was: {output[:200]}...")
         return None
+
+
+def grid_string_to_grid(grid_str: str) -> Optional[List[List[int]]]:
+    """Parse a compact grid string like '123 456' into a grid without extra validation noise."""
+    if not isinstance(grid_str, str) or not grid_str.strip():
+        return None
+    try:
+        rows = [[int(ch) for ch in row] for row in grid_str.strip().split(' ') if row]
+        return rows if is_grid(rows) else None
+    except Exception:
+        return None
+
+
+def prompt_to_arc_task(prompt: str, correct_answer: str | None = None) -> Optional[dict]:
+    """Best-effort reconstruction of an ARC task dict from a serialized prompt and optional answer."""
+    if not isinstance(prompt, str) or not prompt.startswith('solve:'):
+        return None
+    try:
+        cleaned = re.sub(r'([.,])', r' \1 ', prompt)
+        cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+        m_test = re.search(r'\btest\b', cleaned)
+        if not m_test:
+            return None
+
+        train_section = cleaned[:m_test.start()].replace('solve: train', '').strip()
+        test_section = cleaned[m_test.end():].strip()
+
+        train_examples = []
+        idx = 1
+        while True:
+            match_in = re.search(rf'\binput{idx}\b (.*?) \boutput{idx}\b', train_section)
+            if not match_in:
+                break
+            tail = train_section[match_in.end():]
+            match_next = re.search(rf'\binput{idx + 1}\b| \.[ ]?| \.$', tail)
+            out_segment = tail[:match_next.start()] if match_next else tail
+            g_input = grid_string_to_grid(match_in.group(1))
+            g_output = output_to_grid(out_segment)
+            if not (g_input and g_output):
+                break
+            train_examples.append({'input': g_input, 'output': g_output})
+            idx += 1
+
+        if not train_examples:
+            return None
+
+        match_test = re.search(r'\btinput1\b (.*?) \btoutput1\b', test_section)
+        if not match_test:
+            return None
+        test_input = grid_string_to_grid(match_test.group(1))
+        if test_input is None:
+            return None
+
+        entry: dict[str, Any] = {'input': test_input}
+
+        expect_output = correct_answer is not None and str(correct_answer).strip() != ''
+        if expect_output:
+            test_output = grid_string_to_grid(correct_answer) or output_to_grid(correct_answer)
+            if test_output is None or not is_grid(test_output):
+                return None
+            entry['output'] = test_output
+
+        return {
+            'train': train_examples,
+            'test': [entry],
+        }
+    except Exception:
+        return None
+
+
+def scramble_grid_cells(grid: List[List[int]], frac: float, num_syms: int = 10) -> List[List[int]]:
+    """Replace a fraction of grid cells with random symbols."""
+    if not is_grid(grid):
+        return grid
+    try:
+        import numpy as np
+    except ImportError:  # pragma: no cover - numpy is expected but handle gracefully
+        np = None
+
+    h = len(grid)
+    w = len(grid[0]) if h else 0
+    total = h * w
+    count = max(1, int(round(max(0.0, min(1.0, float(frac))) * total))) if total else 0
+    if count <= 0:
+        return [row[:] for row in grid]
+    if np is not None:
+        flat_indices = np.random.choice(total, size=min(count, total), replace=False)
+        rand_symbol = lambda: int(np.random.randint(0, num_syms))
+    else:
+        import random as _rnd
+
+        flat_indices = _rnd.sample(range(total), k=min(count, total))
+        rand_symbol = lambda: _rnd.randrange(num_syms)
+    corrupted = [row[:] for row in grid]
+    for idx in flat_indices:
+        r = idx // w
+        c = idx % w
+        corrupted[r][c] = rand_symbol()
+    return corrupted
+
+
+def resize_grid(input_grid: List[List[int]], target_rows: int, target_cols: int) -> List[List[int]]:
+    """Resize grid with nearest-neighbor or majority pooling semantics."""
+    if not is_grid(input_grid) or target_rows <= 0 or target_cols <= 0:
+        return [[0 for _ in range(max(1, target_cols))] for _ in range(max(1, target_rows))]
+
+    in_rows = len(input_grid)
+    in_cols = len(input_grid[0]) if in_rows else 0
+    down_r = target_rows < in_rows
+    down_c = target_cols < in_cols
+    resized = []
+    for r in range(target_rows):
+        row_out = []
+        for c in range(target_cols):
+            if down_r:
+                r0 = int(r * in_rows / target_rows)
+                r1 = int((r + 1) * in_rows / target_rows)
+            else:
+                frac_r = r * (in_rows - 1) / (target_rows - 1) if target_rows > 1 else 0
+                r0 = r1 = min(round(frac_r), in_rows - 1)
+            if down_c:
+                c0 = int(c * in_cols / target_cols)
+                c1 = int((c + 1) * in_cols / target_cols)
+            else:
+                frac_c = c * (in_cols - 1) / (target_cols - 1) if target_cols > 1 else 0
+                c0 = c1 = min(round(frac_c), in_cols - 1)
+
+            if down_r or down_c:
+                patch = [
+                    input_grid[i][j]
+                    for i in range(r0, max(r1, r0 + 1))
+                    for j in range(c0, max(c1, c0 + 1))
+                ]
+                if patch:
+                    counts = Counter(patch)
+                    selected = max(counts.items(), key=lambda x: (x[1], x[0]))[0]
+                else:
+                    selected = input_grid[r0][c0]
+            else:
+                selected = input_grid[r0][c0]
+            row_out.append(int(selected))
+        resized.append(row_out)
+    return resized
+
+
+def text_to_grid_string(text: str) -> Optional[str]:
+    """Convert arbitrary model text into a normalized grid string when possible."""
+    grid = output_to_grid(text)
+    if not grid:
+        grid = grid_string_to_grid(text)
+    if not grid:
+        cleaned = re.sub(r'[^0-9 ]+', ' ', text or '')
+        cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+        grid = grid_string_to_grid(cleaned)
+    return grid_to_string(grid) if grid and is_grid(grid) else None

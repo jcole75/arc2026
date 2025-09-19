@@ -14,7 +14,12 @@ New:
 """
 
 import os, sys, time, signal, logging, warnings, traceback
+import shutil
+import tempfile
+import hashlib
+import re
 from random import randint
+from typing import Any, List, Optional, Tuple
 
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers")
@@ -24,7 +29,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 
 import torch
 from torch.cuda import empty_cache
-from transformers import AutoModelForSeq2SeqLM, AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForSeq2SeqLM, AutoModelForCausalLM, AutoTokenizer, AutoConfig
 import tqdm  # for rank 0 progress
 
 # Fix T5GemmaConfig compatibility with newer transformers versions
@@ -44,16 +49,23 @@ except ImportError:
 # (num_beam_groups + diversity_penalty). No custom module needed.
 
 try:
-    from .grid_utils import makeprompt
+    from .grid_utils import (
+        makeprompt,
+        prompt_to_arc_task,
+        grid_to_string,
+        is_grid,
+        text_to_grid_string,
+        grid_string_to_grid,
+    )
     from .transformations import mix_augms
     from . import config  # noqa: F401
-    from .refine_utils import build_refine_prompt
+    from .refine_utils import build_refine_prompt, build_grid_state_refine_prompt
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from grid_utils import makeprompt
+    from grid_utils import makeprompt, prompt_to_arc_task, grid_to_string, is_grid, text_to_grid_string, grid_string_to_grid
     from transformations import mix_augms
     import config  # noqa: F401
-    from refine_utils import build_refine_prompt
+    from refine_utils import build_refine_prompt, build_grid_state_refine_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -163,6 +175,60 @@ def _ensure_bitsandbytes_available(allow_install: bool = False) -> bool:
             return False
 
 
+def _sanitize_model_cache_name(model_id: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_.-]+", "_", model_id.strip()) if model_id else ""
+    if cleaned:
+        return cleaned
+    digest = hashlib.sha256(model_id.encode("utf-8") if model_id else b"unknown").hexdigest()[:10]
+    return f"model_{digest}"
+
+
+def _ensure_flax_weights(
+    source_path: str,
+    cache_dir: str,
+    trust_remote_code: bool = True,
+) -> str:
+    """Ensure a Flax checkpoint exists for the given source path.
+
+    When cache_dir is provided, conversions are written there once and reused.
+    Returns the directory containing the Flax weights.
+    """
+    marker = os.path.join(cache_dir, "flax_model.msgpack")
+    if os.path.exists(marker):
+        return cache_dir
+
+    tmp_dir = os.path.join(
+        cache_dir,
+        f".tmp_flax_{os.getpid()}_{int(time.time())}",
+    )
+    os.makedirs(tmp_dir, exist_ok=True)
+
+    try:
+        from transformers import FlaxAutoModelForSeq2SeqLM
+
+        logger.info(f"Converting PyTorch checkpoint to Flax at {cache_dir} ...")
+        tokenizer = AutoTokenizer.from_pretrained(
+            source_path,
+            trust_remote_code=trust_remote_code,
+        )
+        flax_model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
+            source_path,
+            from_pt=True,
+            trust_remote_code=trust_remote_code,
+        )
+        flax_model.save_pretrained(tmp_dir)
+        tokenizer.save_pretrained(tmp_dir)
+
+        shutil.copytree(tmp_dir, cache_dir, dirs_exist_ok=True)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    if not os.path.exists(marker):
+        raise RuntimeError(f"Flax conversion failed; missing {marker}")
+
+    return cache_dir
+
+
 # -----------------------------------------------------------------------------
 # Model loading
 # -----------------------------------------------------------------------------
@@ -192,6 +258,35 @@ def get_model(
 
     # Prepare model loading kwargs
     model_kwargs = {"trust_remote_code": True}
+
+    # Resolve model architecture with AutoConfig when available. We only adjust
+    # the loader choice if the incoming settings look like defaults (e.g. seq2seq
+    # + is_causal_lm=False) but the checkpoint is decoder-only, or vice-versa.
+    initial_model_type = model_type
+    initial_is_causal = bool(is_causal_lm or (model_type == "causal_lm"))
+    try:
+        hf_config = AutoConfig.from_pretrained(model_path, trust_remote_code=True)
+        model_kwargs.setdefault('config', hf_config)
+        is_encoder_decoder = bool(getattr(hf_config, "is_encoder_decoder", False))
+        inferred_model_type = "seq2seq" if is_encoder_decoder else "causal_lm"
+
+        if (not is_encoder_decoder) and not initial_is_causal:
+            logger.info(
+                f"[Rank {rank}] AutoConfig shows decoder-only architecture; overriding model_type to 'causal_lm'"
+            )
+            model_type = "causal_lm"
+            is_causal_lm = True
+        elif is_encoder_decoder and initial_is_causal:
+            logger.info(
+                f"[Rank {rank}] AutoConfig shows encoder-decoder architecture; overriding model_type to 'seq2seq'"
+            )
+            model_type = "seq2seq"
+            is_causal_lm = False
+        else:
+            model_type = inferred_model_type
+            is_causal_lm = not is_encoder_decoder
+    except Exception as cfg_err:
+        logger.debug(f"[Rank {rank}] AutoConfig inspection failed; using provided model_type='{model_type}': {cfg_err}")
 
     # Helper: decide if from_flax should be used (local directory case)
     def _should_from_flax(path: str) -> bool:
@@ -666,8 +761,8 @@ def refine_predict_iterative_batch(
     model,
     tokenizer,
     device,
-    base_prompts,          # list[str] aligned with drafts
-    drafts,                # list[str] initial answers
+    base_prompts,
+    drafts,
     steps=2,
     *,
     num_beams=1,
@@ -680,23 +775,96 @@ def refine_predict_iterative_batch(
     model_type: str = "seq2seq",
     is_causal_lm: bool = False,
     max_length: int = 4096,
+    stop_if_stable_for: int = 2,
+    mode_b_enabled: bool = False,
+    mode_b_init: str = "zero_shot",
+    mode_b_initial_states: Optional[List[Any]] = None,
 ):
-    """
-    Iteratively refine drafts for seq2seq or causal models, batched with OOM-adaptive generate.
-    Returns: list[str] refined drafts (same length/order as input).
-    """
+    """Iteratively refine drafts with optional Mode-B grid repair support and stability stopping."""
     assert len(base_prompts) == len(drafts), "refine: base_prompts and drafts length mismatch"
     if not drafts:
         return drafts
 
-    # one output per input during refine
     n = len(drafts)
     cur = drafts[:]
+    prev_outputs = cur[:]
+    stable_counts = [1] * n
 
-    for _ in range(max(1, int(steps))):
-        # Shared builder keeps causal + seq2seq refine prompts identical
-        refine_prompts = [build_refine_prompt(base_prompts[i], cur[i]) for i in range(n)]
-        # Use multipredict_adaptive with single return per input
+    total_steps = max(1, int(steps))
+    min_steps = 1 if total_steps <= 1 else min(2, total_steps)
+    stop_if_stable_for = max(0, int(stop_if_stable_for))
+
+    # Prepare Mode-B contexts if requested
+    mode_b_context: List[Optional[dict]] = [None] * n
+    mode_b_init = (mode_b_init or "zero_shot").lower()
+    if mode_b_enabled:
+        for idx in range(n):
+            base_prompt = base_prompts[idx]
+            ctx = None
+            try:
+                task = prompt_to_arc_task(base_prompt)
+                test_entry = (task.get('test') or [{}])[0] if task else {}
+                test_input = test_entry.get('input') if isinstance(test_entry, dict) else None
+                if not is_grid(test_input):
+                    mode_b_context[idx] = None
+                    continue
+                fallback_hw = (len(test_input), len(test_input[0]))
+                test_input_str = grid_to_string(test_input)
+                zeros_grid = [[0] * fallback_hw[1] for _ in range(fallback_hw[0])]
+                zeros_str = grid_to_string(zeros_grid) if fallback_hw[0] and fallback_hw[1] else test_input_str
+
+                init_state = None
+                if mode_b_initial_states and idx < len(mode_b_initial_states):
+                    candidate_state = mode_b_initial_states[idx]
+                    if isinstance(candidate_state, list):
+                        init_state = grid_to_string(candidate_state)
+                    elif isinstance(candidate_state, str):
+                        init_state = candidate_state
+                if not init_state:
+                    if mode_b_init == 'zero_shot':
+                        init_state = text_to_grid_string(cur[idx]) or test_input_str
+                    elif mode_b_init == 'from_test_input':
+                        init_state = test_input_str
+                    elif mode_b_init == 'zeros':
+                        init_state = zeros_str
+                    else:
+                        init_state = test_input_str
+
+                if not init_state:
+                    mode_b_context[idx] = None
+                    continue
+
+                ctx = {
+                    'state': init_state,
+                    'fallback_hw': fallback_hw,
+                    'test_input_str': test_input_str,
+                    'enabled': True,
+                }
+            except Exception:
+                ctx = None
+            mode_b_context[idx] = ctx
+
+    def _resolve_hw(state_str: str, fallback_hw: Tuple[int, int]) -> Tuple[int, int]:
+        grid = grid_string_to_grid(state_str)
+        if grid:
+            return len(grid), len(grid[0])
+        return fallback_hw if (fallback_hw and fallback_hw[0] and fallback_hw[1]) else (1, 1)
+
+    for step_idx in range(total_steps):
+        refine_prompts: List[str] = []
+        mode_b_flags: List[bool] = []
+        for idx in range(n):
+            ctx = mode_b_context[idx]
+            if ctx and ctx.get('enabled') and ctx.get('state'):
+                hw = _resolve_hw(ctx['state'], ctx['fallback_hw'])
+                refine_prompts.append(
+                    build_grid_state_refine_prompt(base_prompts[idx], ctx['state'], hw[0], hw[1])
+                )
+                mode_b_flags.append(True)
+            else:
+                refine_prompts.append(build_refine_prompt(base_prompts[idx], cur[idx]))
+                mode_b_flags.append(False)
+
         outs = multipredict_adaptive(
             model,
             tokenizer,
@@ -720,8 +888,38 @@ def refine_predict_iterative_batch(
             is_causal_lm=is_causal_lm,
             max_length=max_length,
         )
-        # outs is List[List[str]] with inner length 1
-        cur = [ (outs[i][0] if outs[i] and isinstance(outs[i], list) and outs[i][0] else cur[i]) for i in range(n) ]
+
+        next_cur: List[str] = []
+        for idx in range(n):
+            if outs[idx] and isinstance(outs[idx], list) and outs[idx][0]:
+                new_text = outs[idx][0]
+            else:
+                new_text = cur[idx]
+            next_cur.append(new_text)
+
+            if prev_outputs[idx] == new_text:
+                stable_counts[idx] += 1
+            else:
+                stable_counts[idx] = 1
+            prev_outputs[idx] = new_text
+
+            if mode_b_flags[idx]:
+                ctx = mode_b_context[idx]
+                if ctx and ctx.get('enabled'):
+                    next_state = text_to_grid_string(new_text)
+                    if next_state:
+                        ctx['state'] = next_state
+                    elif not ctx.get('state'):
+                        ctx['state'] = ctx.get('test_input_str')
+                    if not ctx.get('state'):
+                        ctx['enabled'] = False
+
+        cur = next_cur
+
+        if stop_if_stable_for and (step_idx + 1) >= min_steps:
+            if all(count >= stop_if_stable_for for count in stable_counts):
+                break
+
     return cur
 
 
@@ -733,6 +931,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
     setup_timeout(timeout_duration)
     try:
         model_type = worker_settings.get("model_type", "seq2seq")
+        is_causal_flag = worker_settings.get("is_causal_lm", False)
         
         # Get attention implementation from config
         attn_implementation = None
@@ -747,7 +946,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             rank,
             worker_settings.get("use_torch_compile", False),
             model_type,
-            worker_settings.get("is_causal_lm", False),
+            is_causal_flag,
             worker_settings.get("tokenizer_dropout_enabled", False),
             worker_settings.get("tokenizer_dropout_rate", 0.1),
             worker_settings.get("flash_attention_enabled", False),
@@ -755,6 +954,19 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             worker_settings.get("flash_attention_fallback_on_error", True),
             attn_implementation,
         )
+
+        model_cfg = getattr(model, "config", None)
+        if model_cfg is not None:
+            cfg_is_encoder_decoder = bool(getattr(model_cfg, "is_encoder_decoder", False))
+            resolved_model_type = "seq2seq" if cfg_is_encoder_decoder else "causal_lm"
+            if worker_settings.get("model_type") != resolved_model_type:
+                worker_settings["model_type"] = resolved_model_type
+                logger.info(f"[Rank {rank}] Resolved model_type='{resolved_model_type}' from loaded config")
+            worker_settings["is_causal_lm"] = not cfg_is_encoder_decoder
+            model_type = resolved_model_type
+        else:
+            worker_settings.setdefault("model_type", model_type)
+            worker_settings.setdefault("is_causal_lm", bool(worker_settings.get("model_type") == "causal_lm"))
 
         eval_batch_size = worker_settings.get("eval_batch_size", 16)
         use_dynamic_batching = worker_settings.get("use_dynamic_batching", False)
@@ -771,10 +983,14 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         refine_max_input_length = int(worker_settings.get("refine_max_input_length", worker_settings.get("max_input_length", 2048)))
         refine_use_mixed_precision = bool(worker_settings.get("refine_use_mixed_precision", worker_settings.get("use_mixed_precision_inference", False)))
         refine_max_length = int(worker_settings.get("max_length", 4096))
+        refine_stop_if_stable_for = int(worker_settings.get("refine_stop_if_stable_for", 0))
+        refine_mode_b_enable = bool(worker_settings.get("refine_mode_b_enable", False))
+        refine_mode_b_init = str(worker_settings.get("refine_mode_b_init", "zero_shot") or "zero_shot")
         if use_refine_predict:
             logger.info(
                 f"[Rank {rank}] Refine inference enabled: steps={refine_steps}, beams={refine_num_beams},"
-                f" temp={refine_temperature}, top_k={refine_top_k}, top_p={refine_top_p}."
+                f" temp={refine_temperature}, top_k={refine_top_k}, top_p={refine_top_p},"
+                f" stable_for={refine_stop_if_stable_for}, mode_b={'on' if refine_mode_b_enable else 'off'} (init={refine_mode_b_init})."
             )
         else:
             logger.info(f"[Rank {rank}] Refine inference disabled for this worker.")
@@ -908,6 +1124,9 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                                     model_type=model_type,
                                     is_causal_lm=worker_settings.get("is_causal_lm", False) or (model_type == "causal_lm"),
                                     max_length=refine_max_length,
+                                    stop_if_stable_for=refine_stop_if_stable_for,
+                                    mode_b_enabled=refine_mode_b_enable,
+                                    mode_b_init=refine_mode_b_init,
                                 )
                                 # Re-pack to original structure
                                 repacked, pos = [], 0

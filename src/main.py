@@ -48,9 +48,19 @@ except ImportError:
 from .modules.scoring import score_if_solutions_available
 from .modules.session_logger import initialize_session_logger, finalize_session_logger, get_session_logger
 from .modules.config import RunLogger
-from .modules.grid_utils import output_to_grid, is_valid_prediction, makeprompt, output_prefix, grid_to_string
+from .modules.grid_utils import (
+    output_to_grid,
+    is_valid_prediction,
+    is_grid,
+    makeprompt,
+    output_prefix,
+    grid_to_string,
+    resize_grid,
+    scramble_grid_cells,
+    prompt_to_arc_task,
+)
 from .modules.transformations import apply_decoder_description
-from .modules.refine_utils import build_refine_prompt
+from .modules.refine_utils import build_refine_prompt, build_grid_state_refine_prompt
 # --- Torch lazy import ---
 if not USE_TPU:
     try:
@@ -192,19 +202,45 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
         if USE_TPU:
             # Explicitly skip refine implementation for TPU, as requested
             return ttt_items
+
         settings = MODEL_SETTINGS.get(model_path_for_config, {})
         refine_cfg = (settings.get('training', {}) or {}).get('refine', {}) or {}
         if not refine_cfg.get('enabled', False):
             return ttt_items
+
         import random as _rnd
+        import re as _re
+
         train_prob = float(refine_cfg.get('train_prob', 0.0) or 0.0)
         mask_start = float(refine_cfg.get('mask_frac_start', 0.5))
         mask_end = float(refine_cfg.get('mask_frac_end', 0.1))
+        mask_mode = str(refine_cfg.get('mask_mode', 'random_uniform') or 'random_uniform')
         arc_only = bool(refine_cfg.get('arc_only', True))
         add_conf = bool(refine_cfg.get('add_confidence_masks', False))
 
+        # Mode-B settings
+        mode_b_enable = bool(refine_cfg.get('mode_b_enable', False))
+        mode_b_fraction = float(refine_cfg.get('mode_b_fraction', 0.0))
+        mode_b_init = str(refine_cfg.get('mode_b_init', 'mixed') or 'mixed')
+        mode_b_corrupt_min = float(refine_cfg.get('mode_b_random_corrupt_min', 0.3))
+        mode_b_corrupt_max = float(refine_cfg.get('mode_b_random_corrupt_max', 0.7))
+        mode_b_zero_prob = float(refine_cfg.get('mode_b_zero_start_prob', 0.05))
+        if mode_b_corrupt_min > mode_b_corrupt_max:
+            mode_b_corrupt_min, mode_b_corrupt_max = mode_b_corrupt_max, mode_b_corrupt_min
+
+        # Independent prompt masking
+        prompt_mask_enable = bool(refine_cfg.get('prompt_mask_enable', False))
+        pm_start = float(refine_cfg.get('prompt_mask_frac_start', 0.0))
+        pm_end = float(refine_cfg.get('prompt_mask_frac_end', 0.0))
+        pm_mode = str(refine_cfg.get('prompt_mask_mode', 'random_uniform') or 'random_uniform')
+        pm_guard_digits = bool(refine_cfg.get('prompt_mask_guard_digits', True))
+        pm_guard_pattern = str(refine_cfg.get('prompt_mask_marker_guard', '') or '')
+
         if mask_start < mask_end:
             mask_start, mask_end = mask_end, mask_start
+        if pm_start < pm_end:
+            pm_start, pm_end = pm_end, pm_start
+
         refine_frac = max(0.0, min(1.0, train_prob))
         if refine_frac <= 0.0:
             return ttt_items
@@ -213,15 +249,12 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
         as_dict = isinstance(ttt_items, list) and ttt_items and isinstance(ttt_items[0], dict)
         items = ttt_items[:] if ttt_items else []
 
-        # Candidate indices satisfying arc_only if requested
         cand_idxs = []
         for i, it in enumerate(items):
-            if as_dict:
-                pr = it.get('prompt', '')
-            else:
-                # legacy tuple (prompt, target)
-                pr = it[0] if (isinstance(it, (list, tuple)) and len(it) >= 1) else ''
-            if not arc_only or (isinstance(pr, str) and pr.strip().startswith('solve:')):
+            prompt_val = it.get('prompt', '') if as_dict else (
+                it[0] if (isinstance(it, (list, tuple)) and len(it) >= 1) else ''
+            )
+            if not arc_only or (isinstance(prompt_val, str) and prompt_val.strip().startswith('solve:')):
                 cand_idxs.append(i)
 
         if not cand_idxs:
@@ -236,11 +269,48 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
         mask_tok_str = None
         try:
             from transformers import AutoTokenizer  # type: ignore
+
             tok = AutoTokenizer.from_pretrained(model_path_for_config)
             mask_tok_str = _select_mask_token_str(tok)
         except Exception:
             tok = None
             mask_tok_str = None
+
+        mask_token_for_prompt = mask_tok_str or '[MASK]'
+        try:
+            marker_guard_re = _re.compile(pm_guard_pattern) if pm_guard_pattern else None
+        except Exception:
+            marker_guard_re = None
+
+        def _mask_prompt_text_local(prompt_text: str, frac: float) -> str:
+            if not prompt_text or frac <= 0.0:
+                return prompt_text
+            tokens = prompt_text.split()
+            if not tokens:
+                return prompt_text
+
+            def _guard(tok_text: str) -> bool:
+                if marker_guard_re and marker_guard_re.match(tok_text):
+                    return True
+                if pm_guard_digits and tok_text.isdigit():
+                    return True
+                return False
+
+            maskable = [i for i, tok_text in enumerate(tokens) if not _guard(tok_text)]
+            if not maskable:
+                return prompt_text
+
+            if pm_mode == 'cosine':
+                # cosine anneal between pm_start and pm_end (single-sample, so treat frac as direct sample)
+                frac = (pm_start + pm_end) / 2.0 if pm_start or pm_end else frac
+            elif pm_mode == 'anneal':
+                frac = (pm_start + pm_end) / 2.0 if pm_start or pm_end else frac
+
+            k = max(1, int(round(min(1.0, max(0.0, frac)) * len(maskable))))
+            chosen = set(_rnd.sample(maskable, k=min(k, len(maskable))))
+            for idx in chosen:
+                tokens[idx] = mask_token_for_prompt
+            return ' '.join(tokens)
 
         new_items = []
         for i, it in enumerate(items):
@@ -255,29 +325,85 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
                 prompt = it[0] if (isinstance(it, (list, tuple)) and len(it) >= 1) else ''
                 target = it[1] if (isinstance(it, (list, tuple)) and len(it) >= 2) else ''
 
-            # Sample mask fraction per example within schedule
-            import random as _rnd
-            frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
-            draft = _mask_answer_text(
-                target,
-                frac,
-                add_confidence_masks=add_conf,
-                tokenizer=tok,
-                mask_token_str=mask_tok_str,
-            )
-            refine_prompt = build_refine_prompt(prompt, draft)
+            if prompt_mask_enable:
+                if pm_mode == 'cosine':
+                    pm_frac = (pm_start + pm_end) / 2.0
+                elif pm_mode == 'anneal':
+                    pm_frac = (pm_start + pm_end) / 2.0
+                else:
+                    pm_frac = _rnd.uniform(pm_end, pm_start) if pm_start > 0 else pm_end
+                prompt = _mask_prompt_text_local(prompt, pm_frac)
+
+            is_arc_prompt = isinstance(prompt, str) and prompt.strip().startswith('solve:')
+            use_mode_b = False
+            grid_state_prompt = None
+
+            if mode_b_enable and is_arc_prompt:
+                mode_b_sample = mode_b_fraction if 0.0 <= mode_b_fraction <= 1.0 else 0.0
+                if _rnd.random() < mode_b_sample:
+                    task = prompt_to_arc_task(prompt, target)
+                    if task and task.get('test'):
+                        g_true = task['test'][0]['output']
+                        g_in = task['test'][0]['input']
+                        if is_grid(g_true) and is_grid(g_in):
+                            h, w = len(g_true), len(g_true[0])
+                            mode_choice = mode_b_init
+                            if mode_choice == 'mixed':
+                                mode_choice = 'from_test_input' if _rnd.random() < 0.5 else 'random'
+
+                            if _rnd.random() < max(0.0, min(1.0, mode_b_zero_prob)):
+                                candidate_grid = [[0] * w for _ in range(h)]
+                            elif mode_choice == 'from_test_input':
+                                candidate_grid = resize_grid(g_in, h, w)
+                            elif mode_choice == 'random':
+                                p = _rnd.uniform(mode_b_corrupt_min, mode_b_corrupt_max)
+                                candidate_grid = scramble_grid_cells(g_true, p)
+                            elif mode_choice == 'zeros':
+                                candidate_grid = [[0] * w for _ in range(h)]
+                            else:
+                                # fallback: treat mixed/random as combination
+                                if _rnd.random() < 0.5:
+                                    candidate_grid = resize_grid(g_in, h, w)
+                                else:
+                                    p = _rnd.uniform(mode_b_corrupt_min, mode_b_corrupt_max)
+                                    candidate_grid = scramble_grid_cells(g_true, p)
+
+                            grid_state = grid_to_string(candidate_grid)
+                            if grid_state:
+                                grid_state_prompt = build_grid_state_refine_prompt(prompt, grid_state, h, w)
+                                use_mode_b = True
+
+            if not use_mode_b:
+                if mask_mode == 'cosine':
+                    mask_frac = (mask_start + mask_end) / 2.0
+                elif mask_mode == 'anneal':
+                    mask_frac = (mask_start + mask_end) / 2.0
+                else:
+                    mask_frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
+
+                draft = _mask_answer_text(
+                    target,
+                    mask_frac,
+                    add_confidence_masks=add_conf,
+                    tokenizer=tok,
+                    mask_token_str=mask_tok_str,
+                )
+                refine_prompt = build_refine_prompt(prompt, draft)
+            else:
+                refine_prompt = grid_state_prompt or prompt
 
             if as_dict:
                 ne = dict(it)
                 ne['prompt'] = refine_prompt
-                # keep target/labels the same
                 new_items.append(ne)
             else:
                 new_items.append((refine_prompt, target))
 
         return new_items
     except Exception as _e:
-        print(f"[Refine] Warning: refine training transformation failed: {_e}")
+        if globals().get('DEBUG_MODE') or globals().get('VERBOSE_LOGGING'):
+            traceback.print_exc()
+        print(f"[Refine] Warning: refine training transformation failed: {_e}", file=sys.stderr)
         return ttt_items
 def _apply_persistent_overrides(is_kaggle: bool):
     cfg_file = '/kaggle/working/notebook_config.json' if is_kaggle else 'notebook_config.json'
@@ -465,6 +591,9 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
                 'max_input_length': 'refine_max_input_length',
                 'use_mixed_precision': 'refine_use_mixed_precision',
                 'max_length': 'refine_max_length',
+                'stop_if_stable_for': 'refine_stop_if_stable_for',
+                'mode_b_init_at_inference': 'refine_mode_b_init',
+                'mode_b_enable': 'refine_mode_b_enable',
             }
             for src_key, dest_key in refine_key_map.items():
                 if src_key in ref_cfg and ref_cfg[src_key] is not None:
@@ -559,6 +688,11 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
             attn_implementation=None,
         )
 
+        cfg = getattr(model, "config", None)
+        if cfg is not None:
+            is_causal = not bool(getattr(cfg, "is_encoder_decoder", False))
+            model_type = "causal_lm" if is_causal else "seq2seq"
+
         # Generation knobs from model config
         ms = config.MODEL_SETTINGS.get(model_path_for_refine, {})
         inf = (ms.get('inference', {}) or {})
@@ -575,7 +709,7 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
 
         # Build refine prompts for top-k voted predictions per task
         apply_masking = bool((rfv_settings or {}).get('apply_masking', False))
-        # Masking schedule from refine_after_vote overrides or fallback to training.refine
+        # Masking schedule / Mode-B controls from overrides or fallback to training.refine
         tr_ref = (config.MODEL_SETTINGS.get(model_path_for_refine, {}).get('training', {}) or {}).get('refine', {})
         mask_start_cfg = (rfv_settings or {}).get('mask_frac_start')
         mask_end_cfg = (rfv_settings or {}).get('mask_frac_end')
@@ -583,7 +717,11 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
         mask_end = float(mask_end_cfg if mask_end_cfg is not None else tr_ref.get('mask_frac_end', 0.1))
         if mask_start < mask_end:
             mask_start, mask_end = mask_end, mask_start
+        mode_b_enable = bool((rfv_settings or {}).get('mode_b_enable', tr_ref.get('mode_b_enable', False)))
+        mode_b_init = str((rfv_settings or {}).get('mode_b_init') or tr_ref.get('mode_b_init_at_inference') or 'zero_shot')
+        stop_if_stable_for = int((rfv_settings or {}).get('stop_if_stable_for') or tr_ref.get('stop_if_stable_for', 0))
         base_prompts, drafts, owners = [], [], []
+        mode_b_states: list[Optional[str]] = []
         tasks_considered = 0
         tasks_with_candidates = 0
         total_candidates_selected = 0
@@ -619,7 +757,7 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
                 d = _grid_to_answer_text(g)
                 if not d:
                     continue
-                if apply_masking:
+                if apply_masking and not mode_b_enable:
                     import random as _rnd
                     frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
                     d = _mask_answer_text(
@@ -632,6 +770,10 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
                 base_prompts.append(bprompt)
                 drafts.append(d)
                 owners.append(task_key)
+                if mode_b_enable:
+                    mode_b_states.append(grid_to_string(g))
+                else:
+                    mode_b_states.append(None)
 
         if not drafts:
             print("[Refine-After-Vote] No eligible drafts located; skipping refinement stage.")
@@ -655,6 +797,10 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
             print(
                 f"[Refine-After-Vote] Applying masking to drafts with fraction range {mask_start:.2f}->{mask_end:.2f} "
                 f"using token '{mask_tok_str}'."
+            )
+        if mode_b_enable:
+            print(
+                f"[Refine-After-Vote] Mode-B grid repair enabled (init={mode_b_init}, stable_for={stop_if_stable_for})."
             )
 
         # steps override from rfv_settings if provided
@@ -683,6 +829,10 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
             model_type=model_type,
             is_causal_lm=is_causal,
             max_length=(ms.get('general', {}) or {}).get('max_length', 4096),
+            stop_if_stable_for=stop_if_stable_for,
+            mode_b_enabled=mode_b_enable,
+            mode_b_init=mode_b_init,
+            mode_b_initial_states=mode_b_states if mode_b_enable else None,
         )
         print(f"[Refine-After-Vote] Refinement model completed in {time.time() - refine_start:.1f}s.")
 
