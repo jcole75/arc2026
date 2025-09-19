@@ -74,7 +74,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         # 'pretrain_dir': os.environ.get('PRETRAINING_DATA_DIR'),
         'pretraining_steps': (int(os.environ.get('PRETRAINING_STEPS')) if os.environ.get('PRETRAINING_STEPS') else None),
         'rearc_pretraining': {
-            'enabled': True,
+            'enabled': False,
             'include': None,
             'exclude': None,
             'shuffle': True,
@@ -101,7 +101,7 @@ MODEL_CONFIG: Dict[str, Any] = {
             'low_item_threshold': 0,
         },
         'refine': {
-            'enabled': True,
+            'enabled': False,
             'train_prob': 0.20,
             'iterative_steps': 2,
             'mask_frac_start': 0.70,
@@ -131,7 +131,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'min_batch_size': 1,
         'max_oom_retries': 5,
         'refine_after_vote': {
-            'enabled': True,
+            'enabled': False,
             'model_path': None,
             'top_k': 1,
             'iterative_steps': 2,
