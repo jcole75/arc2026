@@ -2,13 +2,13 @@ pandas==2.2.3
 tqdm==4.67.1
 matplotlib==3.10.1
 ipython==8.34.0
-transformers>=4.48.0
+transformers==4.56.1
 datasets
 scikit-learn
 sentencepiece
 pyperclip
 huggingface-hub>=0.31.2
-torch==2.7.0
+# torch==2.7.0
 muon-optimizer==0.1.0
 ipykernel==6.29.5
 ipywidgets==8.1.7
@@ -16,8 +16,8 @@ numpy
 accelerate
 hydra-core
 omegaconf
-flash-attn>=2.0.0
-google-cloud-storage>=2.10.0
+# flash-attn>=2.0.0
+# google-cloud-storage>=2.10.0
 pytest>=8.4.2
 jax>=0.7.2
 flax>=0.11.2
