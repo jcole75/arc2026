@@ -550,13 +550,14 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
     def create_optimizer(self):
         """Create optimizer (AdamW or Muon) based on configuration."""
         if self.optimizer is None:
+            use_muon = self.optimizer_choice in ('muon', 'adamuon')
             muon_params, adam_decay, adam_no_decay = _group_parameters_for_optimizer(
                 self,
-                use_muon=self.optimizer_choice == 'muon',
+                use_muon=use_muon,
                 exclude_keywords=self.muon_exclude_keywords,
             )
 
-            if self.optimizer_choice == 'muon':
+            if use_muon:
                 muon_lr = self.muon_learning_rate if self.muon_learning_rate is not None else self.args.learning_rate
                 self.optimizer = _create_muon_optimizer(
                     self,
@@ -647,12 +648,13 @@ def main():
     env_optimizer = _env_str('ARC_TORCH_OPTIMIZER') or _env_str('ARC_OPTIMIZER')
     if env_optimizer:
         lowered = env_optimizer.lower()
-        if lowered in ('adamw', 'muon', 'adafactor'):
+        if lowered in ('adamw', 'muon', 'adamuon', 'adafactor'):
             env_optimizer = lowered
         else:
             logger.warning("Unrecognized ARC_TORCH_OPTIMIZER '%s'; falling back to adamw.", env_optimizer)
             env_optimizer = None
-    parser.add_argument('--optimizer', type=str, default=env_optimizer or 'adamw', choices=['adamw', 'muon', 'adafactor'],
+    parser.add_argument('--optimizer', type=str, default=env_optimizer or 'adamw',
+                        choices=['adamw', 'muon', 'adamuon', 'adafactor'],
                         help="Which optimizer to use for PyTorch training")
 
     env_muon_lr = _env_float('ARC_TORCH_MUON_LR')

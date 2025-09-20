@@ -231,7 +231,7 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
     env_optimizer = _env_str('ARC_TORCH_OPTIMIZER') or _env_str('ARC_OPTIMIZER')
     if env_optimizer:
         lowered = env_optimizer.lower()
-        if lowered in ('adamw', 'muon', 'adafactor'):
+        if lowered in ('adamw', 'muon', 'adamuon', 'adafactor'):
             if lowered != train_args.optimizer:
                 logger.info("Overriding DPO optimizer via environment: %s -> %s", train_args.optimizer, lowered)
             train_args.optimizer = lowered
@@ -288,7 +288,7 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
     )
     optimizer_choice = (train_args.optimizer or "adamw").lower()
     exclude_keywords = _normalize_muon_exclusions(train_args.muon_exclude_keywords)
-    if optimizer_choice == "muon":
+    if optimizer_choice in ("muon", "adamuon"):
         muon_params, adam_decay, adam_no_decay = [], [], []
         for name, param in model.named_parameters():
             if not param.requires_grad:

@@ -163,7 +163,7 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         self.assertIsInstance(optimizer, Adafactor)
 
     def test_optimizer_creation_muon_with_stub(self):
-        """Muon optimizer should instantiate when the module is available."""
+        """Muon optimizer should instantiate when the module is available (alias support)."""
 
         class FakeMuonOptimizer(torch.optim.Optimizer):
             def __init__(self, param_groups):
@@ -177,15 +177,16 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
             SingleDeviceMuonWithAuxAdam=FakeMuonOptimizer
         )
 
-        trainer = self._make_trainer(optimizer_choice='muon', muon_learning_rate=2e-4)
+        for choice in ('muon', 'adamuon'):
+            trainer = self._make_trainer(optimizer_choice=choice, muon_learning_rate=2e-4)
 
-        with patch.dict('sys.modules', {'muon': fake_module}):
-            optimizer = trainer.create_optimizer()
+            with patch.dict('sys.modules', {'muon': fake_module}):
+                optimizer = trainer.create_optimizer()
 
-        self.assertIsInstance(optimizer, FakeMuonOptimizer)
-        # Ensure a Muon group exists
-        has_muon_group = any(group.get('use_muon') for group in optimizer.param_groups)
-        self.assertTrue(has_muon_group)
+            self.assertIsInstance(optimizer, FakeMuonOptimizer)
+            # Ensure a Muon group exists
+            has_muon_group = any(group.get('use_muon') for group in optimizer.param_groups)
+            self.assertTrue(has_muon_group)
 
     def test_scheduler_creation(self):
         """Test learning rate scheduler creation."""
