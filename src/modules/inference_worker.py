@@ -30,6 +30,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import torch
 from torch.cuda import empty_cache
 from transformers import AutoModelForSeq2SeqLM, AutoModelForCausalLM, AutoTokenizer, AutoConfig
+from transformers.modeling_flax_pytorch_utils import load_flax_weights_in_pytorch_model
 import tqdm  # for rank 0 progress
 
 # Fix T5GemmaConfig compatibility with newer transformers versions
@@ -197,6 +198,8 @@ def _ensure_flax_weights(
     """
     marker = os.path.join(cache_dir, "flax_model.msgpack")
     if os.path.exists(marker):
+        rank_info = f"[Rank {rank}] " if rank is not None else ""
+        print(f"{rank_info}Reusing cached Flax weights at {cache_dir}", flush=True)
         return cache_dir
 
     tmp_dir = os.path.join(
@@ -209,7 +212,9 @@ def _ensure_flax_weights(
         from transformers import FlaxAutoModelForSeq2SeqLM
 
         rank_info = f"[Rank {rank}] " if rank is not None else ""
-        logger.info(f"{rank_info}Converting PyTorch checkpoint to Flax at {cache_dir} ...")
+        msg = f"{rank_info}Converting PyTorch checkpoint to Flax at {cache_dir} ..."
+        logger.info(msg)
+        print(msg, flush=True)
         tokenizer = AutoTokenizer.from_pretrained(
             source_path,
             trust_remote_code=trust_remote_code,
@@ -317,6 +322,7 @@ def get_model(
 
     if force_from_flax_active:
         model_kwargs['from_flax'] = True
+        model_kwargs.setdefault('low_cpu_mem_usage', False)
 
     # Resolve model architecture with AutoConfig when available. We only adjust
     # the loader choice if the incoming settings look like defaults (e.g. seq2seq
@@ -432,17 +438,42 @@ def get_model(
     # If local directory has only Flax weights, hint from_flax
     if _should_from_flax(load_model_path):
         model_kwargs['from_flax'] = True
+        model_kwargs.setdefault('low_cpu_mem_usage', False)
         logger.info(f"[Rank {rank}] No PyTorch weights detected; attempting from_flax=True")
 
+    need_weight_retie = bool(model_kwargs.get('from_flax'))
+
+    torch_weight_files = (
+        'pytorch_model.bin',
+        'model.safetensors',
+        'pytorch_model.safetensors',
+        'model.bin',
+    )
+    has_torch_weights = any(os.path.exists(os.path.join(load_model_path, f)) for f in torch_weight_files)
+
     if is_causal_lm or model_type == "causal_lm":
-        try:
-            model = AutoModelForCausalLM.from_pretrained(load_model_path, **model_kwargs)
-        except Exception as e:
-            if not model_kwargs.get('from_flax'):
-                logger.info(f"[Rank {rank}] Causal LM load failed, retrying with from_flax=True: {e}")
-                model = AutoModelForCausalLM.from_pretrained(load_model_path, from_flax=True, **model_kwargs)
-            else:
+        manual_flax = bool(model_kwargs.get('from_flax')) and not has_torch_weights
+        if manual_flax:
+            try:
+                from transformers import FlaxAutoModelForCausalLM
+
+                flax_model = FlaxAutoModelForCausalLM.from_pretrained(load_model_path)
+                model = AutoModelForCausalLM.from_config(hf_config)
+                load_flax_weights_in_pytorch_model(model, flax_model.params)
+                del flax_model
+                logger.info(f"[Rank {rank}] Loaded causal LM via manual Flax→PyTorch conversion")
+            except Exception as e:
+                logger.error(f"[Rank {rank}] Manual Flax→PyTorch causal load failed: {e}")
                 raise
+        else:
+            try:
+                model = AutoModelForCausalLM.from_pretrained(load_model_path, **model_kwargs)
+            except Exception as e:
+                if not model_kwargs.get('from_flax'):
+                    logger.info(f"[Rank {rank}] Causal LM load failed, retrying with from_flax=True: {e}")
+                    model = AutoModelForCausalLM.from_pretrained(load_model_path, from_flax=True, **model_kwargs)
+                else:
+                    raise
         logger.info(f"[Rank {rank}] Loaded causal LM")
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
@@ -450,14 +481,28 @@ def get_model(
         tokenizer.padding_side = 'left'
         logger.info(f"[Rank {rank}] padding_side set to 'left' for decoder-only model")
     else:
-        try:
-            model = AutoModelForSeq2SeqLM.from_pretrained(load_model_path, **model_kwargs)
-        except Exception as e:
-            if not model_kwargs.get('from_flax'):
-                logger.info(f"[Rank {rank}] Seq2Seq load failed, retrying with from_flax=True: {e}")
-                model = AutoModelForSeq2SeqLM.from_pretrained(load_model_path, from_flax=True, **model_kwargs)
-            else:
+        manual_flax = bool(model_kwargs.get('from_flax')) and not has_torch_weights
+        if manual_flax:
+            try:
+                from transformers import FlaxAutoModelForSeq2SeqLM
+
+                flax_model = FlaxAutoModelForSeq2SeqLM.from_pretrained(load_model_path)
+                model = AutoModelForSeq2SeqLM.from_config(hf_config)
+                load_flax_weights_in_pytorch_model(model, flax_model.params)
+                del flax_model
+                logger.info(f"[Rank {rank}] Loaded seq2seq LM via manual Flax→PyTorch conversion")
+            except Exception as e:
+                logger.error(f"[Rank {rank}] Manual Flax→PyTorch seq2seq load failed: {e}")
                 raise
+        else:
+            try:
+                model = AutoModelForSeq2SeqLM.from_pretrained(load_model_path, **model_kwargs)
+            except Exception as e:
+                if not model_kwargs.get('from_flax'):
+                    logger.info(f"[Rank {rank}] Seq2Seq load failed, retrying with from_flax=True: {e}")
+                    model = AutoModelForSeq2SeqLM.from_pretrained(load_model_path, from_flax=True, **model_kwargs)
+                else:
+                    raise
         logger.info(f"[Rank {rank}] Loaded seq2seq LM")
 
     logger.info(f"[Rank {rank}] pad_id={tokenizer.pad_token_id} eos_id={tokenizer.eos_token_id}")
@@ -495,6 +540,24 @@ def get_model(
             else:
                 raise
     model.eval()
+
+    if need_weight_retie and hasattr(model, "tie_weights"):
+        try:
+            model.tie_weights()
+            shared = getattr(model, "shared", None)
+            enc = getattr(getattr(model, "encoder", None), "embed_tokens", None)
+            dec = getattr(getattr(model, "decoder", None), "embed_tokens", None)
+            for emb in (enc, dec):
+                if emb is None:
+                    continue
+                if getattr(emb.weight, "is_meta", False):
+                    continue
+                if shared is not None and not getattr(shared.weight, "is_meta", False):
+                    if emb.weight.data_ptr() != shared.weight.data_ptr():
+                        setattr(emb, 'weight', shared.weight)
+            logger.info(f"[Rank {rank}] Retied embeddings after Flax load")
+        except Exception as e:
+            logger.warning(f"[Rank {rank}] Failed to retie embeddings after Flax load: {e}")
 
     # torch.compile typically does not play well with quantized bnb modules
     if use_torch_compile and (not bnb_enabled) and hasattr(torch, "compile"):

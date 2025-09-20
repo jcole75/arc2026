@@ -10,7 +10,7 @@ from ..model_common import (
     Z_SCORE_THRESHOLD,
 )
 
-MODEL_PATH = '/kaggle/input/codet5-small' # 'arc_codet5_small_refiner_latest' #codet5-small'
+MODEL_PATH = '/kaggle/input/codet5-small'  # default baseline; override MODEL_PATHS env for refine checkpoints
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: Dict[str, Any] = {

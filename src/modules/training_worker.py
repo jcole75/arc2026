@@ -30,6 +30,7 @@ from transformers import (
     AutoModelForSeq2SeqLM,
     AutoModelForCausalLM,
     AutoTokenizer,
+    AutoConfig,
     Seq2SeqTrainingArguments,
     TrainingArguments,
     Seq2SeqTrainer,
@@ -38,6 +39,7 @@ from transformers import (
     DataCollatorForLanguageModeling,
     get_linear_schedule_with_warmup
 )
+from transformers.modeling_flax_pytorch_utils import load_flax_weights_in_pytorch_model
 from torch.optim import AdamW
 import torch.nn as nn
 from transformers.trainer_callback import TrainerCallback
@@ -548,6 +550,57 @@ def main():
         except Exception as e:
             print(f"bitsandbytes configuration lookup failed: {e}", flush=True)
         
+        initial_model_type = args.model_type
+        initial_is_causal = bool(args.is_causal_lm or args.model_type == 'causal_lm')
+        base_config = None
+        try:
+            base_config = AutoConfig.from_pretrained(args.model_path, trust_remote_code=True)
+            model_kwargs.setdefault('config', base_config)
+            is_encoder_decoder = bool(getattr(base_config, "is_encoder_decoder", False))
+            inferred_model_type = 'seq2seq' if is_encoder_decoder else 'causal_lm'
+            if (not is_encoder_decoder) and not initial_is_causal:
+                print("AutoConfig indicates decoder-only architecture; overriding model_type='causal_lm'", flush=True)
+                args.model_type = 'causal_lm'
+                args.is_causal_lm = True
+            elif is_encoder_decoder and initial_is_causal:
+                print("AutoConfig indicates encoder-decoder architecture; overriding model_type='seq2seq'", flush=True)
+                args.model_type = 'seq2seq'
+                args.is_causal_lm = False
+            else:
+                args.model_type = inferred_model_type
+                args.is_causal_lm = not is_encoder_decoder
+        except Exception as cfg_err:
+            print(f"AutoConfig load failed for {args.model_path}: {cfg_err}", flush=True)
+
+        def _retie_embeddings(mdl):
+            try:
+                if hasattr(mdl, 'tie_weights'):
+                    mdl.tie_weights()
+                    shared = getattr(mdl, 'shared', None)
+                    enc = getattr(getattr(mdl, 'encoder', None), 'embed_tokens', None)
+                    dec = getattr(getattr(mdl, 'decoder', None), 'embed_tokens', None)
+                    for emb in (enc, dec):
+                        if emb is None:
+                            continue
+                        weight = getattr(emb, 'weight', None)
+                        if weight is None or getattr(weight, 'is_meta', False):
+                            continue
+                        if shared is not None and getattr(shared.weight, 'is_meta', False):
+                            continue
+                        if shared is not None and weight.data_ptr() != shared.weight.data_ptr():
+                            setattr(emb, 'weight', shared.weight)
+            except Exception as e:
+                print(f"Warning: failed to retie embeddings: {e}", flush=True)
+
+        def _resolve_config_for(model_id: str):
+            if model_kwargs.get('config') is not None and model_id == args.model_path:
+                return model_kwargs['config']
+            try:
+                return AutoConfig.from_pretrained(model_id, trust_remote_code=True)
+            except Exception as e:
+                print(f"Warning: AutoConfig load failed for {model_id}: {e}", flush=True)
+                return base_config
+
         def _try_load(model_id: str):
             # Hint from_flax when local dir has only Flax weights
             def _should_from_flax(path: str) -> bool:
@@ -565,27 +618,73 @@ def main():
 
             if _should_from_flax(model_id):
                 model_kwargs['from_flax'] = True
+                model_kwargs.setdefault('low_cpu_mem_usage', False)
                 print("No PyTorch weights detected; attempting from_flax=True", flush=True)
 
+            need_weight_retie = bool(model_kwargs.get('from_flax'))
+            torch_weight_files = (
+                'pytorch_model.bin',
+                'model.safetensors',
+                'pytorch_model.safetensors',
+                'model.bin',
+            )
+            has_torch_weights = any(os.path.exists(os.path.join(model_id, f)) for f in torch_weight_files)
+
             if args.is_causal_lm or args.model_type == 'causal_lm':
-                try:
-                    mdl = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
-                except Exception as e:
-                    if not model_kwargs.get('from_flax'):
-                        print(f"Causal LM load failed, retrying with from_flax=True: {e}", flush=True)
-                        mdl = AutoModelForCausalLM.from_pretrained(model_id, from_flax=True, **model_kwargs)
-                    else:
+                manual_flax = bool(model_kwargs.get('from_flax')) and not has_torch_weights
+                if manual_flax:
+                    try:
+                        from transformers import FlaxAutoModelForCausalLM
+
+                        flax_model = FlaxAutoModelForCausalLM.from_pretrained(model_id)
+                        cfg = _resolve_config_for(model_id) or AutoConfig.from_pretrained(model_id, trust_remote_code=True)
+                        mdl = AutoModelForCausalLM.from_config(cfg)
+                        load_flax_weights_in_pytorch_model(mdl, flax_model.params)
+                        del flax_model
+                        _retie_embeddings(mdl)
+                        print("Loaded causal LM via manual Flax→PyTorch conversion", flush=True)
+                    except Exception as e:
+                        print(f"Manual Flax→PyTorch causal load failed: {e}", flush=True)
                         raise
+                else:
+                    try:
+                        mdl = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
+                    except Exception as e:
+                        if not model_kwargs.get('from_flax'):
+                            print(f"Causal LM load failed, retrying with from_flax=True: {e}", flush=True)
+                            mdl = AutoModelForCausalLM.from_pretrained(model_id, from_flax=True, **model_kwargs)
+                        else:
+                            raise
+                    if need_weight_retie:
+                        _retie_embeddings(mdl)
                 print("Loaded causal LM (decoder-only) model", flush=True)
             else:
-                try:
-                    mdl = AutoModelForSeq2SeqLM.from_pretrained(model_id, **model_kwargs)
-                except Exception as e:
-                    if not model_kwargs.get('from_flax'):
-                        print(f"Seq2Seq load failed, retrying with from_flax=True: {e}", flush=True)
-                        mdl = AutoModelForSeq2SeqLM.from_pretrained(model_id, from_flax=True, **model_kwargs)
-                    else:
+                manual_flax = bool(model_kwargs.get('from_flax')) and not has_torch_weights
+                if manual_flax:
+                    try:
+                        from transformers import FlaxAutoModelForSeq2SeqLM
+
+                        flax_model = FlaxAutoModelForSeq2SeqLM.from_pretrained(model_id)
+                        cfg = _resolve_config_for(model_id) or AutoConfig.from_pretrained(model_id, trust_remote_code=True)
+                        mdl = AutoModelForSeq2SeqLM.from_config(cfg)
+                        load_flax_weights_in_pytorch_model(mdl, flax_model.params)
+                        del flax_model
+                        _retie_embeddings(mdl)
+                        print("Loaded seq2seq model via manual Flax→PyTorch conversion", flush=True)
+                    except Exception as e:
+                        print(f"Manual Flax→PyTorch seq2seq load failed: {e}", flush=True)
                         raise
+                else:
+                    try:
+                        mdl = AutoModelForSeq2SeqLM.from_pretrained(model_id, **model_kwargs)
+                    except Exception as e:
+                        if not model_kwargs.get('from_flax'):
+                            print(f"Seq2Seq load failed, retrying with from_flax=True: {e}", flush=True)
+                            mdl = AutoModelForSeq2SeqLM.from_pretrained(model_id, from_flax=True, **model_kwargs)
+                        else:
+                            raise
+                    if need_weight_retie:
+                        _retie_embeddings(mdl)
                 print("Loaded seq2seq (encoder-decoder) model", flush=True)
 
             sp_kwargs = {}
