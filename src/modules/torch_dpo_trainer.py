@@ -43,7 +43,7 @@ Config JSON structure (example):
 from __future__ import annotations
 import json, logging, math, os, sys
 from dataclasses import dataclass
-from typing import Optional, Dict
+from typing import Dict, Optional
 
 import pandas as pd
 import torch
@@ -53,6 +53,14 @@ from tqdm import tqdm
 from contextlib import nullcontext
 from transformers import (
     AutoTokenizer, AutoModelForSeq2SeqLM, get_linear_schedule_with_warmup
+)
+from transformers.optimization import Adafactor
+
+from .training_worker import (
+    _env_float,
+    _env_str,
+    _is_muon_parameter,
+    _normalize_muon_exclusions,
 )
 
 logger = logging.getLogger(__name__)
@@ -76,6 +84,10 @@ class DPOTrainingArgs:
     margin: float = 0.0         # reference-free margin (SimPO-style), 0 disables
     max_grad_norm: float = 1.0
     seed: int = 42
+    optimizer: str = "adamw"
+    muon_learning_rate: Optional[float] = None
+    muon_momentum: float = 0.95
+    muon_exclude_keywords: str = 'bias,layernorm,norm,embedding,embeddings,lm_head'
 
 
 @dataclass
@@ -214,6 +226,30 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
     logging.basicConfig(level=logging.INFO)
     set_seed(train_args.seed)
 
+    # Apply environment overrides for optimizer configuration
+    train_args.optimizer = (train_args.optimizer or 'adamw').lower()
+    env_optimizer = _env_str('ARC_TORCH_OPTIMIZER') or _env_str('ARC_OPTIMIZER')
+    if env_optimizer:
+        lowered = env_optimizer.lower()
+        if lowered in ('adamw', 'muon', 'adafactor'):
+            if lowered != train_args.optimizer:
+                logger.info("Overriding DPO optimizer via environment: %s -> %s", train_args.optimizer, lowered)
+            train_args.optimizer = lowered
+        else:
+            logger.warning("Unrecognized ARC_TORCH_OPTIMIZER '%s'; keeping %s", env_optimizer, train_args.optimizer)
+
+    env_muon_lr = _env_float('ARC_TORCH_MUON_LR')
+    if env_muon_lr is not None:
+        train_args.muon_learning_rate = env_muon_lr
+
+    env_muon_momentum = _env_float('ARC_TORCH_MUON_MOMENTUM')
+    if env_muon_momentum is not None:
+        train_args.muon_momentum = env_muon_momentum
+
+    env_muon_exclude = _env_str('ARC_TORCH_MUON_EXCLUDE')
+    if env_muon_exclude:
+        train_args.muon_exclude_keywords = env_muon_exclude
+
     df = pd.read_csv(data_args.train_file)
     if df.empty:
         logger.warning("Empty DPO dataset; saving copy of base model.")
@@ -250,7 +286,112 @@ def train(model_args: DPOModelArgs, data_args: DPODataArgs, train_args: DPOTrain
         len(loader), train_args.num_train_epochs, train_args.gradient_accumulation_steps,
         total_steps, train_args.per_device_train_batch_size, train_args.learning_rate
     )
-    optimizer = torch.optim.AdamW(model.parameters(), lr=train_args.learning_rate, weight_decay=train_args.weight_decay)
+    optimizer_choice = (train_args.optimizer or "adamw").lower()
+    exclude_keywords = _normalize_muon_exclusions(train_args.muon_exclude_keywords)
+    if optimizer_choice == "muon":
+        muon_params, adam_decay, adam_no_decay = [], [], []
+        for name, param in model.named_parameters():
+            if not param.requires_grad:
+                continue
+            if _is_muon_parameter(name, param, exclude_keywords):
+                muon_params.append(param)
+                continue
+            lowered = name.lower()
+            if param.ndim < 2 or lowered.endswith('bias') or 'bias' in lowered or 'norm' in lowered:
+                adam_no_decay.append(param)
+            else:
+                adam_decay.append(param)
+
+        if not muon_params:
+            raise ValueError("Muon optimizer selected but no eligible parameters were found for Muon updates.")
+        try:
+            from muon import MuonWithAuxAdam, SingleDeviceMuonWithAuxAdam
+        except ImportError as exc:
+            raise ImportError(
+                "Muon optimizer requested but the 'muon-optimizer' package is not installed. "
+                "Install it with `pip install muon-optimizer`."
+            ) from exc
+
+        betas = (0.9, 0.999)
+        param_groups = []
+        if adam_decay:
+            param_groups.append({
+                "params": adam_decay,
+                "lr": train_args.learning_rate,
+                "betas": betas,
+                "eps": 1e-8,
+                "weight_decay": train_args.weight_decay,
+                "use_muon": False,
+            })
+        if adam_no_decay:
+            param_groups.append({
+                "params": adam_no_decay,
+                "lr": train_args.learning_rate,
+                "betas": betas,
+                "eps": 1e-8,
+                "weight_decay": 0.0,
+                "use_muon": False,
+            })
+        muon_lr = train_args.muon_learning_rate if train_args.muon_learning_rate is not None else train_args.learning_rate
+        param_groups.append({
+            "params": muon_params,
+            "lr": muon_lr,
+            "momentum": float(train_args.muon_momentum),
+            "weight_decay": train_args.weight_decay,
+            "use_muon": True,
+        })
+        use_distributed = torch.distributed.is_available() and torch.distributed.is_initialized()
+        optimizer_cls = MuonWithAuxAdam if use_distributed else SingleDeviceMuonWithAuxAdam
+        optimizer = optimizer_cls(param_groups)
+        logger.info(
+            "Using Muon optimizer for DPO (distributed=%s): muon_params=%d, adam_decay=%d, adam_no_decay=%d",
+            use_distributed,
+            len(muon_params),
+            len(adam_decay),
+            len(adam_no_decay),
+        )
+    elif optimizer_choice == "adafactor":
+        decay_params, no_decay_params = [], []
+        for name, param in model.named_parameters():
+            if not param.requires_grad:
+                continue
+            lowered = name.lower()
+            if param.ndim < 2 or lowered.endswith('bias') or 'bias' in lowered or 'norm' in lowered:
+                no_decay_params.append(param)
+            else:
+                decay_params.append(param)
+        grouped_params = []
+        if decay_params:
+            grouped_params.append({"params": decay_params, "weight_decay": train_args.weight_decay})
+        if no_decay_params:
+            grouped_params.append({"params": no_decay_params, "weight_decay": 0.0})
+        optimizer = Adafactor(
+            grouped_params or model.parameters(),
+            lr=train_args.learning_rate,
+            relative_step=False,
+            scale_parameter=False,
+            warmup_init=False,
+        )
+        logger.info("Using Adafactor optimizer for DPO")
+    else:
+        decay_params, no_decay_params = [], []
+        for name, param in model.named_parameters():
+            if not param.requires_grad:
+                continue
+            lowered = name.lower()
+            if param.ndim < 2 or lowered.endswith('bias') or 'bias' in lowered or 'norm' in lowered:
+                no_decay_params.append(param)
+            else:
+                decay_params.append(param)
+        grouped_params = []
+        if decay_params:
+            grouped_params.append({"params": decay_params, "weight_decay": train_args.weight_decay})
+        if no_decay_params:
+            grouped_params.append({"params": no_decay_params, "weight_decay": 0.0})
+        optimizer = torch.optim.AdamW(grouped_params or model.parameters(),
+                                      lr=train_args.learning_rate,
+                                      weight_decay=train_args.weight_decay)
+    logger.info("Optimizer choice: %s", optimizer_choice)
     scheduler = get_linear_schedule_with_warmup(optimizer, train_args.warmup_steps, total_steps)
 
     amp_enabled = (device == "cuda") and (model_args.dtype.lower() in ("bfloat16", "float16"))

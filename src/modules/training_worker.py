@@ -3,6 +3,8 @@
 #!/usr/bin/env python3
 """Improved training worker script for distributed training with best practices."""
 
+from __future__ import annotations
+
 import os
 import sys
 import warnings
@@ -12,7 +14,7 @@ import signal
 import time
 import traceback
 import logging
-from typing import Optional
+from typing import Iterable, Optional, Sequence, Set
 from contextlib import nullcontext
 
 # Disable output buffering for real-time logs
@@ -37,8 +39,9 @@ from transformers import (
     Trainer,
     DataCollatorForSeq2Seq,
     DataCollatorForLanguageModeling,
-    get_linear_schedule_with_warmup
+    get_linear_schedule_with_warmup,
 )
+from transformers.optimization import Adafactor
 from transformers.modeling_flax_pytorch_utils import load_flax_weights_in_pytorch_model
 from torch.optim import AdamW
 import torch.nn as nn
@@ -47,6 +50,7 @@ from transformers.trainer_callback import TrainerCallback
 try:
     from . import config
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
+    from .config import env as config_env
 except ImportError:
     # Handle case when script is run directly (not as module)
     import sys
@@ -54,10 +58,237 @@ except ImportError:
     sys.path.insert(0, str(Path(__file__).parent))
     import config
     from refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
+    from config import env as config_env
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+
+_ENV_FILE_OVERRIDES: dict[str, str] = {}
+try:
+    if hasattr(config_env, '_ENV') and isinstance(config_env._ENV, dict):
+        _ENV_FILE_OVERRIDES = {str(k): str(v) if not isinstance(v, bool) else v for k, v in config_env._ENV.items()}
+except Exception:
+    _ENV_FILE_OVERRIDES = {}
+
+
+_MUON_DEFAULT_EXCLUDE_KEYWORDS: Set[str] = {
+    'bias',
+    'layernorm',
+    'norm',
+    'embedding',
+    'embeddings',
+    'lm_head',
+}
+
+
+def _normalize_muon_exclusions(exclude: Optional[Iterable[str] | str]) -> Set[str]:
+    """Convert exclude list/string into a lowercase keyword set with sensible defaults."""
+    if exclude is None:
+        return set(_MUON_DEFAULT_EXCLUDE_KEYWORDS)
+    if isinstance(exclude, str):
+        tokens = [tok.strip().lower() for tok in exclude.replace(';', ',').split(',') if tok.strip()]
+    else:
+        tokens = [str(tok).strip().lower() for tok in exclude if str(tok).strip()]
+    if 'none' in tokens:
+        # Allow users to explicitly drop defaults by supplying "none" and additional tokens
+        tokens = [tok for tok in tokens if tok != 'none']
+        return set(tokens)
+    return set(_MUON_DEFAULT_EXCLUDE_KEYWORDS).union(tokens)
+
+
+def _env_str(name: str, default: Optional[str] = None) -> Optional[str]:
+    raw = os.environ.get(name, _ENV_FILE_OVERRIDES.get(name))
+    if raw is None:
+        return default
+    raw = raw.strip()
+    return raw if raw else default
+
+
+def _env_float(name: str) -> Optional[float]:
+    raw = os.environ.get(name, _ENV_FILE_OVERRIDES.get(name))
+    if raw is None or str(raw).strip() == '':
+        return None
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        logger.warning("Invalid float value '%s' for environment variable %s; ignoring.", raw, name)
+        return None
+
+
+def _is_muon_parameter(param_name: str, param: torch.nn.Parameter, exclude_keywords: Set[str]) -> bool:
+    """Heuristic to decide if a parameter should be optimized with Muon."""
+    if param is None or not param.requires_grad:
+        return False
+    if param.ndim < 2:
+        return False
+    if param.shape[-1] <= 1 or param.shape[-2] <= 1:
+        return False
+    lowered = param_name.lower()
+    return not any(keyword in lowered for keyword in exclude_keywords)
+
+
+def _group_parameters_for_optimizer(
+    trainer,
+    use_muon: bool,
+    exclude_keywords: Set[str],
+) -> tuple[list[torch.nn.Parameter], list[torch.nn.Parameter], list[torch.nn.Parameter]]:
+    """Split parameters into (muon, adam_decay, adam_no_decay) groups."""
+    decay_parameters = trainer.get_decay_parameter_names(trainer.model)
+    muon_params: list[torch.nn.Parameter] = []
+    adam_decay: list[torch.nn.Parameter] = []
+    adam_no_decay: list[torch.nn.Parameter] = []
+    for name, param in trainer.model.named_parameters():
+        if not param.requires_grad:
+            continue
+        if use_muon and _is_muon_parameter(name, param, exclude_keywords):
+            muon_params.append(param)
+            continue
+        if name in decay_parameters:
+            adam_decay.append(param)
+        else:
+            adam_no_decay.append(param)
+    return muon_params, adam_decay, adam_no_decay
+
+
+def _create_adamw_optimizer(
+    trainer,
+    adam_decay: Sequence[torch.nn.Parameter],
+    adam_no_decay: Sequence[torch.nn.Parameter],
+):
+    """Instantiate an AdamW optimizer with standard betas."""
+    optimizer_grouped_parameters = []
+    if adam_decay:
+        optimizer_grouped_parameters.append({
+            "params": list(adam_decay),
+            "weight_decay": trainer.args.weight_decay,
+        })
+    if adam_no_decay:
+        optimizer_grouped_parameters.append({
+            "params": list(adam_no_decay),
+            "weight_decay": 0.0,
+        })
+    if not optimizer_grouped_parameters:
+        optimizer_grouped_parameters.append({
+            "params": [p for p in trainer.model.parameters() if p.requires_grad],
+            "weight_decay": trainer.args.weight_decay,
+        })
+    optimizer = AdamW(
+        optimizer_grouped_parameters,
+        lr=trainer.args.learning_rate,
+        betas=(0.9, 0.999),
+        eps=trainer.args.adam_epsilon,
+        weight_decay=trainer.args.weight_decay,
+    )
+    logger.info(
+        "Using AdamW optimizer with %d decay and %d no-decay parameter groups.",
+        1 if adam_decay else 0,
+        1 if adam_no_decay else 0,
+    )
+    return optimizer
+
+
+def _create_adafactor_optimizer(
+    trainer,
+    adam_decay: Sequence[torch.nn.Parameter],
+    adam_no_decay: Sequence[torch.nn.Parameter],
+):
+    """Instantiate an Adafactor optimizer with optional decoupled weight decay groups."""
+    optimizer_grouped_parameters = []
+    if adam_decay:
+        optimizer_grouped_parameters.append({
+            "params": list(adam_decay),
+            "weight_decay": trainer.args.weight_decay,
+        })
+    if adam_no_decay:
+        optimizer_grouped_parameters.append({
+            "params": list(adam_no_decay),
+            "weight_decay": 0.0,
+        })
+    if not optimizer_grouped_parameters:
+        optimizer_grouped_parameters.append({
+            "params": [p for p in trainer.model.parameters() if p.requires_grad],
+            "weight_decay": trainer.args.weight_decay,
+        })
+    optimizer = Adafactor(
+        optimizer_grouped_parameters,
+        lr=trainer.args.learning_rate,
+        relative_step=False,
+        scale_parameter=False,
+        warmup_init=False,
+    )
+    logger.info(
+        "Using Adafactor optimizer with %d decay and %d no-decay parameter groups.",
+        1 if adam_decay else 0,
+        1 if adam_no_decay else 0,
+    )
+    return optimizer
+
+
+def _create_muon_optimizer(
+    trainer,
+    muon_params: Sequence[torch.nn.Parameter],
+    adam_decay: Sequence[torch.nn.Parameter],
+    adam_no_decay: Sequence[torch.nn.Parameter],
+    muon_lr: float,
+    muon_momentum: float,
+):
+    """Instantiate Muon optimizer (single-device or distributed variant) with auxiliary Adam groups."""
+    if not muon_params:
+        raise ValueError("Muon optimizer selected but no eligible parameters were found.")
+    try:
+        from muon import MuonWithAuxAdam, SingleDeviceMuonWithAuxAdam
+    except ImportError as exc:
+        raise ImportError(
+            "Muon optimizer requested but the 'muon-optimizer' package is not installed. "
+            "Install it with `pip install muon-optimizer`."
+        ) from exc
+
+    betas = (0.9, 0.999)
+    param_groups: list[dict] = []
+    if adam_decay:
+        param_groups.append({
+            "params": list(adam_decay),
+            "lr": trainer.args.learning_rate,
+            "betas": betas,
+            "eps": trainer.args.adam_epsilon,
+            "weight_decay": trainer.args.weight_decay,
+            "use_muon": False,
+        })
+    if adam_no_decay:
+        param_groups.append({
+            "params": list(adam_no_decay),
+            "lr": trainer.args.learning_rate,
+            "betas": betas,
+            "eps": trainer.args.adam_epsilon,
+            "weight_decay": 0.0,
+            "use_muon": False,
+        })
+    param_groups.append({
+        "params": list(muon_params),
+        "lr": float(muon_lr),
+        "momentum": float(muon_momentum),
+        "weight_decay": trainer.args.weight_decay,
+        "use_muon": True,
+    })
+
+    use_distributed = torch.distributed.is_available() and torch.distributed.is_initialized()
+    optimizer_cls = MuonWithAuxAdam if use_distributed else SingleDeviceMuonWithAuxAdam
+    optimizer = optimizer_cls(param_groups)
+    logger.info(
+        "Using Muon optimizer (distributed=%s) with %d muon params, %d adam decay params, %d adam no-decay params.",
+        use_distributed,
+        len(muon_params),
+        len(adam_decay),
+        len(adam_no_decay),
+    )
+    if use_distributed is False and getattr(trainer.args, "world_size", 1) > 1:
+        logger.warning(
+            "Muon optimizer initialized with single-device variant before torch.distributed was fully initialised. "
+            "If you intended to run distributed training, ensure the process group is initialized prior to optimizer creation."
+        )
+    return optimizer
 
 
 def _log_refine_dataset_stats(dataset, split_name: str, sample_limit: int = 3) -> None:
@@ -191,6 +422,8 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
                  loss_variant: str = 'standard', focal_gamma: float = 2.0,
                  focal_alpha: Optional[float] = 0.25, eos_weight: float = 1.0,
                  position_weight_scheme: str = 'none', position_weight_max: float = 1.0,
+                 optimizer_choice: str = 'adamw', muon_learning_rate: Optional[float] = None,
+                 muon_momentum: float = 0.95, muon_exclude_keywords: Optional[Iterable[str] | str] = None,
                  **kwargs):
         super().__init__(**kwargs)
         self.label_smoothing = label_smoothing
@@ -203,6 +436,10 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
         self.eos_weight = float(eos_weight)
         self.position_weight_scheme = (position_weight_scheme or 'none').lower()
         self.position_weight_max = float(position_weight_max)
+        self.optimizer_choice = (optimizer_choice or 'adamw').lower()
+        self.muon_learning_rate = muon_learning_rate
+        self.muon_momentum = float(muon_momentum)
+        self.muon_exclude_keywords = _normalize_muon_exclusions(muon_exclude_keywords)
         self._reset_refine_tracker()
 
     def _reset_refine_tracker(self) -> None:
@@ -311,34 +548,36 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
         super().log(logs_copy, *args, **kwargs)
 
     def create_optimizer(self):
-        """Create AdamW optimizer with proper beta parameters and weight decay."""
+        """Create optimizer (AdamW or Muon) based on configuration."""
         if self.optimizer is None:
-            decay_parameters = self.get_decay_parameter_names(self.model)
-            optimizer_grouped_parameters = [
-                {
-                    "params": [
-                        p for n, p in self.model.named_parameters()
-                        if (n in decay_parameters and p.requires_grad)
-                    ],
-                    "weight_decay": self.args.weight_decay,
-                },
-                {
-                    "params": [
-                        p for n, p in self.model.named_parameters()
-                        if (n not in decay_parameters and p.requires_grad)
-                    ],
-                    "weight_decay": 0.0,
-                },
-            ]
-            
-            # Use standard AdamW parameters instead of aggressive ones
-            self.optimizer = AdamW(
-                optimizer_grouped_parameters,
-                lr=self.args.learning_rate,
-                betas=(0.9, 0.999),  # Standard AdamW betas
-                eps=self.args.adam_epsilon,
-                weight_decay=self.args.weight_decay,
+            muon_params, adam_decay, adam_no_decay = _group_parameters_for_optimizer(
+                self,
+                use_muon=self.optimizer_choice == 'muon',
+                exclude_keywords=self.muon_exclude_keywords,
             )
+
+            if self.optimizer_choice == 'muon':
+                muon_lr = self.muon_learning_rate if self.muon_learning_rate is not None else self.args.learning_rate
+                self.optimizer = _create_muon_optimizer(
+                    self,
+                    muon_params=muon_params,
+                    adam_decay=adam_decay,
+                    adam_no_decay=adam_no_decay,
+                    muon_lr=muon_lr,
+                    muon_momentum=self.muon_momentum,
+                )
+            elif self.optimizer_choice == 'adafactor':
+                self.optimizer = _create_adafactor_optimizer(
+                    self,
+                    adam_decay=adam_decay,
+                    adam_no_decay=adam_no_decay,
+                )
+            else:
+                self.optimizer = _create_adamw_optimizer(
+                    self,
+                    adam_decay=adam_decay,
+                    adam_no_decay=adam_no_decay,
+                )
         return self.optimizer
         
     def create_scheduler(self, num_training_steps: int, optimizer: torch.optim.Optimizer = None):
@@ -405,6 +644,31 @@ def main():
     parser.add_argument('--gradient_accumulation_steps', type=int, default=1)
     parser.add_argument('--learning_rate', type=float, default=5e-5)
     parser.add_argument('--weight_decay', type=float, default=0.01)
+    env_optimizer = _env_str('ARC_TORCH_OPTIMIZER') or _env_str('ARC_OPTIMIZER')
+    if env_optimizer:
+        lowered = env_optimizer.lower()
+        if lowered in ('adamw', 'muon', 'adafactor'):
+            env_optimizer = lowered
+        else:
+            logger.warning("Unrecognized ARC_TORCH_OPTIMIZER '%s'; falling back to adamw.", env_optimizer)
+            env_optimizer = None
+    parser.add_argument('--optimizer', type=str, default=env_optimizer or 'adamw', choices=['adamw', 'muon', 'adafactor'],
+                        help="Which optimizer to use for PyTorch training")
+
+    env_muon_lr = _env_float('ARC_TORCH_MUON_LR')
+    parser.add_argument('--muon_learning_rate', type=float, default=env_muon_lr,
+                        help="Optional override for Muon parameter group learning rate")
+
+    env_muon_momentum = _env_float('ARC_TORCH_MUON_MOMENTUM')
+    parser.add_argument('--muon_momentum', type=float,
+                        default=env_muon_momentum if env_muon_momentum is not None else 0.95,
+                        help="Momentum hyperparameter for Muon optimizer")
+
+    env_muon_exclude = _env_str('ARC_TORCH_MUON_EXCLUDE',
+                                'bias,layernorm,norm,embedding,embeddings,lm_head')
+    parser.add_argument('--muon_exclude_keywords', type=str,
+                        default=env_muon_exclude,
+                        help="Comma-separated substrings of parameter names to exclude from Muon; include 'none' to drop defaults")
     parser.add_argument('--warmup_ratio', type=float, default=0.1)
     parser.add_argument('--save_steps', type=int, default=500)
     parser.add_argument('--logging_steps', type=int, default=100)
@@ -1175,6 +1439,8 @@ def main():
                              loss_variant: str = 'standard', label_smoothing: float = 0.0,
                              focal_gamma: float = 2.0, focal_alpha: Optional[float] = 0.25,
                              eos_weight: float = 1.0, position_weight_scheme: str = 'none', position_weight_max: float = 1.0,
+                             optimizer_choice: str = 'adamw', muon_learning_rate: Optional[float] = None,
+                             muon_momentum: float = 0.95, muon_exclude_keywords: Optional[Iterable[str] | str] = None,
                              **kwargs):
                     super().__init__(**kwargs)
                     self.max_grad_norm = max_grad_norm
@@ -1187,6 +1453,36 @@ def main():
                     self.eos_weight = float(eos_weight)
                     self.position_weight_scheme = (position_weight_scheme or 'none').lower()
                     self.position_weight_max = float(position_weight_max)
+                    self.optimizer_choice = (optimizer_choice or 'adamw').lower()
+                    self.muon_learning_rate = muon_learning_rate
+                    self.muon_momentum = float(muon_momentum)
+                    self.muon_exclude_keywords = _normalize_muon_exclusions(muon_exclude_keywords)
+
+                def create_optimizer(self):
+                    if self.optimizer is None:
+                        use_muon = self.optimizer_choice == 'muon'
+                        muon_params, adam_decay, adam_no_decay = _group_parameters_for_optimizer(
+                            self,
+                            use_muon=use_muon,
+                            exclude_keywords=self.muon_exclude_keywords,
+                        )
+                        if use_muon:
+                            muon_lr = self.muon_learning_rate if self.muon_learning_rate is not None else self.args.learning_rate
+                            self.optimizer = _create_muon_optimizer(
+                                self,
+                                muon_params=muon_params,
+                                adam_decay=adam_decay,
+                                adam_no_decay=adam_no_decay,
+                                muon_lr=muon_lr,
+                                muon_momentum=self.muon_momentum,
+                            )
+                        else:
+                            self.optimizer = _create_adamw_optimizer(
+                                self,
+                                adam_decay=adam_decay,
+                                adam_no_decay=adam_no_decay,
+                            )
+                    return self.optimizer
 
                 def compute_loss(self, model, inputs, return_outputs=False):
                     inputs = self._prepare_inputs(inputs)
@@ -1264,6 +1560,10 @@ def main():
                 eos_weight=args.eos_weight,
                 position_weight_scheme=args.position_weight_scheme,
                 position_weight_max=args.position_weight_max,
+                optimizer_choice=args.optimizer,
+                muon_learning_rate=args.muon_learning_rate,
+                muon_momentum=args.muon_momentum,
+                muon_exclude_keywords=args.muon_exclude_keywords,
             )
             # Prefer new HF API: processing_class over tokenizer
             try:
@@ -1298,6 +1598,10 @@ def main():
                 eos_weight=args.eos_weight,
                 position_weight_scheme=args.position_weight_scheme,
                 position_weight_max=args.position_weight_max,
+                optimizer_choice=args.optimizer,
+                muon_learning_rate=args.muon_learning_rate,
+                muon_momentum=args.muon_momentum,
+                muon_exclude_keywords=args.muon_exclude_keywords,
             )
             try:
                 trainer = EnhancedSeq2SeqTrainer(processing_class=tokenizer, **_trainer_common)

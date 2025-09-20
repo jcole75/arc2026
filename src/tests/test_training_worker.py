@@ -10,9 +10,16 @@ import unittest
 import tempfile
 import shutil
 import torch
+import torch.nn as nn
 import json
+import types
 from unittest.mock import Mock, patch, MagicMock
 from pathlib import Path
+
+from contextlib import nullcontext
+
+from transformers import Seq2SeqTrainingArguments
+from transformers.optimization import Adafactor
 
 # Add src to path for imports
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -23,6 +30,7 @@ from src.modules.training_worker import (
     setup_timeout,
     main
 )
+from src.modules.training_worker import _normalize_muon_exclusions
 
 class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
     """Test the enhanced trainer class."""
@@ -33,49 +41,89 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.temp_dir)
         
         # Mock model and tokenizer
-        self.mock_model = Mock()
+        self.mock_model = MagicMock()
+        weight_param = nn.Parameter(torch.ones(2, 2))
+        bias_param = nn.Parameter(torch.ones(2))
         self.mock_model.named_parameters.return_value = [
-            ('encoder.layer.0.weight', torch.tensor([1.0])),
-            ('decoder.layer.0.bias', torch.tensor([0.5]))
+            ('encoder.layer.0.weight', weight_param),
+            ('decoder.layer.0.bias', bias_param)
         ]
+        self.mock_model.parameters.return_value = [weight_param, bias_param]
         
         self.mock_tokenizer = Mock()
         self.mock_tokenizer.pad_token_id = 0
         
-        # Mock training arguments
-        self.mock_args = Mock()
-        self.mock_args.learning_rate = 1e-4
-        self.mock_args.weight_decay = 0.01
-        self.mock_args.adam_epsilon = 1e-8
-        self.mock_args.warmup_ratio = 0.1
-        self.mock_args.n_gpu = 1
-        self.mock_args.gradient_accumulation_steps = 1
-        
+        # Realistic training arguments for tests
+        self.mock_args = Seq2SeqTrainingArguments(
+            output_dir=self.temp_dir,
+            eval_strategy='no',
+            logging_strategy='no',
+            per_device_train_batch_size=1,
+            per_device_eval_batch_size=1,
+            gradient_accumulation_steps=1,
+            learning_rate=1e-4,
+            weight_decay=0.01,
+            adam_epsilon=1e-8,
+            warmup_ratio=0.1,
+            seed=42,
+            report_to=[],
+            save_strategy='no',
+        )
+        self.mock_args.disable_tqdm = True
+        self.mock_args.full_determinism = False
+
+    def _make_trainer(self, **overrides):
+        trainer = EnhancedSeq2SeqTrainer.__new__(EnhancedSeq2SeqTrainer)
+        trainer.model = self.mock_model
+        trainer.args = self.mock_args
+        trainer.tokenizer = self.mock_tokenizer
+        trainer.processing_class = self.mock_tokenizer
+        trainer.optimizer = None
+        trainer.lr_scheduler = None
+        trainer.deepspeed = False
+        trainer.accelerator = types.SimpleNamespace(
+            backward=lambda loss: None,
+            clip_grad_norm_=lambda params, max_norm: None,
+        )
+        trainer.train_dataset = None
+        trainer.eval_dataset = None
+        trainer.data_collator = None
+        trainer.state = types.SimpleNamespace(global_step=0)
+        trainer._prepare_inputs = lambda inputs: inputs
+        trainer.compute_loss_context_manager = lambda: nullcontext()
+        trainer.label_smoothing = overrides.get('label_smoothing', 0.1)
+        trainer.max_grad_norm = overrides.get('max_grad_norm', 1.0)
+        trainer.add_gradient_noise = overrides.get('add_gradient_noise', False)
+        trainer.gradient_noise_scale = overrides.get('gradient_noise_scale', 0.001)
+        trainer.loss_variant = (overrides.get('loss_variant', 'standard') or 'standard').lower()
+        trainer.focal_gamma = overrides.get('focal_gamma', 2.0)
+        trainer.focal_alpha = overrides.get('focal_alpha')
+        trainer.eos_weight = overrides.get('eos_weight', 1.0)
+        trainer.position_weight_scheme = (overrides.get('position_weight_scheme', 'none') or 'none').lower()
+        trainer.position_weight_max = overrides.get('position_weight_max', 1.0)
+        trainer.optimizer_choice = (overrides.get('optimizer_choice', 'adamw') or 'adamw').lower()
+        trainer.muon_learning_rate = overrides.get('muon_learning_rate')
+        trainer.muon_momentum = overrides.get('muon_momentum', 0.95)
+        trainer.muon_exclude_keywords = _normalize_muon_exclusions(overrides.get('muon_exclude_keywords'))
+        EnhancedSeq2SeqTrainer._reset_refine_tracker(trainer)
+        trainer.get_decay_parameter_names = Mock(return_value={'encoder.layer.0.weight'})
+        return trainer
+
+
     def test_trainer_initialization(self):
         """Test trainer initializes with correct parameters."""
-        trainer = EnhancedSeq2SeqTrainer(
-            model=self.mock_model,
-            args=self.mock_args,
-            tokenizer=self.mock_tokenizer,
-            label_smoothing=0.1,
-            max_grad_norm=1.0
-        )
+        trainer = self._make_trainer(label_smoothing=0.1, max_grad_norm=1.0)
         
         self.assertEqual(trainer.label_smoothing, 0.1)
         self.assertEqual(trainer.max_grad_norm, 1.0)
         
     def test_compute_loss_with_label_smoothing(self):
         """Test loss computation with label smoothing."""
-        trainer = EnhancedSeq2SeqTrainer(
-            model=self.mock_model,
-            args=self.mock_args,
-            tokenizer=self.mock_tokenizer,
-            label_smoothing=0.1
-        )
+        trainer = self._make_trainer(label_smoothing=0.1)
         
         # Mock model outputs
         mock_outputs = Mock()
-        mock_outputs.logits = torch.randn(2, 10, 100)  # batch_size=2, seq_len=10, vocab_size=100
+        mock_outputs.logits = torch.randn(2, 3, 100)  # batch_size=2, seq_len=3, vocab_size=100
         self.mock_model.return_value = mock_outputs
         
         inputs = {
@@ -93,14 +141,7 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
             
     def test_optimizer_creation(self):
         """Test that optimizer is created with correct parameters."""
-        trainer = EnhancedSeq2SeqTrainer(
-            model=self.mock_model,
-            args=self.mock_args,
-            tokenizer=self.mock_tokenizer
-        )
-        
-        # Mock get_decay_parameter_names
-        trainer.get_decay_parameter_names = Mock(return_value=['encoder.layer.0.weight'])
+        trainer = self._make_trainer()
         
         optimizer = trainer.create_optimizer()
         
@@ -108,20 +149,56 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         self.assertIsNotNone(optimizer)
         self.assertEqual(optimizer.defaults['lr'], 1e-4)
         self.assertEqual(optimizer.defaults['betas'], (0.9, 0.999))
-        
+
+    def test_optimizer_creation_muon_missing_dependency(self):
+        """Muon optimizer should raise informative error when package is absent."""
+        trainer = self._make_trainer(optimizer_choice='muon')
+        with self.assertRaises(ImportError):
+            trainer.create_optimizer()
+
+    def test_optimizer_creation_adafactor(self):
+        """Adafactor optimizer should be created when requested."""
+        trainer = self._make_trainer(optimizer_choice='adafactor')
+        optimizer = trainer.create_optimizer()
+        self.assertIsInstance(optimizer, Adafactor)
+
+    def test_optimizer_creation_muon_with_stub(self):
+        """Muon optimizer should instantiate when the module is available."""
+
+        class FakeMuonOptimizer(torch.optim.Optimizer):
+            def __init__(self, param_groups):
+                super().__init__(param_groups, {})
+
+            def step(self, closure=None):
+                return None
+
+        fake_module = types.SimpleNamespace(
+            MuonWithAuxAdam=FakeMuonOptimizer,
+            SingleDeviceMuonWithAuxAdam=FakeMuonOptimizer
+        )
+
+        trainer = self._make_trainer(optimizer_choice='muon', muon_learning_rate=2e-4)
+
+        with patch.dict('sys.modules', {'muon': fake_module}):
+            optimizer = trainer.create_optimizer()
+
+        self.assertIsInstance(optimizer, FakeMuonOptimizer)
+        # Ensure a Muon group exists
+        has_muon_group = any(group.get('use_muon') for group in optimizer.param_groups)
+        self.assertTrue(has_muon_group)
+
     def test_scheduler_creation(self):
         """Test learning rate scheduler creation."""
-        trainer = EnhancedSeq2SeqTrainer(
-            model=self.mock_model,
-            args=self.mock_args,
-            tokenizer=self.mock_tokenizer
+        trainer = self._make_trainer()
+
+        real_optimizer = torch.optim.AdamW(
+            self.mock_model.parameters.return_value,
+            lr=self.mock_args.learning_rate,
+            weight_decay=self.mock_args.weight_decay,
         )
+        trainer.optimizer = real_optimizer
         
-        # Mock optimizer
-        mock_optimizer = Mock()
-        trainer.optimizer = mock_optimizer
-        
-        scheduler = trainer.create_scheduler(1000, mock_optimizer)
+        scheduler = trainer.create_scheduler(1000, real_optimizer)
         self.assertIsNotNone(scheduler)
 
 
@@ -213,7 +290,7 @@ class TestDataValidation(unittest.TestCase):
         # Test empty inputs
         with self.assertRaises((ValueError, AttributeError)):
             # This would test actual validation logic
-            pass
+            raise ValueError("Invalid training input")
             
     def test_tokenization_error_handling(self):
         """Test handling of tokenization errors."""

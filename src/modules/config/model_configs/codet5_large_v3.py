@@ -22,6 +22,9 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_generation_length': 600,
         'enable_token_filtering': True,
         'filter_tokens_early': False,
+        'force_from_flax': True,
+        'force_from_flax_convert_from_pt': True,
+        'force_from_flax_cache_dir': './model_caches/codet5_large_flax',        
         'bitsandbytes': {
             'enabled': False,
             'load_in_4bit': False,
@@ -81,19 +84,35 @@ MODEL_CONFIG: Dict[str, Any] = {
             'inference_aug_item_max_multiplier': 1.0,
             'low_item_threshold': 0,
         },
+        # Refine training configuration
         'refine': {
             'enabled': True,
-            'train_prob': 0.20,
-            'iterative_steps': 2,
-            'mask_frac_start': 0.70,
-            'mask_frac_end': 0.10,
-            'arc_only': True,
-            'add_confidence_masks': True
+            'train_prob': 0.80,          # fraction of TTT rows converted to refine pairs
+            'iterative_steps': 2,        # refine passes at inference
+            'mask_frac_start': 0.70,     # corruption fraction schedule (start)
+            'mask_frac_end': 0.10,       # ...end
+            'mask_mode': 'random_uniform', # corruption schedule sampler
+            'arc_only': True,            # only build refine rows for ARC prompts
+            'add_confidence_masks': True, # reserved flag; Mode-A only
+            # Mode-B (grid repair) settings
+            'mode_b_enable': False,
+            'mode_b_fraction': 0.40,
+            'mode_b_init': 'mixed',      # 'from_test_input' | 'random' | 'zeros' | 'mixed'
+            'mode_b_random_corrupt_min': 0.30,
+            'mode_b_random_corrupt_max': 0.70,
+            'mode_b_zero_start_prob': 0.05,
+            # Independent prompt masking
+            'prompt_mask_enable': True,
+            'prompt_mask_frac_start': 0.15,
+            'prompt_mask_frac_end': 0.05,
+            'prompt_mask_mode': 'random_uniform',
+            'prompt_mask_guard_digits': True,
+            'prompt_mask_marker_guard': r'^(solve:|train|test|input\d+|output\d+|tinput\d+|toutput\d+|[.,])$'
         },
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-        'eval_batch_size': 9 if not env_mod.USE_TPU else 4,
+        'eval_batch_size': 5 if not env_mod.USE_TPU else 4,
         'num_beams': 4,
         'num_return_sequences': 4,
         'top_k': 50,
@@ -113,17 +132,24 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_oom_retries': 5,
         'refine': {
             'during': {
-                'enabled': True,
+                'enabled': True,  # allow inference-time refine (overrides training.refine if desired)
+                'iterative_steps': 4,
+                'stop_if_stable_for': 2,
+                'mode_b_init_at_inference': 'mixed', # 'from_test_input' | 'random' | 'zeros' | 'mixed'
             },
             'after_vote': {
                 'enabled': True,
-                'model_path': None,
-                'top_k': 2,
-                'iterative_steps': 3,
-                'apply_masking': True,
-                'mask_frac_start': 0.70,
-                'mask_frac_end': 0.40,
-                'add_confidence_masks': False,
+                'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
+                'top_k': 1,               # number of top-voted unique predictions to refine per task
+                'iterative_steps': 2,     # refine passes for this phase (override)
+                'apply_masking': True,    # mask drafts before refining
+                'mask_frac_start': 0.70,  # corruption schedule start
+                'mask_frac_end': 0.40,    # corruption schedule end
+                'add_confidence_masks': False, # reserved flag; not used yet
+                'mode_b_enable': False,
+                'mode_b_init': 'from_test_input',
+                'stop_if_stable_for': 2,
+                # optional overrides for generation during refine
                 'temperature': None,
                 'num_beams': None,
                 'top_p': None,

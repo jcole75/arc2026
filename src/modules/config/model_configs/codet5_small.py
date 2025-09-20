@@ -10,14 +10,14 @@ from ..model_common import (
     Z_SCORE_THRESHOLD,
 )
 
-MODEL_PATH = '/kaggle/input/codet5-small'  # default baseline; override MODEL_PATHS env for refine checkpoints
+MODEL_PATH = '/kaggle/input/arc_codet5_small_refiner_latest' #codet5-small'  # default baseline; override MODEL_PATHS env for refine checkpoints
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: Dict[str, Any] = {
     'general': {
         'model_type': 'seq2seq',
         'airv_enabled': True,
-        'ttt_enabled': False,
+        'ttt_enabled': True,
         'max_input_length': 3200,
         'max_target_length': 800,
         'max_generation_length': 800,
@@ -114,7 +114,7 @@ MODEL_CONFIG: Dict[str, Any] = {
             'arc_only': True,            # only build refine rows for ARC prompts
             'add_confidence_masks': True, # reserved flag; Mode-A only
             # Mode-B (grid repair) settings
-            'mode_b_enable': True,
+            'mode_b_enable': False,
             'mode_b_fraction': 0.40,
             'mode_b_init': 'mixed',      # 'from_test_input' | 'random' | 'zeros' | 'mixed'
             'mode_b_random_corrupt_min': 0.30,
@@ -131,7 +131,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-        'eval_batch_size': 6 if not env_mod.USE_TPU else 5,
+        'eval_batch_size': 1 if not env_mod.USE_TPU else 5,
         'num_beams': 4,
         'num_return_sequences': 4,
         'top_k': 50,
@@ -153,13 +153,13 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         'refine': {
             'during': {
-                'enabled': False,  # allow inference-time refine (overrides training.refine if desired)
+                'enabled': True,  # allow inference-time refine (overrides training.refine if desired)
                 'iterative_steps': 5,
                 'stop_if_stable_for': 2,
                 'mode_b_init_at_inference': 'mixed', # 'from_test_input' | 'random' | 'zeros' | 'mixed'
             },
             'after_vote': {
-                'enabled': False,
+                'enabled': True,
                 'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
                 'top_k': 1,               # number of top-voted unique predictions to refine per task
                 'iterative_steps': 4,     # refine passes for this phase (override)
@@ -167,7 +167,7 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'mask_frac_start': 0.70,  # corruption schedule start
                 'mask_frac_end': 0.40,    # corruption schedule end
                 'add_confidence_masks': False, # reserved flag; not used yet
-                'mode_b_enable': True,
+                'mode_b_enable': False,
                 'mode_b_init': 'from_test_input',
                 'stop_if_stable_for': 2,
                 # optional overrides for generation during refine
