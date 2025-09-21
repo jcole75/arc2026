@@ -16,6 +16,7 @@ import json
 import gc
 import traceback
 import csv
+import glob
 from typing import Optional
 from pathlib import Path
 from datetime import datetime
@@ -78,6 +79,27 @@ def _safe_gpu_clear():
     gc.collect()
     if torch and torch.cuda.is_available():
         torch.cuda.empty_cache()
+
+_MODEL_FILE_PATTERNS = [
+    "pytorch_model.bin",
+    "pytorch_model-*.bin",
+    "pytorch_model-*-of-*.bin",
+    "pytorch_model.safetensors",
+    "pytorch_model-*.safetensors",
+    "model.safetensors",
+    "model-*.safetensors",
+    "model.bin",
+    "flax_model.msgpack",
+]
+
+
+def _directory_has_model_weights(directory: Optional[str]) -> bool:
+    if not directory or not os.path.isdir(directory):
+        return False
+    for pattern in _MODEL_FILE_PATTERNS:
+        if glob.glob(os.path.join(directory, pattern)):
+            return True
+    return False
 def _resolve_scalar(value):
     if isinstance(value, (list, tuple)):
         return value[0] if value else None
@@ -620,8 +642,7 @@ def resolve_refine_model_path(rfv_settings: dict, default_model_path: str) -> st
         return mp
     # 2) try reload
     try:
-        saved_files = ['config.json', 'pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin']
-        if os.path.isdir(RELOAD_PATH) and any(os.path.exists(os.path.join(RELOAD_PATH, f)) for f in saved_files):
+        if _directory_has_model_weights(RELOAD_PATH):
             return RELOAD_PATH
     except Exception:
         pass
@@ -1332,8 +1353,7 @@ def main():
                                 if log_dir:
                                     args['log_dir'] = log_dir
                                 train_distributed(model_path_current, ds_pt, pre_out, args)
-                                saved_files = ['pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin']
-                                saved = any(os.path.exists(os.path.join(pre_out, f)) for f in saved_files)
+                                saved = _directory_has_model_weights(pre_out)
                                 if saved:
                                     print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
                                     model_path_current = pre_out
@@ -1432,8 +1452,7 @@ def main():
                                 if hasattr(current_run_logger, 'run_id'):
                                     args['run_id'] = current_run_logger.run_id
                                 train_distributed(model_path_current, ds_pt, pre_out, args)
-                                saved_files = ['pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin', 'flax_model.msgpack']
-                                saved = any(os.path.exists(os.path.join(pre_out, f)) for f in saved_files)
+                                saved = _directory_has_model_weights(pre_out)
                                 if saved:
                                     print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
                                     model_path_current = pre_out
@@ -1514,8 +1533,7 @@ def main():
                         if hasattr(current_run_logger, 'run_id'):
                             args['run_id'] = current_run_logger.run_id
                         train_distributed(model_path_current, ds_pt, pre_out, args)
-                        saved_files = ['pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin']
-                        saved = any(os.path.exists(os.path.join(pre_out, f)) for f in saved_files)
+                        saved = _directory_has_model_weights(pre_out)
                         if saved:
                             print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
                             model_path_current = pre_out
@@ -1606,8 +1624,7 @@ def main():
                             args['run_id'] = current_run_logger.run_id
                         print(f" Starting TTT training for ensemble {run_num+1}...")
                         train_distributed(model_path_current, train_ds, ensemble_paths[run_num], args)
-                        saved_files = ['pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin', 'flax_model.msgpack']
-                        saved = any(os.path.exists(os.path.join(ensemble_paths[run_num], f)) for f in saved_files)
+                        saved = _directory_has_model_weights(ensemble_paths[run_num])
                         if saved:
                             print(f" ✅ TTT ensemble {run_num+1} completed successfully")
                             success = True
