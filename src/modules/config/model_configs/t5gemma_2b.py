@@ -59,7 +59,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'gradient_checkpointing': True,
         'use_bf16': True,
         'use_fp16': False,
-        'train_batch_size': 10 if not env_mod.USE_FLAX else 3,
+        'train_batch_size': 6 if not env_mod.USE_FLAX else 3,
         'trainable_layer_patterns': None,
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         'logging_steps': 10,
@@ -78,7 +78,8 @@ MODEL_CONFIG: Dict[str, Any] = {
         'rearc_pretraining': {
             'enabled': True,
             'include': None,
-            'exclude': None,
+            # 'exclude': None,
+            'exclude': ['ARC-1 eval'],
             'shuffle': True,
             'use_generators': True,
             'augment': True,

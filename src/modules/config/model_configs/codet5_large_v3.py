@@ -22,8 +22,8 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_generation_length': 600,
         'enable_token_filtering': True,
         'filter_tokens_early': False,
-        'force_from_flax': True,
-        'force_from_flax_convert_from_pt': True,
+        'force_from_flax': False,
+        'force_from_flax_convert_from_pt': False,
         'force_from_flax_cache_dir': './model_caches/codet5_large_flax',        
         'bitsandbytes': {
             'enabled': False,
@@ -112,7 +112,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-        'eval_batch_size': 5 if not env_mod.USE_FLAX else 9,
+        'eval_batch_size': 9 if not env_mod.USE_FLAX else 9,
         'num_beams': 4,
         'num_return_sequences': 4,
         'top_k': 50,

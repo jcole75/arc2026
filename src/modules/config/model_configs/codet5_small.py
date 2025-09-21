@@ -10,14 +10,14 @@ from ..model_common import (
     Z_SCORE_THRESHOLD,
 )
 
-MODEL_PATH = '/kaggle/input/arc_codet5_small_refiner_latest' #codet5-small'  # default baseline; override MODEL_PATHS env for refine checkpoints
+MODEL_PATH = 'model_fine_tuned' #/kaggle/input/arc_codet5_small_refiner_latest' #codet5-small'  # default baseline; override MODEL_PATHS env for refine checkpoints
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: Dict[str, Any] = {
     'general': {
         'model_type': 'seq2seq',
         'airv_enabled': True,
-        'ttt_enabled': True,
+        'ttt_enabled': False,
         'max_input_length': 3200,
         'max_target_length': 800,
         'max_generation_length': 800,
@@ -59,7 +59,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'gradient_checkpointing': False,
         'use_bf16': True,
         'use_fp16': False,
-        'train_batch_size': 2,
+        'train_batch_size': 1,
         'trainable_layer_patterns': None,
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         'logging_steps': 10,
@@ -131,7 +131,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-        'eval_batch_size': 1 if not env_mod.USE_FLAX else 5,
+        'eval_batch_size': 6,
         'num_beams': 4,
         'num_return_sequences': 4,
         'top_k': 50,
