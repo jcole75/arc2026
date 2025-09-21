@@ -62,6 +62,8 @@ BUFFER_TIME = _env.BUFFER_TIME
 DEBUG_MODE = _env.DEBUG_MODE
 VERBOSE_LOGGING = _env.VERBOSE_LOGGING
 USE_TPU = _env.USE_TPU
+USE_FLAX_GPU = _env.USE_FLAX_GPU
+USE_FLAX = _env.USE_FLAX
 ENVIRONMENT = _env.ENVIRONMENT
 IS_KAGGLE = _env.IS_KAGGLE
 IS_LOCAL = _env.IS_LOCAL
@@ -147,6 +149,8 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None, no
         _env.DEBUG_MODE = notebook_config.get('DEBUG_MODE', _env.DEBUG_MODE)
         _env.VERBOSE_LOGGING = notebook_config.get('VERBOSE_LOGGING', _env.VERBOSE_LOGGING)
         _env.USE_TPU = notebook_config.get('USE_TPU', _env.USE_TPU)
+        _env.USE_FLAX_GPU = notebook_config.get('USE_FLAX_GPU', _env.USE_FLAX_GPU)
+        _env.USE_FLAX = _env.USE_TPU or _env.USE_FLAX_GPU
 
         if 'TOTAL_TIME_HOURS' in notebook_config:
             _env.TOTAL_TIME = int(notebook_config['TOTAL_TIME_HOURS'] * 60 * 60)
@@ -195,6 +199,8 @@ def apply_notebook_config(notebook_config=None, notebook_model_settings=None, no
         'DEBUG_MODE': _env.DEBUG_MODE,
         'VERBOSE_LOGGING': _env.VERBOSE_LOGGING,
         'USE_TPU': _env.USE_TPU,
+        'USE_FLAX_GPU': _env.USE_FLAX_GPU,
+        'USE_FLAX': _env.USE_FLAX,
         'TOTAL_TIME': _env.TOTAL_TIME,
         'BUFFER_TIME': _env.BUFFER_TIME,
         'START_TIME': _env.START_TIME,

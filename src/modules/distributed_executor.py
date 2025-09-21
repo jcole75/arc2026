@@ -11,7 +11,7 @@ from .config import START_TIME, TOTAL_TIME, BUFFER_TIME, TRAIN_DATA_DISK_PATH
 from . import config
 
 # Conditional imports to avoid JAX initialization conflicts
-if not config.USE_TPU:
+if not config.USE_FLAX:
     try:
         import torch
         import torch.multiprocessing as mp
@@ -62,14 +62,17 @@ def train_distributed(model_path: str, dataset, reload_path: str, train_args: Di
             'sdpa_attention_fallback_on_error': True
         })
 
-    if config.USE_TPU:
-        train_distributed_tpu(model_path, dataset, reload_path, train_args)
+    if config.USE_FLAX:
+        target_device = "tpu" if config.USE_TPU else "gpu"
+        train_distributed_flax(model_path, dataset, reload_path, train_args, target_device)
     else:
         train_distributed_gpu(model_path, dataset, reload_path, train_args)
 
-def train_distributed_tpu(model_path: str, dataset, reload_path: str, train_args: Dict) -> None:
+
+def train_distributed_flax(model_path: str, dataset, reload_path: str, train_args: Dict, target_device: str) -> None:
     from datasets import Dataset  # Local import
-    print(f"Launching TPU training for {os.path.basename(model_path)}...")
+    device_label = target_device.upper()
+    print(f"Launching Flax training on {device_label} for {os.path.basename(model_path)}...")
     elapsed = time.time() - START_TIME
     timeout = max(300, TOTAL_TIME - elapsed - BUFFER_TIME - 60)
 
@@ -134,6 +137,32 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str, train_args
         }
     }
 
+    # Allow optional GPU-specific batch size override while respecting per-model defaults
+    if target_device == "gpu":
+        original_bs = int(flax_config["training_args"].get("per_device_train_batch_size", 8) or 1)
+        env_override_raw = os.environ.get("FLAX_GPU_PER_DEVICE_BATCH", "").strip()
+        config_override = train_args.get('flax_gpu_per_device_batch_size')
+        override_bs = None
+        if config_override is not None:
+            try:
+                override_bs = int(config_override)
+            except (TypeError, ValueError):
+                print(f"[Flax][GPU] Ignoring invalid config override for per-device batch size: {config_override}")
+                override_bs = None
+        if override_bs is None and env_override_raw:
+            try:
+                override_bs = int(env_override_raw)
+            except ValueError:
+                print(f"[Flax][GPU] Ignoring invalid FLAX_GPU_PER_DEVICE_BATCH value: {env_override_raw}")
+                override_bs = None
+        if override_bs is not None:
+            if override_bs <= 0:
+                print(f"[Flax][GPU] Override batch size must be positive. Received {override_bs}. Skipping override.")
+            elif override_bs != original_bs:
+                print(f"[Flax][GPU] Adjusting per-device batch size from {original_bs} to {override_bs} (override).")
+                flax_config["training_args"]["per_device_train_batch_size"] = override_bs
+                train_args['per_device_train_batch_size'] = override_bs
+
     config_path = os.path.join(reload_path, "flax_config.json")
     with open(config_path, 'w') as f:
         json.dump(flax_config, f, indent=2)
@@ -145,14 +174,36 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str, train_args
     env.update({
         "OMP_NUM_THREADS": "1",
         "PYTHONUNBUFFERED": "1",
-        "JAX_PLATFORMS": "tpu,cpu",
-        "PJRT_DEVICE": "TPU",
-        "CUDA_VISIBLE_DEVICES": "",
         "TF_CPP_MIN_LOG_LEVEL": "0",
-        "XLA_PYTHON_CLIENT_PREALLOCATE": "false"
+        "XLA_PYTHON_CLIENT_PREALLOCATE": "false",
+        "FLAX_TARGET_DEVICE": target_device,
     })
-    if 'LD_LIBRARY_PATH' in env:
-        env['LD_LIBRARY_PATH'] = ':'.join(p for p in env['LD_LIBRARY_PATH'].split(':') if 'torch_xla' not in p)
+
+    if target_device == "tpu":
+        env.update({
+            "JAX_PLATFORMS": "tpu,cpu",
+            "PJRT_DEVICE": "TPU",
+            "CUDA_VISIBLE_DEVICES": "",
+        })
+        if 'LD_LIBRARY_PATH' in env:
+            env['LD_LIBRARY_PATH'] = ':'.join(p for p in env['LD_LIBRARY_PATH'].split(':') if 'torch_xla' not in p)
+    else:
+        env.update({
+            "JAX_PLATFORMS": env.get("JAX_PLATFORMS", "cuda,cpu"),
+        })
+        env.pop("PJRT_DEVICE", None)
+        env.pop("CUDA_VISIBLE_DEVICES", None)
+        env.pop("TPU_LIBRARY_PATH", None)
+        env.setdefault("XLA_PYTHON_CLIENT_ALLOCATOR", "platform")
+        extra_flags = os.environ.get(
+            "FLAX_GPU_XLA_FLAGS",
+            "--xla_gpu_autotune_level=1 --xla_gpu_enable_latency_hiding_scheduler=false --xla_gpu_force_compilation_parallelism=1",
+        ).strip()
+        if extra_flags:
+            existing_flags = env.get("XLA_FLAGS", "").strip()
+            if extra_flags not in existing_flags:
+                combined_flags = f"{existing_flags} {extra_flags}".strip()
+                env["XLA_FLAGS"] = combined_flags
 
     process = None
     try:
@@ -162,20 +213,20 @@ def train_distributed_tpu(model_path: str, dataset, reload_path: str, train_args
         process.stdout.close()
         process.wait(timeout=timeout)
         if process.returncode != 0:
-            raise RuntimeError(f"TPU training failed with code {process.returncode}")
-        print("TPU training completed!")
+            raise RuntimeError(f"Flax training on {device_label} failed with code {process.returncode}")
+        print(f"Flax training on {device_label} completed!")
     except subprocess.TimeoutExpired:
-        print(f"TPU training timed out after {timeout}s.")
+        print(f"Flax training on {device_label} timed out after {timeout}s.")
         if process:
             process.kill()
             process.wait()
-        raise RuntimeError(f"TPU training timed out after {timeout}s.")
+        raise RuntimeError(f"Flax training on {device_label} timed out after {timeout}s.")
     except Exception as e:
-        print(f"TPU training failed: {e}")
+        print(f"Flax training on {device_label} failed: {e}")
         if process and process.returncode is None:
             process.kill()
             process.wait()
-        raise RuntimeError(f"TPU training failed: {e}") from e
+        raise RuntimeError(f"Flax training on {device_label} failed: {e}") from e
     finally:
         for f in [train_csv, config_path]:
             if os.path.exists(f):
@@ -299,13 +350,15 @@ def predict_distributed(model_path: str, infer_data: Dict, keys: List[str], sett
             'flash_attention_fallback_on_error': True
         })
 
-    if config.USE_TPU:
-        return predict_distributed_tpu(model_path, infer_data, keys, settings)
+    if config.USE_FLAX:
+        target_device = "tpu" if config.USE_TPU else "gpu"
+        return predict_distributed_flax(model_path, infer_data, keys, settings, target_device)
     else:
         return predict_distributed_gpu(model_path, infer_data, keys, settings)
 
-def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str], settings: Dict) -> Dict[str, List[Dict[str, Any]]]:
-    print(f"Launching TPU inference for {os.path.basename(model_path)}... Total keys: {len(keys)}")
+def predict_distributed_flax(model_path: str, infer_data: Dict, keys: List[str], settings: Dict, target_device: str) -> Dict[str, List[Dict[str, Any]]]:
+    device_label = target_device.upper()
+    print(f"Launching Flax inference on {device_label} for {os.path.basename(model_path)}... Total keys: {len(keys)}")
     elapsed = time.time() - START_TIME
     timeout = max(120, TOTAL_TIME - elapsed - BUFFER_TIME - 60)
     input_csv = "/kaggle/working/tpu_inference_input.csv"
@@ -332,7 +385,7 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str], 
     # Dtype selection
     train_set = config.MODEL_SETTINGS.get(model_path, {}).get('training', {})
     dtype = 'bfloat16' if train_set.get('use_bf16', False) else 'float16' if train_set.get('use_fp16', False) else 'bfloat16'
-    print(f"Using dtype '{dtype}' for TPU inference.")
+    print(f"Using dtype '{dtype}' for Flax inference on {device_label}.")
 
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flax_tpu_inference.py")
     cmd = [
@@ -364,12 +417,36 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str], 
     env.update({
         "OMP_NUM_THREADS": "1",
         "PYTHONUNBUFFERED": "1",
-        "JAX_PLATFORMS": "",
         "TF_CPP_MIN_LOG_LEVEL": "0",
-        "XLA_PYTHON_CLIENT_PREALLOCATE": "false"
+        "XLA_PYTHON_CLIENT_PREALLOCATE": "false",
+        "FLAX_TARGET_DEVICE": target_device,
     })
-    if 'LD_LIBRARY_PATH' in env:
-        env['LD_LIBRARY_PATH'] = ':'.join(p for p in env['LD_LIBRARY_PATH'].split(':') if 'torch_xla' not in p)
+
+    if target_device == "tpu":
+        env.update({
+            "JAX_PLATFORMS": "",
+            "PJRT_DEVICE": "TPU",
+            "CUDA_VISIBLE_DEVICES": "",
+        })
+        if 'LD_LIBRARY_PATH' in env:
+            env['LD_LIBRARY_PATH'] = ':'.join(p for p in env['LD_LIBRARY_PATH'].split(':') if 'torch_xla' not in p)
+    else:
+        env.update({
+            "JAX_PLATFORMS": env.get("JAX_PLATFORMS", "cuda,cpu"),
+        })
+        env.pop("PJRT_DEVICE", None)
+        env.pop("CUDA_VISIBLE_DEVICES", None)
+        env.pop("TPU_LIBRARY_PATH", None)
+        env.setdefault("XLA_PYTHON_CLIENT_ALLOCATOR", "platform")
+        extra_flags = os.environ.get(
+            "FLAX_GPU_XLA_FLAGS",
+            "--xla_gpu_autotune_level=1 --xla_gpu_enable_latency_hiding_scheduler=false --xla_gpu_force_compilation_parallelism=1",
+        ).strip()
+        if extra_flags:
+            existing_flags = env.get("XLA_FLAGS", "").strip()
+            if extra_flags not in existing_flags:
+                combined_flags = f"{existing_flags} {extra_flags}".strip()
+                env["XLA_FLAGS"] = combined_flags
 
     process = None
     try:
@@ -379,7 +456,7 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str], 
         process.stdout.close()
         process.wait(timeout=timeout)
         if process.returncode != 0:
-            raise RuntimeError(f"TPU inference failed with code {process.returncode}")
+            raise RuntimeError(f"Flax inference on {device_label} failed with code {process.returncode}")
 
         df = pd.read_csv(output_csv)
         results = {k: [] for k in keys}
@@ -395,21 +472,21 @@ def predict_distributed_tpu(model_path: str, infer_data: Dict, keys: List[str], 
             prompt = row.get('prompt', 'PROMPT_NOT_AVAILABLE_IN_CSV')
             results[key].append({'prompt': prompt, 'texts': texts, 'decoder': dec})
         total = sum(len(v) for v in results.values())
-        print(f"TPU inference complete. Total results: {total} across {len(keys)} tasks")
+        print(f"Flax inference on {device_label} complete. Total results: {total} across {len(keys)} tasks")
         return results
     except subprocess.TimeoutExpired:
-        print(f"TPU inference timed out after {timeout}s.")
+        print(f"Flax inference on {device_label} timed out after {timeout}s.")
         if process:
             process.kill()
             process.wait()
-        raise RuntimeError(f"TPU inference timed out after {timeout}s.")
+        raise RuntimeError(f"Flax inference on {device_label} timed out after {timeout}s.")
     except FileNotFoundError as e:
         if str(e).endswith(output_csv):
             print(f"Output not found: {output_csv}. Returning empty.")
             return {k: [] for k in keys}
         raise
     except Exception as e:
-        raise RuntimeError(f"TPU inference failed: {e}") from e
+        raise RuntimeError(f"Flax inference on {device_label} failed: {e}") from e
     finally:
         for f in [input_csv, output_csv]:
             if os.path.exists(f):

@@ -59,7 +59,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'gradient_checkpointing': True,
         'use_bf16': True,
         'use_fp16': False,
-        'train_batch_size': 10 if not env_mod.USE_TPU else 3,
+        'train_batch_size': 10 if not env_mod.USE_FLAX else 3,
         'trainable_layer_patterns': None,
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         'logging_steps': 10,
@@ -127,7 +127,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
-        'eval_batch_size': 30 if not env_mod.USE_TPU else 4,
+        'eval_batch_size': 30 if not env_mod.USE_FLAX else 4,
         'num_beams': 1,
         'num_return_sequences': 1,
         'top_k': 50,

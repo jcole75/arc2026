@@ -1,30 +1,106 @@
-print("****************** flax_trainer.py -- Training script for TPU using Flax.")
+print("****************** flax_trainer.py -- Training script for Flax.")
 import os
-# Enforce TPU platform preference before importing jax
-os.environ.setdefault("JAX_PLATFORMS", "tpu,cpu")
-os.environ.setdefault("PJRT_DEVICE", "TPU")
 
+target_device = os.environ.get("FLAX_TARGET_DEVICE", "tpu").strip().lower()
+if target_device not in {"tpu", "gpu"}:
+    target_device = "tpu"
+
+# Enforce platform preference before importing JAX
+if target_device == "tpu":
+    os.environ.setdefault("JAX_PLATFORMS", "tpu,cpu")
+    os.environ.setdefault("PJRT_DEVICE", "TPU")
+    os.environ.setdefault("TPU_LIBRARY_PATH", '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so')
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+else:
+    os.environ.setdefault("JAX_PLATFORMS", "cuda,cpu")
+    os.environ.pop("PJRT_DEVICE", None)
+    os.environ.pop("TPU_LIBRARY_PATH", None)
+
+# If GPU backend isn't actually available, fall back to CPU before importing jax
+if target_device == 'gpu':
+    import importlib.util
+
+    gpu_backend_spec = importlib.util.find_spec('jaxlib.xla_extension_gpu')
+    if gpu_backend_spec is None:
+        print("INFO: CUDA-enabled JAX not found. Falling back to CPU execution.")
+        target_device = 'cpu'
+        os.environ['FLAX_TARGET_DEVICE'] = 'cpu'
+        os.environ.pop('JAX_PLATFORMS', None)
+        os.environ.pop('CUDA_VISIBLE_DEVICES', None)
+
+print(f"DEBUG: Target device: {target_device.upper()}")
 print(f"DEBUG: JAX_PLATFORMS env var at start: {os.environ.get('JAX_PLATFORMS', 'NOT_SET')}")
 
 print("DEBUG: About to import JAX FIRST")
-# Block torch_xla from being loaded and force JAX to use correct libtpu
+# Block torch_xla from being loaded and force JAX to use correct backend
 import sys
 # Remove torch_xla from sys.modules if it's already loaded
 modules_to_remove = [key for key in sys.modules.keys() if key.startswith('torch_xla')]
 for module in modules_to_remove:
     del sys.modules[module]
 
-# Set the correct TPU library path for JAX
-os.environ['TPU_LIBRARY_PATH'] = '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
 # Import JAX FIRST before anything else
 import jax
-print(f"DEBUG: JAX imported successfully")
-print(f"DEBUG: JAX devices after import: {jax.devices()}")
-print(f"DEBUG: JAX backend: {jax.default_backend()}")
-if jax.default_backend() != 'tpu':
-    print("WARNING: JAX did not initialize with TPU backend. Devices: ", jax.devices())
-    print("Attempting to continue, but training performance will be degraded.")
+print("DEBUG: JAX imported successfully")
+
+try:
+    devices = jax.devices()
+    backend = jax.default_backend()
+except RuntimeError as backend_err:
+    if target_device == 'gpu':
+        print(f"WARNING: Failed to initialize CUDA backend: {backend_err}")
+        print("INFO: Falling back to CPU execution. Set USE_FLAX_GPU=false or install CUDA-enabled JAX if you prefer GPU acceleration.")
+        target_device = 'cpu'
+        os.environ['FLAX_TARGET_DEVICE'] = 'cpu'
+        os.environ.pop('JAX_PLATFORMS', None)
+        devices = jax.devices('cpu')
+        backend = 'cpu'
+    else:
+        raise
+
+print(f"DEBUG: JAX devices after import: {devices}")
+print(f"DEBUG: JAX backend: {backend}")
+expected_backend = 'tpu' if target_device == 'tpu' else ('gpu' if target_device == 'gpu' else 'cpu')
+if backend != expected_backend:
+    print(f"WARNING: JAX did not initialize with expected backend '{expected_backend}'. Using '{backend}' instead; performance may differ.")
+
+# Initialize optional compilation cache to amortize XLA build times across runs
+try:
+    from jax.experimental import compilation_cache
+
+    cache_dir = os.environ.get("JAX_COMPILATION_CACHE_DIR")
+    if not cache_dir and target_device == 'gpu':
+        cache_dir = "/kaggle/temp/jax_cache"
+    if cache_dir:
+        os.makedirs(cache_dir, exist_ok=True)
+        cache_init = getattr(compilation_cache, "initialize_cache", None) or getattr(
+            compilation_cache, "initialize_compilation_cache", None
+        )
+        if cache_init:
+            cache_init(cache_dir)
+            print(f"DEBUG: JAX compilation cache directory: {cache_dir}")
+        else:
+            print("WARNING: JAX compilation cache API not available on this version.")
+except Exception as cache_exc:
+    print(f"WARNING: Failed to initialize JAX compilation cache: {cache_exc}")
+
 import jax.numpy as jnp
+
+# Decide execution mode (pmap vs jit)
+gpu_pmap_env = os.environ.get('FLAX_GPU_USE_PMAP', '').strip().lower()
+use_pmap = True if target_device == 'tpu' else False
+auto_pmap = False
+if target_device == 'gpu':
+    if gpu_pmap_env in ('1', 'true', 'yes', 'on'):
+        use_pmap = True
+    elif gpu_pmap_env in ('0', 'false', 'no', 'off'):
+        use_pmap = False
+    else:
+        auto_pmap = True
+        use_pmap = True  # provisional, may change after inspecting dataset size
+elif target_device == 'cpu':
+    use_pmap = False
+print(f"DEBUG: Training execution mode: {'pmap' if use_pmap else 'jit'}")
 
 print("DEBUG: Now importing other libraries")
 # Now import other libraries
@@ -151,7 +227,7 @@ def create_optimizer(learning_rate_fn, weight_decay):
         optax.adamw(learning_rate=learning_rate_fn, weight_decay=weight_decay, mask=decay_mask_fn)
     )
 
-def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=False, gradient_noise_scale=0.0):
+def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=False, gradient_noise_scale=0.0, axis_name=None):
     # Split the key from the state to get a new state key and a key for this step's random ops.
     step_rng, new_dropout_rng = jax.random.split(state.dropout_rng)
     # Split the step key for dropout and for noise.
@@ -169,8 +245,9 @@ def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=Fals
     # compute_loss returns scalar loss only (no aux) so has_aux must be False
     grad_fn = jax.value_and_grad(compute_loss, has_aux=False)
     loss, grad = grad_fn(state.params)
-    grad = jax.lax.psum(grad, "batch")
-    
+    if axis_name:
+        grad = jax.lax.psum(grad, axis_name)
+
     # Add gradient noise if enabled
     if add_gradient_noise:
         # Flatten the gradients and create corresponding random keys
@@ -187,7 +264,10 @@ def train_step(state, batch, apply_fn, learning_rate_fn, add_gradient_noise=Fals
         grad = jax.tree_map(lambda g, n: g + n, grad, noise)
     
     new_state = state.apply_gradients(grads=grad, dropout_rng=new_dropout_rng)
-    metrics = {"loss": jax.lax.psum(loss, "batch"), "learning_rate": learning_rate_fn(state.step)}
+    metrics = {
+        "loss": jax.lax.psum(loss, axis_name) if axis_name else loss,
+        "learning_rate": learning_rate_fn(state.step)
+    }
     return new_state, metrics
 
 def data_loader(rng, dataset, batch_size, shuffle=False):
@@ -263,8 +343,32 @@ def main():
     train_dataset = load_and_process_dataset(data_args.train_file, tokenizer, data_args, config, shift_tokens_right_fn)
     
     num_epochs = int(training_args.num_train_epochs)
-    train_batch_size = int(training_args.per_device_train_batch_size) * jax.device_count()
-    steps_per_epoch = len(train_dataset) // train_batch_size
+    available_devices = len(devices)
+    use_pmap_local = use_pmap
+    device_count = available_devices if use_pmap_local else 1
+    train_batch_size = int(training_args.per_device_train_batch_size) * device_count
+    steps_per_epoch = len(train_dataset) // max(train_batch_size, 1)
+
+    if auto_pmap:
+        min_steps = int(os.environ.get('FLAX_GPU_PMAP_MIN_STEPS', '80'))
+        min_examples = int(os.environ.get('FLAX_GPU_PMAP_MIN_EXAMPLES', '4096'))
+        if available_devices <= 1:
+            use_pmap_local = False
+            device_count = 1
+        elif len(train_dataset) < min_examples or steps_per_epoch < min_steps:
+            use_pmap_local = False
+            device_count = 1
+            reason = "dataset too small" if len(train_dataset) < min_examples else "too few steps"
+            logger.info(f"[Flax][GPU] Auto-disabling multi-device pmap ({reason}, steps={steps_per_epoch}, examples={len(train_dataset)}). Override with FLAX_GPU_USE_PMAP=true.")
+        else:
+            use_pmap_local = True
+        if not use_pmap_local:
+            train_batch_size = int(training_args.per_device_train_batch_size)
+            steps_per_epoch = len(train_dataset) // max(train_batch_size, 1)
+
+    device_count = available_devices if use_pmap_local else 1
+    train_batch_size = int(training_args.per_device_train_batch_size) * device_count
+    steps_per_epoch = len(train_dataset) // max(train_batch_size, 1)
     
     if steps_per_epoch == 0:
         logger.warning("Dataset too small. No training steps. Saving original model.")
@@ -289,18 +393,31 @@ def main():
         dropout_rng=rng_for_state
     )
     
-    p_train_step = jax.pmap(
-        partial(
-            train_step,
-            apply_fn=model.__call__,
-            learning_rate_fn=learning_rate_fn,
-            add_gradient_noise=model_args.add_gradient_noise,
-            gradient_noise_scale=model_args.gradient_noise_scale
-        ), 
-        axis_name="batch", 
-        donate_argnums=(0,)
-    )
-    state = jax_utils.replicate(state)
+    if use_pmap_local:
+        p_train_step = jax.pmap(
+            partial(
+                train_step,
+                apply_fn=model.__call__,
+                learning_rate_fn=learning_rate_fn,
+                add_gradient_noise=model_args.add_gradient_noise,
+                gradient_noise_scale=model_args.gradient_noise_scale,
+                axis_name="batch"
+            ),
+            axis_name="batch",
+            donate_argnums=(0,)
+        )
+        state = jax_utils.replicate(state)
+    else:
+        train_step_fn = jax.jit(
+            partial(
+                train_step,
+                apply_fn=model.__call__,
+                learning_rate_fn=learning_rate_fn,
+                add_gradient_noise=model_args.add_gradient_noise,
+                gradient_noise_scale=model_args.gradient_noise_scale,
+                axis_name=None
+            )
+        )
     
     rng = jax.random.PRNGKey(42)
     
@@ -308,6 +425,7 @@ def main():
     logger.info("***** Running training *****")
     logger.info(f"  Num examples = {len(train_dataset)}")
     logger.info(f"  Num Epochs = {num_epochs}")
+    logger.info(f"  Active devices = {device_count}")
     logger.info(f"  Batch size per device = {training_args.per_device_train_batch_size}")
     logger.info(f"  Total train batch size = {train_batch_size}")
     logger.info(f"  Total optimization steps = {steps_per_epoch * num_epochs}")
@@ -321,16 +439,24 @@ def main():
         with tqdm(range(steps_per_epoch), desc="Training...", position=1, leave=False) as train_progress:
             for _ in train_progress:
                 batch = next(train_loader)
-                state, train_metric = p_train_step(state, shard(batch))
-                train_metric = unreplicate(train_metric)
-                loss_value = float(train_metric['loss'])
+                if use_pmap_local:
+                    state, train_metric = p_train_step(state, shard(batch))
+                    train_metric = unreplicate(train_metric)
+                    loss_value = float(train_metric['loss'])
+                else:
+                    batch = {k: jnp.array(v) for k, v in batch.items()}
+                    state, train_metric = train_step_fn(state, batch)
+                    loss_value = float(train_metric['loss'])
                 train_progress.set_postfix(loss=f"{loss_value:.4f}")
 
         final_loss = float(train_metric['loss'])
         final_lr = float(train_metric['learning_rate'])
         logger.info(f"Epoch {epoch + 1}/{num_epochs} | Loss: {final_loss:.4f}, LR: {final_lr:.6f}")
         if jax.process_index() == 0:
-            params = jax.device_get(jax.tree_util.tree_map(lambda x: x[0], state.params))
+            if use_pmap_local:
+                params = jax.device_get(jax.tree_util.tree_map(lambda x: x[0], state.params))
+            else:
+                params = jax.device_get(state.params)
             model.save_pretrained(training_args.output_dir, params=params)
             tokenizer.save_pretrained(training_args.output_dir)
 

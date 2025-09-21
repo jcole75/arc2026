@@ -85,6 +85,8 @@ def _get_bool(env_name: str, default: bool) -> bool:
 
 
 USE_TPU = _get_bool('USE_TPU', False)
+USE_FLAX_GPU = _get_bool('USE_FLAX_GPU', False)
+USE_FLAX = USE_TPU or USE_FLAX_GPU
 
 # Optional logging toggles from env
 DEBUG_MODE = _get_bool('DEBUG_MODE', DEBUG_MODE)

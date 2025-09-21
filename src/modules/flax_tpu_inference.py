@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-flax_tpu_inference.py - Run inference using Flax model on TPU (Optimized Version)
+flax_tpu_inference.py - Run inference using Flax model on TPU/GPU (Optimized Version)
 """
 import math
 import argparse
@@ -10,8 +10,33 @@ import numpy as np
 import logging
 
 # Set environment variables BEFORE importing JAX
-os.environ['JAX_PLATFORMS'] = ''
-os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # Suppress TensorFlow warnings
+target_device = os.environ.get('FLAX_TARGET_DEVICE', 'tpu').strip().lower()
+if target_device not in {'tpu', 'gpu'}:
+    target_device = 'tpu'
+
+if target_device == 'tpu':
+    os.environ.setdefault('JAX_PLATFORMS', '')
+    os.environ.setdefault('TPU_LIBRARY_PATH', '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so')
+    os.environ.setdefault('PJRT_DEVICE', 'TPU')
+    os.environ.setdefault('CUDA_VISIBLE_DEVICES', '')
+else:
+    os.environ.setdefault('JAX_PLATFORMS', 'cuda,cpu')
+    os.environ.pop('TPU_LIBRARY_PATH', None)
+    os.environ.pop('PJRT_DEVICE', None)
+    os.environ.pop('CUDA_VISIBLE_DEVICES', None)
+
+if target_device == 'gpu':
+    import importlib.util
+
+    gpu_backend_spec = importlib.util.find_spec('jaxlib.xla_extension_gpu')
+    if gpu_backend_spec is None:
+        logger.info("CUDA-enabled JAX not detected. Falling back to CPU execution for inference.")
+        target_device = 'cpu'
+        os.environ['FLAX_TARGET_DEVICE'] = 'cpu'
+        os.environ.pop('JAX_PLATFORMS', None)
+        os.environ.pop('CUDA_VISIBLE_DEVICES', None)
+
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = os.environ.get('TF_CPP_MIN_LOG_LEVEL', '3')  # Suppress TensorFlow warnings
 
 # Block torch_xla from being loaded and force JAX to use correct libtpu
 import sys
@@ -19,9 +44,6 @@ import sys
 modules_to_remove = [key for key in sys.modules.keys() if key.startswith('torch_xla')]
 for module in modules_to_remove:
     del sys.modules[module]
-
-# Set the correct TPU library path for JAX
-os.environ['TPU_LIBRARY_PATH'] = '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
 
 # Now import JAX and related libraries
 import jax
@@ -33,6 +55,47 @@ from tqdm import tqdm
 from transformers import FlaxAutoModelForSeq2SeqLM, AutoConfig, AutoTokenizer
 
 logger = logging.getLogger(__name__)
+
+# Optional compilation cache setup to speed up repeated runs
+try:
+    from jax.experimental import compilation_cache
+
+    cache_dir = os.environ.get('JAX_COMPILATION_CACHE_DIR')
+    if not cache_dir and target_device == 'gpu':
+        cache_dir = '/kaggle/temp/jax_cache'
+    if cache_dir:
+        os.makedirs(cache_dir, exist_ok=True)
+        cache_init = getattr(compilation_cache, 'initialize_cache', None) or getattr(
+            compilation_cache, 'initialize_compilation_cache', None
+        )
+        if cache_init:
+            cache_init(cache_dir)
+            logger.info(f"Using JAX compilation cache directory: {cache_dir}")
+        else:
+            logger.info("JAX compilation cache API not available; proceeding without cache.")
+except Exception as cache_exc:
+    logger.warning(f"Failed to initialize JAX compilation cache: {cache_exc}")
+
+try:
+    devices = jax.devices()
+    backend = jax.default_backend()
+except RuntimeError as backend_err:
+    if target_device == 'gpu':
+        logger.warning(f"Failed to initialize CUDA backend: {backend_err}")
+        logger.info("Falling back to CPU execution. Set USE_FLAX_GPU=false or install CUDA-enabled JAX for GPU support.")
+        target_device = 'cpu'
+        os.environ['FLAX_TARGET_DEVICE'] = 'cpu'
+        os.environ.pop('JAX_PLATFORMS', None)
+        devices = jax.devices('cpu')
+        backend = 'cpu'
+    else:
+        raise
+
+logger.info(f"JAX devices: {devices}")
+logger.info(f"JAX backend: {backend}")
+expected_backend = 'tpu' if target_device == 'tpu' else ('gpu' if target_device == 'gpu' else 'cpu')
+if backend != expected_backend:
+    logger.warning(f"Expected backend '{expected_backend}' but got '{backend}'. Proceeding regardless.")
 
 def data_loader(rng, dataset, batch_size):
     """A simple and fast data loader for a pre-formatted dataset."""
@@ -80,14 +143,12 @@ def run_inference(
     )
     encoded_dataset.set_format(type="numpy", columns=["input_ids", "attention_mask"])
 
-    replicated_params = jax_utils.replicate(model.params)
-    
     gen_kwargs = {
         "max_length": max_output_length,
         "num_beams": num_beams,
         "num_return_sequences": num_return_sequences,
     }
-    
+
     if use_diverse_beam_search and num_beams > 1:
         logger.info(f"Using Diverse Beam Search: groups={num_beam_groups}, penalty={diversity_penalty}")
         gen_kwargs.update({
@@ -107,35 +168,57 @@ def run_inference(
             **gen_kwargs
         ).sequences
 
-    p_generate_step = jax.pmap(generate_step, "batch")
+    use_pmap = target_device != 'cpu' and jax.local_device_count() > 1
+    num_devices = jax.local_device_count() if use_pmap else 1
 
-    num_devices = jax.local_device_count()
+    if use_pmap:
+        replicated_params = jax_utils.replicate(model.params)
+        p_generate_step = jax.pmap(generate_step, "batch")
+    else:
+        compiled_generate = jax.jit(lambda params, batch: model.generate(
+            batch["input_ids"],
+            attention_mask=batch["attention_mask"],
+            params=params,
+            **gen_kwargs
+        ).sequences)
+
     total_batch_size = batch_size * num_devices
     
     pred_loader = data_loader(jax.random.PRNGKey(0), encoded_dataset, total_batch_size)
     
     all_predictions = []
     pbar_total = math.ceil(len(encoded_dataset) / total_batch_size)
-    pbar = tqdm(total=pbar_total, desc='TPU Predicting')
+    pbar = tqdm(total=pbar_total, desc=f'{target_device.upper()} Predicting')
 
     for batch in pred_loader:
         batch_size_unpadded = batch["input_ids"].shape[0]
         pad_len = -batch_size_unpadded % num_devices
         
-        if pad_len > 0:
-            padded_batch = jax.tree_map(
-                lambda x: np.pad(x, ((0, pad_len), (0, 0)), mode='constant', constant_values=tokenizer.pad_token_id if x.dtype==np.int32 else 0),
-                batch
-            )
-        else:
-            padded_batch = batch
+        if use_pmap:
+            if pad_len > 0:
+                padded_batch = jax.tree_map(
+                    lambda x: np.pad(x, ((0, pad_len), (0, 0)), mode='constant', constant_values=tokenizer.pad_token_id if x.dtype==np.int32 else 0),
+                    batch
+                )
+            else:
+                padded_batch = batch
 
-        pred_ids = p_generate_step(replicated_params, shard(padded_batch))
-        
-        decoded_ids = pred_ids.reshape(-1, *pred_ids.shape[2:])
-        if pad_len > 0:
-            decoded_ids = decoded_ids[:-pad_len]
-        
+            pred_ids = p_generate_step(replicated_params, shard(padded_batch))
+            decoded_ids = pred_ids.reshape(-1, *pred_ids.shape[2:])
+            if pad_len > 0:
+                decoded_ids = decoded_ids[:-pad_len]
+        else:
+            if pad_len > 0:
+                batch = jax.tree_map(
+                    lambda x: np.pad(x, ((0, pad_len), (0, 0)), mode='constant', constant_values=tokenizer.pad_token_id if x.dtype==np.int32 else 0),
+                    batch
+                )
+            batch_jnp = {k: jnp.array(v) for k, v in batch.items()}
+            decoded_ids = compiled_generate(model.params, batch_jnp)
+            decoded_ids = np.array(decoded_ids)
+            if pad_len > 0:
+                decoded_ids = decoded_ids[:-pad_len]
+
         decoded_texts = tokenizer.batch_decode(decoded_ids, skip_special_tokens=True)
         
         for i in range(0, len(decoded_texts), num_return_sequences):
@@ -152,7 +235,7 @@ def run_inference(
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Run inference using Flax model on TPU')
+    parser = argparse.ArgumentParser(description='Run inference using Flax model on TPU/GPU')
     parser.add_argument('--model_path', required=True)
     parser.add_argument('--input_file', required=True)
     parser.add_argument('--output_file', required=True)
@@ -173,7 +256,13 @@ def main():
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
+    logger.info(f"Target device: {target_device.upper()}")
     logger.info(f"JAX devices: {jax.devices()}")
+    backend = jax.default_backend()
+    logger.info(f"JAX backend: {backend}")
+    expected_backend = 'tpu' if target_device == 'tpu' else 'gpu'
+    if backend != expected_backend:
+        logger.warning(f"Expected backend '{expected_backend}' but got '{backend}'. Performance may be impacted.")
 
     # <--- KEY FIX: Use the dtype argument when loading the model --->
     logger.info(f"Loading model from {args.model_path} with dtype: {args.dtype}")

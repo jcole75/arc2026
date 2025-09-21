@@ -134,6 +134,19 @@ model_fine_tuned/
 train_dataset_prepared/
 run_inference_worker.py
 run_training.py
+actual_model_pipeline_test/
+
+# TTRL inspection datasets
+ttrl_datasets/
+
+# Generated single task augmentation reports
+single_task_augmentation/
+single_task_aug/
+single_task_aug2/
+single_task_aug3/
+
+# Local checkpoints and parameter dumps
+cfpr_checkpoints/
 
 # Kaggle credentials and temporary files
 kaggle_credentials.json
@@ -163,9 +176,40 @@ scoring_visualizations
 dataset_visualizations
 debug*.csv
 run_logs
+logs_*/
+training_logs/
+logs_smoke/
+logs_e2e/
 docs/TRAINING_IMPROVEMENTS.md
 tpu_train_data.csv
 tpu_inference_input.csv
 model_fine_tuned_*
 kaggleinput
+augmentation_visualization
+combine_augmentation_test
+combine_decoder_voting_test
+gemini_cli_config.json
+google-cloud-sdk
+session_logs
+scaling_results
+data/datasets
+data/training/
+data/pretrain_smoke.csv
+arc-challenge-research-409722-11f2aabc510a.json
+eval_arc_1_5_100_easy.csv
+ttrl_datasets/ttrl_input_t5gemma-s-s-ul2_20250903_041306.csv
+.venv/
+test_reports
+ttrl_work
+llama*
+mixup_combine_decoder_voting_test
+model_pretrained/
+train_dataset_prepared_smoke/
+data/pretrain_samples/
+tmp_train_ds/
+archive/eval_refine.py
+.venv*
+src/modules/config/modelslib_b200.py
+mode-b-helper.md
+skypilot
 .git

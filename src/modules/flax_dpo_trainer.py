@@ -32,24 +32,87 @@ from transformers import AutoTokenizer
 from tqdm import tqdm
 from flax.jax_utils import unreplicate
 
-print("****************** flax_dpo_trainer.py -- DPO Training script for TPU using Flax.")
+print("****************** flax_dpo_trainer.py -- DPO Training script for Flax.")
 
+target_device = os.environ.get("FLAX_TARGET_DEVICE", "tpu").strip().lower()
+if target_device not in {"tpu", "gpu"}:
+    target_device = "tpu"
+
+if target_device == "tpu":
+    os.environ.setdefault("JAX_PLATFORMS", "tpu,cpu")
+    os.environ.setdefault("PJRT_DEVICE", "TPU")
+    os.environ.setdefault("TPU_LIBRARY_PATH", '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so')
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+else:
+    os.environ.setdefault("JAX_PLATFORMS", "cuda,cpu")
+    os.environ.pop("PJRT_DEVICE", None)
+    os.environ.pop("TPU_LIBRARY_PATH", None)
+    os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+
+if target_device == 'gpu':
+    import importlib.util
+
+    gpu_backend_spec = importlib.util.find_spec('jaxlib.xla_extension_gpu')
+    if gpu_backend_spec is None:
+        print("INFO: CUDA-enabled JAX not detected. Falling back to CPU execution for DPO training.")
+        target_device = 'cpu'
+        os.environ['FLAX_TARGET_DEVICE'] = 'cpu'
+        os.environ.pop('JAX_PLATFORMS', None)
+        os.environ.pop('CUDA_VISIBLE_DEVICES', None)
+
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+
+print(f"DEBUG: Target device: {target_device.upper()}")
 print(f"DEBUG: JAX_PLATFORMS env var at start: {os.environ.get('JAX_PLATFORMS', 'NOT_SET')}")
 
-# Block torch_xla and force JAX to use correct libtpu
-import sys
+# Block torch_xla to avoid backend conflicts
 modules_to_remove = [key for key in sys.modules.keys() if key.startswith('torch_xla')]
 for module in modules_to_remove:
     del sys.modules[module]
 
-# Set the correct TPU library path for JAX
-os.environ['TPU_LIBRARY_PATH'] = '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
-
 # Import JAX FIRST before anything else
 import jax
-print(f"DEBUG: JAX imported successfully")
-print(f"DEBUG: JAX devices after import: {jax.devices()}")
-print(f"DEBUG: JAX backend: {jax.default_backend()}")
+print("DEBUG: JAX imported successfully")
+
+try:
+    devices = jax.devices()
+    backend = jax.default_backend()
+except RuntimeError as backend_err:
+    if target_device == 'gpu':
+        print(f"WARNING: Failed to initialize CUDA backend: {backend_err}")
+        print("INFO: Falling back to CPU execution. Set USE_FLAX_GPU=false or install CUDA-enabled JAX for GPU acceleration.")
+        target_device = 'cpu'
+        os.environ['FLAX_TARGET_DEVICE'] = 'cpu'
+        os.environ.pop('JAX_PLATFORMS', None)
+        devices = jax.devices('cpu')
+        backend = 'cpu'
+    else:
+        raise
+
+print(f"DEBUG: JAX devices after import: {devices}")
+print(f"DEBUG: JAX backend: {backend}")
+expected_backend = 'tpu' if target_device == 'tpu' else ('gpu' if target_device == 'gpu' else 'cpu')
+if backend != expected_backend:
+    print(f"WARNING: JAX did not initialize with expected backend '{expected_backend}'. Using '{backend}' instead; performance may differ.")
+
+try:
+    from jax.experimental import compilation_cache
+
+    cache_dir = os.environ.get("JAX_COMPILATION_CACHE_DIR")
+    if not cache_dir and target_device == 'gpu':
+        cache_dir = "/kaggle/temp/jax_cache"
+    if cache_dir:
+        os.makedirs(cache_dir, exist_ok=True)
+        cache_init = getattr(compilation_cache, "initialize_cache", None) or getattr(
+            compilation_cache, "initialize_compilation_cache", None
+        )
+        if cache_init:
+            cache_init(cache_dir)
+            print(f"DEBUG: JAX compilation cache directory: {cache_dir}")
+        else:
+            print("WARNING: JAX compilation cache API not available on this version.")
+except Exception as cache_exc:
+    print(f"WARNING: Failed to initialize JAX compilation cache: {cache_exc}")
 import jax.numpy as jnp
 
 logger = logging.getLogger(__name__)

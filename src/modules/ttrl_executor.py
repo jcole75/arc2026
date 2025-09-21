@@ -18,7 +18,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 
-from .config import get_ttrl_config, USE_TPU, RELOAD_PATH
+from .config import get_ttrl_config, USE_TPU, USE_FLAX, RELOAD_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -60,19 +60,24 @@ class TTRLExecutor:
     
     def _load_model_and_tokenizer(self, model_path: str):
         """Load model and tokenizer for inference/training."""
-        if USE_TPU:
-            # Set up TPU environment before importing JAX
+        if USE_FLAX:
+            # Set up environment before importing JAX
             import os
-            os.environ['JAX_PLATFORMS'] = ''
-            os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
-            os.environ['TPU_LIBRARY_PATH'] = '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
+            target_device = "tpu" if USE_TPU else "gpu"
+            os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '3')
+            if target_device == "tpu":
+                os.environ['JAX_PLATFORMS'] = ''
+                os.environ['TPU_LIBRARY_PATH'] = '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
+            else:
+                os.environ.setdefault('JAX_PLATFORMS', 'cuda,cpu')
+                os.environ.pop('TPU_LIBRARY_PATH', None)
             
-            # Import JAX models for TPU
+            # Import JAX models for TPU/GPU
             import jax
             import jax.numpy as jnp
             from transformers import FlaxAutoModelForSeq2SeqLM, AutoTokenizer
             
-            logger.info(f"Loading standard T5 model for TTRL: {model_path}")
+            logger.info(f"Loading standard T5 model for TTRL ({target_device.upper()}): {model_path}")
             model = FlaxAutoModelForSeq2SeqLM.from_pretrained(
                 model_path,
                 dtype=jnp.float32
@@ -136,7 +141,7 @@ class TTRLExecutor:
             raise RuntimeError(f"Failed importing PyTorch TTRL beam search dependencies: {e}")
 
         logger.info("Running PyTorch beam search candidate generation (CPU/GPU path)")
-        device = 'cuda' if (not USE_TPU and torch.cuda.is_available()) else 'cpu'
+        device = 'cuda' if (not USE_FLAX and torch.cuda.is_available()) else 'cpu'
         logger.info(f"Using device: {device}")
 
         # Load model/tokenizer (TTT fine-tuned weights if provided)
@@ -269,7 +274,8 @@ class TTRLExecutor:
             json.dump(dpo_training_config, f, indent=2)
         
         # Run DPO training script
-        if USE_TPU:
+        if USE_FLAX:
+            target_device = "tpu" if USE_TPU else "gpu"
             script_path = Path(__file__).parent / "flax_dpo_trainer.py"
         else:
             script_path = Path(__file__).parent / "torch_dpo_trainer.py"
@@ -280,12 +286,23 @@ class TTRLExecutor:
         
         # Set up environment for subprocess to inherit TPU settings
         env = os.environ.copy()
-        if USE_TPU:
+        if USE_FLAX:
             env.update({
-                'JAX_PLATFORMS': '',
-                'TF_CPP_MIN_LOG_LEVEL': '3',
-                'TPU_LIBRARY_PATH': '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so'
+                'TF_CPP_MIN_LOG_LEVEL': env.get('TF_CPP_MIN_LOG_LEVEL', '3'),
+                'FLAX_TARGET_DEVICE': target_device,
             })
+            if target_device == 'tpu':
+                env.update({
+                    'JAX_PLATFORMS': '',
+                    'TPU_LIBRARY_PATH': '/home/jcole75/.local/lib/python3.8/site-packages/libtpu/libtpu.so',
+                    'PJRT_DEVICE': 'TPU',
+                    'CUDA_VISIBLE_DEVICES': '',
+                })
+            else:
+                env.setdefault('JAX_PLATFORMS', 'cuda,cpu')
+                env.pop('TPU_LIBRARY_PATH', None)
+                env.pop('PJRT_DEVICE', None)
+                env.pop('CUDA_VISIBLE_DEVICES', None)
         
         try:
             # Prepare/clean final output dir so trainer writes fresh files

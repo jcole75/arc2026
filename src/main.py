@@ -62,7 +62,7 @@ from .modules.grid_utils import (
 from .modules.transformations import apply_decoder_description
 from .modules.refine_utils import build_refine_prompt, build_grid_state_refine_prompt
 # --- Torch lazy import ---
-if not USE_TPU:
+if not USE_FLAX:
     try:
         import torch  # type: ignore
     except ImportError:
@@ -199,8 +199,8 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
     - Returns a new list of items in the same schema as input
     """
     try:
-        if USE_TPU:
-            # Explicitly skip refine implementation for TPU, as requested
+        if USE_FLAX:
+            # Explicitly skip refine implementation for Flax (TPU/GPU), as requested
             return ttt_items
 
         settings = MODEL_SETTINGS.get(model_path_for_config, {})
@@ -1233,7 +1233,7 @@ def main():
                 rearc_cfg = dict(rearc_cfg)
                 rearc_cfg['epochs'] = _coerce_int(env_epochs)
 
-            if rearc_cfg.get('enabled') and not USE_TPU:
+            if rearc_cfg.get('enabled') and not USE_FLAX:
                 try:
                     from datasets import Dataset as _HFDataset  # type: ignore
                     from .modules.rearc_pretraining import build_rearc_pretrain_records
@@ -1347,7 +1347,7 @@ def main():
                                 _safe_gpu_clear()
 
             # If a directory is specified, it overrides single-file pretrain unless no valid files found
-            if not did_rearc_pretrain and pretrain_dir and not USE_TPU:
+            if not did_rearc_pretrain and pretrain_dir and not USE_FLAX:
                 import pandas as _pd
                 from datasets import Dataset as _HFDataset
                 if os.path.isdir(pretrain_dir):
@@ -1446,7 +1446,7 @@ def main():
                                 _safe_gpu_clear()
                 else:
                     print(f"⚠️ Specified pretrain_dir is not a directory: {pretrain_dir}")
-            elif not did_rearc_pretrain and pretrain_file and not USE_TPU:
+            elif not did_rearc_pretrain and pretrain_file and not USE_FLAX:
                 import pandas as _pd
                 from datasets import Dataset as _HFDataset
                 _exists = os.path.exists(pretrain_file)
@@ -1527,8 +1527,8 @@ def main():
                     finally:
                         _safe_gpu_clear()
                 else:
-                    if pretrain_file and USE_TPU:
-                        print("ℹ️ Pretraining specified but TPU/Flax is enabled; skipping as requested.")
+                    if pretrain_file and USE_FLAX:
+                        print("ℹ️ Pretraining specified but Flax (TPU/GPU) is enabled; skipping as requested.")
         except Exception as _e_prehook:
             print(f"⚠️ Pretraining hook encountered an issue and was skipped: {_e_prehook}")
 

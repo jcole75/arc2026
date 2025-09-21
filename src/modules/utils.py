@@ -15,8 +15,8 @@ import gc
 # Import config to determine which libraries to import
 from . import config
 
-# Conditional imports based on TPU setting
-if not config.USE_TPU:
+# Conditional imports based on framework setting
+if not config.USE_FLAX:
     try:
         import torch
         import torch.multiprocessing as mp
@@ -91,8 +91,8 @@ def setup_kaggle_environment() -> Tuple[bool, bool]:
     
     # Display GPU information
     if is_kaggle:
-        # Only check TPU devices if USE_TPU is False (to avoid early JAX initialization)
-        if not config.USE_TPU:
+        # Only check TPU devices when not using the Flax pipeline to avoid early JAX initialization
+        if not config.USE_FLAX:
             try:
                 import jax
                 tpu_devices = len(jax.devices())
@@ -113,8 +113,9 @@ def setup_kaggle_environment() -> Tuple[bool, bool]:
                 except FileNotFoundError:
                     print("  - nvidia-smi not available")
         else:
-            # When USE_TPU=True, don't import JAX early - just check if GPU tools are available
-            print("  - TPU mode enabled - skipping early device detection to avoid JAX initialization")
+            # When Flax is enabled, avoid importing JAX prematurely but surface accelerator info if available
+            mode_desc = "TPU" if config.USE_TPU else "Flax GPU"
+            print(f"  - {mode_desc} mode enabled - skipping early device detection to avoid JAX initialization")
             try:
                 gpu_info = subprocess.run(['nvidia-smi', '-L'], capture_output=True, text=True)
                 print(f"  - GPUs: {gpu_info.stdout.strip() if gpu_info.returncode == 0 else 'None detected'}")
@@ -248,7 +249,7 @@ def display_working_directory_contents():
 def average_model_weights(model_paths: List[str], output_path: str, device: str = 'cpu') -> bool:
     """
     Average the weights of multiple fine-tuned models and save the averaged model.
-    Routes to either PyTorch or JAX/Flax implementation based on USE_TPU setting.
+    Routes to either PyTorch or JAX/Flax implementation based on USE_FLAX setting.
     
     Args:
         model_paths: List of paths to fine-tuned model directories
@@ -262,7 +263,7 @@ def average_model_weights(model_paths: List[str], output_path: str, device: str 
         print(f"Warning: Need at least 2 models to average, got {len(model_paths)}")
         return False
     
-    if config.USE_TPU:
+    if config.USE_FLAX:
         return average_model_weights_flax(model_paths, output_path)
     else:
         return average_model_weights_pytorch(model_paths, output_path, device)
@@ -547,7 +548,7 @@ def average_model_weights_flax(model_paths: List[str], output_path: str) -> bool
 def validate_models_for_averaging(model_paths: List[str]) -> bool:
     """
     Validate that all models exist and are compatible for averaging.
-    Routes to either PyTorch or JAX/Flax validation based on USE_TPU setting.
+    Routes to either PyTorch or JAX/Flax validation based on USE_FLAX setting.
     
     Args:
         model_paths: List of paths to model directories
@@ -559,7 +560,7 @@ def validate_models_for_averaging(model_paths: List[str]) -> bool:
         print(f"Warning: Need at least 2 models to average, got {len(model_paths)}")
         return False
     
-    if config.USE_TPU:
+    if config.USE_FLAX:
         return validate_models_for_averaging_flax(model_paths)
     else:
         return validate_models_for_averaging_pytorch(model_paths)
