@@ -3,6 +3,8 @@ import sys
 import subprocess
 import shutil
 import time
+import heapq
+import math
 from typing import Dict, List, Any
 import json
 import pandas as pd
@@ -495,27 +497,102 @@ def predict_distributed_flax(model_path: str, infer_data: Dict, keys: List[str],
 def predict_distributed_gpu(model_path: str, infer_data: Dict, keys: List[str], settings: Dict) -> Dict[str, List[Dict[str, Any]]]:
     world_size = torch.cuda.device_count() if torch else 0
     num_workers = max(1, world_size)
-    print(f"Launching {num_workers} worker(s) for {os.path.basename(model_path)}... Total keys: {len(keys)}")
+    print(f"Detected up to {num_workers} GPU worker(s) for {os.path.basename(model_path)}. Total keys: {len(keys)}")
     elapsed = time.time() - START_TIME
     timeout = max(120, TOTAL_TIME - elapsed - BUFFER_TIME - 60)
     settings['timeout'] = settings.get('timeout', int(timeout))
 
-    # Assign keys round-robin
-    keys_per_rank = [[] for _ in range(num_workers)]
-    for i, k in enumerate(keys):
-        keys_per_rank[i % num_workers].append(k)
-    for i in range(num_workers):
-        print(f"Rank {i}: {len(keys_per_rank[i])} tasks")
+    valid_keys = [k for k in keys if k in infer_data]
+    if not valid_keys:
+        print("No inference keys matched provided data. Returning empty results.")
+        return {k: [] for k in keys}
 
-    data_per_rank = {}
+    # Assign keys greedily based on an estimated work cost per task.
+    def _estimate_task_cost(task_key: str) -> int:
+        data = infer_data.get(task_key) or {}
+        tasks = data.get('tasks') or []
+        decs = data.get('decs') or []
+        stats = data.get('stats') or {}
+
+        cost_candidates = []
+        if isinstance(stats, dict):
+            for field in ('estimated_prompt_count', 'num_prompts', 'mix_total', 'num_batches'):
+                try:
+                    val = int(stats.get(field, 0) or 0)
+                except (TypeError, ValueError):
+                    val = 0
+                if val > 0:
+                    cost_candidates.append(val)
+
+        if tasks:
+            cost_candidates.append(len(tasks))
+        if decs:
+            cost_candidates.append(len(decs))
+
+        # Guarantee at least a unit of work so idle GPUs still participate in scheduling.
+        return max(cost_candidates) if cost_candidates else 1
+
+    work_items = []
+    for key in valid_keys:
+        base = infer_data[key]
+        base_cost = max(1, _estimate_task_cost(key))
+        tasks_list = list(base.get('tasks') or [])
+        decs_list = list(base.get('decs') or [])
+
+        if num_workers > 1 and len(tasks_list) > 1:
+            shard_count = min(num_workers, len(tasks_list))
+            shard_size = max(1, math.ceil(len(tasks_list) / shard_count))
+            for shard_idx in range(shard_count):
+                start = shard_idx * shard_size
+                end = min(len(tasks_list), start + shard_size)
+                if start >= end:
+                    break
+                shard_entry = dict(base)
+                shard_entry['tasks'] = tasks_list[start:end]
+                shard_entry['decs'] = decs_list[start:end] if decs_list else []
+                shard_entry['__original_task_key__'] = key
+                shard_entry['__shard_index__'] = shard_idx
+                shard_key = f"{key}__shard_{shard_idx}"
+                shard_ratio = (end - start) / max(1, len(tasks_list))
+                shard_cost = max(1, int(base_cost * shard_ratio))
+                work_items.append((shard_key, shard_cost, shard_entry))
+        else:
+            work_items.append((key, base_cost, dict(base)))
+
+    # Greedy load balancing keeps large tasks from piling onto a single worker.
+    work_items.sort(key=lambda item: (-item[1], item[0]))
+    data_per_rank = {i: {} for i in range(num_workers)}
+    load_per_rank = [0 for _ in range(num_workers)]
+    worker_heap = [(0, idx) for idx in range(num_workers)]
+    heapq.heapify(worker_heap)
+
+    for assignment_key, cost, payload in work_items:
+        load, target_rank = heapq.heappop(worker_heap)
+        data_per_rank[target_rank][assignment_key] = payload
+        load += cost
+        load_per_rank[target_rank] = load
+        heapq.heappush(worker_heap, (load, target_rank))
+
+    assigned_workers = sum(1 for data in data_per_rank.values() if data)
+    standby_workers = num_workers - assigned_workers
+    print(
+        f"Launching {num_workers} worker(s) after load balancing"
+        f" (assigned: {assigned_workers}, standby: {standby_workers})"
+    )
     for i in range(num_workers):
-        data_per_rank[i] = {k: infer_data[k] for k in keys_per_rank[i] if k in infer_data}
+        print(f"Rank {i}: {len(data_per_rank[i])} tasks (est load {load_per_rank[i]})")
 
     try:
         from . import inference_worker
         with mp.Manager() as manager:
             shared_dict = manager.dict()
-            mp.spawn(inference_worker.predict_worker, args=(num_workers, data_per_rank, model_path, settings, shared_dict), nprocs=num_workers, join=True, daemon=False)
+            mp.spawn(
+                inference_worker.predict_worker,
+                args=(num_workers, data_per_rank, model_path, settings, shared_dict),
+                nprocs=num_workers,
+                join=True,
+                daemon=False,
+            )
 
             results = {}
             failed = 0

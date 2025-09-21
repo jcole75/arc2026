@@ -451,8 +451,12 @@ def get_model(
     )
     has_torch_weights = any(os.path.exists(os.path.join(load_model_path, f)) for f in torch_weight_files)
 
+    manual_flax = bool(model_kwargs.get('from_flax')) and not has_torch_weights
+    if manual_flax:
+        os.environ["JAX_PLATFORMS"] = "cpu"
+        os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+
     if is_causal_lm or model_type == "causal_lm":
-        manual_flax = bool(model_kwargs.get('from_flax')) and not has_torch_weights
         if manual_flax:
             try:
                 from transformers import FlaxAutoModelForCausalLM
@@ -481,7 +485,6 @@ def get_model(
         tokenizer.padding_side = 'left'
         logger.info(f"[Rank {rank}] padding_side set to 'left' for decoder-only model")
     else:
-        manual_flax = bool(model_kwargs.get('from_flax')) and not has_torch_weights
         if manual_flax:
             try:
                 from transformers import FlaxAutoModelForSeq2SeqLM
@@ -540,6 +543,12 @@ def get_model(
             else:
                 raise
     model.eval()
+
+    try:
+        sample_param = next(model.parameters()).device
+    except StopIteration:
+        sample_param = "NO_PARAMS"
+    logger.info(f"[Rank {rank}] Model placed on device {sample_param}")
 
     if need_weight_retie and hasattr(model, "tie_weights"):
         try:
@@ -625,7 +634,6 @@ def multipredict_causal_lm(
         "eos_token_id": tokenizer.eos_token_id,
         "do_sample": True,
         "num_return_sequences": nrs,
-        "early_stopping": True,
     }
     if temperature and temperature > 0:
         gen["temperature"] = float(temperature)
@@ -633,8 +641,10 @@ def multipredict_causal_lm(
         gen["top_k"] = int(top_k)
     if top_p and 0.0 < top_p < 1.0:
         gen["top_p"] = float(top_p)
-    if num_beams > 1:
-        gen["num_beams"], gen["do_sample"] = int(num_beams), False
+    if num_beams and num_beams > 1:
+        gen["num_beams"] = int(num_beams)
+        gen["do_sample"] = False
+        gen["early_stopping"] = True
 
     try:
         with torch.no_grad(), _maybe_autocast(use_mixed_precision):
@@ -707,9 +717,8 @@ def multipredict(
     gen = {
         "pad_token_id": tokenizer.pad_token_id,
         "eos_token_id": tokenizer.eos_token_id,
-        "early_stopping": True,
         "max_length": max_generation_length,  # preserving original API
-        "num_beams": int(num_beams),
+        "num_beams": int(max(1, num_beams)),
         "num_return_sequences": int(nrs),
         "do_sample": bool(do_sample),
     }
@@ -727,6 +736,9 @@ def multipredict(
             gen["num_beam_groups"] = int(diverse_num_groups)
             gen["diversity_penalty"] = float(diverse_penalty)
             gen["do_sample"] = False
+
+        if not gen.get("do_sample") and gen.get("num_beams", 1) > 1:
+            gen["early_stopping"] = True
 
         with torch.no_grad(), _maybe_autocast(use_mixed_precision):
             sequences = model.generate(input_ids, attention_mask=attn, **gen)
@@ -900,147 +912,224 @@ def refine_predict_iterative_batch(
     mode_b_init: str = "zero_shot",
     mode_b_initial_states: Optional[List[Any]] = None,
 ):
-    """Iteratively refine drafts with optional Mode-B grid repair support and stability stopping."""
-    assert len(base_prompts) == len(drafts), "refine: base_prompts and drafts length mismatch"
-    if not drafts:
-        return drafts
+    """Iteratively refine drafts with optional Mode-B support and per-item early stopping.
 
-    n = len(drafts)
-    cur = drafts[:]
-    prev_outputs = cur[:]
-    stable_counts = [1] * n
+    `drafts` may be a flat list (one draft per prompt) or a list-of-lists (multiple drafts per prompt).
+    The returned structure matches the input layout.
+    """
+
+    if not base_prompts or not drafts:
+        return drafts
 
     total_steps = max(1, int(steps))
     min_steps = 1 if total_steps <= 1 else min(2, total_steps)
     stop_if_stable_for = max(0, int(stop_if_stable_for))
-
-    # Prepare Mode-B contexts if requested
-    mode_b_context: List[Optional[dict]] = [None] * n
     mode_b_init = (mode_b_init or "zero_shot").lower()
-    if mode_b_enabled:
-        for idx in range(n):
-            base_prompt = base_prompts[idx]
-            ctx = None
+
+    def _normalize_drafts(prompts: List[str], raw_drafts: Any) -> Tuple[List[List[str]], str]:
+        if len(prompts) != len(raw_drafts):
+            raise ValueError("refine: base_prompts and drafts length mismatch")
+        if raw_drafts and isinstance(raw_drafts[0], (list, tuple)):
+            grouped = [list(d or []) for d in raw_drafts]
+            return grouped, "grouped"
+        grouped = [[d] for d in raw_drafts]
+        return grouped, "flat"
+
+    def _normalize_mode_b_states(states: Optional[List[Any]], grouped_drafts: List[List[str]]) -> List[List[Optional[str]]]:
+        normalized: List[List[Optional[str]]] = [[None] * len(row) for row in grouped_drafts]
+        if not states:
+            return normalized
+        if states and isinstance(states[0], (list, tuple)):
+            if len(states) != len(grouped_drafts):
+                return normalized
+            for idx, row in enumerate(states):
+                for jdx, val in enumerate(row):
+                    if jdx < len(normalized[idx]):
+                        normalized[idx][jdx] = val
+            return normalized
+        flat_iter = iter(states)
+        for idx, row in enumerate(normalized):
+            for jdx in range(len(row)):
+                try:
+                    row[jdx] = next(flat_iter)
+                except StopIteration:
+                    return normalized
+        return normalized
+
+    grouped_drafts, drafts_layout = _normalize_drafts(list(base_prompts), drafts)
+    if not any(grouped_drafts):
+        return [] if drafts_layout == "flat" else grouped_drafts
+
+    num_prompts = len(grouped_drafts)
+    cur_outputs = [list(items) for items in grouped_drafts]
+    prev_outputs = [list(items) for items in grouped_drafts]
+    stable_counts = [[1] * len(items) for items in grouped_drafts]
+    active_flags = [[True] * len(items) for items in grouped_drafts]
+
+    mode_b_states = _normalize_mode_b_states(mode_b_initial_states, grouped_drafts)
+
+    def _prepare_mode_b_contexts() -> List[List[Optional[dict]]]:
+        contexts: List[List[Optional[dict]]] = [[None] * len(items) for items in grouped_drafts]
+        if not mode_b_enabled:
+            return contexts
+        for idx, base_prompt in enumerate(base_prompts):
+            if not grouped_drafts[idx]:
+                continue
+            ctx_common = {
+                'fallback_hw': (1, 1),
+                'test_input_str': None,
+                'zeros_str': None,
+            }
             try:
                 task = prompt_to_arc_task(base_prompt)
                 test_entry = (task.get('test') or [{}])[0] if task else {}
                 test_input = test_entry.get('input') if isinstance(test_entry, dict) else None
-                if not is_grid(test_input):
-                    mode_b_context[idx] = None
-                    continue
-                fallback_hw = (len(test_input), len(test_input[0]))
-                test_input_str = grid_to_string(test_input)
-                zeros_grid = [[0] * fallback_hw[1] for _ in range(fallback_hw[0])]
-                zeros_str = grid_to_string(zeros_grid) if fallback_hw[0] and fallback_hw[1] else test_input_str
+                if is_grid(test_input):
+                    h, w = len(test_input), len(test_input[0])
+                    ctx_common['fallback_hw'] = (h, w)
+                    ctx_common['test_input_str'] = grid_to_string(test_input)
+                    zeros_grid = [[0] * w for _ in range(h)]
+                    ctx_common['zeros_str'] = grid_to_string(zeros_grid) if h and w else ctx_common['test_input_str']
+            except Exception:
+                pass
 
+            for jdx, _ in enumerate(grouped_drafts[idx]):
+                fallback_hw: Tuple[int, int] = ctx_common['fallback_hw']  # type: ignore
+                test_input_str = ctx_common['test_input_str']
+                zeros_str = ctx_common['zeros_str']
                 init_state = None
-                if mode_b_initial_states and idx < len(mode_b_initial_states):
-                    candidate_state = mode_b_initial_states[idx]
-                    if isinstance(candidate_state, list):
-                        init_state = grid_to_string(candidate_state)
-                    elif isinstance(candidate_state, str):
-                        init_state = candidate_state
+                candidate_state = mode_b_states[idx][jdx] if jdx < len(mode_b_states[idx]) else None
+                if isinstance(candidate_state, list):
+                    init_state = grid_to_string(candidate_state)
+                elif isinstance(candidate_state, str):
+                    init_state = candidate_state
                 if not init_state:
                     if mode_b_init == 'zero_shot':
-                        init_state = text_to_grid_string(cur[idx]) or test_input_str
+                        init_state = text_to_grid_string(cur_outputs[idx][jdx]) or test_input_str
                     elif mode_b_init == 'from_test_input':
                         init_state = test_input_str
                     elif mode_b_init == 'zeros':
                         init_state = zeros_str
                     else:
                         init_state = test_input_str
-
-                if not init_state:
-                    mode_b_context[idx] = None
+                if not init_state or not fallback_hw or not fallback_hw[0] or not fallback_hw[1]:
+                    contexts[idx][jdx] = None
                     continue
-
-                ctx = {
+                contexts[idx][jdx] = {
                     'state': init_state,
                     'fallback_hw': fallback_hw,
                     'test_input_str': test_input_str,
                     'enabled': True,
                 }
-            except Exception:
-                ctx = None
-            mode_b_context[idx] = ctx
+        return contexts
+
+    mode_b_contexts = _prepare_mode_b_contexts()
 
     def _resolve_hw(state_str: str, fallback_hw: Tuple[int, int]) -> Tuple[int, int]:
         grid = grid_string_to_grid(state_str)
         if grid:
             return len(grid), len(grid[0])
-        return fallback_hw if (fallback_hw and fallback_hw[0] and fallback_hw[1]) else (1, 1)
+        return fallback_hw if fallback_hw and fallback_hw[0] and fallback_hw[1] else (1, 1)
 
     for step_idx in range(total_steps):
-        refine_prompts: List[str] = []
-        mode_b_flags: List[bool] = []
-        for idx in range(n):
-            ctx = mode_b_context[idx]
-            if ctx and ctx.get('enabled') and ctx.get('state'):
-                hw = _resolve_hw(ctx['state'], ctx['fallback_hw'])
-                refine_prompts.append(
-                    build_grid_state_refine_prompt(base_prompts[idx], ctx['state'], hw[0], hw[1])
-                )
-                mode_b_flags.append(True)
-            else:
-                refine_prompts.append(build_refine_prompt(base_prompts[idx], cur[idx]))
-                mode_b_flags.append(False)
+        max_candidates = max((len(items) for items in cur_outputs), default=0)
+        if max_candidates == 0:
+            break
 
-        outs = multipredict_adaptive(
-            model,
-            tokenizer,
-            device,
-            refine_prompts,
-            num_beams=num_beams,
-            num_return_sequences=1,
-            top_k=top_k,
-            top_p=top_p,
-            temperature=temperature,
-            max_generation_length=max_generation_length,
-            max_input_length=max_input_length,
-            use_mixed_precision=use_mixed_precision,
-            use_diverse_beam_search=False,
-            diverse_num_groups=2,
-            diverse_penalty=0.0,
-            oom_reduction_factor=0.5,
-            min_batch_size=1,
-            max_oom_retries=3,
-            model_type=model_type,
-            is_causal_lm=is_causal_lm,
-            max_length=max_length,
-        )
+        should_check_stability = stop_if_stable_for and (step_idx + 1) >= min_steps
+        any_active = False
 
-        next_cur: List[str] = []
-        for idx in range(n):
-            if outs[idx] and isinstance(outs[idx], list) and outs[idx][0]:
-                new_text = outs[idx][0]
-            else:
-                new_text = cur[idx]
-            next_cur.append(new_text)
+        for cand_pos in range(max_candidates):
+            batch_prompts: List[str] = []
+            batch_map: List[Tuple[int, int]] = []
+            mode_b_flags: List[bool] = []
 
-            if prev_outputs[idx] == new_text:
-                stable_counts[idx] += 1
-            else:
-                stable_counts[idx] = 1
-            prev_outputs[idx] = new_text
+            for idx in range(num_prompts):
+                if cand_pos >= len(cur_outputs[idx]):
+                    continue
+                if cand_pos >= len(active_flags[idx]) or not active_flags[idx][cand_pos]:
+                    continue
+                draft_text = cur_outputs[idx][cand_pos]
+                ctx = mode_b_contexts[idx][cand_pos] if cand_pos < len(mode_b_contexts[idx]) else None
+                if ctx and ctx.get('enabled') and ctx.get('state'):
+                    hw = _resolve_hw(ctx['state'], ctx['fallback_hw'])
+                    batch_prompts.append(build_grid_state_refine_prompt(base_prompts[idx], ctx['state'], hw[0], hw[1]))
+                    mode_b_flags.append(True)
+                else:
+                    batch_prompts.append(build_refine_prompt(base_prompts[idx], draft_text))
+                    mode_b_flags.append(False)
+                batch_map.append((idx, cand_pos))
 
-            if mode_b_flags[idx]:
-                ctx = mode_b_context[idx]
-                if ctx and ctx.get('enabled'):
-                    next_state = text_to_grid_string(new_text)
-                    if next_state:
-                        ctx['state'] = next_state
-                    elif not ctx.get('state'):
-                        ctx['state'] = ctx.get('test_input_str')
-                    if not ctx.get('state'):
-                        ctx['enabled'] = False
+            if not batch_prompts:
+                continue
 
-        cur = next_cur
+            any_active = True
+            outs = multipredict_adaptive(
+                model,
+                tokenizer,
+                device,
+                batch_prompts,
+                num_beams=num_beams,
+                num_return_sequences=1,
+                top_k=top_k,
+                top_p=top_p,
+                temperature=temperature,
+                max_generation_length=max_generation_length,
+                max_input_length=max_input_length,
+                use_mixed_precision=use_mixed_precision,
+                use_diverse_beam_search=False,
+                diverse_num_groups=2,
+                diverse_penalty=0.0,
+                oom_reduction_factor=0.5,
+                min_batch_size=1,
+                max_oom_retries=3,
+                model_type=model_type,
+                is_causal_lm=is_causal_lm,
+                max_length=max_length,
+            )
 
-        if stop_if_stable_for and (step_idx + 1) >= min_steps:
-            if all(count >= stop_if_stable_for for count in stable_counts):
+            for out_idx, (prompt_idx, cand_idx) in enumerate(batch_map):
+                prev = cur_outputs[prompt_idx][cand_idx]
+                candidate_out = outs[out_idx] if out_idx < len(outs) else None
+                new_text = prev
+                if candidate_out and isinstance(candidate_out, list) and candidate_out[0]:
+                    new_text = candidate_out[0]
+                cur_outputs[prompt_idx][cand_idx] = new_text
+
+                if cand_idx >= len(prev_outputs[prompt_idx]):
+                    prev_outputs[prompt_idx].append(new_text)
+                    stable_counts[prompt_idx].append(1)
+                    active_flags[prompt_idx].append(True)
+                else:
+                    if prev_outputs[prompt_idx][cand_idx] == new_text:
+                        stable_counts[prompt_idx][cand_idx] += 1
+                    else:
+                        stable_counts[prompt_idx][cand_idx] = 1
+                    prev_outputs[prompt_idx][cand_idx] = new_text
+
+                if cand_idx < len(mode_b_contexts[prompt_idx]):
+                    ctx = mode_b_contexts[prompt_idx][cand_idx]
+                    if mode_b_flags[out_idx] and ctx and ctx.get('enabled'):
+                        next_state = text_to_grid_string(new_text)
+                        if next_state:
+                            ctx['state'] = next_state
+                        elif not ctx.get('state'):
+                            ctx['state'] = ctx.get('test_input_str')
+                        if not ctx.get('state'):
+                            ctx['enabled'] = False
+
+                if should_check_stability and stable_counts[prompt_idx][cand_idx] >= stop_if_stable_for:
+                    active_flags[prompt_idx][cand_idx] = False
+
+        if not any_active:
+            break
+        if stop_if_stable_for and should_check_stability:
+            if all(all(not flag for flag in row) for row in active_flags):
                 break
 
-    return cur
+    if drafts_layout == "flat":
+        return [rows[0] if rows else "" for rows in cur_outputs]
+    return cur_outputs
 
 
 # -----------------------------------------------------------------------------
@@ -1052,7 +1141,22 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
     try:
         model_type = worker_settings.get("model_type", "seq2seq")
         is_causal_flag = worker_settings.get("is_causal_lm", False)
-        
+
+        infer_data = data_subsets_for_spawn.get(rank, {}) or {}
+        if not infer_data:
+            logger.info(f"[Rank {rank}] No tasks assigned; skipping model load.")
+            return_dict_mp[rank] = {}
+            return
+
+        if torch.cuda.is_available():
+            try:
+                gpu_count = torch.cuda.device_count()
+                target_gpu = rank % gpu_count if gpu_count else 0
+                torch.cuda.set_device(target_gpu)
+                logger.info(f"[Rank {rank}] Using CUDA device {target_gpu}")
+            except Exception as e:
+                logger.warning(f"[Rank {rank}] Failed to set CUDA device: {e}")
+
         # Get attention implementation from config
         attn_implementation = None
         try:
@@ -1119,7 +1223,6 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         refine_failures = 0
 
         worker_predictions_map = {}
-        infer_data = data_subsets_for_spawn.get(rank, {})
         items = list(infer_data.items())
 
         if rank == 0:
@@ -1131,6 +1234,12 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
 
         for task_idx, (task_key, task_data) in enumerate(iterator):
             try:
+                base_task_key = task_data.get("__original_task_key__", task_key)
+                shard_idx = task_data.get("__shard_index__")
+                display_key = (
+                    f"{base_task_key}#shard{shard_idx}" if shard_idx is not None and base_task_key != task_key else task_key
+                )
+
                 aug_tasks = task_data.get("tasks", [])
                 decs = task_data.get("decs", [])
                 expand_f = worker_settings.get("expand_factor", 0.0)
@@ -1138,7 +1247,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
 
                 mixed_tasks, mixed_decs = mix_augms(aug_tasks, decs, expand_f, prune_f)
                 if not mixed_tasks:
-                    worker_predictions_map[task_key] = []
+                    worker_predictions_map.setdefault(base_task_key, [])
                     continue
 
                 enable_token_filtering = worker_settings.get("enable_token_filtering", True)
@@ -1150,21 +1259,25 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                     prompt = (makeprompt(task).rstrip() + " ")
                     prompts_by_idx[i] = prompt
                     if (not prompt) or ("[prompt_error]" in prompt):
-                        logger.warning(f"[Rank {rank}] Invalid prompt for task {task_key}, aug {i}. Skipping.")
+                        logger.warning(f"[Rank {rank}] Invalid prompt for task {display_key}, aug {i}. Skipping.")
                         continue
                     if enable_token_filtering and not filter_tokens_early:
                         try:
                             plen = len(tokenizer(prompt, truncation=False, padding=False)["input_ids"])
                             if plen > max_input_length:
-                                logger.warning(f"[Rank {rank}] Prompt too long ({plen}>{max_input_length}) task {task_key}, aug {i}. Skipping.")
+                                logger.warning(
+                                    f"[Rank {rank}] Prompt too long ({plen}>{max_input_length}) task {display_key}, aug {i}. Skipping."
+                                )
                                 continue
                         except Exception as e:
-                            logger.warning(f"[Rank {rank}] Prompt length check failed task {task_key}, aug {i}: {e}. Including.")
+                            logger.warning(
+                                f"[Rank {rank}] Prompt length check failed task {display_key}, aug {i}: {e}. Including."
+                            )
                     items_to_batch.append((task, prompt, i))
 
                 if not items_to_batch:
-                    logger.warning(f"[Rank {rank}] No valid prompts to batch for task {task_key}.")
-                    worker_predictions_map[task_key] = []
+                    logger.warning(f"[Rank {rank}] No valid prompts to batch for task {display_key}.")
+                    worker_predictions_map.setdefault(base_task_key, [])
                     continue
 
                 # make batches (dynamic or fixed)
@@ -1179,7 +1292,9 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                 batch_iter = batches
                 if rank == 0:
                     try:
-                        batch_iter = tqdm.tqdm(batches, desc=f"Batches for {task_key}", unit="batch", total=len(batches))
+                        batch_iter = tqdm.tqdm(
+                            batches, desc=f"Batches for {display_key}", unit="batch", total=len(batches)
+                        )
                     except Exception:
                         pass
 
@@ -1215,24 +1330,17 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                     # -------------------- Optional refine pass (seq2seq/causal) --------------------
                     if use_refine_predict:
                         try:
-                            # Flatten (prompt, candidate) pairs
-                            flat_base_prompts, flat_drafts, sizes = [], [], []
-                            for k in range(len(prompts)):
-                                outs_k = texts_batch[k] if k < len(texts_batch) else []
-                                sizes.append(len(outs_k))
-                                if outs_k:
-                                    for cand in outs_k:
-                                        flat_base_prompts.append(prompts[k])
-                                        flat_drafts.append(cand)
-                            if flat_drafts:
+                            draft_groups = [outs if isinstance(outs, list) else [] for outs in texts_batch]
+                            cand_total = sum(len(outs) for outs in draft_groups if outs)
+                            if cand_total:
                                 refine_batches += 1
-                                refine_predictions += len(flat_drafts)
+                                refine_predictions += cand_total
                                 refined = refine_predict_iterative_batch(
                                     model,
                                     tokenizer,
                                     device,
-                                    flat_base_prompts,
-                                    flat_drafts,
+                                    prompts,
+                                    draft_groups,
                                     steps=refine_steps,
                                     num_beams=refine_num_beams,
                                     temperature=refine_temperature,
@@ -1248,15 +1356,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                                     mode_b_enabled=refine_mode_b_enable,
                                     mode_b_init=refine_mode_b_init,
                                 )
-                                # Re-pack to original structure
-                                repacked, pos = [], 0
-                                for sz in sizes:
-                                    if sz == 0:
-                                        repacked.append([])
-                                    else:
-                                        repacked.append(refined[pos : pos + sz])
-                                    pos += sz
-                                texts_batch = repacked
+                                texts_batch = refined
                         except Exception as e:
                             refine_failures += 1
                             logger.warning(f"[Rank {rank}] Refine pass failed; using drafts. Error: {e}", exc_info=True)
@@ -1276,12 +1376,14 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
 
                 skipped_after = sum(x is None for x in ordered)
                 if skipped_after:
-                    logger.warning(f"[Rank {rank}] {skipped_after} augmentations for task {task_key} produced no outputs.")
+                    logger.warning(
+                        f"[Rank {rank}] {skipped_after} augmentations for task {display_key} produced no outputs."
+                    )
 
-                worker_predictions_map[task_key] = results
+                worker_predictions_map.setdefault(base_task_key, []).extend(results)
             except Exception as e:
-                logger.error(f"[Worker Rank {rank}] Error task_key {task_key}: {e}", exc_info=True)
-                worker_predictions_map[task_key] = []
+                logger.error(f"[Worker Rank {rank}] Error task_key {display_key}: {e}", exc_info=True)
+                worker_predictions_map.setdefault(base_task_key, [])
             finally:
                 if torch.cuda.is_available():
                     empty_cache()

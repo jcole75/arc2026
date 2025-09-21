@@ -30,7 +30,7 @@ if target_device == 'gpu':
 
     gpu_backend_spec = importlib.util.find_spec('jaxlib.xla_extension_gpu')
     if gpu_backend_spec is None:
-        logger.info("CUDA-enabled JAX not detected. Falling back to CPU execution for inference.")
+        print("CUDA-enabled JAX not detected. Falling back to CPU execution for inference.")
         target_device = 'cpu'
         os.environ['FLAX_TARGET_DEVICE'] = 'cpu'
         os.environ.pop('JAX_PLATFORMS', None)
