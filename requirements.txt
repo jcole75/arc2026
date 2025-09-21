@@ -1,23 +1,34 @@
-pandas==2.2.3
-tqdm==4.67.1
-matplotlib==3.10.1
-ipython==8.34.0
-transformers==4.56.1
-datasets
-scikit-learn
-sentencepiece
-pyperclip
-huggingface-hub>=0.31.2
-# torch==2.7.0
-muon-optimizer==0.1.0
-ipykernel==6.29.5
-ipywidgets==8.1.7
-numpy
+# Base, portable dependencies for the ARC 2025 solution.
+# Install these for local development or open-source usage.
+
+# Core ML stack (CPU-friendly defaults)
+torch
+torchvision
+
+# Hugging Face ecosystem
+transformers
 accelerate
-hydra-core
-omegaconf
-# flash-attn>=2.0.0
-# google-cloud-storage>=2.10.0
-pytest>=8.4.2
-jax>=0.7.2
-flax>=0.11.2
+datasets
+huggingface-hub
+safetensors
+tokenizers
+sentencepiece
+
+# Scientific Python
+numpy
+pandas
+scikit-learn
+pyarrow
+psutil
+protobuf
+
+# JAX / Flax components used for TPU/GPU flows
+jax
+jaxlib
+flax
+optax
+
+# Utilities
+tqdm
+
+# Cluster-specific binaries live in requirements.cluster.txt

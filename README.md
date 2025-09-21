@@ -66,12 +66,16 @@ Our solution uses a sophisticated approach combining multiple advanced technique
 - PyTorch with CUDA support
 - Transformers library
 - Required dependencies (see `requirements.txt`)
+- CUDA cluster extras live in `requirements.cluster.txt` (extends the base list
+  with pinned GPU wheels)
 
 ### Installation
 ```bash
 git clone https://github.com/tufalabs/arc2025solution.git
 cd arc2025solution
 pip install -r requirements.txt
+# For our internal CUDA cluster:
+# pip install -r requirements.cluster.txt
 ```
 
 ### Usage
