@@ -59,7 +59,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'gradient_checkpointing': False,
         'use_bf16': True,
         'use_fp16': False,
-        'train_batch_size': 1,
+        'train_batch_size': 3,
         'trainable_layer_patterns': None,
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         'logging_steps': 10,
