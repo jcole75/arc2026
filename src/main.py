@@ -17,6 +17,7 @@ import gc
 import traceback
 import csv
 import glob
+import math
 from typing import Optional
 from pathlib import Path
 from datetime import datetime
@@ -100,6 +101,40 @@ def _directory_has_model_weights(directory: Optional[str]) -> bool:
         if glob.glob(os.path.join(directory, pattern)):
             return True
     return False
+
+
+def _estimate_global_batch(per_device_bs: int, grad_accum: int) -> int:
+    world_size = 1
+    try:
+        env_ws = os.environ.get('WORLD_SIZE')
+        if env_ws:
+            world_size = max(1, int(env_ws))
+        elif torch and torch.cuda.is_available():
+            detected = torch.cuda.device_count()
+            if detected:
+                world_size = detected
+    except Exception:
+        pass
+    per_device_bs = max(1, int(per_device_bs or 1))
+    grad_accum = max(1, int(grad_accum or 1))
+    return max(1, per_device_bs * grad_accum * world_size)
+
+
+def _apply_pretraining_step_budget(args: dict, dataset_len: int, explicit_steps: Optional[int]) -> int:
+    """Populate args['max_steps'] with either explicit or auto-calculated value."""
+    if explicit_steps and explicit_steps > 0:
+        args['max_steps'] = int(explicit_steps)
+        return int(explicit_steps)
+
+    if dataset_len <= 0:
+        return 0
+
+    per_device = int(args.get('per_device_train_batch_size', 1) or 1)
+    grad_accum = int(args.get('gradient_accumulation_steps', 1) or 1)
+    global_batch = _estimate_global_batch(per_device, grad_accum)
+    auto_steps = max(1, math.ceil(dataset_len / global_batch))
+    args['max_steps'] = auto_steps
+    return auto_steps
 def _resolve_scalar(value):
     if isinstance(value, (list, tuple)):
         return value[0] if value else None
@@ -1344,8 +1379,13 @@ def main():
                                     'enable_token_filtering': _S('enable_token_filtering', 'general', True),
                                     'filter_tokens_early': _S('filter_tokens_early', 'general', True),
                                 })
-                                if isinstance(pretraining_steps, int) and pretraining_steps > 0:
-                                    args['max_steps'] = int(pretraining_steps)
+                                explicit_steps = pretraining_steps if isinstance(pretraining_steps, int) and pretraining_steps > 0 else None
+                                auto_steps = _apply_pretraining_step_budget(args, len(ds_pt), explicit_steps)
+                                if explicit_steps:
+                                    print(f" Using explicit pretraining max_steps={explicit_steps}")
+                                else:
+                                    gbatch = _estimate_global_batch(args.get('per_device_train_batch_size', 1), args.get('gradient_accumulation_steps', 1))
+                                    print(f" Auto pretraining max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})")
                                 if hasattr(current_run_logger, 'run_id'):
                                     args['run_id'] = current_run_logger.run_id
                                 error_tracker['total_training_attempts'] += 1
@@ -1431,9 +1471,13 @@ def main():
                             log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
                             if log_dir:
                                 args['log_dir'] = log_dir
-                            # Allow limiting by steps (max_steps overrides epochs)
-                            if isinstance(pretraining_steps, int) and pretraining_steps > 0:
-                                args['max_steps'] = int(pretraining_steps)
+                            explicit_steps = pretraining_steps if isinstance(pretraining_steps, int) and pretraining_steps > 0 else None
+                            auto_steps = _apply_pretraining_step_budget(args, len(ds_pt), explicit_steps)
+                            if explicit_steps:
+                                print(f" Using explicit pretraining max_steps={explicit_steps}")
+                            else:
+                                gbatch = _estimate_global_batch(args.get('per_device_train_batch_size', 1), args.get('gradient_accumulation_steps', 1))
+                                print(f" Auto pretraining max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})")
                             # Choose dedicated output dir for pretraining
                             pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
                             if pre_dir_base:
@@ -1528,8 +1572,13 @@ def main():
                         log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
                         if log_dir:
                             args['log_dir'] = log_dir
-                        if isinstance(pretraining_steps, int) and pretraining_steps > 0:
-                            args['max_steps'] = int(pretraining_steps)
+                        explicit_steps = pretraining_steps if isinstance(pretraining_steps, int) and pretraining_steps > 0 else None
+                        auto_steps = _apply_pretraining_step_budget(args, len(ds_pt), explicit_steps)
+                        if explicit_steps:
+                            print(f" Using explicit pretraining max_steps={explicit_steps}")
+                        else:
+                            gbatch = _estimate_global_batch(args.get('per_device_train_batch_size', 1), args.get('gradient_accumulation_steps', 1))
+                            print(f" Auto pretraining max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})")
                         if hasattr(current_run_logger, 'run_id'):
                             args['run_id'] = current_run_logger.run_id
                         train_distributed(model_path_current, ds_pt, pre_out, args)
