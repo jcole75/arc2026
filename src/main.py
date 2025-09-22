@@ -498,8 +498,10 @@ def _enable_test_mode_and_overrides(reason: str):
     config.DATA_PATH = config.get_data_path()
     print(f"🧪 TEST_MODE enabled ({reason})")
 def _maybe_enable_test_mode_via_env_or_taskid():
-    if os.getenv('TEST_MODE', '').lower() in ('true', '1', 'yes'):
-        _enable_test_mode_and_overrides("env var")
+    env_flag = os.getenv('TEST_MODE')
+    if env_flag is not None:
+        if env_flag.strip().lower() in ('true', '1', 'yes', 't', 'y'):
+            _enable_test_mode_and_overrides("env var")
         return
     try:
         with open(DATA_PATH, 'r') as f:
