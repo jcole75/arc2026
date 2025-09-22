@@ -81,6 +81,14 @@ def _lookup_env(env_name: str):
     return _ENV.get(env_name)
 
 
+_BOOL_TRUE_VALUES = {
+    'true', '1', 'yes', 'on', 'enable', 'enabled', 'test', 'testing', 't', 'y'
+}
+_BOOL_FALSE_VALUES = {
+    'false', '0', 'no', 'off', 'disable', 'disabled', 'f', 'n'
+}
+
+
 def _get_bool(env_name: str, default: bool) -> bool:
     raw = _lookup_env(env_name)
     if raw is None:
@@ -88,7 +96,11 @@ def _get_bool(env_name: str, default: bool) -> bool:
     if isinstance(raw, bool):
         return raw
     if isinstance(raw, str):
-        return raw.lower() in ('true', '1', 'yes')
+        lower = raw.strip().lower()
+        if lower in _BOOL_TRUE_VALUES:
+            return True
+        if lower in _BOOL_FALSE_VALUES:
+            return False
     return bool(raw)
 
 

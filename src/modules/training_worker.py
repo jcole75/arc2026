@@ -9,6 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 sys.stdout.reconfigure(line_buffering=True); sys.stderr.reconfigure(line_buffering=True)
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers")
+warnings.filterwarnings("ignore", message=r"Trainer\\.tokenizer is now deprecated.*", category=FutureWarning)
 warnings.filterwarnings("ignore", message=".*copying from a non-meta parameter.*assign=True.*", category=UserWarning)
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 
@@ -152,30 +153,63 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
         self.optimizer_choice=(optimizer_choice or "adamw").lower()
         self.muon_learning_rate=muon_learning_rate; self.muon_momentum=float(muon_momentum)
         self.muon_exclude_keywords=_normalize_muon_exclusions(muon_exclude_keywords)
-        self._rt = dict(refine_loss_sum=0.0, refine_count=0.0, base_loss_sum=0.0, base_count=0.0, total_examples=0.0)
+        self._reset_runtime_stats()
 
-    def _accum(self, inputs: dict, w: torch.Tensor, weighted: torch.Tensor):
-        rm = inputs.get("is_refine"); 
-        try: rm = torch.as_tensor(rm, device=w.device, dtype=torch.float32).view(-1)
-        except Exception: return
-        if rm.numel()!=w.size(0): return
-        bm = 1.0 - rm; per_ex = (weighted.detach().sum(1) / w.detach().sum(1).clamp(min=1e-8))
-        self._rt["refine_loss_sum"] += float((per_ex*rm).sum().item())
-        self._rt["base_loss_sum"]   += float((per_ex*bm).sum().item())
-        self._rt["refine_count"]    += float(rm.sum().item())
-        self._rt["base_count"]      += float(bm.sum().item())
-        self._rt["total_examples"]  += float(w.size(0))
+    def _reset_runtime_stats(self) -> None:
+        self._rt = dict(
+            refine_loss_sum=0.0,
+            refine_count=0.0,
+            base_loss_sum=0.0,
+            base_count=0.0,
+            total_examples=0.0,
+            token_correct=0.0,
+            token_total=0.0,
+            refine_token_correct=0.0,
+            refine_token_total=0.0,
+            base_token_correct=0.0,
+            base_token_total=0.0,
+        )
+
+    def _accum(self, inputs: dict, w: torch.Tensor, weighted: torch.Tensor, preds: torch.Tensor, labels: torch.Tensor):
+        rm = inputs.get("is_refine")
+        try:
+            rm = torch.as_tensor(rm, device=w.device, dtype=torch.float32).view(-1)
+        except Exception:
+            return
+        if rm.numel() != w.size(0):
+            return
+        bm = 1.0 - rm
+        per_ex = (weighted.detach().sum(1) / w.detach().sum(1).clamp(min=1e-8))
+        self._rt["refine_loss_sum"] += float((per_ex * rm).sum().item())
+        self._rt["base_loss_sum"] += float((per_ex * bm).sum().item())
+        self._rt["refine_count"] += float(rm.sum().item())
+        self._rt["base_count"] += float(bm.sum().item())
+        self._rt["total_examples"] += float(w.size(0))
+
+        valid = labels.ne(-100)
+        correct = preds.eq(labels) & valid
+        token_totals = valid.sum(dim=1).float()
+        correct_totals = correct.sum(dim=1).float()
+
+        self._rt["token_correct"] += float(correct_totals.sum().item())
+        self._rt["token_total"] += float(token_totals.sum().item())
+        self._rt["refine_token_correct"] += float((correct_totals * rm).sum().item())
+        self._rt["refine_token_total"] += float((token_totals * rm).sum().item())
+        self._rt["base_token_correct"] += float((correct_totals * bm).sum().item())
+        self._rt["base_token_total"] += float((token_totals * bm).sum().item())
 
     def compute_loss(self, model, inputs, return_outputs=False, *a, **k):
         keep = {k:v for k,v in inputs.items() if k in {"input_ids","attention_mask","labels","decoder_input_ids"}}
         out = model(**{k:v for k,v in keep.items() if k!="labels"}); logits = out.logits; labels = keep.get("labels")
         if labels is None: return super().compute_loss(model, keep, return_outputs, *a, **k)
+        preds = logits.argmax(dim=-1)
         per_tok = _token_focal_loss(logits, labels, self.focal_gamma, self.focal_alpha) if self.loss_variant=="focal" else _token_ce_loss(logits, labels, self.label_smoothing)
         proc = getattr(self, "processing_class", getattr(self, "tokenizer", None))
         w = _token_weights(labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max)
         weighted = per_tok * w; loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
         if model.training:
-            try: self._accum(inputs, w, weighted)
+            try:
+                self._accum(inputs, w, weighted, preds.detach(), labels.detach())
             except Exception: pass
         if return_outputs: out.loss=loss; return (loss, out)
         return loss
@@ -188,7 +222,19 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
             L["base_loss"]   = self._rt["base_loss_sum"]/max(bc,1e-8) if bc>0 else 0.0
             L["refine_frac"] = rc/max(self._rt["total_examples"],1e-8)
             L["refine_examples"], L["base_examples"] = int(round(rc)), int(round(bc))
-            self._rt = dict(refine_loss_sum=0.0, refine_count=0.0, base_loss_sum=0.0, base_count=0.0, total_examples=0.0)
+            acc_pct = refine_acc_pct = base_acc_pct = None
+            if self._rt["token_total"]>0:
+                acc_pct = 100.0 * (self._rt["token_correct"] / max(self._rt["token_total"], 1e-8))
+                L["accuracy_pct"] = acc_pct
+            if self._rt["refine_token_total"]>0:
+                refine_acc_pct = 100.0 * (self._rt["refine_token_correct"] / max(self._rt["refine_token_total"], 1e-8))
+                L["refine_accuracy_pct"] = refine_acc_pct
+            if self._rt["base_token_total"]>0:
+                base_acc_pct = 100.0 * (self._rt["base_token_correct"] / max(self._rt["base_token_total"], 1e-8))
+                L["base_accuracy_pct"] = base_acc_pct
+            if refine_acc_pct is not None and base_acc_pct is not None:
+                L["refine_gain_pp"] = refine_acc_pct - base_acc_pct
+            self._reset_runtime_stats()
         super().log(L, *a, **k)
 
     def create_optimizer(self):
