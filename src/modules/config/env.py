@@ -75,8 +75,16 @@ def _load_env_file() -> Dict[str, Any]:
 _ENV = _load_env_file()
 
 
+def _lookup_env(env_name: str):
+    if env_name in os.environ:
+        return os.environ.get(env_name)
+    return _ENV.get(env_name)
+
+
 def _get_bool(env_name: str, default: bool) -> bool:
-    raw = _ENV.get(env_name, os.environ.get(env_name, default))
+    raw = _lookup_env(env_name)
+    if raw is None:
+        return default
     if isinstance(raw, bool):
         return raw
     if isinstance(raw, str):
@@ -100,14 +108,14 @@ IS_SKYPILOT = False
 
 
 # Test mode and related toggles
-TEST_MODE = _get_bool('TEST_MODE', False)
 def _get_int(env_name: str, default: int) -> int:
-    raw = _ENV.get(env_name, os.environ.get(env_name))
+    raw = _lookup_env(env_name)
     try:
         return int(raw) if raw is not None else default
     except Exception:
         return default
 
+TEST_MODE = _get_bool('TEST_MODE', False)
 TEST_MODE_NUM_TASKS = _get_int('TEST_MODE_NUM_TASKS', 10)
 # Parse explicit task IDs only if provided; otherwise leave empty to use count-based selection
 _ids_raw = os.environ.get('TEST_MODE_TASK_IDS', _ENV.get('TEST_MODE_TASK_IDS'))
@@ -131,7 +139,7 @@ PRESERVE_FINETUNED_MODEL = _get_bool('PRESERVE_FINETUNED_MODEL', False)
 # Global run/sample settings (rename from LARGE_* to GLOBAL_* per request)
 # -----------------------------------------------------------------------------
 def _get_optional_int(env_name: str, default: int | None) -> int | None:
-    raw = _ENV.get(env_name, os.environ.get(env_name))
+    raw = _lookup_env(env_name)
     if raw is None:
         return default
     try:
@@ -149,9 +157,9 @@ SE = _get_int('SE', 1)
 GROUP_SIZE = _get_optional_int('GROUP_SIZE', None)
 
 # Optional timing overrides from env
-_total_hours = _ENV.get('TOTAL_TIME_HOURS', os.environ.get('TOTAL_TIME_HOURS'))
-_total_minutes = _ENV.get('TOTAL_TIME_MINUTES', os.environ.get('TOTAL_TIME_MINUTES'))
-_buffer_minutes = _ENV.get('BUFFER_TIME_MINUTES', os.environ.get('BUFFER_TIME_MINUTES'))
+_total_hours = _lookup_env('TOTAL_TIME_HOURS')
+_total_minutes = _lookup_env('TOTAL_TIME_MINUTES')
+_buffer_minutes = _lookup_env('BUFFER_TIME_MINUTES')
 try:
     if _total_hours is not None:
         TOTAL_TIME = int(float(_total_hours) * 60 * 60)
