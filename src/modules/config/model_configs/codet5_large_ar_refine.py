@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict
+import os
 
 from .. import env as env_mod
 from ..model_common import (
@@ -22,6 +23,10 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_generation_length': 800,
         'enable_token_filtering': True,
         'filter_tokens_early': False,
+        # Optional forced-from-flax conversion settings (added for parity with small model)
+        'force_from_flax': False,
+        'force_from_flax_convert_from_pt': False,
+        'force_from_flax_cache_dir': './model_caches/codet5_large_flax',
         'bitsandbytes': {
             'enabled': False,
             'load_in_4bit': False,
@@ -58,6 +63,8 @@ MODEL_CONFIG: Dict[str, Any] = {
         'use_bf16': True,
         'use_fp16': False,
         'train_batch_size': 20 if not env_mod.USE_FLAX else 3,
+        # Added optional fine-tuning control (present in small model as trainable_layer_patterns)
+        'trainable_layer_patterns': None,
         'encoder_layer_numbers_for_training': 'all',
         'decoder_layer_numbers_for_training': 'all',
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
@@ -71,6 +78,23 @@ MODEL_CONFIG: Dict[str, Any] = {
         'eos_weight': 1.0,
         'position_weight_scheme': 'none',
         'position_weight_max': 1.0,
+        # Pretraining controls (added for parity)
+        'pretrain_file': None,
+        'pretrain_dir': os.environ.get('PRETRAINING_DATA_DIR'),
+        'pretraining_steps': (int(os.environ.get('PRETRAINING_STEPS')) if os.environ.get('PRETRAINING_STEPS') else None),
+        'rearc_pretraining': {
+            'enabled': False,
+            'exclude': ['ARC-2 eval'],
+            'shuffle': True,
+            'use_generators': True,
+            'augment': True,
+            'limit': None,
+            'record_limit': None,
+            'seed': None,
+            'epochs': 1,
+        },
+        'add_gradient_noise': False,
+        'gradient_noise_scale': 0.001,
         'augmentation_scaling': {
             'max_ttt_augs_per_task': 400,
             'max_inference_augs_per_task': 400,
@@ -89,11 +113,25 @@ MODEL_CONFIG: Dict[str, Any] = {
             'mask_frac_end': 0.10,
             'arc_only': True,
             'add_confidence_masks': True,
+            # Added extended refine training options from small model for parity (defaults chosen to match large model intent)
+            'mask_mode': 'random_uniform',
+            'mode_b_enable': False,
+            'mode_b_fraction': 0.40,
+            'mode_b_init': 'mixed',
+            'mode_b_random_corrupt_min': 0.30,
+            'mode_b_random_corrupt_max': 0.70,
+            'mode_b_zero_start_prob': 0.05,
+            'prompt_mask_enable': True,
+            'prompt_mask_frac_start': 0.20,
+            'prompt_mask_frac_end': 0.05,
+            'prompt_mask_mode': 'random_uniform',
+            'prompt_mask_guard_digits': True,
+            'prompt_mask_marker_guard': r'^(solve:|train|test|input\d+|output\d+|tinput\d+|toutput\d+|[.,])$',
         },
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-        'eval_batch_size': 10 if not env_mod.USE_FLAX else 4,
+        'eval_batch_size': 80 if not env_mod.USE_FLAX else 4,
         'num_beams': 4,
         'num_return_sequences': 4,
         'top_k': 50,
@@ -112,16 +150,23 @@ MODEL_CONFIG: Dict[str, Any] = {
         'refine': {
             'during': {
                 'enabled': True,
+                # Extra inference refine controls for parity
+                'iterative_steps': 2,
+                'stop_if_stable_for': 2,
+                'mode_b_init_at_inference': 'mixed',
             },
             'after_vote': {
-                'enabled': True,
+                'enabled': False,
                 'model_path': None,
                 'top_k': 2,
                 'iterative_steps': 2,
-                'apply_masking': False,
+                'apply_masking': True,
                 'mask_frac_start': 0.70,
                 'mask_frac_end': 0.40,
-                'add_confidence_masks': False,
+                'add_confidence_masks': True,
+                'mode_b_enable': False,
+                'mode_b_init': 'from_test_input',
+                'stop_if_stable_for': 2,
                 'temperature': None,
                 'num_beams': None,
                 'top_p': None,

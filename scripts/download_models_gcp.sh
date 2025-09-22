@@ -1,0 +1,1 @@
+gsutil cp gs://arc-models/arc-codet5-large-ar-refine/* /mnt/models/jack-arc/arc-codet5-large-ar-refine

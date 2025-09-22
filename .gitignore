@@ -211,4 +211,5 @@ archive/eval_refine.py
 .venv*
 src/modules/config/modelslib_b200.py
 mode-b-helper.md
+t5gemma-arc2-then-arc15-21c
 skypilot
