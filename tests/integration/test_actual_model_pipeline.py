@@ -156,7 +156,7 @@ def run_actual_model_pipeline():
             'num_return_sequences': 3,
             'temperature': 1.0,
             'max_generation_length': 550,
-            'use_mixed_precision_inference': False,
+            'use_mixed_precision_inference': True,
         }
         
         # Add model-specific settings

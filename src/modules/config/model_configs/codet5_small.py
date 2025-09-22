@@ -17,7 +17,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     'general': {
         'model_type': 'seq2seq',
         'airv_enabled': True,
-        'ttt_enabled': False,
+        'ttt_enabled': True,
         'max_input_length': 3200,
         'max_target_length': 800,
         'max_generation_length': 800,
@@ -131,7 +131,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-        'eval_batch_size': 6,
+        'eval_batch_size': 10,
         'num_beams': 4,
         'num_return_sequences': 4,
         'top_k': 50,
@@ -141,8 +141,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
         'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
         'use_mixed_precision_inference': True,
-        'use_dynamic_batching': False if not env_mod.USE_FLAX else False,
-        'max_tokens_per_batch': 200000,
         # Diverse beam search settings
         'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
         'diverse_num_groups': 2,

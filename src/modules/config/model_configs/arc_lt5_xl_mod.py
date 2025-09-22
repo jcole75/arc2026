@@ -96,8 +96,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
         'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
         'use_mixed_precision_inference': True,
-        'use_dynamic_batching': False,
-        'max_tokens_per_batch': 40000,
         'use_diverse_beam_search': False,
         'diverse_num_groups': 2,
         'diverse_penalty': 0.6,

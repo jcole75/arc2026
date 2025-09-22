@@ -64,8 +64,6 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False if not USE_TPU else False,
-            'max_tokens_per_batch': 200000,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
             'diverse_num_groups': 2,
@@ -143,9 +141,7 @@ MODEL_SETTINGS = {
             'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': False,
-            'use_dynamic_batching': False, #True if not USE_TPU else False,
-            'max_tokens_per_batch': 40000,
+            'use_mixed_precision_inference': True,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Temporarily disabled for debugging empty outputs
             'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
@@ -262,9 +258,7 @@ MODEL_SETTINGS = {
             'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': False,
-            'use_dynamic_batching': False, #True if not USE_TPU else False,
-            'max_tokens_per_batch': 40000,
+            'use_mixed_precision_inference': True,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Temporarily disabled for debugging empty outputs
             'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
@@ -380,8 +374,6 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': True if not USE_TPU else False,
-            'max_tokens_per_batch': 300000,
             # Diverse beam search settings
             'use_diverse_beam_search': False,   # Temporarily disabled for debugging
             'diverse_num_groups': 2,           # Number of diverse groups
@@ -461,8 +453,6 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False if not USE_TPU else False,
-            'max_tokens_per_batch': 200000,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
             'diverse_num_groups': 2,
@@ -576,8 +566,6 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False if not USE_TPU else False,
-            'max_tokens_per_batch': 200000,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
             'diverse_num_groups': 2,
@@ -691,8 +679,6 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': True if not USE_TPU else False,
-            'max_tokens_per_batch': 55000,
             'min_inference_augmentations': 4 if TEST_MODE else 90,
             'max_inference_augmentations': 4 if TEST_MODE else 100,
             # Diverse beam search settings
@@ -761,8 +747,6 @@ MODEL_SETTINGS = {
             'top_p': 0.9,
             'temperature': 0.8,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
-            'max_tokens_per_batch': 20000,
             'use_diverse_beam_search': False,
             'oom_reduction_factor': 0.5,
             'min_batch_size': 1,
@@ -838,8 +822,6 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
-            'max_tokens_per_batch': 50000,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Disable for speed in testing
             'diverse_num_groups': 2,
@@ -913,9 +895,7 @@ MODEL_SETTINGS = {
             'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': False,
-            'use_dynamic_batching': False, #True if not USE_TPU else False,
-            'max_tokens_per_batch': 40000,
+            'use_mixed_precision_inference': True,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Disable diverse beam search for T5Gemma compatibility
             'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
@@ -995,9 +975,7 @@ MODEL_SETTINGS = {
             'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': False,
-            'use_dynamic_batching': False, #True if not USE_TPU else False,
-            'max_tokens_per_batch': 40000,
+            'use_mixed_precision_inference': True,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Disable diverse beam search for T5Gemma compatibility
             'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
@@ -1077,9 +1055,7 @@ MODEL_SETTINGS = {
             'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': False,
-            'use_dynamic_batching': False, #True if not USE_TPU else False,
-            'max_tokens_per_batch': 40000,
+            'use_mixed_precision_inference': True,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Disable diverse beam search for T5Gemma compatibility
             'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
@@ -1159,8 +1135,6 @@ MODEL_SETTINGS = {
             'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
             'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
             'use_mixed_precision_inference': True,
-            'use_dynamic_batching': False,
-            'max_tokens_per_batch': 100000,
             # Diverse beam search settings
             'use_diverse_beam_search': False,  # Keep disabled for T5Gemma compatibility
             'diverse_num_groups': 2,

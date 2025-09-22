@@ -607,7 +607,7 @@ def run_ttrl(model_path_for_config: str, ttt_weights_path: str, df, work_dir: st
 # ======================================================================================
 def build_inference_settings(model_settings: dict, model_path: str, airv_enabled: bool) -> dict:
     s = {}
-    for k in ['eval_batch_size', 'num_beams', 'num_return_sequences', 'top_k', 'top_p', 'temperature', 'max_generation_length', 'use_mixed_precision_inference', 'use_dynamic_batching', 'max_tokens_per_batch', 'use_diverse_beam_search', 'diverse_num_groups', 'diverse_penalty']:
+    for k in ['eval_batch_size', 'num_beams', 'num_return_sequences', 'top_k', 'top_p', 'temperature', 'max_generation_length', 'use_mixed_precision_inference', 'use_diverse_beam_search', 'diverse_num_groups', 'diverse_penalty']:
         v = _get_setting(model_settings, model_path, k, 'inference')
         if v is not None:
             s[k] = v
@@ -754,7 +754,7 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
         # Generation knobs from model config
         ms = config.MODEL_SETTINGS.get(model_path_for_refine, {})
         inf = (ms.get('inference', {}) or {})
-        use_mp = bool(inf.get('use_mixed_precision_inference', False))
+        use_mp = bool(inf.get('use_mixed_precision_inference', True))
         max_in = int((ms.get('general', {}) or {}).get('max_input_length', 2048) if not is_causal else (ms.get('general', {}) or {}).get('max_length', 4096))
         max_gen = int((ms.get('general', {}) or {}).get('max_generation_length', 600))
         # Allow overrides from rfv_settings
@@ -992,7 +992,7 @@ def postprocess_predictions(
     tgt_run = 0 if averaged_mode else run_idx
     if tgt_run not in per_run_store[model_idx]:
         per_run_store[model_idx][tgt_run] = {k: [] for k in aggregated_store.keys()}
-    use_mp = _get_setting(model_settings, "", 'use_mixed_precision_inference', 'inference', False)
+    use_mp = _get_setting(model_settings, "", 'use_mixed_precision_inference', 'inference', True)
     # Track exactly what this call contributes (per task) so callers can rebuild/compose aggregates
     run_contrib = {k: [] for k in aggregated_store.keys()}
     for task_key, aug_list in raw_pred_complex.items():

@@ -123,8 +123,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
         'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
         'use_mixed_precision_inference': True,
-        'use_dynamic_batching': False if not env_mod.USE_FLAX else False,
-        'max_tokens_per_batch': 200000,
         # Diverse beam search settings
         'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
         'diverse_num_groups': 2,

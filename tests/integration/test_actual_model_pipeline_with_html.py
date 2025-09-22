@@ -212,7 +212,7 @@ def run_actual_model_pipeline_with_visualization(task_key, task, output_dir):
     try:
         prediction_settings = {
             'eval_batch_size': 1, 'num_beams': 3, 'num_return_sequences': 3,
-            'temperature': 1.0, 'max_generation_length': 550, 'use_mixed_precision_inference': False,
+            'temperature': 1.0, 'max_generation_length': 550, 'use_mixed_precision_inference': True,
         }
         if model_settings:
             # ... (settings override logic remains the same)
