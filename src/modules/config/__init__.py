@@ -79,6 +79,8 @@ GLOBAL_TTT_ENABLED = _env.GLOBAL_TTT_ENABLED
 EXPAND_FACTOR = _env.EXPAND_FACTOR
 PRUNE_FACTOR = _env.PRUNE_FACTOR
 PRESERVE_FINETUNED_MODEL = _env.PRESERVE_FINETUNED_MODEL
+SCALING_ENABLED = _env.SCALING_ENABLED
+SCALING_PHASES = _env.SCALING_PHASES
 
 debug_print = _env.debug_print
 verbose_print = _env.verbose_print
@@ -107,6 +109,7 @@ get_model_type = _models.get_model_type
 get_nested_setting = _models.get_nested_setting
 get_ensemble_settings = _models.get_ensemble_settings
 get_ttrl_config = _models.get_ttrl_config
+get_scaling_settings = _models.get_scaling_settings
 is_ttrl_enabled = _models.is_ttrl_enabled
 
 # Re-exports: augmentation

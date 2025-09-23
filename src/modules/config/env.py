@@ -168,6 +168,31 @@ USE_TTRL = _get_bool('USE_TTRL', False)
 SE = _get_int('SE', 1)
 GROUP_SIZE = _get_optional_int('GROUP_SIZE', None)
 
+
+def _parse_str_list(raw: Any) -> List[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        txt = raw.strip()
+        if not txt:
+            return []
+        if txt.startswith('[') and txt.endswith(']'):
+            try:
+                import json as _json
+                parsed = _json.loads(txt)
+                if isinstance(parsed, (list, tuple, set)):
+                    return [str(item).strip() for item in parsed if str(item).strip()]
+            except Exception:
+                pass
+        return [part.strip() for part in txt.split(',') if part.strip()]
+    if isinstance(raw, (list, tuple, set)):
+        return [str(item).strip() for item in raw if str(item).strip()]
+    return [str(raw).strip()] if str(raw).strip() else []
+
+
+SCALING_ENABLED = _get_bool('SCALING_ENABLED', False)
+SCALING_PHASES = _parse_str_list(_lookup_env('SCALING_PHASES'))
+
 # Optional timing overrides from env
 _total_hours = _lookup_env('TOTAL_TIME_HOURS')
 _total_minutes = _lookup_env('TOTAL_TIME_MINUTES')

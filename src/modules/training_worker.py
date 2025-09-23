@@ -108,7 +108,18 @@ def _mk_muon(trainer, muon_params, dec, nodec, muon_lr: float, muon_mom: float):
     if nodec: groups.append({"params": list(nodec), "lr": trainer.args.learning_rate, "betas": betas, "eps": trainer.args.adam_epsilon, "weight_decay": 0.0, "use_muon": False})
     groups.append({"params": list(muon_params), "lr": float(muon_lr), "momentum": float(muon_mom), "weight_decay": trainer.args.weight_decay, "use_muon": True})
     dist = torch.distributed.is_available() and torch.distributed.is_initialized()
-    return (MuonWithAuxAdam if dist else SingleDeviceMuonWithAuxAdam)(groups)
+    base_cls = MuonWithAuxAdam if dist else SingleDeviceMuonWithAuxAdam
+
+    class _AccelerateFriendlyMuon(base_cls):
+        def step(self, closure=None):
+            loss = None
+            if closure is not None:
+                with torch.enable_grad():
+                    loss = closure()
+            res = super().step()
+            return res if res is not None else loss
+
+    return _AccelerateFriendlyMuon(groups)
 
 # ---------- loss helpers ----------
 def _token_ce_loss(logits, labels, label_smoothing=0.0):

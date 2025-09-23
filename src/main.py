@@ -18,6 +18,8 @@ import traceback
 import csv
 import glob
 import math
+import subprocess
+import tempfile
 from typing import Optional
 from pathlib import Path
 from datetime import datetime
@@ -25,7 +27,8 @@ import pandas as pd
 # --- Imports from project modules ---
 from .modules.config import *  # noqa: F401,F403 (RUN_TITLE, MODEL_PATHS, etc.)
 from .modules import config
-from .modules.config import get_ensemble_settings, is_ttrl_enabled, get_nested_setting, get_ttrl_config
+from .modules.config import get_ensemble_settings, is_ttrl_enabled, get_nested_setting, get_ttrl_config, get_scaling_settings
+from .modules.scaling_logging import PhaseContext, ScalingMetricsCollector
 from .modules.data_loader import load_data
 from .modules.dataset_generator import make_datasets, prep_ttt_dataset
 from .modules.distributed_executor import train_distributed, predict_distributed
@@ -118,6 +121,48 @@ def _estimate_global_batch(per_device_bs: int, grad_accum: int) -> int:
     per_device_bs = max(1, int(per_device_bs or 1))
     grad_accum = max(1, int(grad_accum or 1))
     return max(1, per_device_bs * grad_accum * world_size)
+
+
+def _collect_repo_state() -> dict:
+    info = {'commit_sha': None, 'git_branch': None, 'git_dirty': None}
+    try:
+        info['commit_sha'] = subprocess.check_output(['git', 'rev-parse', 'HEAD'], stderr=subprocess.DEVNULL).decode().strip()
+    except Exception:
+        pass
+    try:
+        info['git_branch'] = subprocess.check_output(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], stderr=subprocess.DEVNULL).decode().strip()
+    except Exception:
+        pass
+    try:
+        status = subprocess.check_output(['git', 'status', '--porcelain'], stderr=subprocess.DEVNULL).decode()
+        info['git_dirty'] = bool(status.strip())
+    except Exception:
+        info['git_dirty'] = None
+    return info
+
+
+def _collect_device_summary() -> dict:
+    info = {
+        'device_type': None,
+        'vram_gb': None,
+        'driver_version': None,
+        'cuda_rocm_xla_version': None,
+        'devices_per_host': None,
+    }
+    try:
+        if torch and torch.cuda.is_available():
+            name = torch.cuda.get_device_name(0)
+            props = torch.cuda.get_device_properties(0)
+            info['device_type'] = name
+            info['vram_gb'] = round(props.total_memory / (1024 ** 3), 2)
+            info['driver_version'] = torch.version.cuda
+            info['cuda_rocm_xla_version'] = torch.version.cuda
+            info['devices_per_host'] = torch.cuda.device_count()
+        elif USE_FLAX:
+            info['device_type'] = 'tpu' if USE_TPU else 'flax-gpu'
+    except Exception:
+        pass
+    return info
 
 
 def _apply_pretraining_step_budget(args: dict, dataset_len: int, explicit_steps: Optional[int]) -> int:
@@ -1173,6 +1218,20 @@ def main():
     last_solved = 0
     progress_log = []
     error_tracker = {'training_errors': [], 'inference_errors': [], 'total_training_attempts': 0, 'total_inference_attempts': 0, 'current_run_errors': []}
+    repo_state = _collect_repo_state()
+    device_summary = _collect_device_summary()
+    scaling_collector = None
+    if SCALING_ENABLED:
+        try:
+            scaling_collector = ScalingMetricsCollector()
+        except Exception as exc:
+            print(f"⚠️ Scaling metrics collector initialization failed: {exc}")
+            scaling_collector = None
+    world_size_env = os.environ.get('WORLD_SIZE')
+    try:
+        world_size = int(world_size_env) if world_size_env else (torch.cuda.device_count() if torch and torch.cuda.is_available() else 1)
+    except Exception:
+        world_size = 1
     print(f"Starting main loop with {len(MODEL_PATHS)} model(s). Total tasks loaded: {len(all_task_keys_loaded)}. Test mode: {TEST_MODE}.")
     for model_idx, model_path_current in enumerate(MODEL_PATHS):
         if (time.time() - t0 + BUFFER_TIME) >= TOTAL_TIME:
@@ -1192,6 +1251,27 @@ def main():
         task_group_size = _S('task_group_size', 'training', None)
         model_avg = _S('model_averaging', 'training', False)
         ens = get_ensemble_settings(model_path_current)
+        scaling_settings = get_scaling_settings(model_path_current)
+        model_scaling_enabled = bool(SCALING_ENABLED or (scaling_settings.get('enabled_default') if isinstance(scaling_settings, dict) else False))
+        zero_shot_logged = False
+        airv_only_logged = False
+        ttft_only_logged = False
+        ttft_phase_context = None
+        if model_scaling_enabled and scaling_collector is not None:
+            try:
+                ttft_phase_context = PhaseContext(
+                    current_run_logger.run_id,
+                    'ttft_airv',
+                    {
+                        'model_name': model_basename,
+                        'scaling_enabled': True,
+                    },
+                    time_start=time.time(),
+                )
+                scaling_collector.start_phase(ttft_phase_context)
+            except Exception as exc:
+                print(f"⚠️ Scaling phase start failed: {exc}")
+                ttft_phase_context = None
         enable_self_ens = ens['enable_self_ensemble']
         enable_model_ens = ens['enable_model_ensemble']
         enable_run_tracking = ens['enable_run_tracking']
@@ -2045,12 +2125,74 @@ def main():
         if mres:
             overall = mres.get('overall_stats', {})
             score = overall.get('overall_top2_score', 0.0)
+            top1_score = overall.get('overall_top1_score')
             task_res = mres.get('task_results', [])
             solved = sum(1 for t in task_res if t.get('task_score', 0) > 0)
             total_tasks = overall.get('total_tasks', len(all_task_keys_loaded))
             print(f"🏆 Final Score: {score:.3f}\n✅ Tasks Solved: {solved}/{total_tasks} ({solved/total_tasks*100:.1f}%)\n🔄 Active Remaining: {len(active_task_keys)}\n{'=' * 60}")
         else:
+            top1_score = None
+            score = None
+            solved = None
+            total_tasks = None
             print("📝 No scoring available for this model\n{'=' * 60}")
+        if model_scaling_enabled and scaling_collector is not None and ttft_phase_context is not None:
+            phase_end = time.time()
+            devices_per_host = device_summary.get('devices_per_host')
+            host_count = None
+            try:
+                if devices_per_host and devices_per_host > 0:
+                    host_count = max(1, world_size // devices_per_host)
+            except Exception:
+                host_count = None
+            metrics_row = {
+                'time_start': ttft_phase_context.time_start,
+                'time_end': phase_end,
+                'commit_sha': repo_state.get('commit_sha'),
+                'git_branch': repo_state.get('git_branch'),
+                'git_dirty': repo_state.get('git_dirty'),
+                'host_count': host_count,
+                'devices_per_host': devices_per_host,
+                'world_size': world_size,
+                'device_type': device_summary.get('device_type'),
+                'vram_gb': device_summary.get('vram_gb'),
+                'driver_version': device_summary.get('driver_version'),
+                'cuda_rocm_xla_version': device_summary.get('cuda_rocm_xla_version'),
+                'scaling_enabled': True,
+                'scaling_phases': 'ttft_airv',
+                'model_name': model_basename,
+                'ttt_enabled': ttt_enabled,
+                'airv_enabled': airv_enabled,
+                'items_solved': solved,
+                'items_scored': total_tasks,
+                'items_failed': (total_tasks - solved) if (total_tasks is not None and solved is not None) else None,
+                'top1_pass': top1_score,
+                'top2_pass': score,
+                'beam_size': _S('num_beams', 'inference', 1),
+                'temperature': _S('temperature', 'inference', None),
+                'top_p': _S('top_p', 'inference', None),
+                'dataset_mixture_json': json.dumps({}),
+                'delta_vs_prev_phase_json': json.dumps({}),
+                'determinism_flags_json': json.dumps({'beam_size': _S('num_beams', 'inference', 1)}),
+                'shape_metadata_json': json.dumps({'model_type': _S('model_type', 'general', 'seq2seq')}),
+                'precision_metadata_json': json.dumps({
+                    'use_bf16': _S('use_bf16', 'training', False),
+                    'use_fp16': _S('use_fp16', 'training', False),
+                }),
+            }
+            summary_payload = {
+                'run_id': current_run_logger.run_id,
+                'phase': 'ttft_airv',
+                'model': model_basename,
+                'items_solved': solved,
+                'items_scored': total_tasks,
+                'score_top2': score,
+                'duration_s': phase_end - ttft_phase_context.time_start,
+            }
+            try:
+                scaling_collector.finalize_phase(metrics_row, summary=summary_payload)
+            except Exception as exc:
+                print(f"⚠️ Scaling metrics finalize failed: {exc}")
     print("\n" + "="*70 + "\nALL MODEL PROCESSING COMPLETE\n" + "="*70)
     total_time = time.time() - t0
     print(f"Total execution time: {total_time:.1f}s\nActive tasks remaining: {len(active_task_keys)}\nFinal submission: {SUBMISSION_PATH}")

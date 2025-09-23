@@ -14,6 +14,7 @@ envs:
   HUGGINGFACE_HUB_TOKEN: "{{ env.get('HUGGINGFACE_HUB_TOKEN', env.get('HF_TOKEN', '')) }}"
   DETECT_TEST_MODE_ID: "false"
   ARC_DATA_PATH: "./data/arc-agi-1-5_challenges.json"
+  ARC_TORCH_OPTIMIZER: "muon"
 
 config:
   kubernetes:
@@ -241,7 +242,7 @@ run: |
 
   mkdir -p "$ARC_PRETRAINED_DIR" "$ARC_LOG_DIR" "$ARC_TRAINING_LOG_DIR"
 
-  export GLOBAL_INF_SAMPLES=5000
-  export GLOBAL_TTT_SAMPLES=50000
+  export GLOBAL_INF_SAMPLES=10000
+  export GLOBAL_TTT_SAMPLES=100000
 
   python -m src.main

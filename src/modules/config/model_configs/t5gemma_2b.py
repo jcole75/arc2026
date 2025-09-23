@@ -10,14 +10,14 @@ from ..model_common import (
     Z_SCORE_THRESHOLD,
 )
 
-MODEL_PATH = '/mnt/models/jack-arc/t5gemma-arc2-then-arc15-21c' #'google/t5gemma-2b-2b-ul2-it'
+MODEL_PATH = 'google/t5gemma-2b-2b-ul2-it' #'/mnt/models/jack-arc/t5gemma-arc2-then-arc15-21c' #
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: Dict[str, Any] = {
     'general': {
         'model_type': 'seq2seq',
-        'airv_enabled': False,
-        'ttt_enabled': False,
+        'airv_enabled': True,
+        'ttt_enabled': True,
         'max_input_length': 6000,
         'max_target_length': 1200,
         'max_generation_length': 1200,
@@ -26,7 +26,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'force_from_flax': False,
         'force_from_flax_convert_from_pt': False,
         'force_from_flax_cache_dir': './model_caches/t5gemma_2b_flax',
-        'attn_implementation': 'eager',
+        'attn_implementation': 'eager', #'attn_implementation': 'flash_attention_2' (or 'sdpa')
         'tokenizer_dropout': {
             'train': {
                 'enabled': True,
@@ -137,7 +137,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
-        'eval_batch_size': 30 if not env_mod.USE_FLAX else 4,
+        'eval_batch_size': 40 if not env_mod.USE_FLAX else 4,
         'num_beams': 1,
         'num_return_sequences': 1,
         'top_k': 50,
@@ -221,5 +221,47 @@ MODEL_CONFIG: Dict[str, Any] = {
         'enable_run_tracking': True,
         'iterative_ensemble_mode': False,
         'airv_last_cycle_only': False,
+    },
+    'scaling': {
+        'enabled_default': False,
+        'phase_order': [
+            'pretrain',
+            'zero_shot',
+            'airv_only',
+            'ttft_only',
+            'ttft_airv',
+        ],
+        'phases': {
+            'pretrain': {
+                'ttt_enabled': False,
+                'airv_enabled': False,
+                'description': 'Optional warm-start before downstream phases.',
+            },
+            'zero_shot': {
+                'ttt_enabled': False,
+                'airv_enabled': False,
+                'description': 'Inference directly from the pretrained weights.',
+            },
+            'airv_only': {
+                'ttt_enabled': False,
+                'airv_enabled': True,
+                'description': 'AIRV augmentations without TTFT.',
+            },
+            'ttft_only': {
+                'ttt_enabled': True,
+                'airv_enabled': False,
+                'description': 'TTFT fine-tuning pass prior to AIRV voting.',
+            },
+            'ttft_airv': {
+                'ttt_enabled': True,
+                'airv_enabled': True,
+                'description': 'TTFT followed by AIRV voting (full pipeline).',
+            },
+        },
+        'ood_panel': {
+            'enabled': True,
+            'resource': 'data/ood_panel',
+            'notes': 'See docs/pdfs for panel definition and evaluation protocol.',
+        },
     },
 }

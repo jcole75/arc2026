@@ -217,3 +217,11 @@ def get_ttrl_config(model_path: str) -> Optional[Dict[str, Any]]:
 
 def is_ttrl_enabled(model_path: str) -> bool:
     return get_ttrl_config(model_path) is not None
+
+
+def get_scaling_settings(model_path: Optional[str] = None) -> Dict[str, Any]:
+    if model_path is None and MODEL_PATHS:
+        model_path = MODEL_PATHS[0]
+    settings = MODEL_SETTINGS.get(model_path or '', {})
+    scaling = settings.get('scaling', {}) if isinstance(settings, dict) else {}
+    return copy.deepcopy(scaling) if isinstance(scaling, dict) else {}
