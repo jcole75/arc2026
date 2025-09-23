@@ -10,14 +10,14 @@ from ..model_common import (
     Z_SCORE_THRESHOLD,
 )
 
-MODEL_PATH = 'google/t5gemma-2b-2b-ul2-it' #/mnt/checkpoints/jack-arc-scaling/sky-managed-2025-09-22-11-20-41-930778_arc-t5gemma-pretrain_178-0/t5gemma-2b-2b-ul2-it' #
+MODEL_PATH = '/mnt/models/jack-arc/t5gemma-arc2-then-arc15-21c' #'google/t5gemma-2b-2b-ul2-it'
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: Dict[str, Any] = {
     'general': {
         'model_type': 'seq2seq',
-        'airv_enabled': True,
-        'ttt_enabled': True,
+        'airv_enabled': False,
+        'ttt_enabled': False,
         'max_input_length': 6000,
         'max_target_length': 1200,
         'max_generation_length': 1200,
@@ -85,7 +85,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'pretrain_dir': os.environ.get('PRETRAINING_DATA_DIR'),
         'pretraining_steps': (int(os.environ.get('PRETRAINING_STEPS')) if os.environ.get('PRETRAINING_STEPS') else None),
         'rearc_pretraining': {
-            'enabled': True,
+            'enabled': False,
             'include': None,
             # 'exclude': None,
             'exclude': ['ARC-1 eval'],
