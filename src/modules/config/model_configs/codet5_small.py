@@ -17,7 +17,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     'general': {
         'model_type': 'seq2seq',
         'airv_enabled': True,
-        'ttt_enabled': True,
+        'ttt_enabled': False,
         'max_input_length': 3200,
         'max_target_length': 800,
         'max_generation_length': 800,
@@ -141,6 +141,10 @@ MODEL_CONFIG: Dict[str, Any] = {
         'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
         'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
         'use_mixed_precision_inference': True,
+        'preview_interval_batches': 5,
+        'preview_max_samples': 1,
+        'preview_show_terminal_grid': True,
+        'preview_snippet_chars': 160,        
         # Diverse beam search settings
         'use_diverse_beam_search': False,  # Disabled for this model (num_beams=1)
         'diverse_num_groups': 2,

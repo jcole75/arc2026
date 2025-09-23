@@ -503,6 +503,9 @@ def _maybe_enable_test_mode_via_env_or_taskid():
         if env_flag.strip().lower() in ('true', '1', 'yes', 't', 'y'):
             _enable_test_mode_and_overrides("env var")
         return
+    detect_id_flag = os.getenv('DETECT_TEST_MODE_ID')
+    if detect_id_flag is not None and detect_id_flag.strip().lower() in ('false', '0', 'no', 'f', 'n'):
+        return
     try:
         with open(DATA_PATH, 'r') as f:
             ch = json.load(f)
@@ -620,6 +623,18 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
         'prune_factor': PRUNE_FACTOR if airv_enabled else 0.0,
         'filter_tokens_early': _get_setting(model_settings, model_path, 'filter_tokens_early', 'general', True),
     })
+    for key in [
+        'preview_interval_batches',
+        'preview_max_samples',
+        'preview_include_prompt_snippet',
+        'preview_show_terminal_grid',
+        'preview_snippet_chars',
+        'preview_prompt_chars',
+        'preview_all_ranks',
+    ]:
+        val = _get_setting(model_settings, model_path, key, 'inference')
+        if val is not None:
+            s[key] = val
     # Refine inference controls: merge training.refine with inference.refine.during overrides
     try:
         tr_refine = (model_settings.get('training', {}) or {}).get('refine', {}) or {}

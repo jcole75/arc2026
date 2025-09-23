@@ -10,7 +10,7 @@ from ..model_common import (
     Z_SCORE_THRESHOLD,
 )
 
-MODEL_PATH = 'google/t5gemma-2b-2b-ul2-it'
+MODEL_PATH = 'google/t5gemma-2b-2b-ul2-it' #/mnt/checkpoints/jack-arc-scaling/sky-managed-2025-09-22-11-20-41-930778_arc-t5gemma-pretrain_178-0/t5gemma-2b-2b-ul2-it' #
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: Dict[str, Any] = {
@@ -37,6 +37,15 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'rate': 0.1,
             },
         },
+        'flash_attention': {
+            'enabled': False,
+            'require_fp16_bf16': True,
+            'fallback_on_error': True,
+        },
+        'sdpa_attention': {
+            'enabled': False,
+            'fallback_on_error': True,
+        },        
         'bitsandbytes': {
             'enabled': False,
             'load_in_4bit': False,
@@ -138,6 +147,10 @@ MODEL_CONFIG: Dict[str, Any] = {
         'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
         'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
         'use_mixed_precision_inference': True,
+        'preview_interval_batches': 5,
+        'preview_max_samples': 1,
+        'preview_show_terminal_grid': True,
+        'preview_snippet_chars': 160,
         'use_diverse_beam_search': False,
         'diverse_num_groups': 2,
         'diverse_penalty': 0.5,

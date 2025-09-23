@@ -11,8 +11,8 @@ Public functions preserved:
   refine_predict_iterative_batch, dynamic_batch_worker, get_model, predict_worker
 """
 
-import os, sys, time, signal, logging, warnings, hashlib, re, shutil
-from typing import Any, Dict, List, Optional, Tuple
+import os, sys, time, signal, logging, warnings, hashlib, re, shutil, glob, textwrap
+from typing import Any, Dict, List, Optional, Set, Tuple
 from random import randint
 
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
@@ -27,18 +27,30 @@ from transformers.modeling_flax_pytorch_utils import load_flax_weights_in_pytorc
 import tqdm
 
 try:
-    from .grid_utils import makeprompt, prompt_to_arc_task, grid_to_string, is_grid, text_to_grid_string, grid_string_to_grid
+    from .grid_utils import makeprompt, prompt_to_arc_task, grid_to_string, is_grid, text_to_grid_string, grid_string_to_grid, output_to_grid
     from .transformations import mix_augms
     from . import config  # noqa: F401
     from .refine_utils import build_refine_prompt, build_grid_state_refine_prompt
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from grid_utils import makeprompt, prompt_to_arc_task, grid_to_string, is_grid, text_to_grid_string, grid_string_to_grid
+    from grid_utils import makeprompt, prompt_to_arc_task, grid_to_string, is_grid, text_to_grid_string, grid_string_to_grid, output_to_grid
     from transformations import mix_augms
     import config  # noqa: F401
     from refine_utils import build_refine_prompt, build_grid_state_refine_prompt
 
+try:
+    from .terminal_vis import draw_grid_terminal  # type: ignore
+except Exception:  # pragma: no cover - optional import
+    try:
+        from terminal_vis import draw_grid_terminal  # type: ignore
+    except Exception:
+        draw_grid_terminal = None
+
 logger = logging.getLogger(__name__)
+
+# Track models that have encountered mixed-precision failures so we can auto-disable
+# MP for the remainder of the worker lifetime.
+_MP_DISABLED_MODELS: Set[int] = set()
 
 # =============================== OOM utils ===============================
 OOM_KEYWORDS = ("out of memory","oom","cuda out of memory","cuda error: out of memory","memory allocation",
@@ -91,6 +103,65 @@ def _ensure_flax_weights(src: str, cache_dir: str, *, rank: Optional[int]=None, 
     return cache_dir
 
 # =============================== Model load ===============================
+def _coerce_generation_config(cfg) -> None:
+    """Ensure HF configs expose attributes expected by modern generation helpers."""
+    if cfg is None:
+        return
+    try:
+        if getattr(cfg, "is_encoder_decoder", False):
+            if not hasattr(cfg, "encoder_layers") and hasattr(cfg, "num_layers"):
+                cfg.encoder_layers = getattr(cfg, "num_layers")
+            if not hasattr(cfg, "decoder_layers") and hasattr(cfg, "num_decoder_layers"):
+                cfg.decoder_layers = getattr(cfg, "num_decoder_layers")
+        if not hasattr(cfg, "num_hidden_layers"):
+            if hasattr(cfg, "num_layers"):
+                cfg.num_hidden_layers = getattr(cfg, "num_layers")
+            elif hasattr(cfg, "encoder_layers"):
+                cfg.num_hidden_layers = getattr(cfg, "encoder_layers")
+        if not hasattr(cfg, "num_attention_heads") and hasattr(cfg, "num_heads"):
+            cfg.num_attention_heads = getattr(cfg, "num_heads")
+    except Exception as err:
+        logger.debug("Config patch skipped: %s", err)
+
+
+def _safe_int(value, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _indent_lines(text: str, prefix: str = "    ") -> str:
+    return "\n".join(f"{prefix}{line}" for line in text.splitlines())
+
+
+def _emit_preview_sample(label: str, prompt: str, raw_text: str, worker_settings: Dict[str, Any]) -> None:
+    snippet_width = _safe_int(worker_settings.get("preview_snippet_chars", 160), 160)
+    prompt_width = _safe_int(worker_settings.get("preview_prompt_chars", 160), 160)
+    include_prompt = _truthy(worker_settings.get("preview_include_prompt_snippet", False))
+    show_grid = _truthy(worker_settings.get("preview_show_terminal_grid", False))
+
+    sanitized = (raw_text or "").replace("\n", " ").strip()
+    summary = textwrap.shorten(sanitized, width=snippet_width, placeholder="…") if sanitized else "<empty>"
+    print(f"  • {label}: {summary}")
+
+    if include_prompt:
+        prompt_s = " ".join((prompt or "").split())
+        prompt_preview = textwrap.shorten(prompt_s, width=prompt_width, placeholder="…") if prompt_s else ""
+        if prompt_preview:
+            print(f"    Prompt: {prompt_preview}")
+
+    if show_grid and draw_grid_terminal and raw_text:
+        grid = output_to_grid(raw_text)
+        if grid is not None:
+            rendered = draw_grid_terminal(grid, title=f"Prediction grid ({label})")
+            print(_indent_lines(rendered))
+        else:
+            print("    [Preview] Parsed grid unavailable (output_to_grid failed).")
+    elif show_grid and not draw_grid_terminal:
+        print("    [Preview] Terminal visualization unavailable in this environment.")
+
+
 def get_model(
     model_path, rank, use_torch_compile=False, model_type="seq2seq", is_causal_lm=False,
     tokenizer_dropout_enabled=False, tokenizer_dropout_rate=0.1,
@@ -116,10 +187,18 @@ def get_model(
     tokenizer = AutoTokenizer.from_pretrained(load_path, trust_remote_code=True, **sp)
 
     model_kwargs = {"trust_remote_code": True}
-    if load_path != model_path or (os.path.isdir(load_path) and not any(os.path.exists(os.path.join(load_path,f)) for f in ('pytorch_model.bin','model.safetensors','pytorch_model.safetensors','model.bin'))):
+    if os.path.isdir(load_path):
+        direct_weight_files = ('pytorch_model.bin', 'model.safetensors', 'pytorch_model.safetensors', 'model.bin')
+        has_direct_weight = any(os.path.exists(os.path.join(load_path, f)) for f in direct_weight_files)
+        has_sharded_safetensors = bool(glob.glob(os.path.join(load_path, 'model-*.safetensors'))) or os.path.exists(os.path.join(load_path, 'model.safetensors.index.json'))
+        has_sharded_pt = bool(glob.glob(os.path.join(load_path, 'pytorch_model-*.bin'))) or os.path.exists(os.path.join(load_path, 'pytorch_model.bin.index.json'))
+    else:
+        has_direct_weight = has_sharded_safetensors = has_sharded_pt = False
+    if load_path != model_path or (os.path.isdir(load_path) and not (has_direct_weight or has_sharded_safetensors or has_sharded_pt)):
         model_kwargs['from_flax'] = True
         model_kwargs.setdefault('low_cpu_mem_usage', False)
 
+    hf_cfg = None
     try:
         hf_cfg = AutoConfig.from_pretrained(load_path, trust_remote_code=True)
         model_kwargs.setdefault('config', hf_cfg)
@@ -151,28 +230,42 @@ def get_model(
 
     if attn_implementation: model_kwargs['attn_implementation'] = attn_implementation
 
-    def _manual_from_flax(load_fn, build_fn):
-        fm = load_fn(load_path); m = build_fn(hf_cfg); load_flax_weights_in_pytorch_model(m, fm.params); del fm; return m
+    def _manual_from_flax(load_fn, build_fn, cfg):
+        fm = load_fn(load_path); m = build_fn(cfg); load_flax_weights_in_pytorch_model(m, fm.params); del fm; return m
 
     # Load model
     if is_causal_lm:
         try:
             model = AutoModelForCausalLM.from_pretrained(load_path, **model_kwargs)
         except Exception:
+            if hf_cfg is None:
+                raise
             model = _manual_from_flax(
                 lambda p: __import__("transformers").FlaxAutoModelForCausalLM.from_pretrained(p),
-                lambda cfg: AutoModelForCausalLM.from_config(hf_cfg)
+                lambda cfg: AutoModelForCausalLM.from_config(cfg),
+                hf_cfg
             )
         if tokenizer.pad_token is None: tokenizer.pad_token = tokenizer.eos_token
         tokenizer.padding_side = 'left'
     else:
         try:
             model = AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
-        except Exception:
-            model = _manual_from_flax(
-                lambda p: __import__("transformers").FlaxAutoModelForSeq2SeqLM.from_pretrained(p),
-                lambda cfg: AutoModelForSeq2SeqLM.from_config(hf_cfg)
-            )
+        except Exception as auto_err:
+            cfg_cls = hf_cfg.__class__.__name__ if hf_cfg is not None else None
+            if cfg_cls == "T5GemmaConfig":
+                from transformers import T5GemmaForConditionalGeneration
+                model = T5GemmaForConditionalGeneration.from_pretrained(load_path, **model_kwargs)
+            else:
+                try:
+                    if hf_cfg is None:
+                        raise auto_err
+                    model = _manual_from_flax(
+                        lambda p: __import__("transformers").FlaxAutoModelForSeq2SeqLM.from_pretrained(p),
+                        lambda cfg: AutoModelForSeq2SeqLM.from_config(cfg),
+                        hf_cfg
+                    )
+                except Exception:
+                    raise auto_err
 
     # Place model
     if not (bnb_enabled and model_kwargs.get('device_map') is not None):
@@ -184,6 +277,9 @@ def get_model(
     if hasattr(model, "tie_weights"):
         try: model.tie_weights()
         except Exception: pass
+
+    cfg = getattr(model, "config", None)
+    _coerce_generation_config(cfg)
 
     if use_torch_compile and (not bnb_enabled) and hasattr(torch, "compile"):
         try: model = torch.compile(model, mode="reduce-overhead")
@@ -262,6 +358,7 @@ def multipredict_adaptive(model, tokenizer, device, prompts_for_batch, **kw):
     cur_bs = len(prompts_for_batch)
     min_bs = int(kw.get("min_batch_size", 1))
     nrs = min(int(kw.get("num_return_sequences", 1)), int(kw.get("num_beams", 1)))
+    model_id = id(model)
 
     # Strip adaptive-only kwargs before delegating to the plain multipredict helper.
     _forward_keys = {
@@ -282,9 +379,17 @@ def multipredict_adaptive(model, tokenizer, device, prompts_for_batch, **kw):
     }
     _mp_kwargs = {k: kw[k] for k in _forward_keys if k in kw}
 
+    # Automatically disable mixed precision if we have marked this model as unstable.
+    if _mp_kwargs.get("use_mixed_precision", False) and model_id in _MP_DISABLED_MODELS:
+        kw["use_mixed_precision"] = False
+        _mp_kwargs["use_mixed_precision"] = False
+
+    mp_fallback_used = False
+
     if cur_bs <= min_bs:
         return multipredict(model, tokenizer, device, prompts_for_batch, **_mp_kwargs)
     out, i, retries, total = [], 0, 0, len(prompts_for_batch)
+    max_retries = int(kw.get("max_oom_retries", 3))
     while i<total:
         size = min(cur_bs, total-i); sl = slice(i, i+size); sub = prompts_for_batch[sl]
         try:
@@ -294,12 +399,38 @@ def multipredict_adaptive(model, tokenizer, device, prompts_for_batch, **kw):
                 if cur_bs<=min_bs: out.extend([["GPU_OOM_ERROR"]*nrs for _ in range(size)]); i+=size; retries=0
                 else:
                     cur_bs = calculate_reduced_batch_size_gpu(cur_bs, kw.get("oom_reduction_factor",0.5), min_bs); retries+=1
-                    if retries<=int(kw.get("max_oom_retries",3)): wait_and_clear_gpu_memory(retries-1)
+                    if retries<=max_retries: wait_and_clear_gpu_memory(retries-1)
                     else: out.extend([["MAX_RETRIES_EXCEEDED"]*nrs for _ in range(size)]); i+=size; retries=0
             else:
+                if kw.get("use_mixed_precision", False) and not mp_fallback_used:
+                    mp_fallback_used = True
+                    _MP_DISABLED_MODELS.add(model_id)
+                    kw["use_mixed_precision"] = False
+                    _mp_kwargs["use_mixed_precision"] = False
+                    logger.warning(
+                        "Mixed-precision generation failed for model %s; retrying without MP. Error: %s",
+                        getattr(model, "name_or_path", model.__class__.__name__), e,
+                        exc_info=True,
+                    )
+                    retries = 0
+                    continue
                 retries+=1
-                if retries<=int(kw.get("max_oom_retries",3)): wait_and_clear_gpu_memory(retries-1)
-                else: out.extend([["ERROR_GENERATING"]*nrs for _ in range(size)]); i+=size; retries=0
+                if retries<=max_retries:
+                    logger.warning(
+                        "Generation retry %d/%d for model %s after error: %s",
+                        retries, max_retries,
+                        getattr(model, "name_or_path", model.__class__.__name__), e,
+                    )
+                    wait_and_clear_gpu_memory(retries-1)
+                else:
+                    logger.error(
+                        "Generation failed after %d retries for model %s: %s",
+                        retries,
+                        getattr(model, "name_or_path", model.__class__.__name__),
+                        e,
+                        exc_info=True,
+                    )
+                    out.extend([["ERROR_GENERATING"]*nrs for _ in range(size)]); i+=size; retries=0
     return out
 
 # =============================== Batching ===============================
@@ -508,7 +639,12 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         # We’ll temporarily store per (base_key, out_index) texts
         texts_map: Dict[Tuple[str,int], List[str]] = {}
 
-        for batch in batch_iter:
+        preview_interval = _safe_int(worker_settings.get("preview_interval_batches", 0), 0)
+        preview_enabled = preview_interval > 0 and (rank == 0 or _truthy(worker_settings.get("preview_all_ranks", False)))
+        preview_max_samples = max(1, _safe_int(worker_settings.get("preview_max_samples", 1), 1))
+        preview_stats = {"batches": 0, "total": 0, "non_empty": 0, "sample_offset": 0}
+
+        for batch_idx, batch in enumerate(batch_iter, start=1):
             payloads = [pl for (pl, _) in batch]
             prompts  = [pr for (_,  pr) in batch]
 
@@ -523,6 +659,29 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                     texts_batch = refined
                 except Exception as e:
                     logger.warning(f"[Rank {rank}] Refine pass failed; using drafts. Error: {e}", exc_info=True)
+
+            if preview_enabled:
+                preview_stats["batches"] += 1
+                preview_stats["total"] += len(texts_batch)
+                preview_stats["non_empty"] += sum(1 for seqs in texts_batch if seqs and seqs[0] and seqs[0].strip())
+                if preview_stats["batches"] % preview_interval == 0 and payloads:
+                    total = preview_stats["total"]
+                    non_empty = preview_stats["non_empty"]
+                    pct = (non_empty / total) * 100.0 if total else 0.0
+                    print(
+                        f"\n[Preview][Rank {rank}] Batch {preview_stats['batches']}: "
+                        f"processed {preview_stats['total']} prompts; non-empty {non_empty} ({pct:.1f}%)"
+                    )
+                    sample_offset = preview_stats.get("sample_offset", 0)
+                    sample_span = min(preview_max_samples, len(payloads))
+                    for n in range(sample_span):
+                        idx = (sample_offset + n) % len(payloads)
+                        raw_text = texts_batch[idx][0] if idx < len(texts_batch) and texts_batch[idx] else ""
+                        pl = payloads[idx]
+                        label = pl.get("display") or pl.get("base_key") or f"idx{idx}"
+                        _emit_preview_sample(label, pl.get("prompt", ""), raw_text, worker_settings)
+                    preview_stats["sample_offset"] = (sample_offset + sample_span) % max(1, len(payloads))
+                    sys.stdout.flush()
 
             for k, pl in enumerate(payloads):
                 key = (pl["base_key"], pl["out_index"])

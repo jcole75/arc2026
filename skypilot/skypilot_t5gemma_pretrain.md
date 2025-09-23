@@ -38,6 +38,13 @@ Monitor with:
 - `sky jobs logs -n arc-t5gemma-pretrain`
 - Cancel if needed: `sky jobs cancel -n arc-t5gemma-pretrain`
 
+Quick eval of current model
+```bash
+cd ~/arc2025solution
+HF_TOKEN="$HF_TOKEN" sky jobs launch -n codet5_large_ar_refine -y \
+  skypilot/arc_codet5_refine_b200_8.yaml
+```
+
 ### Option B: Interactive cluster (legacy / debugging)
 Launches a named cluster so you can SSH in while it runs. Remember to stop it
 when you are done (`sky stop arc-t5gemma-pretrain`).
@@ -46,6 +53,12 @@ when you are done (`sky stop arc-t5gemma-pretrain`).
 cd ~/arc2025solution
 HF_TOKEN="$HF_TOKEN" sky launch -c arc-t5gemma-pretrain \
   skypilot/arc_t5gemma_pretrain.yaml
+```
+
+```bash
+cd ~/arc2025solution
+HF_TOKEN="$HF_TOKEN" sky launch -c arc-t5gemma-pretrain-no-run \
+  skypilot/arc_t5gemma_pretrain_no_run.yaml
 ```
 
 Key settings baked into the task:

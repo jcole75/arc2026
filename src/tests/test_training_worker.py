@@ -78,6 +78,7 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         trainer.args = self.mock_args
         trainer.tokenizer = self.mock_tokenizer
         trainer.processing_class = self.mock_tokenizer
+        trainer._tokenizer = self.mock_tokenizer
         trainer.optimizer = None
         trainer.lr_scheduler = None
         trainer.deepspeed = False

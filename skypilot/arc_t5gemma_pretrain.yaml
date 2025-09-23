@@ -1,8 +1,8 @@
 resources:
-  accelerators: B200:4
+  accelerators: B200:8
   # image_id: docker:kevinlopezandrade/nccl-tests:latest
-  cpus: 96
-  memory: 768
+  cpus: 192
+  memory: 1536
 
 file_mounts:
   /workspace/arc2025solution: .
@@ -12,6 +12,8 @@ envs:
   HF_TOKEN: "{{ env.get('HF_TOKEN', env.get('HUGGINGFACE_TOKEN', env.get('HUGGINGFACE_HUB_TOKEN', ''))) }}"
   HUGGINGFACE_TOKEN: "{{ env.get('HUGGINGFACE_TOKEN', env.get('HF_TOKEN', '')) }}"
   HUGGINGFACE_HUB_TOKEN: "{{ env.get('HUGGINGFACE_HUB_TOKEN', env.get('HF_TOKEN', '')) }}"
+  DETECT_TEST_MODE_ID: "false"
+  ARC_DATA_PATH: "./data/arc-agi-1-5_challenges.json"
 
 config:
   kubernetes:
@@ -189,7 +191,7 @@ run: |
   export ARC_TRAINING_LOG_DIR="${ARC_LOG_DIR}/training_logs"
   export ARC_PRETRAINED_DIR="/mnt/checkpoints/jack-arc-scaling/${SKYPILOT_TASK_ID}"
   unset PRETRAINING_STEPS
-  export RE_ARC_PRETRAIN=1
+  export RE_ARC_PRETRAIN=0
   unset RE_ARC_INCLUDE_DATASETS
   unset RE_ARC_EXCLUDE_DATASETS
   export RE_ARC_RECORD_LIMIT=400000

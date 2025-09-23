@@ -88,7 +88,29 @@ class TestRefinerTokens(unittest.TestCase):
         finally:
             iw.multipredict_adaptive = orig  # restore
 
+    def test_generation_config_patch(self):
+        from src.modules import inference_worker as iw
+
+        class DummyCfg:
+            is_encoder_decoder = True
+            num_layers = 6
+            num_decoder_layers = 6
+            num_heads = 8
+
+        cfg = DummyCfg()
+        # Ensure attributes are absent before patching
+        self.assertFalse(hasattr(cfg, 'num_hidden_layers'))
+        self.assertFalse(hasattr(cfg, 'encoder_layers'))
+        self.assertFalse(hasattr(cfg, 'decoder_layers'))
+        self.assertFalse(hasattr(cfg, 'num_attention_heads'))
+
+        iw._coerce_generation_config(cfg)
+
+        self.assertEqual(cfg.num_hidden_layers, 6)
+        self.assertEqual(cfg.encoder_layers, 6)
+        self.assertEqual(cfg.decoder_layers, 6)
+        self.assertEqual(cfg.num_attention_heads, 8)
+
 
 if __name__ == '__main__':
     unittest.main()
-

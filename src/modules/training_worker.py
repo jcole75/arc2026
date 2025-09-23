@@ -3,7 +3,7 @@
 """Compact training worker: same features, fewer lines, clearer flow."""
 
 from __future__ import annotations
-import os, sys, time, signal, warnings, logging, argparse, traceback, glob
+import os, sys, time, signal, warnings, logging, argparse, traceback, glob, inspect
 from contextlib import nullcontext
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 sys.stdout.reconfigure(line_buffering=True); sys.stderr.reconfigure(line_buffering=True)
@@ -25,6 +25,9 @@ from transformers import (
 from transformers.optimization import Adafactor
 from transformers.modeling_flax_pytorch_utils import load_flax_weights_in_pytorch_model
 from transformers.trainer_callback import TrainerCallback
+
+_TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(Trainer.__init__).parameters
+_SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(Seq2SeqTrainer.__init__).parameters
 
 # ---------- local imports (module or script mode) ----------
 try:
@@ -204,7 +207,11 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
         if labels is None: return super().compute_loss(model, keep, return_outputs, *a, **k)
         preds = logits.argmax(dim=-1)
         per_tok = _token_focal_loss(logits, labels, self.focal_gamma, self.focal_alpha) if self.loss_variant=="focal" else _token_ce_loss(logits, labels, self.label_smoothing)
-        proc = getattr(self, "processing_class", getattr(self, "tokenizer", None))
+        proc = getattr(self, "processing_class", None)
+        if proc is None:
+            proc = getattr(self, "_tokenizer", None)
+        if proc is None:
+            proc = self.__dict__.get("tokenizer")
         w = _token_weights(labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max)
         weighted = per_tok * w; loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
         if model.training:
@@ -647,7 +654,11 @@ def main():
                     out = model(**{k:v for k,v in inputs.items() if k!="labels"}); logits = out.logits; labels = inputs.get("labels")
                     if labels is None: return super().compute_loss(model, inputs, return_outputs)
                     per = _token_focal_loss(logits, labels, self.focal_gamma, self.focal_alpha) if self.loss_variant=="focal" else _token_ce_loss(logits, labels, self.label_smoothing)
-                    proc = getattr(self,"processing_class", getattr(self,"tokenizer", None))
+                    proc = getattr(self, "processing_class", None)
+                    if proc is None:
+                        proc = getattr(self, "_tokenizer", None)
+                    if proc is None:
+                        proc = self.__dict__.get("tokenizer")
                     w = _token_weights(labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max)
                     loss = (per*w).sum()/torch.clamp(w.sum(),min=1.0)
                     if return_outputs: out.loss=loss; return (loss,out)
@@ -668,10 +679,10 @@ def main():
 
             trainer = EnhancedCausalLMTrainer(
                 model=model, args=training_args, train_dataset=token_train, eval_dataset=token_eval, data_collator=collator,
-                processing_class=tokenizer if "processing_class" in Trainer.__init__.__code__.co_varnames else None
+                processing_class=tokenizer if _TRAINER_SUPPORTS_PROCESSING else None
             )
-            if not hasattr(trainer, "processing_class"):
-                setattr(trainer, "processing_class", tokenizer if hasattr(trainer,"processing_class") else tokenizer)
+            if getattr(trainer, "processing_class", None) is None:
+                setattr(trainer, "processing_class", tokenizer)
         else:
             trainer = EnhancedSeq2SeqTrainer(
                 model=model, args=training_args, train_dataset=token_train, eval_dataset=token_eval, data_collator=collator,
@@ -681,10 +692,10 @@ def main():
                 eos_weight=args.eos_weight, position_weight_scheme=args.position_weight_scheme, position_weight_max=args.position_weight_max,
                 optimizer_choice=args.optimizer, muon_learning_rate=args.muon_learning_rate, muon_momentum=args.muon_momentum,
                 muon_exclude_keywords=args.muon_exclude_keywords,
-                processing_class=tokenizer if "processing_class" in Seq2SeqTrainer.__init__.__code__.co_varnames else None
+                processing_class=tokenizer if _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING else None
             )
-            if not hasattr(trainer, "processing_class"):
-                setattr(trainer, "processing_class", tokenizer if hasattr(trainer,"processing_class") else tokenizer)
+            if getattr(trainer, "processing_class", None) is None:
+                setattr(trainer, "processing_class", tokenizer)
 
         # Seeds + logging callback
         torch.manual_seed(args.seed); 
