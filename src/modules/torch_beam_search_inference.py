@@ -15,18 +15,12 @@ from torch.utils.data import Dataset as TorchDataset, DataLoader
 from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
 from .grid_utils import output_to_grid
 
-# Fix T5GemmaConfig compatibility with newer transformers versions
 try:
-    from transformers.models.t5gemma.configuration_t5gemma import T5GemmaConfig
-    # Monkey patch to add num_hidden_layers to T5GemmaConfig
-    def t5gemma_getattribute(self, key):
-        if key == 'num_hidden_layers' and hasattr(self, 'decoder') and hasattr(self.decoder, 'num_hidden_layers'):
-            return self.decoder.num_hidden_layers
-        return object.__getattribute__(self, key)
-    T5GemmaConfig.__getattribute__ = t5gemma_getattribute
-    print("Applied T5GemmaConfig compatibility fix for num_hidden_layers in torch_beam_search_inference")
-except ImportError:
-    print("T5GemmaConfig not found, skipping compatibility fix")
+    from .hf_compat import apply_t5gemma_config_patch
+except Exception:  # pragma: no cover - script mode fallback
+    from hf_compat import apply_t5gemma_config_patch  # type: ignore
+
+apply_t5gemma_config_patch("torch_beam_search_inference")
 
 logger = logging.getLogger(__name__)
 

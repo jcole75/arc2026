@@ -27,6 +27,13 @@ from transformers.modeling_flax_pytorch_utils import load_flax_weights_in_pytorc
 import tqdm
 
 try:
+    from .hf_compat import apply_t5gemma_config_patch
+except Exception:  # pragma: no cover - script mode fallback
+    from hf_compat import apply_t5gemma_config_patch  # type: ignore
+
+apply_t5gemma_config_patch("inference_worker")
+
+try:
     from .grid_utils import makeprompt, prompt_to_arc_task, grid_to_string, is_grid, text_to_grid_string, grid_string_to_grid, output_to_grid
     from .transformations import mix_augms
     from . import config  # noqa: F401
