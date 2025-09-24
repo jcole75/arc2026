@@ -1,0 +1,373 @@
+"""Command-line entry point for the scaling meta-tool."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import shlex
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Iterable, List
+
+from . import docs as docs_helper, reporting, runner, state
+
+RUN_PRESETS = {
+    "test": Path("skypilot/arc_t5gemma_pretrain_test.yaml"),
+    "full": Path("skypilot/arc_t5gemma_pretrain.yaml"),
+}
+
+
+def _resolve_preset(name: str) -> Path:
+    if name in RUN_PRESETS:
+        return RUN_PRESETS[name]
+    candidate = Path(name)
+    if candidate.exists():
+        return candidate
+    raise SystemExit(f"Preset '{name}' not found and file does not exist.")
+
+
+def _parse_env_overrides(values: Iterable[str]) -> List[str]:
+    overrides: List[str] = []
+    for item in values:
+        if "=" not in item:
+            raise SystemExit(f"Invalid --env override '{item}'. Use KEY=VALUE format.")
+        overrides.append(item)
+    return overrides
+
+
+def _find_synced_job_dir(job_id: str) -> Path | None:
+    base = Path.home() / 'sky_logs' / 'managed_jobs'
+    if not base.exists():
+        return None
+    for candidate in base.rglob(f"{job_id}-*"):
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def _lookup_job_id(job_name: str) -> Optional[str]:
+    try:
+        result = runner.run(["sky", "jobs", "queue", "--verbose"], capture_output=True)
+    except runner.CommandError as err:
+        print(f"⚠️ Failed to query job queue: {err}", file=sys.stderr)
+        return None
+    output = getattr(result, "stdout", "") or ""
+    for line in output.splitlines():
+        stripped = line.strip()
+        if not stripped or not stripped[0].isdigit():
+            continue
+        parts = stripped.split()
+        if len(parts) > 3 and parts[3] == job_name:
+            return parts[0]
+    return None
+
+
+def _send_codex_prompt(prompt: str) -> None:
+    command = ["codex", "--dangerously-bypass-approvals-and-sandbox", prompt]
+    try:
+        subprocess.run(command, check=True)
+    except FileNotFoundError:
+        print("Codex CLI not found on PATH; install codex or adjust the configuration.", file=sys.stderr)
+    except subprocess.CalledProcessError as exc:
+        print(f"Codex command failed (exit {exc.returncode}).", file=sys.stderr)
+
+
+def _run_subcommand(args_list: list[str]) -> None:
+    try:
+        main(args_list)
+    except SystemExit:
+        pass
+
+
+def _handle_launch(args: argparse.Namespace) -> None:
+    preset_path = _resolve_preset(args.preset)
+    command: List[str] = [
+        "sky",
+        "jobs",
+        "launch",
+        "-y",
+    ]
+    job_name = args.name or (args.label or None)
+    if job_name:
+        job_name = job_name.replace(' ', '-')
+        command.extend(["-n", job_name])
+    if args.detach:
+        command.append("--detach-run")
+    for override in _parse_env_overrides(args.env or []):
+        command.extend(["--env", override])
+    command.append(str(preset_path))
+    if args.label:
+        state.record(args.label, job_id=None, preset=args.preset, job_name=job_name)
+    print(f"Submitting SkyPilot job with preset '{args.preset}'...")
+    try:
+        result = runner.run(command, dry_run=args.dry_run, capture_output=not args.dry_run)
+    except runner.CommandError as err:
+        combined_err = "\n".join(part for part in (err.stdout.strip(), err.stderr.strip()) if part)
+        if combined_err:
+            print(combined_err)
+        print(err)
+        return
+    if args.dry_run:
+        return
+    stdout = getattr(result, "stdout", "") or ""
+    stderr = getattr(result, "stderr", "") or ""
+    parts = [part.strip() for part in (stdout, stderr) if part]
+    combined = "\n".join(parts)
+    if combined:
+        print(combined)
+    else:
+        print("Launch command completed.")
+    match = re.search(r"Job submitted:\s*(\d+)", combined)
+    if match and args.label:
+        state.record(args.label, match.group(1), preset=args.preset, job_name=job_name)
+        print(f"Recorded run '{args.label}' with job id {match.group(1)}")
+    elif args.label and not match:
+        print("Launch completed but job id not detected; record manually with 'arc-scale tag'.")
+
+
+def _handle_status(args: argparse.Namespace) -> None:
+    command: List[str] = ["sky", "jobs", "queue"]
+    runner.run(command, dry_run=args.dry_run)
+
+
+def _handle_history(_: argparse.Namespace) -> None:
+    runs = state.list_runs()
+    if not runs:
+        print("No cached runs yet. Launch with --label to record entries.")
+        return
+    for label, info in sorted(runs.items()):
+        job_id = info.get("job_id", "?")
+        job_name = info.get("job_name", "-")
+        preset = info.get("preset", "?")
+        task_id = info.get("task_id", "-")
+        print(f"{label}: job={job_id} name={job_name} task={task_id} preset={preset}")
+
+
+def _handle_menu(_: argparse.Namespace) -> None:
+    menu_text = """
+=== ARC Scale Menu ===
+[1] Launch preset
+[2] Show queue status
+[3] List cached runs
+[4] Harvest run
+[5] Generate report
+[6] Send prompt to Codex
+[H] Show this menu
+[Q] Quit
+(Type an arc-scale command such as 'launch test --label run1' to run it directly.)
+"""
+    print(menu_text)
+    while True:
+        choice = input("arc-scale> ").strip()
+        if not choice:
+            continue
+        lower = choice.lower()
+        if lower in {"q", "quit", "exit"}:
+            break
+        if lower in {"h", "help"}:
+            print(menu_text)
+            continue
+        if lower.startswith("launch ") or lower.startswith("status") or lower.startswith("harvest ") or lower.startswith("report ") or lower.startswith("history") or lower.startswith("tag "):
+            try:
+                args_list = shlex.split(choice)
+            except ValueError as parse_err:
+                print(f"Unable to parse command: {parse_err}")
+                continue
+            _run_subcommand(args_list)
+            continue
+        if lower == "1":
+            preset = input("Preset (test/full or path): ").strip() or "test"
+            label = input("Label (optional): ").strip()
+            args = ["launch", preset]
+            if label:
+                args.extend(["--label", label])
+            _run_subcommand(args)
+        elif lower == "2":
+            _run_subcommand(["status"])
+        elif lower == "3":
+            _run_subcommand(["history"])
+        elif lower == "4":
+            identifier = input("Run label or job id: ").strip()
+            if identifier:
+                _run_subcommand(["harvest", identifier])
+        elif lower == "5":
+            identifier = input("Run label or job id: ").strip()
+            if not identifier:
+                continue
+            args = ["report", identifier]
+            plan = input("Update plan? (y/N): ").strip().lower()
+            if plan == "y":
+                args.append("--update-plan")
+                note = input("Note (optional): ").strip()
+                if note:
+                    args.extend(["--note", note])
+            _run_subcommand(args)
+        elif lower == "6":
+            prompt = input("Prompt for Codex: ").strip()
+            if prompt:
+                _send_codex_prompt(prompt)
+        else:
+            print("Unknown selection; type 'h' for the menu, an arc-scale command, or 'q' to quit.")
+
+
+
+def _handle_tag(args: argparse.Namespace) -> None:
+    state.record(args.label, args.job_id, task_id=args.task_id, preset=args.preset)
+    print(f"Stored run mapping for '{args.label}' -> job {args.job_id}")
+
+
+def _handle_harvest(args: argparse.Namespace) -> None:
+    resolved = state.resolve_with_label(args.identifier)
+    if not resolved:
+        print(
+            "Identifier not found. Use 'arc-scale history' to list cached runs, "
+            "or tag the job first.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    label, entry = resolved
+    job_name = entry.get("job_name")
+    job_id = entry.get("job_id")
+    if not job_id and job_name:
+        looked_up = _lookup_job_id(job_name)
+        if looked_up:
+            job_id = looked_up
+            state.record(label, job_id=job_id, task_id=entry.get("task_id"), preset=entry.get("preset"), job_name=job_name)
+            entry["job_id"] = job_id
+    if not job_id:
+        print(
+            "Cached run is missing the job id; re-tag it with 'arc-scale tag'.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    target_dir = Path(args.output_dir or (Path("artifacts/scaling_runs") / job_id))
+    target_dir.mkdir(parents=True, exist_ok=True)
+    sync_command = ["sky", "jobs", "logs", job_id, "--sync-down", "--no-follow"]
+    runner.run(sync_command, dry_run=args.dry_run)
+    if args.dry_run:
+        return
+    synced_dir = _find_synced_job_dir(job_id)
+    if not synced_dir:
+        print(
+            "Synced logs not found under ~/sky_logs. Run 'sky jobs logs"
+            f" {job_id} --sync-down --no-follow' manually and retry.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    copies = [
+        ("scaling", "scaling"),
+        ("run_logs", "run_logs"),
+        ("session_logs", "session_logs"),
+        ("training_logs", "training_logs"),
+    ]
+    scaling_copied = False
+    for name, dest_name in copies:
+        src = synced_dir / name
+        if src.exists():
+            shutil.copytree(src, target_dir / dest_name, dirs_exist_ok=True)
+            if name == "scaling":
+                scaling_copied = True
+    run_log_src = synced_dir / "run.log"
+    if run_log_src.exists():
+        shutil.copy2(run_log_src, target_dir / "run.log")
+    if not scaling_copied:
+        print("⚠️ No scaling directory found in synced logs; ensure the job exported metrics or that the run completed in scaling mode.")
+    print(f"Harvest complete: {target_dir}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="arc-scale", description="Scaling run meta-tool")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    launch = subparsers.add_parser("launch", help="Launch a SkyPilot scaling job")
+    launch.add_argument("preset", help="Preset name or path to a SkyPilot YAML")
+    launch.add_argument("--name", help="Managed job name override", default=None)
+    launch.add_argument("--label", help="Optional key for local state cache", default=None)
+    launch.add_argument("--env", action="append", help="Extra KEY=VALUE overrides", default=[])
+    launch.add_argument("--detach", action="store_true", help="Detach immediately after submission")
+    launch.add_argument("--dry-run", action="store_true", help="Print command instead of running")
+    launch.set_defaults(func=_handle_launch)
+
+    status = subparsers.add_parser("status", help="Show managed job queue")
+    status.add_argument("--dry-run", action="store_true")
+    status.set_defaults(func=_handle_status)
+
+    history = subparsers.add_parser("history", help="List cached run metadata")
+    history.set_defaults(func=_handle_history)
+
+    menu = subparsers.add_parser("menu", help="Interactive menu interface")
+    menu.set_defaults(func=_handle_menu)
+
+    tag = subparsers.add_parser("tag", help="Record job/task ids for a run label")
+    tag.add_argument("label")
+    tag.add_argument("job_id")
+    tag.add_argument("--task-id", dest="task_id", default=None, help="SkyPilot task directory id")
+    tag.add_argument("--preset", default=None, help="Preset associated with the run")
+    tag.set_defaults(func=_handle_tag)
+
+    harvest = subparsers.add_parser("harvest", help="Download metrics and checkpoints for a run")
+    harvest.add_argument("identifier", help="Run label, job id, or task id")
+    harvest.add_argument("--output-dir", help="Local destination directory")
+    harvest.add_argument("--dry-run", action="store_true")
+    harvest.set_defaults(func=_handle_harvest)
+
+    report = subparsers.add_parser("report", help="Summarise harvested scaling metrics")
+    report.add_argument("identifier", help="Run label, job id, or task id")
+    report.add_argument("--path", help="Override local run directory")
+    report.add_argument("--output-dir", help="Directory for generated markdown summary")
+    report.add_argument("--output-label", help="Filename prefix for report")
+    report.add_argument("--update-plan", action="store_true", help="Append summary to docs/SCALING_RUN_PLAN.md")
+    report.add_argument("--plan-path", help="Override scaling plan document path")
+    report.add_argument("--note", help="Additional note to include in the plan entry")
+    report.set_defaults(func=_handle_report)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
+
+
+def _handle_report(args: argparse.Namespace) -> None:
+    resolved = state.resolve_with_label(args.identifier)
+    if resolved:
+        label, entry = resolved
+        default_dir = Path(args.path or f"artifacts/scaling_runs/{entry.get('job_id', label)}")
+    else:
+        label = args.identifier
+        default_dir = Path(args.path or f"artifacts/scaling_runs/{args.identifier}")
+    base_dir = default_dir.resolve()
+    if not base_dir.exists():
+        print(f"Run directory not found: {base_dir}", file=sys.stderr)
+        sys.exit(1)
+    csv_path = reporting.auto_locate_scaling_csv(base_dir)
+    if not csv_path:
+        print("scaling_metrics.csv not found in run directory", file=sys.stderr)
+        sys.exit(1)
+    rows = reporting.load_scaling_rows(csv_path)
+    if not rows:
+        print("No rows found in scaling metrics CSV", file=sys.stderr)
+        sys.exit(1)
+    summary = reporting.build_summary(rows)
+    label_for_output = args.output_label or label
+    report_dir = Path(args.output_dir or 'reports/scaling_runs')
+    report_path = reporting.write_report(label_for_output, summary, report_dir)
+    if args.update_plan:
+        plan_path = Path(args.plan_path or 'docs/SCALING_RUN_PLAN.md')
+        docs_helper.append_status_entry(
+            summary,
+            run_label=label_for_output,
+            plan_path=plan_path,
+            note=args.note,
+        )
+        print(f"Report written to {report_path} and plan updated ({plan_path})")
+    else:
+        print(f"Report written to {report_path}")

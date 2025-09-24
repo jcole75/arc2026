@@ -48,6 +48,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'train_batch_size': 6,
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else 50000,
         'logging_steps': 5,
+        'warmup_ratio': 0.1,
         'dataloader_num_workers': 0,
         'use_torch_compile': False,
         'add_gradient_noise': False,

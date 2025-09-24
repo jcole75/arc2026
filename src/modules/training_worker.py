@@ -3,7 +3,7 @@
 """Compact training worker: same features, fewer lines, clearer flow."""
 
 from __future__ import annotations
-import os, sys, time, signal, warnings, logging, argparse, traceback, glob, inspect
+import os, sys, time, signal, warnings, logging, argparse, traceback, glob, inspect, json
 from contextlib import nullcontext
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 sys.stdout.reconfigure(line_buffering=True); sys.stderr.reconfigure(line_buffering=True)
@@ -14,6 +14,7 @@ warnings.filterwarnings("ignore", message=".*copying from a non-meta parameter.*
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 
 import torch, torch.nn as nn
+import statistics
 from torch.optim import AdamW
 from transformers import (
     AutoConfig, AutoTokenizer,
@@ -99,6 +100,7 @@ def _mk_adafactor(trainer, dec, nodec):
 def _mk_muon(trainer, muon_params, dec, nodec, muon_lr: float, muon_mom: float):
     if not muon_params: raise ValueError("Muon requested but no eligible parameters found.")
     try:
+        import muon as _muon_mod
         from muon import MuonWithAuxAdam, SingleDeviceMuonWithAuxAdam
     except Exception as e:
         raise ImportError("Install muon-optimizer: `pip install muon-optimizer`.") from e
@@ -111,13 +113,73 @@ def _mk_muon(trainer, muon_params, dec, nodec, muon_lr: float, muon_mom: float):
     base_cls = MuonWithAuxAdam if dist else SingleDeviceMuonWithAuxAdam
 
     class _AccelerateFriendlyMuon(base_cls):
+        @torch.no_grad()
         def step(self, closure=None):
             loss = None
             if closure is not None:
                 with torch.enable_grad():
                     loss = closure()
-            res = super().step()
-            return res if res is not None else loss
+
+            dist_ready = (
+                base_cls is MuonWithAuxAdam
+                and torch.distributed.is_available()
+                and torch.distributed.is_initialized()
+            )
+
+            # muon<=0.1.0 has incorrect padding logic for distributed all_gather when the
+            # parameter count is not divisible by world size; fall back to the original
+            # step if torch.distributed is unavailable or we are in single-device mode.
+            if not dist_ready:
+                res = super().step()
+                return res if res is not None else loss
+
+            world_size = torch.distributed.get_world_size()
+            rank = torch.distributed.get_rank()
+
+            for group in self.param_groups:
+                if group.get("use_muon", False):
+                    params = group["params"]
+                    if not params:
+                        continue
+                    pad_count = (-len(params)) % world_size
+                    pad_tensor = params[-1].detach()
+                    params_pad = list(params)
+                    if pad_count:
+                        params_pad.extend(pad_tensor.new_empty(pad_tensor.shape) for _ in range(pad_count))
+                    for base_i in range(0, len(params_pad), world_size):
+                        if base_i + rank < len(params):
+                            p = params[base_i + rank]
+                            state = self.state[p]
+                            if len(state) == 0:
+                                state["momentum_buffer"] = torch.zeros_like(p)
+                            update = _muon_mod.muon_update(p.grad, state["momentum_buffer"], beta=group["momentum"])
+                            p.mul_(1 - group["lr"] * group["weight_decay"])
+                            p.add_(update, alpha=-group["lr"])
+                        torch.distributed.all_gather(
+                            params_pad[base_i:base_i + world_size],
+                            params_pad[base_i + rank],
+                        )
+                else:
+                    beta1, beta2 = group["betas"]
+                    for p in group["params"]:
+                        state = self.state[p]
+                        if len(state) == 0:
+                            state["exp_avg"] = torch.zeros_like(p)
+                            state["exp_avg_sq"] = torch.zeros_like(p)
+                            state["step"] = 0
+                        state["step"] += 1
+                        update = _muon_mod.adam_update(
+                            p.grad,
+                            state["exp_avg"],
+                            state["exp_avg_sq"],
+                            state["step"],
+                            group["betas"],
+                            group["eps"],
+                        )
+                        p.mul_(1 - group["lr"] * group["weight_decay"])
+                        p.add_(update, alpha=-group["lr"])
+
+            return loss
 
     return _AccelerateFriendlyMuon(groups)
 
@@ -465,6 +527,232 @@ def _log_refine_dataset_stats(ds, name: str, k: int=3):
     except Exception as e:
         logger.warning(f"[Refine] {name} stats failed: {e}")
 
+
+def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
+    metrics = dict(getattr(train_result, 'metrics', {}) or {})
+    world_size = 1
+    try:
+        world_size = max(1, int(os.environ.get('WORLD_SIZE', '1') or 1))
+    except Exception:
+        world_size = 1
+    steps_total = int(getattr(trainer.state, 'global_step', 0) or 0)
+
+    def _safe_float(val):
+        try:
+            if val is None:
+                return None
+            return float(val)
+        except Exception:
+            return None
+
+    train_runtime = _safe_float(metrics.get('train_runtime'))
+    try:
+        train_example_count = len(train_ds) if train_ds is not None else None
+    except Exception:
+        train_example_count = None
+
+    param_count_total = param_count_trainable = param_count_embeddings = 0
+    try:
+        for name, param in trainer.model.named_parameters():
+            count = param.numel()
+            param_count_total += count
+            if param.requires_grad:
+                param_count_trainable += count
+            if 'embed' in name.lower():
+                param_count_embeddings += count
+    except Exception:
+        pass
+    param_count_non_embedding = param_count_total - param_count_embeddings
+
+    tokens_total = None
+    try:
+        input_ids_column = token_train['input_ids']
+        if hasattr(input_ids_column, 'to_pylist'):
+            input_ids_column = input_ids_column.to_pylist()
+        tokens_total = int(sum(len(ids) for ids in input_ids_column))
+    except Exception:
+        tokens_total = None
+
+    tokens_per_step = (tokens_total / steps_total) if tokens_total is not None and steps_total else None
+    throughput_tokens_per_s = (tokens_total / train_runtime) if tokens_total is not None and train_runtime else None
+    examples_per_s = (train_example_count / train_runtime) if train_example_count and train_runtime else None
+    seq_len_effective_mean = (tokens_total / train_example_count) if (tokens_total is not None and train_example_count) else None
+    context_length = None
+    try:
+        context_length = int(args.max_length if getattr(args, 'is_causal_lm', False) else args.max_input_length)
+    except Exception:
+        context_length = None
+
+    loss_history = []
+    grad_norms = []
+    step_loss_pairs = []
+    eval_loss_pairs = []
+    grad_clip_hits = 0
+    grad_clip_den = 0
+    try:
+        max_grad_norm = float(args.max_grad_norm) if getattr(args, 'max_grad_norm', None) else None
+    except Exception:
+        max_grad_norm = None
+
+    try:
+        for entry in trainer.state.log_history:
+            if not isinstance(entry, dict):
+                continue
+            if 'loss' in entry:
+                try:
+                    val = float(entry['loss'])
+                    loss_history.append(val)
+                    step_val = entry.get('step')
+                    if step_val is not None:
+                        step_loss_pairs.append((int(step_val), val))
+                except Exception:
+                    pass
+            if 'grad_norm' in entry:
+                try:
+                    g = float(entry['grad_norm'])
+                    grad_norms.append(g)
+                    grad_clip_den += 1
+                    if max_grad_norm is not None and g >= max_grad_norm:
+                        grad_clip_hits += 1
+                except Exception:
+                    pass
+            if 'eval_loss' in entry:
+                try:
+                    eval_val = float(entry['eval_loss'])
+                    step_val = entry.get('step')
+                    if step_val is not None:
+                        eval_loss_pairs.append((int(step_val), eval_val))
+                except Exception:
+                    pass
+    except Exception:
+        loss_history = []
+        grad_norms = []
+        step_loss_pairs = []
+        eval_loss_pairs = []
+        grad_clip_hits = 0
+        grad_clip_den = 0
+
+    loss_train_min = min(loss_history) if loss_history else None
+    loss_train_first = loss_history[0] if loss_history else None
+    loss_train_final = _safe_float(metrics.get('train_loss'))
+    if loss_train_final is None and loss_history:
+        loss_train_final = loss_history[-1]
+
+    grad_norm_mean = statistics.mean(grad_norms) if grad_norms else None
+    grad_norm_std = statistics.stdev(grad_norms) if len(grad_norms) > 1 else None
+    grad_clip_hit_rate = None
+    if grad_clip_den > 0:
+        grad_clip_hit_rate = grad_clip_hits / max(grad_clip_den, 1)
+
+    smin_estimate = None
+    if step_loss_pairs:
+        try:
+            smin_estimate = min(step_loss_pairs, key=lambda x: x[1])[0]
+        except Exception:
+            smin_estimate = None
+
+    eval_loss_min = None
+    loss_eval_at_min_step = None
+    eval_steps = None
+    if eval_loss_pairs:
+        try:
+            eval_loss_min = min(val for _, val in eval_loss_pairs)
+        except Exception:
+            eval_loss_min = None
+        eval_steps = len(eval_loss_pairs)
+        if smin_estimate is not None:
+            for step_val, eval_val in eval_loss_pairs:
+                if step_val == smin_estimate:
+                    loss_eval_at_min_step = eval_val
+                    break
+
+    global_batch = int(args.per_device_train_batch_size * args.gradient_accumulation_steps * world_size)
+    device_hours = (train_runtime / 3600.0 * world_size) if train_runtime else None
+
+    compute_c_raw = None
+    tflops_per_device = None
+    flops_total_est = None
+    if param_count_trainable and global_batch and steps_total:
+        compute_c_raw = 6.0 * param_count_trainable * global_batch * steps_total
+        if train_runtime and world_size:
+            tflops_per_device = compute_c_raw / (train_runtime * world_size * 1e12)
+        flops_total_est = compute_c_raw
+
+    grad_noise_scale = None
+    bcrit_estimate = None
+    if grad_norm_mean and grad_norm_mean > 0 and grad_norm_std is not None and global_batch:
+        grad_noise_scale = (grad_norm_std ** 2) / max(grad_norm_mean ** 2, 1e-12)
+        bcrit_estimate = max(grad_noise_scale * global_batch, 1e-3)
+
+    b_over_bcrit = None
+    if bcrit_estimate and bcrit_estimate > 0:
+        b_over_bcrit = global_batch / bcrit_estimate
+
+    compute_cmin = None
+    if compute_c_raw and bcrit_estimate and bcrit_estimate > 0:
+        compute_cmin = compute_c_raw / (1.0 + (global_batch / bcrit_estimate))
+
+    emin_estimate = None
+    if tokens_per_step and smin_estimate is not None:
+        emin_estimate = tokens_per_step * smin_estimate
+
+    convergence_factor = None
+    if loss_train_final is not None and loss_train_min and loss_train_min > 0:
+        convergence_factor = (loss_train_final / loss_train_min) - 1.0
+
+    compute_columns_used = None
+    if compute_c_raw is not None:
+        compute_columns_used = "C=6*N_trainable*B*steps;Cmin=C/(1+B/Bcrit_est)"
+
+    metrics_payload = {
+        'steps_total': steps_total if steps_total else None,
+        'microbatches': int(args.gradient_accumulation_steps),
+        'global_batch_size_effective': global_batch,
+        'tokens_total': tokens_total,
+        'tokens_per_step': tokens_per_step,
+        'throughput_tokens_per_s': throughput_tokens_per_s,
+        'examples_per_s': examples_per_s,
+        'seq_len_effective_mean': seq_len_effective_mean,
+        'context_length': context_length,
+        'loss_train_final': loss_train_final,
+        'loss_train_min': loss_train_min,
+        'train_loss_first': loss_train_first,
+        'ttft_train_loss_delta': (loss_train_final - loss_train_first) if (loss_train_final is not None and loss_train_first is not None) else None,
+        'loss_eval_min': eval_loss_min,
+        'loss_eval_at_min_step': loss_eval_at_min_step,
+        'eval_steps': eval_steps,
+        'train_runtime': train_runtime,
+        'train_samples_per_second': _safe_float(metrics.get('train_samples_per_second')),
+        'train_steps_per_second': _safe_float(metrics.get('train_steps_per_second')),
+        'ttft_batch_size': int(args.per_device_train_batch_size),
+        'ttft_lr': _safe_float(args.learning_rate),
+        'ttft_time_s': train_runtime,
+        'ttft_tokens': tokens_total,
+        'ttft_steps': steps_total if steps_total else None,
+        'ttft_dataset_examples': train_example_count,
+        'device_hours': device_hours,
+        'grad_norm_mean': grad_norm_mean,
+        'grad_norm_std': grad_norm_std,
+        'grad_clip_hit_rate': grad_clip_hit_rate,
+        'param_count_total': param_count_total or None,
+        'param_count_trainable': param_count_trainable or None,
+        'param_count_embeddings': param_count_embeddings or None,
+        'param_count_non_embedding': param_count_non_embedding or None,
+        'compute_c_raw': compute_c_raw,
+        'compute_cmin': compute_cmin,
+        'compute_columns_used': compute_columns_used,
+        'tflops_per_device_est': tflops_per_device,
+        'flops_total_est': flops_total_est,
+        'Bcrit_estimate': bcrit_estimate,
+        'B_over_Bcrit': b_over_bcrit,
+        'Smin_estimate': smin_estimate,
+        'Emin_estimate': emin_estimate,
+        'convergence_factor': convergence_factor,
+        'grad_noise_scale': grad_noise_scale,
+    }
+    return metrics_payload
+
+
 # ---------- preprocessors ----------
 def _prep_seq2seq(args, tokenizer, label_tokenizer):
     def fn(ex):
@@ -565,7 +853,7 @@ def main():
     p.add_argument("--seed", type=int, default=42); p.add_argument("--label_smoothing", type=float, default=0.1)
     p.add_argument("--max_grad_norm", type=float, default=1.0); p.add_argument("--eval_strategy", type=str, default="no", choices=["steps","epoch","no"])
     p.add_argument("--eval_steps", type=int, default=500); p.add_argument("--save_strategy", type=str, default="no", choices=["steps","epoch","no"])
-    p.add_argument("--max_steps", type=int, default=-1); p.add_argument("--log_dir", type=str, default=None); p.add_argument("--run_id", type=str, default=None)
+    p.add_argument("--max_steps", type=int, default=-1); p.add_argument("--log_dir", type=str, default=None); p.add_argument("--run_id", type=str, default=None); p.add_argument("--metrics_output", type=str, default=None)
     p.add_argument("--is_causal_lm", action="store_true"); p.add_argument("--model_type", type=str, default="seq2seq", choices=["seq2seq","causal_lm"])
     p.add_argument("--max_length", type=int, default=4096); p.add_argument("--add_gradient_noise", action="store_true"); p.add_argument("--gradient_noise_scale", type=float, default=0.001)
     p.add_argument("--loss_variant", type=str, default="standard", choices=["standard","focal"]); p.add_argument("--focal_gamma", type=float, default=2.0)
@@ -720,6 +1008,19 @@ def main():
         train_result = trainer.train()
         if hasattr(train_result,"metrics"):
             for k,v in train_result.metrics.items(): logger.info(f"{k}: {v}")
+
+        metrics_payload = None
+        try:
+            metrics_payload = _build_training_metrics(args, trainer, train_result, train_ds, token_train)
+        except Exception as metrics_err:
+            print(f"Training metrics build warn: {metrics_err}", flush=True)
+            metrics_payload = None
+        if args.metrics_output and metrics_payload:
+            try:
+                with open(args.metrics_output, 'w') as mf:
+                    json.dump(metrics_payload, mf)
+            except Exception as metrics_err:
+                print(f"Training metrics write warn: {metrics_err}", flush=True)
 
         # Save (rank 0 handled by HF)
         print(f"Saving final model to {args.reload_path} ...", flush=True)

@@ -701,7 +701,9 @@ def score_if_solutions_available(
     augmentation_metadata: Optional[Dict] = None,
     run_log_data: Optional[Dict] = None,
     predictions: Optional[Dict[str, List]] = None,
-    granular_scoring_data: Optional[Dict] = None
+    granular_scoring_data: Optional[Dict] = None,
+    *,
+    skip_visuals: bool = False,
 ):
     """
     Main entry: run scoring if a matching solutions file exists for `data_path`.
@@ -731,7 +733,8 @@ def score_if_solutions_available(
 
     scoring_results = score_submission(submission_path, solutions_path, attempted_task_keys, augmentation_metadata, vote_metadata)
     print_scoring_summary(scoring_results)
-    visualize_sorted_tasks_by_pixel_accuracy(scoring_results, data_path, submission_path, top_n=10, run_log_data=run_log_data)
+    if not skip_visuals:
+        visualize_sorted_tasks_by_pixel_accuracy(scoring_results, data_path, submission_path, top_n=10, run_log_data=run_log_data)
     return scoring_results
 
 # ============================== HTML TEMPLATES ===============================

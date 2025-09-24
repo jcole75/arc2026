@@ -63,6 +63,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'trainable_layer_patterns': None,
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         'logging_steps': 10,
+        'warmup_ratio': 0.1,
         'dataloader_num_workers': 0,
         'use_torch_compile': False,
         # Loss settings: keep defaults; enable variants via model config or env
@@ -105,7 +106,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         },
         # Refine training configuration
         'refine': {
-            'enabled': True,
+            'enabled': False,
             'train_prob': 0.80,          # fraction of TTT rows converted to refine pairs
             'iterative_steps': 5,        # refine passes at inference
             'mask_frac_start': 0.70,     # corruption fraction schedule (start)
@@ -155,13 +156,13 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         'refine': {
             'during': {
-                'enabled': True,  # allow inference-time refine (overrides training.refine if desired)
+                'enabled': False,  # allow inference-time refine (overrides training.refine if desired)
                 'iterative_steps': 5,
                 'stop_if_stable_for': 2,
                 'mode_b_init_at_inference': 'mixed', # 'from_test_input' | 'random' | 'zeros' | 'mixed'
             },
             'after_vote': {
-                'enabled': True,
+                'enabled': False,
                 'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
                 'top_k': 1,               # number of top-voted unique predictions to refine per task
                 'iterative_steps': 4,     # refine passes for this phase (override)
@@ -220,5 +221,21 @@ MODEL_CONFIG: Dict[str, Any] = {
         'enable_run_tracking': True,
         'iterative_ensemble_mode': False,  # False: all at once; True: iterative until convergence
         'airv_last_cycle_only': False,
+    },
+    'scaling': {
+        'enabled_default': False,
+        'phase_order': ['pretrain', 'zero_shot', 'airv_only', 'ttft_only', 'ttft_airv'],
+        'phases': {
+            'pretrain': {'ttt_enabled': False, 'airv_enabled': False},
+            'zero_shot': {'ttt_enabled': False, 'airv_enabled': False},
+            'airv_only': {'ttt_enabled': False, 'airv_enabled': True},
+            'ttft_only': {'ttt_enabled': True, 'airv_enabled': False},
+            'ttft_airv': {'ttt_enabled': True, 'airv_enabled': True},
+        },
+        'ood_panel': {
+            'enabled': False,
+            'resource': 'data/ood_panel',
+            'target_inference': 20,
+        },
     }
 }

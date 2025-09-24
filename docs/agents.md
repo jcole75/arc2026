@@ -168,3 +168,17 @@ A general workflow for making changes:
 -   **Be Specific About File Paths**: When referring to files, use their full path from the project root (e.g., `src/modules/config/models.py`).
 -   **State Assumptions**: If you make any assumptions about the codebase or environment, please state them.
 -   **Small, Incremental Changes**: Prefer making small, incremental changes and testing them rather than large, complex modifications.
+
+## 10. Scaling Meta-Tool
+
+- Primary entry point: `python -m tools.scaling_manager` (CLI alias `arc-scale`).
+- Key commands: `launch` (SkyPilot submit), `status` (queue overview), `history` (local cache), `menu` (interactive dashboard), `tag` (associate job/task ids), `harvest` (sync logs), `report` (summarise scaling metrics).
+- Run templates currently cover `test` (`skypilot/arc_t5gemma_pretrain_test.yaml`) and `full` (`skypilot/arc_t5gemma_pretrain.yaml`); pass a custom YAML path to override.
+- `harvest` automatically runs `sky jobs logs <job> --sync-down --no-follow` and copies the staged `~/sky_logs/<task>/scaling/` folder (plus `run_logs/`, `session_logs/`, `training_logs/` when present) into `artifacts/scaling_runs/`.
+- Labels double as SkyPilot job names (spaces get replaced with dashes) so queue listings match cached runs.
+- State cache stored at `~/.config/arc-scaling/runs.json`.
+- `report --update-plan` appends a bullet to `docs/SCALING_RUN_PLAN.md`; include `--note` for contextual remarks.
+- `menu` option 6 forwards prompts to Codex via `codex --dangerously-bypass-approvals-and-sandbox` for quick reasoning/execution.
+- Command dry runs: `arc-scale launch test --dry-run` (SkyPilot preview), `arc-scale report sample --path <dir>` for local fixture checks.
+- Tests: `pytest tools/scaling_manager/tests/test_cli_report.py` exercises report generation and plan updates with the sample fixture.
+

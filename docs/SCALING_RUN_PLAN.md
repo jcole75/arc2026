@@ -1,6 +1,13 @@
 # ARC Scaling Run Instrumentation Plan
 
-_Last updated: $(date -u '+%Y-%m-%d %H:%M:%SZ')_
+## 0. Status Snapshot
+- ✅ Phase orchestration emits zero-shot, AIRV-only, TTFT-only, and TTFT+AIVR rows (with visuals disabled during scaling runs).
+- ✅ Training worker exports batch geometry, runtime, token counts, parameter counts, and loss metrics; TTFT per-task rows are logged via the collector.
+- ✅ OOD evaluation helper runs for each scaling phase when the panel resource is available.
+- ✅ Compute-derived quantities (Bcrit/Smin/Emin, Cmin, convergence factor) now populate per-phase rows via training-worker gradient norm heuristics.
+- ⏳ Remaining: improve inference token accounting, add true gradient-noise probes/NVML energy, and fit α exponents/frontier gaps.
+
+_Last updated: 2025-09-24 11:21:16Z
 
 ## 1. Goals
 - Support reproducible scaling-law experiments across the **five** sequential phases: **pretrain → zero-shot → AIRV-only → TTFT-only → TTFT+AIVR** for the T5Gemma family (starting with `t5gemma_2b`).
@@ -11,14 +18,14 @@ _Last updated: $(date -u '+%Y-%m-%d %H:%M:%SZ')_
 - **Scaling config**: Optional `scaling` block inside model configs, plus lightweight env overrides (`SCALING_ENABLED`, `SCALING_PHASES`, `SCALING_EVAL_FRACTIONS`, etc.). Defaults keep extra work off unless explicitly enabled.
 - **Phase controller**: A minimal addition to `src/main.py` that iterates the ordered phases, toggles TTFT/AIRV flags, tracks checkpoints, and passes a compact context object to training/inference helpers.
 - **Metrics collector**: New module (`src/modules/scaling_logging.py`) that centralises metrics accumulation, computes derived scaling-law quantities, and emits artefacts under `${ARC_SCALING_LOG_DIR}`.
-- **Instrumentation scope**: Reuse existing code paths (`distributed_executor`, `training_worker`, AIRV, TTFT) with targeted hooks to capture the requested metrics. No redundant evaluation passes are introduced.
+- **Instrumentation scope**: Reuse existing code paths (`distributed_executor`, `training_worker`, AIRV, TTFT) with targeted hooks to capture the requested metrics. Scaling runs skip visualization generation to keep turnaround fast.
 
 ### Inference defaults
 - All scaling phases run with **single generation** and **beam size = 1**. Decoding remains deterministic unless AIRV explicitly adds stochasticity.
 - We skip extra validation splits; TTFT, AIRV, and the OOD panel supply evaluation signals. Metrics that rely on eval sets remain optional fields.
 
 ### OOD panel
-- A fixed out-of-distribution evaluation panel accompanies the documentation PDFs in `docs/pdfs/`. We'll introduce a simple evaluation script that loads this panel from a dedicated resource (to be versioned under `data/ood_panel/`), runs it after each inference-capable phase (zero-shot, AIRV-only, TTFT-only, TTFT+AIVR), and feeds the resulting summary metrics to the collector. No additional datasets are required beyond this fixed panel.
+- The papers in `docs/pdfs/` motivate why we need an out-of-distribution (OOD) checkpoint, but the actual panel lives under `data/ood_panel/` (expected files: `challenges.json` and `solutions.json`). When present, the pipeline loads that fixed bundle after each inference-capable phase (zero-shot, AIRV-only, TTFT-only, TTFT+AIVR), runs a lightweight eval, and logs `ood_panel_*` metrics. If the directory is missing, the helper skips OOD evaluation and the run proceeds on the standard `ARC_DATA_PATH` data only.
 
 ## 3. Artefact Outputs
 1. **Per-phase CSV** – `${ARC_SCALING_LOG_DIR}/scaling_metrics.csv`
@@ -43,12 +50,12 @@ _Last updated: $(date -u '+%Y-%m-%d %H:%M:%SZ')_
    gpu_mem_max_gb,gpu_util_avg_pct,cpu_util_avg_pct*,
    dataset_mixture_json,unique_tokens_seen,epochs_over_unique,dedup_ratio,
    regime_tag,overfit_ratio_deltaL,alphaN_hat,alphaD_hat,alphaS_hat,alphaB_hat,alpha_fit_ci_json*,
-   loss_train_final,loss_train_min,loss_eval_min*,loss_eval_at_min_step*,eval_steps*,early_stop_reason*,
-   grad_norm_mean,grad_norm_std,grad_clip_hit_rate,
+   loss_train_final,loss_train_min,train_loss_first,loss_eval_min*,loss_eval_at_min_step*,eval_steps*,early_stop_reason*,
+   grad_norm_mean,grad_norm_std,grad_clip_hit_rate,grad_noise_scale,
    beam_size,temperature,top_p,determinism_flags_json,
    airv_enabled,n_augs,dihedral_mode,airv_vote_entropy,airv_consensus_ratio,
    airv_reverse_map_errors,airv_latency_per_aug_ms,airv_delta_vs_baseline,
-   ttt_enabled,ttft_steps,ttft_tokens,ttft_batch_size,ttft_lr,ttft_time_s,ttft_train_loss_delta,ttft_checkpoint_mode,
+   ttt_enabled,ttft_steps,ttft_tokens,ttft_batch_size,ttft_lr,ttft_time_s,ttft_train_loss_delta,ttft_dataset_examples,ttft_checkpoint_mode,
    items_scored,items_solved,items_failed,top1_pass,top2_pass,delta_vs_prev_phase_json,
    ood_panel_loss,ood_offset_vs_indist,seed_variance_est*,
    shape_metadata_json,precision_metadata_json
@@ -79,28 +86,25 @@ _Last updated: $(date -u '+%Y-%m-%d %H:%M:%SZ')_
   - Writes the CSV, TTFT CSV, and JSONL outputs with consistent schemas.
 
 ### 4.3 Training Instrumentation
-- Let `distributed_executor.train_distributed` pass phase metadata to `training_worker` (`--phase`, `--phase-metadata`).
-- Within `training_worker.py`, collect:
+- **Done:** `distributed_executor.train_distributed` now collects training metrics via `--metrics_output` and forwards them to the scaling collector.
+- **In progress:** `training_worker.py` exports batch geometry, runtime, and loss metrics (tokens, steps, device-hours); remaining work: gradient norms, NVML stats.
   - Param counts (total, trainable, embeddings) once per run.
   - Batch geometry, gradient norms, clip hit rate, tokens per step, throughput, and simple FLOP estimates.
   - GPU memory/utilisation via NVML when available (safe fallbacks otherwise).
   - Structured metrics (JSON) for the collector in addition to existing CSV step/overall logs.
 
 ### 4.4 Inference, AIRV, TTFT Telemetry
-- Since beam=1, inference logging focuses on temperature/top-p/determinism plus AIRV augmentation stats.
+- **Done:** Beam=1 inference phases log decoding knobs; scaling runs skip visualization generation to save time.
 - Enhance AIRV pipeline to record augmentation counts, vote entropy, consensus ratios, reverse-map integrity, per-aug latency, and AIRV vs baseline improvements.
-- TTFT logic logs aggregate metrics (tokens, time, loss deltas) and per-task rows for `ttft_task_metrics.csv`.
+- **Done:** TTFT-only phase populates per-task rows (counts & losses); outstanding work: solved counts and vote entropy deltas.
 
 ### 4.5 Compute Scaling Metrics & Fits
-- Provide estimator utilities (within the collector) for:
-  - `compute_c(N, B, S)` and `compute_cmin` using observed batch size and estimated `Bcrit`.
-  - Gradient-noise-based `Bcrit` sampling (configurable cadence to limit overhead).
-  - Smin/Emin and convergence factor from loss trajectories.
-  - α exponent fits (N, D, S, B) leveraging recent phase history stored alongside metrics.
+- ✅ `training_worker.py` now emits `compute_c_raw`, `compute_cmin`, `Bcrit_estimate`, `Smin_estimate`, `Emin_estimate`, `convergence_factor`, and `grad_noise_scale` (derived from gradient-norm variance).
+- ⏳ Follow-up: refine `Bcrit` via explicit gradient-noise probes, surface per-phase FLOP components, and fit α exponents/frontier gaps once multiple runs accrue.
 
 ### 4.6 Dataset & OOD Metadata
 - Extend dataset generation to return mixture metadata (counts, unique tokens, dedup ratio, epochs over unique tokens).
-- Implement a lightweight OOD evaluation helper that consumes the fixed panel resource (`data/ood_panel/*`), produces summary loss metrics, and feeds them to the collector after each inference phase.
+- **Done:** OOD evaluation helper consumes the fixed panel resource when available, runs inference per phase, and logs `ood_panel_loss` and offsets.
 
 ### 4.7 Seed Variance (Optional)
 - Allow an optional short variance probe (repeat inference with alternate seeds) and log variance estimates. Disabled by default to conserve compute.
@@ -122,5 +126,38 @@ _Last updated: $(date -u '+%Y-%m-%d %H:%M:%SZ')_
 - Full five-phase dry run on `t5gemma_2b` with small budgets to validate orchestration and metric capture.
 - Unit tests for compute estimators, CSV writers, and OOD helper integration.
 
+## 7. SkyPilot Launch Recipes
+- **Example config:** `skypilot/arc_t5gemma_pretrain_test.yaml` keeps the scaling pipeline accessible on a single B200 GPU and mirrors the production setup (repo mount, NFS volumes, wheel discovery). Key fields:
+  ```yaml
+  # skypilot/arc_t5gemma_pretrain_test.yaml
+  resources:
+    accelerators: B200:1
+  envs:
+    TEST_MODE: "true"
+    ARC_DATA_PATH: "./data/arc-agi-1-5_challenges.json"
+  run: |
+    export MODEL_CONFIG_MODULES=t5gemma_2b
+    export GLOBAL_TTT_ENABLED=True
+    python -m src.main
+  ```
+  Use the full YAML for the NFS mounts, Hugging Face token discovery, and flash attention wheel helpers shared with the main pretrain job.
+- **Launch (SkyPilot jobs API):**
+  ```bash
+  cd ~/arc2025solution
+  export HF_TOKEN=hf_xxx  # or set HUGGINGFACE_TOKEN / HUGGINGFACE_HUB_TOKEN
+  sky jobs launch -n arc-t5gemma-pretrain-test -y \
+    skypilot/arc_t5gemma_pretrain_test.yaml
+  ```
+  Track progress with `sky jobs logs -n arc-t5gemma-pretrain-test --follow` and `sky jobs status`. Cancel via `sky jobs cancel -n arc-t5gemma-pretrain-test` if required.
+- **Retrieve artefacts:** scaling metrics are staged automatically into `~/sky_logs/<SKYPILOT_TASK_ID>/scaling/` and `~/sky_logs/<run_id>_scaling/`. After the job finishes:
+  1. Identify the job: `sky jobs queue --verbose | grep arc-t5gemma-pretrain-test` to grab the `JOB_ID` and `${SKYPILOT_TASK_ID}` (e.g. `sky-managed-2025-..._202-0`).
+  2. Sync the bundle locally: `sky jobs logs <JOB_ID> --sync-down --no-follow` (writes under `~/sky_logs/managed_jobs/~/sky_logs/`).
+  3. Use `arc-scale harvest <label>` (or `arc-scale harvest <JOB_ID>`) to copy the synced `scaling/` folder and `run.log` into `artifacts/scaling_runs/...` for further processing.
+  4. Checkpoints still live on `/mnt/checkpoints`; launch a follow-up managed job or manual copy if you need those weights locally.
+
 ---
 For scaling-law background and formulas, see `docs/scaling_paper.md` and the reference PDFs in `docs/pdfs/` (`Scaling_Laws_NLP_2001.08361v1.pdf`, `bathwater_2506.14276v1.pdf`).
+
+## 12. Current Status
+- 2025-09-24 14:23:42Z: run_20250924_130653_test – phases [pretrain, zero_shot, airv_only, ttft_airv], tokens_total≈315000000.00 (sample fixture (harvest blocked))
+

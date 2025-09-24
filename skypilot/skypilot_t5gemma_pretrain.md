@@ -94,6 +94,7 @@ To copy artifacts back locally use `sky cp arc-t5gemma-pretrain:/mnt/checkpoints
 - Alternate checkpoint root: update `ARC_PRETRAINED_DIR` export in the `run` block.
 
 ## Cleanup / reruns
+- Download logs: `sky jobs logs 217 --sync-down --no-follow` (replace `217` with your job ID).
 - Jobs: `sky jobs cancel -n arc-t5gemma-pretrain` (if queued/running).
 - Interactive cluster: `sky stop arc-t5gemma-pretrain` or `sky down arc-t5gemma-pretrain`.
 - Remove old checkpoints/logs manually if not needed

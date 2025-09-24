@@ -103,6 +103,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'trainable_layer_patterns': None,
             'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
             'logging_steps': 10,
+            'warmup_ratio': 0.1,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             # Loss settings: keep defaults; enable variants via model config or env
@@ -272,6 +273,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'decoder_layer_numbers_for_training': 'all',
             'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
             'logging_steps': 10,
+            'warmup_ratio': 0.1,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'augmentation_scaling': {
@@ -419,6 +421,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'decoder_layer_numbers_for_training': 'all',
             'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
             'logging_steps': 10,
+            'warmup_ratio': 0.1,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'label_smoothing': 0.1,
@@ -567,6 +570,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'decoder_layer_numbers_for_training': 'all',
             'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
             'logging_steps': 10,
+            'warmup_ratio': 0.1,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             # Causal LM example: demonstrate high-precision loss defaults (can adjust)
@@ -711,6 +715,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'decoder_layer_numbers_for_training': 'all',
             'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
             'logging_steps': 10,
+            'warmup_ratio': 0.1,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'label_smoothing': 0.1,
@@ -835,6 +840,7 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'train_batch_size': 5, #6 for llama 8b 10 for phi 4 mini
             'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else 50000,
             'logging_steps': 5,
+            'warmup_ratio': 0.1,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
             'add_gradient_noise': False,

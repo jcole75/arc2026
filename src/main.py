@@ -20,7 +20,8 @@ import glob
 import math
 import subprocess
 import tempfile
-from typing import Optional
+import shutil
+from typing import Optional, Dict, List, Any
 from pathlib import Path
 from datetime import datetime
 import pandas as pd
@@ -28,7 +29,7 @@ import pandas as pd
 from .modules.config import *  # noqa: F401,F403 (RUN_TITLE, MODEL_PATHS, etc.)
 from .modules import config
 from .modules.config import get_ensemble_settings, is_ttrl_enabled, get_nested_setting, get_ttrl_config, get_scaling_settings
-from .modules.scaling_logging import PhaseContext, ScalingMetricsCollector
+from .modules.scaling_logging import PhaseContext, ScalingMetricsCollector, SCALING_CSV_COLUMNS
 from .modules.data_loader import load_data
 from .modules.dataset_generator import make_datasets, prep_ttt_dataset
 from .modules.distributed_executor import train_distributed, predict_distributed
@@ -50,7 +51,7 @@ except ImportError:
     def debug_print(*args, **kwargs):
         if ('DEBUG_MODE' in globals() and DEBUG_MODE) or ('VERBOSE_LOGGING' in globals() and VERBOSE_LOGGING):
             print(*args, **kwargs)
-from .modules.scoring import score_if_solutions_available
+from .modules.scoring import score_if_solutions_available, get_solutions_path
 from .modules.session_logger import initialize_session_logger, finalize_session_logger, get_session_logger
 from .modules.config import RunLogger
 from .modules.grid_utils import (
@@ -66,6 +67,7 @@ from .modules.grid_utils import (
 )
 from .modules.transformations import apply_decoder_description
 from .modules.refine_utils import build_refine_prompt, build_grid_state_refine_prompt
+DISABLE_REFINEMENT = str(os.environ.get('DISABLE_REFINEMENT', '0')).strip().lower() in {'1', 'true', 'yes', 'on'}
 # --- Torch lazy import ---
 if not USE_FLAX:
     try:
@@ -141,6 +143,49 @@ def _collect_repo_state() -> dict:
     return info
 
 
+TOKENIZER_CACHE: Dict[str, Any] = {}
+
+
+def _copy_tree(src: Path, dst: Path) -> None:
+    dst.mkdir(parents=True, exist_ok=True)
+    for root, _, files in os.walk(src):
+        rel_path = Path(root).relative_to(src)
+        target_dir = dst / rel_path
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for file_name in files:
+            src_file = Path(root) / file_name
+            target_file = target_dir / file_name
+            try:
+                shutil.copy2(src_file, target_file)
+            except Exception as copy_err:
+                print(f"⚠️ Failed to copy {src_file} to {target_file}: {copy_err}")
+
+
+def _export_scaling_artifacts(run_id: str) -> None:
+    scaling_dir_env = os.environ.get('ARC_SCALING_LOG_DIR')
+    if not scaling_dir_env:
+        return
+    source = Path(scaling_dir_env)
+    if not source.exists() or not source.is_dir():
+        return
+    sky_logs_root = Path.home() / 'sky_logs'
+    try:
+        sky_logs_root.mkdir(parents=True, exist_ok=True)
+    except Exception as mkdir_err:
+        print(f"⚠️ Unable to prepare sky_logs directory: {mkdir_err}")
+        return
+    task_id = os.environ.get('SKYPILOT_TASK_ID')
+    destinations = []
+    if task_id:
+        destinations.append(sky_logs_root / task_id / 'scaling')
+    destinations.append(sky_logs_root / f"{run_id}_scaling")
+    for dest in destinations:
+        try:
+            _copy_tree(source, dest)
+        except Exception as export_err:
+            print(f"⚠️ Failed to stage scaling artifacts to {dest}: {export_err}")
+
+
 def _collect_device_summary() -> dict:
     info = {
         'device_type': None,
@@ -163,6 +208,417 @@ def _collect_device_summary() -> dict:
     except Exception:
         pass
     return info
+
+
+def _estimate_inference_token_stats(inf_payload: Dict[str, Dict[str, Any]], model_path: str) -> Dict[str, Any]:
+    tokenizer = TOKENIZER_CACHE.get(model_path)
+    if tokenizer is None:
+        try:
+            tokenizer = AutoTokenizer.from_pretrained(model_path)
+            TOKENIZER_CACHE[model_path] = tokenizer
+        except Exception:
+            tokenizer = None
+    total_prompts = 0
+    total_chars = 0
+    total_tokens = 0
+    for entry in inf_payload.values():
+        for task in entry.get('tasks', []):
+            try:
+                prompt = makeprompt(task).rstrip() + ' '
+            except Exception:
+                prompt = ''
+            total_prompts += 1
+            total_chars += len(prompt)
+            if tokenizer is not None:
+                try:
+                    total_tokens += len(tokenizer.encode(prompt, add_special_tokens=False))
+                except Exception:
+                    tokenizer = None
+                    total_tokens = 0
+            if tokenizer is None:
+                total_tokens += len(prompt) // 4
+    if total_prompts == 0:
+        return {'prompts': 0, 'avg_chars': 0.0, 'tokens_est': 0, 'avg_tokens': 0.0}
+    avg_chars = total_chars / total_prompts
+    avg_tokens = (total_tokens / total_prompts) if total_prompts else 0.0
+    return {'prompts': total_prompts, 'avg_chars': avg_chars, 'tokens_est': int(total_tokens), 'avg_tokens': avg_tokens}
+
+
+def _load_ood_panel(panel_cfg: dict) -> Optional[dict]:
+    if not panel_cfg or not panel_cfg.get('enabled'):
+        return None
+    resource = panel_cfg.get('resource')
+    if not resource:
+        print("⚠️ OOD panel enabled but no resource path provided.")
+        return None
+    challenges_path = Path(resource)
+    if challenges_path.is_dir():
+        challenges_path = challenges_path / 'challenges.json'
+    challenges_path = challenges_path.resolve()
+    if not challenges_path.exists():
+        print(f"⚠️ OOD panel challenges file not found: {challenges_path}")
+        return None
+    try:
+        panel_tasks = load_data(str(challenges_path), limit=None)
+    except Exception as exc:
+        print(f"⚠️ Failed loading OOD panel from {challenges_path}: {exc}")
+        return None
+    if not panel_tasks:
+        print(f"⚠️ OOD panel dataset at {challenges_path} is empty.")
+        return None
+    solutions_path = get_solutions_path(str(challenges_path))
+    if not solutions_path or not os.path.exists(solutions_path):
+        print(f"⚠️ OOD panel solutions file not found for {challenges_path}")
+        return None
+    target_inf = int(panel_cfg.get('target_inference', 20))
+    return {
+        'data_path': str(challenges_path),
+        'tasks': panel_tasks,
+        'keys': list(panel_tasks.keys()),
+        'target_inference': target_inf,
+    }
+
+
+def _run_scaling_inference_phase(
+    phase_name: str,
+    model_path: str,
+    current_model_settings: dict,
+    all_task_data: dict,
+    task_keys_for_submission: list[str],
+    active_task_keys: list[str],
+    scaling_collector: Optional[ScalingMetricsCollector],
+    run_logger: RunLogger,
+    repo_state: dict,
+    device_summary: dict,
+    world_size: int,
+    *,
+    airv_enabled: bool,
+    extra_metrics: Optional[Dict[str, Any]] = None,
+    ttft_task_rows: Optional[List[Dict[str, Any]]] = None,
+    ood_panel_info: Optional[dict] = None,
+) -> None:
+    if scaling_collector is None:
+        return
+    phase_context = PhaseContext(
+        run_logger.run_id,
+        phase_name,
+        {
+            'model_name': os.path.basename(model_path),
+            'scaling_enabled': True,
+        },
+        time_start=time.time(),
+    )
+    scaling_collector.start_phase(phase_context)
+    phase_start = phase_context.time_start
+    try:
+        data_for_keys = {k: all_task_data[k] for k in active_task_keys if k in all_task_data}
+        if not data_for_keys:
+            raise RuntimeError('No active tasks available for scaling phase')
+
+        def _S(name, section=None, default=None):
+            return _get_setting(current_model_settings, model_path, name, section, default)
+
+        target_inf = _S('target_total_inference_items', 'inference', 0)
+        max_in = _S('max_input_length', 'general', 2048)
+        max_tg = _S('max_target_length', 'general', 512)
+        scaling_cfg = _S('augmentation_scaling', 'training', {}) or {}
+        aug_limits = {
+            'max_ttt_augs_per_task': 0,
+            'max_inference_augs_per_task': scaling_cfg.get('max_inference_augs_per_task', 50),
+        }
+        _ttt_unused, inf_data, ds_stats = make_datasets(
+            data_for_keys,
+            list(data_for_keys.keys()),
+            0,
+            target_inf,
+            max_in,
+            max_tg,
+            model_path,
+            airv_enabled_for_model=airv_enabled,
+            augmentation_limits=aug_limits,
+            filter_tokens_early=_S('filter_tokens_early', 'general', True),
+            enable_token_filtering=_S('enable_token_filtering', 'general', True),
+        )
+        inf_payload = {k: v for k, v in inf_data.items() if v.get('tasks')}
+        if not inf_payload:
+            raise RuntimeError('No inference payload generated for scaling phase')
+        inf_settings = build_inference_settings(current_model_settings, model_path, airv_enabled)
+        raw_pred = predict_distributed(model_path, inf_payload, list(inf_payload.keys()), inf_settings)
+        tmp_per_run = {0: {}}
+        tmp_per_model = {0: {k: [] for k in task_keys_for_submission}}
+        tmp_aggregated = {k: [] for k in task_keys_for_submission}
+        counters = {'total_raw': 0, 'total_parsed': 0, 'total_valid': 0}
+        postprocess_predictions(
+            raw_pred,
+            os.path.basename(model_path),
+            current_model_settings,
+            tmp_per_run,
+            tmp_per_model,
+            tmp_aggregated,
+            model_idx=0,
+            run_idx=0,
+            counters=counters,
+            enable_self_ensemble=True,
+            enable_model_ensemble=True,
+        )
+        inference_stats = _estimate_inference_token_stats(inf_payload, model_path)
+        with tempfile.TemporaryDirectory(prefix=f"scaling_{phase_name}_") as tmpdir:
+            submission_path = os.path.join(tmpdir, f"submission_{phase_name}.json")
+            make_submission(tmp_aggregated, task_keys_for_submission, submission_path)
+            run_aug_meta = {
+                'total_model_outputs': counters['total_raw'],
+                'unparseable_outputs': counters['total_raw'] - counters['total_parsed'],
+                'phase': phase_name,
+                'augmentation_stats': ds_stats,
+            }
+            scoring = score_if_solutions_available(
+                submission_path,
+                DATA_PATH,
+                list(data_for_keys.keys()),
+                run_aug_meta,
+                run_logger.run_data,
+                tmp_aggregated,
+                skip_visuals=True,
+            )
+        overall = scoring.get('overall_stats', {}) if scoring else {}
+        solved = None
+        total_tasks = None
+        top2 = None
+        top1 = None
+        if overall:
+            top2 = overall.get('overall_top2_score')
+            top1 = overall.get('overall_top1_score')
+            total_tasks = overall.get('total_tasks')
+            task_res = scoring.get('task_results', []) if scoring else []
+            solved = sum(1 for t in task_res if t.get('task_score', 0) > 0)
+        devices_per_host = device_summary.get('devices_per_host')
+        host_count = None
+        try:
+            if devices_per_host and devices_per_host > 0:
+                host_count = max(1, world_size // devices_per_host)
+        except Exception:
+            host_count = None
+        metrics_row = {
+            'time_start': phase_start,
+            'time_end': time.time(),
+            'commit_sha': repo_state.get('commit_sha'),
+            'git_branch': repo_state.get('git_branch'),
+            'git_dirty': repo_state.get('git_dirty'),
+            'host_count': host_count,
+            'devices_per_host': devices_per_host,
+            'world_size': world_size,
+            'device_type': device_summary.get('device_type'),
+            'vram_gb': device_summary.get('vram_gb'),
+            'driver_version': device_summary.get('driver_version'),
+            'cuda_rocm_xla_version': device_summary.get('cuda_rocm_xla_version'),
+            'scaling_enabled': True,
+            'scaling_phases': phase_name,
+            'model_name': os.path.basename(model_path),
+            'airv_enabled': airv_enabled,
+            'items_solved': solved,
+            'items_scored': total_tasks,
+            'items_failed': (total_tasks - solved) if (total_tasks is not None and solved is not None) else None,
+            'top1_pass': top1,
+            'top2_pass': top2,
+            'beam_size': _S('num_beams', 'inference', 1),
+            'temperature': _S('temperature', 'inference', None),
+            'top_p': _S('top_p', 'inference', None),
+            'dataset_mixture_json': json.dumps({}),
+            'delta_vs_prev_phase_json': json.dumps({}),
+            'determinism_flags_json': json.dumps({'beam_size': _S('num_beams', 'inference', 1)}),
+            'shape_metadata_json': json.dumps({'model_type': _S('model_type', 'general', 'seq2seq')}),
+            'precision_metadata_json': json.dumps({
+                'use_bf16': _S('use_bf16', 'training', False),
+                'use_fp16': _S('use_fp16', 'training', False),
+            }),
+        }
+        if inference_stats:
+            if metrics_row.get('tokens_total') is None:
+                metrics_row['tokens_total'] = inference_stats.get('tokens_est')
+            metrics_row.setdefault('seq_len_effective_mean', inference_stats.get('avg_chars'))
+            if metrics_row.get('time_end') and metrics_row.get('time_start'):
+                duration = metrics_row['time_end'] - metrics_row['time_start'] or 1e-6
+                metrics_row.setdefault('throughput_tokens_per_s', (inference_stats.get('tokens_est') or 0) / duration)
+                metrics_row.setdefault('examples_per_s', (inference_stats.get('prompts') or 0) / duration)
+            metrics_row.setdefault('global_batch_size_effective', inference_stats.get('prompts'))
+        if ood_panel_info:
+            ood_metrics = _evaluate_ood_panel(
+                phase_name,
+                model_path,
+                current_model_settings,
+                ood_panel_info,
+                airv_enabled=airv_enabled,
+                baseline_score=top2,
+            )
+            if ood_metrics:
+                if 'ood_panel_loss' in ood_metrics and ood_metrics['ood_panel_loss'] is not None:
+                    metrics_row['ood_panel_loss'] = ood_metrics['ood_panel_loss']
+                if 'ood_offset_vs_indist' in ood_metrics and ood_metrics['ood_offset_vs_indist'] is not None:
+                    metrics_row['ood_offset_vs_indist'] = ood_metrics['ood_offset_vs_indist']
+        else:
+            ood_metrics = {}
+        if extra_metrics:
+            for key, value in extra_metrics.items():
+                if key in SCALING_CSV_COLUMNS and value is not None:
+                    metrics_row[key] = value
+        summary_payload = {
+            'run_id': run_logger.run_id,
+            'phase': phase_name,
+            'model': os.path.basename(model_path),
+            'items_solved': solved,
+            'items_scored': total_tasks,
+            'score_top2': top2,
+            'duration_s': time.time() - phase_start,
+            'ood_panel_loss': ood_metrics.get('ood_panel_loss') if ood_metrics else None,
+        }
+        scaling_collector.finalize_phase(metrics_row, summary=summary_payload, ttft_tasks=ttft_task_rows)
+
+    except Exception as exc:
+        metrics_row = {
+            'time_start': phase_start,
+            'time_end': time.time(),
+            'commit_sha': repo_state.get('commit_sha'),
+            'git_branch': repo_state.get('git_branch'),
+            'git_dirty': repo_state.get('git_dirty'),
+            'scaling_enabled': True,
+            'scaling_phases': phase_name,
+            'model_name': os.path.basename(model_path),
+            'delta_vs_prev_phase_json': json.dumps({'error': str(exc)}),
+        }
+        summary_payload = {
+            'run_id': run_logger.run_id,
+            'phase': phase_name,
+            'model': os.path.basename(model_path),
+            'status': 'error',
+            'message': str(exc),
+        }
+        scaling_collector.finalize_phase(metrics_row, summary=summary_payload)
+        print(f"⚠️ Scaling phase '{phase_name}' failed: {exc}")
+
+
+def _evaluate_ood_panel(
+    phase_name: str,
+    model_path: str,
+    current_model_settings: dict,
+    ood_panel_info: dict,
+    *,
+    airv_enabled: bool,
+    baseline_score: Optional[float],
+) -> Dict[str, Any]:
+    try:
+        panel_tasks = ood_panel_info.get('tasks') or {}
+        panel_keys = ood_panel_info.get('keys') or []
+        if not panel_tasks or not panel_keys:
+            return {}
+
+        def _S(name, section=None, default=None):
+            return _get_setting(current_model_settings, model_path, name, section, default)
+
+        target_inf = int(ood_panel_info.get('target_inference', 20) or 20)
+        max_in = _S('max_input_length', 'general', 2048)
+        max_tg = _S('max_target_length', 'general', 512)
+        scaling_cfg = _S('augmentation_scaling', 'training', {}) or {}
+        aug_limits = {
+            'max_ttt_augs_per_task': 0,
+            'max_inference_augs_per_task': scaling_cfg.get('max_inference_augs_per_task', target_inf),
+        }
+        panel_subset = {k: panel_tasks[k] for k in panel_keys if k in panel_tasks}
+        if not panel_subset:
+            return {}
+        _, inf_data, _ = make_datasets(
+            panel_subset,
+            list(panel_subset.keys()),
+            0,
+            target_inf,
+            max_in,
+            max_tg,
+            model_path,
+            airv_enabled_for_model=airv_enabled,
+            augmentation_limits=aug_limits,
+            filter_tokens_early=_S('filter_tokens_early', 'general', True),
+            enable_token_filtering=_S('enable_token_filtering', 'general', True),
+        )
+        inf_payload = {k: v for k, v in inf_data.items() if v.get('tasks')}
+        if not inf_payload:
+            return {}
+        inf_settings = build_inference_settings(current_model_settings, model_path, airv_enabled)
+        raw_pred = predict_distributed(model_path, inf_payload, list(inf_payload.keys()), inf_settings)
+        tmp_per_run = {0: {}}
+        tmp_per_model = {0: {k: [] for k in panel_subset.keys()}}
+        tmp_aggregated = {k: [] for k in panel_subset.keys()}
+        counters = {'total_raw': 0, 'total_parsed': 0, 'total_valid': 0}
+        postprocess_predictions(
+            raw_pred,
+            os.path.basename(model_path),
+            current_model_settings,
+            tmp_per_run,
+            tmp_per_model,
+            tmp_aggregated,
+            model_idx=0,
+            run_idx=0,
+            counters=counters,
+            enable_self_ensemble=True,
+            enable_model_ensemble=True,
+        )
+        tmpdir = Path(tempfile.mkdtemp(prefix=f"ood_{phase_name}_"))
+        try:
+            ood_submission = tmpdir / 'submission.json'
+            make_submission(tmp_aggregated, list(panel_subset.keys()), str(ood_submission))
+            scoring = score_if_solutions_available(
+                str(ood_submission),
+                ood_panel_info['data_path'],
+                list(panel_subset.keys()),
+                {'phase': f"ood_{phase_name}"},
+                None,
+                tmp_aggregated,
+                skip_visuals=True,
+            )
+        finally:
+            try:
+                shutil.rmtree(tmpdir)
+            except Exception:
+                pass
+        if not scoring:
+            return {}
+        overall = scoring.get('overall_stats') or {}
+        top2 = overall.get('overall_top2_score')
+        if top2 is None:
+            return {}
+        panel_loss = 1.0 - float(top2)
+        offset = None if baseline_score is None else (float(baseline_score) - float(top2))
+        return {
+            'ood_panel_loss': panel_loss,
+            'ood_offset_vs_indist': offset,
+            'summary': {'ood_panel_score': top2},
+        }
+    except Exception as exc:
+        print(f"⚠️ OOD panel evaluation for '{phase_name}' failed: {exc}")
+        return {}
+
+def _build_ttft_task_rows(ttt_items: Optional[List[dict]], metrics: Optional[Dict[str, Any]]):
+    if not ttt_items or not metrics:
+        return []
+    counts: Dict[str, int] = {}
+    for item in ttt_items:
+        key = item.get('task_key') or item.get('task_id') or item.get('task') or 'unknown'
+        counts[key] = counts.get(key, 0) + 1
+    rows = []
+    for task_id, count in counts.items():
+        rows.append({
+            'task_id': task_id,
+            'ttft_steps': metrics.get('ttft_steps'),
+            'ttft_tokens': metrics.get('ttft_tokens'),
+            'ttft_time_s': metrics.get('ttft_time_s'),
+            'train_loss_first': metrics.get('train_loss_first'),
+            'train_loss_last': metrics.get('loss_train_final'),
+            'early_stop': False,
+            'items_solved_after_ttft': None,
+            'airv_vote_entropy_after_ttft': None,
+            'ttft_dataset_examples': count,
+            'ttft_dataset_unique_tokens': None,
+        })
+    return rows
+
 
 
 def _apply_pretraining_step_budget(args: dict, dataset_len: int, explicit_steps: Optional[int]) -> int:
@@ -1256,7 +1712,13 @@ def main():
         zero_shot_logged = False
         airv_only_logged = False
         ttft_only_logged = False
+        ood_panel_info = None
+        if model_scaling_enabled:
+            ood_panel_cfg = scaling_settings.get('ood_panel') if isinstance(scaling_settings, dict) else {}
+            if isinstance(ood_panel_cfg, dict) and ood_panel_cfg.get('enabled'):
+                ood_panel_info = _load_ood_panel(ood_panel_cfg)
         ttft_phase_context = None
+        ttft_train_metrics: Optional[Dict[str, Any]] = None
         if model_scaling_enabled and scaling_collector is not None:
             try:
                 ttft_phase_context = PhaseContext(
@@ -1468,7 +1930,7 @@ def main():
                                     'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
                                     'use_torch_compile': _S('use_torch_compile', 'training', False),
                                     'seed': int(time.time() * 1000) % 100000 + 13,
-                                    'warmup_ratio': 0.1,
+                                    'warmup_ratio': _S('warmup_ratio', 'training', 0.1),
                                     'save_steps': 10000,
                                     'eval_steps': 10000,
                                     'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
@@ -1558,7 +2020,7 @@ def main():
                                 'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
                                 'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
                                 'use_torch_compile': _S('use_torch_compile', 'training', False),
-                                'seed': int(time.time() * 1000) % 100000 + 17, 'warmup_ratio': 0.1, 'save_steps': 10000, 'eval_steps': 10000,
+                                'seed': int(time.time() * 1000) % 100000 + 17, 'warmup_ratio': _S('warmup_ratio', 'training', 0.1), 'save_steps': 10000, 'eval_steps': 10000,
                                 'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
                                 'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
                                 'enable_token_filtering': _S('enable_token_filtering', 'general', True),
@@ -1645,7 +2107,7 @@ def main():
                         'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
                         'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
                         'use_torch_compile': _S('use_torch_compile', 'training', False),
-                        'seed': int(time.time() * 1000) % 100000 + 13, 'warmup_ratio': 0.1, 'save_steps': 10000, 'eval_steps': 10000,
+                        'seed': int(time.time() * 1000) % 100000 + 13, 'warmup_ratio': _S('warmup_ratio', 'training', 0.1), 'save_steps': 10000, 'eval_steps': 10000,
                         'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
                         'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
                         'enable_token_filtering': _S('enable_token_filtering', 'general', True),
@@ -1741,7 +2203,8 @@ def main():
                     enable_token_filtering=enable_tf,
                 )
                 # Apply refine training transformation if enabled and not TPU
-                ttt_items = apply_refine_training(ttt_items, model_path_current)
+                if not DISABLE_REFINEMENT:
+                    ttt_items = apply_refine_training(ttt_items, model_path_current)
                 success = False
                 if ttt_items:
                     print(f" Generated {len(ttt_items)} TTT items.")
@@ -1757,7 +2220,7 @@ def main():
                             'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
                             'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
                             'use_torch_compile': _S('use_torch_compile', 'training', False),
-                            'seed': int(time.time() * 1000) % 100000 + run_num, 'warmup_ratio': 0.1, 'save_steps': 10000, 'eval_steps': 10000,
+                            'seed': int(time.time() * 1000) % 100000 + run_num, 'warmup_ratio': _S('warmup_ratio', 'training', 0.1), 'save_steps': 10000, 'eval_steps': 10000,
                             'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
                             'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
                             'enable_token_filtering': enable_tf, 'filter_tokens_early': early_tf,
@@ -1769,7 +2232,9 @@ def main():
                         if hasattr(current_run_logger, 'run_id'):
                             args['run_id'] = current_run_logger.run_id
                         print(f" Starting TTT training for ensemble {run_num+1}...")
-                        train_distributed(model_path_current, train_ds, ensemble_paths[run_num], args)
+                        ensemble_metrics = train_distributed(model_path_current, train_ds, ensemble_paths[run_num], args)
+                        if ensemble_metrics:
+                            ttft_train_metrics = ensemble_metrics
                         saved = _directory_has_model_weights(ensemble_paths[run_num])
                         if saved:
                             print(f" ✅ TTT ensemble {run_num+1} completed successfully")
@@ -1943,7 +2408,8 @@ def main():
                     enable_token_filtering=enable_tf,
                 )
                 # Apply refine training transformation if enabled and not TPU
-                ttt_items = apply_refine_training(ttt_items, model_path_current)
+                if not DISABLE_REFINEMENT:
+                    ttt_items = apply_refine_training(ttt_items, model_path_current)
                 update_augmentation_stats(global_aug_stats, ds_stats)
                 run_stats = {"start_time": run_start, "ttt_items": len(ttt_items or []), "inference_items": sum(len(v.get('tasks', [])) for v in inf_data.values()), "active_tasks_before": len(cur_run_keys), "raw_outputs": 0, "parsed_outputs": 0, "valid_outputs": 0}
                 if iterative_ens:
@@ -1966,12 +2432,54 @@ def main():
                 else:
                     start_model = model_path_current
                 model_for_run = start_model
+                if model_scaling_enabled and scaling_collector is not None:
+                    if not zero_shot_logged:
+                        try:
+                            _run_scaling_inference_phase(
+                                'zero_shot',
+                                model_path_current,
+                                current_model_settings,
+                                all_task_data,
+                                all_task_keys_for_submission,
+                                active_task_keys,
+                                scaling_collector,
+                                current_run_logger,
+                                repo_state,
+                                device_summary,
+                                world_size,
+                                airv_enabled=False,
+                                ood_panel_info=ood_panel_info,
+                            )
+                            zero_shot_logged = True
+                        except Exception as exc:
+                            print(f"⚠️ Zero-shot scaling phase failed: {exc}")
+                    if not airv_only_logged and airv_enabled:
+                        try:
+                            _run_scaling_inference_phase(
+                                'airv_only',
+                                model_path_current,
+                                current_model_settings,
+                                all_task_data,
+                                all_task_keys_for_submission,
+                                active_task_keys,
+                                scaling_collector,
+                                current_run_logger,
+                                repo_state,
+                                device_summary,
+                                world_size,
+                                airv_enabled=True,
+                                ood_panel_info=ood_panel_info,
+                            )
+                            airv_only_logged = True
+                        except Exception as exc:
+                            print(f"⚠️ AIRV-only scaling phase failed: {exc}")
                 if ttt_enabled and ttt_items and not model_basename.startswith('local-dummy'):
                     print("Preparing TTT dataset...")
                     train_ds, _ = prep_ttt_dataset(ttt_items, TEST_SIZE)
                     if len(train_ds) > 0:
                         print(f"Starting TTT with {len(train_ds)} examples...")
                         error_tracker['total_training_attempts'] += 1
+                        train_metrics = None
                         args = {k: _S(k, 'training') for k in ['learning_rate', 'weight_decay', 'num_train_epochs', 'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 'trainable_layer_patterns', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max'] if _S(k, 'training') is not None}
                         args.update({k: _S(k, 'general') for k in ['max_input_length', 'max_target_length'] if _S(k, 'general') is not None})
                         use_bf16 = _S('use_bf16', 'training', False)
@@ -1981,7 +2489,7 @@ def main():
                             'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
                             'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
                             'use_torch_compile': _S('use_torch_compile', 'training', False),
-                            'seed': int(time.time() * 1000) % 100000, 'warmup_ratio': 0.1, 'save_steps': 10000, 'eval_steps': 10000,
+                            'seed': int(time.time() * 1000) % 100000, 'warmup_ratio': _S('warmup_ratio', 'training', 0.1), 'save_steps': 10000, 'eval_steps': 10000,
                             'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
                             'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
                             'enable_token_filtering': enable_tf, 'filter_tokens_early': early_tf,
@@ -1993,7 +2501,9 @@ def main():
                                 args['log_dir'] = tr_log_dir
                             if hasattr(current_run_logger, 'run_id'):
                                 args['run_id'] = current_run_logger.run_id
-                            train_distributed(start_model, train_ds, RELOAD_PATH, args)
+                            train_metrics = train_distributed(start_model, train_ds, RELOAD_PATH, args)
+                            if train_metrics:
+                                ttft_train_metrics = train_metrics
                             model_for_run = RELOAD_PATH
                             print("TTT successful. Using:", RELOAD_PATH)
                             if is_ttrl_enabled(model_path_current):
@@ -2007,12 +2517,35 @@ def main():
                                         model_for_run = res
                                 else:
                                     print("⚠️ TTRL skipped: missing columns.")
+                            if model_scaling_enabled and scaling_collector is not None and not ttft_only_logged:
+                                try:
+                                    _run_scaling_inference_phase(
+                                        'ttft_only',
+                                        model_for_run,
+                                        current_model_settings,
+                                        all_task_data,
+                                        all_task_keys_for_submission,
+                                        active_task_keys,
+                                        scaling_collector,
+                                        current_run_logger,
+                                        repo_state,
+                                        device_summary,
+                                        world_size,
+                                        airv_enabled=False,
+                                        extra_metrics=ttft_train_metrics,
+                                        ttft_task_rows=_build_ttft_task_rows(ttt_items, ttft_train_metrics),
+                                        ood_panel_info=ood_panel_info,
+                                    )
+                                    ttft_only_logged = True
+                                except Exception as exc:
+                                    print(f"⚠️ TTFT-only scaling phase failed: {exc}")
                         except Exception as e:
                             msg = f"TTT failed for {model_basename}: {e}"
                             print(msg, file=sys.stderr)
                             traceback.print_exc(file=sys.stderr)
                             error_tracker['training_errors'].append({'model': model_basename, 'run': run_num+1, 'error': msg, 'timestamp': time.time()})
                             error_tracker['current_run_errors'].append(f"Training: {msg}")
+                            ttft_train_metrics = None
                             model_for_run = model_path_current
                         _safe_gpu_clear()
                     else:
@@ -2079,7 +2612,15 @@ def main():
                 print(f"\n📊 Scoring progress after Run {run_num+1} ...")
                 run_aug_meta = {"total_model_outputs": counters['total_raw'], "unparseable_outputs": counters['total_raw'] - counters['total_parsed'], "run_info": f"Model {model_basename}, Run {run_num+1}/{num_runs}"}
                 run_log_data = current_run_logger.run_data
-                inter = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, run_aug_meta, run_log_data, aggregated_predictions)
+                inter = score_if_solutions_available(
+                    SUBMISSION_PATH,
+                    DATA_PATH,
+                    all_task_keys_loaded,
+                    run_aug_meta,
+                    run_log_data,
+                    aggregated_predictions,
+                    skip_visuals=model_scaling_enabled,
+                )
                 if inter:
                     overall = inter.get('overall_stats', {})
                     overall_score = overall.get('overall_top2_score', 0.0)
@@ -2121,7 +2662,15 @@ def main():
         print(f"\n🎯 SCORING SUMMARY AFTER MODEL {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}\n{'=' * 60}")
         model_aug_meta = {"total_model_outputs": counters['total_raw'], "unparseable_outputs": counters['total_raw'] - counters['total_parsed'], "model_info": f"After all runs for {model_basename}"}
         run_log_data = current_run_logger.run_data
-        mres = score_if_solutions_available(SUBMISSION_PATH, DATA_PATH, all_task_keys_loaded, model_aug_meta, run_log_data, aggregated_predictions)
+        mres = score_if_solutions_available(
+            SUBMISSION_PATH,
+            DATA_PATH,
+            all_task_keys_loaded,
+            model_aug_meta,
+            run_log_data,
+            aggregated_predictions,
+            skip_visuals=model_scaling_enabled,
+        )
         if mres:
             overall = mres.get('overall_stats', {})
             score = overall.get('overall_top2_score', 0.0)
@@ -2180,6 +2729,24 @@ def main():
                     'use_fp16': _S('use_fp16', 'training', False),
                 }),
             }
+            if ttft_train_metrics:
+                for key, value in ttft_train_metrics.items():
+                    if key in SCALING_CSV_COLUMNS and value is not None:
+                        metrics_row[key] = value
+            ood_metrics_final = {}
+            if ood_panel_info:
+                ood_metrics_final = _evaluate_ood_panel(
+                    'ttft_airv',
+                    model_path_current,
+                    current_model_settings,
+                    ood_panel_info,
+                    airv_enabled=airv_enabled,
+                    baseline_score=score,
+                )
+                if ood_metrics_final.get('ood_panel_loss') is not None:
+                    metrics_row['ood_panel_loss'] = ood_metrics_final['ood_panel_loss']
+                if ood_metrics_final.get('ood_offset_vs_indist') is not None:
+                    metrics_row['ood_offset_vs_indist'] = ood_metrics_final['ood_offset_vs_indist']
             summary_payload = {
                 'run_id': current_run_logger.run_id,
                 'phase': 'ttft_airv',
@@ -2188,9 +2755,11 @@ def main():
                 'items_scored': total_tasks,
                 'score_top2': score,
                 'duration_s': phase_end - ttft_phase_context.time_start,
+                'ood_panel_loss': ood_metrics_final.get('ood_panel_loss') if ood_metrics_final else None,
             }
+            final_ttft_rows = _build_ttft_task_rows(ttt_items, ttft_train_metrics) if ttft_train_metrics else None
             try:
-                scaling_collector.finalize_phase(metrics_row, summary=summary_payload)
+                scaling_collector.finalize_phase(metrics_row, summary=summary_payload, ttft_tasks=final_ttft_rows)
             except Exception as exc:
                 print(f"⚠️ Scaling metrics finalize failed: {exc}")
     print("\n" + "="*70 + "\nALL MODEL PROCESSING COMPLETE\n" + "="*70)
@@ -2200,7 +2769,7 @@ def main():
     refine_stage_info = None
     try:
         # Use per-config settings to control refine-after-vote
-        if MODEL_PATHS:
+        if MODEL_PATHS and not DISABLE_REFINEMENT:
             refine_source, rfv = select_refine_after_vote_source(MODEL_PATHS, MODEL_SETTINGS)
             default_model = refine_source or MODEL_PATHS[0]
             if rfv.get('enabled', False):
@@ -2297,7 +2866,8 @@ def main():
         aug_meta,
         run_log_data,
         aggregated_predictions,
-        granular_data,
+        granular_scoring_data=granular_data,
+        skip_visuals=bool(scaling_collector),
     )
     if sres:
         if refine_stage_info:
@@ -2418,6 +2988,10 @@ def main():
             print(f"⚠️ Failed to write progress summary CSV: {csv_err}")
         print("="*90)
     current_run_logger.finalize_run("completed")
+    try:
+        _export_scaling_artifacts(current_run_logger.run_id)
+    except Exception as export_err:
+        print(f"⚠️ Failed to stage scaling artifacts locally: {export_err}")
     print("\n" + "="*70 + f"\n✅ COMPLETED: {RUN_TITLE}\n🆔 Run ID: {current_run_logger.run_id}\n📁 Run logs: {current_run_logger.run_log_file}")
     scoring_vis_dir = "/kaggle/working/scoring_visualizations" if is_kaggle else "scoring_visualizations"
     if os.path.exists(os.path.join(scoring_vis_dir, "scoring_report.html")):

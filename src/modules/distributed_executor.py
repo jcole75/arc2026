@@ -5,7 +5,7 @@ import shutil
 import time
 import heapq
 import math
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 import json
 import pandas as pd
 import ast
@@ -30,7 +30,7 @@ else:
 from .grid_utils import makeprompt
 import traceback
 
-def train_distributed(model_path: str, dataset, reload_path: str, train_args: Dict) -> None:
+def train_distributed(model_path: str, dataset, reload_path: str, train_args: Dict) -> Optional[Dict[str, Any]]:
     """Launches distributed training using accelerate or JAX/Flax TPU."""
     # Detect model type and adjust args
     model_type = config.get_model_type(model_path)
@@ -66,12 +66,12 @@ def train_distributed(model_path: str, dataset, reload_path: str, train_args: Di
 
     if config.USE_FLAX:
         target_device = "tpu" if config.USE_TPU else "gpu"
-        train_distributed_flax(model_path, dataset, reload_path, train_args, target_device)
+        return train_distributed_flax(model_path, dataset, reload_path, train_args, target_device)
     else:
-        train_distributed_gpu(model_path, dataset, reload_path, train_args)
+        return train_distributed_gpu(model_path, dataset, reload_path, train_args)
 
 
-def train_distributed_flax(model_path: str, dataset, reload_path: str, train_args: Dict, target_device: str) -> None:
+def train_distributed_flax(model_path: str, dataset, reload_path: str, train_args: Dict, target_device: str) -> Optional[Dict[str, Any]]:
     from datasets import Dataset  # Local import
     device_label = target_device.upper()
     print(f"Launching Flax training on {device_label} for {os.path.basename(model_path)}...")
@@ -101,6 +101,16 @@ def train_distributed_flax(model_path: str, dataset, reload_path: str, train_arg
     # Flax config
     is_causal = train_args.get('is_causal_lm', False)
     max_len = train_args.get('max_length', 4096) if is_causal else None
+    warmup_steps = train_args.get('warmup_steps')
+    if warmup_steps is None:
+        warmup_ratio = train_args.get('warmup_ratio', 0.1)
+        try:
+            warmup_steps = int(float(warmup_ratio) * len(dataset))
+        except (TypeError, ValueError):
+            warmup_steps = 0
+    else:
+        warmup_steps = int(warmup_steps)
+    warmup_steps = max(warmup_steps, 0)
     flax_config = {
         "model_args": {
             "model_name_or_path": model_path,
@@ -130,7 +140,7 @@ def train_distributed_flax(model_path: str, dataset, reload_path: str, train_arg
             "learning_rate": train_args.get('learning_rate', 3e-5),
             "weight_decay": train_args.get('weight_decay', 0.0),
             "num_train_epochs": train_args.get('num_train_epochs', 1),
-            "warmup_steps": int(train_args.get('warmup_ratio', 0.1) * len(dataset)),
+            "warmup_steps": warmup_steps,
             "logging_steps": train_args.get('logging_steps', 10),
             "save_steps": train_args.get('save_steps', 500),
             "gradient_checkpointing": train_args.get('use_gradient_checkpointing', False),
@@ -233,6 +243,7 @@ def train_distributed_flax(model_path: str, dataset, reload_path: str, train_arg
         for f in [train_csv, config_path]:
             if os.path.exists(f):
                 os.remove(f) if os.path.isfile(f) else shutil.rmtree(f, ignore_errors=True)
+    return None
 
 def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args: Dict) -> None:
     world_size = torch.cuda.device_count() if torch else 0
@@ -253,6 +264,13 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         if os.path.exists(reload_path):
             shutil.rmtree(reload_path, ignore_errors=True)
         os.makedirs(reload_path, exist_ok=True)
+
+    metrics_path = train_args.get('metrics_output')
+    if not metrics_path:
+        metrics_path = os.path.join(reload_path, 'training_metrics.json')
+        train_args['metrics_output'] = metrics_path
+    else:
+        metrics_path = str(metrics_path)
 
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "training_worker.py")
     cmd = [sys.executable, "-m", "accelerate.commands.launch", "--num_processes", str(num_procs), "--num_machines", "1", "--machine_rank", "0"]
@@ -280,7 +298,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         if train_args.get(key):
             cmd.append(f"--{key}")
 
-    value_keys = ['timeout', 'num_train_epochs', 'max_steps', 'per_device_train_batch_size', 'per_device_eval_batch_size', 'gradient_accumulation_steps', 'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps', 'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length', 'max_length', 'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate', 'model_type', 'gradient_noise_scale', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max']
+    value_keys = ['timeout', 'num_train_epochs', 'max_steps', 'per_device_train_batch_size', 'per_device_eval_batch_size', 'gradient_accumulation_steps', 'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps', 'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length', 'max_length', 'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate', 'model_type', 'gradient_noise_scale', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max', 'metrics_output']
     for key in value_keys:
         val = train_args.get(key)
         if val is not None:
@@ -300,6 +318,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
     env.update({"OMP_NUM_THREADS": "1", "NCCL_DEBUG": "INFO", "PYTHONUNBUFFERED": "1", "TORCH_DISTRIBUTED_DEBUG": "DETAIL"})
 
     process = None
+    metrics_data: Optional[Dict[str, Any]] = None
     try:
         process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=os.getcwd(), env=env, bufsize=1, universal_newlines=True)
         for line in iter(process.stdout.readline, ''):
@@ -322,8 +341,17 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
             process.wait()
         raise RuntimeError(f"Training failed: {e}") from e
     finally:
+        if process and process.stdout and not process.stdout.closed:
+            process.stdout.close()
         if os.path.exists(TRAIN_DATA_DISK_PATH):
             shutil.rmtree(TRAIN_DATA_DISK_PATH, ignore_errors=True)
+    if metrics_path and os.path.exists(metrics_path):
+        try:
+            with open(metrics_path, 'r') as mf:
+                metrics_data = json.load(mf)
+        except Exception as metrics_err:
+            print(f"Training metrics read warn: {metrics_err}")
+    return metrics_data
 
 def predict_distributed(model_path: str, infer_data: Dict, keys: List[str], settings: Dict) -> Dict[str, List[Dict[str, Any]]]:
     model_type = config.get_model_type(model_path)

@@ -72,6 +72,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'trainable_layer_patterns': None,
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         'logging_steps': 10,
+        'warmup_ratio': 0.1,
         'dataloader_num_workers': 0,
         'use_torch_compile': False,
         'label_smoothing': 0.05,

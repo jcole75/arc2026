@@ -17,7 +17,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'model_type': 'seq2seq',
         'airv_enabled': True,
         'ttt_enabled': True,
-        'max_input_length': 2900,
+        'max_input_length': 3300,
         'max_target_length': 600,
         'max_generation_length': 600,
         'enable_token_filtering': True,
@@ -53,18 +53,19 @@ MODEL_CONFIG: Dict[str, Any] = {
         'self_ensemble_count': env_mod.SE,
         'task_group_size': env_mod.GROUP_SIZE,
         'model_averaging': False,
-        'learning_rate': 3e-5,
+        'learning_rate': 1e-4,
         'weight_decay': 0.01,
         'num_train_epochs': 1,
         'gradient_accumulation_steps': 16,
         'gradient_checkpointing': True,
         'use_bf16': True,
         'use_fp16': False,
-        'train_batch_size': 1 if not env_mod.USE_FLAX else 1,
+        'train_batch_size': 2 if not env_mod.USE_FLAX else 1,
         'encoder_layer_numbers_for_training': 'all',
         'decoder_layer_numbers_for_training': 'all',
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         'logging_steps': 10,
+        'warmup_ratio': 0.1,
         'dataloader_num_workers': 0,
         'use_torch_compile': False,
         'label_smoothing': 0.1,
@@ -88,7 +89,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'refine': {
             'enabled': True,
             'train_prob': 0.80,          # fraction of TTT rows converted to refine pairs
-            'iterative_steps': 2,        # refine passes at inference
+            'iterative_steps': 4,        # refine passes at inference
             'mask_frac_start': 0.70,     # corruption fraction schedule (start)
             'mask_frac_end': 0.10,       # ...end
             'mask_mode': 'random_uniform', # corruption schedule sampler

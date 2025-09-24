@@ -215,3 +215,5 @@ t5gemma-arc2-then-arc15-21c
 skypilot
 src/modules/training_worker.py
 gh_2*
+artifacts/
+reports/

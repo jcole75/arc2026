@@ -9,12 +9,36 @@ file_mounts:
 
 envs:
   ARC_ENV_PATH: /workspace/.arc_env
-  HF_TOKEN: "{{ env.get('HF_TOKEN', env.get('HUGGINGFACE_TOKEN', env.get('HUGGINGFACE_HUB_TOKEN', ''))) }}"
-  HUGGINGFACE_TOKEN: "{{ env.get('HUGGINGFACE_TOKEN', env.get('HF_TOKEN', '')) }}"
-  HUGGINGFACE_HUB_TOKEN: "{{ env.get('HUGGINGFACE_HUB_TOKEN', env.get('HF_TOKEN', '')) }}"
+  HF_TOKEN: "{{ env.get('HF_TOKEN', '') }}"
+  PYTHONUNBUFFERED: "1"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HOME: /mnt/models/hf_cache
+  MODEL_CONFIG_MODULES: t5gemma_2b
+  TEST_MODE: "false"
+  GLOBAL_TTT_ENABLED: "True"
+  GLOBAL_INF_SAMPLES: "5000"
+  GLOBAL_TTT_SAMPLES: "50000"
+  LOGS_DIR: "{{ env.get('LOGS_DIR', '/mnt/logs/' ~ env.get('SKYPILOT_TASK_ID', '')) }}"
+  ARC_LOG_DIR: "{{ env.get('ARC_LOG_DIR', env.get('LOGS_DIR', '/mnt/logs/' ~ env.get('SKYPILOT_TASK_ID', ''))) }}"
+  ARC_TRAINING_LOG_DIR: "{{ env.get('ARC_TRAINING_LOG_DIR', (env.get('ARC_LOG_DIR', env.get('LOGS_DIR', '/mnt/logs/' ~ env.get('SKYPILOT_TASK_ID', ''))) ~ '/training_logs')) }}"
+  CHECKPOINTS_DIR: "{{ env.get('CHECKPOINTS_DIR', '/mnt/checkpoints/jack-arc-scaling/' ~ env.get('SKYPILOT_TASK_ID', '')) }}"
+  ARTIFACTS_DIR: "{{ env.get('ARTIFACTS_DIR', '/mnt/artifacts/' ~ env.get('SKYPILOT_TASK_ID', '')) }}"
+  ARC_PRETRAINED_DIR: "{{ env.get('ARC_PRETRAINED_DIR', '/mnt/checkpoints/jack-arc-scaling/' ~ env.get('SKYPILOT_TASK_ID', '')) }}"
+  RE_ARC_PRETRAIN: "0"
+  RE_ARC_RECORD_LIMIT: "400000"
+  RE_ARC_USE_GENERATORS: "1"
+  RE_ARC_AUGMENT: "1"
+  RE_ARC_SEED: "1337"
+  RE_ARC_PUZZLE_LIMIT: "60000"
+  RE_ARC_EPOCHS: "64"
   DETECT_TEST_MODE_ID: "false"
   ARC_DATA_PATH: "./data/arc-agi-1-5_challenges.json"
-  ARC_TORCH_OPTIMIZER: "muon"
+  # Options: adamw, muon, adamuon, adafactor. Set to `muon`/`adamuon` to enable Muon + auxiliary AdamW groups.
+  ARC_TORCH_OPTIMIZER: "adamuon"
+  # Optional Muon overrides (only used when ARC_TORCH_OPTIMIZER=muon)
+  # ARC_TORCH_MUON_LR: "0.02"
+  # ARC_TORCH_MUON_MOMENTUM: "0.95"
+  # ARC_TORCH_MUON_EXCLUDE: "bias,layernorm,norm,embedding,embeddings,lm_head"
 
 config:
   kubernetes:
@@ -167,8 +191,8 @@ run: |
   fi
   uv pip install --python "$ARC_ENV_PATH"/bin/python "$FLASHINFER_WHEEL"
   uv pip install --python "$ARC_ENV_PATH"/bin/python sgl-kernel -i https://docs.sglang.ai/whl/cu128
-  export PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cu128
-  uv pip install --python "$ARC_ENV_PATH"/bin/python --no-cache-dir -r /workspace/arc2025solution/requirements.cluster.txt
+  PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cu128 \
+    uv pip install --python "$ARC_ENV_PATH"/bin/python --no-cache-dir -r /workspace/arc2025solution/requirements.cluster.txt
   if [ -d /workspace/arc2025solution/external/re-arc-2/.git ]; then
     git -C /workspace/arc2025solution/external/re-arc-2 submodule update --init --recursive
   fi
@@ -179,70 +203,31 @@ run: |
   fi
   uv pip install --python "$ARC_ENV_PATH"/bin/python --no-cache-dir -e /workspace/arc2025solution/external/re-arc-2
 
-  export PYTHONUNBUFFERED=1
-  export TOKENIZERS_PARALLELISM=false
-  export LOGS_DIR=${LOGS_DIR:-/mnt/logs/${SKYPILOT_TASK_ID}}
-  export CHECKPOINTS_DIR=${CHECKPOINTS_DIR:-/mnt/checkpoints/jack-arc-scaling/${SKYPILOT_TASK_ID}}
-  export ARTIFACTS_DIR=${ARTIFACTS_DIR:-/mnt/artifacts/${SKYPILOT_TASK_ID}}
-  export HF_HOME=/mnt/models/hf_cache
-  export MODEL_CONFIG_MODULES=t5gemma_2b
-  export TEST_MODE=False
-  export GLOBAL_TTT_ENABLED=True
-  export ARC_LOG_DIR=${LOGS_DIR:-/mnt/logs/${SKYPILOT_TASK_ID}}
-  export ARC_TRAINING_LOG_DIR="${ARC_LOG_DIR}/training_logs"
-  export ARC_PRETRAINED_DIR="/mnt/checkpoints/jack-arc-scaling/${SKYPILOT_TASK_ID}"
+  LOGS_DIR=${LOGS_DIR:-/mnt/logs/${SKYPILOT_TASK_ID}}
+  CHECKPOINTS_DIR=${CHECKPOINTS_DIR:-/mnt/checkpoints/jack-arc-scaling/${SKYPILOT_TASK_ID}}
+  ARTIFACTS_DIR=${ARTIFACTS_DIR:-/mnt/artifacts/${SKYPILOT_TASK_ID}}
+  ARC_PRETRAINED_DIR=${ARC_PRETRAINED_DIR:-/mnt/checkpoints/jack-arc-scaling/${SKYPILOT_TASK_ID}}
+  ARC_LOG_DIR=${ARC_LOG_DIR:-$LOGS_DIR}
+  ARC_TRAINING_LOG_DIR=${ARC_TRAINING_LOG_DIR:-${ARC_LOG_DIR}/training_logs}
+
   unset PRETRAINING_STEPS
-  export RE_ARC_PRETRAIN=0
   unset RE_ARC_INCLUDE_DATASETS
   unset RE_ARC_EXCLUDE_DATASETS
-  export RE_ARC_RECORD_LIMIT=400000
-  export RE_ARC_USE_GENERATORS=1
-  export RE_ARC_AUGMENT=1
-  export RE_ARC_SEED=1337
-  export RE_ARC_PUZZLE_LIMIT=60000
-  export RE_ARC_EPOCHS=64
 
-  TOKEN_VALUE="${HUGGINGFACE_TOKEN:-}"
-  if [ -z "$TOKEN_VALUE" ]; then
-    TOKEN_VALUE="${HF_TOKEN:-}"
-  fi
-  if [ -z "$TOKEN_VALUE" ]; then
-    TOKEN_VALUE="${HUGGINGFACE_HUB_TOKEN:-}"
-  fi
-  if [ -z "$TOKEN_VALUE" ]; then
-    for candidate in \
-      "$HOME/.cache/huggingface/token" \
-      "$HOME/.huggingface/token" \
-      "/home/sky/.cache/huggingface/token" \
-      "/home/sky/.huggingface/token"; do
-      if [ -f "$candidate" ]; then
-        TOKEN_VALUE=$(tr -d '\r\n' <"$candidate")
-        if [ -n "$TOKEN_VALUE" ]; then
-          break
-        fi
-      fi
-    done
-  fi
-  if [ -n "$TOKEN_VALUE" ]; then
+  if [ -n "${HF_TOKEN:-}" ]; then
     mkdir -p "$HOME/.cache/huggingface" "$HF_HOME"
     chmod 700 "$HOME/.cache/huggingface" "$HF_HOME" 2>/dev/null || true
-    printf '%s' "$TOKEN_VALUE" > "$HOME/.cache/huggingface/token"
+    printf '%s' "$HF_TOKEN" > "$HOME/.cache/huggingface/token"
     chmod 600 "$HOME/.cache/huggingface/token" 2>/dev/null || true
-    printf '%s' "$TOKEN_VALUE" > "$HF_HOME/token"
+    printf '%s' "$HF_TOKEN" > "$HF_HOME/token"
     chmod 600 "$HF_HOME/token" 2>/dev/null || true
-    export HUGGINGFACE_TOKEN="$TOKEN_VALUE"
-    export HUGGINGFACE_HUB_TOKEN="$TOKEN_VALUE"
-    export HF_TOKEN="$TOKEN_VALUE"
     if command -v huggingface-cli >/dev/null 2>&1; then
-      huggingface-cli login --token "$TOKEN_VALUE" --add-to-git-credential --new-session >/dev/null 2>&1 || true
+      huggingface-cli login --token "$HF_TOKEN" --add-to-git-credential --new-session >/dev/null 2>&1 || true
     fi
   else
     echo "Warning: No Hugging Face token provided; gated models may fail to download." >&2
   fi
 
   mkdir -p "$ARC_PRETRAINED_DIR" "$ARC_LOG_DIR" "$ARC_TRAINING_LOG_DIR"
-
-  export GLOBAL_INF_SAMPLES=10000
-  export GLOBAL_TTT_SAMPLES=100000
 
   python -m src.main
