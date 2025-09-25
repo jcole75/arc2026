@@ -9,7 +9,7 @@ import shlex
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Iterable, List
+from typing import Iterable, List, Optional
 
 from . import docs as docs_helper, reporting, runner, state
 
@@ -17,6 +17,15 @@ RUN_PRESETS = {
     "test": Path("skypilot/arc_t5gemma_pretrain_test.yaml"),
     "full": Path("skypilot/arc_t5gemma_pretrain.yaml"),
 }
+
+
+def _preset_descriptions() -> str:
+    items = []
+    for name, path in RUN_PRESETS.items():
+        resolved = path.resolve()
+        exists = " (missing)" if not resolved.exists() else ""
+        items.append(f"  {name:<8} -> {resolved}{exists}")
+    return "\n".join(items)
 
 
 def _resolve_preset(name: str) -> Path:
@@ -49,7 +58,12 @@ def _find_synced_job_dir(job_id: str) -> Path | None:
 
 def _lookup_job_id(job_name: str) -> Optional[str]:
     try:
-        result = runner.run(["sky", "jobs", "queue", "--verbose"], capture_output=True)
+        result = runner.run(
+            ["sky", "jobs", "queue", "--verbose"],
+            capture_output=True,
+            stream_output=False,
+            echo=False,
+        )
     except runner.CommandError as err:
         print(f"⚠️ Failed to query job queue: {err}", file=sys.stderr)
         return None
@@ -83,6 +97,7 @@ def _run_subcommand(args_list: list[str]) -> None:
 
 def _handle_launch(args: argparse.Namespace) -> None:
     preset_path = _resolve_preset(args.preset)
+    print(f"Using preset file: {preset_path.resolve()}")
     command: List[str] = [
         "sky",
         "jobs",
@@ -102,7 +117,12 @@ def _handle_launch(args: argparse.Namespace) -> None:
         state.record(args.label, job_id=None, preset=args.preset, job_name=job_name)
     print(f"Submitting SkyPilot job with preset '{args.preset}'...")
     try:
-        result = runner.run(command, dry_run=args.dry_run, capture_output=not args.dry_run)
+        result = runner.run(
+            command,
+            dry_run=args.dry_run,
+            capture_output=True,
+            stream_output=not args.dry_run,
+        )
     except runner.CommandError as err:
         combined_err = "\n".join(part for part in (err.stdout.strip(), err.stderr.strip()) if part)
         if combined_err:
@@ -112,14 +132,7 @@ def _handle_launch(args: argparse.Namespace) -> None:
     if args.dry_run:
         return
     stdout = getattr(result, "stdout", "") or ""
-    stderr = getattr(result, "stderr", "") or ""
-    parts = [part.strip() for part in (stdout, stderr) if part]
-    combined = "\n".join(parts)
-    if combined:
-        print(combined)
-    else:
-        print("Launch command completed.")
-    match = re.search(r"Job submitted:\s*(\d+)", combined)
+    match = re.search(r"Job submitted:\s*(\d+)", stdout)
     if match and args.label:
         state.record(args.label, match.group(1), preset=args.preset, job_name=job_name)
         print(f"Recorded run '{args.label}' with job id {match.group(1)}")
@@ -129,7 +142,7 @@ def _handle_launch(args: argparse.Namespace) -> None:
 
 def _handle_status(args: argparse.Namespace) -> None:
     command: List[str] = ["sky", "jobs", "queue"]
-    runner.run(command, dry_run=args.dry_run)
+    runner.run(command, dry_run=args.dry_run, stream_output=not args.dry_run)
 
 
 def _handle_history(_: argparse.Namespace) -> None:
@@ -154,6 +167,7 @@ def _handle_menu(_: argparse.Namespace) -> None:
 [4] Harvest run
 [5] Generate report
 [6] Send prompt to Codex
+[7] List available presets
 [H] Show this menu
 [Q] Quit
 (Type an arc-scale command such as 'launch test --label run1' to run it directly.)
@@ -178,6 +192,7 @@ def _handle_menu(_: argparse.Namespace) -> None:
             _run_subcommand(args_list)
             continue
         if lower == "1":
+            print("Available presets:\n" + _preset_descriptions())
             preset = input("Preset (test/full or path): ").strip() or "test"
             label = input("Label (optional): ").strip()
             args = ["launch", preset]
@@ -208,6 +223,8 @@ def _handle_menu(_: argparse.Namespace) -> None:
             prompt = input("Prompt for Codex: ").strip()
             if prompt:
                 _send_codex_prompt(prompt)
+        elif lower == "7":
+            print("Available presets:\n" + _preset_descriptions())
         else:
             print("Unknown selection; type 'h' for the menu, an arc-scale command, or 'q' to quit.")
 
@@ -299,6 +316,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     menu = subparsers.add_parser("menu", help="Interactive menu interface")
     menu.set_defaults(func=_handle_menu)
+
+    presets = subparsers.add_parser("presets", help="List built-in launch presets")
+    presets.set_defaults(func=lambda args: print("Available presets:\n" + _preset_descriptions()))
 
     tag = subparsers.add_parser("tag", help="Record job/task ids for a run label")
     tag.add_argument("label")
