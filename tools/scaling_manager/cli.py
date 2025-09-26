@@ -8,6 +8,7 @@ import sys
 import shlex
 import shutil
 import subprocess
+import textwrap
 from pathlib import Path
 from typing import Iterable, List, Optional
 
@@ -88,6 +89,24 @@ def _send_codex_prompt(prompt: str) -> None:
         print(f"Codex command failed (exit {exc.returncode}).", file=sys.stderr)
 
 
+def _request_codex_fix(*, intended: str, happened: str, desired: str, context: Optional[str] = None) -> None:
+    sections = [
+        "I intended to:",
+        intended.strip(),
+        "\nWhat happened:",
+        happened.strip(),
+        "\nPlease fix this so that:",
+        desired.strip(),
+    ]
+    if context:
+        ctx = textwrap.dedent(context).strip()
+        if ctx:
+            sections.append("\nContext:")
+            sections.append(ctx)
+    prompt = "\n".join(sections)
+    _send_codex_prompt(prompt)
+
+
 def _run_subcommand(args_list: list[str]) -> None:
     try:
         main(args_list)
@@ -128,16 +147,38 @@ def _handle_launch(args: argparse.Namespace) -> None:
         if combined_err:
             print(combined_err)
         print(err)
+        _request_codex_fix(
+            intended=f"Launch SkyPilot preset '{args.preset}' with label '{args.label}'",
+            happened=f"SkyPilot launch failed: {err}",
+            desired="The job should launch successfully and report its id so it can be tracked.",
+            context=combined_err,
+        )
         return
     if args.dry_run:
         return
     stdout = getattr(result, "stdout", "") or ""
-    match = re.search(r"Job submitted:\s*(\d+)", stdout)
-    if match and args.label:
-        state.record(args.label, match.group(1), preset=args.preset, job_name=job_name)
-        print(f"Recorded run '{args.label}' with job id {match.group(1)}")
-    elif args.label and not match:
-        print("Launch completed but job id not detected; record manually with 'arc-scale tag'.")
+    job_id: Optional[str] = None
+    for pattern in (
+        r"Job submitted:\s*(\d+)",
+        r"Managed job [^:]+:\s*(\d+)",
+        r"Job ID:\s*(\d+)",
+    ):
+        found = re.search(pattern, stdout)
+        if found:
+            job_id = found.group(1)
+            break
+    if job_id and args.label:
+        state.record(args.label, job_id, preset=args.preset, job_name=job_name)
+        print(f"Recorded run '{args.label}' with job id {job_id}")
+    elif args.label and not job_id:
+        message = "Launch completed but job id not detected; record manually with 'arc-scale tag'."
+        print(message)
+        _request_codex_fix(
+            intended=f"Launch SkyPilot preset '{args.preset}' and track it as '{args.label}'",
+            happened="SkyPilot output did not include a parseable job id.",
+            desired="Update the automation so the job id is captured automatically after launch.",
+            context=stdout[-1000:],
+        )
 
 
 def _handle_status(args: argparse.Namespace) -> None:
@@ -238,10 +279,15 @@ def _handle_tag(args: argparse.Namespace) -> None:
 def _handle_harvest(args: argparse.Namespace) -> None:
     resolved = state.resolve_with_label(args.identifier)
     if not resolved:
-        print(
+        message = (
             "Identifier not found. Use 'arc-scale history' to list cached runs, "
-            "or tag the job first.",
-            file=sys.stderr,
+            "or tag the job first."
+        )
+        print(message, file=sys.stderr)
+        _request_codex_fix(
+            intended=f"Harvest scaling artifacts for identifier '{args.identifier}'",
+            happened="The identifier does not exist in the local cache, so harvest cannot proceed.",
+            desired="Locate the correct run automatically or provide steps to tag it before harvesting.",
         )
         sys.exit(1)
     label, entry = resolved
@@ -254,9 +300,12 @@ def _handle_harvest(args: argparse.Namespace) -> None:
             state.record(label, job_id=job_id, task_id=entry.get("task_id"), preset=entry.get("preset"), job_name=job_name)
             entry["job_id"] = job_id
     if not job_id:
-        print(
-            "Cached run is missing the job id; re-tag it with 'arc-scale tag'.",
-            file=sys.stderr,
+        message = "Cached run is missing the job id; re-tag it with 'arc-scale tag'."
+        print(message, file=sys.stderr)
+        _request_codex_fix(
+            intended=f"Harvest scaling artifacts for run '{label}'",
+            happened="The cached entry lacks a job id even after attempting lookup by job name.",
+            desired="Recover the job id automatically so the harvest can continue.",
         )
         sys.exit(1)
     target_dir = Path(args.output_dir or (Path("artifacts/scaling_runs") / job_id))
@@ -267,10 +316,15 @@ def _handle_harvest(args: argparse.Namespace) -> None:
         return
     synced_dir = _find_synced_job_dir(job_id)
     if not synced_dir:
-        print(
+        message = (
             "Synced logs not found under ~/sky_logs. Run 'sky jobs logs"
-            f" {job_id} --sync-down --no-follow' manually and retry.",
-            file=sys.stderr,
+            f" {job_id} --sync-down --no-follow' manually and retry."
+        )
+        print(message, file=sys.stderr)
+        _request_codex_fix(
+            intended=f"Harvest scaling artifacts for job {job_id}",
+            happened="After syncing logs, the expected directories were missing under ~/sky_logs.",
+            desired="Ensure the logs are synced locally so harvest can copy the scaling artifacts.",
         )
         sys.exit(1)
     copies = [
