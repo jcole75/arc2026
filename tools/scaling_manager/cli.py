@@ -20,6 +20,28 @@ RUN_PRESETS = {
 }
 
 
+def _sanitize_job_name(name: str) -> str:
+    """Return a SkyPilot-safe job name derived from user input."""
+    cleaned = re.sub(r"\s+", "-", name.strip())
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "-", cleaned)
+    cleaned = re.sub(r"-+", "-", cleaned)
+    cleaned = cleaned.strip("-_.")
+    if not cleaned:
+        cleaned = "run"
+    if len(cleaned) > 63:
+        cleaned = cleaned[:63]
+    cleaned = cleaned.rstrip("-_.")
+    if not cleaned:
+        cleaned = "run"
+    if not cleaned[0].isalpha():
+        cleaned = f"run-{cleaned}"
+    cleaned = cleaned[:63]
+    cleaned = cleaned.rstrip("-_.")
+    if not cleaned or not cleaned[0].isalpha():
+        cleaned = "run"
+    return cleaned
+
+
 def _preset_descriptions() -> str:
     items = []
     for name, path in RUN_PRESETS.items():
@@ -107,6 +129,28 @@ def _request_codex_fix(*, intended: str, happened: str, desired: str, context: O
     _send_codex_prompt(prompt)
 
 
+def _wait_for_completion(job_id: str) -> bool:
+    print(f"Waiting for job {job_id} to finish... (Ctrl+C to stop)")
+    try:
+        runner.run(["sky", "jobs", "logs", job_id, "--follow"], capture_output=False)
+        return True
+    except KeyboardInterrupt:
+        print("⏹️ Wait interrupted by user; continuing without automation.")
+        return False
+    except runner.CommandError as err:
+        combined_err = "\n".join(part for part in (err.stdout.strip(), err.stderr.strip()) if part)
+        if combined_err:
+            print(combined_err)
+        print(err)
+        _request_codex_fix(
+            intended=f"Monitor SkyPilot job {job_id} until completion",
+            happened=f"`sky jobs logs --follow` failed: {err}",
+            desired="Allow the tool to wait for job completion so post-run automation can continue.",
+            context=combined_err,
+        )
+        return False
+
+
 def _run_subcommand(args_list: list[str]) -> None:
     try:
         main(args_list)
@@ -123,17 +167,22 @@ def _handle_launch(args: argparse.Namespace) -> None:
         "launch",
         "-y",
     ]
-    job_name = args.name or (args.label or None)
-    if job_name:
-        job_name = job_name.replace(' ', '-')
-        command.extend(["-n", job_name])
+    raw_job_name = args.name or (args.label or None)
+    sanitized_job_name: Optional[str] = None
+    if raw_job_name:
+        sanitized_job_name = _sanitize_job_name(raw_job_name)
+        if sanitized_job_name != raw_job_name:
+            print(f"Using job name '{sanitized_job_name}' (sanitised from '{raw_job_name}')")
+        else:
+            print(f"Using job name '{sanitized_job_name}'")
+        command.extend(["-n", sanitized_job_name])
     if args.detach:
         command.append("--detach-run")
     for override in _parse_env_overrides(args.env or []):
         command.extend(["--env", override])
     command.append(str(preset_path))
     if args.label:
-        state.record(args.label, job_id=None, preset=args.preset, job_name=job_name)
+        state.record(args.label, job_id=None, preset=args.preset, job_name=sanitized_job_name)
     print(f"Submitting SkyPilot job with preset '{args.preset}'...")
     try:
         result = runner.run(
@@ -168,7 +217,7 @@ def _handle_launch(args: argparse.Namespace) -> None:
             job_id = found.group(1)
             break
     if job_id and args.label:
-        state.record(args.label, job_id, preset=args.preset, job_name=job_name)
+        state.record(args.label, job_id, preset=args.preset, job_name=sanitized_job_name)
         print(f"Recorded run '{args.label}' with job id {job_id}")
     elif args.label and not job_id:
         message = "Launch completed but job id not detected; record manually with 'arc-scale tag'."
@@ -179,6 +228,33 @@ def _handle_launch(args: argparse.Namespace) -> None:
             desired="Update the automation so the job id is captured automatically after launch.",
             context=stdout[-1000:],
         )
+
+    should_wait = args.await_completion or args.auto_harvest or args.auto_report
+    if should_wait:
+        resolved_job_id = job_id
+        if not resolved_job_id and sanitized_job_name:
+            resolved_job_id = _lookup_job_id(sanitized_job_name)
+        if not resolved_job_id:
+            msg = "Unable to determine job id; skipping wait/harvest/report automation."
+            print(msg)
+            _request_codex_fix(
+                intended=f"Run automation for preset '{args.preset}' launched with label '{args.label}'",
+                happened="Job id could not be resolved after launch, so automation steps were skipped.",
+                desired="Expose the job id so the tool can wait, harvest, and report automatically.",
+            )
+            return
+        target_identifier = args.label or resolved_job_id
+        if not _wait_for_completion(resolved_job_id):
+            return
+        if args.auto_harvest:
+            _run_subcommand(["harvest", target_identifier])
+        if args.auto_report:
+            report_args = ["report", target_identifier]
+            if args.auto_report_update_plan:
+                report_args.append("--update-plan")
+            if args.auto_report_note:
+                report_args.extend(["--note", args.auto_report_note])
+            _run_subcommand(report_args)
 
 
 def _handle_status(args: argparse.Namespace) -> None:
@@ -239,6 +315,18 @@ def _handle_menu(_: argparse.Namespace) -> None:
             args = ["launch", preset]
             if label:
                 args.extend(["--label", label])
+            wait_flag = input("Wait for completion now? (y/N): ").strip().lower() == "y"
+            if wait_flag:
+                args.append("--await-completion")
+                if input("Harvest when done? (y/N): ").strip().lower() == "y":
+                    args.append("--auto-harvest")
+                if input("Generate report when done? (y/N): ").strip().lower() == "y":
+                    args.append("--auto-report")
+                    if input("Update plan with the report? (y/N): ").strip().lower() == "y":
+                        args.append("--auto-report-update-plan")
+                    note = input("Report note (optional): ").strip()
+                    if note:
+                        args.extend(["--auto-report-note", note])
             _run_subcommand(args)
         elif lower == "2":
             _run_subcommand(["status"])
@@ -344,7 +432,13 @@ def _handle_harvest(args: argparse.Namespace) -> None:
     if run_log_src.exists():
         shutil.copy2(run_log_src, target_dir / "run.log")
     if not scaling_copied:
-        print("⚠️ No scaling directory found in synced logs; ensure the job exported metrics or that the run completed in scaling mode.")
+        message = "⚠️ No scaling directory found in synced logs; ensure the job exported metrics or that the run completed in scaling mode."
+        print(message)
+        _request_codex_fix(
+            intended=f"Harvest scaling metrics for job {job_id}",
+            happened="The synced logs did not include a scaling telemetry directory.",
+            desired="Export the scaling metrics during the run so harvest captures them automatically.",
+        )
     print(f"Harvest complete: {target_dir}")
 
 
@@ -358,6 +452,11 @@ def build_parser() -> argparse.ArgumentParser:
     launch.add_argument("--label", help="Optional key for local state cache", default=None)
     launch.add_argument("--env", action="append", help="Extra KEY=VALUE overrides", default=[])
     launch.add_argument("--detach", action="store_true", help="Detach immediately after submission")
+    launch.add_argument("--await-completion", action="store_true", help="Wait for the job to finish before returning")
+    launch.add_argument("--auto-harvest", action="store_true", help="Harvest logs automatically after completion")
+    launch.add_argument("--auto-report", action="store_true", help="Generate a scaling report automatically after completion")
+    launch.add_argument("--auto-report-update-plan", action="store_true", help="Update the scaling run plan when auto-reporting")
+    launch.add_argument("--auto-report-note", help="Note to include in the auto-generated report", default=None)
     launch.add_argument("--dry-run", action="store_true", help="Print command instead of running")
     launch.set_defaults(func=_handle_launch)
 
