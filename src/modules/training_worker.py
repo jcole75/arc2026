@@ -24,7 +24,10 @@ from transformers import (
     DataCollatorForSeq2Seq, get_linear_schedule_with_warmup,
 )
 from transformers.optimization import Adafactor
-from transformers.modeling_flax_pytorch_utils import load_flax_weights_in_pytorch_model
+from transformers.modeling_flax_pytorch_utils import (
+    load_flax_checkpoint_in_pytorch_model,
+    load_flax_weights_in_pytorch_model,
+)
 from transformers.trainer_callback import TrainerCallback
 
 _TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(Trainer.__init__).parameters
@@ -535,6 +538,41 @@ def _should_from_flax(path: str) -> bool:
     has_torch = any(os.path.exists(os.path.join(path,f)) for f in torch_files)
     return (not has_torch) and os.path.exists(os.path.join(path,"flax_model.msgpack"))
 
+
+def _load_flax_params_into(model, model_id: str, load_fn):
+    os.environ.setdefault("ACCELERATE_DISABLE_DEVICE_MAP", "1")
+
+    flax_checkpoint = None
+    if os.path.isdir(model_id):
+        candidate = os.path.join(model_id, "flax_model.msgpack")
+        if os.path.exists(candidate):
+            flax_checkpoint = candidate
+
+    if flax_checkpoint is None:
+        try:
+            from transformers.utils.hub import cached_file
+
+            flax_checkpoint = cached_file(model_id, "flax_model.msgpack")
+        except Exception:
+            flax_checkpoint = None
+
+    if flax_checkpoint and os.path.exists(flax_checkpoint):
+        load_flax_checkpoint_in_pytorch_model(model, flax_checkpoint)
+        return model
+
+    flax_model = load_fn(model_id)
+    try:
+        flax_params = getattr(flax_model, "params", None)
+        if flax_params is None:
+            raise RuntimeError("Flax model params unavailable for manual conversion")
+        payload = flax_params if (hasattr(flax_params, "keys") and "params" in flax_params) else {"params": flax_params}
+        load_flax_weights_in_pytorch_model(model, payload)
+    finally:
+        del flax_model
+
+    return model
+
+
 def _load_model_and_tokenizer(args, model_id: str):
     # attn impl passthrough from config
     attn_impl = None
@@ -571,14 +609,26 @@ def _load_model_and_tokenizer(args, model_id: str):
 
     def _manual_flax_seq2seq():
         from transformers import FlaxAutoModelForSeq2SeqLM
-        flax = FlaxAutoModelForSeq2SeqLM.from_pretrained(model_id)
         cfg = base_cfg or AutoConfig.from_pretrained(model_id, trust_remote_code=True)
-        mdl = AutoModelForSeq2SeqLM.from_config(cfg); load_flax_weights_in_pytorch_model(mdl, flax.params); _retie_embeddings(mdl); return mdl
+        mdl = AutoModelForSeq2SeqLM.from_config(cfg)
+        _load_flax_params_into(
+            mdl,
+            model_id,
+            lambda path: FlaxAutoModelForSeq2SeqLM.from_pretrained(path, trust_remote_code=True),
+        )
+        _retie_embeddings(mdl)
+        return mdl
     def _manual_flax_causal():
         from transformers import FlaxAutoModelForCausalLM
-        flax = FlaxAutoModelForCausalLM.from_pretrained(model_id)
         cfg = base_cfg or AutoConfig.from_pretrained(model_id, trust_remote_code=True)
-        mdl = AutoModelForCausalLM.from_config(cfg); load_flax_weights_in_pytorch_model(mdl, flax.params); _retie_embeddings(mdl); return mdl
+        mdl = AutoModelForCausalLM.from_config(cfg)
+        _load_flax_params_into(
+            mdl,
+            model_id,
+            lambda path: FlaxAutoModelForCausalLM.from_pretrained(path, trust_remote_code=True),
+        )
+        _retie_embeddings(mdl)
+        return mdl
 
     if args.is_causal_lm:
         try: model = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
