@@ -77,62 +77,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                     'rate': 0.1,
                 }
             },
-            'bitsandbytes': {
-                'enabled': True,
-                'load_in_4bit': True,
-                'compute_dtype': 'bfloat16',
-                'quant_type': 'nf4',
-                'use_double_quant': True,
-                'device_map': 'auto',
-                'install_if_missing': True,
-                'allow_training': True,
-            },            
-        },
-        'training': {
-            'self_ensemble_count': 1,
-            'task_group_size': None,
-            'model_averaging': False,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.0,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 12,
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'use_fp16': False,
-            'train_batch_size': 10 if not env_mod.USE_FLAX else 3,
-            'trainable_layer_patterns': None,
-            'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
-            'logging_steps': 10,
-            'warmup_ratio': 0.1,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            # Loss settings: keep defaults; enable variants via model config or env
-            'label_smoothing': 0.0,
-            # Use a single value here to satisfy training_worker argparse choices
-            'loss_variant': 'standard',  # 'standard' | 'focal'
-            'focal_gamma': 2.0,
-            'focal_alpha': 0.25,
-            'eos_weight': 1.0,
-            'position_weight_scheme': 'none',  # 'none' | 'linear' | 'exp'
-            'position_weight_max': 1.0,
-            # Pretraining controls:
-            # - Use single file or a directory (directory takes precedence if set)
-            # - Optionally cap steps via pretraining_steps (HF max_steps)
-            'pretrain_file': './data/pretrain_smoke.csv',
-            'pretrain_dir': os.environ.get('PRETRAINING_DATA_DIR'),
-            'pretraining_steps': (int(os.environ.get('PRETRAINING_STEPS')) if os.environ.get('PRETRAINING_STEPS') else None),
-            'add_gradient_noise': False,
-            'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 9999,
-                'max_inference_augs_per_task': 9999,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 0 if env_mod.TEST_MODE else 0
-            },
             # Refine training configuration
             'refine': {
                 'enabled': True,
@@ -199,16 +143,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_generation_length': 600,
             'enable_token_filtering': True,
             'filter_tokens_early': False,
-            'bitsandbytes': {
-                'enabled': True,
-                'load_in_4bit': True,
-                'compute_dtype': 'bfloat16',
-                'quant_type': 'nf4',
-                'use_double_quant': True,
-                'device_map': 'auto',
-                'install_if_missing': True,
-                'allow_training': True,
-            },
             'tokenizer_dropout': {
                 'train': {'enabled': True, 'rate': 0.2},
                 'inference': {'enabled': True, 'rate': 0.1},
@@ -316,16 +250,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_generation_length': 800,
             'enable_token_filtering': True,
             'filter_tokens_early': False,
-            'bitsandbytes': {
-                'enabled': False,
-                'load_in_4bit': False,
-                'compute_dtype': 'bfloat16',
-                'quant_type': 'nf4',
-                'use_double_quant': True,
-                'device_map': 'auto',
-                'install_if_missing': False,
-                'allow_training': False,
-            },
             'tokenizer_dropout': {
                 'train': {'enabled': True, 'rate': 0.2},
                 'inference': {'enabled': False, 'rate': 0.1},
@@ -546,16 +470,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'max_generation_length': 600,
             'enable_token_filtering': True,
             'filter_tokens_early': False,
-            'bitsandbytes': {
-                'enabled': False,
-                'load_in_4bit': False,
-                'compute_dtype': 'bfloat16',
-                'quant_type': 'nf4',
-                'use_double_quant': True,
-                'device_map': 'auto',
-                'install_if_missing': False,
-                'allow_training': False,
-            },
             'tokenizer_dropout': {
                 'train': {'enabled': True, 'rate': 0.2},
                 'inference': {'enabled': True, 'rate': 0.1},
@@ -653,46 +567,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'enabled': False,  # Disabled for causal LM models - may need different implementation
                 'require_fp16_bf16': True,
                 'fallback_on_error': True,
-            },
-            'bitsandbytes': {
-                'enabled': True,
-                'load_in_4bit': True,
-                'compute_dtype': 'bfloat16',
-                'quant_type': 'nf4',
-                'use_double_quant': True,
-                'device_map': 'auto',
-                'install_if_missing': True,
-                'allow_training': True,
-            },               
-        },
-        
-        'training': {
-            'self_ensemble_count': 1,
-            'task_group_size': None,
-            'model_averaging': False,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.01,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 8,
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'train_batch_size': 5, #6 for llama 8b 10 for phi 4 mini
-            'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else 50000,
-            'logging_steps': 5,
-            'warmup_ratio': 0.1,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'add_gradient_noise': False,
-            'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 200,
-                'max_inference_augs_per_task': 200,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 100,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0
             },
         },
         'inference': {

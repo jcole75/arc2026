@@ -22,16 +22,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_generation_length': 600,
         'enable_token_filtering': True,
         'filter_tokens_early': False,
-        'bitsandbytes': {
-            'enabled': True,
-            'load_in_4bit': True,
-            'compute_dtype': 'bfloat16',
-            'quant_type': 'nf4',
-            'use_double_quant': True,
-            'device_map': 'auto',
-            'install_if_missing': True,
-            'allow_training': True,
-        },
         'tokenizer_dropout': {
             'train': {'enabled': True, 'rate': 0.2},
             'inference': {'enabled': True, 'rate': 0.1},

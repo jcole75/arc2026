@@ -24,16 +24,6 @@ MODEL_CONFIG: Dict[str, Any] = {
             'require_fp16_bf16': True,
             'fallback_on_error': True,
         },
-        'bitsandbytes': {
-            'enabled': True,
-            'load_in_4bit': True,
-            'compute_dtype': 'bfloat16',
-            'quant_type': 'nf4',
-            'use_double_quant': True,
-            'device_map': 'auto',
-            'install_if_missing': True,
-            'allow_training': True,
-        },
     },
     'training': {
         'self_ensemble_count': 1,

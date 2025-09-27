@@ -27,16 +27,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'force_from_flax': True,
         'force_from_flax_convert_from_pt': False,
         'force_from_flax_cache_dir': './model_caches/codet5_large_flax',
-        'bitsandbytes': {
-            'enabled': False,            # set True to enable 4-bit loading
-            'load_in_4bit': False,       # alias support
-            'compute_dtype': 'bfloat16', # 'bfloat16' or 'float16'
-            'quant_type': 'nf4',         # 'nf4' or 'fp4'
-            'use_double_quant': True,
-            'device_map': 'auto',        # 'auto' maps to current rank GPU per worker
-            'install_if_missing': False, # attempt pip install when missing
-            'allow_training': False,     # require True (or --allow_4bit_training) to try 4-bit in training
-        },
         'tokenizer_dropout': {
             'train': {'enabled': True, 'rate': 0.2},
             'inference': {'enabled': False, 'rate': 0.1},

@@ -464,7 +464,7 @@ class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
             else: torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
         return loss.detach()/self.args.gradient_accumulation_steps
 
-# ---------- flash-attn / bnb / model load ----------
+# ---------- flash-attn / model load ----------
 def _enable_flash_attn(model, args) -> None:
     if not getattr(args, "flash_attention_enabled", False): 
         print("Optimized attention disabled - using standard.", flush=True); return
@@ -490,36 +490,6 @@ def _enable_flash_attn(model, args) -> None:
     except Exception as e:
         print(f"⚠ Flash Attention setup failed: {e}. Using standard.", flush=True)
 
-def _maybe_bnb_train_kwargs(args, model_id: str) -> Tuple[dict, bool]:
-    """Return (model_kwargs, bnb_applied). Honors env ARC_DISABLE_BNB and config MODEL_SETTINGS."""
-    try:
-        ms = getattr(config, "MODEL_SETTINGS", {}).get(model_id, {})
-        bb = (ms.get("general") or {}).get("bitsandbytes", {}) or {}
-        want = bool(bb.get("enabled") or bb.get("load_in_4bit"))
-        if str(os.getenv("ARC_DISABLE_BNB","0")).strip().lower() in {"1","true","yes","on"}: want = False
-        if not want: return ({}, False)
-        if not torch.cuda.is_available() or not getattr(torch.version, "cuda", None): return ({}, False)
-        if not (bb.get("allow_training") or args.allow_4bit_training): 
-            print("BNB requested but disabled for training; skipping.", flush=True); return ({}, False)
-        try:
-            from transformers import BitsAndBytesConfig
-        except Exception:
-            if args.install_bitsandbytes_if_missing:
-                import subprocess; subprocess.run([sys.executable,"-m","pip","install","-q","bitsandbytes"],check=False)
-                from transformers import BitsAndBytesConfig  # may still fail
-            else:
-                return ({}, False)
-        compute = str(bb.get("compute_dtype","bfloat16")).lower()
-        dtype = torch.bfloat16 if compute in {"bfloat16","bf16"} else torch.float16
-        qconf = BitsAndBytesConfig(load_in_4bit=True,
-                                   bnb_4bit_compute_dtype=dtype,
-                                   bnb_4bit_quant_type=str(bb.get("quant_type","nf4")).lower(),
-                                   bnb_4bit_use_double_quant=bool(bb.get("use_double_quant",True)))
-        dm = bb.get("device_map","auto")
-        device_map = {"": f"cuda:{os.getenv('LOCAL_RANK','0')}"} if dm=="auto" and torch.cuda.is_available() else (dm if isinstance(dm,dict) else None)
-        return ({"quantization_config": qconf, "device_map": device_map, "torch_dtype": dtype, "trust_remote_code": True}, True)
-    except Exception as e:
-        print(f"BNB config error: {e}", flush=True); return ({}, False)
 
 def _retie_embeddings(m):
     try:
@@ -582,9 +552,8 @@ def _load_model_and_tokenizer(args, model_id: str):
         if attn_impl: print(f"Using attention implementation: {attn_impl}", flush=True)
     except Exception: pass
 
-    model_kwargs, bnb_applied = _maybe_bnb_train_kwargs(args, model_id)
+    model_kwargs = {"trust_remote_code": True}
     if attn_impl: model_kwargs["attn_implementation"] = attn_impl
-    model_kwargs.setdefault("trust_remote_code", True)
 
     # Autoconfig to detect enc/dec vs causal
     base_cfg = None
@@ -659,8 +628,8 @@ def _load_model_and_tokenizer(args, model_id: str):
         if tok.pad_token is None: tok.pad_token = tok.eos_token; print("Set pad_token=eos_token for causal LM", flush=True)
         tok.padding_side = "left"; print("padding_side='left' for decoder-only", flush=True)
 
-    # Device placement (skip if BNB device_map handled)
-    if not (model_kwargs.get("device_map") is not None):
+    # Device placement
+    if model_kwargs.get("device_map") is None:
         if torch.cuda.is_available():
             dev = f"cuda:{os.getenv('LOCAL_RANK','0')}"
             try: model.to(dev)
@@ -668,7 +637,7 @@ def _load_model_and_tokenizer(args, model_id: str):
                 if "meta tensor" in str(e): model = model.to_empty(device=dev)
                 else: raise
 
-    return model, tok, label_tok, bool(model_kwargs.get("device_map")), bnb_applied
+    return model, tok, label_tok
 
 # ---------- refine dataset stats ----------
 def _log_refine_dataset_stats(ds, name: str, k: int=3):
@@ -1012,8 +981,15 @@ class DataCollatorForCausalLM:
         batch["labels"] = torch.tensor(lab, dtype=torch.long); batch["is_refine"] = torch.tensor(flags, dtype=torch.float32); return batch
 
 # ---------- timeout ----------
-def _timeout_handler(*_): print(f"[Rank {os.getenv('LOCAL_RANK','N/A')}] Training timeout, exiting...", flush=True); sys.exit(1)
-def _set_timeout(sec:int): signal.signal(signal.SIGALRM, _timeout_handler); signal.alarm(int(sec))
+# Public timeout helpers (mirrors inference worker naming)
+def timeout_handler(*_):
+    print(f"[Rank {os.getenv('LOCAL_RANK','N/A')}] Training timeout, exiting...", flush=True)
+    sys.exit(1)
+
+
+def setup_timeout(seconds: int):
+    signal.signal(signal.SIGALRM, timeout_handler)
+    signal.alarm(int(seconds))
 
 # ---------- CSV callback ----------
 class CSVLoggingCallback(TrainerCallback):
@@ -1070,16 +1046,15 @@ def main():
     p.add_argument("--loss_variant", type=str, default="standard", choices=["standard","focal"]); p.add_argument("--focal_gamma", type=float, default=2.0)
     p.add_argument("--focal_alpha", type=float, default=0.25); p.add_argument("--eos_weight", type=float, default=1.0)
     p.add_argument("--position_weight_scheme", type=str, default="none", choices=["none","linear","exp"]); p.add_argument("--position_weight_max", type=float, default=1.0)
-    p.add_argument("--allow_4bit_training", action="store_true"); p.add_argument("--install_bitsandbytes_if_missing", action="store_true")
     p.add_argument("--last_top2_score", type=float, default=None)
     args = p.parse_args()
 
-    _set_timeout(args.timeout)
+    setup_timeout(args.timeout)
     try:
         print(f"LOSS_SETTINGS: variant={args.loss_variant} label_smoothing={args.label_smoothing} focal_gamma={args.focal_gamma} focal_alpha={args.focal_alpha} eos_weight={args.eos_weight} pos_scheme={args.position_weight_scheme} pos_max={args.position_weight_max}", flush=True)
         print(f"Loading model from {args.model_path}...", flush=True)
 
-        model, tokenizer, label_tokenizer, has_device_map, bnb_applied = _load_model_and_tokenizer(args, args.model_path)
+        model, tokenizer, label_tokenizer = _load_model_and_tokenizer(args, args.model_path)
         print(f"Tokenizer pad_id={tokenizer.pad_token_id} eos_id={tokenizer.eos_token_id}", flush=True)
         if not args.is_causal_lm: print(f"Decoder start id: {getattr(model.config,'decoder_start_token_id',None)}", flush=True)
 

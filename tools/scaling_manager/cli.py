@@ -330,7 +330,9 @@ def _handle_launch(args: argparse.Namespace) -> None:
         )
 
     should_wait = args.await_completion or args.auto_harvest or args.auto_report
+    print(f"🚀 Job launch completed. Job ID: {job_id}")
     if should_wait:
+        print("⏳ Automation enabled - preparing to wait for completion...")
         resolved_job_id = job_id
         if not resolved_job_id and sanitized_job_name:
             resolved_job_id = _lookup_job_id(sanitized_job_name)
@@ -344,8 +346,11 @@ def _handle_launch(args: argparse.Namespace) -> None:
             )
             return
         target_identifier = args.label or resolved_job_id
+        print(f"🏃 Starting automated workflow for '{target_identifier}' (job {resolved_job_id})")
         if not _wait_for_completion(resolved_job_id):
+            print("⚠️ Wait was interrupted or failed. Automation stopped.")
             return
+        print("✅ Job completed successfully! Proceeding with automation...")
         if args.auto_harvest:
             _run_subcommand(["harvest", target_identifier])
         if args.auto_report:

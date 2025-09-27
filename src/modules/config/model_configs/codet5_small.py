@@ -17,7 +17,7 @@ MODEL_CONFIG: Dict[str, Any] = {
     'general': {
         'model_type': 'seq2seq',
         'airv_enabled': True,
-        'ttt_enabled': False,
+        'ttt_enabled': True,
         'max_input_length': 3200,
         'max_target_length': 800,
         'max_generation_length': 800,
@@ -26,17 +26,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'force_from_flax': False,
         'force_from_flax_convert_from_pt': False,
         'force_from_flax_cache_dir': './model_caches/codet5_small_flax',
-        # Optional per-model bitsandbytes 4-bit quantization for inference
-        'bitsandbytes': {
-            'enabled': False,            # set True to enable 4-bit loading
-            'load_in_4bit': False,       # alias support
-            'compute_dtype': 'bfloat16', # 'bfloat16' or 'float16'
-            'quant_type': 'nf4',         # 'nf4' or 'fp4'
-            'use_double_quant': True,
-            'device_map': 'auto',        # 'auto' maps to current rank GPU per worker
-            'install_if_missing': False, # attempt pip install when missing
-            'allow_training': False,     # require True (or --allow_4bit_training) to try 4-bit in training
-        },
         'tokenizer_dropout': {
             'train': {
                 'enabled': True,

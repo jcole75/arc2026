@@ -218,26 +218,6 @@ def get_model(
     except Exception:
         pass
 
-    # bitsandbytes (optional per-config)
-    bnb = (gs.get('bitsandbytes') or {}) if torch.cuda.is_available() else {}
-    bnb_enabled = False
-    try:
-        if _truthy(bnb.get('enabled')) or _truthy(bnb.get('load_in_4bit')):
-            if _truthy(os.getenv('ARC_DISABLE_BNB', '0')):
-                logger.info("[BNB] Disabled by ARC_DISABLE_BNB")
-            else:
-                from transformers import BitsAndBytesConfig
-                qdtype = str(bnb.get('compute_dtype','bfloat16')).lower()
-                dtype = torch.bfloat16 if qdtype in ('bfloat16','bf16') else torch.float16
-                qtype = str(bnb.get('quant_type','nf4')).lower()
-                qconf = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=dtype,
-                                           bnb_4bit_quant_type=qtype, bnb_4bit_use_double_quant=bool(bnb.get('use_double_quant', True)))
-                device_map = {"": f"cuda:{rank}"} if bnb.get('device_map','auto')=='auto' and torch.cuda.is_available() else bnb.get('device_map')
-                model_kwargs.update({'quantization_config': qconf, 'device_map': device_map, 'torch_dtype': dtype})
-                bnb_enabled = True
-    except Exception as e:
-        logger.warning(f"[BNB] unavailable: {e}")
-
     if attn_implementation: model_kwargs['attn_implementation'] = attn_implementation
 
     def _manual_from_flax(load_fn, build_fn, cfg):
@@ -313,7 +293,7 @@ def get_model(
                     raise auto_err
 
     # Place model
-    if not (bnb_enabled and model_kwargs.get('device_map') is not None):
+    if model_kwargs.get('device_map') is None:
         try: model.to(device)
         except NotImplementedError as e:
             if "meta tensor" in str(e): model = model.to_empty(device=device)
@@ -326,7 +306,7 @@ def get_model(
     cfg = getattr(model, "config", None)
     _coerce_generation_config(cfg)
 
-    if use_torch_compile and (not bnb_enabled) and hasattr(torch, "compile"):
+    if use_torch_compile and hasattr(torch, "compile"):
         try: model = torch.compile(model, mode="reduce-overhead")
         except Exception as e: logger.warning(f"torch.compile skipped: {e}")
     return model, tokenizer, device

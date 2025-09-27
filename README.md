@@ -243,22 +243,6 @@ Notes
 - These settings apply to both simple pretraining and TTT training runs (per‑step CSV logging is attached to all training phases).
 - TPU/Flax path skips pretraining by design in this pipeline.
 
-### BitsAndBytes 4-bit (optional)
-- Enable per model in `src/modules/config/models.py` under `MODEL_SETTINGS[MODEL]['general']['bitsandbytes']`:
-  - `enabled` or `load_in_4bit`: turn on 4-bit loading for inference.
-  - `compute_dtype`: `bfloat16` (default) or `float16`.
-  - `quant_type`: `nf4` (default) or `fp4`.
-  - `use_double_quant`: boolean.
-  - `device_map`: `auto` maps to the worker GPU; also accepts a custom dict.
-  - `install_if_missing`: if true, attempts `pip install bitsandbytes` when not available.
-  - `allow_training`: if true, training worker attempts 4-bit load (advanced; typically requires PEFT/LoRA).
-
-Runtime env toggles:
-- `ARC_AUTO_INSTALL_BNB=1` allows auto-install of bitsandbytes at runtime.
-- `ARC_DISABLE_BNB=1` forces bitsandbytes off even if enabled in config.
-
-Fallback behavior:
-- If CUDA is unavailable, bitsandbytes import fails, or installation fails, the run continues in standard precision with a warning.
 
 ## File Structure
 

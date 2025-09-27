@@ -61,7 +61,7 @@ setup-modern:
 	uv venv .venv-modern --python 3.12
 	@echo "📦 Installing modern LLM dependencies with uv..."
 	bash -c "source .venv-modern/bin/activate && uv pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118"
-	bash -c "source .venv-modern/bin/activate && uv pip install transformers==4.56.1 datasets accelerate bitsandbytes flash-attn"
+	bash -c "source .venv-modern/bin/activate && uv pip install transformers==4.56.1 datasets accelerate flash-attn"
 	@echo "✅ Modern LLM environment ready for latest models"
 
 # Setup legacy seq2seq environment (transformers 4.26.0) using uv

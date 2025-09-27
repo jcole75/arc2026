@@ -281,18 +281,6 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
 
     cmd.extend([script, "--model_path", model_path, "--train_data_path", TRAIN_DATA_DISK_PATH, "--reload_path", reload_path])
 
-    # Pass through bitsandbytes options if requested in config
-    try:
-        _ms = config.MODEL_SETTINGS.get(model_path, {})
-        _bb = (_ms.get('general', {}) or {}).get('bitsandbytes', {}) or {}
-        if _bb.get('enabled') or _bb.get('load_in_4bit'):
-            if _bb.get('allow_training'):
-                cmd.append("--allow_4bit_training")
-            if _bb.get('install_if_missing'):
-                cmd.append("--install_bitsandbytes_if_missing")
-    except Exception:
-        pass
-
     bool_keys = ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm', 'add_gradient_noise', 'flash_attention_enabled', 'flash_attention_require_fp16_bf16', 'flash_attention_fallback_on_error']
     for key in bool_keys:
         if train_args.get(key):

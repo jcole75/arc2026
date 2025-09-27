@@ -23,17 +23,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_generation_length': 800,
         'enable_token_filtering': False,  # Disable token filtering completely for this model
         'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
-        # Optional per-model bitsandbytes 4-bit quantization for inference
-        'bitsandbytes': {
-            'enabled': False,            # set True to enable 4-bit loading
-            'load_in_4bit': False,       # alias support
-            'compute_dtype': 'bfloat16', # 'bfloat16' or 'float16'
-            'quant_type': 'nf4',         # 'nf4' or 'fp4'
-            'use_double_quant': True,
-            'device_map': 'auto',        # 'auto' maps to current rank GPU per worker
-            'install_if_missing': False, # attempt pip install when missing
-            'allow_training': False,     # require True (or --allow_4bit_training) to try 4-bit in training
-        },
         'tokenizer_dropout': {
             'train': {
                 'enabled': True,
