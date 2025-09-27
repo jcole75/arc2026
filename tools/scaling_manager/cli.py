@@ -101,6 +101,102 @@ def _lookup_job_id(job_name: str) -> Optional[str]:
     return None
 
 
+def _harvest_csv_from_logs(synced_dir: Path, target_dir: Path, dry_run: bool) -> bool:
+    """
+    Parse CSV data from log files and create scaling directory.
+
+    Returns True if CSV data was successfully extracted, False otherwise.
+    """
+    print(f"🔍 Parsing CSV data from log files in {synced_dir}...")
+
+    if dry_run:
+        print("[DRY RUN] Would parse CSV data from logs")
+        return True
+
+    # Look for log files in synced directory
+    log_files = []
+    for pattern in ["*.log", "*/*.log", "*/*/*.log"]:
+        log_files.extend(synced_dir.glob(pattern))
+
+    if not log_files:
+        print("⚠️ No log files found in synced directory")
+        return False
+
+    # Create scaling directory
+    scaling_dir = target_dir / "scaling"
+    scaling_dir.mkdir(parents=True, exist_ok=True)
+
+    csv_files_created = 0
+
+    # Parse each log file
+    for log_file in log_files:
+        print(f"📄 Parsing {log_file.name}...")
+        try:
+            with log_file.open("r", encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+
+            # Extract scaling metrics CSV
+            if "SCALING_CSV_START:" in content and "SCALING_CSV_END:" in content:
+                csv_content = _extract_csv_section(content, "SCALING_CSV_START:", "SCALING_CSV_END:")
+                if csv_content:
+                    csv_file = scaling_dir / "scaling_metrics.csv"
+                    with csv_file.open("w") as f:
+                        f.write(csv_content)
+                    print(f"✅ Extracted scaling_metrics.csv ({len(csv_content)} chars)")
+                    csv_files_created += 1
+
+            # Extract TTFT task metrics CSV
+            if "TTFT_CSV_START:" in content and "TTFT_CSV_END:" in content:
+                csv_content = _extract_csv_section(content, "TTFT_CSV_START:", "TTFT_CSV_END:")
+                if csv_content:
+                    csv_file = scaling_dir / "ttft_task_metrics.csv"
+                    with csv_file.open("w") as f:
+                        f.write(csv_content)
+                    print(f"✅ Extracted ttft_task_metrics.csv ({len(csv_content)} chars)")
+                    csv_files_created += 1
+
+            # Extract summary JSONL
+            if "SUMMARY_START:" in content and "SUMMARY_END:" in content:
+                summary_content = _extract_csv_section(content, "SUMMARY_START:", "SUMMARY_END:")
+                if summary_content:
+                    summary_file = scaling_dir / "summaries.jsonl"
+                    with summary_file.open("w") as f:
+                        f.write(summary_content)
+                    print(f"✅ Extracted summaries.jsonl ({len(summary_content)} chars)")
+                    csv_files_created += 1
+
+        except Exception as e:
+            print(f"⚠️ Failed to parse {log_file.name}: {e}")
+            continue
+
+    if csv_files_created > 0:
+        print(f"✅ Successfully extracted {csv_files_created} CSV/data files to {scaling_dir}")
+        return True
+    else:
+        print("⚠️ No CSV data found in any log files")
+        return False
+
+
+def _extract_csv_section(content: str, start_marker: str, end_marker: str) -> Optional[str]:
+    """Extract CSV content between start and end markers."""
+    start_pos = content.find(start_marker)
+    if start_pos == -1:
+        return None
+
+    # Find the end of the start marker line
+    start_line_end = content.find("\n", start_pos)
+    if start_line_end == -1:
+        return None
+
+    end_pos = content.find(end_marker, start_line_end)
+    if end_pos == -1:
+        return None
+
+    # Extract content between markers
+    csv_content = content[start_line_end + 1:end_pos].strip()
+    return csv_content if csv_content else None
+
+
 def _send_codex_prompt(prompt: str) -> None:
     command = ["codex", "--dangerously-bypass-approvals-and-sandbox", prompt]
     try:
@@ -112,6 +208,10 @@ def _send_codex_prompt(prompt: str) -> None:
 
 
 def _request_codex_fix(*, intended: str, happened: str, desired: str, context: Optional[str] = None) -> None:
+    # Make codex calls optional via environment variable
+    if not os.environ.get("ARC_ENABLE_CODEX_FIX", "").lower() in ("1", "true", "yes"):
+        return
+
     sections = [
         "I intended to:",
         intended.strip(),
@@ -432,13 +532,16 @@ def _handle_harvest(args: argparse.Namespace) -> None:
     if run_log_src.exists():
         shutil.copy2(run_log_src, target_dir / "run.log")
     if not scaling_copied:
-        message = "⚠️ No scaling directory found in synced logs; ensure the job exported metrics or that the run completed in scaling mode."
-        print(message)
-        _request_codex_fix(
-            intended=f"Harvest scaling metrics for job {job_id}",
-            happened="The synced logs did not include a scaling telemetry directory.",
-            desired="Export the scaling metrics during the run so harvest captures them automatically.",
-        )
+        print("⚠️ No scaling directory found in synced logs; attempting log parsing...")
+        scaling_copied = _harvest_csv_from_logs(synced_dir, target_dir, args.dry_run)
+        if not scaling_copied:
+            message = "⚠️ No scaling CSV data found in synced logs or log files; ensure the job exported metrics or that the run completed in scaling mode."
+            print(message)
+            _request_codex_fix(
+                intended=f"Harvest scaling metrics for job {job_id}",
+                happened="Neither synced logs nor log files contained scaling CSV data.",
+                desired="Export the scaling metrics to logs during the run so harvest can parse them automatically.",
+            )
     print(f"Harvest complete: {target_dir}")
 
 

@@ -168,8 +168,47 @@ The grid search system handles task ID format mismatches between submission file
 5. **Test configuration overrides** work from notebook
 6. **Keep notebook synchronized** - When making changes to config files in `src/modules/config/`, always update the notebook configuration to match. The notebook represents the actual Kaggle submission and must reflect the latest settings.
 
+## 🔬 Scaling Runs System
+
+### Overview
+The scaling runs system implements a **5-phase sequential evaluation** protocol for studying compute-efficient resource allocation across pretraining, AIRV (Augment, Inference, Reverse-augmentation, Vote), and TTFT (Test-Time Fine-Tuning):
+
+1. **pretrain** → Optional warm-start with RE-ARC synthetic data generation
+2. **zero_shot** → Inference directly from pretrained weights (no AIRV, no TTFT)
+3. **airv_only** → AIRV augmentations without TTFT
+4. **ttft_only** → TTFT fine-tuning without AIRV
+5. **ttft_airv** → Full pipeline with both TTFT and AIRV
+
+### Configuration
+- **Environment**: Set `SCALING_ENABLED="True"` to enable scaling metrics collection
+- **Model Config**: Scaling phases are defined in `src/modules/config/model_configs/t5gemma_2b.py`
+- **Output Directory**: Metrics are written to `${ARC_SCALING_LOG_DIR}/scaling_metrics.csv`
+
+### SkyPilot Integration
+The scaling manager tool (`arc-scale`) automates:
+- **Launch**: Submit jobs with `arc-scale launch test --label my-run`
+- **Monitor**: Track progress with `arc-scale status`
+- **Harvest**: Download logs with `arc-scale harvest my-run`
+- **Report**: Generate summaries with `arc-scale report my-run --update-plan`
+
+### Key Environment Variables
+```bash
+SCALING_ENABLED="True"                    # Enable scaling system
+SCALING_PHASES="pretrain,zero_shot,airv_only,ttft_only,ttft_airv"
+ARC_SCALING_LOG_DIR="/path/to/scaling"    # Output directory
+MODEL_CONFIG_MODULES="t5gemma_2b"         # Model configuration
+```
+
+### Troubleshooting Scaling Runs
+- **No CSV data**: Check that `SCALING_ENABLED="True"` (case-sensitive)
+- **Missing phases**: Verify `scaling.enabled_default: True` in model config
+- **Harvest fails**: Ensure logs are synced with `sky jobs logs <job_id> --sync-down`
+- **Phase order**: System follows: pretrain → zero_shot → airv_only → ttft_only → ttft_airv
+
 ## 📚 Additional Resources
 
 - See `docs/` directory for detailed technical documentation
 - Check `requirements.txt` for dependency requirements
 - Review test files in `src/tests/` for usage examples
+- See `docs/SCALING_RUN_PLAN.md` for detailed scaling system architecture
+- See `docs/scaling_paper.md` for theoretical background

@@ -23,7 +23,10 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import torch
 from torch.cuda import empty_cache
 from transformers import AutoModelForSeq2SeqLM, AutoModelForCausalLM, AutoTokenizer, AutoConfig
-from transformers.modeling_flax_pytorch_utils import load_flax_weights_in_pytorch_model
+from transformers.modeling_flax_pytorch_utils import (
+    load_flax_checkpoint_in_pytorch_model,
+    load_flax_weights_in_pytorch_model,
+)
 import tqdm
 
 try:
@@ -238,7 +241,42 @@ def get_model(
     if attn_implementation: model_kwargs['attn_implementation'] = attn_implementation
 
     def _manual_from_flax(load_fn, build_fn, cfg):
-        fm = load_fn(load_path); m = build_fn(cfg); load_flax_weights_in_pytorch_model(m, fm.params); del fm; return m
+        os.environ.setdefault("ACCELERATE_DISABLE_DEVICE_MAP", "1")
+
+        model = build_fn(cfg)
+
+        flax_checkpoint = None
+        if os.path.isdir(load_path):
+            candidate = os.path.join(load_path, "flax_model.msgpack")
+            if os.path.exists(candidate):
+                flax_checkpoint = candidate
+        if flax_checkpoint is None:
+            try:
+                from transformers.utils.hub import cached_file
+
+                flax_checkpoint = cached_file(load_path, "flax_model.msgpack")
+            except Exception:
+                flax_checkpoint = None
+
+        if flax_checkpoint and os.path.exists(flax_checkpoint):
+            load_flax_checkpoint_in_pytorch_model(model, flax_checkpoint)
+        else:
+            fm = load_fn(load_path)
+            try:
+                flax_params = getattr(fm, "params", None)
+                if flax_params is None:
+                    raise RuntimeError("Flax model params unavailable for manual conversion")
+                payload = flax_params if (hasattr(flax_params, "keys") and "params" in flax_params) else {"params": flax_params}
+                load_flax_weights_in_pytorch_model(model, payload)
+            finally:
+                del fm
+
+        if hasattr(model, "tie_weights"):
+            try:
+                model.tie_weights()
+            except Exception:
+                pass
+        return model
 
     # Load model
     if is_causal_lm:

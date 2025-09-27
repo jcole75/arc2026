@@ -14,6 +14,34 @@ import zipfile
 
 from .git_utils import get_git_commit_info, get_uncommitted_changes, create_changes_archive, is_git_repository
 
+
+def _find_real_task_dir() -> Optional[Path]:
+    """Find the real task directory when environment variables fail to resolve."""
+    logs_base = Path("/mnt/logs")
+    if not logs_base.exists():
+        return None
+
+    # Look for sky-managed directories (most recent first)
+    sky_dirs = []
+    for item in logs_base.iterdir():
+        if item.is_dir() and item.name.startswith("sky-managed-"):
+            sky_dirs.append(item)
+
+    if sky_dirs:
+        # Sort by modification time, newest first
+        sky_dirs.sort(key=lambda x: x.stat().st_mtime, reverse=True)
+        return sky_dirs[0]
+
+    # Fallback to SKYPILOT_TASK_ID if it's a valid directory name
+    task_id = os.environ.get("SKYPILOT_TASK_ID")
+    if task_id and not ("{{" in task_id or "${" in task_id):
+        candidate = logs_base / task_id
+        if candidate.exists() and candidate.is_dir():
+            return candidate
+
+    return None
+
+
 class SessionLogger:
     """
     Comprehensive session logger that tracks:
@@ -40,7 +68,22 @@ class SessionLogger:
         
         # Create logs directory (optionally under ARC_LOG_DIR)
         base_dir = os.environ.get('ARC_LOG_DIR')
-        self.logs_dir = Path(base_dir) / "session_logs" if base_dir else Path("session_logs")
+
+        def _contains_unresolved_template(value: str) -> bool:
+            """Check if a string contains unresolved template placeholders."""
+            if not value:
+                return False
+            return ("{{" in value and "}}" in value) or ("${" in value and "}" in value)
+
+        if base_dir and not _contains_unresolved_template(base_dir):
+            self.logs_dir = Path(base_dir) / "session_logs"
+        else:
+            # Fallback: try to find the actual task directory in /mnt/logs
+            task_dir = _find_real_task_dir()
+            if task_dir:
+                self.logs_dir = task_dir / "session_logs"
+            else:
+                self.logs_dir = Path("session_logs")
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         
         # Set up session-specific logger
@@ -70,30 +113,33 @@ class SessionLogger:
         file_handler.setFormatter(formatter)
         
         logger.addHandler(file_handler)
-        
+
         return logger
-    
+
+
     def _initialize_session(self):
         """Initialize session with git and environment information."""
         self.logger.info(f"Starting session: {self.session_name}")
-        
+
         # Capture git information
         if is_git_repository():
             git_info = get_git_commit_info()
             self.session_data['git_info'] = git_info
             self.logger.info(f"Git commit: {git_info['short_hash']} on branch {git_info['branch']}")
             self.logger.info(f"Commit message: {git_info['message']}")
-            
+
             # Check for uncommitted changes
             modified_files, untracked_files = get_uncommitted_changes()
             self.session_data['git_info']['modified_files'] = modified_files
             self.session_data['git_info']['untracked_files'] = untracked_files
-            
+
             if modified_files or untracked_files:
-                self.logger.warning(f"Uncommitted changes detected: {len(modified_files)} modified, {len(untracked_files)} untracked")
+                self.logger.warning(
+                    f"Uncommitted changes detected: {len(modified_files)} modified, {len(untracked_files)} untracked"
+                )
         else:
             self.logger.warning("Not in a git repository")
-        
+
         # Capture environment information
         self.session_data['environment'] = {
             'python_path': os.sys.executable,
@@ -103,13 +149,13 @@ class SessionLogger:
                 if key.startswith(('CUDA', 'HF_', 'KAGGLE', 'TPU'))
             }
         }
-        
+
         # Log environment info
         self.logger.info(f"Working directory: {self.session_data['environment']['working_directory']}")
-        
+
         # Save initial session data
         self._save_session_data()
-    
+
     def log_model_usage(self, model_name: str, model_config: Dict[str, Any]):
         """Log that a model is being used in this session."""
         model_info = {
@@ -117,29 +163,32 @@ class SessionLogger:
             'config': model_config,
             'timestamp': datetime.now().isoformat()
         }
-        
+
         self.session_data['models_used'].append(model_info)
         self.logger.info(f"Using model: {model_name}")
         self._save_session_data()
-    
+
     def log_run_completion(self, score: float, additional_metrics: Optional[Dict] = None):
         """Log completion of a run with score and metrics."""
         self.session_data['run_count'] += 1
         self.session_data['scores'].append(score)
         self.session_data['top_score'] = max(self.session_data['top_score'], score)
-        
+
         run_info = {
             'run_number': self.session_data['run_count'],
             'score': score,
             'timestamp': datetime.now().isoformat(),
             'metrics': additional_metrics or {}
         }
-        
+
         self.session_data['logs'].append(run_info)
-        self.logger.info(f"Run {self.session_data['run_count']} completed - Score: {score:.4f} (Best: {self.session_data['top_score']:.4f})")
-        
+        self.logger.info(
+            f"Run {self.session_data['run_count']} completed - Score: {score:.4f} "
+            f"(Best: {self.session_data['top_score']:.4f})"
+        )
+
         self._save_session_data()
-    
+
     def log_custom_event(self, event_type: str, message: str, data: Optional[Dict] = None):
         """Log a custom event with optional data."""
         event_info = {
@@ -148,44 +197,47 @@ class SessionLogger:
             'timestamp': datetime.now().isoformat(),
             'data': data or {}
         }
-        
+
         self.session_data['logs'].append(event_info)
         self.logger.info(f"{event_type}: {message}")
-        
+
         if data:
             self.logger.debug(f"Event data: {json.dumps(data, indent=2)}")
-        
+
         self._save_session_data()
-    
+
     def _save_session_data(self):
         """Save current session data to JSON file."""
         session_json_file = self.logs_dir / f"{self.session_name}.json"
         try:
-            with open(session_json_file, 'w') as f:
-                json.dump(self.session_data, f, indent=2)
-        except Exception as e:
-            self.logger.error(f"Failed to save session data: {e}")
-    
+            with open(session_json_file, 'w') as json_file:
+                json.dump(self.session_data, json_file, indent=2)
+        except Exception as exc:
+            self.logger.error(f"Failed to save session data: {exc}")
+
     def finalize_session(self) -> Optional[str]:
         """
         Finalize the session and create a comprehensive zip file.
-        
+
         Returns:
             Path to the created zip file, or None if creation failed
         """
         end_time = time.time()
         session_duration = end_time - self.start_time
-        
+
         self.session_data['end_time'] = datetime.now().isoformat()
         self.session_data['duration_seconds'] = session_duration
         self.session_data['timing']['total_duration'] = session_duration
-        
+
         self.logger.info(f"Session completed - Duration: {session_duration:.2f}s")
-        self.logger.info(f"Final stats - Runs: {self.session_data['run_count']}, Top Score: {self.session_data['top_score']:.4f}")
-        
+        self.logger.info(
+            f"Final stats - Runs: {self.session_data['run_count']}, "
+            f"Top Score: {self.session_data['top_score']:.4f}"
+        )
+
         # Save final session data
         self._save_session_data()
-        
+
         # Create comprehensive zip file
         return self._create_session_zip()
     

@@ -213,7 +213,111 @@ def _token_weights(labels, proc_or_tok, eos_weight=1.0, pos_scheme="none", pos_m
         return w
 
 # ---------- Seq2Seq trainer ----------
-class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
+class TokenLoggingMixin:
+    """Track token throughput so Trainer logs surface accurate counters."""
+
+    def _init_token_logging(self) -> None:
+        if not hasattr(self, "_token_log_state"):
+            self._token_log_state = {
+                "input_tokens": 0.0,
+                "target_tokens": 0.0,
+                "examples": 0.0,
+                "start_time": None,
+                "last_update": None,
+            }
+
+    def _get_world_size_for_logging(self) -> int:
+        try:
+            return max(1, int(getattr(self.args, "world_size", 1)))  # type: ignore[attr-defined]
+        except Exception:
+            try:
+                return max(1, int(os.environ.get("WORLD_SIZE", "1")))
+            except Exception:
+                return 1
+
+    def _count_examples(self, inputs: Dict[str, Any]) -> float:
+        ids = inputs.get("input_ids")
+        if isinstance(ids, torch.Tensor):
+            return float(ids.size(0))
+        labels = inputs.get("labels")
+        if isinstance(labels, torch.Tensor):
+            return float(labels.size(0))
+        return 0.0
+
+    def _count_input_tokens(self, inputs: Dict[str, Any]) -> float:
+        mask = inputs.get("attention_mask")
+        if isinstance(mask, torch.Tensor):
+            return float(mask.sum().item())
+        ids = inputs.get("input_ids")
+        if isinstance(ids, torch.Tensor):
+            pad_id = None
+            tok = getattr(self, "tokenizer", None)
+            if tok is not None:
+                pad_id = getattr(tok, "pad_token_id", None)
+            if pad_id is None:
+                cfg = getattr(getattr(self, "model", None), "config", None)
+                pad_id = getattr(cfg, "pad_token_id", None)
+            if pad_id is not None:
+                return float(ids.ne(pad_id).sum().item())
+            return float(ids.numel())
+        return 0.0
+
+    def _count_target_tokens(self, inputs: Dict[str, Any]) -> float:
+        labels = inputs.get("labels")
+        if isinstance(labels, torch.Tensor):
+            return float(labels.ne(-100).sum().item())
+        return 0.0
+
+    def _update_token_counters(self, inputs: Dict[str, Any]) -> None:
+        try:
+            self._init_token_logging()
+            state = self._token_log_state  # type: ignore[attr-defined]
+            now = time.time()
+            if state["start_time"] is None:
+                state["start_time"] = now
+            state["last_update"] = now
+            state["input_tokens"] += self._count_input_tokens(inputs)
+            state["target_tokens"] += self._count_target_tokens(inputs)
+            state["examples"] += self._count_examples(inputs)
+        except Exception:
+            pass
+
+    def get_token_statistics(self) -> Optional[Dict[str, float]]:
+        state = getattr(self, "_token_log_state", None)
+        if not state:
+            return None
+        world = float(self._get_world_size_for_logging())
+        return {
+            "input_tokens": float(state.get("input_tokens", 0.0)) * world,
+            "target_tokens": float(state.get("target_tokens", 0.0)) * world,
+            "examples": float(state.get("examples", 0.0)) * world,
+            "start_time": state.get("start_time"),
+            "last_update": state.get("last_update"),
+        }
+
+    def _augment_logs_with_token_metrics(self, logs: Dict[str, Any]) -> Dict[str, Any]:
+        stats = self.get_token_statistics()
+        if not stats:
+            return logs
+        updates: Dict[str, Any] = {}
+        inputs_total = stats.get("input_tokens")
+        targets_total = stats.get("target_tokens")
+        examples_total = stats.get("examples")
+        if inputs_total and inputs_total > 0:
+            updates["num_input_tokens_seen"] = int(inputs_total)
+        if targets_total and targets_total > 0:
+            updates["num_target_tokens_seen"] = int(targets_total)
+        if examples_total and examples_total > 0:
+            updates["train_examples_seen"] = int(examples_total)
+        start, end = stats.get("start_time"), stats.get("last_update")
+        if inputs_total and inputs_total > 0 and start and end and end > start:
+            updates["train_tokens_per_second"] = float(inputs_total) / max(end - start, 1e-6)
+        if updates:
+            logs.update(updates)
+        return logs
+
+
+class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
     def __init__(self, label_smoothing=0.1, max_grad_norm=1.0, add_gradient_noise=False, gradient_noise_scale=0.001,
                  loss_variant="standard", focal_gamma=2.0, focal_alpha: Optional[float]=0.25,
                  eos_weight=1.0, position_weight_scheme="none", position_weight_max=1.0,
@@ -229,6 +333,7 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
         self.optimizer_choice=(optimizer_choice or "adamw").lower()
         self.muon_learning_rate=muon_learning_rate; self.muon_momentum=float(muon_momentum)
         self.muon_exclude_keywords=_normalize_muon_exclusions(muon_exclude_keywords)
+        self._init_token_logging()
         self._reset_runtime_stats()
 
     def _reset_runtime_stats(self) -> None:
@@ -315,6 +420,11 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
             if refine_acc_pct is not None and base_acc_pct is not None:
                 L["refine_gain_pp"] = refine_acc_pct - base_acc_pct
             self._reset_runtime_stats()
+        L = self._augment_logs_with_token_metrics(L)
+        last_top2 = getattr(self, "last_top2_score", None)
+        if last_top2 is not None:
+            L.setdefault("prev_top2_score", float(last_top2))
+            L.setdefault("prev_top2_pct", float(last_top2) * 100.0)
         super().log(L, *a, **k)
 
     def create_optimizer(self):
@@ -338,6 +448,7 @@ class EnhancedSeq2SeqTrainer(Seq2SeqTrainer):
 
     def training_step(self, model, inputs, num_items_in_batch=None):
         model.train(); inputs = self._prepare_inputs(inputs)
+        self._update_token_counters(inputs)
         with self.compute_loss_context_manager(): loss = self.compute_loss(model, inputs)
         if self.args.n_gpu>1: loss = loss.mean()
         if self.args.gradient_accumulation_steps>1 and not self.deepspeed: loss = loss/self.args.gradient_accumulation_steps
@@ -564,19 +675,48 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         pass
     param_count_non_embedding = param_count_total - param_count_embeddings
 
-    tokens_total = None
+    tokens_total_dataset = None
     try:
         input_ids_column = token_train['input_ids']
         if hasattr(input_ids_column, 'to_pylist'):
             input_ids_column = input_ids_column.to_pylist()
-        tokens_total = int(sum(len(ids) for ids in input_ids_column))
+        tokens_total_dataset = int(sum(len(ids) for ids in input_ids_column))
     except Exception:
-        tokens_total = None
+        tokens_total_dataset = None
+
+    token_stats = None
+    if hasattr(trainer, "get_token_statistics"):
+        try:
+            token_stats = trainer.get_token_statistics()
+        except Exception:
+            token_stats = None
+
+    tokens_seen = None
+    target_tokens_seen = None
+    examples_seen = None
+    token_wall_time = None
+    if token_stats:
+        itok = token_stats.get("input_tokens")
+        ttok = token_stats.get("target_tokens")
+        ex_seen = token_stats.get("examples")
+        if itok and itok > 0:
+            tokens_seen = int(round(itok))
+        if ttok and ttok > 0:
+            target_tokens_seen = int(round(ttok))
+        if ex_seen and ex_seen > 0:
+            examples_seen = int(round(ex_seen))
+        start_t, end_t = token_stats.get("start_time"), token_stats.get("last_update")
+        if start_t and end_t and end_t > start_t:
+            token_wall_time = end_t - start_t
+
+    tokens_total = tokens_seen if tokens_seen is not None else tokens_total_dataset
+    examples_effective = examples_seen if examples_seen is not None else train_example_count
+    runtime_for_throughput = train_runtime if train_runtime else token_wall_time
 
     tokens_per_step = (tokens_total / steps_total) if tokens_total is not None and steps_total else None
-    throughput_tokens_per_s = (tokens_total / train_runtime) if tokens_total is not None and train_runtime else None
-    examples_per_s = (train_example_count / train_runtime) if train_example_count and train_runtime else None
-    seq_len_effective_mean = (tokens_total / train_example_count) if (tokens_total is not None and train_example_count) else None
+    throughput_tokens_per_s = (tokens_total / runtime_for_throughput) if tokens_total is not None and runtime_for_throughput else None
+    examples_per_s = (examples_effective / runtime_for_throughput) if (examples_effective and runtime_for_throughput) else None
+    seq_len_effective_mean = (tokens_total / examples_effective) if (tokens_total is not None and examples_effective) else None
     context_length = None
     try:
         context_length = int(args.max_length if getattr(args, 'is_causal_lm', False) else args.max_input_length)
@@ -704,6 +844,9 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
     if compute_c_raw is not None:
         compute_columns_used = "C=6*N_trainable*B*steps;Cmin=C/(1+B/Bcrit_est)"
 
+    train_samples_per_second = examples_per_s if examples_per_s is not None else _safe_float(metrics.get('train_samples_per_second'))
+    train_tokens_per_second = throughput_tokens_per_s if throughput_tokens_per_s is not None else _safe_float(metrics.get('train_tokens_per_second'))
+
     metrics_payload = {
         'steps_total': steps_total if steps_total else None,
         'microbatches': int(args.gradient_accumulation_steps),
@@ -722,14 +865,18 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         'loss_eval_at_min_step': loss_eval_at_min_step,
         'eval_steps': eval_steps,
         'train_runtime': train_runtime,
-        'train_samples_per_second': _safe_float(metrics.get('train_samples_per_second')),
+        'train_samples_per_second': train_samples_per_second,
         'train_steps_per_second': _safe_float(metrics.get('train_steps_per_second')),
+        'train_tokens_per_second': train_tokens_per_second,
         'ttft_batch_size': int(args.per_device_train_batch_size),
         'ttft_lr': _safe_float(args.learning_rate),
         'ttft_time_s': train_runtime,
         'ttft_tokens': tokens_total,
         'ttft_steps': steps_total if steps_total else None,
         'ttft_dataset_examples': train_example_count,
+        'train_examples_seen': examples_seen,
+        'num_input_tokens_seen': tokens_seen,
+        'num_target_tokens_seen': target_tokens_seen,
         'device_hours': device_hours,
         'grad_norm_mean': grad_norm_mean,
         'grad_norm_std': grad_norm_std,
@@ -750,6 +897,20 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         'convergence_factor': convergence_factor,
         'grad_noise_scale': grad_noise_scale,
     }
+    try:
+        if isinstance(getattr(train_result, 'metrics', None), dict):
+            if tokens_seen is not None:
+                train_result.metrics['num_input_tokens_seen'] = tokens_seen
+            if target_tokens_seen is not None:
+                train_result.metrics['num_target_tokens_seen'] = target_tokens_seen
+            if train_tokens_per_second is not None:
+                train_result.metrics['train_tokens_per_second'] = train_tokens_per_second
+            if train_samples_per_second is not None:
+                train_result.metrics['train_samples_per_second'] = train_samples_per_second
+            if examples_seen is not None:
+                train_result.metrics['train_examples_seen'] = examples_seen
+    except Exception:
+        pass
     return metrics_payload
 
 
@@ -860,6 +1021,7 @@ def main():
     p.add_argument("--focal_alpha", type=float, default=0.25); p.add_argument("--eos_weight", type=float, default=1.0)
     p.add_argument("--position_weight_scheme", type=str, default="none", choices=["none","linear","exp"]); p.add_argument("--position_weight_max", type=float, default=1.0)
     p.add_argument("--allow_4bit_training", action="store_true"); p.add_argument("--install_bitsandbytes_if_missing", action="store_true")
+    p.add_argument("--last_top2_score", type=float, default=None)
     args = p.parse_args()
 
     _set_timeout(args.timeout)
@@ -892,6 +1054,12 @@ def main():
         print(f"Train={len(train_ds)} Eval={0 if eval_ds is None else len(eval_ds)}", flush=True)
         _log_refine_dataset_stats(train_ds, "train"); 
         if eval_ds is not None: _log_refine_dataset_stats(eval_ds, "eval")
+        if args.last_top2_score is not None:
+            try:
+                last_score_val = float(args.last_top2_score)
+                print(f"📈 Previous ensemble top-2 score: {last_score_val:.3f} ({last_score_val*100:.2f}%)", flush=True)
+            except Exception:
+                print(f"📈 Previous ensemble top-2 score: {args.last_top2_score}", flush=True)
 
         preprocess = _prep_causal(args, tokenizer) if args.is_causal_lm else _prep_seq2seq(args, tokenizer, label_tokenizer)
         rm_cols = [c for c in ("prompt","correct_answer") if c in train_ds.column_names]
@@ -931,7 +1099,7 @@ def main():
 
         # Build trainer (causal variant reuses CE/focal logic via small subclass)
         if args.is_causal_lm:
-            class EnhancedCausalLMTrainer(Trainer):
+            class EnhancedCausalLMTrainer(TokenLoggingMixin, Trainer):
                 def __init__(self, **kw):
                     super().__init__(**kw)
                     self.max_grad_norm=args.max_grad_norm; self.add_gradient_noise=args.add_gradient_noise
@@ -942,6 +1110,7 @@ def main():
                     self.position_weight_max=args.position_weight_max; self.optimizer_choice=args.optimizer
                     self.muon_learning_rate=args.muon_learning_rate; self.muon_momentum=args.muon_momentum
                     self.muon_exclude_keywords=_normalize_muon_exclusions(args.muon_exclude_keywords)
+                    self._init_token_logging()
                 def create_optimizer(self):
                     if self.optimizer is not None: return self.optimizer
                     use_muon = self.optimizer_choice=="muon"
@@ -964,6 +1133,7 @@ def main():
                     return loss
                 def training_step(self, model, inputs, num_items_in_batch=None):
                     model.train(); inputs = self._prepare_inputs(inputs)
+                    self._update_token_counters(inputs)
                     with self.compute_loss_context_manager(): loss = self.compute_loss(model, inputs)
                     if self.args.n_gpu>1: loss=loss.mean()
                     if self.args.gradient_accumulation_steps>1 and not self.deepspeed: loss=loss/self.args.gradient_accumulation_steps
@@ -975,6 +1145,15 @@ def main():
                         if hasattr(self.accelerator,"clip_grad_norm_"): self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
                         else: torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
                     return loss.detach()/self.args.gradient_accumulation_steps
+
+                def log(self, logs: dict) -> None:  # type: ignore[override]
+                    L = dict(logs or {})
+                    L = self._augment_logs_with_token_metrics(L)
+                    last_top2 = getattr(self, "last_top2_score", None)
+                    if last_top2 is not None:
+                        L.setdefault("prev_top2_score", float(last_top2))
+                        L.setdefault("prev_top2_pct", float(last_top2) * 100.0)
+                    super().log(L)
 
             trainer = EnhancedCausalLMTrainer(
                 model=model, args=training_args, train_dataset=token_train, eval_dataset=token_eval, data_collator=collator,
@@ -995,6 +1174,13 @@ def main():
             )
             if getattr(trainer, "processing_class", None) is None:
                 setattr(trainer, "processing_class", tokenizer)
+
+        trainer.last_top2_score = None
+        if getattr(args, "last_top2_score", None) is not None:
+            try:
+                trainer.last_top2_score = float(args.last_top2_score)
+            except Exception:
+                trainer.last_top2_score = None
 
         # Seeds + logging callback
         torch.manual_seed(args.seed); 

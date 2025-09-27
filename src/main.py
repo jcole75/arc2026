@@ -29,7 +29,13 @@ import pandas as pd
 from .modules.config import *  # noqa: F401,F403 (RUN_TITLE, MODEL_PATHS, etc.)
 from .modules import config
 from .modules.config import get_ensemble_settings, is_ttrl_enabled, get_nested_setting, get_ttrl_config, get_scaling_settings
-from .modules.scaling_logging import PhaseContext, ScalingMetricsCollector, SCALING_CSV_COLUMNS
+from .modules.scaling_logging import (
+    PhaseContext,
+    ScalingMetricsCollector,
+    SCALING_CSV_COLUMNS,
+    stage_scaling_logs,
+    resolve_task_log_dir,
+)
 from .modules.data_loader import load_data
 from .modules.dataset_generator import make_datasets, prep_ttt_dataset
 from .modules.distributed_executor import train_distributed, predict_distributed
@@ -53,6 +59,11 @@ except ImportError:
             print(*args, **kwargs)
 from .modules.scoring import score_if_solutions_available, get_solutions_path
 from .modules.session_logger import initialize_session_logger, finalize_session_logger, get_session_logger
+
+
+def _find_real_task_dir_for_pretrained():
+    """Delegate to the shared resolver so pretrain logic uses the same heuristics."""
+    return resolve_task_log_dir()
 from .modules.config import RunLogger
 from .modules.grid_utils import (
     output_to_grid,
@@ -146,44 +157,51 @@ def _collect_repo_state() -> dict:
 TOKENIZER_CACHE: Dict[str, Any] = {}
 
 
-def _copy_tree(src: Path, dst: Path) -> None:
-    dst.mkdir(parents=True, exist_ok=True)
-    for root, _, files in os.walk(src):
-        rel_path = Path(root).relative_to(src)
-        target_dir = dst / rel_path
-        target_dir.mkdir(parents=True, exist_ok=True)
-        for file_name in files:
-            src_file = Path(root) / file_name
-            target_file = target_dir / file_name
-            try:
-                shutil.copy2(src_file, target_file)
-            except Exception as copy_err:
-                print(f"⚠️ Failed to copy {src_file} to {target_file}: {copy_err}")
+def _contains_unresolved_template(value: Optional[str]) -> bool:
+    if not value:
+        return False
+    return ('${' in value and '}' in value) or ('{{' in value and '}}' in value)
+
+
+def _expand_path(raw: Optional[str]) -> Optional[Path]:
+    if raw is None:
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    expanded = os.path.expandvars(os.path.expanduser(text))
+    if _contains_unresolved_template(expanded):
+        return None
+    try:
+        return Path(expanded)
+    except Exception:
+        return None
+
+
+def _resolve_scaling_log_dir() -> Optional[Path]:
+    """Identify the scaling telemetry directory if one was created."""
+    candidates: List[Path] = []
+    scaling_dir_env = _expand_path(os.environ.get('ARC_SCALING_LOG_DIR'))
+    if scaling_dir_env:
+        candidates.append(scaling_dir_env)
+    arc_log_dir = _expand_path(os.environ.get('ARC_LOG_DIR'))
+    if arc_log_dir:
+        candidates.append(arc_log_dir / 'scaling')
+    task_dir = resolve_task_log_dir()
+    if task_dir is not None:
+        candidates.append(task_dir / 'scaling')
+    candidates.append(Path('run_logs') / 'scaling')
+    for candidate in candidates:
+        if candidate.exists() and candidate.is_dir():
+            return candidate
+    return None
 
 
 def _export_scaling_artifacts(run_id: str) -> None:
-    scaling_dir_env = os.environ.get('ARC_SCALING_LOG_DIR')
-    if not scaling_dir_env:
+    source = _resolve_scaling_log_dir()
+    if source is None:
         return
-    source = Path(scaling_dir_env)
-    if not source.exists() or not source.is_dir():
-        return
-    sky_logs_root = Path.home() / 'sky_logs'
-    try:
-        sky_logs_root.mkdir(parents=True, exist_ok=True)
-    except Exception as mkdir_err:
-        print(f"⚠️ Unable to prepare sky_logs directory: {mkdir_err}")
-        return
-    task_id = os.environ.get('SKYPILOT_TASK_ID')
-    destinations = []
-    if task_id:
-        destinations.append(sky_logs_root / task_id / 'scaling')
-    destinations.append(sky_logs_root / f"{run_id}_scaling")
-    for dest in destinations:
-        try:
-            _copy_tree(source, dest)
-        except Exception as export_err:
-            print(f"⚠️ Failed to stage scaling artifacts to {dest}: {export_err}")
+    stage_scaling_logs(source, run_id, force=True)
 
 
 def _collect_device_summary() -> dict:
@@ -208,6 +226,69 @@ def _collect_device_summary() -> dict:
     except Exception:
         pass
     return info
+
+
+def _finalize_pretrain_scaling(
+    scaling_collector: Optional[ScalingMetricsCollector],
+    context: Optional[PhaseContext],
+    *,
+    repo_state: Dict[str, Any],
+    device_summary: Dict[str, Any],
+    world_size: int,
+    train_metrics: Optional[Dict[str, Any]],
+    model_name: str,
+    success: bool,
+    error_message: Optional[str] = None,
+) -> None:
+    if scaling_collector is None or context is None:
+        return
+    phase_end = time.time()
+    devices_per_host = device_summary.get('devices_per_host')
+    host_count: Optional[int] = None
+    try:
+        if devices_per_host and devices_per_host > 0:
+            host_count = max(1, world_size // devices_per_host)
+    except Exception:
+        host_count = None
+    metrics_row: Dict[str, Any] = {
+        'time_start': context.time_start,
+        'time_end': phase_end,
+        'commit_sha': repo_state.get('commit_sha'),
+        'git_branch': repo_state.get('git_branch'),
+        'git_dirty': repo_state.get('git_dirty'),
+        'model_name': model_name,
+        'scaling_enabled': True,
+        'scaling_phases': 'pretrain',
+        'ttt_enabled': True,
+        'airv_enabled': False,
+        'host_count': host_count,
+        **device_summary,
+        'world_size': world_size,
+        'tokens_total': train_metrics.get('tokens_total') or 0 if train_metrics else 0,
+        'steps_total': train_metrics.get('steps_total') or 0 if train_metrics else 0,
+        'loss_train_final': train_metrics.get('loss_train_final') if train_metrics else None,
+        'loss_train_min': train_metrics.get('loss_train_min') if train_metrics else None,
+        'duration_s': max(0.0, phase_end - context.time_start),
+    }
+    if train_metrics:
+        for key in ['lr', 'grad_norm_mean', 'grad_norm_std', 'throughput_tokens_per_s', 'device_hours']:
+            if key in train_metrics and train_metrics[key] is not None:
+                metrics_row[key] = train_metrics[key]
+    summary_payload: Dict[str, Any] = {
+        'run_id': context.run_id,
+        'phase': context.phase,
+        'model': model_name,
+        'tokens_total': metrics_row.get('tokens_total', 0),
+        'steps_total': metrics_row.get('steps_total', 0),
+        'success': success,
+    }
+    if error_message:
+        summary_payload['error'] = error_message
+        metrics_row.setdefault('delta_vs_prev_phase_json', json.dumps({'error': error_message}))
+    try:
+        scaling_collector.finalize_phase(metrics_row, summary=summary_payload)
+    except Exception as exc:
+        print(f"⚠️ Pretrain phase scaling finalization failed: {exc}")
 
 
 def _estimate_inference_token_stats(inf_payload: Dict[str, Dict[str, Any]], model_path: str) -> Dict[str, Any]:
@@ -347,7 +428,7 @@ def _run_scaling_inference_phase(
         tmp_per_run = {0: {}}
         tmp_per_model = {0: {k: [] for k in task_keys_for_submission}}
         tmp_aggregated = {k: [] for k in task_keys_for_submission}
-        counters = {'total_raw': 0, 'total_parsed': 0, 'total_valid': 0}
+        counters = {'total_raw': 0, 'total_parsed': 0, 'total_valid': 0, 'empty_samples': 0, 'max_empty_samples': 5}
         postprocess_predictions(
             raw_pred,
             os.path.basename(model_path),
@@ -1677,12 +1758,17 @@ def main():
     repo_state = _collect_repo_state()
     device_summary = _collect_device_summary()
     scaling_collector = None
+    print(f"🔍 Debug: SCALING_ENABLED={SCALING_ENABLED} (type: {type(SCALING_ENABLED)})")
+    print(f"🔍 Debug: SCALING_ENABLED env var='{os.environ.get('SCALING_ENABLED', 'NOT_SET')}'")
     if SCALING_ENABLED:
         try:
             scaling_collector = ScalingMetricsCollector()
+            print(f"✅ Scaling metrics collector initialized successfully")
         except Exception as exc:
             print(f"⚠️ Scaling metrics collector initialization failed: {exc}")
             scaling_collector = None
+    else:
+        print(f"⚠️ Scaling disabled: SCALING_ENABLED={SCALING_ENABLED}")
     world_size_env = os.environ.get('WORLD_SIZE')
     try:
         world_size = int(world_size_env) if world_size_env else (torch.cuda.device_count() if torch and torch.cuda.is_available() else 1)
@@ -1709,6 +1795,8 @@ def main():
         ens = get_ensemble_settings(model_path_current)
         scaling_settings = get_scaling_settings(model_path_current)
         model_scaling_enabled = bool(SCALING_ENABLED or (scaling_settings.get('enabled_default') if isinstance(scaling_settings, dict) else False))
+        print(f"🔍 Debug: model_scaling_enabled={model_scaling_enabled}, SCALING_ENABLED={SCALING_ENABLED}, scaling_settings={scaling_settings}")
+        print(f"🔍 Debug: scaling_collector is {'None' if scaling_collector is None else 'initialized'}")
         zero_shot_logged = False
         airv_only_logged = False
         ttft_only_logged = False
@@ -1907,10 +1995,15 @@ def main():
                         else:
                             did_rearc_pretrain = True
                             pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
-                            if pre_dir_base:
+                            if pre_dir_base and not ("{{" in pre_dir_base and "}}" in pre_dir_base):
                                 pre_dir_root = os.path.join(pre_dir_base)
                             else:
-                                pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
+                                # Fallback: try to find the real task directory
+                                task_dir = _find_real_task_dir_for_pretrained()
+                                if task_dir:
+                                    pre_dir_root = f"/mnt/checkpoints/jack-arc-scaling/{task_dir.name}"
+                                else:
+                                    pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
                             os.makedirs(pre_dir_root, exist_ok=True)
                             pre_out = os.path.join(pre_dir_root, f"{model_basename}")
                             if os.path.exists(pre_out) and not PRESERVE_FINETUNED_MODEL:
@@ -1951,17 +2044,56 @@ def main():
                                 log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
                                 if log_dir:
                                     args['log_dir'] = log_dir
-                                train_distributed(model_path_current, ds_pt, pre_out, args)
+                                pretrain_phase_context = None
+                                pretrain_train_metrics = None
+                                if model_scaling_enabled and scaling_collector is not None:
+                                    try:
+                                        pretrain_phase_context = PhaseContext(
+                                            current_run_logger.run_id,
+                                            'pretrain',
+                                            {
+                                                'model_name': model_basename,
+                                                'scaling_enabled': True,
+                                                'scaling_phases': 'pretrain',
+                                            },
+                                            time_start=time.time(),
+                                        )
+                                        scaling_collector.start_phase(pretrain_phase_context)
+                                    except Exception as exc:
+                                        print(f"⚠️ Pretrain scaling phase start failed: {exc}")
+                                        pretrain_phase_context = None
+                                pretrain_train_metrics = train_distributed(model_path_current, ds_pt, pre_out, args)
                                 saved = _directory_has_model_weights(pre_out)
                                 if saved:
                                     print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
                                     model_path_current = pre_out
                                 else:
                                     print(f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}")
+                                _finalize_pretrain_scaling(
+                                    scaling_collector,
+                                    pretrain_phase_context,
+                                    repo_state=repo_state,
+                                    device_summary=device_summary,
+                                    world_size=world_size,
+                                    train_metrics=pretrain_train_metrics,
+                                    model_name=model_basename,
+                                    success=bool(saved),
+                                )
                             except Exception as _e_pt:
                                 did_rearc_pretrain = False
                                 print(f" ❌ Pretraining error for {model_basename}: {_e_pt}", file=sys.stderr)
                                 traceback.print_exc(file=sys.stderr)
+                                _finalize_pretrain_scaling(
+                                    scaling_collector,
+                                    pretrain_phase_context,
+                                    repo_state=repo_state,
+                                    device_summary=device_summary,
+                                    world_size=world_size,
+                                    train_metrics=None,
+                                    model_name=model_basename,
+                                    success=False,
+                                    error_message=str(_e_pt),
+                                )
                             finally:
                                 _safe_gpu_clear()
 
@@ -2039,10 +2171,15 @@ def main():
                                 print(f" Auto pretraining max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})")
                             # Choose dedicated output dir for pretraining
                             pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
-                            if pre_dir_base:
+                            if pre_dir_base and not ("{{" in pre_dir_base and "}}" in pre_dir_base):
                                 pre_dir_root = os.path.join(pre_dir_base)
                             else:
-                                pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
+                                # Fallback: try to find the real task directory
+                                task_dir = _find_real_task_dir_for_pretrained()
+                                if task_dir:
+                                    pre_dir_root = f"/mnt/checkpoints/jack-arc-scaling/{task_dir.name}"
+                                else:
+                                    pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
                             os.makedirs(pre_dir_root, exist_ok=True)
                             pre_out = os.path.join(pre_dir_root, f"{model_basename}")
                             if os.path.exists(pre_out) and not PRESERVE_FINETUNED_MODEL:
@@ -2054,16 +2191,55 @@ def main():
                                 # Pass run_id for logging continuity
                                 if hasattr(current_run_logger, 'run_id'):
                                     args['run_id'] = current_run_logger.run_id
-                                train_distributed(model_path_current, ds_pt, pre_out, args)
+                                pretrain_phase_context = None
+                                pretrain_train_metrics = None
+                                if model_scaling_enabled and scaling_collector is not None:
+                                    try:
+                                        pretrain_phase_context = PhaseContext(
+                                            current_run_logger.run_id,
+                                            'pretrain',
+                                            {
+                                                'model_name': model_basename,
+                                                'scaling_enabled': True,
+                                                'scaling_phases': 'pretrain',
+                                            },
+                                            time_start=time.time(),
+                                        )
+                                        scaling_collector.start_phase(pretrain_phase_context)
+                                    except Exception as exc:
+                                        print(f"⚠️ Pretrain scaling phase start failed: {exc}")
+                                        pretrain_phase_context = None
+                                pretrain_train_metrics = train_distributed(model_path_current, ds_pt, pre_out, args)
                                 saved = _directory_has_model_weights(pre_out)
                                 if saved:
                                     print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
                                     model_path_current = pre_out
                                 else:
                                     print(f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}")
+                                _finalize_pretrain_scaling(
+                                    scaling_collector,
+                                    pretrain_phase_context,
+                                    repo_state=repo_state,
+                                    device_summary=device_summary,
+                                    world_size=world_size,
+                                    train_metrics=pretrain_train_metrics,
+                                    model_name=model_basename,
+                                    success=bool(saved),
+                                )
                             except Exception as _e_pt:
                                 print(f" ❌ Pretraining error for {model_basename}: {_e_pt}", file=sys.stderr)
                                 traceback.print_exc(file=sys.stderr)
+                                _finalize_pretrain_scaling(
+                                    scaling_collector,
+                                    pretrain_phase_context,
+                                    repo_state=repo_state,
+                                    device_summary=device_summary,
+                                    world_size=world_size,
+                                    train_metrics=None,
+                                    model_name=model_basename,
+                                    success=False,
+                                    error_message=str(_e_pt),
+                                )
                             finally:
                                 _safe_gpu_clear()
                 else:
@@ -2115,10 +2291,15 @@ def main():
                     })
                     # Choose a dedicated output dir for pretraining to avoid clobbering TTT runs
                     pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
-                    if pre_dir_base:
+                    if pre_dir_base and not ("{{" in pre_dir_base and "}}" in pre_dir_base):
                         pre_dir_root = os.path.join(pre_dir_base)
                     else:
-                        pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
+                        # Fallback: try to construct from SKYPILOT_TASK_ID if available
+                        task_id = os.environ.get("SKYPILOT_TASK_ID")
+                        if task_id:
+                            pre_dir_root = f"/mnt/checkpoints/jack-arc-scaling/{task_id}"
+                        else:
+                            pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
                     os.makedirs(pre_dir_root, exist_ok=True)
                     pre_out = os.path.join(pre_dir_root, f"{model_basename}")
                     if os.path.exists(pre_out) and not PRESERVE_FINETUNED_MODEL:
@@ -2140,16 +2321,55 @@ def main():
                             print(f" Auto pretraining max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})")
                         if hasattr(current_run_logger, 'run_id'):
                             args['run_id'] = current_run_logger.run_id
-                        train_distributed(model_path_current, ds_pt, pre_out, args)
+                        pretrain_phase_context = None
+                        pretrain_train_metrics = None
+                        if model_scaling_enabled and scaling_collector is not None:
+                            try:
+                                pretrain_phase_context = PhaseContext(
+                                    current_run_logger.run_id,
+                                    'pretrain',
+                                    {
+                                        'model_name': model_basename,
+                                        'scaling_enabled': True,
+                                        'scaling_phases': 'pretrain',
+                                    },
+                                    time_start=time.time(),
+                                )
+                                scaling_collector.start_phase(pretrain_phase_context)
+                            except Exception as exc:
+                                print(f"⚠️ Pretrain scaling phase start failed: {exc}")
+                                pretrain_phase_context = None
+                        pretrain_train_metrics = train_distributed(model_path_current, ds_pt, pre_out, args)
                         saved = _directory_has_model_weights(pre_out)
                         if saved:
                             print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
                             model_path_current = pre_out
                         else:
                             print(f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}")
+                        _finalize_pretrain_scaling(
+                            scaling_collector,
+                            pretrain_phase_context,
+                            repo_state=repo_state,
+                            device_summary=device_summary,
+                            world_size=world_size,
+                            train_metrics=pretrain_train_metrics,
+                            model_name=model_basename,
+                            success=bool(saved),
+                        )
                     except Exception as _e_pt:
                         print(f" ❌ Pretraining error for {model_basename}: {_e_pt}", file=sys.stderr)
                         traceback.print_exc(file=sys.stderr)
+                        _finalize_pretrain_scaling(
+                            scaling_collector,
+                            pretrain_phase_context,
+                            repo_state=repo_state,
+                            device_summary=device_summary,
+                            world_size=world_size,
+                            train_metrics=None,
+                            model_name=model_basename,
+                            success=False,
+                            error_message=str(_e_pt),
+                        )
                     finally:
                         _safe_gpu_clear()
                 else:
@@ -2686,83 +2906,96 @@ def main():
             total_tasks = None
             print("📝 No scoring available for this model\n{'=' * 60}")
         if model_scaling_enabled and scaling_collector is not None and ttft_phase_context is not None:
-            phase_end = time.time()
-            devices_per_host = device_summary.get('devices_per_host')
-            host_count = None
             try:
-                if devices_per_host and devices_per_host > 0:
-                    host_count = max(1, world_size // devices_per_host)
-            except Exception:
-                host_count = None
-            metrics_row = {
-                'time_start': ttft_phase_context.time_start,
-                'time_end': phase_end,
-                'commit_sha': repo_state.get('commit_sha'),
-                'git_branch': repo_state.get('git_branch'),
-                'git_dirty': repo_state.get('git_dirty'),
-                'host_count': host_count,
-                'devices_per_host': devices_per_host,
-                'world_size': world_size,
-                'device_type': device_summary.get('device_type'),
-                'vram_gb': device_summary.get('vram_gb'),
-                'driver_version': device_summary.get('driver_version'),
-                'cuda_rocm_xla_version': device_summary.get('cuda_rocm_xla_version'),
-                'scaling_enabled': True,
-                'scaling_phases': 'ttft_airv',
-                'model_name': model_basename,
-                'ttt_enabled': ttt_enabled,
-                'airv_enabled': airv_enabled,
-                'items_solved': solved,
-                'items_scored': total_tasks,
-                'items_failed': (total_tasks - solved) if (total_tasks is not None and solved is not None) else None,
-                'top1_pass': top1_score,
-                'top2_pass': score,
-                'beam_size': _S('num_beams', 'inference', 1),
-                'temperature': _S('temperature', 'inference', None),
-                'top_p': _S('top_p', 'inference', None),
-                'dataset_mixture_json': json.dumps({}),
-                'delta_vs_prev_phase_json': json.dumps({}),
-                'determinism_flags_json': json.dumps({'beam_size': _S('num_beams', 'inference', 1)}),
-                'shape_metadata_json': json.dumps({'model_type': _S('model_type', 'general', 'seq2seq')}),
-                'precision_metadata_json': json.dumps({
-                    'use_bf16': _S('use_bf16', 'training', False),
-                    'use_fp16': _S('use_fp16', 'training', False),
-                }),
-            }
-            if ttft_train_metrics:
-                for key, value in ttft_train_metrics.items():
-                    if key in SCALING_CSV_COLUMNS and value is not None:
-                        metrics_row[key] = value
-            ood_metrics_final = {}
-            if ood_panel_info:
-                ood_metrics_final = _evaluate_ood_panel(
-                    'ttft_airv',
-                    model_path_current,
-                    current_model_settings,
-                    ood_panel_info,
-                    airv_enabled=airv_enabled,
-                    baseline_score=score,
-                )
-                if ood_metrics_final.get('ood_panel_loss') is not None:
-                    metrics_row['ood_panel_loss'] = ood_metrics_final['ood_panel_loss']
-                if ood_metrics_final.get('ood_offset_vs_indist') is not None:
-                    metrics_row['ood_offset_vs_indist'] = ood_metrics_final['ood_offset_vs_indist']
-            summary_payload = {
-                'run_id': current_run_logger.run_id,
-                'phase': 'ttft_airv',
-                'model': model_basename,
-                'items_solved': solved,
-                'items_scored': total_tasks,
-                'score_top2': score,
-                'duration_s': phase_end - ttft_phase_context.time_start,
-                'ood_panel_loss': ood_metrics_final.get('ood_panel_loss') if ood_metrics_final else None,
-            }
-            final_ttft_rows = _build_ttft_task_rows(ttt_items, ttft_train_metrics) if ttft_train_metrics else None
-            try:
-                scaling_collector.finalize_phase(metrics_row, summary=summary_payload, ttft_tasks=final_ttft_rows)
+                scaling_collector.start_phase(ttft_phase_context)
             except Exception as exc:
-                print(f"⚠️ Scaling metrics finalize failed: {exc}")
+                print(f"⚠️ Scaling TTFT phase start failed: {exc}")
+            else:
+                phase_end = time.time()
+                devices_per_host = device_summary.get('devices_per_host')
+                host_count = None
+                try:
+                    if devices_per_host and devices_per_host > 0:
+                        host_count = max(1, world_size // devices_per_host)
+                except Exception:
+                    host_count = None
+                metrics_row = {
+                    'time_start': ttft_phase_context.time_start,
+                    'time_end': phase_end,
+                    'commit_sha': repo_state.get('commit_sha'),
+                    'git_branch': repo_state.get('git_branch'),
+                    'git_dirty': repo_state.get('git_dirty'),
+                    'host_count': host_count,
+                    'devices_per_host': devices_per_host,
+                    'world_size': world_size,
+                    'device_type': device_summary.get('device_type'),
+                    'vram_gb': device_summary.get('vram_gb'),
+                    'driver_version': device_summary.get('driver_version'),
+                    'cuda_rocm_xla_version': device_summary.get('cuda_rocm_xla_version'),
+                    'scaling_enabled': True,
+                    'scaling_phases': 'ttft_airv',
+                    'model_name': model_basename,
+                    'ttt_enabled': ttt_enabled,
+                    'airv_enabled': airv_enabled,
+                    'items_solved': solved,
+                    'items_scored': total_tasks,
+                    'items_failed': (total_tasks - solved) if (total_tasks is not None and solved is not None) else None,
+                    'top1_pass': top1_score,
+                    'top2_pass': score,
+                    'beam_size': _S('num_beams', 'inference', 1),
+                    'temperature': _S('temperature', 'inference', None),
+                    'top_p': _S('top_p', 'inference', None),
+                    'dataset_mixture_json': json.dumps({}),
+                    'delta_vs_prev_phase_json': json.dumps({}),
+                    'determinism_flags_json': json.dumps({'beam_size': _S('num_beams', 'inference', 1)}),
+                    'shape_metadata_json': json.dumps({'model_type': _S('model_type', 'general', 'seq2seq')}),
+                    'precision_metadata_json': json.dumps({
+                        'use_bf16': _S('use_bf16', 'training', False),
+                        'use_fp16': _S('use_fp16', 'training', False),
+                    }),
+                }
+                if ttft_train_metrics:
+                    for key, value in ttft_train_metrics.items():
+                        if key in SCALING_CSV_COLUMNS and value is not None:
+                            metrics_row[key] = value
+                ood_metrics_final = {}
+                if ood_panel_info:
+                    ood_metrics_final = _evaluate_ood_panel(
+                        'ttft_airv',
+                        model_path_current,
+                        current_model_settings,
+                        ood_panel_info,
+                        airv_enabled=airv_enabled,
+                        baseline_score=score,
+                    )
+                    if ood_metrics_final.get('ood_panel_loss') is not None:
+                        metrics_row['ood_panel_loss'] = ood_metrics_final['ood_panel_loss']
+                    if ood_metrics_final.get('ood_offset_vs_indist') is not None:
+                        metrics_row['ood_offset_vs_indist'] = ood_metrics_final['ood_offset_vs_indist']
+                summary_payload = {
+                    'run_id': current_run_logger.run_id,
+                    'phase': 'ttft_airv',
+                    'model': model_basename,
+                    'items_solved': solved,
+                    'items_scored': total_tasks,
+                    'score_top2': score,
+                    'duration_s': phase_end - ttft_phase_context.time_start,
+                    'ood_panel_loss': ood_metrics_final.get('ood_panel_loss') if ood_metrics_final else None,
+                }
+                final_ttft_rows = _build_ttft_task_rows(ttt_items, ttft_train_metrics) if ttft_train_metrics else None
+                try:
+                    scaling_collector.finalize_phase(metrics_row, summary=summary_payload, ttft_tasks=final_ttft_rows)
+                except Exception as exc:
+                    print(f"⚠️ Scaling metrics finalize failed: {exc}")
     print("\n" + "="*70 + "\nALL MODEL PROCESSING COMPLETE\n" + "="*70)
+
+    # Print scaling CSV data to logs for harvesting
+    if SCALING_ENABLED and scaling_collector is not None:
+        try:
+            scaling_collector.print_csv_to_logs()
+        except Exception as exc:
+            print(f"⚠️ Failed to print CSV data to logs: {exc}")
+
     total_time = time.time() - t0
     print(f"Total execution time: {total_time:.1f}s\nActive tasks remaining: {len(active_task_keys)}\nFinal submission: {SUBMISSION_PATH}")
     # Optional refine-after-vote enhancement before final submission

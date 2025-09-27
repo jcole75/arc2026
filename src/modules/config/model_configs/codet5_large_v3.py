@@ -17,7 +17,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'model_type': 'seq2seq',
         'airv_enabled': True,
         'ttt_enabled': True,
-        'max_input_length': 3300,
+        'max_input_length': 3400,
         'max_target_length': 600,
         'max_generation_length': 600,
         'enable_token_filtering': True,
@@ -60,7 +60,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'gradient_checkpointing': True,
         'use_bf16': True,
         'use_fp16': False,
-        'train_batch_size': 2 if not env_mod.USE_FLAX else 1,
+        'train_batch_size': 1 if not env_mod.USE_FLAX else 1,
         'encoder_layer_numbers_for_training': 'all',
         'decoder_layer_numbers_for_training': 'all',
         'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
@@ -137,7 +137,7 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'mode_b_init_at_inference': 'mixed', # 'from_test_input' | 'random' | 'zeros' | 'mixed'
             },
             'after_vote': {
-                'enabled': True,
+                'enabled': False,
                 'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
                 'top_k': 1,               # number of top-voted unique predictions to refine per task
                 'iterative_steps': 2,     # refine passes for this phase (override)

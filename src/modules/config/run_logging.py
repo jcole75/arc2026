@@ -11,13 +11,51 @@ from . import env as env_mod
 
 
 def _run_logs_dir() -> str:
+    def _contains_unresolved_template(value: str) -> bool:
+        """Check if a string contains unresolved template placeholders."""
+        if not value:
+            return False
+        return ("{{" in value and "}}" in value) or ("${" in value and "}" in value)
+
     base = os.environ.get('ARC_LOG_DIR') or os.environ.get('RUN_LOGS_DIR')
-    if base:
+    if base and not _contains_unresolved_template(base):
         d = Path(base) / 'run_logs'
     else:
-        d = Path('run_logs')
+        # Fallback: try to find the actual task directory in /mnt/logs
+        task_dir = _find_real_task_dir()
+        if task_dir:
+            d = task_dir / "run_logs"
+        else:
+            d = Path('run_logs')
     d.mkdir(parents=True, exist_ok=True)
     return str(d)
+
+
+def _find_real_task_dir() -> Optional[Path]:
+    """Find the real task directory when environment variables fail to resolve."""
+    logs_base = Path("/mnt/logs")
+    if not logs_base.exists():
+        return None
+
+    # Look for sky-managed directories (most recent first)
+    sky_dirs = []
+    for item in logs_base.iterdir():
+        if item.is_dir() and item.name.startswith("sky-managed-"):
+            sky_dirs.append(item)
+
+    if sky_dirs:
+        # Sort by modification time, newest first
+        sky_dirs.sort(key=lambda x: x.stat().st_mtime, reverse=True)
+        return sky_dirs[0]
+
+    # Fallback to SKYPILOT_TASK_ID if it's a valid directory name
+    task_id = os.environ.get("SKYPILOT_TASK_ID")
+    if task_id and not ("{{" in task_id or "${" in task_id):
+        candidate = logs_base / task_id
+        if candidate.exists() and candidate.is_dir():
+            return candidate
+
+    return None
 
 
 def get_run_logs_dir() -> str:
