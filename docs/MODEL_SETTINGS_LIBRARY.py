@@ -151,43 +151,11 @@ MODEL_SETTINGS = {
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
-        'ttrl': {
-            'enabled': False,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
-            'beam_search': {
-                'num_beams': 4,                 # Number of beams for candidate generation
-                'num_return_sequences': 4,      # Number of candidates per input
-                'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
-                'num_beam_groups': 2,           # Beam groups for diverse search
-                'temperature': 1.2,             # Generation temperature
-                
-                # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': 10,              # Number of samples per task for TTRL training
-                'selection_strategy': 'min_max_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
-                'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
-            },
-            'dpo_training': {
-                'enabled': False,                # Enable DPO training phase
-                'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
-                'num_train_epochs': 1.0,        # Number of DPO training epochs
-                'batch_size': 4,                # DPO training batch size per device
-                'beta': 0.1,                    # DPO temperature parameter
-                'reference_free': False,        # Use reference-free DPO
-                'warmup_steps': 20,             # Warmup steps for DPO
-                'gradient_accumulation_steps': 16, # Gradient accumulation for DPO
-                'weight_decay': 0.05,            # Weight decay for DPO
-                'logging_steps': 50,            # Logging frequency for DPO
-            },
-            'compatibility': {
-                'requires_ttt': False,          # TTRL can run independently without TTT
-                'run_after_ttt': True,          # Run TTRL after regular TTT phase
-                'use_ttt_model': True,          # Use TTT-trained model as starting point
-            }
-        },
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False,      # Track and report scores for individual runs
-            'iterative_ensemble_mode': False,  # Iteratively TTT/TTRL/AIRV across self-ensemble runs
+            'iterative_ensemble_mode': False,  # Iteratively TTT/AIRV across self-ensemble runs
             'airv_last_cycle_only': False      # When True (with iterative_ensemble_mode), apply AIRV only on final run
         }
     },
@@ -267,38 +235,6 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
-        },
-        'ttrl': {
-            'enabled': False,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
-            'beam_search': {
-                'num_beams': 4,                 # Number of beams for candidate generation
-                'num_return_sequences': 4,      # Number of candidates per input
-                'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
-                'num_beam_groups': 2,           # Beam groups for diverse search
-                'temperature': 1.2,             # Generation temperature
-                
-                # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': 10,              # Number of samples per task for TTRL training
-                'selection_strategy': 'min_max_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
-                'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
-            },
-            'dpo_training': {
-                'enabled': False,                # Enable DPO training phase
-                'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
-                'num_train_epochs': 1.0,        # Number of DPO training epochs
-                'batch_size': 4,                # DPO training batch size per device
-                'beta': 0.1,                    # DPO temperature parameter
-                'reference_free': False,        # Use reference-free DPO
-                'warmup_steps': 20,             # Warmup steps for DPO
-                'gradient_accumulation_steps': 16, # Gradient accumulation for DPO
-                'weight_decay': 0.05,            # Weight decay for DPO
-                'logging_steps': 50,            # Logging frequency for DPO
-            },
-            'compatibility': {
-                'requires_ttt': False,          # TTRL can run independently without TTT
-                'run_after_ttt': True,          # Run TTRL after regular TTT phase
-                'use_ttt_model': True,          # Use TTT-trained model as starting point
-            }
         },
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
@@ -462,39 +398,6 @@ MODEL_SETTINGS = {
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         },
-        'ttrl': {
-            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
-            'beam_search': {
-                'num_beams': 4,                 # Number of beams for candidate generation
-                'num_return_sequences': 4,      # Number of candidates per input
-                'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
-                'num_beam_groups': 2,           # Beam groups for diverse search
-                'temperature': 1.2,             # Generation temperature
-                
-                # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': [10,20,40,80,160,320,640],              # Number of samples per task for TTRL training
-                'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
-                'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
-                'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
-            },
-            'dpo_training': {
-                'enabled': True,                # Enable DPO training phase
-                'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
-                'num_train_epochs': 1.0,        # Number of DPO training epochs
-                'batch_size': 2,                # DPO training batch size per device
-                'beta': 0.6,                    # DPO temperature parameter
-                'reference_free': False,        # Use reference-free DPO
-                'warmup_steps': 5,             # Warmup steps for DPO
-                'gradient_accumulation_steps': 2, # Gradient accumulation for DPO
-                'weight_decay': 0.05,            # Weight decay for DPO
-                'logging_steps': 50,            # Logging frequency for DPO
-            },
-            'compatibility': {
-                'requires_ttt': False,          # TTRL can run independently without TTT
-                'run_after_ttt': True,          # Run TTRL after regular TTT phase
-                'use_ttt_model': True,          # Use TTT-trained model as starting point
-            }
-        },
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
             'enable_model_ensemble': True,     # Aggregate predictions across different models
@@ -574,39 +477,6 @@ MODEL_SETTINGS = {
             'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
             'min_batch_size': 1,               # Minimum batch size before giving up
             'max_oom_retries': 5,              # Maximum number of OOM retry attempts
-        },
-        'ttrl': {
-            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
-            'beam_search': {
-                'num_beams': 2,                 # Number of beams for candidate generation
-                'num_return_sequences': 2,      # Number of candidates per input
-                'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
-                'num_beam_groups': 2,           # Beam groups for diverse search
-                'temperature': 1.2,             # Generation temperature
-                
-                # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': 4,              # Number of samples per task for TTRL training
-                'selection_strategy': 'min_max_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
-                'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
-                'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
-            },
-            'dpo_training': {
-                'enabled': True,                # Enable DPO training phase
-                'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
-                'num_train_epochs': 1.0,        # Number of DPO training epochs
-                'batch_size': 1,                # DPO training batch size per device
-                'beta': 0.1,                    # DPO temperature parameter
-                'reference_free': False,        # Use reference-free DPO
-                'warmup_steps': 20,             # Warmup steps for DPO
-                'gradient_accumulation_steps': 16, # Gradient accumulation for DPO
-                'weight_decay': 0.05,            # Weight decay for DPO
-                'logging_steps': 50,            # Logging frequency for DPO
-            },
-            'compatibility': {
-                'requires_ttt': False,          # TTRL can run independently without TTT
-                'run_after_ttt': True,          # Run TTRL after regular TTT phase
-                'use_ttt_model': True,          # Use TTT-trained model as starting point
-            }
         },
         'ensembling': {
             'enable_self_ensemble': True,      # Aggregate predictions within model runs
@@ -1149,39 +1019,6 @@ MODEL_SETTINGS = {
             'enable_model_ensemble': True,     # Aggregate predictions across different models
             'enable_run_tracking': False       # Track and report scores for individual runs
         },
-        'ttrl': {
-            'enabled': True,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
-            'beam_search': {
-                'num_beams': 8,                 # Number of beams for candidate generation
-                'num_return_sequences': 6,      # Number of candidates per input
-                'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
-                'num_beam_groups': 2,           # Beam groups for diverse search
-                'temperature': 1.2,             # Generation temperature
-                
-                # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': 2,              # Number of samples per task for TTRL training
-                'selection_strategy': 'max_diff',   # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
-                'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
-                'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
-            },
-            'dpo_training': {
-                'enabled': True,                # Enable DPO training phase
-                'learning_rate': 1e-6,          # Lower learning rate for DPO fine-tuning
-                'num_train_epochs': 1.0,        # Number of DPO training epochs
-                'batch_size': 4,                # DPO training batch size per device
-                'beta': 0.1,                    # DPO temperature parameter
-                'reference_free': False,        # Use reference-free DPO
-                'warmup_steps': 50,             # Warmup steps for DPO
-                'gradient_accumulation_steps': 2, # Gradient accumulation for DPO
-                'weight_decay': 0.0,            # Weight decay for DPO
-                'logging_steps': 50,            # Logging frequency for DPO
-            },
-            'compatibility': {
-                'requires_ttt': False,          # TTRL can run independently without TTT
-                'run_after_ttt': True,          # Run TTRL after regular TTT phase
-                'use_ttt_model': True,          # Use TTT-trained model as starting point
-            }
-        }
     },
     'local-dummy-model': {
         'general': {

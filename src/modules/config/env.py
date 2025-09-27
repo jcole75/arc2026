@@ -164,7 +164,6 @@ def _get_optional_int(env_name: str, default: int | None) -> int | None:
 # Defaults based on user request
 GLOBAL_TTT_SAMPLES = _get_int('GLOBAL_TTT_SAMPLES', 42000)
 GLOBAL_INF_SAMPLES = _get_int('GLOBAL_INF_SAMPLES', 20000)
-USE_TTRL = _get_bool('USE_TTRL', False)
 SE = _get_int('SE', 1)
 GROUP_SIZE = _get_optional_int('GROUP_SIZE', None)
 

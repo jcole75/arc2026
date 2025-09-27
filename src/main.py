@@ -3,8 +3,8 @@
 Main solution script for ARC Prize 2025
 Kaggle submission entry point
 Refactor notes:
-- Consolidated repeated TTRL/TTT dataset prep, task_id creation, CSV/HTML artifacts, TTRL dispatch,
-  inference settings build, prediction post-processing, and augmentation stats updates into helpers.
+- Consolidated repeated TTT dataset prep, task_id creation, inference settings build,
+  prediction post-processing, and augmentation stats updates into helpers.
 - Fixed several obvious issues (e.g., duplicate imports, undefined IS_KAGGLE -> is_kaggle, added GPU clears for performance).
 - Reduced lines by removing redundancies, combining prints, and simplifying conditional logic.
 - Performance: Added more frequent _safe_gpu_clear() calls after resource-intensive operations.
@@ -28,7 +28,7 @@ import pandas as pd
 # --- Imports from project modules ---
 from .modules.config import *  # noqa: F401,F403 (RUN_TITLE, MODEL_PATHS, etc.)
 from .modules import config
-from .modules.config import get_ensemble_settings, is_ttrl_enabled, get_nested_setting, get_ttrl_config, get_scaling_settings
+from .modules.config import get_ensemble_settings, get_nested_setting, get_scaling_settings
 from .modules.scaling_logging import (
     PhaseContext,
     ScalingMetricsCollector,
@@ -39,7 +39,6 @@ from .modules.scaling_logging import (
 from .modules.data_loader import load_data
 from .modules.dataset_generator import make_datasets, prep_ttt_dataset
 from .modules.distributed_executor import train_distributed, predict_distributed
-from .modules.ttrl_executor import run_ttrl_for_model
 from .modules.submission_handler import make_submission
 from .modules.confidence_filter import apply_confidence_filter
 try:
@@ -1095,98 +1094,6 @@ def _maybe_enable_test_mode_via_env_or_taskid():
             _enable_test_mode_and_overrides("found task 00576224 in challenges file")
     except Exception as e:
         print(f"Warning: Could not check for task ID 00576224: {e}")
-# ======================================================================================
-# TTT/TTRL dataset helpers
-# ======================================================================================
-def ttt_items_to_df(ttt_items):
-    if not ttt_items:
-        return None
-    if isinstance(ttt_items[0], dict):
-        df = pd.DataFrame({
-            'prompt': [it.get('prompt', '') for it in ttt_items],
-            'correct_answer': [it.get('target', '') for it in ttt_items],
-            'task_id': [it.get('task_key', 'unknown') for it in ttt_items]
-        })
-    elif isinstance(ttt_items[0], tuple):
-        df = pd.DataFrame({
-            'prompt': [it[0] for it in ttt_items],
-            'correct_answer': [it[1] for it in ttt_items],
-            'task_id': ['legacy_format'] * len(ttt_items)
-        })
-    else:
-        print(f"❌ Unknown TTT items format: {type(ttt_items[0])}")
-        return None
-    return df
-def ensure_task_ids(df, model_path_for_config: str, expected_tasks_hint: int | None = None):
-    if df is None or df.empty:
-        return df
-    if 'task_id' in df.columns and df['task_id'].notna().any():
-        return df
-    test_mode = TEST_MODE or os.getenv('TEST_MODE', '').lower() in ('true', '1', 'yes')
-    n = len(df)
-    if test_mode:
-        ttrl_cfg = get_ttrl_config(model_path_for_config) or {}
-        beam = ttrl_cfg.get('beam_search', {})
-        sp = beam.get('samples_per_task')
-        exp_tasks = expected_tasks_hint or TEST_MODE_NUM_TASKS
-        if isinstance(sp, int) and sp > 0:
-            spp = sp
-            target_rows = exp_tasks * spp
-            if n > target_rows:
-                df = df.head(target_rows)
-                n = len(df)
-        else:
-            exp_items = min(n, TEST_MODE_TTT_ITEMS)
-            spp = max(1, exp_items // max(1, exp_tasks))
-    else:
-        if n <= 1000:
-            spp = max(1, n // 20)
-        elif n <= 10000:
-            spp = 50
-        else:
-            spp = 100
-    df = df.copy()
-    df['task_id'] = (pd.RangeIndex(len(df)) // max(1, spp)).map(lambda x: f"task_{x:04d}")
-    return df
-def save_ttrl_artifacts(df, work_dir: str, model_basename: str, tag: str):
-    os.makedirs(work_dir, exist_ok=True)
-    csv_path = os.path.join(work_dir, "ttrl_training_data.csv")
-    repo_root = Path(__file__).resolve().parents[1].parent
-    inspect_dir = os.path.join(str(repo_root), "ttrl_datasets")
-    os.makedirs(inspect_dir, exist_ok=True)
-    ts = _now_stamp()
-    inspect_csv = os.path.join(inspect_dir, f"ttrl_input_{model_basename}_{tag}_{ts}.csv")
-    df.to_csv(csv_path, index=False)
-    df.to_csv(inspect_csv, index=False)
-    print(f" 📁 TTRL CSV ready: {csv_path} | 🔎 Inspect copy: {inspect_csv}")
-    if 'incorrect_answer' in df.columns and df['incorrect_answer'].notna().any():
-        sys.path.insert(0, str(repo_root))
-        from generate_ttrl_inspection import create_ttrl_inspection_report  # type: ignore
-        html_path = os.path.join(inspect_dir, f"ttrl_inspection_{model_basename}_{tag}_{ts}.html")
-        create_ttrl_inspection_report(df, html_path, f"{model_basename}_{tag}")
-        print(f" 📊 Visual inspection report: {html_path}")
-    else:
-        print(" 🔎 Skipping HTML report (no incorrect answers).")
-    return csv_path
-def run_ttrl(model_path_for_config: str, ttt_weights_path: str, df, work_dir: str) -> str | None:
-    before = len(df)
-    df = df.dropna(subset=['correct_answer']).drop_duplicates(subset=['prompt', 'correct_answer'])
-    after = len(df)
-    if after < before:
-        print(f" Dedup/NaN cleanup: {before} -> {after} rows")
-    mbase = os.path.basename(model_path_for_config)
-    csv_path = save_ttrl_artifacts(df, work_dir, mbase, tag="ttrl")
-    result = run_ttrl_for_model(
-        model_path=model_path_for_config,
-        ttt_model_path=ttt_weights_path,
-        training_dataset_path=csv_path,
-        work_dir=work_dir
-    )
-    if result:
-        print(f" ✅ TTRL completed: {result}")
-        return result
-    print(" ⚠️ TTRL failed or skipped.")
-    return None
 # ======================================================================================
 # Inference + post-processing helpers
 # ======================================================================================
@@ -2462,32 +2369,6 @@ def main():
                         else:
                             print(f" ❌ TTT ensemble {run_num+1} failed (no model file). Files: {os.listdir(ensemble_paths[run_num]) if os.path.exists(ensemble_paths[run_num]) else []}")
                 final_model_path = ensemble_paths[run_num] if success else model_path_current
-                if success and is_ttrl_enabled(model_path_current):
-                    try:
-                        work_dir = os.path.join(ensemble_paths[run_num], "ttrl_work")
-                        df = train_ds.to_pandas() if hasattr(train_ds, 'to_pandas') else None
-                        if df is not None and {'prompt', 'correct_answer'}.issubset(df.columns):
-                            df = ensure_task_ids(df, model_path_current)
-                            res = run_ttrl(model_path_current, ensemble_paths[run_num], df, work_dir)
-                            if res:
-                                final_model_path = res
-                        else:
-                            print(" ⚠️ TTRL skipped: missing required columns.")
-                    except Exception as e:
-                        print(f" ❌ TTRL chained failed: {e}")
-                        traceback.print_exc(file=sys.stderr)
-                if not success and is_ttrl_enabled(model_path_current) and not model_basename.startswith('local-dummy'):
-                    try:
-                        work_dir = os.path.join(os.path.dirname(RELOAD_PATH), f"ttrl_work_ensemble_{run_num+1}")
-                        df = ttt_items_to_df(ttt_items)
-                        if df is not None and {'prompt', 'correct_answer'}.issubset(df.columns):
-                            df = ensure_task_ids(df, model_path_current)
-                            res = run_ttrl(model_path_current, model_path_current, df, work_dir)
-                            if res:
-                                final_model_path = res
-                    except Exception as e:
-                        print(f" ❌ Independent TTRL ensemble {run_num+1} failed: {e}")
-                        traceback.print_exc(file=sys.stderr)
                 successful_paths.append(final_model_path)
                 _safe_gpu_clear()
             averaged_path = None
@@ -2591,7 +2472,7 @@ def main():
                     print("No active tasks. Skipping.", file=sys.stderr)
                     break
                 data_for_keys = {k: all_task_data[k] for k in cur_run_keys if k in all_task_data}
-                need_ttt = ttt_enabled or is_ttrl_enabled(model_path_current)
+                need_ttt = ttt_enabled
                 target_ttt = _S('target_total_ttt_items', 'training', 0) if need_ttt else 0
                 target_inf = _S('target_total_inference_items', 'inference', 0)
                 if model_task_groups:
@@ -2726,17 +2607,6 @@ def main():
                                 ttft_train_metrics = train_metrics
                             model_for_run = RELOAD_PATH
                             print("TTT successful. Using:", RELOAD_PATH)
-                            if is_ttrl_enabled(model_path_current):
-                                print("🎯 Starting TTRL phase ...")
-                                work_dir = os.path.abspath(os.path.join(os.path.dirname(RELOAD_PATH), "ttrl_work"))
-                                df = train_ds.to_pandas() if hasattr(train_ds, 'to_pandas') else None
-                                if df is not None and {'prompt', 'correct_answer'}.issubset(df.columns):
-                                    df = ensure_task_ids(df, model_path_current, len(cur_run_keys))
-                                    res = run_ttrl(start_model, RELOAD_PATH, df, work_dir)
-                                    if res:
-                                        model_for_run = res
-                                else:
-                                    print("⚠️ TTRL skipped: missing columns.")
                             if model_scaling_enabled and scaling_collector is not None and not ttft_only_logged:
                                 try:
                                     _run_scaling_inference_phase(
@@ -2770,22 +2640,6 @@ def main():
                         _safe_gpu_clear()
                     else:
                         print("TTT dataset empty. Skipping fine-tuning.", file=sys.stderr)
-                if ((not ttt_enabled) or (model_for_run == start_model)) and is_ttrl_enabled(model_path_current) and not model_basename.startswith('local-dummy'):
-                    print("🎯 Starting independent TTRL ...")
-                    try:
-                        work_dir = os.path.abspath(os.path.join(os.path.dirname(RELOAD_PATH), "ttrl_work"))
-                        df = ttt_items_to_df(ttt_items)
-                        if df is not None and {'prompt', 'correct_answer'}.issubset(df.columns):
-                            df = ensure_task_ids(df, model_path_current, len(cur_run_keys))
-                            res = run_ttrl(model_path_current, model_path_current, df, work_dir)
-                            if res:
-                                model_for_run = res
-                        else:
-                            print("⚠️ Independent TTRL skipped: no proper dataset.")
-                    except Exception as e:
-                        print(f"❌ Independent TTRL failed: {e}")
-                        traceback.print_exc(file=sys.stderr)
-                    _safe_gpu_clear()
                 inf_payload = {k: v for k, v in inf_data.items() if k in active_task_keys and v.get('tasks')}
                 if inf_payload:
                     if model_basename.startswith('local-dummy'):

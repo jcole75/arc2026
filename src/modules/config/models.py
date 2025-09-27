@@ -205,20 +205,6 @@ def get_ensemble_settings(model_path: Optional[str] = None) -> Dict[str, Any]:
     return {k: _resolve_scalar(v) for k, v in out.items()}
 
 
-def get_ttrl_config(model_path: str) -> Optional[Dict[str, Any]]:
-    mc = MODEL_SETTINGS.get(model_path)
-    if not mc:
-        return None
-    ttrl = mc.get('ttrl')
-    if not ttrl or not ttrl.get('enabled', False):
-        return None
-    return ttrl
-
-
-def is_ttrl_enabled(model_path: str) -> bool:
-    return get_ttrl_config(model_path) is not None
-
-
 def get_scaling_settings(model_path: Optional[str] = None) -> Dict[str, Any]:
     if model_path is None and MODEL_PATHS:
         model_path = MODEL_PATHS[0]

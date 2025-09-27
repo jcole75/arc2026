@@ -181,40 +181,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'top_k_sampling': None,
             },
         },
-        'ttrl': {
-            'enabled': False, #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
-            'beam_search': {
-                'num_beams': 4,                 # Number of beams for candidate generation
-                'num_return_sequences': 4,      # Number of candidates per input
-                'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
-                'num_beam_groups': 2,           # Beam groups for diverse search
-                'temperature': 1.2,             # Generation temperature
-                
-                # Per-task sampling strategy (replaces legacy percentage-based sampling)
-                'samples_per_task': 2,              # Number of samples per task for TTRL training
-                'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
-                'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
-                'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
-                'prefer_unparsable_as_negative': True, # Prefer unparsable generations as negative examples
-            },
-            'dpo_training': {
-                'enabled': True,                # Enable DPO training phase
-                'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
-                'num_train_epochs': 1.0,        # Number of DPO training epochs
-                'batch_size': 4,                # DPO training batch size per device
-                'beta': 0.1,                    # DPO temperature parameter
-                'reference_free': False,        # Use reference-free DPO
-                'warmup_steps': 20,             # Warmup steps for DPO
-                'gradient_accumulation_steps': 16, # Gradient accumulation for DPO
-                'weight_decay': 0.05,            # Weight decay for DPO
-                'logging_steps': 50,            # Logging frequency for DPO
-            },
-            'compatibility': {
-                'requires_ttt': False,          # TTRL can run independently without TTT
-                'run_after_ttt': True,          # Run TTRL after regular TTT phase
-                'use_ttt_model': True,          # Use TTT-trained model as starting point
-            }
-        },
         'ensembling': {
             'enable_self_ensemble': False,      # Aggregate predictions within model runs
             'enable_model_ensemble': False,     # Aggregate predictions across different models
@@ -327,37 +293,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'num_beams': None,
                 'top_p': None,
                 'top_k_sampling': None,
-            },
-        },
-        'ttrl': {
-            'enabled': env_mod.USE_TTRL,
-            'beam_search': {
-                'num_beams': 2,
-                'num_return_sequences': 2,
-                'diversity_penalty': 1.0,
-                'num_beam_groups': 2,
-                'temperature': 1.2,
-                'samples_per_task': 2,
-                'selection_strategy': 'min_max_diff',
-                'diff_method': 'rowwise_char',
-                'exclude_when_first_correct': True,
-            },
-            'dpo_training': {
-                'enabled': env_mod.USE_TTRL,
-                'learning_rate': 1e-6,
-                'num_train_epochs': 1.0,
-                'batch_size': 1,
-                'beta': 0.1,
-                'reference_free': False,
-                'warmup_steps': 20,
-                'gradient_accumulation_steps': 16,
-                'weight_decay': 0.05,
-                'logging_steps': 50,
-            },
-            'compatibility': {
-                'requires_ttt': False,
-                'run_after_ttt': True,
-                'use_ttt_model': True,
             },
         },
         'ensembling': {
@@ -490,38 +425,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 },
             },
         },
-        'ttrl': {
-            'enabled': env_mod.USE_TTRL,
-            'beam_search': {
-                'num_beams': 2,
-                'num_return_sequences': 2,
-                'diversity_penalty': 1.0,
-                'num_beam_groups': 2,
-                'temperature': 1.2,
-                'samples_per_task': 2,
-                'selection_strategy': 'min_max_diff',
-                'diff_method': 'rowwise_char',
-                'exclude_when_first_correct': True,
-                'prefer_unparsable_as_negative': True,
-            },
-            'dpo_training': {
-                'enabled': env_mod.USE_TTRL,
-                'learning_rate': 1e-6,
-                'num_train_epochs': 1.0,
-                'batch_size': 1,
-                'beta': 0.1,
-                'reference_free': False,
-                'warmup_steps': 20,
-                'gradient_accumulation_steps': 16,
-                'weight_decay': 0.05,
-                'logging_steps': 50,
-            },
-            'compatibility': {
-                'requires_ttt': False,
-                'run_after_ttt': True,
-                'use_ttt_model': True,
-            },
-        },
         'ensembling': {
             'enable_self_ensemble': True,
             'enable_model_ensemble': True,
@@ -625,38 +528,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'top_k_sampling': None,
             },
         },
-        'ttrl': {
-            'enabled': env_mod.USE_TTRL,
-            'beam_search': {
-                'num_beams': 2,
-                'num_return_sequences': 2,
-                'diversity_penalty': 1.0,
-                'num_beam_groups': 2,
-                'temperature': 1.2,
-                'samples_per_task': 2,
-                'selection_strategy': 'min_max_diff',
-                'diff_method': 'rowwise_char',
-                'exclude_when_first_correct': True,
-                'prefer_unparsable_as_negative': True,
-            },
-            'dpo_training': {
-                'enabled': env_mod.USE_TTRL,
-                'learning_rate': 1e-6,
-                'num_train_epochs': 1.0,
-                'batch_size': 1,
-                'beta': 0.1,
-                'reference_free': False,
-                'warmup_steps': 20,
-                'gradient_accumulation_steps': 16,
-                'weight_decay': 0.05,
-                'logging_steps': 50,
-            },
-            'compatibility': {
-                'requires_ttt': False,
-                'run_after_ttt': True,
-                'use_ttt_model': True,
-            },
-        },
         'ensembling': {
             'enable_self_ensemble': True,
             'enable_model_ensemble': True,
@@ -755,38 +626,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'min_batch_size': 1,
             'max_oom_retries': 5,
         },
-        'ttrl': {
-            'enabled': env_mod.USE_TTRL,
-            'beam_search': {
-                'num_beams': 2,
-                'num_return_sequences': 2,
-                'diversity_penalty': 1.0,
-                'num_beam_groups': 2,
-                'temperature': 1.2,
-                'samples_per_task': 2,
-                'selection_strategy': 'min_max_diff',
-                'diff_method': 'rowwise_char',
-                'exclude_when_first_correct': True,
-                'prefer_unparsable_as_negative': True,
-            },
-            'dpo_training': {
-                'enabled': env_mod.USE_TTRL,
-                'learning_rate': 1e-6,
-                'num_train_epochs': 1.0,
-                'batch_size': 1,
-                'beta': 0.1,
-                'reference_free': False,
-                'warmup_steps': 20,
-                'gradient_accumulation_steps': 16,
-                'weight_decay': 0.05,
-                'logging_steps': 50,
-            },
-            'compatibility': {
-                'requires_ttt': False,
-                'run_after_ttt': True,
-                'use_ttt_model': True,
-            },
-        },
         'ensembling': {
             'enable_self_ensemble': True,
             'enable_model_ensemble': True,
@@ -869,37 +708,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'oom_reduction_factor': 0.5,
             'min_batch_size': 1,
             'max_oom_retries': 3,
-        },
-        'ttrl': {
-            'enabled': False,
-            'beam_search': {
-                'num_beams': 4,
-                'num_return_sequences': 4,
-                'diversity_penalty': 1.0,
-                'num_beam_groups': 2,
-                'temperature': 1.2,
-                'samples_per_task': 10,
-                'selection_strategy': 'min_max_diff',
-                'diff_method': 'rowwise_char',
-                'exclude_when_first_correct': True,
-            },
-            'dpo_training': {
-                'enabled': True,
-                'learning_rate': 1e-6,
-                'num_train_epochs': 1.0,
-                'batch_size': 4,
-                'beta': 0.1,
-                'reference_free': False,
-                'warmup_steps': 20,
-                'gradient_accumulation_steps': 16,
-                'weight_decay': 0.05,
-                'logging_steps': 50,
-            },
-            'compatibility': {
-                'requires_ttt': False,
-                'run_after_ttt': True,
-                'use_ttt_model': True,
-            }
         },
         'ensembling': {
             'enable_self_ensemble': True,
@@ -984,15 +792,3 @@ def get_ensemble_settings(model_path: Optional[str] = None) -> Dict[str, Any]:
     return {k: _resolve_scalar(v) for k, v in out.items()}
 
 
-def get_ttrl_config(model_path: str) -> Optional[Dict[str, Any]]:
-    mc = MODEL_SETTINGS.get(model_path)
-    if not mc:
-        return None
-    ttrl = mc.get('ttrl')
-    if not ttrl or not ttrl.get('enabled', False):
-        return None
-    return ttrl
-
-
-def is_ttrl_enabled(model_path: str) -> bool:
-    return get_ttrl_config(model_path) is not None

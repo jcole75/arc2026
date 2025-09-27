@@ -136,9 +136,6 @@ run_inference_worker.py
 run_training.py
 actual_model_pipeline_test/
 
-# TTRL inspection datasets
-ttrl_datasets/
-
 # Generated single task augmentation reports
 single_task_augmentation/
 single_task_aug/
@@ -197,10 +194,8 @@ data/training/
 data/pretrain_smoke.csv
 arc-challenge-research-409722-11f2aabc510a.json
 eval_arc_1_5_100_easy.csv
-ttrl_datasets/ttrl_input_t5gemma-s-s-ul2_20250903_041306.csv
 .venv/
 test_reports
-ttrl_work
 llama*
 mixup_combine_decoder_voting_test
 model_pretrained/

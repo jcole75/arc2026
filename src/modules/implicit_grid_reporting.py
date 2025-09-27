@@ -184,18 +184,6 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
     for c in combinations:
         for k in (c.get('parameters_used') or {}).keys():
             all_params.add(k)
-    agg_enabled = None
-    if 'ttrl.enabled' in all_params:
-        agg_enabled = _group_and_collapse(combinations, 'ttrl.enabled')
-    # Beam samples per task
-    agg_samples = None
-    key_samples = None
-    for cand in ['ttrl.beam_search.samples_per_task', 'ttrl.samples_per_task']:
-        if cand in all_params:
-            key_samples = cand
-            agg_samples = _group_and_collapse(combinations, cand)
-            break
-
     rows_html = []
     for c in sorted_combos:
         def _label_for(k: str) -> str:

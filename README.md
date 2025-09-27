@@ -287,8 +287,6 @@ arc2025solution/
 │   ├── CONFIGURATION_GUIDE.md
 │   ├── GEMINI.md                     # Gemini agent instructions
 │   ├── NEAR_MISS_ANALYSIS.md         # Near miss analysis report
-│   ├── TTRL_IMPLEMENTATION_SUMMARY.md
-│   ├── TTRL_PERCENTAGE_SAMPLING.md
 │   ├── agents.md                     # AI agent quickstart guide
 │   └── [additional documentation files]
 ├── scripts/                        # Utility scripts
@@ -298,8 +296,7 @@ arc2025solution/
 ├── tests/
 │   └── integration/
 │       ├── test_actual_model_pipeline.py
-│       ├── test_actual_model_pipeline_with_html.py
-│       └── test_ttrl.py
+│       └── test_actual_model_pipeline_with_html.py
 ├── model_fine_tuned/              # Fine-tuned model artifacts
 ├── model_fine_tuned_averaged/     # Averaged model artifacts
 ├── run_logs/                      # Execution logs

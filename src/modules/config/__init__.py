@@ -108,9 +108,7 @@ MODEL_CONFIG_SOURCES = _models.MODEL_CONFIG_SOURCES
 get_model_type = _models.get_model_type
 get_nested_setting = _models.get_nested_setting
 get_ensemble_settings = _models.get_ensemble_settings
-get_ttrl_config = _models.get_ttrl_config
 get_scaling_settings = _models.get_scaling_settings
-is_ttrl_enabled = _models.is_ttrl_enabled
 
 # Re-exports: augmentation
 AUGMENTATION_CONFIG = _aug.AUGMENTATION_CONFIG

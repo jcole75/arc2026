@@ -155,40 +155,6 @@ MODEL_CONFIG: Dict[str, Any] = {
             },
         },
     },
-    'ttrl': {
-        'enabled': False, #env_mod.USE_TTRL,                    # Enable TTRL (Test-Time Reinforcement Learning) phase
-        'beam_search': {
-            'num_beams': 4,                 # Number of beams for candidate generation
-            'num_return_sequences': 4,      # Number of candidates per input
-            'diversity_penalty': 1.0,       # Diversity penalty for diverse beam search
-            'num_beam_groups': 2,           # Beam groups for diverse search
-            'temperature': 1.2,             # Generation temperature
-
-            # Per-task sampling strategy (replaces legacy percentage-based sampling)
-            'samples_per_task': 10,               # Number of samples per task for TTRL training
-            'selection_strategy': 'min_diff', # Strategy for selecting candidates: 'max_diff', 'min_diff', 'min_max_diff'
-            'diff_method': 'rowwise_char',      # Method for calculating difference: 'rowwise_char', 'wordwise'
-            'exclude_when_first_correct': True,  # Exclude items from TTRL training when first generation is correct
-            'prefer_unparsable_as_negative': True, # Prefer unparsable generations as negative examples
-        },
-        'dpo_training': {
-            'enabled': env_mod.USE_TTRL,                # Enable DPO training phase
-            'learning_rate': 1e-6,         # Lower learning rate for DPO fine-tuning
-            'num_train_epochs': 1.0,        # Number of DPO training epochs
-            'batch_size': 5,                # DPO training batch size per device
-            'beta': 0.6,                    # DPO temperature parameter
-            'reference_free': False,        # Use reference-free DPO
-            'warmup_steps': 5,             # Warmup steps for DPO
-            'gradient_accumulation_steps': 2, # Gradient accumulation for DPO
-            'weight_decay': 0.05,            # Weight decay for DPO
-            'logging_steps': 50,            # Logging frequency for DPO
-        },
-        'compatibility': {
-            'requires_ttt': False,          # TTRL can run independently without TTT
-            'run_after_ttt': True,          # Run TTRL after regular TTT phase
-            'use_ttt_model': True,          # Use TTT-trained model as starting point
-        }
-    },
     'ensembling': {
         'enable_self_ensemble': True,
         'enable_model_ensemble': True,

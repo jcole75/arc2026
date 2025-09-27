@@ -64,7 +64,7 @@ def write_report(run_label: str, summary: Dict[str, object], output_dir: Path) -
         f"# Scaling Run {run_label}",
         "",
         f"- Phases logged: {summary.get('phase_count', 0)}",
-        f"- Phase names: {', '.join(summary.get('phases', []))}",
+        f"- Phase names: {', '.join(str(p) for p in summary.get('phases', []) if p is not None)}",
         f"- Tokens processed (sum): {summary.get('tokens_total', 0.0):.2f}",
     ]
     report_path.write_text("\n".join(lines) + "\n")
