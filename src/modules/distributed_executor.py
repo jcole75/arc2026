@@ -42,28 +42,6 @@ def train_distributed(model_path: str, dataset, reload_path: str, train_args: Di
     else:
         print(f"Detected seq2seq: {model_path}")
 
-    # Load attention settings
-    try:
-        settings = config.MODEL_SETTINGS.get(model_path, {})
-        flash = settings.get('general', {}).get('flash_attention', {})
-        train_args.update({
-            'flash_attention_enabled': flash.get('enabled', False),
-            'flash_attention_require_fp16_bf16': flash.get('require_fp16_bf16', True),
-            'flash_attention_fallback_on_error': flash.get('fallback_on_error', True),
-            'sdpa_attention_enabled': True,
-            'sdpa_attention_fallback_on_error': True
-        })
-        print(f"{'Flash' if train_args['flash_attention_enabled'] else 'Standard'} attention enabled for {model_path}")
-    except Exception as e:
-        print(f"Warning: Failed loading attention settings for {model_path}: {e}")
-        train_args.update({
-            'flash_attention_enabled': False,
-            'flash_attention_require_fp16_bf16': True,
-            'flash_attention_fallback_on_error': True,
-            'sdpa_attention_enabled': True,
-            'sdpa_attention_fallback_on_error': True
-        })
-
     if config.USE_FLAX:
         target_device = "tpu" if config.USE_TPU else "gpu"
         return train_distributed_flax(model_path, dataset, reload_path, train_args, target_device)
@@ -281,7 +259,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
 
     cmd.extend([script, "--model_path", model_path, "--train_data_path", TRAIN_DATA_DISK_PATH, "--reload_path", reload_path])
 
-    bool_keys = ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm', 'add_gradient_noise', 'flash_attention_enabled', 'flash_attention_require_fp16_bf16', 'flash_attention_fallback_on_error']
+    bool_keys = ['use_gradient_checkpointing', 'use_mixed_precision', 'use_bf16', 'use_fp16', 'use_torch_compile', 'tokenizer_dropout_enabled', 'enable_token_filtering', 'filter_tokens_early', 'is_causal_lm', 'add_gradient_noise']
     for key in bool_keys:
         if train_args.get(key):
             cmd.append(f"--{key}")
@@ -352,21 +330,7 @@ def predict_distributed(model_path: str, infer_data: Dict, keys: List[str], sett
     else:
         print(f"Detected seq2seq for inference: {model_path}")
 
-    try:
-        flash = config.MODEL_SETTINGS.get(model_path, {}).get('general', {}).get('flash_attention', {})
-        settings.update({
-            'flash_attention_enabled': flash.get('enabled', False),
-            'flash_attention_require_fp16_bf16': flash.get('require_fp16_bf16', True),
-            'flash_attention_fallback_on_error': flash.get('fallback_on_error', True)
-        })
-        print(f"{'Flash' if settings['flash_attention_enabled'] else 'Standard'} attention for inference {model_path}")
-    except Exception as e:
-        print(f"Warning: Failed loading attention settings: {e}")
-        settings.update({
-            'flash_attention_enabled': False,
-            'flash_attention_require_fp16_bf16': True,
-            'flash_attention_fallback_on_error': True
-        })
+
 
     if config.USE_FLAX:
         target_device = "tpu" if config.USE_TPU else "gpu"

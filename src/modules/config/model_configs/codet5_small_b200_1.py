@@ -80,16 +80,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         },
         'add_gradient_noise': False,
         'gradient_noise_scale': 0.001,
-        'augmentation_scaling': {
-            'max_ttt_augs_per_task': 290,
-            'max_inference_augs_per_task': 116,
-            'scale_targets_with_tasks': False,
-            'target_scaling_factor': 0.6,
-            'min_total_targets': 200,
-            'ttt_aug_item_max_multiplier': 1.0,
-            'inference_aug_item_max_multiplier': 1.0,
-            'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
-        },
         # Refine training configuration
         'refine': {
             'enabled': True,

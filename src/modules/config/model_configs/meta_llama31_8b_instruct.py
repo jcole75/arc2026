@@ -19,11 +19,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'ttt_enabled': True,
         'max_length': 3000,
         'enable_token_filtering': True,
-        'flash_attention': {
-            'enabled': False,
-            'require_fp16_bf16': True,
-            'fallback_on_error': True,
-        },
     },
     'training': {
         'self_ensemble_count': 1,
@@ -43,16 +38,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'use_torch_compile': False,
         'add_gradient_noise': False,
         'gradient_noise_scale': 0.001,
-        'augmentation_scaling': {
-            'max_ttt_augs_per_task': 200,
-            'max_inference_augs_per_task': 200,
-            'scale_targets_with_tasks': False,
-            'target_scaling_factor': 0.6,
-            'min_total_targets': 100,
-            'ttt_aug_item_max_multiplier': 1.0,
-            'inference_aug_item_max_multiplier': 1.0,
-            'low_item_threshold': 0,
-        },
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,

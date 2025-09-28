@@ -31,15 +31,6 @@ MODEL_CONFIG: Dict[str, Any] = {
             'train': {'enabled': True, 'rate': 0.2},
             'inference': {'enabled': False, 'rate': 0.1},
         },
-        'flash_attention': {
-            'enabled': False,
-            'require_fp16_bf16': True,
-            'fallback_on_error': True,
-        },
-        'sdpa_attention': {
-            'enabled': False,
-            'fallback_on_error': True,
-        },
     },
     'training': {
         'self_ensemble_count': env_mod.SE,
@@ -87,16 +78,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         },
         'add_gradient_noise': False,
         'gradient_noise_scale': 0.001,
-        'augmentation_scaling': {
-            'max_ttt_augs_per_task': 400,
-            'max_inference_augs_per_task': 400,
-            'scale_targets_with_tasks': False,
-            'target_scaling_factor': 0.6,
-            'min_total_targets': 2000,
-            'ttt_aug_item_max_multiplier': 1.0,
-            'inference_aug_item_max_multiplier': 1.0,
-            'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
-        },
         'refine': {
             'enabled': False,
             'train_prob': 0.30,
@@ -107,12 +88,6 @@ MODEL_CONFIG: Dict[str, Any] = {
             'add_confidence_masks': True,
             # Added extended refine training options from small model for parity (defaults chosen to match large model intent)
             'mask_mode': 'random_uniform',
-            'mode_b_enable': False,
-            'mode_b_fraction': 0.40,
-            'mode_b_init': 'mixed',
-            'mode_b_random_corrupt_min': 0.30,
-            'mode_b_random_corrupt_max': 0.70,
-            'mode_b_zero_start_prob': 0.05,
             'prompt_mask_enable': True,
             'prompt_mask_frac_start': 0.20,
             'prompt_mask_frac_end': 0.05,
@@ -149,7 +124,6 @@ MODEL_CONFIG: Dict[str, Any] = {
                 # Extra inference refine controls for parity
                 'iterative_steps': 2,
                 'stop_if_stable_for': 2,
-                'mode_b_init_at_inference': 'mixed',
             },
             'after_vote': {
                 'enabled': False,
@@ -160,8 +134,6 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'mask_frac_start': 0.70,
                 'mask_frac_end': 0.40,
                 'add_confidence_masks': True,
-                'mode_b_enable': False,
-                'mode_b_init': 'from_test_input',
                 'stop_if_stable_for': 2,
                 'temperature': None,
                 'num_beams': None,

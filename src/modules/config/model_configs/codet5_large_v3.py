@@ -18,8 +18,8 @@ MODEL_CONFIG: Dict[str, Any] = {
         'airv_enabled': True,
         'ttt_enabled': True,
         'max_input_length': 3400,
-        'max_target_length': 600,
-        'max_generation_length': 600,
+        'max_target_length': 650,
+        'max_generation_length': 650,
         'enable_token_filtering': True,
         'filter_tokens_early': False,
         'force_from_flax': False,
@@ -29,21 +29,12 @@ MODEL_CONFIG: Dict[str, Any] = {
             'train': {'enabled': True, 'rate': 0.2},
             'inference': {'enabled': False, 'rate': 0.1},
         },
-        'flash_attention': {
-            'enabled': False,
-            'require_fp16_bf16': True,
-            'fallback_on_error': True,
-        },
-        'sdpa_attention': {
-            'enabled': False,
-            'fallback_on_error': True,
-        },
     },
     'training': {
         'self_ensemble_count': env_mod.SE,
         'task_group_size': env_mod.GROUP_SIZE,
         'model_averaging': False,
-        'learning_rate': 1e-4,
+        'learning_rate': 8e-5,
         'weight_decay': 0.01,
         'num_train_epochs': 1,
         'gradient_accumulation_steps': 16,
@@ -65,19 +56,9 @@ MODEL_CONFIG: Dict[str, Any] = {
         'eos_weight': 1.0,
         'position_weight_scheme': 'none',
         'position_weight_max': 1.0,
-        'augmentation_scaling': {
-            'max_ttt_augs_per_task': 400,
-            'max_inference_augs_per_task': 400,
-            'scale_targets_with_tasks': False,
-            'target_scaling_factor': 0.6,
-            'min_total_targets': 2000,
-            'ttt_aug_item_max_multiplier': 1.0,
-            'inference_aug_item_max_multiplier': 1.0,
-            'low_item_threshold': 0,
-        },
         # Refine training configuration
         'refine': {
-            'enabled': True,
+            'enabled': False,
             'train_prob': 0.80,          # fraction of TTT rows converted to refine pairs
             'iterative_steps': 4,        # refine passes at inference
             'mask_frac_start': 0.70,     # corruption fraction schedule (start)
@@ -85,13 +66,6 @@ MODEL_CONFIG: Dict[str, Any] = {
             'mask_mode': 'random_uniform', # corruption schedule sampler
             'arc_only': True,            # only build refine rows for ARC prompts
             'add_confidence_masks': True, # reserved flag; Mode-A only
-            # Mode-B (grid repair) settings
-            'mode_b_enable': False,
-            'mode_b_fraction': 0.40,
-            'mode_b_init': 'mixed',      # 'from_test_input' | 'random' | 'zeros' | 'mixed'
-            'mode_b_random_corrupt_min': 0.30,
-            'mode_b_random_corrupt_max': 0.70,
-            'mode_b_zero_start_prob': 0.05,
             # Independent prompt masking
             'prompt_mask_enable': True,
             'prompt_mask_frac_start': 0.15,
@@ -103,9 +77,9 @@ MODEL_CONFIG: Dict[str, Any] = {
     },
     'inference': {
         'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-        'eval_batch_size': 9 if not env_mod.USE_FLAX else 9,
-        'num_beams': 4,
-        'num_return_sequences': 4,
+        'eval_batch_size': 4 if not env_mod.USE_FLAX else 9,
+        'num_beams': 2,
+        'num_return_sequences': 2,
         'top_k': 50,
         'top_p': 0.95,
         'temperature': 0.0,
@@ -121,10 +95,9 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_oom_retries': 5,
         'refine': {
             'during': {
-                'enabled': True,  # allow inference-time refine (overrides training.refine if desired)
+                'enabled': False,  # allow inference-time refine (overrides training.refine if desired)
                 'iterative_steps': 4,
                 'stop_if_stable_for': 2,
-                'mode_b_init_at_inference': 'mixed', # 'from_test_input' | 'random' | 'zeros' | 'mixed'
             },
             'after_vote': {
                 'enabled': False,
@@ -135,8 +108,6 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'mask_frac_start': 0.70,  # corruption schedule start
                 'mask_frac_end': 0.40,    # corruption schedule end
                 'add_confidence_masks': False, # reserved flag; not used yet
-                'mode_b_enable': False,
-                'mode_b_init': 'from_test_input',
                 'stop_if_stable_for': 2,
                 # optional overrides for generation during refine
                 'temperature': None,

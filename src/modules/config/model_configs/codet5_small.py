@@ -83,16 +83,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         },
         'add_gradient_noise': False,
         'gradient_noise_scale': 0.001,
-        'augmentation_scaling': {
-            'max_ttt_augs_per_task': 290,
-            'max_inference_augs_per_task': 116,
-            'scale_targets_with_tasks': False,
-            'target_scaling_factor': 0.6,
-            'min_total_targets': 200,
-            'ttt_aug_item_max_multiplier': 1.0,
-            'inference_aug_item_max_multiplier': 1.0,
-            'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
-        },
         # Refine training configuration
         'refine': {
             'enabled': False,
@@ -103,13 +93,6 @@ MODEL_CONFIG: Dict[str, Any] = {
             'mask_mode': 'random_uniform', # corruption schedule sampler
             'arc_only': True,            # only build refine rows for ARC prompts
             'add_confidence_masks': True, # reserved flag; Mode-A only
-            # Mode-B (grid repair) settings
-            'mode_b_enable': False,
-            'mode_b_fraction': 0.40,
-            'mode_b_init': 'mixed',      # 'from_test_input' | 'random' | 'zeros' | 'mixed'
-            'mode_b_random_corrupt_min': 0.30,
-            'mode_b_random_corrupt_max': 0.70,
-            'mode_b_zero_start_prob': 0.05,
             # Independent prompt masking
             'prompt_mask_enable': True,
             'prompt_mask_frac_start': 0.20,
@@ -148,7 +131,6 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'enabled': False,  # allow inference-time refine (overrides training.refine if desired)
                 'iterative_steps': 5,
                 'stop_if_stable_for': 2,
-                'mode_b_init_at_inference': 'mixed', # 'from_test_input' | 'random' | 'zeros' | 'mixed'
             },
             'after_vote': {
                 'enabled': False,
@@ -159,8 +141,6 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'mask_frac_start': 0.70,  # corruption schedule start
                 'mask_frac_end': 0.40,    # corruption schedule end
                 'add_confidence_masks': False, # reserved flag; not used yet
-                'mode_b_enable': False,
-                'mode_b_init': 'from_test_input',
                 'stop_if_stable_for': 2,
                 # optional overrides for generation during refine
                 'temperature': None,

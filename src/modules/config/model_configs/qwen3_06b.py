@@ -26,15 +26,6 @@ MODEL_CONFIG: Dict[str, Any] = {
             'inference': {'enabled': True, 'rate': 0.1},
         },
         # Optional optimized attention controls
-        'flash_attention': {
-            'enabled': False,
-            'require_fp16_bf16': True,
-            'fallback_on_error': True,
-        },
-        'sdpa_attention': {
-            'enabled': False,
-            'fallback_on_error': True,
-        },
     },
     'training': {
         'self_ensemble_count': env_mod.SE,
@@ -62,16 +53,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'eos_weight': 1.0,
         'position_weight_scheme': 'none',
         'position_weight_max': 1.0,
-        'augmentation_scaling': {
-            'max_ttt_augs_per_task': 300,
-            'max_inference_augs_per_task': 120,
-            'scale_targets_with_tasks': False,
-            'target_scaling_factor': 0.6,
-            'min_total_targets': 200,
-            'ttt_aug_item_max_multiplier': 1.0,
-            'inference_aug_item_max_multiplier': 1.0,
-            'low_item_threshold': 0,
-        },
         'refine': {
             'enabled': True,
             'train_prob': 0.20,

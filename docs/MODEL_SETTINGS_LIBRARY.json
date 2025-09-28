@@ -40,16 +40,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 100,
-                "max_inference_augs_per_task": 50,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 500,
-                "ttt_aug_item_max_multiplier": 1.0,
-                "inference_aug_item_max_multiplier": 1.0,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 20000,
@@ -96,11 +86,6 @@
                     "rate": 0.1
                 }
             },
-            "flash_attention": {
-                "enabled": true,
-                "require_fp16_bf16": true,
-                "fallback_on_error": true
-            }
         },
         "training": {
             "self_ensemble_count": 1,
@@ -121,16 +106,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 290,
-                "max_inference_augs_per_task": 116,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 2000,
-                "ttt_aug_item_max_multiplier": 1.2,
-                "inference_aug_item_max_multiplier": 1.1,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 20000,
@@ -199,16 +174,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 290,
-                "max_inference_augs_per_task": 116,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 200,
-                "ttt_aug_item_max_multiplier": 1.0,
-                "inference_aug_item_max_multiplier": 1.0,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 20000,
@@ -256,11 +221,6 @@
                     "rate": 0.1
                 }
             },
-            "flash_attention": {
-                "enabled": true,
-                "require_fp16_bf16": true,
-                "fallback_on_error": true
-            }
         },
         "training": {
             "self_ensemble_count": 1,
@@ -280,16 +240,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 290,
-                "max_inference_augs_per_task": 116,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 2000,
-                "ttt_aug_item_max_multiplier": 1.2,
-                "inference_aug_item_max_multiplier": 1.1,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 20000,
@@ -357,16 +307,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 290,
-                "max_inference_augs_per_task": 116,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 200,
-                "ttt_aug_item_max_multiplier": 1.0,
-                "inference_aug_item_max_multiplier": 1.0,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 20000,
@@ -415,11 +355,6 @@
                     "rate": 0.1
                 }
             },
-            "flash_attention": {
-                "enabled": true,
-                "require_fp16_bf16": true,
-                "fallback_on_error": true
-            }
         },
         "training": {
             "self_ensemble_count": 2,
@@ -442,16 +377,6 @@
             "gradient_noise_scale": 0.001,
             "min_ttt_augmentations": 90,
             "max_ttt_augmentations": 100,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 290,
-                "max_inference_augs_per_task": 116,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 2000,
-                "ttt_aug_item_max_multiplier": 1.2,
-                "inference_aug_item_max_multiplier": 1.1,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 20000,
@@ -488,11 +413,6 @@
             "ttt_enabled": true,
             "max_length": 1200,
             "enable_token_filtering": false,
-            "flash_attention": {
-                "enabled": false,
-                "require_fp16_bf16": true,
-                "fallback_on_error": true
-            }
         },
         "training": {
             "self_ensemble_count": 1,
@@ -511,16 +431,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 200,
-                "max_inference_augs_per_task": 200,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 100,
-                "ttt_aug_item_max_multiplier": 1.0,
-                "inference_aug_item_max_multiplier": 1.0,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 20000,
@@ -583,16 +493,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 50,
-                "max_inference_augs_per_task": 25,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 100,
-                "ttt_aug_item_max_multiplier": 1.0,
-                "inference_aug_item_max_multiplier": 1.0,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 2000,
@@ -655,16 +555,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 290,
-                "max_inference_augs_per_task": 116,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 2000,
-                "ttt_aug_item_max_multiplier": 1.2,
-                "inference_aug_item_max_multiplier": 1.1,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 5000,
@@ -733,16 +623,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 290,
-                "max_inference_augs_per_task": 116,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 2000,
-                "ttt_aug_item_max_multiplier": 1.2,
-                "inference_aug_item_max_multiplier": 1.1,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 20000,
@@ -811,16 +691,6 @@
             "use_torch_compile": false,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 290,
-                "max_inference_augs_per_task": 116,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 0.6,
-                "min_total_targets": 2000,
-                "ttt_aug_item_max_multiplier": 1.2,
-                "inference_aug_item_max_multiplier": 1.1,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 20000,
@@ -857,11 +727,6 @@
             "max_generation_length": 256,
             "enable_token_filtering": true,
             "filter_tokens_early": true,
-            "flash_attention": {
-                "enabled": false,
-                "require_fp16_bf16": true,
-                "fallback_on_error": true
-            }
         },
         "training": {
             "self_ensemble_count": 2,
@@ -870,16 +735,6 @@
             "target_total_ttt_items": 10,
             "add_gradient_noise": false,
             "gradient_noise_scale": 0.001,
-            "augmentation_scaling": {
-                "max_ttt_augs_per_task": 5,
-                "max_inference_augs_per_task": 3,
-                "scale_targets_with_tasks": false,
-                "target_scaling_factor": 1.0,
-                "min_total_targets": 5,
-                "ttt_aug_item_max_multiplier": 1.0,
-                "inference_aug_item_max_multiplier": 1.0,
-                "low_item_threshold": 0
-            }
         },
         "inference": {
             "target_total_inference_items": 10,

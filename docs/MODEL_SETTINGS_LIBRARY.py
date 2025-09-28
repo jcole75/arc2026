@@ -41,16 +41,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 200,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -94,11 +84,6 @@ MODEL_SETTINGS = {
                     'rate': 0.1,
                 }
             },
-            'flash_attention': {
-                'enabled': True,  # Enable Flash Attention for memory efficiency and speed
-                'require_fp16_bf16': True,  # Require fp16/bf16 precision for Flash Attention
-                'fallback_on_error': True,  # Fall back to standard attention if Flash Attention fails
-            },
         },
         'training': {
             'self_ensemble_count': 1,
@@ -119,16 +104,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 0 if TEST_MODE else 0  # Disabled early termination to ensure all ensemble runs complete
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -179,11 +154,6 @@ MODEL_SETTINGS = {
                     'rate': 0.1,
                 }
             },
-            'flash_attention': {
-                'enabled': True,  # Enable Flash Attention for memory efficiency and speed
-                'require_fp16_bf16': True,  # Require fp16/bf16 precision for Flash Attention
-                'fallback_on_error': True,  # Fall back to standard attention if Flash Attention fails
-            },
         },
         'training': {
             'self_ensemble_count': 3,
@@ -204,16 +174,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 0 if TEST_MODE else 0  # Disabled early termination to ensure all ensemble runs complete
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -263,11 +223,6 @@ MODEL_SETTINGS = {
                     'rate': 0.1,
                 }
             },
-            'flash_attention': {
-                'enabled': True,  # Enable Flash Attention for memory efficiency and speed
-                'require_fp16_bf16': True,  # Require fp16/bf16 precision for Flash Attention
-                'fallback_on_error': True,  # Fall back to standard attention if Flash Attention fails
-            },
         },
         'training': {
             'self_ensemble_count': 1,
@@ -287,16 +242,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 0 if TEST_MODE else 0  # Disabled early termination to ensure all ensemble runs complete
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -366,16 +311,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 200,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -446,16 +381,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 200,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0  # Disabled early termination to ensure all ensemble runs complete
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -499,11 +424,6 @@ MODEL_SETTINGS = {
                 'train': { 'enabled': False, 'rate': 0.1 },
                 'inference': { 'enabled': False, 'rate': 0.1 }
             },
-            'flash_attention': {
-                'enabled': True,  # Enable Flash Attention for memory efficiency and speed
-                'require_fp16_bf16': True,  # Require fp16/bf16 precision for Flash Attention
-                'fallback_on_error': True,  # Fall back to standard attention if Flash Attention fails
-            },
         },
         'training': {
             'self_ensemble_count': 2,
@@ -526,16 +446,6 @@ MODEL_SETTINGS = {
             'gradient_noise_scale': 0.001,
             'min_ttt_augmentations': 4 if TEST_MODE else 90,
             'max_ttt_augmentations': 4 if TEST_MODE else 100,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 0 if TEST_MODE else 0
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -574,11 +484,6 @@ MODEL_SETTINGS = {
             'ttt_enabled': True,
             'max_length': 1200,
             'enable_token_filtering': False,
-            'flash_attention': {
-                'enabled': False,  # Disabled for causal LM models - may need different implementation
-                'require_fp16_bf16': True,
-                'fallback_on_error': True,
-            },
         },
         'training': {
             'self_ensemble_count': 1, 
@@ -597,16 +502,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 200,
-                'max_inference_augs_per_task': 200,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 100,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0 if TEST_MODE else 0
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -669,16 +564,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 50,
-                'max_inference_augs_per_task': 25,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 100,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0 if TEST_MODE else 0
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 2000,
@@ -743,16 +628,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 0 if TEST_MODE else 0
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 5000,
@@ -823,16 +698,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 0 if TEST_MODE else 0
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -903,16 +768,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 290,
-                'max_inference_augs_per_task': 116,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.2,
-                'inference_aug_item_max_multiplier': 1.1,
-                'low_item_threshold': 0 if TEST_MODE else 0
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -982,16 +837,6 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 100,
-                'max_inference_augs_per_task': 50,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 500,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0 if TEST_MODE else 0
-            },
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -1030,11 +875,6 @@ MODEL_SETTINGS = {
             'max_generation_length': 256,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
             'filter_tokens_early': True,     # When token filtering is enabled, filter early for local testing
-            'flash_attention': {
-                'enabled': False,  # Disabled for local dummy model
-                'require_fp16_bf16': True,
-                'fallback_on_error': True,
-            },
         },
         'training': {
             'self_ensemble_count': 2,
@@ -1043,16 +883,6 @@ MODEL_SETTINGS = {
             'target_total_ttt_items': 10,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 5,
-                'max_inference_augs_per_task': 3,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 1.0,
-                'min_total_targets': 5,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0 if TEST_MODE else 0
-            },
         },
         'inference': {
             'target_total_inference_items': 10,

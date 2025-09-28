@@ -37,16 +37,16 @@ except Exception:  # pragma: no cover - script mode fallback
 apply_t5gemma_config_patch("inference_worker")
 
 try:
-    from .grid_utils import makeprompt, prompt_to_arc_task, grid_to_string, is_grid, text_to_grid_string, grid_string_to_grid, output_to_grid
+    from .grid_utils import makeprompt, output_to_grid
     from .transformations import mix_augms
     from . import config  # noqa: F401
-    from .refine_utils import build_refine_prompt, build_grid_state_refine_prompt
+    from .refine_utils import build_refine_prompt
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from grid_utils import makeprompt, prompt_to_arc_task, grid_to_string, is_grid, text_to_grid_string, grid_string_to_grid, output_to_grid
+    from grid_utils import makeprompt, output_to_grid
     from transformations import mix_augms
     import config  # noqa: F401
-    from refine_utils import build_refine_prompt, build_grid_state_refine_prompt
+    from refine_utils import build_refine_prompt
 
 try:
     from .terminal_vis import draw_grid_terminal  # type: ignore
@@ -175,8 +175,7 @@ def _emit_preview_sample(label: str, prompt: str, raw_text: str, worker_settings
 def get_model(
     model_path, rank, use_torch_compile=False, model_type="seq2seq", is_causal_lm=False,
     tokenizer_dropout_enabled=False, tokenizer_dropout_rate=0.1,
-    flash_attention_enabled=False, flash_attention_require_fp16_bf16=True,
-    flash_attention_fallback_on_error=True, attn_implementation=None,
+    attn_implementation=None,
 ):
     device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
     ms = getattr(config, 'MODEL_SETTINGS', {}).get(model_path, {}) or {}
@@ -472,16 +471,11 @@ def dynamic_batch_worker(items_with_prompts, max_tokens_per_batch: int):
     return batches
 
 # =============================== Refine ===============================
-def _resolve_hw(state_str: str, fallback_hw: Tuple[int,int]) -> Tuple[int,int]:
-    g = grid_string_to_grid(state_str); 
-    return (len(g), len(g[0])) if g else (fallback_hw if (fallback_hw and fallback_hw[0] and fallback_hw[1]) else (1,1))
-
 def refine_predict_iterative_batch(model, tokenizer, device, base_prompts, drafts, steps=2, *,
                                    num_beams=1, temperature=0.0, top_k=None, top_p=None,
                                    max_generation_length=600, max_input_length=2048, use_mixed_precision=False,
                                    model_type="seq2seq", is_causal_lm=False, max_length=4096,
-                                   stop_if_stable_for=2, mode_b_enabled=False, mode_b_init="zero_shot",
-                                   mode_b_initial_states: Optional[List[Any]] = None):
+                                   stop_if_stable_for=2):
     """Iterative refine; accepts drafts as flat list or list-of-lists; returns same layout."""
     if not base_prompts or not drafts: return drafts
     # normalize drafts layout
@@ -490,27 +484,6 @@ def refine_predict_iterative_batch(model, tokenizer, device, base_prompts, draft
     prev = [row[:] for row in grouped]; cur = [row[:] for row in grouped]
     stable = [[1]*len(row) for row in grouped]; active = [[True]*len(row) for row in grouped]
 
-    # optional Mode-B contexts
-    ctxs: List[List[Optional[dict]]] = [[None]*len(row) for row in grouped]
-    if mode_b_enabled:
-        for i in range(B):
-            try:
-                task = prompt_to_arc_task(base_prompts[i])
-                test = (task.get('test') or [{}])[0] if task else {}
-                ti = test.get('input')
-                h,w = (len(ti), len(ti[0])) if is_grid(ti) else (1,1)
-                test_str = grid_to_string(ti) if is_grid(ti) else None
-                zero_str = grid_to_string([[0]*w for _ in range(h)]) if (h and w) else test_str
-            except Exception:
-                h,w,test_str,zero_str=(1,1,None,None)
-            for j in range(len(grouped[i])):
-                init = None
-                if mode_b_initial_states:
-                    cand = mode_b_initial_states[i][j] if i < len(mode_b_initial_states) and j < len(mode_b_initial_states[i]) else None
-                    init = grid_to_string(cand) if isinstance(cand, list) else (cand if isinstance(cand,str) else None)
-                if not init:
-                    init = (text_to_grid_string(cur[i][j]) if mode_b_init=="zero_shot" else (test_str if mode_b_init=="from_test_input" else (zero_str or test_str)))
-                ctxs[i][j] = {'state': init, 'fallback_hw': (h,w), 'enabled': bool(init)}
     total_steps = max(1,int(steps)); min_steps = 1 if total_steps<=1 else min(2,total_steps)
     for s in range(total_steps):
         any_active = False
@@ -520,11 +493,7 @@ def refine_predict_iterative_batch(model, tokenizer, device, base_prompts, draft
             for i in range(B):
                 if c >= len(cur[i]) or not active[i][c]: continue
                 any_active = True
-                if mode_b_enabled and ctxs[i][c] and ctxs[i][c].get('enabled'):
-                    h,w = _resolve_hw(ctxs[i][c]['state'], ctxs[i][c]['fallback_hw'])
-                    batch_prompts.append(build_grid_state_refine_prompt(base_prompts[i], ctxs[i][c]['state'], h, w))
-                else:
-                    batch_prompts.append(build_refine_prompt(base_prompts[i], cur[i][c]))
+                batch_prompts.append(build_refine_prompt(base_prompts[i], cur[i][c]))
                 back.append((i,c))
             if not batch_prompts: continue
             outs = multipredict_adaptive(
@@ -539,10 +508,6 @@ def refine_predict_iterative_batch(model, tokenizer, device, base_prompts, draft
                 if new_txt == prev[i][c]: stable[i][c]+=1
                 else: stable[i][c]=1
                 prev[i][c]=new_txt; cur[i][c]=new_txt
-                if mode_b_enabled and ctxs[i][c] and ctxs[i][c].get('enabled'):
-                    ns = text_to_grid_string(new_txt) or ctxs[i][c]['state']
-                    ctxs[i][c]['state'] = ns; 
-                    if not ns: ctxs[i][c]['enabled']=False
                 if (s+1) >= min_steps and stop_if_stable_for and stable[i][c] >= stop_if_stable_for:
                     active[i][c]=False
         if not any_active: break
@@ -577,9 +542,6 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             worker_settings.get("is_causal_lm", False),
             worker_settings.get("tokenizer_dropout_enabled", False),
             worker_settings.get("tokenizer_dropout_rate", 0.1),
-            worker_settings.get("flash_attention_enabled", False),
-            worker_settings.get("flash_attention_require_fp16_bf16", True),
-            worker_settings.get("flash_attention_fallback_on_error", True),
             attn_impl,
         )
         cfg = getattr(model, "config", None)
@@ -625,8 +587,6 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             use_mixed_precision=bool(worker_settings.get("refine_use_mixed_precision", worker_settings.get("use_mixed_precision_inference", False))),
             model_type=gen_args["model_type"], is_causal_lm=gen_args["is_causal_lm"], max_length=gen_args["max_length"],
             stop_if_stable_for=int(worker_settings.get("refine_stop_if_stable_for", 0)),
-            mode_b_enabled=bool(worker_settings.get("refine_mode_b_enable", False)),
-            mode_b_init=str(worker_settings.get("refine_mode_b_init", "zero_shot") or "zero_shot"),
         )
 
         eval_bs = int(worker_settings.get("eval_batch_size", 16))

@@ -1,7 +1,7 @@
 # Makefile for ARC Prize 2025 Solution
 # Provides common development and deployment commands
 
-.PHONY: help install test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle serve
+.PHONY: help install test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle serve scaling-menu
 
 # Default target
 help:
@@ -38,6 +38,9 @@ help:
 	@echo "                Usage: make serve [PORT=8000]"
 	@echo "  logs          View recent run logs and generate leaderboard"
 	@echo "  implicit-grid Run implicit list-based grid search with reporting"
+	@echo ""
+	@echo "Scaling Experiments:"
+	@echo "  scaling-menu  Launch interactive scaling workflow menu"
 	@echo ""
 	@echo "Deployment Commands:"
 	@echo "  upload-kaggle Upload solution to Kaggle (requires setup)"
@@ -298,3 +301,14 @@ logs:
 implicit-grid:
 	@echo "Running implicit grid search (list-based parameters)..."
 	python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),)
+
+# Scaling experiment menu entry point
+scaling-menu:
+	@echo "Launching scaling experiment menu..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using project virtual environment..."; \
+		bash -c "source .venv/bin/activate && .venv/bin/python3 -m tools.scaling_manager menu"; \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		python3 -m tools.scaling_manager menu; \
+	fi

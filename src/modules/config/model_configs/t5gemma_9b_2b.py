@@ -26,7 +26,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         'force_from_flax': False,
         'force_from_flax_convert_from_pt': False,
         'force_from_flax_cache_dir': './model_caches/t5gemma_2b_flax',
-        'attn_implementation': 'eager', #'attn_implementation': 'flash_attention_2' (or 'sdpa')
+        'attn_implementation': 'eager',  # Alternative attention kernels disabled
         'tokenizer_dropout': {
             'train': {
                 'enabled': True,
@@ -37,15 +37,6 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'rate': 0.1,
             },
         },
-        'flash_attention': {
-            'enabled': False,
-            'require_fp16_bf16': True,
-            'fallback_on_error': True,
-        },
-        'sdpa_attention': {
-            'enabled': False,
-            'fallback_on_error': True,
-        },        
     },
     'training': {
         'self_ensemble_count': 1,
@@ -93,16 +84,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         },
         'add_gradient_noise': False,
         'gradient_noise_scale': 0.001,
-        'augmentation_scaling': {
-            'max_ttt_augs_per_task': 9999,
-            'max_inference_augs_per_task': 9999,
-            'scale_targets_with_tasks': False,
-            'target_scaling_factor': 0.6,
-            'min_total_targets': 2000,
-            'ttt_aug_item_max_multiplier': 1.2,
-            'inference_aug_item_max_multiplier': 1.1,
-            'low_item_threshold': 0,
-        },
         'refine': {
             'enabled': False,
             'train_prob': 0.20,
@@ -112,12 +93,6 @@ MODEL_CONFIG: Dict[str, Any] = {
             'arc_only': True,
             'add_confidence_masks': True,
             'mask_mode': 'random_uniform',
-            'mode_b_enable': False,
-            'mode_b_fraction': 0.40,
-            'mode_b_init': 'mixed',
-            'mode_b_random_corrupt_min': 0.30,
-            'mode_b_random_corrupt_max': 0.70,
-            'mode_b_zero_start_prob': 0.05,
             'prompt_mask_enable': True,
             'prompt_mask_frac_start': 0.20,
             'prompt_mask_frac_end': 0.05,
@@ -153,7 +128,6 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'enabled': False,
                 'iterative_steps': 2,
                 'stop_if_stable_for': 2,
-                'mode_b_init_at_inference': 'from_test_input',
             },
             'after_vote': {
                 'enabled': False,
@@ -164,8 +138,6 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'mask_frac_start': 0.70,
                 'mask_frac_end': 0.40,
                 'add_confidence_masks': False,
-                'mode_b_enable': False,
-                'mode_b_init': 'from_test_input',
                 'stop_if_stable_for': 2,
                 'temperature': None,
                 'num_beams': None,

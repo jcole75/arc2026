@@ -140,7 +140,7 @@ _Last updated: 2025-09-24 11:21:16Z
     export GLOBAL_TTT_ENABLED=True
     python -m src.main
   ```
-  Use the full YAML for the NFS mounts, Hugging Face token discovery, and flash attention wheel helpers shared with the main pretrain job.
+  Use the full YAML for the NFS mounts and Hugging Face token discovery shared with the main pretrain job.
 - **Launch (SkyPilot jobs API):**
   ```bash
   cd ~/arc2025solution
@@ -159,5 +159,5 @@ _Last updated: 2025-09-24 11:21:16Z
 For scaling-law background and formulas, see `docs/scaling_paper.md` and the reference PDFs in `docs/pdfs/` (`Scaling_Laws_NLP_2001.08361v1.pdf`, `bathwater_2506.14276v1.pdf`).
 
 ## 12. Current Status
+- 2025-09-28 10:53:43Z: 500k 100k 5k 2b 2b – phases [zero_shot, airv_only, ttft_only, ttft_airv], tokens_total≈396111266.00
 - 2025-09-24 14:23:42Z: run_20250924_130653_test – phases [pretrain, zero_shot, airv_only, ttft_airv], tokens_total≈315000000.00 (sample fixture (harvest blocked))
-

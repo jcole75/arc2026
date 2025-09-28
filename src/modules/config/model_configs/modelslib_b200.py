@@ -147,15 +147,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'train': {'enabled': True, 'rate': 0.2},
                 'inference': {'enabled': True, 'rate': 0.1},
             },
-            'flash_attention': {
-                'enabled': False,
-                'require_fp16_bf16': True,
-                'fallback_on_error': True,
-            },
-            'sdpa_attention': {
-                'enabled': False,
-                'fallback_on_error': True,
-            },
         },
         'training': {
             'self_ensemble_count': env_mod.SE,
@@ -176,16 +167,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'warmup_ratio': 0.1,
             'dataloader_num_workers': 0,
             'use_torch_compile': False,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 400,
-                'max_inference_augs_per_task': 400,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0,
-            },
             'refine': {
                 'enabled': True,
                 'train_prob': 0.20,
@@ -254,15 +235,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'train': {'enabled': True, 'rate': 0.2},
                 'inference': {'enabled': False, 'rate': 0.1},
             },
-            'flash_attention': {
-                'enabled': False,
-                'require_fp16_bf16': True,
-                'fallback_on_error': True,
-            },
-            'sdpa_attention': {
-                'enabled': False,
-                'fallback_on_error': True,
-            },
         },
         'training': {
             'self_ensemble_count': env_mod.SE,
@@ -290,16 +262,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'eos_weight': 1.0,
             'position_weight_scheme': 'none',
             'position_weight_max': 1.0,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 400,
-                'max_inference_augs_per_task': 400,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0,
-            },
             'refine': {
                 'enabled': True,
                 'train_prob': 0.30,
@@ -371,15 +333,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'train': {'enabled': True, 'rate': 0.2},
                 'inference': {'enabled': True, 'rate': 0.1},
             },
-            'flash_attention': {
-                'enabled': False,
-                'require_fp16_bf16': True,
-                'fallback_on_error': True,
-            },
-            'sdpa_attention': {
-                'enabled': False,
-                'fallback_on_error': True,
-            },
         },
         'training': {
             'self_ensemble_count': env_mod.SE,
@@ -408,16 +361,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'eos_weight': 1.5,
             'position_weight_scheme': 'linear',
             'position_weight_max': 1.5,
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 400,
-                'max_inference_augs_per_task': 400,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0,
-            },
         },
         'inference': {
             'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
@@ -474,15 +417,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
                 'train': {'enabled': True, 'rate': 0.2},
                 'inference': {'enabled': True, 'rate': 0.1},
             },
-            'flash_attention': {
-                'enabled': False,
-                'require_fp16_bf16': True,
-                'fallback_on_error': True,
-            },
-            'sdpa_attention': {
-                'enabled': False,
-                'fallback_on_error': True,
-            },
         },
         'training': {
             'self_ensemble_count': env_mod.SE,
@@ -510,16 +444,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'eos_weight': 1.0,
             'position_weight_scheme': 'none',
             'position_weight_max': 1.0,            
-            'augmentation_scaling': {
-                'max_ttt_augs_per_task': 400,
-                'max_inference_augs_per_task': 400,
-                'scale_targets_with_tasks': False,
-                'target_scaling_factor': 0.6,
-                'min_total_targets': 2000,
-                'ttt_aug_item_max_multiplier': 1.0,
-                'inference_aug_item_max_multiplier': 1.0,
-                'low_item_threshold': 0,
-            },
         },
         'inference': {
             'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
@@ -563,11 +487,6 @@ MODEL_SETTINGS: Dict[str, Any] = {
             'ttt_enabled': True,
             'max_length': 3000,
             'enable_token_filtering': True,
-            'flash_attention': {
-                'enabled': False,  # Disabled for causal LM models - may need different implementation
-                'require_fp16_bf16': True,
-                'fallback_on_error': True,
-            },
         },
         'inference': {
             'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
@@ -664,5 +583,3 @@ def get_ensemble_settings(model_path: Optional[str] = None) -> Dict[str, Any]:
     out = defaults.copy()
     out.update({k: _resolve_scalar(v) for k, v in cfg.items() if k in defaults})
     return {k: _resolve_scalar(v) for k, v in out.items()}
-
-

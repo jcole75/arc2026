@@ -32,7 +32,7 @@ envs:
   RE_ARC_AUGMENT: "1"
   RE_ARC_SEED: "1337"
   RE_ARC_PUZZLE_LIMIT: "510000"
-  RE_ARC_EPOCHS: "64"
+  RE_ARC_EPOCHS: "500"
   DETECT_TEST_MODE_ID: "false"
   ARC_DATA_PATH: "./data/arc-agi-1-5_challenges.json"
   # Options: adamw, muon, adamuon, adafactor. Set to `muon`/`adamuon` to enable Muon + auxiliary AdamW groups.

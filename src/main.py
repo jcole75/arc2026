@@ -2,12 +2,6 @@
 """
 Main solution script for ARC Prize 2025
 Kaggle submission entry point
-Refactor notes:
-- Consolidated repeated TTT dataset prep, task_id creation, inference settings build,
-  prediction post-processing, and augmentation stats updates into helpers.
-- Fixed several obvious issues (e.g., duplicate imports, undefined IS_KAGGLE -> is_kaggle, added GPU clears for performance).
-- Reduced lines by removing redundancies, combining prints, and simplifying conditional logic.
-- Performance: Added more frequent _safe_gpu_clear() calls after resource-intensive operations.
 """
 import os
 import sys
@@ -67,16 +61,12 @@ from .modules.config import RunLogger
 from .modules.grid_utils import (
     output_to_grid,
     is_valid_prediction,
-    is_grid,
     makeprompt,
     output_prefix,
     grid_to_string,
-    resize_grid,
-    scramble_grid_cells,
-    prompt_to_arc_task,
 )
 from .modules.transformations import apply_decoder_description
-from .modules.refine_utils import build_refine_prompt, build_grid_state_refine_prompt
+from .modules.refine_utils import build_refine_prompt
 DISABLE_REFINEMENT = str(os.environ.get('DISABLE_REFINEMENT', '0')).strip().lower() in {'1', 'true', 'yes', 'on'}
 # --- Torch lazy import ---
 if not USE_FLAX:
@@ -401,11 +391,6 @@ def _run_scaling_inference_phase(
         target_inf = _S('target_total_inference_items', 'inference', 0)
         max_in = _S('max_input_length', 'general', 2048)
         max_tg = _S('max_target_length', 'general', 512)
-        scaling_cfg = _S('augmentation_scaling', 'training', {}) or {}
-        aug_limits = {
-            'max_ttt_augs_per_task': 0,
-            'max_inference_augs_per_task': scaling_cfg.get('max_inference_augs_per_task', 50),
-        }
         _ttt_unused, inf_data, ds_stats = make_datasets(
             data_for_keys,
             list(data_for_keys.keys()),
@@ -415,7 +400,6 @@ def _run_scaling_inference_phase(
             max_tg,
             model_path,
             airv_enabled_for_model=airv_enabled,
-            augmentation_limits=aug_limits,
             filter_tokens_early=_S('filter_tokens_early', 'general', True),
             enable_token_filtering=_S('enable_token_filtering', 'general', True),
         )
@@ -597,11 +581,6 @@ def _evaluate_ood_panel(
         target_inf = int(ood_panel_info.get('target_inference', 20) or 20)
         max_in = _S('max_input_length', 'general', 2048)
         max_tg = _S('max_target_length', 'general', 512)
-        scaling_cfg = _S('augmentation_scaling', 'training', {}) or {}
-        aug_limits = {
-            'max_ttt_augs_per_task': 0,
-            'max_inference_augs_per_task': scaling_cfg.get('max_inference_augs_per_task', target_inf),
-        }
         panel_subset = {k: panel_tasks[k] for k in panel_keys if k in panel_tasks}
         if not panel_subset:
             return {}
@@ -614,7 +593,6 @@ def _evaluate_ood_panel(
             max_tg,
             model_path,
             airv_enabled_for_model=airv_enabled,
-            augmentation_limits=aug_limits,
             filter_tokens_early=_S('filter_tokens_early', 'general', True),
             enable_token_filtering=_S('enable_token_filtering', 'general', True),
         )
@@ -856,16 +834,6 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
         arc_only = bool(refine_cfg.get('arc_only', True))
         add_conf = bool(refine_cfg.get('add_confidence_masks', False))
 
-        # Mode-B settings
-        mode_b_enable = bool(refine_cfg.get('mode_b_enable', False))
-        mode_b_fraction = float(refine_cfg.get('mode_b_fraction', 0.0))
-        mode_b_init = str(refine_cfg.get('mode_b_init', 'mixed') or 'mixed')
-        mode_b_corrupt_min = float(refine_cfg.get('mode_b_random_corrupt_min', 0.3))
-        mode_b_corrupt_max = float(refine_cfg.get('mode_b_random_corrupt_max', 0.7))
-        mode_b_zero_prob = float(refine_cfg.get('mode_b_zero_start_prob', 0.05))
-        if mode_b_corrupt_min > mode_b_corrupt_max:
-            mode_b_corrupt_min, mode_b_corrupt_max = mode_b_corrupt_max, mode_b_corrupt_min
-
         # Independent prompt masking
         prompt_mask_enable = bool(refine_cfg.get('prompt_mask_enable', False))
         pm_start = float(refine_cfg.get('prompt_mask_frac_start', 0.0))
@@ -972,63 +940,21 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
                     pm_frac = _rnd.uniform(pm_end, pm_start) if pm_start > 0 else pm_end
                 prompt = _mask_prompt_text_local(prompt, pm_frac)
 
-            is_arc_prompt = isinstance(prompt, str) and prompt.strip().startswith('solve:')
-            use_mode_b = False
-            grid_state_prompt = None
-
-            if mode_b_enable and is_arc_prompt:
-                mode_b_sample = mode_b_fraction if 0.0 <= mode_b_fraction <= 1.0 else 0.0
-                if _rnd.random() < mode_b_sample:
-                    task = prompt_to_arc_task(prompt, target)
-                    if task and task.get('test'):
-                        g_true = task['test'][0]['output']
-                        g_in = task['test'][0]['input']
-                        if is_grid(g_true) and is_grid(g_in):
-                            h, w = len(g_true), len(g_true[0])
-                            mode_choice = mode_b_init
-                            if mode_choice == 'mixed':
-                                mode_choice = 'from_test_input' if _rnd.random() < 0.5 else 'random'
-
-                            if _rnd.random() < max(0.0, min(1.0, mode_b_zero_prob)):
-                                candidate_grid = [[0] * w for _ in range(h)]
-                            elif mode_choice == 'from_test_input':
-                                candidate_grid = resize_grid(g_in, h, w)
-                            elif mode_choice == 'random':
-                                p = _rnd.uniform(mode_b_corrupt_min, mode_b_corrupt_max)
-                                candidate_grid = scramble_grid_cells(g_true, p)
-                            elif mode_choice == 'zeros':
-                                candidate_grid = [[0] * w for _ in range(h)]
-                            else:
-                                # fallback: treat mixed/random as combination
-                                if _rnd.random() < 0.5:
-                                    candidate_grid = resize_grid(g_in, h, w)
-                                else:
-                                    p = _rnd.uniform(mode_b_corrupt_min, mode_b_corrupt_max)
-                                    candidate_grid = scramble_grid_cells(g_true, p)
-
-                            grid_state = grid_to_string(candidate_grid)
-                            if grid_state:
-                                grid_state_prompt = build_grid_state_refine_prompt(prompt, grid_state, h, w)
-                                use_mode_b = True
-
-            if not use_mode_b:
-                if mask_mode == 'cosine':
-                    mask_frac = (mask_start + mask_end) / 2.0
-                elif mask_mode == 'anneal':
-                    mask_frac = (mask_start + mask_end) / 2.0
-                else:
-                    mask_frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
-
-                draft = _mask_answer_text(
-                    target,
-                    mask_frac,
-                    add_confidence_masks=add_conf,
-                    tokenizer=tok,
-                    mask_token_str=mask_tok_str,
-                )
-                refine_prompt = build_refine_prompt(prompt, draft)
+            if mask_mode == 'cosine':
+                mask_frac = (mask_start + mask_end) / 2.0
+            elif mask_mode == 'anneal':
+                mask_frac = (mask_start + mask_end) / 2.0
             else:
-                refine_prompt = grid_state_prompt or prompt
+                mask_frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
+
+            draft = _mask_answer_text(
+                target,
+                mask_frac,
+                add_confidence_masks=add_conf,
+                tokenizer=tok,
+                mask_token_str=mask_tok_str,
+            )
+            refine_prompt = build_refine_prompt(prompt, draft)
 
             if as_dict:
                 ne = dict(it)
@@ -1072,8 +998,6 @@ def _enable_test_mode_and_overrides(reason: str):
         if 'training' in MODEL_SETTINGS[mpath]:
             tr = MODEL_SETTINGS[mpath]['training']
             tr['target_total_ttt_items'] = TEST_MODE_TTT_ITEMS
-            if 'augmentation_scaling' in tr and 'low_item_threshold' not in tr['augmentation_scaling']:
-                tr['augmentation_scaling']['low_item_threshold'] = 2
         if 'inference' in MODEL_SETTINGS[mpath]:
             MODEL_SETTINGS[mpath]['inference']['target_total_inference_items'] = TEST_MODE_INFERENCE_ITEMS
     config.DATA_PATH = config.get_data_path()
@@ -1155,8 +1079,6 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
                 'use_mixed_precision': 'refine_use_mixed_precision',
                 'max_length': 'refine_max_length',
                 'stop_if_stable_for': 'refine_stop_if_stable_for',
-                'mode_b_init_at_inference': 'refine_mode_b_init',
-                'mode_b_enable': 'refine_mode_b_enable',
             }
             for src_key, dest_key in refine_key_map.items():
                 if src_key in ref_cfg and ref_cfg[src_key] is not None:
@@ -1244,9 +1166,6 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
             is_causal_lm=is_causal,
             tokenizer_dropout_enabled=False,
             tokenizer_dropout_rate=0.0,
-            flash_attention_enabled=False,
-            flash_attention_require_fp16_bf16=True,
-            flash_attention_fallback_on_error=True,
             attn_implementation=None,
         )
 
@@ -1271,7 +1190,7 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
 
         # Build refine prompts for top-k voted predictions per task
         apply_masking = bool((rfv_settings or {}).get('apply_masking', False))
-        # Masking schedule / Mode-B controls from overrides or fallback to training.refine
+        # Masking schedule from overrides or fallback to training.refine
         tr_ref = (config.MODEL_SETTINGS.get(model_path_for_refine, {}).get('training', {}) or {}).get('refine', {})
         mask_start_cfg = (rfv_settings or {}).get('mask_frac_start')
         mask_end_cfg = (rfv_settings or {}).get('mask_frac_end')
@@ -1279,11 +1198,8 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
         mask_end = float(mask_end_cfg if mask_end_cfg is not None else tr_ref.get('mask_frac_end', 0.1))
         if mask_start < mask_end:
             mask_start, mask_end = mask_end, mask_start
-        mode_b_enable = bool((rfv_settings or {}).get('mode_b_enable', tr_ref.get('mode_b_enable', False)))
-        mode_b_init = str((rfv_settings or {}).get('mode_b_init') or tr_ref.get('mode_b_init_at_inference') or 'zero_shot')
         stop_if_stable_for = int((rfv_settings or {}).get('stop_if_stable_for') or tr_ref.get('stop_if_stable_for', 0))
         base_prompts, drafts, owners = [], [], []
-        mode_b_states: list[Optional[str]] = []
         tasks_considered = 0
         tasks_with_candidates = 0
         total_candidates_selected = 0
@@ -1319,7 +1235,7 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
                 d = _grid_to_answer_text(g)
                 if not d:
                     continue
-                if apply_masking and not mode_b_enable:
+                if apply_masking:
                     import random as _rnd
                     frac = _rnd.uniform(float(mask_end), float(mask_start)) if mask_start > 0 else float(mask_end)
                     d = _mask_answer_text(
@@ -1332,10 +1248,6 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
                 base_prompts.append(bprompt)
                 drafts.append(d)
                 owners.append(task_key)
-                if mode_b_enable:
-                    mode_b_states.append(grid_to_string(g))
-                else:
-                    mode_b_states.append(None)
 
         if not drafts:
             print("[Refine-After-Vote] No eligible drafts located; skipping refinement stage.")
@@ -1359,10 +1271,6 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
             print(
                 f"[Refine-After-Vote] Applying masking to drafts with fraction range {mask_start:.2f}->{mask_end:.2f} "
                 f"using token '{mask_tok_str}'."
-            )
-        if mode_b_enable:
-            print(
-                f"[Refine-After-Vote] Mode-B grid repair enabled (init={mode_b_init}, stable_for={stop_if_stable_for})."
             )
 
         # steps override from rfv_settings if provided
@@ -1392,9 +1300,6 @@ def refine_after_vote_enhancement(aggregated_predictions: dict, task_data: dict,
             is_causal_lm=is_causal,
             max_length=(ms.get('general', {}) or {}).get('max_length', 4096),
             stop_if_stable_for=stop_if_stable_for,
-            mode_b_enabled=mode_b_enable,
-            mode_b_init=mode_b_init,
-            mode_b_initial_states=mode_b_states if mode_b_enable else None,
         )
         print(f"[Refine-After-Vote] Refinement model completed in {time.time() - refine_start:.1f}s.")
 
@@ -2292,7 +2197,6 @@ def main():
             print(f" Created {len(model_task_groups)} group(s) from {grouping_total} tasks")
         if model_avg and ttt_enabled and num_runs > 1 and not model_basename.startswith('local-dummy'):
             print(f"\n🔄 Model Averaging Mode: {num_runs} TTT iterations then single inference")
-            scaling_cfg = _S('augmentation_scaling', 'training', {})
             ensemble_paths = get_model_ensemble_paths(RELOAD_PATH, num_runs)
             successful_paths = []
             print(f"\n=== TTT Training Phase ({num_runs} iterations) ===")
@@ -2302,10 +2206,6 @@ def main():
                     break
                 cur_run_keys = model_task_groups[run_num] if model_task_groups and run_num < len(model_task_groups) else active_task_keys
                 print(f"\n--- TTT Run {run_num+1}/{num_runs} ({len(cur_run_keys)} tasks) -> {ensemble_paths[run_num]} ---")
-                low_thr = scaling_cfg.get('low_item_threshold', 10)
-                if len(active_task_keys) <= low_thr:
-                    print(f"🎯 Early termination: active tasks {len(active_task_keys)} <= {low_thr}")
-                    break
                 data_for_keys = {k: all_task_data[k] for k in cur_run_keys if k in all_task_data}
                 target_ttt = _S('target_total_ttt_items', 'training', 0)
                 if model_task_groups:
@@ -2314,8 +2214,6 @@ def main():
                 max_in, max_tg = _S('max_input_length', 'general', 2048), _S('max_target_length', 'general', 512)
                 enable_tf = _S('enable_token_filtering', 'general', True)
                 early_tf = _S('filter_tokens_early', 'general', True)
-                cur_ttt_cap = int(scaling_cfg.get('max_ttt_augs_per_task', 100) * (scaling_cfg.get('ttt_aug_item_max_multiplier', 1.0) ** run_num))
-                aug_limits = {'max_ttt_augs_per_task': cur_ttt_cap, 'max_inference_augs_per_task': 0}
                 ttt_items, _, _ = make_datasets(
                     data_for_keys,
                     list(data_for_keys.keys()),
@@ -2325,7 +2223,6 @@ def main():
                     max_tg,
                     model_path_current,
                     airv_enabled_for_model=airv_enabled,
-                    augmentation_limits=aug_limits,
                     filter_tokens_early=early_tf,
                     enable_token_filtering=enable_tf,
                 )
@@ -2400,8 +2297,7 @@ def main():
             max_in, max_tg = _S('max_input_length', 'general', 2048), _S('max_target_length', 'general', 512)
             enable_tf = _S('enable_token_filtering', 'general', True)
             early_tf = _S('filter_tokens_early', 'general', True)
-            aug_limits = {'max_ttt_augs_per_task': 0, 'max_inference_augs_per_task': scaling_cfg.get('max_inference_augs_per_task', 50)}
-            _, inf_data, ds_stats = make_datasets(data_for_keys, list(data_for_keys.keys()), 0, target_inf, max_in, max_tg, model_path_current, airv_enabled_for_model=airv_enabled, augmentation_limits=aug_limits, filter_tokens_early=early_tf, enable_token_filtering=enable_tf)
+            _, inf_data, ds_stats = make_datasets(data_for_keys, list(data_for_keys.keys()), 0, target_inf, max_in, max_tg, model_path_current, airv_enabled_for_model=airv_enabled, filter_tokens_early=early_tf, enable_token_filtering=enable_tf)
             update_augmentation_stats(global_aug_stats, ds_stats)
             inf_payload = {k: v for k, v in inf_data.items() if k in active_task_keys and v.get('tasks')}
             if inf_payload:
@@ -2450,7 +2346,6 @@ def main():
             else:
                 schedule = list(range(num_runs))
             planned_runs = len(schedule)
-            scaling_cfg = _S('augmentation_scaling', 'training', {})
             for s_idx, selector in enumerate(schedule):
                 run_num = s_idx
                 if (time.time() - t0 + BUFFER_TIME) >= TOTAL_TIME:
@@ -2461,10 +2356,6 @@ def main():
                 airv_last_only = ens.get('airv_last_cycle_only', False) if iterative_ens else False
                 if airv_last_only:
                     airv_enabled_run = (run_num == planned_runs - 1) and base_airv
-                low_thr = scaling_cfg.get('low_item_threshold', 10)
-                if len(active_task_keys) <= low_thr and (not model_task_groups or s_idx >= len(model_task_groups) - 1):
-                    print(f"🎯 Early termination: Active tasks {len(active_task_keys)} <= {low_thr}")
-                    break
                 run_start = time.time()
                 cur_run_keys = model_task_groups[selector] if model_task_groups else active_task_keys
                 per_run_predictions[model_idx][run_num] = {k: [] for k in all_task_keys_for_submission}
@@ -2479,22 +2370,9 @@ def main():
                     share = len(cur_run_keys) / max(1, grouping_total)
                     target_ttt = max(1, int(round(target_ttt * share))) if target_ttt else 0
                     target_inf = max(1, int(round(target_inf * share))) if target_inf else 0
-                ttt_mult = scaling_cfg.get('ttt_aug_item_max_multiplier', 1.0)
-                inf_mult = scaling_cfg.get('inference_aug_item_max_multiplier', 1.0)
-                cur_ttt_cap = int(scaling_cfg.get('max_ttt_augs_per_task', 100) * (ttt_mult ** run_num))
-                cur_inf_cap = int(scaling_cfg.get('max_inference_augs_per_task', 50) * (inf_mult ** run_num))
-                print(f"Run {run_num+1} caps: TTT={cur_ttt_cap}, Inference={cur_inf_cap}")
-                if run_num > 0 and scaling_cfg.get('scale_targets_with_tasks', True):
-                    ratio = len(active_task_keys) / len(all_task_keys_loaded)
-                    sf = scaling_cfg.get('target_scaling_factor', 0.7)
-                    min_tt = scaling_cfg.get('min_total_targets', 1000)
-                    target_ttt = max(min_tt, int(target_ttt * ratio * sf)) if target_ttt else 0
-                    target_inf = max(min_tt, int(target_inf * ratio * sf)) if target_inf else 0
-                    print(f"Scaled targets for run {run_num+1}: TTT={target_ttt}, Inference={target_inf}")
                 max_in, max_tg = _S('max_input_length', 'general', 2048), _S('max_target_length', 'general', 512)
                 enable_tf = _S('enable_token_filtering', 'general', True)
                 early_tf = _S('filter_tokens_early', 'general', True)
-                aug_limits = {'max_ttt_augs_per_task': cur_ttt_cap, 'max_inference_augs_per_task': cur_inf_cap}
                 ttt_items, inf_data, ds_stats = make_datasets(
                     data_for_keys,
                     list(data_for_keys.keys()),
@@ -2504,7 +2382,6 @@ def main():
                     max_tg,
                     model_path_current,
                     airv_enabled_for_model=airv_enabled_run,
-                    augmentation_limits=aug_limits,
                     filter_tokens_early=early_tf,
                     enable_token_filtering=enable_tf,
                 )

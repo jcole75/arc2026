@@ -464,33 +464,6 @@ class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
             else: torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
         return loss.detach()/self.args.gradient_accumulation_steps
 
-# ---------- flash-attn / model load ----------
-def _enable_flash_attn(model, args) -> None:
-    if not getattr(args, "flash_attention_enabled", False): 
-        print("Optimized attention disabled - using standard.", flush=True); return
-    try:
-        enable = None
-        try:
-            from modules.flash_attention_patch import enable_flash_attention_for_model as enable
-        except Exception:
-            try:
-                from src.modules.flash_attention_patch import enable_flash_attention_for_model as enable
-            except Exception:
-                try:
-                    from flash_attention_patch import enable_flash_attention_for_model as enable
-                except Exception:
-                    enable = None
-        if enable is None:
-            print("⚠ Flash Attention module not found; using standard.", flush=True); return
-        ok = enable(model, {
-            "flash_attention":{"enabled":True,"require_fp16_bf16":getattr(args,"flash_attention_require_fp16_bf16",True),
-                               "fallback_on_error":getattr(args,"flash_attention_fallback_on_error",True)},
-            "model_type": args.model_type})
-        print("✓ Optimized attention ENABLED." if ok else "⚠ Could not enable optimized attention.", flush=True)
-    except Exception as e:
-        print(f"⚠ Flash Attention setup failed: {e}. Using standard.", flush=True)
-
-
 def _retie_embeddings(m):
     try:
         if hasattr(m,"tie_weights"): m.tie_weights()
@@ -1034,8 +1007,6 @@ def main():
     p.add_argument("--enable_token_filtering", action="store_true"); p.add_argument("--filter_tokens_early", action="store_true")
     p.add_argument("--use_mixed_precision", action="store_true"); p.add_argument("--use_gradient_checkpointing", action="store_true")
     p.add_argument("--tokenizer_dropout_enabled", action="store_true"); p.add_argument("--tokenizer_dropout_rate", type=float, default=0.1)
-    p.add_argument("--flash_attention_enabled", action="store_true"); p.add_argument("--flash_attention_require_fp16_bf16", action="store_true", default=True)
-    p.add_argument("--flash_attention_fallback_on_error", action="store_true", default=True)
     p.add_argument("--dataloader_num_workers", type=int, default=0); p.add_argument("--use_bf16", action="store_true")
     p.add_argument("--seed", type=int, default=42); p.add_argument("--label_smoothing", type=float, default=0.1)
     p.add_argument("--max_grad_norm", type=float, default=1.0); p.add_argument("--eval_strategy", type=str, default="no", choices=["steps","epoch","no"])
@@ -1057,8 +1028,6 @@ def main():
         model, tokenizer, label_tokenizer = _load_model_and_tokenizer(args, args.model_path)
         print(f"Tokenizer pad_id={tokenizer.pad_token_id} eos_id={tokenizer.eos_token_id}", flush=True)
         if not args.is_causal_lm: print(f"Decoder start id: {getattr(model.config,'decoder_start_token_id',None)}", flush=True)
-
-        _enable_flash_attn(model, args)
 
         # gradient checkpointing (non-reentrant for DDP)
         if args.use_gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):

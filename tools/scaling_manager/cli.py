@@ -177,6 +177,28 @@ def _harvest_csv_from_logs(synced_dir: Path, target_dir: Path, dry_run: bool) ->
         return False
 
 
+def _strip_terminal_codes(text: str) -> str:
+    """Remove terminal color codes and control sequences from text."""
+    # Remove ANSI escape sequences
+    ansi_escape = re.compile(r'\x1b\[[0-9;]*m')
+    text = ansi_escape.sub('', text)
+
+    # Remove logging prefixes like "(run-500k-100k-5k-2b-2b, pid=6220) " at the beginning of lines
+    prefix_pattern = re.compile(r'^\([^)]+\)\s*', re.MULTILINE)
+    text = prefix_pattern.sub('', text)
+
+    # Remove lines that are just emojis or special characters (artifacts from log processing)
+    lines = text.split('\n')
+    clean_lines = []
+    for line in lines:
+        # Skip lines that are empty or contain only emojis/special chars without commas
+        stripped_line = line.strip()
+        if stripped_line and (',' in stripped_line or 'run_id' in stripped_line):
+            clean_lines.append(line)
+
+    return '\n'.join(clean_lines)
+
+
 def _extract_csv_section(content: str, start_marker: str, end_marker: str) -> Optional[str]:
     """Extract CSV content between start and end markers."""
     start_pos = content.find(start_marker)
@@ -194,6 +216,10 @@ def _extract_csv_section(content: str, start_marker: str, end_marker: str) -> Op
 
     # Extract content between markers
     csv_content = content[start_line_end + 1:end_pos].strip()
+
+    # Strip terminal control sequences from the CSV content
+    csv_content = _strip_terminal_codes(csv_content)
+
     return csv_content if csv_content else None
 
 

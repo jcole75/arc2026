@@ -76,7 +76,7 @@ Given the emphasis on Codex-first automation, existing terminal workflows, and t
 - Users can override Codex flags via future configuration, but the default keeps automation parity with existing Codex CLI usage.
 
 ## 6. Interaction Model
-- **Menu Mode**: `arc-scale menu` launches a numbered dashboard (launch preset, status, history, harvest, report, send a Codex prompt, quit). Each selection proxies to the underlying subcommands, and free-form entries such as `launch test --label run_smoke` are also accepted. Menu prompts that target Codex call `codex --dangerously-bypass-approvals-and-sandbox` so the same automation pipeline used by the CLI is available interactively.
+- **Menu Mode**: `arc-scale menu` (or `make scaling-menu`) launches a numbered dashboard (launch preset, status, history, harvest, report, send a Codex prompt, quit). Each selection proxies to the underlying subcommands, and free-form entries such as `launch test --label run_smoke` are also accepted. Menu prompts that target Codex call `codex --dangerously-bypass-approvals-and-sandbox` so the same automation pipeline used by the CLI is available interactively.
   - Menu selection echoes the underlying `sky`/`arc-scale` output so you see job submissions, queue snapshots, and harvested paths immediately.
   - Providing a label automatically names the SkyPilot job (spaces replaced by dashes) so queue listings line up with your local metadata.
 - **CLI Mode**: `python -m tools.scaling_manager` (or packaged console script `arc-scale`). Example session:

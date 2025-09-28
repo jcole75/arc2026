@@ -54,7 +54,7 @@ def make_datasets(train_data: Dict, keys: List[str],
                   target_ttt: int, target_inference: int,
                   max_input_tokens: int = 2048, max_target_tokens: int = 512,
                   model_path: str = None, airv_enabled_for_model: bool = True,
-                  augmentation_limits: Dict = None, filter_tokens_early: bool = True,
+                  filter_tokens_early: bool = True,
                   enable_token_filtering: bool = True) -> Tuple[List, Dict, Dict]:
     """Generates TTT and inference datasets with token length filtering."""
     ttt_items = []
@@ -71,13 +71,6 @@ def make_datasets(train_data: Dict, keys: List[str],
     except Exception:
         pass
     
-    # Default limits if not provided (maintains backward compatibility)
-    if augmentation_limits is None:
-        augmentation_limits = {
-            'max_ttt_augs_per_task': 100,
-            'max_inference_augs_per_task': 50
-        }
-
     # Initialize tokenizer for accurate token counting (if needed for filtering)
     tokenizer = None
     if enable_token_filtering and filter_tokens_early and model_path and not model_path.startswith('local-dummy'):
@@ -265,24 +258,16 @@ def make_datasets(train_data: Dict, keys: List[str],
         elif target_inference > 0 : # AIRV enabled AND target_inference is positive
             print(f"  AIRV enabled: Generating augmented inference data (target: {target_inference} augmentations)...")
             num_tasks = len(keys)
-            min_augs_per_task = max(1, target_inference // (num_tasks * 2) if num_tasks > 0 else target_inference)
-            base_augs_per_task = max(min_augs_per_task, target_inference // num_tasks if num_tasks > 0 else target_inference)
-            
-            # Apply per-task cap
-            max_augs_per_task = augmentation_limits.get('max_inference_augs_per_task', 50)
-            base_augs_per_task = min(base_augs_per_task, max_augs_per_task)
-            
-            print(f"  Augmentation distribution: {base_augs_per_task} base augs per task (capped at {max_augs_per_task})")
-            
-            # Recalculate effective total and extra augs with caps applied
-            effective_total = min(target_inference, num_tasks * max_augs_per_task)
-            extra_augs_needed = effective_total % num_tasks if num_tasks > 0 else 0
-            
-            if effective_total < target_inference:
-                print(f"  Reduced target from {target_inference} to {effective_total} due to per-task caps")
-            
+            if num_tasks == 0:
+                print("  No tasks available for AIRV augmentation.")
+                return ttt_items, inference_data_dict, augmentation_stats
+
+            base_augs_per_task = target_inference // num_tasks
+            extra_augs_needed = target_inference % num_tasks
+
+            print(f"  Augmentation distribution: {base_augs_per_task} base augs per task")
+
             debug_print(f"Distribution plan: {base_augs_per_task} base augs per task, {extra_augs_needed} tasks get +1 extra")
-            debug_print(f"Minimum guaranteed per task: {min_augs_per_task}")
             
             distribution_plan = {}
             keys_shuffled = keys.copy()
@@ -302,8 +287,6 @@ def make_datasets(train_data: Dict, keys: List[str],
                         continue
 
                     augs_for_this_task = distribution_plan[task_key]
-                    if augs_for_this_task == 0 and target_inference > 0: # Ensure at least 1 if originally planned
-                         augs_for_this_task = 1 
                     if augs_for_this_task == 0: # if still 0, skip
                         continue
                     
