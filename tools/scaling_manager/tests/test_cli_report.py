@@ -43,7 +43,9 @@ def test_report_generates_markdown_and_plan_entry(tmp_path: Path, fixture_run: t
     assert report_path.exists(), "Report file should be created"
     report_text = report_path.read_text()
     assert "Scaling Run sample_run_summary" in report_text
-    assert "Phases logged" in report_text
+    assert "**Run Summary**" in report_text
+    assert "**Pretraining**" in report_text
+    assert "**Inference & AIR-V**" in report_text
 
     plan_text = plan_path.read_text()
     assert "## 12. Current Status" in plan_text

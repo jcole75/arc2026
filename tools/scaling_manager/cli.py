@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 import shlex
@@ -16,6 +17,7 @@ from . import docs as docs_helper, reporting, runner, state
 
 RUN_PRESETS = {
     "test": Path("skypilot/arc_t5gemma_pretrain_test.yaml"),
+    "test_codet5_small": Path("skypilot/arc_codet5_small_pretrain_test.yaml"),
     "full": Path("skypilot/arc_t5gemma_pretrain.yaml"),
 }
 
@@ -495,6 +497,127 @@ def _handle_tag(args: argparse.Namespace) -> None:
     print(f"Stored run mapping for '{args.label}' -> job {args.job_id}")
 
 
+def _extract_task_id_from_job_id(job_id: str) -> Optional[str]:
+    """
+    Find the SkyPilot task ID by looking for run_* directories in sky_logs/managed_jobs.
+
+    SkyPilot creates task directories with pattern: run_{timestamp}_{hash}_{job_name}
+    This directory name is the SKYPILOT_TASK_ID value used in environment variables.
+    """
+    base = Path.home() / 'sky_logs' / 'managed_jobs'
+    if not base.exists():
+        return None
+
+    # Look for run_ directories (these are the actual task directories)
+    import re
+    run_pattern = re.compile(r'run_\d{8}_\d{6}_[a-f0-9]+_')
+
+    for candidate in base.iterdir():
+        if candidate.is_dir() and run_pattern.match(candidate.name):
+            # Check if this might be associated with our job_id
+            # The directory name format is: run_{timestamp}_{hash}_{job_name}
+            # We can try to correlate by looking at timestamps
+            return candidate.name
+
+    # If no clear match, return the most recent run_ directory
+    run_dirs = [d for d in base.iterdir() if d.is_dir() and run_pattern.match(d.name)]
+    if run_dirs:
+        # Sort by modification time, return most recent
+        run_dirs.sort(key=lambda x: x.stat().st_mtime, reverse=True)
+        return run_dirs[0].name
+
+    return None
+
+
+def _harvest_training_logs_from_nfs(job_id: str, synced_dir: Path, target_dir: Path, dry_run: bool) -> bool:
+    """
+    Attempt to retrieve training logs from NFS mount using scp via cluster SSH.
+
+    Returns True if training logs were successfully retrieved, False otherwise.
+    """
+    try:
+        # Try to extract task ID from managed_jobs directory names
+        task_id = _extract_task_id_from_job_id(job_id)
+
+        if not task_id:
+            print(f"⚠️ Could not find task ID for job {job_id}")
+            return False
+
+        # Get cluster name from sky jobs queue
+        cluster_name = None
+        try:
+            result = runner.run(
+                ["sky", "jobs", "queue"],
+                capture_output=True,
+                stream_output=False,
+                echo=False,
+            )
+            output = getattr(result, "stdout", "") or ""
+            for line in output.splitlines():
+                parts = line.strip().split()
+                if len(parts) > 0 and parts[0] == job_id and len(parts) > 2:
+                    cluster_name = parts[2]
+                    break
+        except runner.CommandError:
+            pass
+
+        if not cluster_name:
+            print(f"⚠️ Could not find cluster name for job {job_id}")
+            return False
+
+        # Path on NFS where training logs should be
+        nfs_training_logs_path = f"/mnt/logs/{task_id}/training_logs"
+
+        print(f"🔍 Found task ID: {task_id}, cluster: {cluster_name}")
+        print(f"📦 Attempting to retrieve training logs from NFS: {nfs_training_logs_path}")
+
+        if dry_run:
+            print("[DRY RUN] Would retrieve training logs from NFS")
+            return True
+
+        # Check if training logs exist on NFS
+        check_cmd = ["sky", "exec", cluster_name, f"test -d {nfs_training_logs_path} && echo 'EXISTS' || echo 'NOT_FOUND'"]
+        try:
+            result = runner.run(check_cmd, capture_output=True, stream_output=False, echo=True)
+            output = getattr(result, "stdout", "") or ""
+            if "EXISTS" not in output:
+                print(f"⚠️ Training logs directory not found at {nfs_training_logs_path}")
+                return False
+        except runner.CommandError:
+            print(f"⚠️ Failed to check for training logs on cluster")
+            return False
+
+        # Create local target directory
+        local_training_logs = target_dir / "training_logs"
+        local_training_logs.mkdir(parents=True, exist_ok=True)
+
+        # Use scp via SSH to copy files from NFS mount
+        # The cluster SSH config is managed by SkyPilot, so we can use: scp <cluster>:<path> <local>
+        print(f"📥 Downloading training logs via scp...")
+        try:
+            scp_cmd = ["scp", "-r", f"{cluster_name}:{nfs_training_logs_path}/", str(local_training_logs) + "/"]
+            runner.run(scp_cmd, capture_output=False, stream_output=True, echo=True)
+
+            # Check if any CSV files were downloaded
+            csv_files = list(local_training_logs.glob("*.csv"))
+            if csv_files:
+                print(f"✅ Retrieved {len(csv_files)} training log CSV file(s) from NFS")
+                for csv_file in csv_files:
+                    print(f"   - {csv_file.name}")
+                return True
+            else:
+                print("⚠️ No CSV files found in retrieved training logs")
+                return False
+
+        except runner.CommandError as e:
+            print(f"⚠️ Failed to scp training logs from cluster: {e}")
+            return False
+
+    except Exception as e:
+        print(f"⚠️ Error retrieving training logs from NFS: {e}")
+        return False
+
+
 def _handle_harvest(args: argparse.Namespace) -> None:
     resolved = state.resolve_with_label(args.identifier)
     if not resolved:
@@ -553,12 +676,15 @@ def _handle_harvest(args: argparse.Namespace) -> None:
         ("training_logs", "training_logs"),
     ]
     scaling_copied = False
+    training_logs_copied = False
     for name, dest_name in copies:
         src = synced_dir / name
         if src.exists():
             shutil.copytree(src, target_dir / dest_name, dirs_exist_ok=True)
             if name == "scaling":
                 scaling_copied = True
+            if name == "training_logs":
+                training_logs_copied = True
     run_log_src = synced_dir / "run.log"
     if run_log_src.exists():
         shutil.copy2(run_log_src, target_dir / "run.log")
@@ -573,6 +699,14 @@ def _handle_harvest(args: argparse.Namespace) -> None:
                 happened="Neither synced logs nor log files contained scaling CSV data.",
                 desired="Export the scaling metrics to logs during the run so harvest can parse them automatically.",
             )
+
+    # Attempt to retrieve training logs from NFS if not already copied
+    if not training_logs_copied:
+        print("⚠️ No training_logs directory found in synced logs; attempting to retrieve from NFS...")
+        training_logs_copied = _harvest_training_logs_from_nfs(job_id, synced_dir, target_dir, args.dry_run)
+        if not training_logs_copied:
+            print("⚠️ Training logs not found on NFS; they may not have been created or NFS is not accessible from this machine.")
+
     print(f"Harvest complete: {target_dir}")
 
 
@@ -663,7 +797,9 @@ def _handle_report(args: argparse.Namespace) -> None:
     if not rows:
         print("No rows found in scaling metrics CSV", file=sys.stderr)
         sys.exit(1)
-    summary = reporting.build_summary(rows)
+    ttft_csv = reporting.auto_locate_ttft_csv(base_dir)
+    ttft_rows = reporting.load_ttft_rows(ttft_csv) if ttft_csv else None
+    summary = reporting.build_summary(rows, ttft_rows=ttft_rows)
     label_for_output = args.output_label or label
     report_dir = Path(args.output_dir or 'reports/scaling_runs')
     report_path = reporting.write_report(label_for_output, summary, report_dir)
