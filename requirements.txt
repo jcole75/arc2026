@@ -30,5 +30,6 @@ optax
 
 # Utilities
 tqdm
+tomli; python_version < "3.11"
 
 # Cluster-specific binaries live in requirements.cluster.txt

@@ -1,0 +1,74 @@
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests", "scripts", "tools"]
+extend-exclude = [
+    "archive",
+    "artifacts",
+    "augmentation_visualization",
+    "combine_augmentation_test",
+    "combine_decoder_voting_test",
+    "data",
+    "logs_e2e",
+    "logs_smoke",
+    "mixup_combine_decoder_voting_test",
+    "model_fine_tuned",
+    "model_fine_tuned_averaged",
+    "model_fine_tuned_sr",
+    "model_fine_tuned_test",
+    "model_fine_tuned_test2",
+    "model_pretrained",
+    "notebooks",
+    "pretraining_visualizations",
+    "submission.json",
+    "test_output",
+    "test_reports",
+    "train_dataset_prepared",
+    "train_dataset_prepared_smoke",
+    "training_logs",
+    "tmp_train_ds",
+    "__pycache__",
+    "*.ipynb",
+]
+force-exclude = true
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+    "RUF", # Ruff-specific
+]
+extend-select = [
+    "PLR0915", # functions with too many statements (proxy for length)
+]
+ignore = [
+    "PLC0415", # allow imports nested inside functions when pragmatic
+]
+fixable = ["ALL"]
+preview = true
+per-file-ignores = {"__init__.py" = ["F401"], "tests/__init__.py" = ["F401"]}
+
+[tool.ruff.lint.pylint]
+max-args = 10
+max-branches = 12
+max-returns = 6
+max-statements = 80
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+lines-after-imports = 2
+known-first-party = ["src"]
+
+[tool.ruff.format]
+indent-style = "space"
+line-ending = "lf"
+quote-style = "double"
+skip-magic-trailing-comma = false
+
+[tool.arc.lint-lengths]
+max-function-lines = 120
+max-module-lines = 800

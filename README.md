@@ -117,6 +117,15 @@ make implicit-grid
 python -m src.main_implicit_grid_search
 ```
 
+#### Code Quality
+
+- `make lint`: runs `ruff check --preview` and validates function/module length limits via `tools/lint_length_limits.py`.
+- `make format`: applies `ruff format` and fixes import ordering (`ruff check --select I --fix`).
+- Adjust thresholds under `[tool.arc.lint-lengths]` in `pyproject.toml`; the same file also controls the Ruff rule set.
+- You can call `python tools/lint_length_limits.py` directly to see detailed length violations without running the full lint suite.
+
+> Note: the current codebase predates this configuration, so expect a large backlog of Ruff warnings. Fix them gradually or focus on touched files when opening PRs.
+
 #### Execution Modes
 - **Production Mode**: Full dataset, multiple models, production filtering thresholds
 - **Test Mode**: Limited dataset (3 tasks), faster execution for development

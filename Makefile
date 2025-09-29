@@ -163,26 +163,21 @@ test-full:
 	python3 -m src.tests.test_run_simple
 	python3 -m src.tests.test_run
 
-# Basic linting (if pyflakes is available)
+# Run Ruff lint checks and length limits
 lint:
-	@echo "Running basic code checks..."
-	@if command -v pyflakes >/dev/null 2>&1; then \
-		echo "Running pyflakes..."; \
-		pyflakes src/; \
-	else \
-		echo "pyflakes not available, running basic syntax check..."; \
-		python3 -m py_compile src/main.py; \
-		python3 -m py_compile src/modules/*.py; \
-	fi
+	@echo "Running Ruff lint checks..."
+	@command -v ruff >/dev/null 2>&1 || { echo 'Ruff not installed. Run: python3 -m pip install ruff'; exit 1; }
+	ruff check --preview
+	@echo "Validating function and module length limits..."
+	python3 tools/lint_length_limits.py
 
-# Format code (if autopep8 is available)
+# Format code with Ruff
 format:
-	@if command -v autopep8 >/dev/null 2>&1; then \
-		echo "Formatting code with autopep8..."; \
-		autopep8 --in-place --recursive src/; \
-	else \
-		echo "autopep8 not available. Install with: pip install autopep8"; \
-	fi
+	@echo "Formatting code with Ruff formatter..."
+	@command -v ruff >/dev/null 2>&1 || { echo 'Ruff not installed. Run: python3 -m pip install ruff'; exit 1; }
+	ruff format
+	@echo "Fixing imports with Ruff..."
+	ruff check --select I --fix
 
 # Check code syntax and imports
 check:
