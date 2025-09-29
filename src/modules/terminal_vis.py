@@ -3,20 +3,19 @@ Terminal-based visualization for ARC tasks and grids using ANSI escape codes.
 """
 from typing import List, Dict
 
-# ANSI escape codes for background colors, plus a reset code
-# We map the 10 ARC colors to the 8 standard terminal background colors.
-# The number is also printed, so colors can be reused without ambiguity.
+# ANSI escape codes for background colors, plus a reset code.
+# The mappings use xterm 256-color codes to approximate the official ARC palette.
 ANSI_COLORS = {
-    0: '\x1b[40m',  # Black
-    1: '\x1b[44m',  # Blue
-    2: '\x1b[41m',  # Red
-    3: '\x1b[42m',  # Green
-    4: '\x1b[43m',  # Yellow
-    5: '\x1b[47m',  # White (for Grey)
-    6: '\x1b[45m',  # Magenta (for Pink)
-    7: '\x1b[43m',  # Yellow (for Orange)
-    8: '\x1b[46m',  # Cyan (for Light Blue)
-    9: '\x1b[41m',  # Red (for Maroon)
+    0: '\x1b[48;5;16m',   # Black (#000000)
+    1: '\x1b[48;5;33m',   # Blue (#0074D9)
+    2: '\x1b[48;5;196m',  # Red (#FF4136)
+    3: '\x1b[48;5;46m',   # Green (#2ECC40)
+    4: '\x1b[48;5;220m',  # Yellow (#FFDC00)
+    5: '\x1b[48;5;248m',  # Grey (#AAAAAA)
+    6: '\x1b[48;5;205m',  # Pink (#F012BE)
+    7: '\x1b[48;5;208m',  # Orange (#FF851B)
+    8: '\x1b[48;5;159m',  # Light Blue (#7FDBFF)
+    9: '\x1b[48;5;88m',   # Maroon (#870C25)
 }
 RESET_CODE = '\x1b[0m'
 
@@ -38,9 +37,9 @@ def draw_grid_terminal(grid: List[List[int]], title: str = "") -> str:
     output_str = ""
     for row in grid:
         for cell in row:
-            color = ANSI_COLORS.get(cell, ANSI_COLORS[5])  # Default to white background
+            color = ANSI_COLORS.get(cell, ANSI_COLORS[5])  # Default to grey background
             # Use black text for light backgrounds for better readability
-            text_color = '\x1b[30m' if cell in [4, 5, 8] else '\x1b[37m'
+            text_color = '\x1b[30m' if cell in {4, 5, 6, 7, 8} else '\x1b[37m'
             output_str += f"{color}{text_color} {cell} {RESET_CODE}"
         output_str += "\n"
     return header + output_str

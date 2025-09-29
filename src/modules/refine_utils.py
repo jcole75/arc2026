@@ -19,11 +19,23 @@ def looks_like_refine_prompt(prompt: str | None) -> bool:
     """Heuristic detection for Refiner-style prompts (matches legacy logic)."""
     if not isinstance(prompt, str):
         return False
-    return (
+    if (
         REFINE_KEYWORD in prompt
         and DRAFT_OPEN in prompt
         and FINAL_KEYWORD in prompt
-    )
+    ):
+        return True
+
+    prompt_lower = prompt.lower()
+    if (
+        "|||" in prompt_lower
+        and "refine_answer:" in prompt_lower
+        and FINAL_KEYWORD in prompt_lower
+        and "<extra_id_" in prompt_lower
+    ):
+        return True
+
+    return False
 
 
 def compute_refine_flags(prompts: Iterable[str | None]) -> List[int]:

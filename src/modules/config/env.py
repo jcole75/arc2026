@@ -166,6 +166,7 @@ GLOBAL_TTT_SAMPLES = _get_int('GLOBAL_TTT_SAMPLES', 42000)
 GLOBAL_INF_SAMPLES = _get_int('GLOBAL_INF_SAMPLES', 20000)
 SE = _get_int('SE', 1)
 GROUP_SIZE = _get_optional_int('GROUP_SIZE', None)
+SAVE_STEPS = _get_optional_int('SAVE_STEPS', None)
 
 
 def _parse_str_list(raw: Any) -> List[str]:

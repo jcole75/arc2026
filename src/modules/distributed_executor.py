@@ -264,7 +264,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         if train_args.get(key):
             cmd.append(f"--{key}")
 
-    value_keys = ['timeout', 'num_train_epochs', 'max_steps', 'per_device_train_batch_size', 'per_device_eval_batch_size', 'gradient_accumulation_steps', 'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps', 'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length', 'max_length', 'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate', 'model_type', 'gradient_noise_scale', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max', 'metrics_output', 'last_top2_score']
+    value_keys = ['timeout', 'num_train_epochs', 'max_steps', 'per_device_train_batch_size', 'per_device_eval_batch_size', 'gradient_accumulation_steps', 'learning_rate', 'weight_decay', 'warmup_ratio', 'save_steps', 'save_strategy', 'eval_steps', 'logging_steps', 'max_input_length', 'max_target_length', 'max_length', 'dataloader_num_workers', 'seed', 'tokenizer_dropout_rate', 'model_type', 'gradient_noise_scale', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max', 'metrics_output', 'last_top2_score']
     for key in value_keys:
         val = train_args.get(key)
         if val is not None:

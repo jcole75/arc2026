@@ -65,6 +65,27 @@ def _env_float(k: str) -> Optional[float]:
     except Exception:
         logger.warning("Invalid float for %s: %s", k, v); return None
 
+def _env_int(k: str, d: Optional[int] = None) -> Optional[int]:
+    v = os.environ.get(k, _ENV.get(k))
+    if v is None:
+        return d
+    if isinstance(v, str):
+        txt = v.strip()
+        if not txt:
+            return d
+        if txt.lower() in {"none", "null", "nan"}:
+            return None
+        try:
+            return int(txt)
+        except Exception:
+            logger.warning("Invalid int for %s: %s", k, v)
+            return d
+    try:
+        return int(v)
+    except Exception:
+        logger.warning("Invalid int for %s: %s", k, v)
+        return d
+
 # ---------- Muon helpers ----------
 _MUON_EXCLUDE_DEFAULT = {"bias","layernorm","norm","embedding","embeddings","lm_head"}
 def _normalize_muon_exclusions(ex: Optional[Iterable[str] | str]) -> Set[str]:
@@ -1002,7 +1023,7 @@ def main():
     p.add_argument("--muon_learning_rate", type=float, default=_env_float("ARC_TORCH_MUON_LR"))
     p.add_argument("--muon_momentum", type=float, default=_env_float("ARC_TORCH_MUON_MOMENTUM") or 0.95)
     p.add_argument("--muon_exclude_keywords", type=str, default=_env_str("ARC_TORCH_MUON_EXCLUDE","bias,layernorm,norm,embedding,embeddings,lm_head"))
-    p.add_argument("--warmup_ratio", type=float, default=0.1); p.add_argument("--save_steps", type=int, default=500); p.add_argument("--logging_steps", type=int, default=100)
+    p.add_argument("--warmup_ratio", type=float, default=0.1); p.add_argument("--save_steps", type=int, default=_env_int("SAVE_STEPS", 500)); p.add_argument("--logging_steps", type=int, default=100)
     p.add_argument("--max_input_length", type=int, default=2048); p.add_argument("--max_target_length", type=int, default=600)
     p.add_argument("--enable_token_filtering", action="store_true"); p.add_argument("--filter_tokens_early", action="store_true")
     p.add_argument("--use_mixed_precision", action="store_true"); p.add_argument("--use_gradient_checkpointing", action="store_true")
@@ -1019,6 +1040,17 @@ def main():
     p.add_argument("--position_weight_scheme", type=str, default="none", choices=["none","linear","exp"]); p.add_argument("--position_weight_max", type=float, default=1.0)
     p.add_argument("--last_top2_score", type=float, default=None)
     args = p.parse_args()
+
+    if args.save_steps is not None:
+        try:
+            args.save_steps = int(args.save_steps)
+        except Exception:
+            args.save_steps = None
+    if args.save_steps is not None and args.save_steps <= 0:
+        args.save_steps = None
+    if args.save_strategy == "no" and args.save_steps:
+        print(f"Enabling periodic checkpoints every {args.save_steps} steps.", flush=True)
+        args.save_strategy = "steps"
 
     setup_timeout(args.timeout)
     try:

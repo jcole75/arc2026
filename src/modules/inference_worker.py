@@ -37,16 +37,18 @@ except Exception:  # pragma: no cover - script mode fallback
 apply_t5gemma_config_patch("inference_worker")
 
 try:
-    from .grid_utils import makeprompt, output_to_grid
+    from .grid_utils import makeprompt, output_to_grid, output_prefix, grid_to_string
     from .transformations import mix_augms
     from . import config  # noqa: F401
     from .refine_utils import build_refine_prompt
+    from .grid_refine_uncertainty import refine_grid_uncertainty_guided
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from grid_utils import makeprompt, output_to_grid
+    from grid_utils import makeprompt, output_to_grid, output_prefix, grid_to_string
     from transformations import mix_augms
     import config  # noqa: F401
     from refine_utils import build_refine_prompt
+    from grid_refine_uncertainty import refine_grid_uncertainty_guided
 
 try:
     from .terminal_vis import draw_grid_terminal  # type: ignore
@@ -513,6 +515,179 @@ def refine_predict_iterative_batch(model, tokenizer, device, base_prompts, draft
         if not any_active: break
     return [rows[0] if rows else "" for rows in cur] if not isinstance(drafts[0], (list, tuple)) else cur
 
+
+def _normalize_uncertainty_windows(value) -> tuple[int, ...]:
+    if value is None:
+        return (5, 4, 3, 2, 1)
+    if isinstance(value, (list, tuple)):
+        out: list[int] = []
+        for v in value:
+            try:
+                iv = int(v)
+            except (TypeError, ValueError):
+                continue
+            if iv > 0:
+                out.append(iv)
+        return tuple(out) if out else (5, 4, 3, 2, 1)
+    try:
+        iv = int(value)
+        return (iv,) if iv > 0 else (5, 4, 3, 2, 1)
+    except (TypeError, ValueError):
+        return (5, 4, 3, 2, 1)
+
+
+def _refine_single_candidate_uncertainty(
+    model,
+    tokenizer,
+    base_prompt: str,
+    prev_text: str,
+    *,
+    params=None,
+    percentile: float,
+    windows: tuple[int, ...],
+    max_mask_frac: float,
+    max_segments: Optional[int],
+    agg: str,
+    trimmed: int,
+    max_new_tokens: int,
+    temperature: Optional[float],
+    top_p: Optional[float],
+    top_k: Optional[int],
+):
+    if not prev_text or not isinstance(prev_text, str):
+        return prev_text
+    grid = output_to_grid(prev_text)
+    if grid is None:
+        return prev_text
+    grid_str = grid_to_string(grid)
+    if not grid_str:
+        return prev_text
+    try:
+        final_grid_str, info = refine_grid_uncertainty_guided(
+            model,
+            tokenizer,
+            base_prompt,
+            grid_str,
+            params=params,
+            percentile=percentile,
+            windows=windows,
+            max_mask_frac=max_mask_frac,
+            max_segments=max_segments,
+            agg=agg,
+            trimmed=trimmed,
+            max_new_tokens=max_new_tokens,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
+        )
+        final_grid = info.get("grid") if isinstance(info, dict) else None
+        if final_grid is None:
+            final_grid = grid
+        prefix = output_prefix(final_grid)
+        refined_text = f"{prefix}{final_grid_str}."
+        return refined_text if refined_text.strip() else prev_text
+    except Exception as exc:  # pragma: no cover - defensive logging
+        logger.debug("Uncertainty-guided refine failed; using original output. Error: %s", exc)
+        return prev_text
+
+
+def _apply_uncertainty_refine_batch(model, tokenizer, prompts, texts_batch, worker_settings):
+    cfg = worker_settings.get("refine_uncertainty") or {}
+    if not cfg:
+        return texts_batch
+
+    stats = cfg.setdefault("_stats", {"processed": 0, "changed": 0, "fallback": 0})
+
+    percentile = float(cfg.get("percentile", 10.0))
+    percentile = max(0.0, min(percentile, 100.0))
+    windows = _normalize_uncertainty_windows(cfg.get("windows"))
+    max_mask_frac = float(cfg.get("max_mask_frac", cfg.get("train_mask_frac", 0.18)))
+    max_mask_frac = max(1e-3, min(max_mask_frac, 0.9))
+    max_segments = cfg.get("max_segments")
+    try:
+        max_segments = int(max_segments) if max_segments is not None else None
+    except (TypeError, ValueError):
+        max_segments = None
+    agg = str(cfg.get("agg", "mean"))
+    trimmed = int(cfg.get("trimmed", cfg.get("train_trimmed", 1) or 0))
+    max_new_tokens = int(cfg.get("max_new_tokens", worker_settings.get("max_generation_length", 256)))
+    temperature = cfg.get("temperature", worker_settings.get("temperature"))
+    try:
+        temperature = float(temperature) if temperature is not None else None
+    except (TypeError, ValueError):
+        temperature = None
+
+    top_p = cfg.get("top_p", worker_settings.get("top_p"))
+    try:
+        top_p = float(top_p) if top_p is not None else None
+    except (TypeError, ValueError):
+        top_p = None
+
+    top_k = cfg.get("top_k", worker_settings.get("top_k"))
+    try:
+        top_k = int(top_k) if top_k is not None else None
+    except (TypeError, ValueError):
+        top_k = None
+    params = cfg.get("params")
+    candidates_per_prompt = cfg.get("candidates_per_prompt", cfg.get("max_candidates", 1))
+    try:
+        candidates_per_prompt = int(candidates_per_prompt)
+    except (TypeError, ValueError):
+        candidates_per_prompt = 1
+    if candidates_per_prompt <= 0:
+        candidates_per_prompt = 1
+
+    refined_batches = []
+    fallback_temperature = worker_settings.get("temperature", 0.0)
+    try:
+        fallback_temperature = float(fallback_temperature)
+    except (TypeError, ValueError):
+        fallback_temperature = 0.0
+
+    for prompt, outputs in zip(prompts, texts_batch):
+        if not outputs:
+            refined_batches.append(outputs)
+            continue
+
+        refined_candidates = []
+        for idx, candidate in enumerate(outputs):
+            if idx >= candidates_per_prompt:
+                refined_candidates.extend(outputs[idx:])
+                break
+            refined_val = _refine_single_candidate_uncertainty(
+                model,
+                tokenizer,
+                prompt,
+                candidate,
+                params=params,
+                percentile=percentile,
+                windows=windows,
+                max_mask_frac=max_mask_frac,
+                max_segments=max_segments,
+                agg=agg,
+                trimmed=trimmed,
+                max_new_tokens=max_new_tokens,
+                temperature=temperature if temperature is not None else fallback_temperature,
+                top_p=top_p,
+                top_k=top_k,
+            )
+            stats["processed"] += 1
+            if refined_val != candidate:
+                stats["changed"] += 1
+            else:
+                stats["fallback"] += 1
+            refined_candidates.append(refined_val)
+        else:
+            # Completed all outputs without break
+            pass
+
+        if refined_candidates:
+            refined_batches.append(refined_candidates)
+        else:
+            refined_batches.append(outputs)
+
+    return refined_batches
+
 # =============================== Worker ===============================
 def _build_batches_global(all_items: List[Tuple[dict, str]], use_dynamic: bool, max_tokens_per_batch: int, fixed_bs: int):
     """all_items: list[(payload_dict, prompt_str)] -> batches of same tuples"""
@@ -629,6 +804,27 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         preview_max_samples = max(1, _safe_int(worker_settings.get("preview_max_samples", 1), 1))
         preview_stats = {"batches": 0, "total": 0, "non_empty": 0, "sample_offset": 0}
 
+        refine_mode = (str(worker_settings.get("refine_mode", "iterative")).strip().lower())
+
+        if use_refine and not worker_settings.get("_refine_banner_emitted"):
+            worker_settings["_refine_banner_emitted"] = True
+            if refine_mode == "uncertainty_guided":
+                unc_cfg = worker_settings.get("refine_uncertainty") or {}
+                summary = (
+                    f"[Rank {rank}] Refinement mode=uncertainty_guided "
+                    f"(percentile={unc_cfg.get('percentile', 10.0)}, "
+                    f"windows={unc_cfg.get('windows', (5, 4, 3, 2, 1))}, "
+                    f"max_mask_frac={unc_cfg.get('max_mask_frac', unc_cfg.get('train_mask_frac', 0.18))}, "
+                    f"trimmed={unc_cfg.get('trimmed', unc_cfg.get('train_trimmed', 1) or 0)}, "
+                    f"candidates={unc_cfg.get('candidates_per_prompt', unc_cfg.get('max_candidates', 1))})"
+                )
+                print(summary)
+            else:
+                print(
+                    f"[Rank {rank}] Refinement mode=iterative (steps={refine_params.get('steps', 1)}, "
+                    f"temperature={refine_params.get('temperature', 0.0)}, num_beams={refine_params.get('num_beams', 1)})"
+                )
+
         for batch_idx, batch in enumerate(batch_iter, start=1):
             payloads = [pl for (pl, _) in batch]
             prompts  = [pr for (_,  pr) in batch]
@@ -637,11 +833,16 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
 
             if use_refine:
                 try:
-                    drafts_groups = [t if isinstance(t, list) else [] for t in texts_batch]
-                    refined = refine_predict_iterative_batch(
-                        model, tokenizer, device, prompts, drafts_groups, **refine_params
-                    )
-                    texts_batch = refined
+                    if refine_mode == "uncertainty_guided":
+                        texts_batch = _apply_uncertainty_refine_batch(
+                            model, tokenizer, prompts, texts_batch, worker_settings
+                        )
+                    else:
+                        drafts_groups = [t if isinstance(t, list) else [] for t in texts_batch]
+                        refined = refine_predict_iterative_batch(
+                            model, tokenizer, device, prompts, drafts_groups, **refine_params
+                        )
+                        texts_batch = refined
                 except Exception as e:
                     logger.warning(f"[Rank {rank}] Refine pass failed; using drafts. Error: {e}", exc_info=True)
 
@@ -687,6 +888,20 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             })
 
         logger.info(f"[Rank {rank}] Inference complete for {len(worker_predictions_map)} task keys.")
+
+        if use_refine and refine_mode == "uncertainty_guided":
+            unc_cfg = worker_settings.get("refine_uncertainty") or {}
+            stats = unc_cfg.get("_stats") or {}
+            processed = int(stats.get("processed", 0))
+            if processed > 0:
+                changed = int(stats.get("changed", 0))
+                fallback = int(stats.get("fallback", 0))
+                pct = (changed / processed) * 100.0 if processed else 0.0
+                print(
+                    f"[Rank {rank}] Uncertainty refine summary: processed={processed}, "
+                    f"changed={changed} ({pct:.1f}%), fallback={fallback}"
+                )
+
         return_dict_mp[rank] = worker_predictions_map
 
     except Exception as e:

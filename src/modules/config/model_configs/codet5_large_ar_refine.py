@@ -79,20 +79,25 @@ MODEL_CONFIG: Dict[str, Any] = {
         'gradient_noise_scale': 0.001,
         'refine': {
             'enabled': True,
-            'train_prob': 0.30,
-            'iterative_steps': 2,
-            'mask_frac_start': 0.70,
-            'mask_frac_end': 0.10,
-            'arc_only': True,
-            'add_confidence_masks': True,
-            # Added extended refine training options from small model for parity (defaults chosen to match large model intent)
-            'mask_mode': 'random_uniform',
+            'mode': 'uncertainty_guided',
+            'train_prob': 0.80,          # fraction of TTT rows converted to refine pairs
+            'iterative_steps': 4,        # refine passes at inference
+            'mask_frac_start': 0.70,     # corruption fraction schedule (start)
+            'mask_frac_end': 0.10,       # ...end
+            'mask_mode': 'random_uniform', # corruption schedule sampler
+            'arc_only': True,            # only build refine rows for ARC prompts
+            'add_confidence_masks': True, # reserved flag; Mode-A only
+            # Independent prompt masking
             'prompt_mask_enable': True,
-            'prompt_mask_frac_start': 0.20,
+            'prompt_mask_frac_start': 0.15,
             'prompt_mask_frac_end': 0.05,
             'prompt_mask_mode': 'random_uniform',
             'prompt_mask_guard_digits': True,
             'prompt_mask_marker_guard': r'^(solve:|train|test|input\d+|output\d+|tinput\d+|toutput\d+|[.,])$',
+            'uncertainty': {
+                'train_mask_frac': 0.18,
+                'windows': (5, 4, 3, 2, 1),
+            },
         },
     },
     'inference': {
@@ -119,25 +124,45 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_oom_retries': 5,
         'refine': {
             'during': {
-                'enabled': True,
-                # Extra inference refine controls for parity
-                'iterative_steps': 2,
+                'enabled': False,  # allow inference-time refine (overrides training.refine if desired)
+                'mode': 'uncertainty_guided',
+                'iterative_steps': 4,
                 'stop_if_stable_for': 2,
+                'uncertainty': {
+                    'percentile': 10.0,
+                    'windows': (5, 4, 3, 2, 1),
+                    'max_mask_frac': 0.18,
+                    'trimmed': 1,
+                    'candidates_per_prompt': 1,
+                    'temperature': 0.0,
+                    'max_new_tokens': 128,
+                },
             },
             'after_vote': {
-                'enabled': False,
-                'model_path': None,
-                'top_k': 2,
-                'iterative_steps': 2,
-                'apply_masking': True,
-                'mask_frac_start': 0.70,
-                'mask_frac_end': 0.40,
-                'add_confidence_masks': True,
+                'enabled': True,
+                'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
+                'top_k': 1,               # number of top-voted unique predictions to refine per task
+                'iterative_steps': 4,     # refine passes for this phase (override)
+                'apply_masking': True,    # mask drafts before refining
+                'mask_frac_start': 0.70,  # corruption schedule start
+                'mask_frac_end': 0.40,    # corruption schedule end
+                'add_confidence_masks': False, # reserved flag; not used yet
                 'stop_if_stable_for': 2,
+                # optional overrides for generation during refine
                 'temperature': None,
                 'num_beams': None,
                 'top_p': None,
                 'top_k_sampling': None,
+                'mode': 'uncertainty_guided',
+                'uncertainty': {
+                    'percentile': 10.0,
+                    'windows': (5, 4, 3, 2, 1),
+                    'max_mask_frac': 0.18,
+                    'trimmed': 1,
+                    'candidates_per_prompt': 1,
+                    'temperature': 0.0,
+                    'max_new_tokens': 128,
+                },
             },
         },
     },

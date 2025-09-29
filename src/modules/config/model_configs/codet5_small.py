@@ -85,7 +85,8 @@ MODEL_CONFIG: Dict[str, Any] = {
         'gradient_noise_scale': 0.001,
         # Refine training configuration
         'refine': {
-            'enabled': False,
+            'enabled': True,
+            'mode': 'uncertainty_guided',
             'train_prob': 0.80,          # fraction of TTT rows converted to refine pairs
             'iterative_steps': 5,        # refine passes at inference
             'mask_frac_start': 0.70,     # corruption fraction schedule (start)
@@ -99,7 +100,11 @@ MODEL_CONFIG: Dict[str, Any] = {
             'prompt_mask_frac_end': 0.05,
             'prompt_mask_mode': 'random_uniform',
             'prompt_mask_guard_digits': True,
-            'prompt_mask_marker_guard': r'^(solve:|train|test|input\d+|output\d+|tinput\d+|toutput\d+|[.,])$'
+            'prompt_mask_marker_guard': r'^(solve:|train|test|input\d+|output\d+|tinput\d+|toutput\d+|[.,])$',
+            'uncertainty': {
+                'train_mask_frac': 0.18,
+                'windows': (5, 4, 3, 2, 1),
+            },
         }
     },
     'inference': {
@@ -128,14 +133,24 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_oom_retries': 5,              # Maximum number of OOM retry attempts
         'refine': {
             'during': {
-                'enabled': False,  # allow inference-time refine (overrides training.refine if desired)
+                'enabled': True,  # allow inference-time refine (overrides training.refine if desired)
+                'mode': 'uncertainty_guided',
                 'iterative_steps': 5,
                 'stop_if_stable_for': 2,
+                'uncertainty': {
+                    'percentile': 10.0,
+                    'windows': (5, 4, 3, 2, 1),
+                    'max_mask_frac': 0.18,
+                    'trimmed': 1,
+                    'candidates_per_prompt': 1,
+                    'temperature': 0.0,
+                    'max_new_tokens': 128,
+                },
             },
             'after_vote': {
-                'enabled': False,
+                'enabled': True,
                 'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
-                'top_k': 1,               # number of top-voted unique predictions to refine per task
+                'top_k': 2,               # number of top-voted unique predictions to refine per task
                 'iterative_steps': 4,     # refine passes for this phase (override)
                 'apply_masking': True,    # mask drafts before refining
                 'mask_frac_start': 0.70,  # corruption schedule start
@@ -147,6 +162,16 @@ MODEL_CONFIG: Dict[str, Any] = {
                 'num_beams': None,
                 'top_p': None,
                 'top_k_sampling': None,
+                'mode': 'uncertainty_guided',
+                'uncertainty': {
+                    'percentile': 10.0,
+                    'windows': (5, 4, 3, 2, 1),
+                    'max_mask_frac': 0.18,
+                    'trimmed': 1,
+                    'candidates_per_prompt': 1,
+                    'temperature': 0.0,
+                    'max_new_tokens': 128,
+                },
             },
         },
     },
