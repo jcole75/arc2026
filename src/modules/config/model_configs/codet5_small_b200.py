@@ -10,12 +10,7 @@ from ..model_common import (
     Z_SCORE_THRESHOLD,
 )
 
-
-MODEL_PATH = "/mnt/models/jack-arc/arc-codet5-small-refine"
-# Alternative examples:
-#   - /mnt/models/jack-arc/arc-codet5-small-refine
-#   - /mnt/models/jack-arc/codet5_small
-# Override via MODEL_PATHS environment variable when using different checkpoints.
+MODEL_PATH = '/mnt/models/jack-arc/arc-codet5-small-refine-pytorch' # /mnt/models/jack-arc/arc-codet5-small-refine' #/mnt/models/jack-arc/codet5_small'
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: dict[str, Any] = {
