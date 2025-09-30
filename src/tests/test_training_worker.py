@@ -4,60 +4,59 @@ Comprehensive tests for the enhanced training worker.
 Tests both individual components and full training pipeline.
 """
 
+from contextlib import nullcontext
+import json
 import os
-import sys
-import unittest
-import tempfile
 import shutil
+import sys
+import tempfile
+import types
+import unittest
+from unittest.mock import MagicMock, Mock, patch
+
 import torch
 import torch.nn as nn
-import json
-import types
-from unittest.mock import Mock, patch, MagicMock
-from pathlib import Path
-
-from contextlib import nullcontext
-
 from transformers import Seq2SeqTrainingArguments
 from transformers.optimization import Adafactor
 
+
 # Add src to path for imports
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from src.modules.training_worker import (
-    EnhancedSeq2SeqTrainer, 
-    timeout_handler,
+    EnhancedSeq2SeqTrainer,
+    _normalize_muon_exclusions,
     setup_timeout,
-    main
+    timeout_handler,
 )
-from src.modules.training_worker import _normalize_muon_exclusions
+
 
 class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
     """Test the enhanced trainer class."""
-    
+
     def setUp(self):
         """Set up test fixtures."""
         self.temp_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.temp_dir)
-        
+
         # Mock model and tokenizer
         self.mock_model = MagicMock()
         weight_param = nn.Parameter(torch.ones(2, 2))
         bias_param = nn.Parameter(torch.ones(2))
         self.mock_model.named_parameters.return_value = [
-            ('encoder.layer.0.weight', weight_param),
-            ('decoder.layer.0.bias', bias_param)
+            ("encoder.layer.0.weight", weight_param),
+            ("decoder.layer.0.bias", bias_param),
         ]
         self.mock_model.parameters.return_value = [weight_param, bias_param]
-        
+
         self.mock_tokenizer = Mock()
         self.mock_tokenizer.pad_token_id = 0
-        
+
         # Realistic training arguments for tests
         self.mock_args = Seq2SeqTrainingArguments(
             output_dir=self.temp_dir,
-            eval_strategy='no',
-            logging_strategy='no',
+            eval_strategy="no",
+            logging_strategy="no",
             per_device_train_batch_size=1,
             per_device_eval_batch_size=1,
             gradient_accumulation_steps=1,
@@ -67,7 +66,7 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
             warmup_ratio=0.1,
             seed=42,
             report_to=[],
-            save_strategy='no',
+            save_strategy="no",
         )
         self.mock_args.disable_tqdm = True
         self.mock_args.full_determinism = False
@@ -92,74 +91,73 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         trainer.state = types.SimpleNamespace(global_step=0)
         trainer._prepare_inputs = lambda inputs: inputs
         trainer.compute_loss_context_manager = lambda: nullcontext()
-        trainer.label_smoothing = overrides.get('label_smoothing', 0.1)
-        trainer.max_grad_norm = overrides.get('max_grad_norm', 1.0)
-        trainer.add_gradient_noise = overrides.get('add_gradient_noise', False)
-        trainer.gradient_noise_scale = overrides.get('gradient_noise_scale', 0.001)
-        trainer.loss_variant = (overrides.get('loss_variant', 'standard') or 'standard').lower()
-        trainer.focal_gamma = overrides.get('focal_gamma', 2.0)
-        trainer.focal_alpha = overrides.get('focal_alpha')
-        trainer.eos_weight = overrides.get('eos_weight', 1.0)
-        trainer.position_weight_scheme = (overrides.get('position_weight_scheme', 'none') or 'none').lower()
-        trainer.position_weight_max = overrides.get('position_weight_max', 1.0)
-        trainer.optimizer_choice = (overrides.get('optimizer_choice', 'adamw') or 'adamw').lower()
-        trainer.muon_learning_rate = overrides.get('muon_learning_rate')
-        trainer.muon_momentum = overrides.get('muon_momentum', 0.95)
-        trainer.muon_exclude_keywords = _normalize_muon_exclusions(overrides.get('muon_exclude_keywords'))
+        trainer.label_smoothing = overrides.get("label_smoothing", 0.1)
+        trainer.max_grad_norm = overrides.get("max_grad_norm", 1.0)
+        trainer.add_gradient_noise = overrides.get("add_gradient_noise", False)
+        trainer.gradient_noise_scale = overrides.get("gradient_noise_scale", 0.001)
+        trainer.loss_variant = (overrides.get("loss_variant", "standard") or "standard").lower()
+        trainer.focal_gamma = overrides.get("focal_gamma", 2.0)
+        trainer.focal_alpha = overrides.get("focal_alpha")
+        trainer.eos_weight = overrides.get("eos_weight", 1.0)
+        trainer.position_weight_scheme = (overrides.get("position_weight_scheme", "none") or "none").lower()
+        trainer.position_weight_max = overrides.get("position_weight_max", 1.0)
+        trainer.optimizer_choice = (overrides.get("optimizer_choice", "adamw") or "adamw").lower()
+        trainer.muon_learning_rate = overrides.get("muon_learning_rate")
+        trainer.muon_momentum = overrides.get("muon_momentum", 0.95)
+        trainer.muon_exclude_keywords = _normalize_muon_exclusions(overrides.get("muon_exclude_keywords"))
         EnhancedSeq2SeqTrainer._reset_refine_tracker(trainer)
-        trainer.get_decay_parameter_names = Mock(return_value={'encoder.layer.0.weight'})
+        trainer.get_decay_parameter_names = Mock(return_value={"encoder.layer.0.weight"})
         return trainer
-
 
     def test_trainer_initialization(self):
         """Test trainer initializes with correct parameters."""
         trainer = self._make_trainer(label_smoothing=0.1, max_grad_norm=1.0)
-        
+
         self.assertEqual(trainer.label_smoothing, 0.1)
         self.assertEqual(trainer.max_grad_norm, 1.0)
-        
+
     def test_compute_loss_with_label_smoothing(self):
         """Test loss computation with label smoothing."""
         trainer = self._make_trainer(label_smoothing=0.1)
-        
+
         # Mock model outputs
         mock_outputs = Mock()
         mock_outputs.logits = torch.randn(2, 3, 100)  # batch_size=2, seq_len=3, vocab_size=100
         self.mock_model.return_value = mock_outputs
-        
+
         inputs = {
-            'input_ids': torch.tensor([[1, 2, 3], [4, 5, 6]]),
-            'attention_mask': torch.tensor([[1, 1, 1], [1, 1, 0]]),
-            'labels': torch.tensor([[7, 8, 9], [10, 11, -100]])
+            "input_ids": torch.tensor([[1, 2, 3], [4, 5, 6]]),
+            "attention_mask": torch.tensor([[1, 1, 1], [1, 1, 0]]),
+            "labels": torch.tensor([[7, 8, 9], [10, 11, -100]]),
         }
-        
+
         # Test that loss computation doesn't raise errors
         try:
             loss = trainer.compute_loss(self.mock_model, inputs)
             self.assertIsInstance(loss, torch.Tensor)
         except Exception as e:
             self.fail(f"Loss computation failed: {e}")
-            
+
     def test_optimizer_creation(self):
         """Test that optimizer is created with correct parameters."""
         trainer = self._make_trainer()
-        
+
         optimizer = trainer.create_optimizer()
-        
+
         # Check that AdamW is created with standard betas
         self.assertIsNotNone(optimizer)
-        self.assertEqual(optimizer.defaults['lr'], 1e-4)
-        self.assertEqual(optimizer.defaults['betas'], (0.9, 0.999))
+        self.assertEqual(optimizer.defaults["lr"], 1e-4)
+        self.assertEqual(optimizer.defaults["betas"], (0.9, 0.999))
 
     def test_optimizer_creation_muon_missing_dependency(self):
         """Muon optimizer should raise informative error when package is absent."""
-        trainer = self._make_trainer(optimizer_choice='muon')
+        trainer = self._make_trainer(optimizer_choice="muon")
         with self.assertRaises(ImportError):
             trainer.create_optimizer()
 
     def test_optimizer_creation_adafactor(self):
         """Adafactor optimizer should be created when requested."""
-        trainer = self._make_trainer(optimizer_choice='adafactor')
+        trainer = self._make_trainer(optimizer_choice="adafactor")
         optimizer = trainer.create_optimizer()
         self.assertIsInstance(optimizer, Adafactor)
 
@@ -174,19 +172,18 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
                 return None
 
         fake_module = types.SimpleNamespace(
-            MuonWithAuxAdam=FakeMuonOptimizer,
-            SingleDeviceMuonWithAuxAdam=FakeMuonOptimizer
+            MuonWithAuxAdam=FakeMuonOptimizer, SingleDeviceMuonWithAuxAdam=FakeMuonOptimizer
         )
 
-        for choice in ('muon', 'adamuon'):
+        for choice in ("muon", "adamuon"):
             trainer = self._make_trainer(optimizer_choice=choice, muon_learning_rate=2e-4)
 
-            with patch.dict('sys.modules', {'muon': fake_module}):
+            with patch.dict("sys.modules", {"muon": fake_module}):
                 optimizer = trainer.create_optimizer()
 
             self.assertIsInstance(optimizer, FakeMuonOptimizer)
             # Ensure a Muon group exists
-            has_muon_group = any(group.get('use_muon') for group in optimizer.param_groups)
+            has_muon_group = any(group.get("use_muon") for group in optimizer.param_groups)
             self.assertTrue(has_muon_group)
 
     def test_scheduler_creation(self):
@@ -199,47 +196,44 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
             weight_decay=self.mock_args.weight_decay,
         )
         trainer.optimizer = real_optimizer
-        
+
         scheduler = trainer.create_scheduler(1000, real_optimizer)
         self.assertIsNotNone(scheduler)
 
 
 class TestPreprocessingFunction(unittest.TestCase):
     """Test the data preprocessing functionality."""
-    
+
     def setUp(self):
         """Set up test fixtures."""
         self.mock_tokenizer = Mock()
         self.mock_tokenizer.pad_token_id = 0
-        
+
         # Mock tokenizer behavior
         def mock_tokenize(text, **kwargs):
             if isinstance(text, list):
-                return {'input_ids': [[1, 2, 3] for _ in text]}
-            return {'input_ids': [1, 2, 3]}
-            
+                return {"input_ids": [[1, 2, 3] for _ in text]}
+            return {"input_ids": [1, 2, 3]}
+
         def mock_as_target_tokenizer():
             return self.mock_tokenizer
-            
+
         self.mock_tokenizer.side_effect = mock_tokenize
         self.mock_tokenizer.as_target_tokenizer.return_value = self.mock_tokenizer
         self.mock_tokenizer.__enter__ = lambda x: x
         self.mock_tokenizer.__exit__ = lambda x, *args: None
-        
+
     def test_preprocessing_with_valid_data(self):
         """Test preprocessing with valid input data."""
         # This would test the preprocess_function if we extract it as a separate function
         # For now, we test the concept
-        
-        examples = {
-            'prompt': ['Input sequence 1', 'Input sequence 2'],
-            'correct_answer': ['Output 1', 'Output 2']
-        }
-        
+
+        examples = {"prompt": ["Input sequence 1", "Input sequence 2"], "correct_answer": ["Output 1", "Output 2"]}
+
         # Mock the preprocessing logic
-        inputs = examples['prompt']
-        targets = examples['correct_answer']
-        
+        inputs = examples["prompt"]
+        targets = examples["correct_answer"]
+
         self.assertEqual(len(inputs), len(targets))
         self.assertIsInstance(inputs, list)
         self.assertIsInstance(targets, list)
@@ -247,38 +241,28 @@ class TestPreprocessingFunction(unittest.TestCase):
 
 class TestTrainingScript(unittest.TestCase):
     """Test the main training script functionality."""
-    
+
     def setUp(self):
         """Set up test environment."""
         self.temp_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.temp_dir)
-        
+
         # Create mock dataset
-        self.dataset_path = os.path.join(self.temp_dir, 'test_dataset')
+        self.dataset_path = os.path.join(self.temp_dir, "test_dataset")
         os.makedirs(self.dataset_path)
-        
-        # Create minimal test dataset
-        test_data = {
-            'train': [
-                {'prompt': 'Test input 1', 'correct_answer': 'Test output 1'},
-                {'prompt': 'Test input 2', 'correct_answer': 'Test output 2'}
-            ]
-        }
-        
-        with open(os.path.join(self.dataset_path, 'dataset_dict.json'), 'w') as f:
-            json.dump({'splits': ['train']}, f)
-            
+
+        with open(os.path.join(self.dataset_path, "dataset_dict.json"), "w") as f:
+            json.dump({"splits": ["train"]}, f)
+
     def test_timeout_handler(self):
         """Test timeout handler functionality."""
-        with patch('sys.exit') as mock_exit:
+        with patch("sys.exit") as mock_exit:
             timeout_handler(None, None)
             mock_exit.assert_called_once_with(1)
-            
+
     def test_setup_timeout(self):
         """Test timeout setup."""
-        with patch('signal.signal') as mock_signal, \
-             patch('signal.alarm') as mock_alarm:
-            
+        with patch("signal.signal") as mock_signal, patch("signal.alarm") as mock_alarm:
             setup_timeout(3600)
             mock_signal.assert_called_once()
             mock_alarm.assert_called_once_with(3600)
@@ -286,96 +270,96 @@ class TestTrainingScript(unittest.TestCase):
 
 class TestDataValidation(unittest.TestCase):
     """Test data validation and error handling."""
-    
+
     def test_input_validation(self):
         """Test validation of training inputs."""
         # Test empty inputs
         with self.assertRaises((ValueError, AttributeError)):
             # This would test actual validation logic
             raise ValueError("Invalid training input")
-            
+
     def test_tokenization_error_handling(self):
         """Test handling of tokenization errors."""
         # Test with malformed inputs
         mock_tokenizer = Mock()
-        mock_tokenizer.side_effect = Exception("Tokenization failed")
-        
+        mock_tokenizer.side_effect = RuntimeError("Tokenization failed")
+
         # This would test error handling in preprocessing
-        with self.assertRaises(Exception):
+        with self.assertRaises(RuntimeError):
             mock_tokenizer(["test input"])
 
 
 class TestModelCompatibility(unittest.TestCase):
     """Test compatibility with different model types."""
-    
+
     def test_t5_model_compatibility(self):
         """Test compatibility with T5 models."""
         # Mock T5 model structure
         mock_model = Mock()
         mock_model.config.decoder_start_token_id = 0
-        
+
         # Test that model properties are accessible
         self.assertEqual(mock_model.config.decoder_start_token_id, 0)
-        
+
     def test_gradient_checkpointing_compatibility(self):
         """Test gradient checkpointing setup."""
         mock_model = Mock()
         mock_model.gradient_checkpointing_enable = Mock()
         mock_model.encoder.gradient_checkpointing = False
         mock_model.decoder.gradient_checkpointing = False
-        
+
         # Test enabling gradient checkpointing
-        if hasattr(mock_model, 'gradient_checkpointing_enable'):
+        if hasattr(mock_model, "gradient_checkpointing_enable"):
             mock_model.gradient_checkpointing_enable()
             mock_model.gradient_checkpointing_enable.assert_called_once()
 
 
 class TestPerformanceOptimizations(unittest.TestCase):
     """Test performance optimization features."""
-    
+
     def test_mixed_precision_setup(self):
         """Test mixed precision training setup."""
         # Test bf16 vs fp16 logic
-        with patch('torch.cuda.is_bf16_supported', return_value=True):
+        with patch("torch.cuda.is_bf16_supported", return_value=True):
             use_mixed_precision = True
             use_bf16 = True
-            
+
             actual_bf16 = use_bf16 or (use_mixed_precision and torch.cuda.is_bf16_supported())
             actual_fp16 = use_mixed_precision and not use_bf16 and not torch.cuda.is_bf16_supported()
-            
+
             self.assertTrue(actual_bf16)
             self.assertFalse(actual_fp16)
-            
+
     def test_gradient_accumulation(self):
         """Test gradient accumulation logic."""
         # Test gradient accumulation calculation
         loss = torch.tensor(2.0)
         gradient_accumulation_steps = 4
-        
+
         accumulated_loss = loss / gradient_accumulation_steps
         self.assertEqual(accumulated_loss.item(), 0.5)
 
 
 class TestConfigurationValidation(unittest.TestCase):
     """Test configuration validation and defaults."""
-    
+
     def test_default_hyperparameters(self):
         """Test that default hyperparameters are reasonable."""
         # Test learning rate range
         lr = 3e-5
         self.assertGreater(lr, 0)
         self.assertLess(lr, 1)
-        
+
         # Test weight decay
         weight_decay = 0.01
         self.assertGreaterEqual(weight_decay, 0)
         self.assertLess(weight_decay, 1)
-        
+
         # Test label smoothing
         label_smoothing = 0.1
         self.assertGreaterEqual(label_smoothing, 0)
         self.assertLess(label_smoothing, 1)
-        
+
     def test_batch_size_validation(self):
         """Test batch size validation."""
         batch_sizes = [1, 2, 4, 8, 16]
@@ -386,49 +370,47 @@ class TestConfigurationValidation(unittest.TestCase):
 
 class TestErrorRecovery(unittest.TestCase):
     """Test error recovery and robustness."""
-    
+
     def test_oom_handling(self):
         """Test out-of-memory error handling."""
         # Mock CUDA OOM error
         oom_error = RuntimeError("CUDA out of memory")
-        
+
         # Test that we can detect OOM errors
         self.assertIn("out of memory", str(oom_error).lower())
-        
+
     def test_checkpoint_cleanup(self):
         """Test checkpoint cleanup functionality."""
         temp_dir = tempfile.mkdtemp()
-        
+
         try:
             # Create mock checkpoint directories
-            checkpoint_dirs = [
-                os.path.join(temp_dir, 'checkpoint-100'),
-                os.path.join(temp_dir, 'checkpoint-200')
-            ]
-            
+            checkpoint_dirs = [os.path.join(temp_dir, "checkpoint-100"), os.path.join(temp_dir, "checkpoint-200")]
+
             for checkpoint_dir in checkpoint_dirs:
                 os.makedirs(checkpoint_dir)
-                
+
             # Test cleanup logic
             import glob
+
             found_checkpoints = glob.glob(os.path.join(temp_dir, "checkpoint-*"))
             self.assertEqual(len(found_checkpoints), 2)
-            
+
             # Clean up
             for checkpoint_dir in found_checkpoints:
                 shutil.rmtree(checkpoint_dir)
-                
+
             # Verify cleanup
             remaining_checkpoints = glob.glob(os.path.join(temp_dir, "checkpoint-*"))
             self.assertEqual(len(remaining_checkpoints), 0)
-            
+
         finally:
             shutil.rmtree(temp_dir)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # Set up test environment
     torch.manual_seed(42)
-    
+
     # Run tests with detailed output
     unittest.main(verbosity=2)

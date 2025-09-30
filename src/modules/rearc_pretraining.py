@@ -2,27 +2,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator, Sequence
 import importlib
 import os
-import sys
 from pathlib import Path
-from typing import Iterable, Iterator, List, Optional, Sequence, Tuple, Dict, Any
+import sys
+from typing import Any
 
-from .grid_utils import makeprompt, output_prefix, grid_to_string, is_grid
+from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix
+
 
 # Type hints
-Record = Dict[str, Any]
+Record = dict[str, Any]
 
 
-def _parse_dataset_list(value: Optional[Sequence[str] | str]) -> Optional[List[str]]:
+def _parse_dataset_list(value: Sequence[str] | str | None) -> list[str] | None:
     """Normalize include/exclude inputs into a clean list."""
     if value is None:
         return None
     if isinstance(value, str):
-        parts = [p.strip() for p in value.replace(";", ",").split(',')]
+        parts = [p.strip() for p in value.replace(";", ",").split(",")]
         cleaned = [p for p in parts if p]
         return cleaned or None
-    cleaned: List[str] = []
+    cleaned: list[str] = []
     for item in value:
         if not item:
             continue
@@ -33,20 +35,20 @@ def _parse_dataset_list(value: Optional[Sequence[str] | str]) -> Optional[List[s
 def iter_candidate_paths() -> Iterator[Path]:
     """Yield possible locations for the re-arc-2 repository."""
     env_candidates = [
-        os.environ.get('RE_ARC_REPO_PATH'),
-        os.environ.get('REARC_REPO_PATH'),
+        os.environ.get("RE_ARC_REPO_PATH"),
+        os.environ.get("REARC_REPO_PATH"),
     ]
     for cand in env_candidates:
         if cand:
             yield Path(cand).expanduser().resolve()
     here = Path(__file__).resolve()
     project_root = here.parents[2]
-    yield project_root / 'external' / 're-arc-2'
-    yield project_root / 're-arc-2'
-    yield project_root.parent / 're-arc-2'
+    yield project_root / "external" / "re-arc-2"
+    yield project_root / "re-arc-2"
+    yield project_root.parent / "re-arc-2"
 
 
-def resolve_rearc_repo_path(explicit: Optional[str | os.PathLike[str]] = None) -> Path:
+def resolve_rearc_repo_path(explicit: str | os.PathLike[str] | None = None) -> Path:
     """Find the checkout of re-arc-2 or raise FileNotFoundError."""
     if explicit:
         path = Path(explicit).expanduser().resolve()
@@ -60,36 +62,34 @@ def resolve_rearc_repo_path(explicit: Optional[str | os.PathLike[str]] = None) -
     )
 
 
-def ensure_rearc_importable(repo_path: Optional[Path] = None) -> Path:
+def ensure_rearc_importable(repo_path: Path | None = None) -> Path:
     """Ensure the re_arc package can be imported and return its root path."""
     repo = resolve_rearc_repo_path(repo_path)
     if str(repo) not in sys.path:
         sys.path.insert(0, str(repo))
     try:
-        importlib.import_module('re_arc')
+        importlib.import_module("re_arc")
     except ModuleNotFoundError as exc:
-        raise ModuleNotFoundError(
-            f"re_arc package not importable from {repo}. Did you init the submodule?"
-        ) from exc
+        raise ModuleNotFoundError(f"re_arc package not importable from {repo}. Did you init the submodule?") from exc
     return repo
 
 
 def load_rearc_puzzles(
-    include: Optional[Sequence[str] | str] = None,
-    exclude: Optional[Sequence[str] | str] = None,
+    include: Sequence[str] | str | None = None,
+    exclude: Sequence[str] | str | None = None,
     *,
-    repo_path: Optional[str | os.PathLike[str]] = None,
+    repo_path: str | os.PathLike[str] | None = None,
     shuffle: bool = True,
     use_generators: bool = False,
     augment: bool = False,
-    seed: Optional[int] = None,
+    seed: int | None = None,
     max_examples_per_puzzle: int = 4,
     min_examples_per_puzzle: int = 2,
     train_only: bool = False,
     batch_size: int = 1,
-    limit: Optional[int] = None,
-    epochs: Optional[int] = 1,
-) -> List[Dict[str, Any]]:
+    limit: int | None = None,
+    epochs: int | None = 1,
+) -> list[dict[str, Any]]:
     """Load puzzles from RE-ARC with optional include/exclude filters.
 
     Parameters
@@ -102,7 +102,7 @@ def load_rearc_puzzles(
         are ``None``, a single pass is performed (preserving previous
         behaviour).
     """
-    repo = ensure_rearc_importable(repo_path and Path(repo_path))
+    ensure_rearc_importable(repo_path and Path(repo_path))
     include_norm = _parse_dataset_list(include)
     exclude_norm = _parse_dataset_list(exclude)
     from re_arc.data_loader import DataLoader  # type: ignore
@@ -123,7 +123,7 @@ def load_rearc_puzzles(
     try:
         loader = DataLoader(**data_loader_kwargs)
     except AssertionError as err:
-        if 'arc-dataset-collection' not in str(err):
+        if "arc-dataset-collection" not in str(err):
             raise
         print("⚠️ RE-ARC additional dataset bundle not found. Loading core ARC-1/ARC-2 sets only.")
         fallback_include = default_core
@@ -133,12 +133,12 @@ def load_rearc_puzzles(
             fallback_include = [ds for ds in default_core if ds not in set(exclude_norm)]
         if not fallback_include:
             raise
-        narrowed_kwargs = {k: v for k, v in data_loader_kwargs.items() if k != 'include' and k != 'exclude'}
+        narrowed_kwargs = {k: v for k, v in data_loader_kwargs.items() if k != "include" and k != "exclude"}
         loader = DataLoader(include=fallback_include, **narrowed_kwargs)
-    puzzles: List[Dict[str, Any]] = []
+    puzzles: list[dict[str, Any]] = []
 
     # Normalise epoch tracking; allow None to mean "run until limit".
-    normalized_epochs: Optional[int]
+    normalized_epochs: int | None
     if epochs is None:
         normalized_epochs = None
     else:
@@ -168,10 +168,10 @@ def load_rearc_puzzles(
             if normalized_epochs is not None and epochs_completed >= normalized_epochs:
                 break
 
-            if hasattr(loader, 'reset'):
+            if hasattr(loader, "reset"):
                 loader.reset()
     finally:
-        if hasattr(loader, 'reset'):
+        if hasattr(loader, "reset"):
             loader.reset()
 
     if limit is not None and limit > 0:
@@ -179,39 +179,39 @@ def load_rearc_puzzles(
     return puzzles
 
 
-def puzzle_to_records(puzzle: Dict[str, Any]) -> List[Record]:
+def puzzle_to_records(puzzle: dict[str, Any]) -> list[Record]:
     """Convert a single RE-ARC puzzle into prompt/answer training records."""
-    records: List[Record] = []
-    task_id = puzzle.get('task_id')
-    train_examples = [ex for ex in puzzle.get('train', []) if _is_valid_pair(ex)]
+    records: list[Record] = []
+    task_id = puzzle.get("task_id")
+    train_examples = [ex for ex in puzzle.get("train", []) if _is_valid_pair(ex)]
     if not train_examples:
         return records
-    for idx, test_example in enumerate(puzzle.get('test', [])):
+    for idx, test_example in enumerate(puzzle.get("test", [])):
         if not _is_valid_example(test_example):
             continue
         task_dict = {
-            'train': train_examples,
-            'test': [{'input': test_example['input']}],
+            "train": train_examples,
+            "test": [{"input": test_example["input"]}],
         }
-        prompt = makeprompt(task_dict).rstrip() + ' '
-        target_grid = test_example.get('output')
+        prompt = makeprompt(task_dict).rstrip() + " "
+        target_grid = test_example.get("output")
         if not is_grid(target_grid):
             continue
-        target = ' ' + output_prefix(target_grid) + grid_to_string(target_grid) + '.'
+        target = " " + output_prefix(target_grid) + grid_to_string(target_grid) + "."
         records.append(
             {
-                'prompt': prompt,
-                'correct_answer': target,
-                'task_id': task_id,
-                'test_index': idx,
+                "prompt": prompt,
+                "correct_answer": target,
+                "task_id": task_id,
+                "test_index": idx,
             }
         )
     return records
 
 
-def puzzles_to_records(puzzles: Iterable[Dict[str, Any]]) -> List[Record]:
+def puzzles_to_records(puzzles: Iterable[dict[str, Any]]) -> list[Record]:
     """Convert many puzzles to flat prompt/answer rows."""
-    all_records: List[Record] = []
+    all_records: list[Record] = []
     for puzzle in puzzles:
         all_records.extend(puzzle_to_records(puzzle))
     return all_records
@@ -219,19 +219,19 @@ def puzzles_to_records(puzzles: Iterable[Dict[str, Any]]) -> List[Record]:
 
 def build_rearc_pretrain_records(
     *,
-    include: Optional[Sequence[str] | str] = None,
-    exclude: Optional[Sequence[str] | str] = None,
-    repo_path: Optional[str | os.PathLike[str]] = None,
+    include: Sequence[str] | str | None = None,
+    exclude: Sequence[str] | str | None = None,
+    repo_path: str | os.PathLike[str] | None = None,
     shuffle: bool = True,
     use_generators: bool = False,
     augment: bool = False,
-    seed: Optional[int] = None,
-    limit: Optional[int] = None,
+    seed: int | None = None,
+    limit: int | None = None,
     max_examples_per_puzzle: int = 4,
     min_examples_per_puzzle: int = 2,
     train_only: bool = False,
-    epochs: Optional[int] = 1,
-) -> List[Record]:
+    epochs: int | None = 1,
+) -> list[Record]:
     """Load RE-ARC puzzles and convert them into prompt/answer rows."""
     puzzles = load_rearc_puzzles(
         include=include,
@@ -250,17 +250,17 @@ def build_rearc_pretrain_records(
     return puzzles_to_records(puzzles)
 
 
-def _is_valid_pair(example: Dict[str, Any]) -> bool:
+def _is_valid_pair(example: dict[str, Any]) -> bool:
     """Check if train example contains valid input/output grids."""
     if not isinstance(example, dict):
         return False
-    inp = example.get('input')
-    out = example.get('output')
+    inp = example.get("input")
+    out = example.get("output")
     return is_grid(inp) and is_grid(out)
 
 
-def _is_valid_example(example: Dict[str, Any]) -> bool:
+def _is_valid_example(example: dict[str, Any]) -> bool:
     """Check if test example contains an input and output grid."""
     if not isinstance(example, dict):
         return False
-    return is_grid(example.get('input')) and is_grid(example.get('output'))
+    return is_grid(example.get("input")) and is_grid(example.get("output"))

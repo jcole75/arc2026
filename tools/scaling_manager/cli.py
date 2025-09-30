@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable
+from contextlib import suppress
 import os
+from pathlib import Path
 import re
-import sys
 import shlex
 import shutil
 import subprocess
+import sys
 import textwrap
-from pathlib import Path
-from typing import Iterable, List, Optional
 
-from . import docs as docs_helper, reporting, runner, state
+from . import docs as docs_helper
+from . import reporting, runner, state
+
 
 RUN_PRESETS = {
     "test": Path("skypilot/arc_t5gemma_pretrain_test.yaml"),
@@ -62,8 +65,8 @@ def _resolve_preset(name: str) -> Path:
     raise SystemExit(f"Preset '{name}' not found and file does not exist.")
 
 
-def _parse_env_overrides(values: Iterable[str]) -> List[str]:
-    overrides: List[str] = []
+def _parse_env_overrides(values: Iterable[str]) -> list[str]:
+    overrides: list[str] = []
     for item in values:
         if "=" not in item:
             raise SystemExit(f"Invalid --env override '{item}'. Use KEY=VALUE format.")
@@ -72,7 +75,7 @@ def _parse_env_overrides(values: Iterable[str]) -> List[str]:
 
 
 def _find_synced_job_dir(job_id: str) -> Path | None:
-    base = Path.home() / 'sky_logs' / 'managed_jobs'
+    base = Path.home() / "sky_logs" / "managed_jobs"
     if not base.exists():
         return None
     for candidate in base.rglob(f"{job_id}-*"):
@@ -81,7 +84,7 @@ def _find_synced_job_dir(job_id: str) -> Path | None:
     return None
 
 
-def _lookup_job_id(job_name: str) -> Optional[str]:
+def _lookup_job_id(job_name: str) -> str | None:
     try:
         result = runner.run(
             ["sky", "jobs", "queue", "--verbose"],
@@ -182,26 +185,26 @@ def _harvest_csv_from_logs(synced_dir: Path, target_dir: Path, dry_run: bool) ->
 def _strip_terminal_codes(text: str) -> str:
     """Remove terminal color codes and control sequences from text."""
     # Remove ANSI escape sequences
-    ansi_escape = re.compile(r'\x1b\[[0-9;]*m')
-    text = ansi_escape.sub('', text)
+    ansi_escape = re.compile(r"\x1b\[[0-9;]*m")
+    text = ansi_escape.sub("", text)
 
     # Remove logging prefixes like "(run-500k-100k-5k-2b-2b, pid=6220) " at the beginning of lines
-    prefix_pattern = re.compile(r'^\([^)]+\)\s*', re.MULTILINE)
-    text = prefix_pattern.sub('', text)
+    prefix_pattern = re.compile(r"^\([^)]+\)\s*", re.MULTILINE)
+    text = prefix_pattern.sub("", text)
 
     # Remove lines that are just emojis or special characters (artifacts from log processing)
-    lines = text.split('\n')
+    lines = text.split("\n")
     clean_lines = []
     for line in lines:
         # Skip lines that are empty or contain only emojis/special chars without commas
         stripped_line = line.strip()
-        if stripped_line and (',' in stripped_line or 'run_id' in stripped_line):
+        if stripped_line and ("," in stripped_line or "run_id" in stripped_line):
             clean_lines.append(line)
 
-    return '\n'.join(clean_lines)
+    return "\n".join(clean_lines)
 
 
-def _extract_csv_section(content: str, start_marker: str, end_marker: str) -> Optional[str]:
+def _extract_csv_section(content: str, start_marker: str, end_marker: str) -> str | None:
     """Extract CSV content between start and end markers."""
     start_pos = content.find(start_marker)
     if start_pos == -1:
@@ -217,7 +220,7 @@ def _extract_csv_section(content: str, start_marker: str, end_marker: str) -> Op
         return None
 
     # Extract content between markers
-    csv_content = content[start_line_end + 1:end_pos].strip()
+    csv_content = content[start_line_end + 1 : end_pos].strip()
 
     # Strip terminal control sequences from the CSV content
     csv_content = _strip_terminal_codes(csv_content)
@@ -235,9 +238,9 @@ def _send_codex_prompt(prompt: str) -> None:
         print(f"Codex command failed (exit {exc.returncode}).", file=sys.stderr)
 
 
-def _request_codex_fix(*, intended: str, happened: str, desired: str, context: Optional[str] = None) -> None:
+def _request_codex_fix(*, intended: str, happened: str, desired: str, context: str | None = None) -> None:
     # Make codex calls optional via environment variable
-    if not os.environ.get("ARC_ENABLE_CODEX_FIX", "").lower() in ("1", "true", "yes"):
+    if os.environ.get("ARC_ENABLE_CODEX_FIX", "").lower() not in ("1", "true", "yes"):
         return
 
     sections = [
@@ -280,23 +283,21 @@ def _wait_for_completion(job_id: str) -> bool:
 
 
 def _run_subcommand(args_list: list[str]) -> None:
-    try:
+    with suppress(SystemExit):
         main(args_list)
-    except SystemExit:
-        pass
 
 
 def _handle_launch(args: argparse.Namespace) -> None:
     preset_path = _resolve_preset(args.preset)
     print(f"Using preset file: {preset_path.resolve()}")
-    command: List[str] = [
+    command: list[str] = [
         "sky",
         "jobs",
         "launch",
         "-y",
     ]
     raw_job_name = args.name or (args.label or None)
-    sanitized_job_name: Optional[str] = None
+    sanitized_job_name: str | None = None
     if raw_job_name:
         sanitized_job_name = _sanitize_job_name(raw_job_name)
         if sanitized_job_name != raw_job_name:
@@ -334,7 +335,7 @@ def _handle_launch(args: argparse.Namespace) -> None:
     if args.dry_run:
         return
     stdout = getattr(result, "stdout", "") or ""
-    job_id: Optional[str] = None
+    job_id: str | None = None
     for pattern in (
         r"Job submitted:\s*(\d+)",
         r"Managed job [^:]+:\s*(\d+)",
@@ -391,7 +392,7 @@ def _handle_launch(args: argparse.Namespace) -> None:
 
 
 def _handle_status(args: argparse.Namespace) -> None:
-    command: List[str] = ["sky", "jobs", "queue"]
+    command: list[str] = ["sky", "jobs", "queue"]
     runner.run(command, dry_run=args.dry_run, stream_output=not args.dry_run)
 
 
@@ -433,7 +434,14 @@ def _handle_menu(_: argparse.Namespace) -> None:
         if lower in {"h", "help"}:
             print(menu_text)
             continue
-        if lower.startswith("launch ") or lower.startswith("status") or lower.startswith("harvest ") or lower.startswith("report ") or lower.startswith("history") or lower.startswith("tag "):
+        if (
+            lower.startswith("launch ")
+            or lower.startswith("status")
+            or lower.startswith("harvest ")
+            or lower.startswith("report ")
+            or lower.startswith("history")
+            or lower.startswith("tag ")
+        ):
             try:
                 args_list = shlex.split(choice)
             except ValueError as parse_err:
@@ -491,26 +499,26 @@ def _handle_menu(_: argparse.Namespace) -> None:
             print("Unknown selection; type 'h' for the menu, an arc-scale command, or 'q' to quit.")
 
 
-
 def _handle_tag(args: argparse.Namespace) -> None:
     state.record(args.label, args.job_id, task_id=args.task_id, preset=args.preset)
     print(f"Stored run mapping for '{args.label}' -> job {args.job_id}")
 
 
-def _extract_task_id_from_job_id(job_id: str) -> Optional[str]:
+def _extract_task_id_from_job_id(job_id: str) -> str | None:
     """
     Find the SkyPilot task ID by looking for run_* directories in sky_logs/managed_jobs.
 
     SkyPilot creates task directories with pattern: run_{timestamp}_{hash}_{job_name}
     This directory name is the SKYPILOT_TASK_ID value used in environment variables.
     """
-    base = Path.home() / 'sky_logs' / 'managed_jobs'
+    base = Path.home() / "sky_logs" / "managed_jobs"
     if not base.exists():
         return None
 
     # Look for run_ directories (these are the actual task directories)
     import re
-    run_pattern = re.compile(r'run_\d{8}_\d{6}_[a-f0-9]+_')
+
+    run_pattern = re.compile(r"run_\d{8}_\d{6}_[a-f0-9]+_")
 
     for candidate in base.iterdir():
         if candidate.is_dir() and run_pattern.match(candidate.name):
@@ -576,7 +584,12 @@ def _harvest_training_logs_from_nfs(job_id: str, synced_dir: Path, target_dir: P
             return True
 
         # Check if training logs exist on NFS
-        check_cmd = ["sky", "exec", cluster_name, f"test -d {nfs_training_logs_path} && echo 'EXISTS' || echo 'NOT_FOUND'"]
+        check_cmd = [
+            "sky",
+            "exec",
+            cluster_name,
+            f"test -d {nfs_training_logs_path} && echo 'EXISTS' || echo 'NOT_FOUND'",
+        ]
         try:
             result = runner.run(check_cmd, capture_output=True, stream_output=False, echo=True)
             output = getattr(result, "stdout", "") or ""
@@ -584,7 +597,7 @@ def _harvest_training_logs_from_nfs(job_id: str, synced_dir: Path, target_dir: P
                 print(f"⚠️ Training logs directory not found at {nfs_training_logs_path}")
                 return False
         except runner.CommandError:
-            print(f"⚠️ Failed to check for training logs on cluster")
+            print("⚠️ Failed to check for training logs on cluster")
             return False
 
         # Create local target directory
@@ -593,7 +606,7 @@ def _harvest_training_logs_from_nfs(job_id: str, synced_dir: Path, target_dir: P
 
         # Use scp via SSH to copy files from NFS mount
         # The cluster SSH config is managed by SkyPilot, so we can use: scp <cluster>:<path> <local>
-        print(f"📥 Downloading training logs via scp...")
+        print("📥 Downloading training logs via scp...")
         try:
             scp_cmd = ["scp", "-r", f"{cluster_name}:{nfs_training_logs_path}/", str(local_training_logs) + "/"]
             runner.run(scp_cmd, capture_output=False, stream_output=True, echo=True)
@@ -621,10 +634,7 @@ def _harvest_training_logs_from_nfs(job_id: str, synced_dir: Path, target_dir: P
 def _handle_harvest(args: argparse.Namespace) -> None:
     resolved = state.resolve_with_label(args.identifier)
     if not resolved:
-        message = (
-            "Identifier not found. Use 'arc-scale history' to list cached runs, "
-            "or tag the job first."
-        )
+        message = "Identifier not found. Use 'arc-scale history' to list cached runs, or tag the job first."
         print(message, file=sys.stderr)
         _request_codex_fix(
             intended=f"Harvest scaling artifacts for identifier '{args.identifier}'",
@@ -639,7 +649,9 @@ def _handle_harvest(args: argparse.Namespace) -> None:
         looked_up = _lookup_job_id(job_name)
         if looked_up:
             job_id = looked_up
-            state.record(label, job_id=job_id, task_id=entry.get("task_id"), preset=entry.get("preset"), job_name=job_name)
+            state.record(
+                label, job_id=job_id, task_id=entry.get("task_id"), preset=entry.get("preset"), job_name=job_name
+            )
             entry["job_id"] = job_id
     if not job_id:
         message = "Cached run is missing the job id; re-tag it with 'arc-scale tag'."
@@ -692,7 +704,10 @@ def _handle_harvest(args: argparse.Namespace) -> None:
         print("⚠️ No scaling directory found in synced logs; attempting log parsing...")
         scaling_copied = _harvest_csv_from_logs(synced_dir, target_dir, args.dry_run)
         if not scaling_copied:
-            message = "⚠️ No scaling CSV data found in synced logs or log files; ensure the job exported metrics or that the run completed in scaling mode."
+            message = (
+                "⚠️ No scaling CSV data found in synced logs or log files; ensure the job "
+                "exported metrics or that the run completed in scaling mode."
+            )
             print(message)
             _request_codex_fix(
                 intended=f"Harvest scaling metrics for job {job_id}",
@@ -705,7 +720,10 @@ def _handle_harvest(args: argparse.Namespace) -> None:
         print("⚠️ No training_logs directory found in synced logs; attempting to retrieve from NFS...")
         training_logs_copied = _harvest_training_logs_from_nfs(job_id, synced_dir, target_dir, args.dry_run)
         if not training_logs_copied:
-            print("⚠️ Training logs not found on NFS; they may not have been created or NFS is not accessible from this machine.")
+            print(
+                "⚠️ Training logs not found on NFS; they may not have been created or "
+                "NFS is not accessible from this machine."
+            )
 
     print(f"Harvest complete: {target_dir}")
 
@@ -722,8 +740,12 @@ def build_parser() -> argparse.ArgumentParser:
     launch.add_argument("--detach", action="store_true", help="Detach immediately after submission")
     launch.add_argument("--await-completion", action="store_true", help="Wait for the job to finish before returning")
     launch.add_argument("--auto-harvest", action="store_true", help="Harvest logs automatically after completion")
-    launch.add_argument("--auto-report", action="store_true", help="Generate a scaling report automatically after completion")
-    launch.add_argument("--auto-report-update-plan", action="store_true", help="Update the scaling run plan when auto-reporting")
+    launch.add_argument(
+        "--auto-report", action="store_true", help="Generate a scaling report automatically after completion"
+    )
+    launch.add_argument(
+        "--auto-report-update-plan", action="store_true", help="Update the scaling run plan when auto-reporting"
+    )
     launch.add_argument("--auto-report-note", help="Note to include in the auto-generated report", default=None)
     launch.add_argument("--dry-run", action="store_true", help="Print command instead of running")
     launch.set_defaults(func=_handle_launch)
@@ -801,10 +823,10 @@ def _handle_report(args: argparse.Namespace) -> None:
     ttft_rows = reporting.load_ttft_rows(ttft_csv) if ttft_csv else None
     summary = reporting.build_summary(rows, ttft_rows=ttft_rows)
     label_for_output = args.output_label or label
-    report_dir = Path(args.output_dir or 'reports/scaling_runs')
+    report_dir = Path(args.output_dir or "reports/scaling_runs")
     report_path = reporting.write_report(label_for_output, summary, report_dir)
     if args.update_plan:
-        plan_path = Path(args.plan_path or 'docs/SCALING_RUN_PLAN.md')
+        plan_path = Path(args.plan_path or "docs/SCALING_RUN_PLAN.md")
         docs_helper.append_status_entry(
             summary,
             run_label=label_for_output,

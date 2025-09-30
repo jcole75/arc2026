@@ -8,12 +8,12 @@ def _get_env_value(name: str) -> str | None:
     """Return environment value from os.environ or .env (via env._ENV) if present."""
     # Deferred import to avoid cycles
     try:
-        from .env import _ENV  # type: ignore
+        from .env import _ENV as env_values  # type: ignore
     except Exception:
-        _ENV = {}
+        env_values = {}
     value = os.environ.get(name, None)
     if value is None:
-        value = _ENV.get(name)
+        value = env_values.get(name)
     if isinstance(value, str):
         value = value.strip()
     return value or None
@@ -36,7 +36,7 @@ def get_data_path() -> str:
 
     # 2) Kaggle dataset path (only if it exists; harmless on local)
     kaggle_default = "/kaggle/input/arc-1-5-json/challenges.json"
-    
+
     if os.path.exists(kaggle_default):
         return kaggle_default
 
@@ -50,10 +50,10 @@ def get_data_path() -> str:
 
     # 4) Final fallback: small test JSON used by unit tests
     project_root = Path(__file__).resolve().parents[3]
-    return str(project_root / 'src' / 'tests' / 'test_data.json')
+    return str(project_root / "src" / "tests" / "test_data.json")
 
 
 DATA_PATH = get_data_path()
-RELOAD_PATH = './model_fine_tuned'
-SUBMISSION_PATH = 'submission.json'
-TRAIN_DATA_DISK_PATH = 'train_dataset_prepared'
+RELOAD_PATH = "./model_fine_tuned"
+SUBMISSION_PATH = "submission.json"
+TRAIN_DATA_DISK_PATH = "train_dataset_prepared"

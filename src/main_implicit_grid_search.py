@@ -12,22 +12,30 @@ Notes:
   global state beyond MODEL_SETTINGS, you may need to reset more fields.
 - Each run re-imports src.main to call main(); we guard with reload to minimize cross-run leakage.
 """
+
 from __future__ import annotations
-import time, copy, importlib, argparse, traceback, os, json
-from typing import List, Dict, Any
+
+import argparse
+import copy
+import importlib
+import json
+import os
+import time
+import traceback
+from typing import Any
 
 from .modules import config as config_mod
 from .modules.config import (
-    expand_model_configurations,
     expand_augmentation_configurations,
-    MODEL_SETTINGS,
-    AUGMENTATION_CONFIG,
+    expand_model_configurations,
 )
-from .modules.implicit_grid_reporting import write_reports, extract_score_from_latest_run
-from .modules.scoring import score_submission, get_solutions_path
+from .modules.implicit_grid_reporting import extract_score_from_latest_run, write_reports
+from .modules.scoring import score_submission
 
 
-def run_single_combination(expanded_settings: Dict[str, Any], combination_id: int, aug_settings: Dict[str, Any] | None = None) -> Dict[str, Any]:
+def run_single_combination(
+    expanded_settings: dict[str, Any], combination_id: int, aug_settings: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Run one configuration combination, returning metadata dict."""
     # Backup original
     original = copy.deepcopy(config_mod.MODEL_SETTINGS)
@@ -42,95 +50,95 @@ def run_single_combination(expanded_settings: Dict[str, Any], combination_id: in
             config_mod.AUGMENTATION_CONFIG[k] = v
 
     start = time.time()
-    status = 'success'
+    status = "success"
     error = None
     score = None
     submission_path = None
     try:
         # Reload main to ensure fresh globals inside main module if needed
-        main_module = importlib.import_module('src.main')
+        main_module = importlib.import_module("src.main")
         importlib.reload(main_module)
         # Execute
-        if hasattr(main_module, 'main'):
+        if hasattr(main_module, "main"):
             main_module.main()
         else:
-            raise RuntimeError('src.main.main not found')
+            raise RuntimeError("src.main.main not found")
         # Try extracting heuristic score from logs first (fallback)
         log_score = extract_score_from_latest_run()
         # Submission location (heuristic)
-        submission_path = getattr(config_mod, 'SUBMISSION_PATH', None) or '/kaggle/working/submission.json'
-        
+        submission_path = getattr(config_mod, "SUBMISSION_PATH", None) or "/kaggle/working/submission.json"
+
         # Calculate proper ARC scores using the same scoring system as main pipeline
         if submission_path and os.path.exists(submission_path):
             # Load submission to get the actual tasks that were processed
-            with open(submission_path, 'r') as f:
+            with open(submission_path) as f:
                 submission_data = json.load(f)
-            
+
             # Get solutions path and filter to match the actual submission tasks
             full_solutions_path = "data/arc-agi-1-5_solutions.json"
-            
+
             if os.path.exists(full_solutions_path):
                 # Load full solutions and filter to only the tasks in submission
-                with open(full_solutions_path, 'r') as f:
+                with open(full_solutions_path) as f:
                     full_solutions_data = json.load(f)
-                
+
                 # Create filtered solutions file with only tasks that have non-placeholder predictions
                 filtered_solutions_data = {}
-                placeholder_prediction = [{'attempt_1': [[0]], 'attempt_2': [[0]]}]
-                
+                placeholder_prediction = [{"attempt_1": [[0]], "attempt_2": [[0]]}]
+
                 for task_key, task_predictions in submission_data.items():
                     # Skip tasks with placeholder predictions (all [[0]] attempts)
                     if task_predictions != placeholder_prediction and task_key in full_solutions_data:
                         filtered_solutions_data[task_key] = full_solutions_data[task_key]
-                
+
                 # If no tasks have real predictions, use a small subset to avoid empty scoring
                 if not filtered_solutions_data:
                     # Use first few tasks from submission for scoring (even with placeholders)
                     task_keys = list(submission_data.keys())
-                    num_tasks_to_score = min(len(task_keys), getattr(config_mod, 'TEST_MODE_NUM_TASKS', 10))
+                    num_tasks_to_score = min(len(task_keys), getattr(config_mod, "TEST_MODE_NUM_TASKS", 10))
                     for i in range(num_tasks_to_score):
                         task_key = task_keys[i]
                         if task_key in full_solutions_data:
                             filtered_solutions_data[task_key] = full_solutions_data[task_key]
-                
+
                 # Write filtered solutions to temporary file
-                solutions_path = full_solutions_path + '.filtered'
-                with open(solutions_path, 'w') as f:
+                solutions_path = full_solutions_path + ".filtered"
+                with open(solutions_path, "w") as f:
                     json.dump(filtered_solutions_data, f)
-                
+
                 # The scoring function has a bug where it parses task_N as 'task' + N,
-                # but both submission and solutions use task_N format. 
+                # but both submission and solutions use task_N format.
                 # Create temporary files with hex-like IDs to avoid the parsing issue
                 solutions_data = filtered_solutions_data
-                
+
                 # Create mapping from task_N to hex-like IDs
                 hex_mapping = {}
                 temp_submission = {}
                 temp_solutions = {}
-                
+
                 for i, task_key in enumerate(sorted(submission_data.keys()), 1):
-                    hex_id = f'temp{i:08d}'  # temp00000001, temp00000002, etc.
+                    hex_id = f"temp{i:08d}"  # temp00000001, temp00000002, etc.
                     hex_mapping[task_key] = hex_id
-                    
+
                     if task_key in submission_data:
                         temp_submission[hex_id] = submission_data[task_key]
                     if task_key in solutions_data:
                         temp_solutions[hex_id] = solutions_data[task_key]
-                
+
                 # Write temporary files
-                temp_submission_path = submission_path + '.hextemp'
-                temp_solutions_path = solutions_path + '.hextemp'
-                
-                with open(temp_submission_path, 'w') as f:
+                temp_submission_path = submission_path + ".hextemp"
+                temp_solutions_path = solutions_path + ".hextemp"
+
+                with open(temp_submission_path, "w") as f:
                     json.dump(temp_submission, f)
-                with open(temp_solutions_path, 'w') as f:
+                with open(temp_solutions_path, "w") as f:
                     json.dump(temp_solutions, f)
-                
+
                 attempted_task_keys = list(temp_submission.keys())
-                
+
                 # Use the proper scoring function
                 scoring_results = score_submission(temp_submission_path, temp_solutions_path, attempted_task_keys)
-                
+
                 # Clean up temporary files
                 if os.path.exists(temp_submission_path):
                     os.remove(temp_submission_path)
@@ -138,29 +146,29 @@ def run_single_combination(expanded_settings: Dict[str, Any], combination_id: in
                     os.remove(temp_solutions_path)
                 if os.path.exists(solutions_path):  # Clean up filtered solutions file
                     os.remove(solutions_path)
-                
-                if 'error' not in scoring_results:
+
+                if "error" not in scoring_results:
                     # Extract the overall scores that match the main pipeline reporting
-                    stats = scoring_results.get('overall_stats', {})
+                    stats = scoring_results.get("overall_stats", {})
                     score = {
-                        'top1_score': stats.get('overall_top1_score', 0.0),
-                        'top2_score': stats.get('overall_top2_score', 0.0),
-                        'top_max_score': stats.get('overall_top_max_score', 0.0),
-                        'pixel_acc_top1': stats.get('overall_pixel_accuracy_top1', 0.0),
-                        'pixel_acc_top2': stats.get('overall_pixel_accuracy_top2', 0.0),
-                        'num_test_cases': stats.get('total_tasks', 0)
+                        "top1_score": stats.get("overall_top1_score", 0.0),
+                        "top2_score": stats.get("overall_top2_score", 0.0),
+                        "top_max_score": stats.get("overall_top_max_score", 0.0),
+                        "pixel_acc_top1": stats.get("overall_pixel_accuracy_top1", 0.0),
+                        "pixel_acc_top2": stats.get("overall_pixel_accuracy_top2", 0.0),
+                        "num_test_cases": stats.get("total_tasks", 0),
                     }
                 else:
                     # Fallback to log-based score if scoring failed
-                    score = {'top1_score': log_score} if log_score is not None else None
+                    score = {"top1_score": log_score} if log_score is not None else None
             else:
                 # Fallback to log-based score if solutions not found
-                score = {'top1_score': log_score} if log_score is not None else None
+                score = {"top1_score": log_score} if log_score is not None else None
         else:
             # Fallback to log-based score if available
-            score = {'top1_score': log_score} if log_score is not None else None
+            score = {"top1_score": log_score} if log_score is not None else None
     except Exception as e:
-        status = 'failed'
+        status = "failed"
         error = f"{type(e).__name__}: {e}"
         traceback.print_exc()
     finally:
@@ -174,94 +182,110 @@ def run_single_combination(expanded_settings: Dict[str, Any], combination_id: in
             config_mod.AUGMENTATION_CONFIG[k] = v
     duration = time.time() - start
     return {
-        'combination_id': combination_id,
-        'parameters_used': {},  # filled later by caller
-        'status': status,
-        'duration_sec': duration,
-        'score': score,
-        'submission_path': submission_path,
-        'error': error,
+        "combination_id": combination_id,
+        "parameters_used": {},  # filled later by caller
+        "status": status,
+        "duration_sec": duration,
+        "score": score,
+        "submission_path": submission_path,
+        "error": error,
     }
 
 
 def main():
-    ap = argparse.ArgumentParser(description='Implicit Grid Search Runner')
-    ap.add_argument('--report-prefix', default='implicit_grid_search', help='Base filename (without extension) for reports')
-    ap.add_argument('--max-combinations', type=int, default=None, help='Limit number of combinations')
+    ap = argparse.ArgumentParser(description="Implicit Grid Search Runner")
+    ap.add_argument(
+        "--report-prefix", default="implicit_grid_search", help="Base filename (without extension) for reports"
+    )
+    ap.add_argument("--max-combinations", type=int, default=None, help="Limit number of combinations")
     args = ap.parse_args()
 
     model_combos = expand_model_configurations(config_mod.MODEL_SETTINGS)
     aug_combos = expand_augmentation_configurations(config_mod.AUGMENTATION_CONFIG)
 
     # Cross-product of model + augmentation combinations
-    combined: List[Dict[str, Any]] = []
+    combined: list[dict[str, Any]] = []
     for mc in model_combos:
         for ac in aug_combos:
             cid = len(combined)
             params = {}
-            params.update(mc.get('parameters_used', {}))
-            params.update(ac.get('parameters_used', {}))
-            combined.append({
-                'combination_id': cid,
-                'model_settings': mc['model_settings'],
-                'augmentation_config': ac['augmentation_config'],
-                'parameters_used': params,
-            })
+            params.update(mc.get("parameters_used", {}))
+            params.update(ac.get("parameters_used", {}))
+            combined.append(
+                {
+                    "combination_id": cid,
+                    "model_settings": mc["model_settings"],
+                    "augmentation_config": ac["augmentation_config"],
+                    "parameters_used": params,
+                }
+            )
 
     if args.max_combinations is not None:
-        combined = combined[:args.max_combinations]
+        combined = combined[: args.max_combinations]
 
     print(f"📊 Implicit grid search: {len(combined)} combinations detected")
 
-    results: List[Dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
     for combo in combined:
-        cid = combo['combination_id']
-        params_used = combo['parameters_used']
+        cid = combo["combination_id"]
+        params_used = combo["parameters_used"]
         print(f"\n▶ Running combination {cid}: {params_used}")
-        run_meta = run_single_combination(combo['model_settings'], cid, combo['augmentation_config'])
-        run_meta['parameters_used'] = params_used
-        print(f"   ↳ Status: {run_meta['status']} | Score: {run_meta['score']} | Duration: {run_meta['duration_sec']:.1f}s")
-        if run_meta.get('error'):
+        run_meta = run_single_combination(combo["model_settings"], cid, combo["augmentation_config"])
+        run_meta["parameters_used"] = params_used
+        print(
+            "   ↳ Status: "
+            f"{run_meta['status']} | Score: {run_meta['score']} | "
+            f"Duration: {run_meta['duration_sec']:.1f}s"
+        )
+        if run_meta.get("error"):
             print(f"   ⚠ Error: {run_meta['error']}")
         results.append(run_meta)
 
     # Derive a meaningful report prefix when not provided
-    run_id = time.strftime('%Y%m%d_%H%M%S')
+    run_id = time.strftime("%Y%m%d_%H%M%S")
     report_prefix = args.report_prefix
-    if report_prefix == 'implicit_grid_search':
+    if report_prefix == "implicit_grid_search":
         # Collect parameter keys that varied across combinations
         keys = set()
         for combo in combined:
-            for k in combo.get('parameters_used', {}).keys():
+            for k in combo.get("parameters_used", {}):
                 # Use last segment after dot for brevity
-                keys.add(k.split('.')[-1])
+                keys.add(k.split(".")[-1])
         key_list = sorted(keys)
         if key_list:
-            slug = '_'.join(key_list)
+            slug = "_".join(key_list)
             # Limit length to keep filenames reasonable
             if len(slug) > 64:
                 import hashlib
-                slug_hash = hashlib.sha1(slug.encode('utf-8')).hexdigest()[:8]
-                slug = '_'.join(key_list[:6]) + f"_{slug_hash}"
+
+                slug_hash = hashlib.sha1(slug.encode("utf-8")).hexdigest()[:8]
+                slug = "_".join(key_list[:6]) + f"_{slug_hash}"
             report_prefix = f"implicit_grid__{slug}"
         else:
-            report_prefix = 'implicit_grid__no_params'
-    paths = write_reports('Implicit Grid Search', run_id, results, report_prefix)
+            report_prefix = "implicit_grid__no_params"
+    paths = write_reports("Implicit Grid Search", run_id, results, report_prefix)
     print(f"\n📝 Reports written: {paths['html']} | {paths['json']}")
     # Simple best summary
-    successful = [r for r in results if r['status'] == 'success' and isinstance(r.get('score'), dict)]
+    successful = [r for r in results if r["status"] == "success" and isinstance(r.get("score"), dict)]
     best = None
     if successful:
         # Prefer top2_score; fallback to pixel_acc_top2 if top2 unavailable
         best = max(
             successful,
-            key=lambda r: r['score']['top2_score'] if r['score'].get('top2_score', 0) > 0 else r['score'].get('pixel_acc_top2', 0)
+            key=lambda r: r["score"]["top2_score"]
+            if r["score"].get("top2_score", 0) > 0
+            else r["score"].get("pixel_acc_top2", 0),
         )
-        scores = best['score']
+        scores = best["score"]
         print(f"🏆 Best combination: {best['combination_id']}")
         print(f"   Top-2: {scores.get('top2_score', 0):.4f} | Top-1: {scores.get('top1_score', 0):.4f}")
-        print(f"   Pixel Acc (Top-2): {scores.get('pixel_acc_top2', 0):.4f} | Pixel Acc (Top-1): {scores.get('pixel_acc_top1', 0):.4f}")
+        print(
+            "   Pixel Acc (Top-2): "
+            f"{scores.get('pixel_acc_top2', 0):.4f} | "
+            f"Pixel Acc (Top-1): {scores.get('pixel_acc_top1', 0):.4f}"
+        )
         print(f"   Test Cases: {scores.get('num_test_cases', 0)} | Params: {best['parameters_used']}")
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

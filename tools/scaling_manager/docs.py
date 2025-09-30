@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as _dt
 from pathlib import Path
-from typing import Dict
+
 
 _SECTION_HEADER = "## 12. Current Status"
 
@@ -14,7 +14,7 @@ def _current_timestamp() -> str:
 
 
 def append_status_entry(
-    summary: Dict[str, object],
+    summary: dict[str, object],
     *,
     run_label: str,
     plan_path: Path,
@@ -40,7 +40,7 @@ def append_status_entry(
     plan_path.write_text(updated)
 
 
-def _format_entry(*, summary: Dict[str, object], run_label: str, note: str | None) -> str:
+def _format_entry(*, summary: dict[str, object], run_label: str, note: str | None) -> str:
     timestamp = summary.get("timestamp") or _current_timestamp()
     phases = ", ".join(summary.get("phases", [])) if summary.get("phases") else "unknown"
     tokens = summary.get("tokens_total")
@@ -48,10 +48,7 @@ def _format_entry(*, summary: Dict[str, object], run_label: str, note: str | Non
         tokens_repr = f"{float(tokens):.2f}" if tokens is not None else "n/a"
     except (TypeError, ValueError):
         tokens_repr = "n/a"
-    bullet = (
-        f"- {timestamp}: {run_label} – phases [{phases}], tokens_total≈{tokens_repr}"
-    )
+    bullet = f"- {timestamp}: {run_label} - phases [{phases}], tokens_total≈{tokens_repr}"
     if note:
         bullet += f" ({note})"
     return bullet
-

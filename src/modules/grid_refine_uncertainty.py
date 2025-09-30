@@ -1,5 +1,4 @@
 # grid_refine_uncertainty.py
-# -*- coding: utf-8 -*-
 """
 Uncertainty-guided (percentile) span-corruption refinement for ARC-style grid answers.
 
@@ -24,10 +23,11 @@ Return:
 """
 
 from __future__ import annotations
+
 import re
-from typing import Dict, List, Tuple, Optional
 
 import numpy as np
+
 
 # ---- Markers must match your training setup ----
 SEP = " ||| "
@@ -39,44 +39,57 @@ SENT_RE = re.compile(r"<extra_id_(\d+)>")
 MAX_GRID_SIZE = 100
 MAX_SYMBOLS = 10  # digits 0..9
 
-def shape(grid: List[List[int]]) -> Tuple[int, int]:
+
+def shape(grid: list[list[int]]) -> tuple[int, int]:
     return (len(grid), len(grid[0]) if grid else 0)
 
-def is_grid(grid: List[List[int]]) -> bool:
+
+def is_grid(grid: list[list[int]]) -> bool:
     try:
-        if not isinstance(grid, list) or not grid: return False
-        H = len(grid); W = len(grid[0])
-        if not (1 <= H <= MAX_GRID_SIZE and 1 <= W <= MAX_GRID_SIZE): return False
-        for r in grid:
-            if not isinstance(r, list) or len(r) != W: return False
-            for x in r:
-                if not isinstance(x, int) or not (0 <= x < MAX_SYMBOLS): return False
+        if not isinstance(grid, list) or not grid:
+            return False
+        height = len(grid)
+        width = len(grid[0])
+        if not (1 <= height <= MAX_GRID_SIZE and 1 <= width <= MAX_GRID_SIZE):
+            return False
+        for row in grid:
+            if not isinstance(row, list) or len(row) != width:
+                return False
+            for value in row:
+                if not isinstance(value, int) or not (0 <= value < MAX_SYMBOLS):
+                    return False
         return True
     except Exception:
         return False
 
-def grid_to_string(grid: List[List[int]]) -> str:
+
+def grid_to_string(grid: list[list[int]]) -> str:
     return " ".join("".join(str(v) for v in row) for row in grid)
 
-def _plain_grid_to_grid(s: str) -> Optional[List[List[int]]]:
-    if not isinstance(s, str): return None
+
+def _plain_grid_to_grid(s: str) -> list[list[int]] | None:
+    if not isinstance(s, str):
+        return None
     try:
         rows = [list(map(int, row)) for row in s.strip().split(" ") if row.strip() != ""]
         return rows if is_grid(rows) else None
     except Exception:
         return None
 
+
 def _sanitize_grid_string(s: str) -> str:
     s = re.sub(r"[^0-9 ]+", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s
 
-def _reshape_digits_exact(digits: List[int], H: int, W: int) -> Optional[List[List[int]]]:
+
+def _reshape_digits_exact(digits: list[int], H: int, W: int) -> list[list[int]] | None:
     need = H * W
     if len(digits) != need:
         return None
-    g = [digits[r*W:(r+1)*W] for r in range(H)]
+    g = [digits[r * W : (r + 1) * W] for r in range(H)]
     return g if is_grid(g) else None
+
 
 # ---- Tokenizer sanity ----
 def _assert_sentinels_present(tokenizer):
@@ -85,6 +98,7 @@ def _assert_sentinels_present(tokenizer):
         raise ValueError("Tokenizer lacks <extra_id_*> special tokens (use a T5/CodeT5-family tokenizer).")
     if not getattr(tokenizer, "is_fast", False):
         raise AssertionError("Fast tokenizer required (use_fast=True) to obtain offset_mapping for char spans.")
+
 
 # ---- Generation shim (PyTorch or Flax) ----
 def _hf_generate_single(model, tokenizer, prompt: str, *, params=None, max_new_tokens=256, **gen_kwargs) -> str:
@@ -100,6 +114,7 @@ def _hf_generate_single(model, tokenizer, prompt: str, *, params=None, max_new_t
     else:
         # PyTorch
         import torch
+
         with torch.no_grad():
             enc = tokenizer(prompt, max_length=4096, truncation=True, return_tensors="pt")
             if hasattr(model, "device"):
@@ -110,10 +125,12 @@ def _hf_generate_single(model, tokenizer, prompt: str, *, params=None, max_new_t
             seq = getattr(out, "sequences", out)[0]
             return tokenizer.decode(seq, skip_special_tokens=True).strip()
 
+
 # ---- Teacher-forced token log-probs + CHAR offsets ----
 def _shift_right(ids, start_id: int, pad_id: int, framework: str):
     if framework == "torch":
         import torch
+
         x = ids.clone()
         x[x == -100] = pad_id
         shifted = torch.full_like(x, pad_id)
@@ -128,14 +145,16 @@ def _shift_right(ids, start_id: int, pad_id: int, framework: str):
         shifted[:, 1:] = x[:, :-1]
         return shifted
 
+
 def _logsoftmax_np(logits: np.ndarray, axis: int = -1) -> np.ndarray:
     m = np.max(logits, axis=axis, keepdims=True)
     y = logits - m
     return y - np.log(np.sum(np.exp(y), axis=axis, keepdims=True))
 
+
 def _compute_token_logprobs_and_offsets(
     model, tokenizer, base_prompt: str, answer_rows: str, *, params=None
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Returns:
         tok_lp:     (N,) float32 array of log-probs for scoreable tokens (non-empty offsets)
@@ -152,15 +171,11 @@ def _compute_token_logprobs_and_offsets(
         # Flax path
         # Get offsets separately to keep them as CPU-native lists
         lab_off = tokenizer(
-            answer_rows, max_length=2048, truncation=True, add_special_tokens=True,
-            return_offsets_mapping=True
+            answer_rows, max_length=2048, truncation=True, add_special_tokens=True, return_offsets_mapping=True
         )
         offsets_list = lab_off["offset_mapping"]
         # Now label ids as numpy
-        lab = tokenizer(
-            answer_rows, max_length=2048, truncation=True, add_special_tokens=True,
-            return_tensors="np"
-        )
+        lab = tokenizer(answer_rows, max_length=2048, truncation=True, add_special_tokens=True, return_tensors="np")
         enc = tokenizer(base_prompt, max_length=4096, truncation=True, return_tensors="np")
         de_in = _shift_right(lab["input_ids"], dec_start, pad_id, framework="np")  # (1,T)
         out = model(**enc, decoder_input_ids=de_in, params=params, train=False)
@@ -172,7 +187,7 @@ def _compute_token_logprobs_and_offsets(
 
         # Scoreable mask: tokens with non-empty char spans
         offsets = np.asarray(offsets_list, dtype=int)
-        scoreable = (offsets[:, 1] > offsets[:, 0])
+        scoreable = offsets[:, 1] > offsets[:, 0]
         tok_lp = tok_lp_full[scoreable]
         off_arr = offsets[scoreable]
         return tok_lp.astype(np.float32), off_arr.astype(np.int32)
@@ -180,10 +195,15 @@ def _compute_token_logprobs_and_offsets(
     else:
         # PyTorch path
         import torch
+
         # Keep offsets on CPU via .tolist()
         lab = tokenizer(
-            answer_rows, max_length=2048, truncation=True, add_special_tokens=True,
-            return_tensors="pt", return_offsets_mapping=True
+            answer_rows,
+            max_length=2048,
+            truncation=True,
+            add_special_tokens=True,
+            return_tensors="pt",
+            return_offsets_mapping=True,
         )
         offsets_list = lab.pop("offset_mapping")[0].tolist()  # CPU-native
         enc = tokenizer(base_prompt, max_length=4096, truncation=True, return_tensors="pt")
@@ -202,10 +222,11 @@ def _compute_token_logprobs_and_offsets(
             tok_lp_full = logp[rows, lab_ids[0]]  # (T,)
 
         offsets = np.asarray(offsets_list, dtype=int)
-        scoreable = (offsets[:, 1] > offsets[:, 0])
+        scoreable = offsets[:, 1] > offsets[:, 0]
         tok_lp = tok_lp_full.detach().cpu().numpy()[scoreable]
         off_arr = offsets[scoreable]
         return tok_lp.astype(np.float32), off_arr.astype(np.int32)
+
 
 # ---- Uncertainty windowing on tokens -> exact CHAR spans (never cross spaces) ----
 def _select_uncertain_char_spans(
@@ -214,12 +235,12 @@ def _select_uncertain_char_spans(
     tok_offsets: np.ndarray,
     *,
     percentile: float = 10.0,
-    windows: Tuple[int, ...] = (5, 4, 3, 2, 1),
+    windows: tuple[int, ...] = (5, 4, 3, 2, 1),
     max_mask_frac: float = 0.18,
-    max_segments: Optional[int] = None,
+    max_segments: int | None = None,
     agg: str = "mean",
-    trimmed: int = 1
-) -> List[Tuple[int, int]]:
+    trimmed: int = 1,
+) -> list[tuple[int, int]]:
     """
     Select low-confidence CHAR spans based on token-window scores.
     - Convert each token window [a:b) to char span [c0:c1) via offsets.
@@ -242,16 +263,17 @@ def _select_uncertain_char_spans(
         return seg.mean() if agg == "mean" else seg.min()
 
     taken = np.zeros(len(answer_rows), dtype=bool)
-    chosen: List[Tuple[int, int]] = []
+    chosen: list[tuple[int, int]] = []
     total = 0
 
     for W in windows:
         if W <= 0 or N < W:
             continue
-        cands: List[Tuple[float, int, int]] = []
+        cands: list[tuple[float, int, int]] = []
         for a in range(0, N - W + 1):
             b = a + W
-            c0 = int(tok_offsets[a, 0]); c1 = int(tok_offsets[b - 1, 1])
+            c0 = int(tok_offsets[a, 0])
+            c1 = int(tok_offsets[b - 1, 1])
             if c0 >= c1:
                 continue
             if " " in answer_rows[c0:c1]:
@@ -280,20 +302,22 @@ def _select_uncertain_char_spans(
 
     if not chosen:
         # fallback: single lowest-prob non-space token
-        best = None; best_lp = +1e9
+        best = None
+        best_lp = +1e9
         for i, (c0, c1) in enumerate(tok_offsets):
             if c0 >= c1:
                 continue
             if " " in answer_rows[c0:c1]:
                 continue
             if tok_lp[i] < best_lp:
-                best_lp = tok_lp[i]; best = (int(c0), int(c1))
+                best_lp = tok_lp[i]
+                best = (int(c0), int(c1))
         if best:
             chosen = [best]
 
     # merge overlaps in CHAR space
     chosen.sort()
-    merged: List[Tuple[int, int]] = []
+    merged: list[tuple[int, int]] = []
     for s, e in chosen:
         if not merged or s > merged[-1][1]:
             merged.append([s, e])  # type: ignore[list-item]
@@ -301,16 +325,21 @@ def _select_uncertain_char_spans(
             merged[-1][1] = max(merged[-1][1], e)  # type: ignore[index]
     return [(int(s), int(e)) for s, e in merged]  # type: ignore[return-value]
 
+
 # ---- Build corrupted string with sentinels at EXACT char positions ----
-def _build_corrupted_and_spans(prev_rows: str, spans: List[Tuple[int, int]]) -> Tuple[str, List[Tuple[int, int]]]:
-    cur = 0; sid = 0; out: List[str] = []
-    for s, e in spans:
-        out.append(prev_rows[cur:s]); out.append(f"<extra_id_{sid}>"); cur = e; sid += 1
+def _build_corrupted_and_spans(prev_rows: str, spans: list[tuple[int, int]]) -> tuple[str, list[tuple[int, int]]]:
+    cur = 0
+    out: list[str] = []
+    for sid, (s, e) in enumerate(spans):
+        out.append(prev_rows[cur:s])
+        out.append(f"<extra_id_{sid}>")
+        cur = e
     out.append(prev_rows[cur:])
     return "".join(out), spans
 
+
 # ---- Strict merge back into PREVIOUS rows (length-preserving per span) ----
-def _merge_into_previous(prev_rows: str, spans: List[Tuple[int, int]], pred_spans_text: str) -> str:
+def _merge_into_previous(prev_rows: str, spans: list[tuple[int, int]], pred_spans_text: str) -> str:
     """
     - Extract digits-only for each <extra_id_i> from pred_spans_text.
     - For span i with original length L = e - s:
@@ -320,20 +349,24 @@ def _merge_into_previous(prev_rows: str, spans: List[Tuple[int, int]], pred_span
     Result length equals len(prev_rows) exactly; spaces remain intact.
     """
     parts = re.split(r"(<extra_id_\d+>)", pred_spans_text)
-    cur_id = None; buf: List[str] = []; segs: Dict[int, str] = {}
+    cur_id = None
+    buf: list[str] = []
+    segs: dict[int, str] = {}
     for p in parts:
         m = SENT_RE.fullmatch(p or "")
         if m:
             if cur_id is not None:
                 segs[cur_id] = "".join(re.findall(r"[0-9]", " ".join(buf)))
-            cur_id = int(m.group(1)); buf = []
+            cur_id = int(m.group(1))
+            buf = []
         else:
             if p:
                 buf.append(p)
     if cur_id is not None:
         segs[cur_id] = "".join(re.findall(r"[0-9]", " ".join(buf)))
 
-    out: List[str] = []; cur = 0
+    out: list[str] = []
+    cur = 0
     for i, (s, e) in enumerate(spans):
         out.append(prev_rows[cur:s])
         rep = segs.get(i, "")
@@ -341,7 +374,7 @@ def _merge_into_previous(prev_rows: str, spans: List[Tuple[int, int]], pred_span
         if len(rep) >= need:
             out.append(rep[:need])
         elif len(rep) > 0:
-            out.append(rep + prev_rows[s + len(rep):e])
+            out.append(rep + prev_rows[s + len(rep) : e])
         else:
             out.append(prev_rows[s:e])  # keep original
         cur = e
@@ -351,9 +384,11 @@ def _merge_into_previous(prev_rows: str, spans: List[Tuple[int, int]], pred_span
     assert len(merged) == len(prev_rows), f"Length changed after merge: {len(merged)} != {len(prev_rows)}"
     return merged
 
+
 # ---- Prompt builder ----
 def _build_refine_prompt(base_prompt: str, corrupted_answer: str) -> str:
     return f"{base_prompt} {SEP} {REFINE_ANSWER_PREFIX} {corrupted_answer} {FINAL_PREFIX}"
+
 
 # ---- Public API ----
 def refine_grid_uncertainty_guided(
@@ -364,17 +399,17 @@ def refine_grid_uncertainty_guided(
     *,
     params=None,
     percentile: float = 10.0,
-    windows: Tuple[int, ...] = (5, 4, 3, 2, 1),
+    windows: tuple[int, ...] = (5, 4, 3, 2, 1),
     max_mask_frac: float = 0.18,
-    max_segments: Optional[int] = None,
+    max_segments: int | None = None,
     agg: str = "mean",
     trimmed: int = 1,
     # decoding
     max_new_tokens: int = 256,
     temperature: float = 0.0,
-    top_p: Optional[float] = None,
-    top_k: Optional[int] = None,
-) -> Tuple[str, Dict[str, object]]:
+    top_p: float | None = None,
+    top_k: int | None = None,
+) -> tuple[str, dict[str, object]]:
     """
     Uncertainty-guided refinement that returns a FULL grid string (spaces separate rows).
 
@@ -389,16 +424,19 @@ def refine_grid_uncertainty_guided(
     _assert_sentinels_present(tokenizer)
 
     # 1) Score uncertainty on CURRENT prediction string via teacher forcing
-    tok_lp, tok_off = _compute_token_logprobs_and_offsets(
-        model, tokenizer, base_prompt, prev_grid_str, params=params
-    )
+    tok_lp, tok_off = _compute_token_logprobs_and_offsets(model, tokenizer, base_prompt, prev_grid_str, params=params)
 
     # 2) Select char-safe spans (never cross spaces)
     spans = _select_uncertain_char_spans(
-        prev_grid_str, tok_lp, tok_off,
-        percentile=percentile, windows=windows,
-        max_mask_frac=max_mask_frac, max_segments=max_segments,
-        agg=agg, trimmed=trimmed
+        prev_grid_str,
+        tok_lp,
+        tok_off,
+        percentile=percentile,
+        windows=windows,
+        max_mask_frac=max_mask_frac,
+        max_segments=max_segments,
+        agg=agg,
+        trimmed=trimmed,
     )
 
     # 3) Build char-exact corruption
@@ -406,9 +444,12 @@ def refine_grid_uncertainty_guided(
 
     # 4) Ask model to fill missing spans
     gen_kwargs = {}
-    if temperature is not None: gen_kwargs["temperature"] = float(temperature)  # temperature=0.0 + do_sample=False OK
-    if top_p is not None:       gen_kwargs["top_p"] = float(top_p)
-    if top_k is not None:       gen_kwargs["top_k"] = int(top_k)
+    if temperature is not None:
+        gen_kwargs["temperature"] = float(temperature)  # temperature=0.0 + do_sample=False OK
+    if top_p is not None:
+        gen_kwargs["top_p"] = float(top_p)
+    if top_k is not None:
+        gen_kwargs["top_k"] = int(top_k)
 
     prompt = _build_refine_prompt(base_prompt, corrupted)
     pred_spans_text = _hf_generate_single(
@@ -423,7 +464,7 @@ def refine_grid_uncertainty_guided(
     expected_shape = shape(exp_grid) if exp_grid else None
 
     final_grid_str: str
-    final_grid: Optional[List[List[int]]]
+    final_grid: list[list[int]] | None
 
     parsed = _plain_grid_to_grid(merged_rows)
     if parsed and (expected_shape is None or shape(parsed) == expected_shape):

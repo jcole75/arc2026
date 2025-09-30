@@ -3,9 +3,11 @@
 These helpers ensure that causal language models and seq2seq models use the
 same prompt formatting and detection heuristics when working with Refiner data.
 """
+
 from __future__ import annotations
 
-from typing import Iterable, List, Tuple
+from collections.abc import Iterable
+
 
 REFINE_SEP = "|||"
 REFINE_KEYWORD = "refine:"
@@ -19,40 +21,27 @@ def looks_like_refine_prompt(prompt: str | None) -> bool:
     """Heuristic detection for Refiner-style prompts (matches legacy logic)."""
     if not isinstance(prompt, str):
         return False
-    if (
-        REFINE_KEYWORD in prompt
-        and DRAFT_OPEN in prompt
-        and FINAL_KEYWORD in prompt
-    ):
+    if REFINE_KEYWORD in prompt and DRAFT_OPEN in prompt and FINAL_KEYWORD in prompt:
         return True
 
     prompt_lower = prompt.lower()
-    if (
+    return (
         "|||" in prompt_lower
         and "refine_answer:" in prompt_lower
         and FINAL_KEYWORD in prompt_lower
         and "<extra_id_" in prompt_lower
-    ):
-        return True
-
-    return False
+    )
 
 
-def compute_refine_flags(prompts: Iterable[str | None]) -> List[int]:
+def compute_refine_flags(prompts: Iterable[str | None]) -> list[int]:
     """Return 1 for prompts that look like Refiner prompts, else 0."""
-    return [
-        1 if looks_like_refine_prompt(prompt) else 0
-        for prompt in prompts
-    ]
+    return [1 if looks_like_refine_prompt(prompt) else 0 for prompt in prompts]
 
 
 def build_refine_prompt(base_prompt: str, draft: str) -> str:
     """Construct the canonical refine prompt from a base prompt and draft."""
     base = (base_prompt or "").rstrip()
-    return (
-        f"{base} {REFINE_SEP}  {REFINE_KEYWORD} "
-        f"{DRAFT_OPEN} {draft} {DRAFT_CLOSE} {FINAL_KEYWORD}"
-    )
+    return f"{base} {REFINE_SEP}  {REFINE_KEYWORD} {DRAFT_OPEN} {draft} {DRAFT_CLOSE} {FINAL_KEYWORD}"
 
 
 def prepare_causal_prompt_with_target(
@@ -60,7 +49,7 @@ def prepare_causal_prompt_with_target(
     target: str,
     *,
     output_label: str = DEFAULT_CAUSAL_OUTPUT_LABEL,
-) -> Tuple[str, str, bool]:
+) -> tuple[str, str, bool]:
     """Prepare combined prompt/target pair for causal LM fine-tuning.
 
     Returns a tuple of (combined_text, prompt_with_template, is_refine).
@@ -85,14 +74,14 @@ def prepare_causal_prompt_with_target(
 
 
 __all__ = [
-    "REFINE_SEP",
-    "REFINE_KEYWORD",
-    "DRAFT_OPEN",
-    "DRAFT_CLOSE",
-    "FINAL_KEYWORD",
     "DEFAULT_CAUSAL_OUTPUT_LABEL",
-    "looks_like_refine_prompt",
-    "compute_refine_flags",
+    "DRAFT_CLOSE",
+    "DRAFT_OPEN",
+    "FINAL_KEYWORD",
+    "REFINE_KEYWORD",
+    "REFINE_SEP",
     "build_refine_prompt",
+    "compute_refine_flags",
+    "looks_like_refine_prompt",
     "prepare_causal_prompt_with_target",
 ]

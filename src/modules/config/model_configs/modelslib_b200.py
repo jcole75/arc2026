@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import os
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from . import env as env_mod
-from .paths import DATA_PATH
 
 
 # Scoring thresholds
@@ -19,9 +17,9 @@ MAX_PERMUTATIONS_TO_SAMPLE = 500
 # Symbol encoding configuration
 # When enabled, grids in prompts/targets use letters (a-j) instead of digits (0-9).
 # Decoding logic translates letters back to digits after inference.
-SYMBOL_ENCODING: Dict[str, Any] = {
-    'enabled': False,
-    'scheme': 'letters',  # currently supports 'letters' for a-j
+SYMBOL_ENCODING: dict[str, Any] = {
+    "enabled": False,
+    "scheme": "letters",  # currently supports 'letters' for a-j
 }
 
 # Note on model types:
@@ -30,7 +28,7 @@ SYMBOL_ENCODING: Dict[str, Any] = {
 # read from MODEL_SETTINGS['inference'] for every model, regardless of type.
 
 
-MODEL_PATHS: List[str] = [
+MODEL_PATHS: list[str] = [
     # '/mnt/models/jack-arc/arc-lt5-xl-mod-pt'
     # '/mnt/models/jack-arc/arc-codet5-large-ar-refine'
     # '/mnt/models/jack-arc/arc-codet5-large-latest'
@@ -47,478 +45,479 @@ MODEL_PATHS: List[str] = [
     # 'allenai/OLMoE-1B-7B-0125-Instruct'
     # 'nvidia/AceMath-7B-Instruct' 0%
     # 'google/gemma-3-270m' - didn't complete training
-    # 'microsoft/Phi-tiny-MoE-instruct' 
-    'google/t5gemma-2b-2b-ul2-it'
+    # 'microsoft/Phi-tiny-MoE-instruct'
+    "google/t5gemma-2b-2b-ul2-it"
     # 'google/t5gemma-9b-2b-ul2-it'
     # 'inclusionAI/Ring-mini-2.0'
     # 'meta-llama/Llama-3.1-8B-Instruct' #'meta-llama/Llama-3.2-3B-Instruct' #'Qwen/Qwen3-8B'
 ]
 
-MODEL_SETTINGS: Dict[str, Any] = {
-        'google/t5gemma-2b-2b-ul2-it': {
-        # 'model_fine_tuned': {            
-        'general': {
-            'model_type': 'seq2seq',
-            'airv_enabled': True, # Augmentation, Inference, Reversal, Voting pipeline
-            'ttt_enabled': True,
-            'max_input_length': 6000,  # Increased from 2600 to handle longer prompts
-            'max_target_length': 1200,
-            'max_generation_length': 1200,
-            'enable_token_filtering': True,   # Enable/disable token filtering completely
-            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
-            'attn_implementation': 'eager',  # Use eager attention for T5Gemma as recommended
-            'tokenizer_dropout': {
-                'train': {
-                    'enabled': True,
-                    'rate': 0.1,
+MODEL_SETTINGS: dict[str, Any] = {
+    "google/t5gemma-2b-2b-ul2-it": {
+        # 'model_fine_tuned': {
+        "general": {
+            "model_type": "seq2seq",
+            "airv_enabled": True,  # Augmentation, Inference, Reversal, Voting pipeline
+            "ttt_enabled": True,
+            "max_input_length": 6000,  # Increased from 2600 to handle longer prompts
+            "max_target_length": 1200,
+            "max_generation_length": 1200,
+            "enable_token_filtering": True,  # Enable/disable token filtering completely
+            "filter_tokens_early": False,  # When token filtering is enabled, filter early or during inference
+            "attn_implementation": "eager",  # Use eager attention for T5Gemma as recommended
+            "tokenizer_dropout": {
+                "train": {
+                    "enabled": True,
+                    "rate": 0.1,
                 },
-                'inference': {
-                    'enabled': True,
-                    'rate': 0.1,
-                }
+                "inference": {
+                    "enabled": True,
+                    "rate": 0.1,
+                },
             },
             # Refine training configuration
-            'refine': {
-                'enabled': True,
-                'train_prob': 0.20,          # fraction of TTT rows converted to refine pairs
-                'iterative_steps': 2,        # refine passes at inference
-                'mask_frac_start': 0.70,     # corruption fraction schedule (start)
-                'mask_frac_end': 0.10,       # ...end
-                'arc_only': True,            # only build refine rows for ARC prompts
-                'add_confidence_masks': True # reserved flag; not used yet
-            }
+            "refine": {
+                "enabled": True,
+                "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
+                "iterative_steps": 2,  # refine passes at inference
+                "mask_frac_start": 0.70,  # corruption fraction schedule (start)
+                "mask_frac_end": 0.10,  # ...end
+                "arc_only": True,  # only build refine rows for ARC prompts
+                "add_confidence_masks": True,  # reserved flag; not used yet
+            },
         },
-        'inference': {
-            'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
-            'eval_batch_size': 30 if not env_mod.USE_FLAX else 4,
-            'num_beams': 1,
-            'num_return_sequences': 1,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.0,
-            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
+        "inference": {
+            "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
+            "eval_batch_size": 30 if not env_mod.USE_FLAX else 4,
+            "num_beams": 1,
+            "num_return_sequences": 1,
+            "top_k": 50,
+            "top_p": 0.95,
+            "temperature": 0.0,
+            "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
+            "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
+            "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
+            "use_mixed_precision_inference": True,
             # Diverse beam search settings
-            'use_diverse_beam_search': False,  # Disable diverse beam search for T5Gemma compatibility
-            'diverse_num_groups': 2,           # Number of diverse groups (M in paper)
-            'diverse_penalty': 0.5,            # Diversity penalty strength (lambda in paper)
+            "use_diverse_beam_search": False,  # Disable diverse beam search for T5Gemma compatibility
+            "diverse_num_groups": 2,  # Number of diverse groups (M in paper)
+            "diverse_penalty": 0.5,  # Diversity penalty strength (lambda in paper)
             # GPU OOM handling settings
-            'oom_reduction_factor': 0.2,       # Factor to reduce batch size by on OOM
-            'min_batch_size': 1,               # Minimum batch size before giving up
-            'max_oom_retries': 5,              # Maximum number of OOM retry attempts
+            "oom_reduction_factor": 0.2,  # Factor to reduce batch size by on OOM
+            "min_batch_size": 1,  # Minimum batch size before giving up
+            "max_oom_retries": 5,  # Maximum number of OOM retry attempts
             # Optional: refine after voting on predicted grids
-            'refine_after_vote': {
-                'enabled': True,
-                'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
-                'top_k': 1,               # number of top-voted unique predictions to refine per task
-                'iterative_steps': 2,     # refine passes for this phase (override)
-                'apply_masking': True,    # mask drafts before refining
-                'mask_frac_start': 0.70,  # corruption schedule start
-                'mask_frac_end': 0.40,    # corruption schedule end
-                'add_confidence_masks': False, # reserved flag; not used yet
+            "refine_after_vote": {
+                "enabled": True,
+                "model_path": None,  # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
+                "top_k": 1,  # number of top-voted unique predictions to refine per task
+                "iterative_steps": 2,  # refine passes for this phase (override)
+                "apply_masking": True,  # mask drafts before refining
+                "mask_frac_start": 0.70,  # corruption schedule start
+                "mask_frac_end": 0.40,  # corruption schedule end
+                "add_confidence_masks": False,  # reserved flag; not used yet
                 # optional overrides for generation during refine
-                'temperature': None,
-                'num_beams': None,
-                'top_p': None,
-                'top_k_sampling': None,
+                "temperature": None,
+                "num_beams": None,
+                "top_p": None,
+                "top_k_sampling": None,
             },
         },
-        'ensembling': {
-            'enable_self_ensemble': False,      # Aggregate predictions within model runs
-            'enable_model_ensemble': False,     # Aggregate predictions across different models
-            'enable_run_tracking': False,      # Track and report scores for individual runs
-            'iterative_ensemble_mode': False, # False: all at once; True: iterative until convergence
-            'airv_last_cycle_only': False
-        }
+        "ensembling": {
+            "enable_self_ensemble": False,  # Aggregate predictions within model runs
+            "enable_model_ensemble": False,  # Aggregate predictions across different models
+            "enable_run_tracking": False,  # Track and report scores for individual runs
+            "iterative_ensemble_mode": False,  # False: all at once; True: iterative until convergence
+            "airv_last_cycle_only": False,
+        },
     },
-        '/mnt/models/jack-arc/arc-lt5-xl-mod/arc-lt5-xl-mod': {
-        'general': {
-            'model_type': 'seq2seq',
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_input_length': 2900,
-            'max_target_length': 600,
-            'max_generation_length': 600,
-            'enable_token_filtering': True,
-            'filter_tokens_early': False,
-            'tokenizer_dropout': {
-                'train': {'enabled': True, 'rate': 0.2},
-                'inference': {'enabled': True, 'rate': 0.1},
+    "/mnt/models/jack-arc/arc-lt5-xl-mod/arc-lt5-xl-mod": {
+        "general": {
+            "model_type": "seq2seq",
+            "airv_enabled": True,
+            "ttt_enabled": True,
+            "max_input_length": 2900,
+            "max_target_length": 600,
+            "max_generation_length": 600,
+            "enable_token_filtering": True,
+            "filter_tokens_early": False,
+            "tokenizer_dropout": {
+                "train": {"enabled": True, "rate": 0.2},
+                "inference": {"enabled": True, "rate": 0.1},
             },
         },
-        'training': {
-            'self_ensemble_count': env_mod.SE,
-            'task_group_size': env_mod.GROUP_SIZE,
-            'model_averaging': False,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.01,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 16,
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'use_fp16': False,
-            'train_batch_size': 30 if not env_mod.USE_FLAX else 3,
-            'encoder_layer_numbers_for_training': 'all',
-            'decoder_layer_numbers_for_training': 'all',
-            'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
-            'logging_steps': 10,
-            'warmup_ratio': 0.1,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'refine': {
-                'enabled': True,
-                'train_prob': 0.20,
-                'iterative_steps': 2,
-                'mask_frac_start': 0.50,
-                'mask_frac_end': 0.10,
-                'arc_only': True,
-                'add_confidence_masks': True
+        "training": {
+            "self_ensemble_count": env_mod.SE,
+            "task_group_size": env_mod.GROUP_SIZE,
+            "model_averaging": False,
+            "learning_rate": 3e-5,
+            "weight_decay": 0.01,
+            "num_train_epochs": 1,
+            "gradient_accumulation_steps": 16,
+            "gradient_checkpointing": True,
+            "use_bf16": True,
+            "use_fp16": False,
+            "train_batch_size": 30 if not env_mod.USE_FLAX else 3,
+            "encoder_layer_numbers_for_training": "all",
+            "decoder_layer_numbers_for_training": "all",
+            "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+            "logging_steps": 10,
+            "warmup_ratio": 0.1,
+            "dataloader_num_workers": 0,
+            "use_torch_compile": False,
+            "refine": {
+                "enabled": True,
+                "train_prob": 0.20,
+                "iterative_steps": 2,
+                "mask_frac_start": 0.50,
+                "mask_frac_end": 0.10,
+                "arc_only": True,
+                "add_confidence_masks": True,
             },
         },
-        'inference': {
-            'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-            'eval_batch_size': 100 if not env_mod.USE_FLAX else 4,
-            'num_beams': 4,
-            'num_return_sequences': 4,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.0,
-            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
-            'use_diverse_beam_search': False,
-            'diverse_num_groups': 2,
-            'diverse_penalty': 0.6,
-            'oom_reduction_factor': 0.2,
-            'min_batch_size': 1,
-            'max_oom_retries': 5,
-            'refine_after_vote': {
-                'enabled': True,
-                'model_path': None,
-                'top_k': 1,
-                'iterative_steps': 5,
-                'apply_masking': False,
-                'mask_frac_start': 0.70,
-                'mask_frac_end': 0.10,
-                'add_confidence_masks': False,
-                'temperature': None,
-                'num_beams': None,
-                'top_p': None,
-                'top_k_sampling': None,
+        "inference": {
+            "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
+            if env_mod.TEST_MODE
+            else env_mod.GLOBAL_INF_SAMPLES,
+            "eval_batch_size": 100 if not env_mod.USE_FLAX else 4,
+            "num_beams": 4,
+            "num_return_sequences": 4,
+            "top_k": 50,
+            "top_p": 0.95,
+            "temperature": 0.0,
+            "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
+            "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
+            "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
+            "use_mixed_precision_inference": True,
+            "use_diverse_beam_search": False,
+            "diverse_num_groups": 2,
+            "diverse_penalty": 0.6,
+            "oom_reduction_factor": 0.2,
+            "min_batch_size": 1,
+            "max_oom_retries": 5,
+            "refine_after_vote": {
+                "enabled": True,
+                "model_path": None,
+                "top_k": 1,
+                "iterative_steps": 5,
+                "apply_masking": False,
+                "mask_frac_start": 0.70,
+                "mask_frac_end": 0.10,
+                "add_confidence_masks": False,
+                "temperature": None,
+                "num_beams": None,
+                "top_p": None,
+                "top_k_sampling": None,
             },
         },
-        'ensembling': {
-            'enable_self_ensemble': True,
-            'enable_model_ensemble': True,
-            'enable_run_tracking': False,
-            'iterative_ensemble_mode': False,
-            'airv_last_cycle_only': False,
+        "ensembling": {
+            "enable_self_ensemble": True,
+            "enable_model_ensemble": True,
+            "enable_run_tracking": False,
+            "iterative_ensemble_mode": False,
+            "airv_last_cycle_only": False,
         },
-    },        
+    },
     # '/mnt/models/jack-arc/arc-codet5-large-ar-refine': {
-    '/mnt/models/jack-arc/arc-codet5-large-latest': {
-    # 'model_fine_tuned': {
-    # 'facebook/MobileLLM-R1-950M-base': {
-        'general': {
-            'model_type': 'seq2seq',
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_input_length': 3400,
-            'max_target_length': 800,
-            'max_generation_length': 800,
-            'enable_token_filtering': True,
-            'filter_tokens_early': False,
-            'tokenizer_dropout': {
-                'train': {'enabled': True, 'rate': 0.2},
-                'inference': {'enabled': False, 'rate': 0.1},
+    "/mnt/models/jack-arc/arc-codet5-large-latest": {
+        # 'model_fine_tuned': {
+        # 'facebook/MobileLLM-R1-950M-base': {
+        "general": {
+            "model_type": "seq2seq",
+            "airv_enabled": True,
+            "ttt_enabled": True,
+            "max_input_length": 3400,
+            "max_target_length": 800,
+            "max_generation_length": 800,
+            "enable_token_filtering": True,
+            "filter_tokens_early": False,
+            "tokenizer_dropout": {
+                "train": {"enabled": True, "rate": 0.2},
+                "inference": {"enabled": False, "rate": 0.1},
             },
         },
-        'training': {
-            'self_ensemble_count': env_mod.SE,
-            'task_group_size': env_mod.GROUP_SIZE,
-            'model_averaging': False,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.01,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 16,
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'use_fp16': False,
-            'train_batch_size': 20 if not env_mod.USE_FLAX else 3,
-            'encoder_layer_numbers_for_training': 'all',
-            'decoder_layer_numbers_for_training': 'all',
-            'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
-            'logging_steps': 10,
-            'warmup_ratio': 0.1,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'label_smoothing': 0.1,
-            'loss_variant': 'standard',
-            'focal_gamma': 2.0,
-            'focal_alpha': 0.25,
-            'eos_weight': 1.0,
-            'position_weight_scheme': 'none',
-            'position_weight_max': 1.0,
-            'refine': {
-                'enabled': True,
-                'train_prob': 0.30,
-                'iterative_steps': 2,
-                'mask_frac_start': 0.70,
-                'mask_frac_end': 0.10,
-                'arc_only': True,
-                'add_confidence_masks': True
+        "training": {
+            "self_ensemble_count": env_mod.SE,
+            "task_group_size": env_mod.GROUP_SIZE,
+            "model_averaging": False,
+            "learning_rate": 3e-5,
+            "weight_decay": 0.01,
+            "num_train_epochs": 1,
+            "gradient_accumulation_steps": 16,
+            "gradient_checkpointing": True,
+            "use_bf16": True,
+            "use_fp16": False,
+            "train_batch_size": 20 if not env_mod.USE_FLAX else 3,
+            "encoder_layer_numbers_for_training": "all",
+            "decoder_layer_numbers_for_training": "all",
+            "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+            "logging_steps": 10,
+            "warmup_ratio": 0.1,
+            "dataloader_num_workers": 0,
+            "use_torch_compile": False,
+            "label_smoothing": 0.1,
+            "loss_variant": "standard",
+            "focal_gamma": 2.0,
+            "focal_alpha": 0.25,
+            "eos_weight": 1.0,
+            "position_weight_scheme": "none",
+            "position_weight_max": 1.0,
+            "refine": {
+                "enabled": True,
+                "train_prob": 0.30,
+                "iterative_steps": 2,
+                "mask_frac_start": 0.70,
+                "mask_frac_end": 0.10,
+                "arc_only": True,
+                "add_confidence_masks": True,
             },
         },
-        'inference': {
-            'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-            'eval_batch_size': 10 if not env_mod.USE_FLAX else 4,
-            'num_beams': 4,
-            'num_return_sequences': 4,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.0,
-            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
-            'use_diverse_beam_search': False,
-            'diverse_num_groups': 2,
-            'diverse_penalty': 0.6,
-            'oom_reduction_factor': 0.2,
-            'min_batch_size': 1,
-            'max_oom_retries': 5,
-            'refine': {
-                'during': {
-                    'enabled': True,  # allow inference-time refine (overrides training.refine if desired)
+        "inference": {
+            "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
+            if env_mod.TEST_MODE
+            else env_mod.GLOBAL_INF_SAMPLES,
+            "eval_batch_size": 10 if not env_mod.USE_FLAX else 4,
+            "num_beams": 4,
+            "num_return_sequences": 4,
+            "top_k": 50,
+            "top_p": 0.95,
+            "temperature": 0.0,
+            "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
+            "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
+            "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
+            "use_mixed_precision_inference": True,
+            "use_diverse_beam_search": False,
+            "diverse_num_groups": 2,
+            "diverse_penalty": 0.6,
+            "oom_reduction_factor": 0.2,
+            "min_batch_size": 1,
+            "max_oom_retries": 5,
+            "refine": {
+                "during": {
+                    "enabled": True,  # allow inference-time refine (overrides training.refine if desired)
                 },
-                'after_vote': {
-                    'enabled': True,
-                    'model_path': None,       # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
-                    'top_k': 2,               # number of top-voted unique predictions to refine per task
-                    'iterative_steps': 2,     # refine passes for this phase (override)
-                    'apply_masking': False,    # mask drafts before refining
-                    'mask_frac_start': 0.70,  # corruption schedule start
-                    'mask_frac_end': 0.40,    # corruption schedule end
-                    'add_confidence_masks': False, # reserved flag; not used yet
+                "after_vote": {
+                    "enabled": True,
+                    "model_path": None,  # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
+                    "top_k": 2,  # number of top-voted unique predictions to refine per task
+                    "iterative_steps": 2,  # refine passes for this phase (override)
+                    "apply_masking": False,  # mask drafts before refining
+                    "mask_frac_start": 0.70,  # corruption schedule start
+                    "mask_frac_end": 0.40,  # corruption schedule end
+                    "add_confidence_masks": False,  # reserved flag; not used yet
                     # optional overrides for generation during refine
-                    'temperature': None,
-                    'num_beams': None,
-                    'top_p': None,
-                    'top_k_sampling': None,
+                    "temperature": None,
+                    "num_beams": None,
+                    "top_p": None,
+                    "top_k_sampling": None,
                 },
             },
         },
-        'ensembling': {
-            'enable_self_ensemble': True,
-            'enable_model_ensemble': True,
-            'enable_run_tracking': False,
-            'iterative_ensemble_mode': False,
-            'airv_last_cycle_only': False,
+        "ensembling": {
+            "enable_self_ensemble": True,
+            "enable_model_ensemble": True,
+            "enable_run_tracking": False,
+            "iterative_ensemble_mode": False,
+            "airv_last_cycle_only": False,
         },
     },
-    '/kaggle/input/codet5-large-v2': {
-        'general': {
-            'model_type': 'seq2seq',
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_input_length': 2800,
-            'max_target_length': 600,
-            'max_generation_length': 600,
-            'enable_token_filtering': True,
-            'filter_tokens_early': False,
-            'tokenizer_dropout': {
-                'train': {'enabled': True, 'rate': 0.2},
-                'inference': {'enabled': True, 'rate': 0.1},
+    "/kaggle/input/codet5-large-v2": {
+        "general": {
+            "model_type": "seq2seq",
+            "airv_enabled": True,
+            "ttt_enabled": True,
+            "max_input_length": 2800,
+            "max_target_length": 600,
+            "max_generation_length": 600,
+            "enable_token_filtering": True,
+            "filter_tokens_early": False,
+            "tokenizer_dropout": {
+                "train": {"enabled": True, "rate": 0.2},
+                "inference": {"enabled": True, "rate": 0.1},
             },
         },
-        'training': {
-            'self_ensemble_count': env_mod.SE,
-            'task_group_size': env_mod.GROUP_SIZE,
-            'model_averaging': False,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.0,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 16,
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'use_fp16': False,
-            'train_batch_size': 1 if not env_mod.USE_FLAX else 3,
-            'encoder_layer_numbers_for_training': 'all',
-            'decoder_layer_numbers_for_training': 'all',
-            'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
-            'logging_steps': 10,
-            'warmup_ratio': 0.1,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
+        "training": {
+            "self_ensemble_count": env_mod.SE,
+            "task_group_size": env_mod.GROUP_SIZE,
+            "model_averaging": False,
+            "learning_rate": 3e-5,
+            "weight_decay": 0.0,
+            "num_train_epochs": 1,
+            "gradient_accumulation_steps": 16,
+            "gradient_checkpointing": True,
+            "use_bf16": True,
+            "use_fp16": False,
+            "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
+            "encoder_layer_numbers_for_training": "all",
+            "decoder_layer_numbers_for_training": "all",
+            "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+            "logging_steps": 10,
+            "warmup_ratio": 0.1,
+            "dataloader_num_workers": 0,
+            "use_torch_compile": False,
             # Causal LM example: demonstrate high-precision loss defaults (can adjust)
-            'label_smoothing': 0.05,
-            'loss_variant': 'standard',
-            'focal_gamma': 2.0,
-            'focal_alpha': 0.25,
-            'eos_weight': 1.5,
-            'position_weight_scheme': 'linear',
-            'position_weight_max': 1.5,
+            "label_smoothing": 0.05,
+            "loss_variant": "standard",
+            "focal_gamma": 2.0,
+            "focal_alpha": 0.25,
+            "eos_weight": 1.5,
+            "position_weight_scheme": "linear",
+            "position_weight_max": 1.5,
         },
-        'inference': {
-            'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-            'eval_batch_size': 10 if not env_mod.USE_FLAX else 4,
-            'num_beams': 4,
-            'num_return_sequences': 4,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.0,
-            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
-            'use_diverse_beam_search': False,
-            'diverse_num_groups': 2,
-            'diverse_penalty': 0.6,
-            'oom_reduction_factor': 0.2,
-            'min_batch_size': 1,
-            'max_oom_retries': 5,
-            'refine_after_vote': {
-                'enabled': True,
-                'model_path': None,
-                'top_k': 1,
-                'iterative_steps': 5,
-                'apply_masking': False,
-                'mask_frac_start': 0.70,
-                'mask_frac_end': 0.10,
-                'add_confidence_masks': False,
-                'temperature': None,
-                'num_beams': None,
-                'top_p': None,
-                'top_k_sampling': None,
+        "inference": {
+            "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
+            if env_mod.TEST_MODE
+            else env_mod.GLOBAL_INF_SAMPLES,
+            "eval_batch_size": 10 if not env_mod.USE_FLAX else 4,
+            "num_beams": 4,
+            "num_return_sequences": 4,
+            "top_k": 50,
+            "top_p": 0.95,
+            "temperature": 0.0,
+            "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
+            "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
+            "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
+            "use_mixed_precision_inference": True,
+            "use_diverse_beam_search": False,
+            "diverse_num_groups": 2,
+            "diverse_penalty": 0.6,
+            "oom_reduction_factor": 0.2,
+            "min_batch_size": 1,
+            "max_oom_retries": 5,
+            "refine_after_vote": {
+                "enabled": True,
+                "model_path": None,
+                "top_k": 1,
+                "iterative_steps": 5,
+                "apply_masking": False,
+                "mask_frac_start": 0.70,
+                "mask_frac_end": 0.10,
+                "add_confidence_masks": False,
+                "temperature": None,
+                "num_beams": None,
+                "top_p": None,
+                "top_k_sampling": None,
             },
         },
-        'ensembling': {
-            'enable_self_ensemble': True,
-            'enable_model_ensemble': True,
-            'enable_run_tracking': False,
-            'iterative_ensemble_mode': False,
-            'airv_last_cycle_only': False,
+        "ensembling": {
+            "enable_self_ensemble": True,
+            "enable_model_ensemble": True,
+            "enable_run_tracking": False,
+            "iterative_ensemble_mode": False,
+            "airv_last_cycle_only": False,
         },
     },
-    '/kaggle/input/codet5-large-v3': {
-        'general': {
-            'model_type': 'seq2seq',
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_input_length': 2900,
-            'max_target_length': 600,
-            'max_generation_length': 600,
-            'enable_token_filtering': True,
-            'filter_tokens_early': False,
-            'tokenizer_dropout': {
-                'train': {'enabled': True, 'rate': 0.2},
-                'inference': {'enabled': True, 'rate': 0.1},
+    "/kaggle/input/codet5-large-v3": {
+        "general": {
+            "model_type": "seq2seq",
+            "airv_enabled": True,
+            "ttt_enabled": True,
+            "max_input_length": 2900,
+            "max_target_length": 600,
+            "max_generation_length": 600,
+            "enable_token_filtering": True,
+            "filter_tokens_early": False,
+            "tokenizer_dropout": {
+                "train": {"enabled": True, "rate": 0.2},
+                "inference": {"enabled": True, "rate": 0.1},
             },
         },
-        'training': {
-            'self_ensemble_count': env_mod.SE,
-            'task_group_size': env_mod.GROUP_SIZE,
-            'model_averaging': False,
-            'learning_rate': 3e-5,
-            'weight_decay': 0.0,
-            'num_train_epochs': 1,
-            'gradient_accumulation_steps': 16,
-            'gradient_checkpointing': True,
-            'use_bf16': True,
-            'use_fp16': False,
-            'train_batch_size': 1 if not env_mod.USE_FLAX else 3,
-            'encoder_layer_numbers_for_training': 'all',
-            'decoder_layer_numbers_for_training': 'all',
-            'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
-            'logging_steps': 10,
-            'warmup_ratio': 0.1,
-            'dataloader_num_workers': 0,
-            'use_torch_compile': False,
-            'label_smoothing': 0.1,
-            'loss_variant': 'standard',
-            'focal_gamma': 2.0,
-            'focal_alpha': 0.25,
-            'eos_weight': 1.0,
-            'position_weight_scheme': 'none',
-            'position_weight_max': 1.0,            
+        "training": {
+            "self_ensemble_count": env_mod.SE,
+            "task_group_size": env_mod.GROUP_SIZE,
+            "model_averaging": False,
+            "learning_rate": 3e-5,
+            "weight_decay": 0.0,
+            "num_train_epochs": 1,
+            "gradient_accumulation_steps": 16,
+            "gradient_checkpointing": True,
+            "use_bf16": True,
+            "use_fp16": False,
+            "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
+            "encoder_layer_numbers_for_training": "all",
+            "decoder_layer_numbers_for_training": "all",
+            "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+            "logging_steps": 10,
+            "warmup_ratio": 0.1,
+            "dataloader_num_workers": 0,
+            "use_torch_compile": False,
+            "label_smoothing": 0.1,
+            "loss_variant": "standard",
+            "focal_gamma": 2.0,
+            "focal_alpha": 0.25,
+            "eos_weight": 1.0,
+            "position_weight_scheme": "none",
+            "position_weight_max": 1.0,
         },
-        'inference': {
-            'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES,
-            'eval_batch_size': 9 if not env_mod.USE_FLAX else 4,
-            'num_beams': 4,
-            'num_return_sequences': 4,
-            'top_k': 50,
-            'top_p': 0.95,
-            'temperature': 0.0,
-            'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-            'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-            'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-            'use_mixed_precision_inference': True,
-            'use_diverse_beam_search': False,
-            'diverse_num_groups': 2,
-            'diverse_penalty': 0.6,
-            'oom_reduction_factor': 0.2,
-            'min_batch_size': 1,
-            'max_oom_retries': 5,
+        "inference": {
+            "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
+            if env_mod.TEST_MODE
+            else env_mod.GLOBAL_INF_SAMPLES,
+            "eval_batch_size": 9 if not env_mod.USE_FLAX else 4,
+            "num_beams": 4,
+            "num_return_sequences": 4,
+            "top_k": 50,
+            "top_p": 0.95,
+            "temperature": 0.0,
+            "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
+            "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
+            "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
+            "use_mixed_precision_inference": True,
+            "use_diverse_beam_search": False,
+            "diverse_num_groups": 2,
+            "diverse_penalty": 0.6,
+            "oom_reduction_factor": 0.2,
+            "min_batch_size": 1,
+            "max_oom_retries": 5,
         },
-        'ensembling': {
-            'enable_self_ensemble': True,
-            'enable_model_ensemble': True,
-            'enable_run_tracking': False,
-            'iterative_ensemble_mode': False,
-            'airv_last_cycle_only': False,
+        "ensembling": {
+            "enable_self_ensemble": True,
+            "enable_model_ensemble": True,
+            "enable_run_tracking": False,
+            "iterative_ensemble_mode": False,
+            "airv_last_cycle_only": False,
         },
     },
     # do ths next llama3.1-8b-ttt-arc2-eval
-    #'meta-llama/Llama-3.1-8B-Instruct': { #'meta-llama/Llama-3.2-3B-Instruct': { #'Qwen/Qwen3-8B': {
-    #'nvidia/Nemotron-H-8B-Base-8K'
-    #'deepseek-ai/DeepSeek-Prover-V2-7B': {
+    # 'meta-llama/Llama-3.1-8B-Instruct': { #'meta-llama/Llama-3.2-3B-Instruct': { #'Qwen/Qwen3-8B': {
+    # 'nvidia/Nemotron-H-8B-Base-8K'
+    # 'deepseek-ai/DeepSeek-Prover-V2-7B': {
     # 'microsoft/Phi-tiny-MoE-instruct': {
     # 'allenai/OLMoE-1B-7B-0125-Instruct': {
     # 'llama3.1-8b-ttt-arc1.5': {
-    'microsoft/Phi-4-mini-instruct': {
-    # 'inclusionAI/Ring-mini-2.0': {
-        'general': {
-            'model_type': 'causal_lm',
-            'airv_enabled': True,
-            'ttt_enabled': True,
-            'max_length': 3000,
-            'enable_token_filtering': True,
+    "microsoft/Phi-4-mini-instruct": {
+        # 'inclusionAI/Ring-mini-2.0': {
+        "general": {
+            "model_type": "causal_lm",
+            "airv_enabled": True,
+            "ttt_enabled": True,
+            "max_length": 3000,
+            "enable_token_filtering": True,
         },
-        'inference': {
-            'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
-            'eval_batch_size': 40,
-            'num_beams': 1,
-            'num_return_sequences': 1,
-            'top_k': 20,
-            'top_p': 0.9,
-            'temperature': 0.8,
-            'use_mixed_precision_inference': True,
-            'use_diverse_beam_search': False,
-            'oom_reduction_factor': 0.5,
-            'min_batch_size': 1,
-            'max_oom_retries': 3,
+        "inference": {
+            "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
+            "eval_batch_size": 40,
+            "num_beams": 1,
+            "num_return_sequences": 1,
+            "top_k": 20,
+            "top_p": 0.9,
+            "temperature": 0.8,
+            "use_mixed_precision_inference": True,
+            "use_diverse_beam_search": False,
+            "oom_reduction_factor": 0.5,
+            "min_batch_size": 1,
+            "max_oom_retries": 3,
         },
-        'ensembling': {
-            'enable_self_ensemble': True,
-            'enable_model_ensemble': True,
-            'enable_run_tracking': False,
-            'iterative_ensemble_mode': False,
-            'airv_last_cycle_only': False
-        }
+        "ensembling": {
+            "enable_self_ensemble": True,
+            "enable_model_ensemble": True,
+            "enable_run_tracking": False,
+            "iterative_ensemble_mode": False,
+            "airv_last_cycle_only": False,
+        },
     },
 }
 
-def _resolve_scalar(value: Any) -> Any:
-    """If value is a list/tuple intended for implicit-grid, return its first element.
-    Leaves other types unchanged. Returns None for empty lists.
-    """
-    if isinstance(value, (list, tuple)):
-        return value[0] if value else None
-    return value
 
 def _resolve_scalar(value: Any) -> Any:
     """If value is a list/tuple intended for implicit-grid, return its first element.
@@ -529,57 +528,66 @@ def _resolve_scalar(value: Any) -> Any:
     return value
 
 
-def get_model_type(model_path: Optional[str] = None) -> str:
+def _resolve_scalar(value: Any) -> Any:
+    """If value is a list/tuple intended for implicit-grid, return its first element.
+    Leaves other types unchanged. Returns None for empty lists.
+    """
+    if isinstance(value, (list, tuple)):
+        return value[0] if value else None
+    return value
+
+
+def get_model_type(model_path: str | None = None) -> str:
     if model_path is None and MODEL_PATHS:
         model_path = MODEL_PATHS[0]
-    
+
     # First try with the exact model path
-    model_type = MODEL_SETTINGS.get(model_path or '', {}).get('general', {}).get('model_type')
+    model_type = MODEL_SETTINGS.get(model_path or "", {}).get("general", {}).get("model_type")
     if model_type:
         return model_type
-    
+
     # If not found and MODEL_PATHS exists, fall back to the first model path
-    # This handles cases like fine-tuned models ('model_fine_tuned') that inherit 
+    # This handles cases like fine-tuned models ('model_fine_tuned') that inherit
     # the model type from their original model
     if MODEL_PATHS:
-        fallback_model_type = MODEL_SETTINGS.get(MODEL_PATHS[0], {}).get('general', {}).get('model_type')
+        fallback_model_type = MODEL_SETTINGS.get(MODEL_PATHS[0], {}).get("general", {}).get("model_type")
         if fallback_model_type:
             return fallback_model_type
-    
-    return 'seq2seq'
+
+    return "seq2seq"
 
 
-def get_nested_setting(setting_name: str, section: str, default_value: Any, model_path: Optional[str] = None) -> Any:
+def get_nested_setting(setting_name: str, section: str, default_value: Any, model_path: str | None = None) -> Any:
     if model_path is None and MODEL_PATHS:
         model_path = MODEL_PATHS[0]
-    mc = MODEL_SETTINGS.get(model_path or '', {})
+    mc = MODEL_SETTINGS.get(model_path or "", {})
     sec = mc.get(section, {}) if isinstance(mc, dict) else {}
     if setting_name in sec:
         return _resolve_scalar(sec[setting_name])
-    if mc.get('general', {}).get('model_type') == 'causal_lm':
-        if setting_name == 'max_input_length':
-            return get_nested_setting('max_length', section, 4096, model_path)
-        if setting_name == 'max_target_length':
-            max_len = get_nested_setting('max_length', section, 4096, model_path)
+    if mc.get("general", {}).get("model_type") == "causal_lm":
+        if setting_name == "max_input_length":
+            return get_nested_setting("max_length", section, 4096, model_path)
+        if setting_name == "max_target_length":
+            max_len = get_nested_setting("max_length", section, 4096, model_path)
             base = default_value if default_value is not None else 512
             return min(max_len // 4, base)
-        if setting_name == 'max_generation_length':
+        if setting_name == "max_generation_length":
             return default_value if default_value is not None else 600
     return _resolve_scalar(default_value)
 
 
-def get_ensemble_settings(model_path: Optional[str] = None) -> Dict[str, Any]:
+def get_ensemble_settings(model_path: str | None = None) -> dict[str, Any]:
     if model_path is None and MODEL_PATHS:
         model_path = MODEL_PATHS[0]
     defaults = {
-        'enable_self_ensemble': True,
-        'enable_model_ensemble': True,
-        'enable_run_tracking': False,
-        'iterative_ensemble_mode': False,
+        "enable_self_ensemble": True,
+        "enable_model_ensemble": True,
+        "enable_run_tracking": False,
+        "iterative_ensemble_mode": False,
         # Ensure this option is surfaced to callers when present in model config
-        'airv_last_cycle_only': False,
+        "airv_last_cycle_only": False,
     }
-    cfg = MODEL_SETTINGS.get(model_path or '', {}).get('ensembling', {})
+    cfg = MODEL_SETTINGS.get(model_path or "", {}).get("ensembling", {})
     out = defaults.copy()
     out.update({k: _resolve_scalar(v) for k, v in cfg.items() if k in defaults})
     return {k: _resolve_scalar(v) for k, v in out.items()}

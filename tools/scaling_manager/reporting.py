@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import csv
 import datetime as _dt
 import json
 import math
-import tarfile
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional
+import tarfile
+
 
 _SCALING_CSV_NAME = "scaling_metrics.csv"
 _TTFT_CSV_NAME = "ttft_task_metrics.csv"
@@ -20,30 +21,30 @@ def _extract_tarball(tar_path: Path, dest_dir: Path) -> None:
         archive.extractall(dest_dir)
 
 
-def _find_file(base_dir: Path, filename: str) -> Optional[Path]:
+def _find_file(base_dir: Path, filename: str) -> Path | None:
     for candidate in base_dir.rglob(filename):
         if candidate.is_file():
             return candidate
     return None
 
 
-def load_scaling_rows(csv_path: Path) -> List[Dict[str, str]]:
+def load_scaling_rows(csv_path: Path) -> list[dict[str, str]]:
     with csv_path.open(newline="") as handle:
         reader = csv.DictReader(handle)
         return [row for row in reader]
 
 
-def load_ttft_rows(csv_path: Path) -> List[Dict[str, str]]:
+def load_ttft_rows(csv_path: Path) -> list[dict[str, str]]:
     with csv_path.open(newline="") as handle:
         reader = csv.DictReader(handle)
-        rows: List[Dict[str, str]] = []
+        rows: list[dict[str, str]] = []
         for row in reader:
             if any(cell.strip() for cell in row.values() if isinstance(cell, str)):
                 rows.append(row)
         return rows
 
 
-def auto_locate_scaling_csv(run_dir: Path) -> Optional[Path]:
+def auto_locate_scaling_csv(run_dir: Path) -> Path | None:
     tar_path = run_dir / "scaling_logs.tgz"
     extract_dir = run_dir / "scaling_logs"
     if tar_path.exists() and not extract_dir.exists():
@@ -55,7 +56,7 @@ def auto_locate_scaling_csv(run_dir: Path) -> Optional[Path]:
     return _find_file(run_dir, _SCALING_CSV_NAME)
 
 
-def auto_locate_ttft_csv(run_dir: Path) -> Optional[Path]:
+def auto_locate_ttft_csv(run_dir: Path) -> Path | None:
     tar_path = run_dir / "scaling_logs.tgz"
     extract_dir = run_dir / "scaling_logs"
     if tar_path.exists() and not extract_dir.exists():
@@ -67,7 +68,7 @@ def auto_locate_ttft_csv(run_dir: Path) -> Optional[Path]:
     return _find_file(run_dir, _TTFT_CSV_NAME)
 
 
-def _safe_float(value: object) -> Optional[float]:
+def _safe_float(value: object) -> float | None:
     if value is None:
         return None
     if isinstance(value, (int, float)):
@@ -86,7 +87,7 @@ def _safe_float(value: object) -> Optional[float]:
     return result
 
 
-def _safe_int(value: object) -> Optional[int]:
+def _safe_int(value: object) -> int | None:
     num = _safe_float(value)
     if num is None:
         return None
@@ -108,11 +109,11 @@ def _safe_bool(value: object) -> bool:
     return False
 
 
-def _parse_dataset_names(raw: object) -> List[str]:
+def _parse_dataset_names(raw: object) -> list[str]:
     if raw is None:
         return []
     if isinstance(raw, (list, tuple)):
-        names: List[str] = []
+        names: list[str] = []
         for item in raw:
             names.extend(_parse_dataset_names(item))
         return names
@@ -123,7 +124,7 @@ def _parse_dataset_names(raw: object) -> List[str]:
         data = json.loads(text)
     except (json.JSONDecodeError, TypeError):
         return []
-    names: List[str] = []
+    names: list[str] = []
     if isinstance(data, dict):
         dataset = data.get("dataset")
         if isinstance(dataset, str) and dataset:
@@ -147,7 +148,7 @@ def _parse_dataset_names(raw: object) -> List[str]:
     return [name for name in {name for name in names} if name]
 
 
-def _parse_datetime(value: object) -> Optional[_dt.datetime]:
+def _parse_datetime(value: object) -> _dt.datetime | None:
     if value is None:
         return None
     if isinstance(value, (int, float)):
@@ -174,14 +175,14 @@ def _parse_datetime(value: object) -> Optional[_dt.datetime]:
     return dt.astimezone(_dt.UTC)
 
 
-def _format_timestamp(dt: Optional[_dt.datetime]) -> Optional[str]:
+def _format_timestamp(dt: _dt.datetime | None) -> str | None:
     if dt is None:
         return None
     return dt.astimezone(_dt.UTC).strftime("%Y-%m-%d %H:%M:%SZ")
 
 
-def _collect_phase_details(rows: Iterable[Dict[str, str]]) -> Dict[str, Dict[str, object]]:
-    details: Dict[str, Dict[str, object]] = {}
+def _collect_phase_details(rows: Iterable[dict[str, str]]) -> dict[str, dict[str, object]]:
+    details: dict[str, dict[str, object]] = {}
     for row in rows:
         phase = (row.get("phase") or "unknown").strip() or "unknown"
         info = details.setdefault(
@@ -293,25 +294,25 @@ def _collect_phase_details(rows: Iterable[Dict[str, str]]) -> Dict[str, Dict[str
 
 
 def build_summary(
-    rows: List[Dict[str, str]],
-    ttft_rows: Optional[List[Dict[str, str]]] = None,
-) -> Dict[str, object]:
+    rows: list[dict[str, str]],
+    ttft_rows: list[dict[str, str]] | None = None,
+) -> dict[str, object]:
     if not rows:
         raise ValueError("No rows provided for summary")
 
     phase_details = _collect_phase_details(rows)
-    phase_counts: Dict[str, int] = {}
+    phase_counts: dict[str, int] = {}
     tokens_total = 0.0
     duration_sum = 0.0
-    phases_ordered: List[str] = []
-    start_candidates: List[_dt.datetime] = []
-    end_candidates: List[_dt.datetime] = []
+    phases_ordered: list[str] = []
+    start_candidates: list[_dt.datetime] = []
+    end_candidates: list[_dt.datetime] = []
 
     run_id = None
     model_name = None
     commit_sha = None
     git_branch = None
-    git_dirty: Optional[bool] = None
+    git_dirty: bool | None = None
     device_type = None
     world_size = None
     host_count = None
@@ -440,7 +441,7 @@ def build_summary(
             ttft_info["datasets"].update(info["datasets"])
 
     # Derive TTFT task details from per-task CSV if available
-    ttft_task_ids: List[str] = []
+    ttft_task_ids: list[str] = []
     ttft_examples_from_tasks = 0
     if ttft_rows:
         seen: set[str] = set()
@@ -453,8 +454,8 @@ def build_summary(
             if examples is not None:
                 ttft_examples_from_tasks += examples
 
-    def _serialise_sets(payload: Dict[str, object], fields: Iterable[str]) -> Dict[str, object]:
-        result: Dict[str, object] = {}
+    def _serialise_sets(payload: dict[str, object], fields: Iterable[str]) -> dict[str, object]:
+        result: dict[str, object] = {}
         for key, value in payload.items():
             if key in fields and isinstance(value, set):
                 try:
@@ -469,14 +470,12 @@ def build_summary(
         pretrain_info,
         fields={"global_batch_sizes", "microbatches", "optimizers", "learning_rates", "datasets"},
     )
-    inference_serialised = _serialise_sets(
-        inference_info, fields={"datasets", "beam_sizes", "temperatures", "top_p"}
-    )
+    inference_serialised = _serialise_sets(inference_info, fields={"datasets", "beam_sizes", "temperatures", "top_p"})
     inference_airv_serialised = _serialise_sets(
         inference_info["airv"],
         fields={"datasets", "n_augs"},
     )
-    inference_serialised.pop('airv', None)
+    inference_serialised.pop("airv", None)
     ttft_serialised = _serialise_sets(
         ttft_info,
         fields={"batch_sizes", "learning_rates", "checkpoint_modes", "datasets"},
@@ -539,12 +538,12 @@ def build_summary(
     return summary
 
 
-def _format_number(value: Optional[float], *, integer: bool = False, default: str = "n/a") -> str:
+def _format_number(value: float | None, *, integer: bool = False, default: str = "n/a") -> str:
     if value is None:
         return default
     try:
         if integer:
-            return f"{int(round(float(value))):,}"
+            return f"{round(float(value)):,}"
         return f"{float(value):,.2f}"
     except (TypeError, ValueError):
         return default
@@ -558,20 +557,20 @@ def _format_list(items: Iterable[object], *, default: str = "not logged") -> str
 
 
 def _format_phase_counts(entries: Iterable[tuple[str, int]]) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     for name, count in entries:
         if count <= 1:
             parts.append(name)
         else:
-            parts.append(f"{name}×{count}")
+            parts.append(f"{name}x{count}")
     return ", ".join(parts) if parts else "none"
 
 
-def _format_duration(seconds: Optional[float]) -> str:
+def _format_duration(seconds: float | None) -> str:
     if seconds is None:
         return "n/a"
     try:
-        total = int(round(float(seconds)))
+        total = round(float(seconds))
     except (TypeError, ValueError):
         return "n/a"
     hours, remainder = divmod(total, 3600)
@@ -583,7 +582,7 @@ def _format_duration(seconds: Optional[float]) -> str:
     return f"{secs}s"
 
 
-def write_report(run_label: str, summary: Dict[str, object], output_dir: Path) -> Path:
+def write_report(run_label: str, summary: dict[str, object], output_dir: Path) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     report_path = output_dir / f"{run_label}.md"
 
@@ -620,7 +619,8 @@ def write_report(run_label: str, summary: Dict[str, object], output_dir: Path) -
         f"- Run ID: {summary.get('run_id') or 'n/a'}",
         f"- Model: {summary.get('model_name') or 'n/a'}",
         f"- Window: {start_str or 'unknown'} → {end_str or 'unknown'} ({duration_str})",
-        f"- Git: {summary.get('commit_sha') or 'n/a'} ({summary.get('git_branch') or 'n/a'})" + (" [dirty]" if summary.get('git_dirty') else ""),
+        f"- Git: {summary.get('commit_sha') or 'n/a'} ({summary.get('git_branch') or 'n/a'})"
+        + (" [dirty]" if summary.get("git_dirty") else ""),
         f"- Device topology: {device_line}",
         f"- Phase runs: {phase_counts_text}",
         f"- Tokens processed: {tokens_line}",

@@ -1,58 +1,61 @@
 """Pipeline orchestration helpers extracted from `src/main.py`."""
+
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
-
+from contextlib import suppress
 import csv
+from dataclasses import dataclass, field
 import gc
 import glob
 import json
 import math
 import os
+from pathlib import Path
 import random
 import re
 import sys
 import time
 import traceback
-from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
 from . import config
-from .config import *  # noqa: F401,F403
+from .confidence_filter import apply_confidence_filter
+from .config import *  # noqa: F403
 from .config import RunLogger, get_ensemble_settings, get_nested_setting, get_scaling_settings
 from .config import run_logging as _run_logging
-from .confidence_filter import apply_confidence_filter
 from .data_loader import load_data
 from .dataset_generator import make_datasets, prep_ttt_dataset
 from .distributed_executor import predict_distributed, train_distributed
-from .grid_utils import grid_to_string, is_valid_prediction, makeprompt, output_prefix, output_to_grid
-from .grid_refine_uncertainty import REFINE_ANSWER_PREFIX, FINAL_PREFIX, SEP
+from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
+from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid
 from .refine_utils import build_refine_prompt
-from .scaling_logging import PhaseContext, ScalingMetricsCollector, resolve_task_log_dir
+from .scaling_logging import SCALING_CSV_COLUMNS, PhaseContext, ScalingMetricsCollector, resolve_task_log_dir
 from .scaling_utils import (
+    _evaluate_ood_panel,
     build_ttft_task_rows,
     collect_device_summary,
     collect_repo_state,
     export_scaling_artifacts,
     finalize_pretrain_scaling,
     load_ood_panel,
-    _evaluate_ood_panel,
     run_scaling_inference_phase,
 )
 from .scoring import get_solutions_path, score_if_solutions_available
 from .session_logger import finalize_session_logger, get_session_logger, initialize_session_logger
 from .submission_handler import make_submission
 from .transformations import apply_decoder_description
+
+
 try:
     from .utils import (
         average_model_weights,
         cleanup_directories,
         cleanup_ensemble_models,
+        debug_print,
         display_working_directory_contents,
         get_model_ensemble_paths,
-        debug_print,
         setup_kaggle_environment,
         setup_multiprocessing,
         validate_models_for_averaging,
@@ -70,15 +73,16 @@ except ImportError:
     )
 
     def debug_print(*args, **kwargs):
-        if (globals().get('DEBUG_MODE') and DEBUG_MODE) or (globals().get('VERBOSE_LOGGING') and VERBOSE_LOGGING):
+        if getattr(config, "DEBUG_MODE", False) or getattr(config, "VERBOSE_LOGGING", False):
             print(*args, **kwargs)
+
 
 try:  # pragma: no cover - torch optional
     import torch  # type: ignore
 except ImportError:  # pragma: no cover - gracefully degrade when torch missing
     torch = None
 
-DISABLE_REFINEMENT = str(os.environ.get('DISABLE_REFINEMENT', '0')).strip().lower() in {'1', 'true', 'yes', 'on'}
+DISABLE_REFINEMENT = str(os.environ.get("DISABLE_REFINEMENT", "0")).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _find_real_task_dir_for_pretrained():
@@ -108,13 +112,10 @@ def _safe_gpu_clear() -> None:
         torch.cuda.empty_cache()
 
 
-def _directory_has_model_weights(directory: Optional[str]) -> bool:
+def _directory_has_model_weights(directory: str | None) -> bool:
     if not directory or not os.path.isdir(directory):
         return False
-    for pattern in MODEL_FILE_PATTERNS:
-        if glob.glob(os.path.join(directory, pattern)):
-            return True
-    return False
+    return any(glob.glob(os.path.join(directory, pattern)) for pattern in MODEL_FILE_PATTERNS)
 
 
 def _estimate_global_batch(per_device_bs: int, grad_accum: int) -> int:
@@ -134,7 +135,7 @@ def _estimate_global_batch(per_device_bs: int, grad_accum: int) -> int:
     return max(1, per_device_bs * grad_accum * world_size)
 
 
-def _apply_pretraining_step_budget(args: dict, dataset_len: int, explicit_steps: Optional[int]) -> int:
+def _apply_pretraining_step_budget(args: dict, dataset_len: int, explicit_steps: int | None) -> int:
     if explicit_steps and explicit_steps > 0:
         args["max_steps"] = int(explicit_steps)
         return int(explicit_steps)
@@ -148,9 +149,9 @@ def _apply_pretraining_step_budget(args: dict, dataset_len: int, explicit_steps:
     return auto_steps
 
 
-def _determine_save_steps(dataset_len: int, args: Dict[str, Any], fallback: Optional[int] = None) -> int:
-    env_override = getattr(config, 'SAVE_STEPS', None)
-    base: Optional[int] = None
+def _determine_save_steps(dataset_len: int, args: dict[str, Any], fallback: int | None = None) -> int:
+    env_override = getattr(config, "SAVE_STEPS", None)
+    base: int | None = None
     for candidate in (env_override, fallback):
         if candidate is None:
             continue
@@ -163,12 +164,12 @@ def _determine_save_steps(dataset_len: int, args: Dict[str, Any], fallback: Opti
         base = max(1, candidate_int)
         break
 
-    per_device = int(args.get('per_device_train_batch_size', 1) or 1)
-    grad_accum = int(args.get('gradient_accumulation_steps', 1) or 1)
+    per_device = int(args.get("per_device_train_batch_size", 1) or 1)
+    grad_accum = int(args.get("gradient_accumulation_steps", 1) or 1)
     global_batch = max(1, _estimate_global_batch(per_device, grad_accum))
-    epochs_raw = args.get('num_train_epochs', 1)
+    epochs_raw = args.get("num_train_epochs", 1)
     try:
-        epochs = max(1, int(math.ceil(float(epochs_raw))))
+        epochs = max(1, math.ceil(float(epochs_raw)))
     except Exception:
         epochs = 1
     total_updates = 1
@@ -176,15 +177,9 @@ def _determine_save_steps(dataset_len: int, args: Dict[str, Any], fallback: Opti
         total_updates = max(1, math.ceil(dataset_len / global_batch) * epochs)
 
     if base is None:
-        if total_updates <= 1:
-            base = 1
-        else:
-            base = max(1, total_updates // 2)
+        base = 1 if total_updates <= 1 else max(1, total_updates // 2)
     else:
-        if total_updates <= 1:
-            base = 1
-        else:
-            base = min(base, max(1, total_updates - 1))
+        base = 1 if total_updates <= 1 else min(base, max(1, total_updates - 1))
 
     return max(1, base)
 
@@ -195,7 +190,7 @@ def _resolve_scalar(value):
     return value
 
 
-def _get_setting(model_settings: dict, model_path: str, name: str, section: Optional[str] = None, default=None):
+def _get_setting(model_settings: dict, model_path: str, name: str, section: str | None = None, default=None):
     if section and section in model_settings and name in model_settings[section]:
         return _resolve_scalar(model_settings[section][name])
     if name in model_settings:
@@ -227,13 +222,13 @@ def _mask_answer_text(
     add_confidence_masks: bool = False,
     *,
     tokenizer=None,
-    mask_token_str: Optional[str] = None,
+    mask_token_str: str | None = None,
 ) -> str:
     try:
         if not isinstance(ans, str):
             ans = str(ans)
         core = ans.strip()
-        if core.endswith('.'):  # retain older behaviour
+        if core.endswith("."):  # retain older behaviour
             core = core[:-1].rstrip()
         try:
             tok = tokenizer if tokenizer is not None else None
@@ -244,7 +239,7 @@ def _mask_answer_text(
                 token_ids = tokens.get("input_ids") or []
                 keep = []
                 for idx, offset in enumerate(offsets):
-                    span = core[offset[0]:offset[1]]
+                    span = core[offset[0] : offset[1]]
                     if not span.strip():
                         keep.append(span)
                         continue
@@ -254,7 +249,7 @@ def _mask_answer_text(
                     if frac <= 0:
                         keep.append(span)
                         continue
-                    if frac >= 1 or (idx % max(1, int(1/frac)) == 0):
+                    if frac >= 1 or (idx % max(1, int(1 / frac)) == 0):
                         keep.append(mask_tok)
                     else:
                         keep.append(span)
@@ -263,7 +258,7 @@ def _mask_answer_text(
                 words = core.split()
                 if not words:
                     return core
-                replace_every = max(1, int(1/frac)) if frac > 0 else len(words) + 1
+                replace_every = max(1, int(1 / frac)) if frac > 0 else len(words) + 1
                 masked_words = ["[MASK]" if (i % replace_every == 0) else w for i, w in enumerate(words)]
                 masked = " ".join(masked_words)
             if add_confidence_masks:
@@ -303,7 +298,7 @@ def _normalize_window_tuple(value, default: tuple[int, ...] = (5, 4, 3, 2, 1)) -
     if value is None:
         return default
     if isinstance(value, (list, tuple)):
-        out: List[int] = []
+        out: list[int] = []
         for v in value:
             try:
                 iv = int(v)
@@ -330,13 +325,13 @@ def _select_uncertainty_training_spans_for_row(
     budget: int,
     windows: tuple[int, ...],
     rng: random.Random,
-) -> List[Tuple[int, int]]:
+) -> list[tuple[int, int]]:
     if row_len <= 0 or budget <= 0:
         return []
     viable = [w for w in windows if 0 < w <= row_len]
     if not viable:
         viable = [min(3, max(1, row_len))]
-    selected: List[Tuple[int, int]] = []
+    selected: list[tuple[int, int]] = []
     covered = 0
     for window in viable:
         positions = list(range(0, row_len - window + 1))
@@ -362,11 +357,11 @@ def _select_uncertainty_training_spans_for_row(
 
 def _apply_sentinels_to_row_for_training(
     row_str: str,
-    spans: List[Tuple[int, int]],
+    spans: list[tuple[int, int]],
     sentinel_id: int,
-) -> Tuple[str, List[str], int, int]:
-    pieces: List[str] = []
-    targets: List[str] = []
+) -> tuple[str, list[str], int, int]:
+    pieces: list[str] = []
+    targets: list[str] = []
     cursor = 0
     masked_digits = 0
     base_id = sentinel_id
@@ -396,8 +391,8 @@ def _build_uncertainty_training_example(
     mask_frac: float,
     windows: tuple[int, ...],
     rng: random.Random,
-) -> Optional[Tuple[str, str]]:
-    rows = [row for row in grid_str.split(' ') if row != ""]
+) -> tuple[str, str] | None:
+    rows = [row for row in grid_str.split(" ") if row != ""]
     if not rows:
         return None
     total_digits = sum(len(row) for row in rows)
@@ -405,14 +400,14 @@ def _build_uncertainty_training_example(
         return None
 
     mask_frac = max(1e-3, min(mask_frac, 0.9))
-    total_budget = max(1, int(round(mask_frac * total_digits)))
+    total_budget = max(1, round(mask_frac * total_digits))
     remaining_budget = total_budget
 
-    corrupted_rows: List[str] = []
-    target_parts: List[str] = []
+    corrupted_rows: list[str] = []
+    target_parts: list[str] = []
     sentinel_id = 0
 
-    for idx, row in enumerate(rows):
+    for _idx, row in enumerate(rows):
         row_len = len(row)
         if row_len == 0:
             corrupted_rows.append(row)
@@ -421,10 +416,12 @@ def _build_uncertainty_training_example(
             # No budget left; keep row as-is
             corrupted_rows.append(row)
             continue
-        desired_row_budget = max(1, int(round(mask_frac * row_len)))
+        desired_row_budget = max(1, round(mask_frac * row_len))
         row_budget = min(row_len, min(remaining_budget, desired_row_budget))
         spans = _select_uncertainty_training_spans_for_row(row_len, row_budget, windows, rng)
-        corrupted_row, row_targets, sentinel_id, masked_in_row = _apply_sentinels_to_row_for_training(row, spans, sentinel_id)
+        corrupted_row, row_targets, sentinel_id, masked_in_row = _apply_sentinels_to_row_for_training(
+            row, spans, sentinel_id
+        )
         corrupted_rows.append(corrupted_row)
         target_parts.extend(row_targets)
         remaining_budget = max(0, remaining_budget - masked_in_row)
@@ -433,8 +430,8 @@ def _build_uncertainty_training_example(
         # Fallback: mask first digit of first non-empty row
         first_row = rows[0]
         if first_row:
-            corrupted_rows[0] = f"<extra_id_0>"
-            target_parts = ["<extra_id_0>", first_row[0], f"<extra_id_1>"]
+            corrupted_rows[0] = "<extra_id_0>"
+            target_parts = ["<extra_id_0>", first_row[0], "<extra_id_1>"]
             sentinel_id = 1
             return " ".join(corrupted_rows).strip(), " ".join(target_parts).strip()
         return None
@@ -450,7 +447,7 @@ def _build_uncertainty_training_example(
 def _apply_refine_training_mask(ttt_items, refine_cfg: dict, *, rng: random.Random, train_prob: float):
     tok = None
     mask_frac = _resolve_mask_fraction(refine_cfg, 0.5)
-    add_conf = bool(refine_cfg.get("add_confidence_masks", False))
+    add_conf = bool(refine_cfg.get("add_confidence_masks"))
     tokenizer_path = refine_cfg.get("tokenizer_path")
     if tokenizer_path and not USE_FLAX:
         try:
@@ -492,7 +489,9 @@ def _apply_refine_training_mask(ttt_items, refine_cfg: dict, *, rng: random.Rand
 
 def _apply_refine_training_uncertainty(ttt_items, refine_cfg: dict, *, rng: random.Random, train_prob: float):
     unc_cfg = refine_cfg.get("uncertainty") or {}
-    mask_frac = float(unc_cfg.get("train_mask_frac", unc_cfg.get("max_mask_frac", _resolve_mask_fraction(refine_cfg, 0.18))))
+    mask_frac = float(
+        unc_cfg.get("train_mask_frac", unc_cfg.get("max_mask_frac", _resolve_mask_fraction(refine_cfg, 0.18)))
+    )
     mask_frac = max(1e-3, min(mask_frac, 0.9))
     windows_raw = unc_cfg.get("train_windows") or unc_cfg.get("windows") or (5, 4, 3, 2, 1)
     windows = _normalize_window_tuple(windows_raw)
@@ -534,6 +533,7 @@ def _apply_refine_training_uncertainty(ttt_items, refine_cfg: dict, *, rng: rand
             new_items.append((refine_prompt, target_text))
     return new_items
 
+
 def apply_refine_training(ttt_items, model_path_for_config: str):
     try:
         model_settings = config.MODEL_SETTINGS.get(model_path_for_config, {})
@@ -550,13 +550,13 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
             return _apply_refine_training_uncertainty(ttt_items, refine_cfg, rng=rng, train_prob=train_prob)
         return _apply_refine_training_mask(ttt_items, refine_cfg, rng=rng, train_prob=train_prob)
     except Exception as exc:
-        if globals().get("DEBUG_MODE") or globals().get("VERBOSE_LOGGING"):
+        if getattr(config, "DEBUG_MODE", False) or getattr(config, "VERBOSE_LOGGING", False):
             traceback.print_exc()
         print(f"[Refine] Warning: refine training transformation failed: {exc}", file=sys.stderr)
         return ttt_items
 
 
-def select_refine_after_vote_source(model_paths: List[str], model_settings: dict) -> Tuple[Optional[str], dict]:
+def select_refine_after_vote_source(model_paths: list[str], model_settings: dict) -> tuple[str | None, dict]:
     best = None
     best_priority = -1
     best_cfg = {}
@@ -582,7 +582,7 @@ def refine_after_vote_enhancement(
     *,
     top_k: int = 1,
     steps: int = 2,
-    rfv_settings: Optional[dict] = None,
+    rfv_settings: dict | None = None,
 ):
     rfv_settings = rfv_settings or {}
     try:
@@ -604,7 +604,7 @@ def _apply_persistent_overrides(is_kaggle: bool) -> None:
     cfg_file = "/kaggle/working/notebook_config.json" if is_kaggle else "notebook_config.json"
     if os.path.exists(cfg_file):
         try:
-            with open(cfg_file, "r") as f:
+            with open(cfg_file) as f:
                 persistent = json.load(f)
             if "DATA_PATH" in persistent:
                 config.DATA_PATH = persistent["DATA_PATH"]
@@ -617,7 +617,11 @@ def _apply_persistent_overrides(is_kaggle: bool) -> None:
     mp_env = os.getenv("MODEL_PATHS")
     if mp_env:
         try:
-            mps = json.loads(mp_env) if mp_env.strip().startswith("[") else [p.strip() for p in mp_env.split(",") if p.strip()]
+            mps = (
+                json.loads(mp_env)
+                if mp_env.strip().startswith("[")
+                else [p.strip() for p in mp_env.split(",") if p.strip()]
+            )
             if mps:
                 config.MODEL_PATHS[:] = mps
                 print(f"🌍 Applied environment MODEL_PATHS: {config.MODEL_PATHS}")
@@ -648,7 +652,7 @@ def _maybe_enable_test_mode_via_env_or_taskid() -> None:
     if detect_id_flag is not None and detect_id_flag.strip().lower() in ("false", "0", "no", "f", "n"):
         return
     try:
-        with open(DATA_PATH, "r") as f:
+        with open(DATA_PATH) as f:
             ch = json.load(f)
         if "00576224" in ch:
             _enable_test_mode_and_overrides("found task 00576224 in challenges file")
@@ -677,12 +681,14 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
     max_input_len = _get_setting(model_settings, model_path, "max_input_length", "general")
     if max_input_len is not None:
         s["max_input_length"] = max_input_len
-    s.update({
-        "use_torch_compile": _get_setting(model_settings, model_path, "use_torch_compile", "training", False),
-        "expand_factor": EXPAND_FACTOR if airv_enabled else 0.0,
-        "prune_factor": PRUNE_FACTOR if airv_enabled else 0.0,
-        "filter_tokens_early": _get_setting(model_settings, model_path, "filter_tokens_early", "general", True),
-    })
+    s.update(
+        {
+            "use_torch_compile": _get_setting(model_settings, model_path, "use_torch_compile", "training", False),
+            "expand_factor": EXPAND_FACTOR if airv_enabled else 0.0,
+            "prune_factor": PRUNE_FACTOR if airv_enabled else 0.0,
+            "filter_tokens_early": _get_setting(model_settings, model_path, "filter_tokens_early", "general", True),
+        }
+    )
     for key in [
         "preview_interval_batches",
         "preview_max_samples",
@@ -721,7 +727,7 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
             mode_val = ref_cfg.get("mode") or ref_cfg.get("strategy")
             if mode_val is not None:
                 s["refine_mode"] = str(mode_val)
-            unc_params: Dict[str, Any] = {}
+            unc_params: dict[str, Any] = {}
             train_unc = tr_refine.get("uncertainty") if isinstance(tr_refine, dict) else None
             during_unc = during_cfg.get("uncertainty") if isinstance(during_cfg, dict) else None
             if isinstance(train_unc, dict):
@@ -764,9 +770,7 @@ def update_augmentation_stats(global_stats: dict, dataset_stats: dict) -> None:
     global_stats["successful_augmentations"] += dataset_stats.get("successful", 0)
     global_stats["failed_augmentations"] += dataset_stats.get("failed", 0)
     for k, v in dataset_stats.get("by_type", {}).items():
-        global_stats["augmentation_type_breakdown"][k] = (
-            global_stats["augmentation_type_breakdown"].get(k, 0) + v
-        )
+        global_stats["augmentation_type_breakdown"][k] = global_stats["augmentation_type_breakdown"].get(k, 0) + v
 
 
 def _rebuild_aggregated_predictions(
@@ -817,9 +821,9 @@ def postprocess_predictions(
     }
     tgt_run = 0 if averaged_mode else run_idx
     if tgt_run not in per_run_store[model_idx]:
-        per_run_store[model_idx][tgt_run] = {k: [] for k in aggregated_store.keys()}
+        per_run_store[model_idx][tgt_run] = {k: [] for k in aggregated_store}
     use_mp = _get_setting(model_settings, "", "use_mixed_precision_inference", "inference", True)
-    run_contrib = {k: [] for k in aggregated_store.keys()}
+    run_contrib = {k: [] for k in aggregated_store}
     for task_key, aug_list in raw_pred_complex.items():
         if task_key not in aggregated_store:
             aggregated_store[task_key] = []
@@ -850,15 +854,19 @@ def postprocess_predictions(
                         empty_delta["mixed_precision_correlation"]["empty_without_mp"] += 1
                     if counters["empty_samples"] < counters["max_empty_samples"]:
                         tag = "(AVERAGED)" if averaged_mode else ""
-                        log_empty_output_sample(task_key, aug_idx, text_idx, model_basename, use_mp, txt, prompt, context=tag)
+                        log_empty_output_sample(
+                            task_key, aug_idx, text_idx, model_basename, use_mp, txt, prompt, context=tag
+                        )
                         counters["empty_samples"] += 1
                     if DEBUG_MODE or VERBOSE_LOGGING:
                         debug_print(
-                            f"output_to_grid None for task {task_key} (aug {aug_idx}, text {text_idx}). Prompt: {prompt[:150]}... Raw: {txt[:150]}..."
+                            f"output_to_grid None for task {task_key} (aug {aug_idx}, text {text_idx}). "
+                            f"Prompt: {prompt[:150]}... Raw: {txt[:150]}..."
                         )
                     continue
                 counters["total_parsed"] += 1
                 run_delta["parsed_outputs"] += 1
+
                 def _extract_mixup_chain(dec):
                     if isinstance(dec, dict) and dec.get("type") == "mixup_combine":
                         return dec, None
@@ -867,6 +875,7 @@ def postprocess_predictions(
                         if seq and isinstance(seq[0], dict) and seq[0].get("type") == "mixup_combine":
                             return seq[0], (seq[1] if len(seq) > 1 else None)
                     return None, None
+
                 mixc_dec, post_split_decoder = _extract_mixup_chain(decoder)
                 if mixc_dec is not None:
                     try:
@@ -884,11 +893,11 @@ def postprocess_predictions(
                     if not decoded_list:
                         continue
                     if post_split_decoder:
-                        try:
-                            decoded_list = [apply_decoder_description(g, post_split_decoder) for g in decoded_list]
-                        except Exception:
-                            pass
-                    split_keys = list((mixc_dec.get("task_keys") or []))
+                        with suppress(Exception):
+                            decoded_list = [
+                                apply_decoder_description(g, post_split_decoder) for g in decoded_list
+                            ]
+                    split_keys = list(mixc_dec.get("task_keys") or [])
                     while len(split_keys) < len(decoded_list):
                         split_keys.append(None)
                     for i, grid_i in enumerate(decoded_list):
@@ -901,7 +910,7 @@ def postprocess_predictions(
                         if enable_self_ensemble:
                             per_model_store[model_idx][dest_key].append(grid_i)
                         else:
-                            per_model_store[model_idx][dest_key] = per_model_store[model_idx].get(dest_key, []) + [grid_i]
+                            per_model_store[model_idx].setdefault(dest_key, []).append(grid_i)
                         if enable_model_ensemble:
                             aggregated_store[dest_key].append(grid_i)
                         run_contrib[dest_key].append(grid_i)
@@ -929,29 +938,31 @@ def postprocess_predictions(
 # Pipeline orchestrator
 # ======================================================================================
 
+
 @dataclass
 class TaskLoadResult:
-    all_task_data: Dict[str, Any]
-    submission_keys: List[str]
-    loaded_keys: List[str]
-    active_keys: List[str]
+    all_task_data: dict[str, Any]
+    submission_keys: list[str]
+    loaded_keys: list[str]
+    active_keys: list[str]
 
 
 @dataclass
 class PipelineState:
-    aggregated_predictions: Dict[str, List[Any]]
-    counters: Dict[str, Any]
-    global_aug_stats: Dict[str, Any]
-    global_filter_stats: Dict[str, Any]
-    per_run_predictions: Dict[int, Dict[int, Dict[str, List[Any]]]]
-    per_model_predictions: Dict[int, Dict[str, List[Any]]]
-    model_paths_for_tracking: List[str]
-    model_ensemble_flags: List[bool]
+    aggregated_predictions: dict[str, list[Any]]
+    counters: dict[str, Any]
+    global_aug_stats: dict[str, Any]
+    global_filter_stats: dict[str, Any]
+    per_run_predictions: dict[int, dict[int, dict[str, list[Any]]]]
+    per_model_predictions: dict[int, dict[str, list[Any]]]
+    model_paths_for_tracking: list[str]
+    model_ensemble_flags: list[bool]
     last_score: float = 0.0
     last_solved: int = 0
-    progress_log: List[Dict[str, Any]] = field(default_factory=list)
-    error_tracker: Dict[str, Any] = field(default_factory=dict)
-    refine_stage_info: Optional[Dict[str, Any]] = None
+    progress_log: list[dict[str, Any]] = field(default_factory=list)
+    error_tracker: dict[str, Any] = field(default_factory=dict)
+    refine_stage_info: dict[str, Any] | None = None
+
 
 @dataclass
 class RuntimeContext:
@@ -959,9 +970,9 @@ class RuntimeContext:
     session_logger: Any
     run_logger: RunLogger
     is_kaggle: bool
-    repo_state: Dict[str, Any] = field(default_factory=dict)
-    device_summary: Dict[str, Any] = field(default_factory=dict)
-    scaling_collector: Optional[ScalingMetricsCollector] = None
+    repo_state: dict[str, Any] = field(default_factory=dict)
+    device_summary: dict[str, Any] = field(default_factory=dict)
+    scaling_collector: ScalingMetricsCollector | None = None
     world_size: int = 1
 
 
@@ -1076,8 +1087,10 @@ def prepare_scaling(runtime: RuntimeContext) -> None:
         print(f"⚠️ Scaling disabled: SCALING_ENABLED={SCALING_ENABLED}")
     world_size_env = os.environ.get("WORLD_SIZE")
     try:
-        runtime.world_size = int(world_size_env) if world_size_env else (
-            torch.cuda.device_count() if torch and torch.cuda.is_available() else 1
+        runtime.world_size = (
+            int(world_size_env)
+            if world_size_env
+            else (torch.cuda.device_count() if torch and torch.cuda.is_available() else 1)
         )
     except Exception:
         runtime.world_size = 1
@@ -1130,38 +1143,47 @@ def _process_single_model(
     current_model_settings = MODEL_SETTINGS.get(model_path_current, {})
     logged_model_idx = run_logger.log_model_start(model_path_current, current_model_settings)
     session_logger.log_model_usage(model_basename, current_model_settings)
+
     def _S(name, section=None, default=None):
         return _get_setting(current_model_settings, model_path_current, name, section, default)
-    model_type = _S('model_type', 'general', 'seq2seq')
-    is_causal = model_type == 'causal_lm'
-    ttt_enabled = _S('ttt_enabled', 'general', True) and GLOBAL_TTT_ENABLED
-    airv_enabled = _S('airv_enabled', 'general', True)
-    num_runs = _S('self_ensemble_count', 'training', 1)
-    task_group_size = _S('task_group_size', 'training', None)
-    model_avg = _S('model_averaging', 'training', False)
+
+    model_type = _S("model_type", "general", "seq2seq")
+    is_causal = model_type == "causal_lm"
+    ttt_enabled = _S("ttt_enabled", "general", True) and GLOBAL_TTT_ENABLED
+    airv_enabled = _S("airv_enabled", "general", True)
+    num_runs = _S("self_ensemble_count", "training", 1)
+    task_group_size = _S("task_group_size", "training", None)
+    model_avg = _S("model_averaging", "training", False)
     ens = get_ensemble_settings(model_path_current)
     scaling_settings = get_scaling_settings(model_path_current)
-    model_scaling_enabled = bool(SCALING_ENABLED or (scaling_settings.get('enabled_default') if isinstance(scaling_settings, dict) else False))
-    print(f"🔍 Debug: model_scaling_enabled={model_scaling_enabled}, SCALING_ENABLED={SCALING_ENABLED}, scaling_settings={scaling_settings}")
+    model_scaling_enabled = bool(
+        SCALING_ENABLED or (scaling_settings.get("enabled_default") if isinstance(scaling_settings, dict) else False)
+    )
+    print(
+        "🔍 Debug: "
+        f"model_scaling_enabled={model_scaling_enabled}, "
+        f"SCALING_ENABLED={SCALING_ENABLED}, "
+        f"scaling_settings={scaling_settings}"
+    )
     print(f"🔍 Debug: scaling_collector is {'None' if scaling_collector is None else 'initialized'}")
     zero_shot_logged = False
     airv_only_logged = False
     ttft_only_logged = False
     ood_panel_info = None
     if model_scaling_enabled:
-        ood_panel_cfg = scaling_settings.get('ood_panel') if isinstance(scaling_settings, dict) else {}
-        if isinstance(ood_panel_cfg, dict) and ood_panel_cfg.get('enabled'):
+        ood_panel_cfg = scaling_settings.get("ood_panel") if isinstance(scaling_settings, dict) else {}
+        if isinstance(ood_panel_cfg, dict) and ood_panel_cfg.get("enabled"):
             ood_panel_info = load_ood_panel(ood_panel_cfg)
     ttft_phase_context = None
-    ttft_train_metrics: Optional[Dict[str, Any]] = None
+    ttft_train_metrics: dict[str, Any] | None = None
     if model_scaling_enabled and scaling_collector is not None:
         try:
             ttft_phase_context = PhaseContext(
                 run_logger.run_id,
-                'ttft_airv',
+                "ttft_airv",
                 {
-                    'model_name': model_basename,
-                    'scaling_enabled': True,
+                    "model_name": model_basename,
+                    "scaling_enabled": True,
                 },
                 time_start=time.time(),
             )
@@ -1169,28 +1191,41 @@ def _process_single_model(
         except Exception as exc:
             print(f"⚠️ Scaling phase start failed: {exc}")
             ttft_phase_context = None
-    enable_self_ens = ens['enable_self_ensemble']
-    enable_model_ens = ens['enable_model_ensemble']
-    enable_run_tracking = ens['enable_run_tracking']
-    iterative_ens = ens.get('iterative_ensemble_mode', False)
+    enable_self_ens = ens["enable_self_ensemble"]
+    enable_model_ens = ens["enable_model_ensemble"]
+    enable_run_tracking = ens["enable_run_tracking"]
+    iterative_ens = ens.get("iterative_ensemble_mode", False)
     model_ensemble_flags.append(bool(enable_model_ens))
-    print("\n" + "="*70 + f"\n🚀 {RUN_TITLE}\n📍 Model {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}\n Type: {model_type.upper()} ({'decoder-only' if is_causal else 'encoder-decoder'})\n TTT: {ttt_enabled}, AIRV: {airv_enabled}, Self-Ensemble Runs: {num_runs}")
+    model_banner = (
+        "\n"
+        + "=" * 70
+        + f"\n🚀 {RUN_TITLE}"
+        + f"\n📍 Model {model_idx + 1}/{len(MODEL_PATHS)}: {model_basename}"
+        + f"\n Type: {model_type.upper()} ({'decoder-only' if is_causal else 'encoder-decoder'})"
+        + f"\n TTT: {ttt_enabled}, AIRV: {airv_enabled}, Self-Ensemble Runs: {num_runs}"
+    )
+    print(model_banner)
     if task_group_size is not None:
         print(f" Task Group Size: {task_group_size}")
-    print(f" Model Averaging: {model_avg}\n Ensemble: Self={enable_self_ens}, Model={enable_model_ens}, RunTrack={enable_run_tracking}")
+    print(
+        f" Model Averaging: {model_avg}\n Ensemble: Self={enable_self_ens}, "
+        f"Model={enable_model_ens}, RunTrack={enable_run_tracking}"
+    )
     if iterative_ens:
         print(f" Iterative Ensemble Mode: ENABLED (fine-tuned reuse at {RELOAD_PATH})")
     if is_causal:
         print(f" Max Length: {_S('max_length', 'general', 4096)}")
     else:
-        print(f" Max Input/Target: {_S('max_input_length', 'general', 2048)}, {_S('max_target_length', 'general', 512)}")
-    print("="*70)
+        print(
+            f" Max Input/Target: {_S('max_input_length', 'general', 2048)}, {_S('max_target_length', 'general', 512)}"
+        )
+    print("=" * 70)
     model_paths_for_tracking.append(model_path_current)
     per_run_predictions[model_idx] = {}
     per_model_predictions[model_idx] = {k: [] for k in all_task_keys_for_submission}
     model_task_groups = None
     grouping_total = None
-    alt_state = {'next_use_original': True}
+    alt_state = {"next_use_original": True}
 
     # ------------------------------------------------------------------
     # Optional: simple pretraining phase (per-model) before everything.
@@ -1202,19 +1237,30 @@ def _process_single_model(
     # ------------------------------------------------------------------
     try:
         # Support either a single file, or a directory of pretraining files
-        pretrain_file = _S('pretrain_file', 'training') or _S('pretraining_file', 'training') or _S('pretrain_file', None) or _S('pretraining_file', None)
-        pretrain_dir = _S('pretrain_dir', 'training') or os.environ.get('PRETRAINING_DATA_DIR') or os.environ.get('PRETRAIN_DIR') or os.environ.get('PRETRAIN_DATA_DIR')
-        pretraining_steps = _S('pretraining_steps', 'training') or os.environ.get('PRETRAINING_STEPS')
+        pretrain_file = (
+            _S("pretrain_file", "training")
+            or _S("pretraining_file", "training")
+            or _S("pretrain_file", None)
+            or _S("pretraining_file", None)
+        )
+        pretrain_dir = (
+            _S("pretrain_dir", "training")
+            or os.environ.get("PRETRAINING_DATA_DIR")
+            or os.environ.get("PRETRAIN_DIR")
+            or os.environ.get("PRETRAIN_DATA_DIR")
+        )
+        pretraining_steps = _S("pretraining_steps", "training") or os.environ.get("PRETRAINING_STEPS")
         if isinstance(pretraining_steps, str):
             try:
                 pretraining_steps = int(pretraining_steps)
             except Exception:
                 pretraining_steps = None
+
         def _truthy_env(val) -> bool:
             if isinstance(val, bool):
                 return val
             if isinstance(val, str):
-                return val.strip().lower() in ('1', 'true', 'yes', 'on')
+                return val.strip().lower() in ("1", "true", "yes", "on")
             return bool(val)
 
         def _coerce_int(val):
@@ -1226,78 +1272,80 @@ def _process_single_model(
                 return None
 
         did_rearc_pretrain = False
-        rearc_cfg = _S('rearc_pretraining', 'training') or {}
-        env_toggle = os.environ.get('RE_ARC_PRETRAIN') or os.environ.get('REARC_PRETRAIN')
+        rearc_cfg = _S("rearc_pretraining", "training") or {}
+        env_toggle = os.environ.get("RE_ARC_PRETRAIN") or os.environ.get("REARC_PRETRAIN")
         if env_toggle is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['enabled'] = _truthy_env(env_toggle)
-        env_include = os.environ.get('RE_ARC_INCLUDE_DATASETS') or os.environ.get('REARC_INCLUDE_DATASETS')
-        env_exclude = os.environ.get('RE_ARC_EXCLUDE_DATASETS') or os.environ.get('REARC_EXCLUDE_DATASETS')
-        env_limit = os.environ.get('RE_ARC_PUZZLE_LIMIT') or os.environ.get('REARC_PUZZLE_LIMIT')
-        env_record_limit = os.environ.get('RE_ARC_RECORD_LIMIT') or os.environ.get('REARC_RECORD_LIMIT')
-        env_seed = os.environ.get('RE_ARC_SEED') or os.environ.get('REARC_SEED')
-        env_shuffle = os.environ.get('RE_ARC_SHUFFLE') or os.environ.get('REARC_SHUFFLE')
-        env_use_generators = os.environ.get('RE_ARC_USE_GENERATORS') or os.environ.get('REARC_USE_GENERATORS')
-        env_augment = os.environ.get('RE_ARC_AUGMENT') or os.environ.get('REARC_AUGMENT')
-        env_train_only = os.environ.get('RE_ARC_TRAIN_ONLY') or os.environ.get('REARC_TRAIN_ONLY')
-        env_max_examples = os.environ.get('RE_ARC_MAX_EXAMPLES') or os.environ.get('REARC_MAX_EXAMPLES')
-        env_min_examples = os.environ.get('RE_ARC_MIN_EXAMPLES') or os.environ.get('REARC_MIN_EXAMPLES')
-        env_epochs = os.environ.get('RE_ARC_EPOCHS') or os.environ.get('REARC_EPOCHS')
+            rearc_cfg["enabled"] = _truthy_env(env_toggle)
+        env_include = os.environ.get("RE_ARC_INCLUDE_DATASETS") or os.environ.get("REARC_INCLUDE_DATASETS")
+        env_exclude = os.environ.get("RE_ARC_EXCLUDE_DATASETS") or os.environ.get("REARC_EXCLUDE_DATASETS")
+        env_limit = os.environ.get("RE_ARC_PUZZLE_LIMIT") or os.environ.get("REARC_PUZZLE_LIMIT")
+        env_record_limit = os.environ.get("RE_ARC_RECORD_LIMIT") or os.environ.get("REARC_RECORD_LIMIT")
+        env_seed = os.environ.get("RE_ARC_SEED") or os.environ.get("REARC_SEED")
+        env_shuffle = os.environ.get("RE_ARC_SHUFFLE") or os.environ.get("REARC_SHUFFLE")
+        env_use_generators = os.environ.get("RE_ARC_USE_GENERATORS") or os.environ.get("REARC_USE_GENERATORS")
+        env_augment = os.environ.get("RE_ARC_AUGMENT") or os.environ.get("REARC_AUGMENT")
+        env_train_only = os.environ.get("RE_ARC_TRAIN_ONLY") or os.environ.get("REARC_TRAIN_ONLY")
+        env_max_examples = os.environ.get("RE_ARC_MAX_EXAMPLES") or os.environ.get("REARC_MAX_EXAMPLES")
+        env_min_examples = os.environ.get("RE_ARC_MIN_EXAMPLES") or os.environ.get("REARC_MIN_EXAMPLES")
+        env_epochs = os.environ.get("RE_ARC_EPOCHS") or os.environ.get("REARC_EPOCHS")
         if env_include:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['include'] = env_include
+            rearc_cfg["include"] = env_include
         if env_exclude:
             rearc_cfg = dict(rearc_cfg)
             if env_include:
                 print("⚠️ Ignoring RE_ARC_EXCLUDE_DATASETS because include list is provided.")
             else:
-                rearc_cfg['exclude'] = env_exclude
+                rearc_cfg["exclude"] = env_exclude
         if env_limit is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['limit'] = _coerce_int(env_limit)
+            rearc_cfg["limit"] = _coerce_int(env_limit)
         if env_record_limit is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['record_limit'] = _coerce_int(env_record_limit)
+            rearc_cfg["record_limit"] = _coerce_int(env_record_limit)
         if env_seed is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['seed'] = _coerce_int(env_seed)
+            rearc_cfg["seed"] = _coerce_int(env_seed)
         if env_shuffle is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['shuffle'] = _truthy_env(env_shuffle)
+            rearc_cfg["shuffle"] = _truthy_env(env_shuffle)
         if env_use_generators is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['use_generators'] = _truthy_env(env_use_generators)
+            rearc_cfg["use_generators"] = _truthy_env(env_use_generators)
         if env_augment is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['augment'] = _truthy_env(env_augment)
+            rearc_cfg["augment"] = _truthy_env(env_augment)
         if env_train_only is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['train_only'] = _truthy_env(env_train_only)
+            rearc_cfg["train_only"] = _truthy_env(env_train_only)
         if env_max_examples is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['max_examples_per_puzzle'] = _coerce_int(env_max_examples)
+            rearc_cfg["max_examples_per_puzzle"] = _coerce_int(env_max_examples)
         if env_min_examples is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['min_examples_per_puzzle'] = _coerce_int(env_min_examples)
+            rearc_cfg["min_examples_per_puzzle"] = _coerce_int(env_min_examples)
         if env_epochs is not None:
             rearc_cfg = dict(rearc_cfg)
-            rearc_cfg['epochs'] = _coerce_int(env_epochs)
+            rearc_cfg["epochs"] = _coerce_int(env_epochs)
 
-        if rearc_cfg.get('enabled') and not USE_FLAX:
+        if rearc_cfg.get("enabled") and not USE_FLAX:
             try:
                 from datasets import Dataset as _HFDataset  # type: ignore
+
                 from .rearc_pretraining import build_rearc_pretrain_records
-                max_examples = _coerce_int(rearc_cfg.get('max_examples_per_puzzle'))
+
+                max_examples = _coerce_int(rearc_cfg.get("max_examples_per_puzzle"))
                 if not max_examples or max_examples <= 0:
                     max_examples = 4
-                min_examples = _coerce_int(rearc_cfg.get('min_examples_per_puzzle'))
+                min_examples = _coerce_int(rearc_cfg.get("min_examples_per_puzzle"))
                 if not min_examples or min_examples <= 0:
                     min_examples = 2
-                shuffle_val = rearc_cfg.get('shuffle')
-                use_generators_val = rearc_cfg.get('use_generators')
-                augment_val = rearc_cfg.get('augment')
-                train_only_val = rearc_cfg.get('train_only')
-                epochs_val = _coerce_int(rearc_cfg.get('epochs'))
+                shuffle_val = rearc_cfg.get("shuffle")
+                use_generators_val = rearc_cfg.get("use_generators")
+                augment_val = rearc_cfg.get("augment")
+                train_only_val = rearc_cfg.get("train_only")
+                epochs_val = _coerce_int(rearc_cfg.get("epochs"))
                 shuffle_flag = True if shuffle_val is None else _truthy_env(shuffle_val)
                 use_generators_flag = False if use_generators_val is None else _truthy_env(use_generators_val)
                 augment_flag = False if augment_val is None else _truthy_env(augment_val)
@@ -1305,14 +1353,14 @@ def _process_single_model(
                 if epochs_val is not None and epochs_val <= 0:
                     epochs_val = None
                 records = build_rearc_pretrain_records(
-                    include=rearc_cfg.get('include'),
-                    exclude=rearc_cfg.get('exclude'),
-                    repo_path=rearc_cfg.get('repo_path'),
+                    include=rearc_cfg.get("include"),
+                    exclude=rearc_cfg.get("exclude"),
+                    repo_path=rearc_cfg.get("repo_path"),
                     shuffle=shuffle_flag,
                     use_generators=use_generators_flag,
                     augment=augment_flag,
-                    seed=_coerce_int(rearc_cfg.get('seed')),
-                    limit=_coerce_int(rearc_cfg.get('limit')),
+                    seed=_coerce_int(rearc_cfg.get("seed")),
+                    limit=_coerce_int(rearc_cfg.get("limit")),
                     max_examples_per_puzzle=max_examples,
                     min_examples_per_puzzle=min_examples,
                     train_only=train_only_flag,
@@ -1322,7 +1370,7 @@ def _process_single_model(
                 print(f"⚠️ RE-ARC pretraining skipped: {rearc_err}")
                 records = []
             if records:
-                record_limit = _coerce_int(rearc_cfg.get('record_limit'))
+                record_limit = _coerce_int(rearc_cfg.get("record_limit"))
                 if record_limit and record_limit > 0:
                     records = records[:record_limit]
                 df_pt = pd.DataFrame.from_records(records)
@@ -1341,7 +1389,7 @@ def _process_single_model(
                         print("⚠️ RE-ARC pretraining dataset is empty after cleanup. Skipping.")
                     else:
                         did_rearc_pretrain = True
-                        pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
+                        pre_dir_base = os.environ.get("ARC_PRETRAINED_DIR")
                         if pre_dir_base and not ("{{" in pre_dir_base and "}}" in pre_dir_base):
                             pre_dir_root = os.path.join(pre_dir_base)
                         else:
@@ -1350,7 +1398,7 @@ def _process_single_model(
                             if task_dir:
                                 pre_dir_root = f"/mnt/checkpoints/jack-arc-scaling/{task_dir.name}"
                             else:
-                                pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
+                                pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or ".", "model_pretrained")
                         os.makedirs(pre_dir_root, exist_ok=True)
                         pre_out = os.path.join(pre_dir_root, f"{model_basename}")
                         if os.path.exists(pre_out) and not PRESERVE_FINETUNED_MODEL:
@@ -1360,48 +1408,94 @@ def _process_single_model(
                         print(f" Starting RE-ARC pretraining on {len(df_pt)} examples -> {pre_out}")
                         try:
                             ds_pt = _HFDataset.from_pandas(df_pt, preserve_index=False)
-                            args = {k: _S(k, 'training') for k in ['learning_rate', 'weight_decay', 'num_train_epochs', 'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 'trainable_layer_patterns', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max'] if _S(k, 'training') is not None}
-                            args.update({k: _S(k, 'general') for k in ['max_input_length', 'max_target_length'] if _S(k, 'general') is not None})
-                            use_bf16 = _S('use_bf16', 'training', False)
-                            use_fp16 = _S('use_fp16', 'training', False)
-                            args.update({
-                                'use_mixed_precision': (use_bf16 or use_fp16), 'use_bf16': use_bf16, 'use_fp16': use_fp16,
-                                'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
-                                'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
-                                'use_torch_compile': _S('use_torch_compile', 'training', False),
-                                'seed': int(time.time() * 1000) % 100000 + 13,
-                                'warmup_ratio': _S('warmup_ratio', 'training', 0.1),
-                                'save_steps': 10000,
-                                'eval_steps': 10000,
-                                'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
-                                'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
-                                'enable_token_filtering': _S('enable_token_filtering', 'general', True),
-                                'filter_tokens_early': _S('filter_tokens_early', 'general', True),
-                            })
-                            explicit_steps = pretraining_steps if isinstance(pretraining_steps, int) and pretraining_steps > 0 else None
+                            args = {
+                                k: _S(k, "training")
+                                for k in [
+                                    "learning_rate",
+                                    "weight_decay",
+                                    "num_train_epochs",
+                                    "gradient_accumulation_steps",
+                                    "logging_steps",
+                                    "dataloader_num_workers",
+                                    "trainable_layer_patterns",
+                                    "label_smoothing",
+                                    "loss_variant",
+                                    "focal_gamma",
+                                    "focal_alpha",
+                                    "eos_weight",
+                                    "position_weight_scheme",
+                                    "position_weight_max",
+                                ]
+                                if _S(k, "training") is not None
+                            }
+                            args.update(
+                                {
+                                    k: _S(k, "general")
+                                    for k in ["max_input_length", "max_target_length"]
+                                    if _S(k, "general") is not None
+                                }
+                            )
+                            use_bf16 = _S("use_bf16", "training", False)
+                            use_fp16 = _S("use_fp16", "training", False)
+                            args.update(
+                                {
+                                    "use_mixed_precision": (use_bf16 or use_fp16),
+                                    "use_bf16": use_bf16,
+                                    "use_fp16": use_fp16,
+                                    "use_gradient_checkpointing": _S("gradient_checkpointing", "training", False),
+                                    "per_device_train_batch_size": _S("train_batch_size", "training", 1),
+                                    "use_torch_compile": _S("use_torch_compile", "training", False),
+                                    "seed": int(time.time() * 1000) % 100000 + 13,
+                                    "warmup_ratio": _S("warmup_ratio", "training", 0.1),
+                                    "save_steps": 10000,
+                                    "eval_steps": 10000,
+                                    "tokenizer_dropout_enabled": _S("tokenizer_dropout", "general", {})
+                                    .get("train", {})
+                                    .get("enabled", False),
+                                    "tokenizer_dropout_rate": _S("tokenizer_dropout", "general", {})
+                                    .get("train", {})
+                                    .get("rate", 0.1),
+                                    "enable_token_filtering": _S("enable_token_filtering", "general", True),
+                                    "filter_tokens_early": _S("filter_tokens_early", "general", True),
+                                }
+                            )
+                            explicit_steps = (
+                                pretraining_steps
+                                if isinstance(pretraining_steps, int) and pretraining_steps > 0
+                                else None
+                            )
                             auto_steps = _apply_pretraining_step_budget(args, len(ds_pt), explicit_steps)
                             if explicit_steps:
                                 print(f" Using explicit pretraining max_steps={explicit_steps}")
                             else:
-                                gbatch = _estimate_global_batch(args.get('per_device_train_batch_size', 1), args.get('gradient_accumulation_steps', 1))
-                                print(f" Auto pretraining max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})")
-                            if hasattr(run_logger, 'run_id'):
-                                args['run_id'] = run_logger.run_id
-                            error_tracker['total_training_attempts'] += 1
-                            log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                                gbatch = _estimate_global_batch(
+                                    args.get("per_device_train_batch_size", 1),
+                                    args.get("gradient_accumulation_steps", 1),
+                                )
+                                print(
+                                    " Auto pretraining "
+                                    f"max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})"
+                                )
+                            if hasattr(run_logger, "run_id"):
+                                args["run_id"] = run_logger.run_id
+                            error_tracker["total_training_attempts"] += 1
+                            log_dir = os.environ.get("ARC_TRAINING_LOG_DIR") or (
+                                os.environ.get("ARC_LOG_DIR")
+                                and os.path.join(os.environ.get("ARC_LOG_DIR"), "training_logs")
+                            )
                             if log_dir:
-                                args['log_dir'] = log_dir
+                                args["log_dir"] = log_dir
                             pretrain_phase_context = None
                             pretrain_train_metrics = None
                             if model_scaling_enabled and scaling_collector is not None:
                                 try:
                                     pretrain_phase_context = PhaseContext(
                                         run_logger.run_id,
-                                        'pretrain',
+                                        "pretrain",
                                         {
-                                            'model_name': model_basename,
-                                            'scaling_enabled': True,
-                                            'scaling_phases': 'pretrain',
+                                            "model_name": model_basename,
+                                            "scaling_enabled": True,
+                                            "scaling_phases": "pretrain",
                                         },
                                         time_start=time.time(),
                                     )
@@ -1415,7 +1509,9 @@ def _process_single_model(
                                 print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
                                 model_path_current = pre_out
                             else:
-                                print(f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}")
+                                print(
+                                    f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}"
+                                )
                             finalize_pretrain_scaling(
                                 scaling_collector,
                                 pretrain_phase_context,
@@ -1446,12 +1542,13 @@ def _process_single_model(
 
         # If a directory is specified, it overrides single-file pretrain unless no valid files found
         if not did_rearc_pretrain and pretrain_dir and not USE_FLAX:
-            import pandas as _pd
             from datasets import Dataset as _HFDataset
+            import pandas as _pd
+
             if os.path.isdir(pretrain_dir):
                 # Collect candidate data files
                 cand_files = []
-                for ext in ('.csv', '.jsonl', '.json', '.ndjson'):
+                for ext in (".csv", ".jsonl", ".json", ".ndjson"):
                     for root, _, files in os.walk(pretrain_dir):
                         for fn in files:
                             if fn.lower().endswith(ext):
@@ -1460,23 +1557,27 @@ def _process_single_model(
                     print(f"⚠️ No dataset files found in pretrain_dir: {pretrain_dir}")
                 else:
                     import random as _random
+
                     _random.shuffle(cand_files)
-                    print(f"\n🧪 Pretraining from directory for {model_basename}: {pretrain_dir} ({len(cand_files)} files)")
+                    print(
+                        "\n🧪 Pretraining from directory for "
+                        f"{model_basename}: {pretrain_dir} ({len(cand_files)} files)"
+                    )
                     # Build a combined dataset by reading all files once in random order
                     dfs = []
                     for fp in cand_files:
                         try:
-                            if fp.lower().endswith('.csv'):
+                            if fp.lower().endswith(".csv"):
                                 df = _pd.read_csv(fp)
                             else:
-                                df = _pd.read_json(fp, lines=fp.lower().endswith(('jsonl', 'ndjson')))
+                                df = _pd.read_json(fp, lines=fp.lower().endswith(("jsonl", "ndjson")))
                         except Exception as _e_any:
                             print(f"⚠️ Skipping unreadable file {fp}: {_e_any}")
                             continue
-                        if not {'prompt','correct_answer'}.issubset(df.columns):
+                        if not {"prompt", "correct_answer"}.issubset(df.columns):
                             print(f"⚠️ Skipping file missing required columns: {fp}")
                             continue
-                        dfs.append(df[['prompt','correct_answer']])
+                        dfs.append(df[["prompt", "correct_answer"]])
                     if not dfs:
                         print("⚠️ No usable pretraining files after scanning. Skipping directory pretraining.")
                     else:
@@ -1490,34 +1591,80 @@ def _process_single_model(
                             raise ValueError("Pretraining directory dataset is empty after cleanup")
                         ds_pt = _HFDataset.from_pandas(df_pt, preserve_index=False)
                         # Build training args using existing per-model settings
-                        args = {k: _S(k, 'training') for k in ['learning_rate', 'weight_decay', 'num_train_epochs', 'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 'trainable_layer_patterns', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max'] if _S(k, 'training') is not None}
-                        args.update({k: _S(k, 'general') for k in ['max_input_length', 'max_target_length'] if _S(k, 'general') is not None})
-                        use_bf16 = _S('use_bf16', 'training', False)
-                        use_fp16 = _S('use_fp16', 'training', False)
-                        args.update({
-                            'use_mixed_precision': (use_bf16 or use_fp16), 'use_bf16': use_bf16, 'use_fp16': use_fp16,
-                            'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
-                            'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
-                            'use_torch_compile': _S('use_torch_compile', 'training', False),
-                            'seed': int(time.time() * 1000) % 100000 + 17, 'warmup_ratio': _S('warmup_ratio', 'training', 0.1), 'save_steps': 10000, 'eval_steps': 10000,
-                            'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
-                            'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
-                            'enable_token_filtering': _S('enable_token_filtering', 'general', True),
-                            'filter_tokens_early': _S('filter_tokens_early', 'general', True),
-                        })
+                        args = {
+                            k: _S(k, "training")
+                            for k in [
+                                "learning_rate",
+                                "weight_decay",
+                                "num_train_epochs",
+                                "gradient_accumulation_steps",
+                                "logging_steps",
+                                "dataloader_num_workers",
+                                "trainable_layer_patterns",
+                                "label_smoothing",
+                                "loss_variant",
+                                "focal_gamma",
+                                "focal_alpha",
+                                "eos_weight",
+                                "position_weight_scheme",
+                                "position_weight_max",
+                            ]
+                            if _S(k, "training") is not None
+                        }
+                        args.update(
+                            {
+                                k: _S(k, "general")
+                                for k in ["max_input_length", "max_target_length"]
+                                if _S(k, "general") is not None
+                            }
+                        )
+                        use_bf16 = _S("use_bf16", "training", False)
+                        use_fp16 = _S("use_fp16", "training", False)
+                        args.update(
+                            {
+                                "use_mixed_precision": (use_bf16 or use_fp16),
+                                "use_bf16": use_bf16,
+                                "use_fp16": use_fp16,
+                                "use_gradient_checkpointing": _S("gradient_checkpointing", "training", False),
+                                "per_device_train_batch_size": _S("train_batch_size", "training", 1),
+                                "use_torch_compile": _S("use_torch_compile", "training", False),
+                                "seed": int(time.time() * 1000) % 100000 + 17,
+                                "warmup_ratio": _S("warmup_ratio", "training", 0.1),
+                                "save_steps": 10000,
+                                "eval_steps": 10000,
+                                "tokenizer_dropout_enabled": _S("tokenizer_dropout", "general", {})
+                                .get("train", {})
+                                .get("enabled", False),
+                                "tokenizer_dropout_rate": _S("tokenizer_dropout", "general", {})
+                                .get("train", {})
+                                .get("rate", 0.1),
+                                "enable_token_filtering": _S("enable_token_filtering", "general", True),
+                                "filter_tokens_early": _S("filter_tokens_early", "general", True),
+                            }
+                        )
                         # Respect training log dir if provided
-                        log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                        log_dir = os.environ.get("ARC_TRAINING_LOG_DIR") or (
+                            os.environ.get("ARC_LOG_DIR")
+                            and os.path.join(os.environ.get("ARC_LOG_DIR"), "training_logs")
+                        )
                         if log_dir:
-                            args['log_dir'] = log_dir
-                        explicit_steps = pretraining_steps if isinstance(pretraining_steps, int) and pretraining_steps > 0 else None
+                            args["log_dir"] = log_dir
+                        explicit_steps = (
+                            pretraining_steps if isinstance(pretraining_steps, int) and pretraining_steps > 0 else None
+                        )
                         auto_steps = _apply_pretraining_step_budget(args, len(ds_pt), explicit_steps)
                         if explicit_steps:
                             print(f" Using explicit pretraining max_steps={explicit_steps}")
                         else:
-                            gbatch = _estimate_global_batch(args.get('per_device_train_batch_size', 1), args.get('gradient_accumulation_steps', 1))
-                            print(f" Auto pretraining max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})")
+                            gbatch = _estimate_global_batch(
+                                args.get("per_device_train_batch_size", 1), args.get("gradient_accumulation_steps", 1)
+                            )
+                            print(
+                                " Auto pretraining "
+                                f"max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})"
+                            )
                         # Choose dedicated output dir for pretraining
-                        pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
+                        pre_dir_base = os.environ.get("ARC_PRETRAINED_DIR")
                         if pre_dir_base and not ("{{" in pre_dir_base and "}}" in pre_dir_base):
                             pre_dir_root = os.path.join(pre_dir_base)
                         else:
@@ -1526,7 +1673,7 @@ def _process_single_model(
                             if task_dir:
                                 pre_dir_root = f"/mnt/checkpoints/jack-arc-scaling/{task_dir.name}"
                             else:
-                                pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
+                                pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or ".", "model_pretrained")
                         os.makedirs(pre_dir_root, exist_ok=True)
                         pre_out = os.path.join(pre_dir_root, f"{model_basename}")
                         if os.path.exists(pre_out) and not PRESERVE_FINETUNED_MODEL:
@@ -1534,21 +1681,21 @@ def _process_single_model(
                         os.makedirs(pre_out, exist_ok=True)
                         print(f" Starting directory pretraining on {after} examples -> {pre_out}")
                         try:
-                            error_tracker['total_training_attempts'] += 1
+                            error_tracker["total_training_attempts"] += 1
                             # Pass run_id for logging continuity
-                            if hasattr(run_logger, 'run_id'):
-                                args['run_id'] = run_logger.run_id
+                            if hasattr(run_logger, "run_id"):
+                                args["run_id"] = run_logger.run_id
                             pretrain_phase_context = None
                             pretrain_train_metrics = None
                             if model_scaling_enabled and scaling_collector is not None:
                                 try:
                                     pretrain_phase_context = PhaseContext(
                                         run_logger.run_id,
-                                        'pretrain',
+                                        "pretrain",
                                         {
-                                            'model_name': model_basename,
-                                            'scaling_enabled': True,
-                                            'scaling_phases': 'pretrain',
+                                            "model_name": model_basename,
+                                            "scaling_enabled": True,
+                                            "scaling_phases": "pretrain",
                                         },
                                         time_start=time.time(),
                                     )
@@ -1562,7 +1709,9 @@ def _process_single_model(
                                 print(f" ✅ Pretraining completed. Switching base model to: {pre_out}")
                                 model_path_current = pre_out
                             else:
-                                print(f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}")
+                                print(
+                                    f" ❌ Pretraining failed (no model file). Using original base: {model_path_current}"
+                                )
                             finalize_pretrain_scaling(
                                 scaling_collector,
                                 pretrain_phase_context,
@@ -1592,16 +1741,17 @@ def _process_single_model(
             else:
                 print(f"⚠️ Specified pretrain_dir is not a directory: {pretrain_dir}")
         elif not did_rearc_pretrain and pretrain_file and not USE_FLAX:
-            import pandas as _pd
             from datasets import Dataset as _HFDataset
-            _exists = os.path.exists(pretrain_file)
-            if not _exists:
+            import pandas as _pd
+
+            file_exists = os.path.exists(pretrain_file)
+            if not file_exists:
                 # Try relative to repo root
                 cand = os.path.join(os.getcwd(), pretrain_file)
-                _exists = os.path.exists(cand)
-                if _exists:
+                file_exists = os.path.exists(cand)
+                if file_exists:
                     pretrain_file = cand
-            if _exists:
+            if file_exists:
                 print(f"\n🧪 Pretraining detected for {model_basename}: {pretrain_file}")
                 try:
                     df_pt = _pd.read_csv(pretrain_file)
@@ -1621,23 +1771,59 @@ def _process_single_model(
                     raise ValueError("Pretraining dataset is empty after cleanup")
                 ds_pt = _HFDataset.from_pandas(df_pt, preserve_index=False)
                 # Build training args using existing per-model settings
-                args = {k: _S(k, 'training') for k in ['learning_rate', 'weight_decay', 'num_train_epochs', 'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 'trainable_layer_patterns', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max'] if _S(k, 'training') is not None}
-                args.update({k: _S(k, 'general') for k in ['max_input_length', 'max_target_length'] if _S(k, 'general') is not None})
-                use_bf16 = _S('use_bf16', 'training', False)
-                use_fp16 = _S('use_fp16', 'training', False)
-                args.update({
-                    'use_mixed_precision': (use_bf16 or use_fp16), 'use_bf16': use_bf16, 'use_fp16': use_fp16,
-                    'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
-                    'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
-                    'use_torch_compile': _S('use_torch_compile', 'training', False),
-                    'seed': int(time.time() * 1000) % 100000 + 13, 'warmup_ratio': _S('warmup_ratio', 'training', 0.1), 'save_steps': 10000, 'eval_steps': 10000,
-                    'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
-                    'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
-                    'enable_token_filtering': _S('enable_token_filtering', 'general', True),
-                    'filter_tokens_early': _S('filter_tokens_early', 'general', True),
-                })
+                args = {
+                    k: _S(k, "training")
+                    for k in [
+                        "learning_rate",
+                        "weight_decay",
+                        "num_train_epochs",
+                        "gradient_accumulation_steps",
+                        "logging_steps",
+                        "dataloader_num_workers",
+                        "trainable_layer_patterns",
+                        "label_smoothing",
+                        "loss_variant",
+                        "focal_gamma",
+                        "focal_alpha",
+                        "eos_weight",
+                        "position_weight_scheme",
+                        "position_weight_max",
+                    ]
+                    if _S(k, "training") is not None
+                }
+                args.update(
+                    {
+                        k: _S(k, "general")
+                        for k in ["max_input_length", "max_target_length"]
+                        if _S(k, "general") is not None
+                    }
+                )
+                use_bf16 = _S("use_bf16", "training", False)
+                use_fp16 = _S("use_fp16", "training", False)
+                args.update(
+                    {
+                        "use_mixed_precision": (use_bf16 or use_fp16),
+                        "use_bf16": use_bf16,
+                        "use_fp16": use_fp16,
+                        "use_gradient_checkpointing": _S("gradient_checkpointing", "training", False),
+                        "per_device_train_batch_size": _S("train_batch_size", "training", 1),
+                        "use_torch_compile": _S("use_torch_compile", "training", False),
+                        "seed": int(time.time() * 1000) % 100000 + 13,
+                        "warmup_ratio": _S("warmup_ratio", "training", 0.1),
+                        "save_steps": 10000,
+                        "eval_steps": 10000,
+                        "tokenizer_dropout_enabled": _S("tokenizer_dropout", "general", {})
+                        .get("train", {})
+                        .get("enabled", False),
+                        "tokenizer_dropout_rate": _S("tokenizer_dropout", "general", {})
+                        .get("train", {})
+                        .get("rate", 0.1),
+                        "enable_token_filtering": _S("enable_token_filtering", "general", True),
+                        "filter_tokens_early": _S("filter_tokens_early", "general", True),
+                    }
+                )
                 # Choose a dedicated output dir for pretraining to avoid clobbering TTT runs
-                pre_dir_base = os.environ.get('ARC_PRETRAINED_DIR')
+                pre_dir_base = os.environ.get("ARC_PRETRAINED_DIR")
                 if pre_dir_base and not ("{{" in pre_dir_base and "}}" in pre_dir_base):
                     pre_dir_root = os.path.join(pre_dir_base)
                 else:
@@ -1646,7 +1832,7 @@ def _process_single_model(
                     if task_id:
                         pre_dir_root = f"/mnt/checkpoints/jack-arc-scaling/{task_id}"
                     else:
-                        pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or '.', 'model_pretrained')
+                        pre_dir_root = os.path.join(os.path.dirname(RELOAD_PATH) or ".", "model_pretrained")
                 os.makedirs(pre_dir_root, exist_ok=True)
                 pre_out = os.path.join(pre_dir_root, f"{model_basename}")
                 if os.path.exists(pre_out) and not PRESERVE_FINETUNED_MODEL:
@@ -1654,31 +1840,37 @@ def _process_single_model(
                 os.makedirs(pre_out, exist_ok=True)
                 print(f" Starting pretraining on {after} examples -> {pre_out}")
                 try:
-                    error_tracker['total_training_attempts'] += 1
+                    error_tracker["total_training_attempts"] += 1
                     # Respect training log dir if provided and pretraining_steps if provided
-                    log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                    log_dir = os.environ.get("ARC_TRAINING_LOG_DIR") or (
+                        os.environ.get("ARC_LOG_DIR") and os.path.join(os.environ.get("ARC_LOG_DIR"), "training_logs")
+                    )
                     if log_dir:
-                        args['log_dir'] = log_dir
-                    explicit_steps = pretraining_steps if isinstance(pretraining_steps, int) and pretraining_steps > 0 else None
+                        args["log_dir"] = log_dir
+                    explicit_steps = (
+                        pretraining_steps if isinstance(pretraining_steps, int) and pretraining_steps > 0 else None
+                    )
                     auto_steps = _apply_pretraining_step_budget(args, len(ds_pt), explicit_steps)
                     if explicit_steps:
                         print(f" Using explicit pretraining max_steps={explicit_steps}")
                     else:
-                        gbatch = _estimate_global_batch(args.get('per_device_train_batch_size', 1), args.get('gradient_accumulation_steps', 1))
+                        gbatch = _estimate_global_batch(
+                            args.get("per_device_train_batch_size", 1), args.get("gradient_accumulation_steps", 1)
+                        )
                         print(f" Auto pretraining max_steps={auto_steps} (dataset={len(ds_pt)}, global_batch={gbatch})")
-                    if hasattr(run_logger, 'run_id'):
-                        args['run_id'] = run_logger.run_id
+                    if hasattr(run_logger, "run_id"):
+                        args["run_id"] = run_logger.run_id
                     pretrain_phase_context = None
                     pretrain_train_metrics = None
                     if model_scaling_enabled and scaling_collector is not None:
                         try:
                             pretrain_phase_context = PhaseContext(
                                 run_logger.run_id,
-                                'pretrain',
+                                "pretrain",
                                 {
-                                    'model_name': model_basename,
-                                    'scaling_enabled': True,
-                                    'scaling_phases': 'pretrain',
+                                    "model_name": model_basename,
+                                    "scaling_enabled": True,
+                                    "scaling_phases": "pretrain",
                                 },
                                 time_start=time.time(),
                             )
@@ -1721,34 +1913,42 @@ def _process_single_model(
                     _safe_gpu_clear()
             else:
                 if pretrain_file and USE_FLAX:
-                    print("ℹ️ Pretraining specified but Flax (TPU/GPU) is enabled; skipping as requested.")
+                    print(
+                        "Info: Pretraining specified but Flax (TPU/GPU) is enabled; skipping as requested."
+                    )
     except Exception as _e_prehook:
         print(f"⚠️ Pretraining hook encountered an issue and was skipped: {_e_prehook}")
 
     if task_group_size and task_group_size > 0 and active_task_keys:
         ks = list(active_task_keys)
-        model_task_groups = [ks[i:i+task_group_size] for i in range(0, len(ks), task_group_size)]
+        model_task_groups = [ks[i : i + task_group_size] for i in range(0, len(ks), task_group_size)]
         grouping_total = len(ks)
         print(f" Created {len(model_task_groups)} group(s) from {grouping_total} tasks")
-    if model_avg and ttt_enabled and num_runs > 1 and not model_basename.startswith('local-dummy'):
+    if model_avg and ttt_enabled and num_runs > 1 and not model_basename.startswith("local-dummy"):
         print(f"\n🔄 Model Averaging Mode: {num_runs} TTT iterations then single inference")
         ensemble_paths = get_model_ensemble_paths(RELOAD_PATH, num_runs)
         successful_paths = []
         print(f"\n=== TTT Training Phase ({num_runs} iterations) ===")
         for run_num in range(num_runs):
             if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
-                print(f"Time limit during TTT run {run_num+1}. Stopping.", file=sys.stderr)
+                print(f"Time limit during TTT run {run_num + 1}. Stopping.", file=sys.stderr)
                 break
-            cur_run_keys = model_task_groups[run_num] if model_task_groups and run_num < len(model_task_groups) else active_task_keys
-            print(f"\n--- TTT Run {run_num+1}/{num_runs} ({len(cur_run_keys)} tasks) -> {ensemble_paths[run_num]} ---")
+            cur_run_keys = (
+                model_task_groups[run_num]
+                if model_task_groups and run_num < len(model_task_groups)
+                else active_task_keys
+            )
+            print(
+                f"\n--- TTT Run {run_num + 1}/{num_runs} ({len(cur_run_keys)} tasks) -> {ensemble_paths[run_num]} ---"
+            )
             data_for_keys = {k: all_task_data[k] for k in cur_run_keys if k in all_task_data}
-            target_ttt = _S('target_total_ttt_items', 'training', 0)
+            target_ttt = _S("target_total_ttt_items", "training", 0)
             if model_task_groups:
                 share = len(cur_run_keys) / max(1, grouping_total)
-                target_ttt = max(1, int(round(target_ttt * share)))
-            max_in, max_tg = _S('max_input_length', 'general', 2048), _S('max_target_length', 'general', 512)
-            enable_tf = _S('enable_token_filtering', 'general', True)
-            early_tf = _S('filter_tokens_early', 'general', True)
+                target_ttt = max(1, round(target_ttt * share))
+            max_in, max_tg = _S("max_input_length", "general", 2048), _S("max_target_length", "general", 512)
+            enable_tf = _S("enable_token_filtering", "general", True)
+            early_tf = _S("filter_tokens_early", "general", True)
             ttt_items, _, _ = make_datasets(
                 data_for_keys,
                 list(data_for_keys.keys()),
@@ -1769,42 +1969,86 @@ def _process_single_model(
                 print(f" Generated {len(ttt_items)} TTT items.")
                 train_ds, _ = prep_ttt_dataset(ttt_items, TEST_SIZE)
                 if len(train_ds) > 0:
-                    error_tracker['total_training_attempts'] += 1
-                    args = {k: _S(k, 'training') for k in ['learning_rate', 'weight_decay', 'num_train_epochs', 'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 'trainable_layer_patterns', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max'] if _S(k, 'training') is not None}
-                    args.update({k: _S(k, 'general') for k in ['max_input_length', 'max_target_length'] if _S(k, 'general') is not None})
-                    use_bf16 = _S('use_bf16', 'training', False)
-                    use_fp16 = _S('use_fp16', 'training', False)
-                    args.update({
-                        'use_mixed_precision': (use_bf16 or use_fp16), 'use_bf16': use_bf16, 'use_fp16': use_fp16,
-                        'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
-                        'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
-                        'use_torch_compile': _S('use_torch_compile', 'training', False),
-                        'seed': int(time.time() * 1000) % 100000 + run_num, 'warmup_ratio': _S('warmup_ratio', 'training', 0.1),
-                        'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
-                        'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
-                        'enable_token_filtering': enable_tf, 'filter_tokens_early': early_tf,
-                    })
-                    save_default = _S('save_steps', 'training', None)
+                    error_tracker["total_training_attempts"] += 1
+                    args = {
+                        k: _S(k, "training")
+                        for k in [
+                            "learning_rate",
+                            "weight_decay",
+                            "num_train_epochs",
+                            "gradient_accumulation_steps",
+                            "logging_steps",
+                            "dataloader_num_workers",
+                            "trainable_layer_patterns",
+                            "label_smoothing",
+                            "loss_variant",
+                            "focal_gamma",
+                            "focal_alpha",
+                            "eos_weight",
+                            "position_weight_scheme",
+                            "position_weight_max",
+                        ]
+                        if _S(k, "training") is not None
+                    }
+                    args.update(
+                        {
+                            k: _S(k, "general")
+                            for k in ["max_input_length", "max_target_length"]
+                            if _S(k, "general") is not None
+                        }
+                    )
+                    use_bf16 = _S("use_bf16", "training", False)
+                    use_fp16 = _S("use_fp16", "training", False)
+                    args.update(
+                        {
+                            "use_mixed_precision": (use_bf16 or use_fp16),
+                            "use_bf16": use_bf16,
+                            "use_fp16": use_fp16,
+                            "use_gradient_checkpointing": _S("gradient_checkpointing", "training", False),
+                            "per_device_train_batch_size": _S("train_batch_size", "training", 1),
+                            "use_torch_compile": _S("use_torch_compile", "training", False),
+                            "seed": int(time.time() * 1000) % 100000 + run_num,
+                            "warmup_ratio": _S("warmup_ratio", "training", 0.1),
+                            "tokenizer_dropout_enabled": _S("tokenizer_dropout", "general", {})
+                            .get("train", {})
+                            .get("enabled", False),
+                            "tokenizer_dropout_rate": _S("tokenizer_dropout", "general", {})
+                            .get("train", {})
+                            .get("rate", 0.1),
+                            "enable_token_filtering": enable_tf,
+                            "filter_tokens_early": early_tf,
+                        }
+                    )
+                    save_default = _S("save_steps", "training", None)
                     save_steps = _determine_save_steps(len(train_ds), args, save_default)
-                    args['save_steps'] = save_steps
-                    args['save_strategy'] = 'steps'
+                    args["save_steps"] = save_steps
+                    args["save_strategy"] = "steps"
                     print(f"  • Checkpoint interval: every {save_steps} step(s) (SAVE_STEPS={config.SAVE_STEPS})")
                     # Add logging context if available
-                    tr_log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                    tr_log_dir = os.environ.get("ARC_TRAINING_LOG_DIR") or (
+                        os.environ.get("ARC_LOG_DIR") and os.path.join(os.environ.get("ARC_LOG_DIR"), "training_logs")
+                    )
                     if tr_log_dir:
-                        args['log_dir'] = tr_log_dir
-                    if hasattr(run_logger, 'run_id'):
-                        args['run_id'] = run_logger.run_id
-                    print(f" Starting TTT training for ensemble {run_num+1}...")
+                        args["log_dir"] = tr_log_dir
+                    if hasattr(run_logger, "run_id"):
+                        args["run_id"] = run_logger.run_id
+                    print(f" Starting TTT training for ensemble {run_num + 1}...")
                     ensemble_metrics = train_distributed(model_path_current, train_ds, ensemble_paths[run_num], args)
                     if ensemble_metrics:
                         ttft_train_metrics = ensemble_metrics
                     saved = _directory_has_model_weights(ensemble_paths[run_num])
                     if saved:
-                        print(f" ✅ TTT ensemble {run_num+1} completed successfully")
+                        print(f" ✅ TTT ensemble {run_num + 1} completed successfully")
                         success = True
                     else:
-                        print(f" ❌ TTT ensemble {run_num+1} failed (no model file). Files: {os.listdir(ensemble_paths[run_num]) if os.path.exists(ensemble_paths[run_num]) else []}")
+                        contents = (
+                            os.listdir(ensemble_paths[run_num])
+                            if os.path.exists(ensemble_paths[run_num])
+                            else []
+                        )
+                        print(
+                            f" ❌ TTT ensemble {run_num + 1} failed (no model file). Files: {contents}"
+                        )
             final_model_path = ensemble_paths[run_num] if success else model_path_current
             successful_paths.append(final_model_path)
             _safe_gpu_clear()
@@ -1814,15 +2058,15 @@ def _process_single_model(
             _safe_gpu_clear()
             averaged_path = f"{RELOAD_PATH}_averaged"
             if validate_models_for_averaging(successful_paths):
-                ok = average_model_weights(successful_paths, averaged_path, device='cpu')
+                ok = average_model_weights(successful_paths, averaged_path, device="cpu")
                 model_for_infer = averaged_path if ok else successful_paths[0]
                 if ok:
                     print(f"✅ Averaging successful -> {averaged_path}")
                     cleanup_ensemble_models(successful_paths, keep_averaged=True)
                 else:
-                    print(f"❌ Averaging failed. Using first successful model.")
+                    print("❌ Averaging failed. Using first successful model.")
             else:
-                print(f"❌ Model validation failed. Using first successful model.")
+                print("❌ Model validation failed. Using first successful model.")
                 model_for_infer = successful_paths[0]
         elif len(successful_paths) == 1:
             print(f"⚠️ Only one successful TTT model. Using it directly: {successful_paths[0]}")
@@ -1831,26 +2075,54 @@ def _process_single_model(
             print(f"❌ No successful TTT models. Using original: {model_path_current}")
             model_for_infer = model_path_current
         print("\n=== Inference Phase (single run with best/averaged model) ===")
-        run_stats = {"start_time": time.time(), "ttt_items": len(successful_paths), "inference_items": 0, "active_tasks_before": len(active_task_keys), "raw_outputs": 0, "parsed_outputs": 0, "valid_outputs": 0}
+        run_stats = {
+            "start_time": time.time(),
+            "ttt_items": len(successful_paths),
+            "inference_items": 0,
+            "active_tasks_before": len(active_task_keys),
+            "raw_outputs": 0,
+            "parsed_outputs": 0,
+            "valid_outputs": 0,
+        }
         data_for_keys = {k: all_task_data[k] for k in active_task_keys if k in all_task_data}
-        target_inf = _S('target_total_inference_items', 'inference', 0)
-        max_in, max_tg = _S('max_input_length', 'general', 2048), _S('max_target_length', 'general', 512)
-        enable_tf = _S('enable_token_filtering', 'general', True)
-        early_tf = _S('filter_tokens_early', 'general', True)
-        _, inf_data, ds_stats = make_datasets(data_for_keys, list(data_for_keys.keys()), 0, target_inf, max_in, max_tg, model_path_current, airv_enabled_for_model=airv_enabled, filter_tokens_early=early_tf, enable_token_filtering=enable_tf)
+        target_inf = _S("target_total_inference_items", "inference", 0)
+        max_in, max_tg = _S("max_input_length", "general", 2048), _S("max_target_length", "general", 512)
+        enable_tf = _S("enable_token_filtering", "general", True)
+        early_tf = _S("filter_tokens_early", "general", True)
+        _, inf_data, ds_stats = make_datasets(
+            data_for_keys,
+            list(data_for_keys.keys()),
+            0,
+            target_inf,
+            max_in,
+            max_tg,
+            model_path_current,
+            airv_enabled_for_model=airv_enabled,
+            filter_tokens_early=early_tf,
+            enable_token_filtering=enable_tf,
+        )
         update_augmentation_stats(global_aug_stats, ds_stats)
-        inf_payload = {k: v for k, v in inf_data.items() if k in active_task_keys and v.get('tasks')}
+        inf_payload = {k: v for k, v in inf_data.items() if k in active_task_keys and v.get("tasks")}
         if inf_payload:
-            run_stats["inference_items"] = sum(len(v.get('tasks', [])) for v in inf_payload.values())
+            run_stats["inference_items"] = sum(len(v.get("tasks", [])) for v in inf_payload.values())
             print(f"Running inference on {len(inf_payload)} tasks with averaged/best model...")
             inf_settings = build_inference_settings(current_model_settings, model_path_current, airv_enabled)
             raw_pred = predict_distributed(model_for_infer, inf_payload, list(inf_payload.keys()), inf_settings)
             _safe_gpu_clear()
             # Build per-model aggregate only; rebuild global aggregation explicitly after
             run_delta, _, _ = postprocess_predictions(
-                raw_pred, model_basename, current_model_settings,
-                per_run_predictions, per_model_predictions, aggregated_predictions,
-                model_idx, 0, counters, enable_self_ens, False, averaged_mode=True
+                raw_pred,
+                model_basename,
+                current_model_settings,
+                per_run_predictions,
+                per_model_predictions,
+                aggregated_predictions,
+                model_idx,
+                0,
+                counters,
+                enable_self_ens,
+                False,
+                averaged_mode=True,
             )
             aggregated_predictions = _rebuild_aggregated_predictions(
                 per_model_predictions, model_ensemble_flags, model_idx, all_task_keys_for_submission
@@ -1859,19 +2131,33 @@ def _process_single_model(
             del raw_pred
             _safe_gpu_clear()
             print("🔍 Applying confidence-based filtering...")
-            active_task_keys, filt = apply_confidence_filter(aggregated_predictions, active_task_keys, current_model_settings, DATA_PATH)
+            active_task_keys, filt = apply_confidence_filter(
+                aggregated_predictions, active_task_keys, current_model_settings, DATA_PATH
+            )
             print(f"Active tasks remaining: {len(active_task_keys)}")
             if filt:
-                global_filter_stats.update({
-                    'total_filtering_calls': global_filter_stats['total_filtering_calls'] + 1,
-                    'total_tasks_filtered': filt['filtered_total'], 'total_correct_filtered': filt['filtered_correct'],
-                    'total_remaining_tasks': filt['remaining_total'], 'total_correct_remaining': filt['remaining_correct']
-                })
-                global_filter_stats['filtering_history'].append({
-                    'model': model_basename, 'run': 1, 'stage': 'model_averaging', 'filtered_correct': filt['filtered_correct'],
-                    'filtered_total': filt['filtered_total'], 'remaining_correct': filt['remaining_correct'], 'remaining_total': filt['remaining_total'],
-                    'current_threshold': filt['current_threshold'], 'optimal_threshold': filt['optimal_threshold']
-                })
+                global_filter_stats.update(
+                    {
+                        "total_filtering_calls": global_filter_stats["total_filtering_calls"] + 1,
+                        "total_tasks_filtered": filt["filtered_total"],
+                        "total_correct_filtered": filt["filtered_correct"],
+                        "total_remaining_tasks": filt["remaining_total"],
+                        "total_correct_remaining": filt["remaining_correct"],
+                    }
+                )
+                global_filter_stats["filtering_history"].append(
+                    {
+                        "model": model_basename,
+                        "run": 1,
+                        "stage": "model_averaging",
+                        "filtered_correct": filt["filtered_correct"],
+                        "filtered_total": filt["filtered_total"],
+                        "remaining_correct": filt["remaining_correct"],
+                        "remaining_total": filt["remaining_total"],
+                        "current_threshold": filt["current_threshold"],
+                        "optimal_threshold": filt["optimal_threshold"],
+                    }
+                )
             make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
             print(f"✅ Submission updated. Active remaining: {len(active_task_keys)}")
             run_logger.log_model_run(logged_model_idx, 0, run_stats)
@@ -1882,18 +2168,22 @@ def _process_single_model(
         print(f"\n📝 Standard Mode: {num_runs} combined TTT+Inference run(s)")
         if model_task_groups:
             group_count = len(model_task_groups)
-            schedule = list(range(group_count)) + [0] * (num_runs - group_count) if num_runs > group_count else list(range(group_count))
+            schedule = (
+                list(range(group_count)) + [0] * (num_runs - group_count)
+                if num_runs > group_count
+                else list(range(group_count))
+            )
         else:
             schedule = list(range(num_runs))
         planned_runs = len(schedule)
         for s_idx, selector in enumerate(schedule):
             run_num = s_idx
             if (time.time() - start_time + BUFFER_TIME) >= TOTAL_TIME:
-                print(f"Time limit during run {run_num+1} for {model_basename}. Stopping.", file=sys.stderr)
+                print(f"Time limit during run {run_num + 1} for {model_basename}. Stopping.", file=sys.stderr)
                 break
-            base_airv = _S('airv_enabled', 'general', True)
+            base_airv = _S("airv_enabled", "general", True)
             airv_enabled_run = base_airv
-            airv_last_only = ens.get('airv_last_cycle_only', False) if iterative_ens else False
+            airv_last_only = ens.get("airv_last_cycle_only", False) if iterative_ens else False
             if airv_last_only:
                 airv_enabled_run = (run_num == planned_runs - 1) and base_airv
             run_start = time.time()
@@ -1904,15 +2194,15 @@ def _process_single_model(
                 break
             data_for_keys = {k: all_task_data[k] for k in cur_run_keys if k in all_task_data}
             need_ttt = ttt_enabled
-            target_ttt = _S('target_total_ttt_items', 'training', 0) if need_ttt else 0
-            target_inf = _S('target_total_inference_items', 'inference', 0)
+            target_ttt = _S("target_total_ttt_items", "training", 0) if need_ttt else 0
+            target_inf = _S("target_total_inference_items", "inference", 0)
             if model_task_groups:
                 share = len(cur_run_keys) / max(1, grouping_total)
-                target_ttt = max(1, int(round(target_ttt * share))) if target_ttt else 0
-                target_inf = max(1, int(round(target_inf * share))) if target_inf else 0
-            max_in, max_tg = _S('max_input_length', 'general', 2048), _S('max_target_length', 'general', 512)
-            enable_tf = _S('enable_token_filtering', 'general', True)
-            early_tf = _S('filter_tokens_early', 'general', True)
+                target_ttt = max(1, round(target_ttt * share)) if target_ttt else 0
+                target_inf = max(1, round(target_inf * share)) if target_inf else 0
+            max_in, max_tg = _S("max_input_length", "general", 2048), _S("max_target_length", "general", 512)
+            enable_tf = _S("enable_token_filtering", "general", True)
+            early_tf = _S("filter_tokens_early", "general", True)
             ttt_items, inf_data, ds_stats = make_datasets(
                 data_for_keys,
                 list(data_for_keys.keys()),
@@ -1929,24 +2219,40 @@ def _process_single_model(
             if not DISABLE_REFINEMENT:
                 ttt_items = apply_refine_training(ttt_items, model_path_current)
             update_augmentation_stats(global_aug_stats, ds_stats)
-            run_stats = {"start_time": run_start, "ttt_items": len(ttt_items or []), "inference_items": sum(len(v.get('tasks', [])) for v in inf_data.values()), "active_tasks_before": len(cur_run_keys), "raw_outputs": 0, "parsed_outputs": 0, "valid_outputs": 0}
+            run_stats = {
+                "start_time": run_start,
+                "ttt_items": len(ttt_items or []),
+                "inference_items": sum(len(v.get("tasks", [])) for v in inf_data.values()),
+                "active_tasks_before": len(cur_run_keys),
+                "raw_outputs": 0,
+                "parsed_outputs": 0,
+                "valid_outputs": 0,
+            }
             if iterative_ens:
                 if task_group_size and task_group_size > 0:
-                    if alt_state['next_use_original'] or not os.path.exists(RELOAD_PATH):
+                    if alt_state["next_use_original"] or not os.path.exists(RELOAD_PATH):
                         start_model = model_path_current
-                        alt_state['next_use_original'] = False
+                        alt_state["next_use_original"] = False
                         if os.path.exists(RELOAD_PATH) and not PRESERVE_FINETUNED_MODEL:
                             print(f"🔧 Cleaning stale fine-tuned directory: {RELOAD_PATH}")
                             cleanup_directories([RELOAD_PATH])
                         os.makedirs(RELOAD_PATH, exist_ok=True)
-                        with open(os.path.join(RELOAD_PATH, 'BASE_MODEL_SOURCE.txt'), 'w') as fh:
-                            fh.write(f"run={run_num+1}\nbase_model_path={start_model}\ntimestamp={datetime.utcnow().isoformat()}Z\n")
+                        with open(os.path.join(RELOAD_PATH, "BASE_MODEL_SOURCE.txt"), "w") as fh:
+                            fh.write(
+                                f"run={run_num + 1}\n"
+                                f"base_model_path={start_model}\n"
+                                f"timestamp={datetime.utcnow().isoformat()}Z\n"
+                            )
                     else:
                         start_model = RELOAD_PATH
-                        alt_state['next_use_original'] = True
-                        print(f"🔁 Using FINE-TUNED base for run {run_num+1}: {start_model}")
+                        alt_state["next_use_original"] = True
+                        print(f"🔁 Using FINE-TUNED base for run {run_num + 1}: {start_model}")
                 else:
-                    start_model = model_path_current if run_num == 0 else (RELOAD_PATH if os.path.exists(RELOAD_PATH) else model_path_current)
+                    start_model = (
+                        model_path_current
+                        if run_num == 0
+                        else (RELOAD_PATH if os.path.exists(RELOAD_PATH) else model_path_current)
+                    )
             else:
                 start_model = model_path_current
             model_for_run = start_model
@@ -1954,7 +2260,7 @@ def _process_single_model(
                 if not zero_shot_logged:
                     try:
                         run_scaling_inference_phase(
-                            'zero_shot',
+                            "zero_shot",
                             model_path_current,
                             current_model_settings,
                             all_task_data,
@@ -1978,7 +2284,7 @@ def _process_single_model(
                 if not airv_only_logged and airv_enabled:
                     try:
                         run_scaling_inference_phase(
-                            'airv_only',
+                            "airv_only",
                             model_path_current,
                             current_model_settings,
                             all_task_data,
@@ -1999,39 +2305,77 @@ def _process_single_model(
                         airv_only_logged = True
                     except Exception as exc:
                         print(f"⚠️ AIRV-only scaling phase failed: {exc}")
-            if ttt_enabled and ttt_items and not model_basename.startswith('local-dummy'):
+            if ttt_enabled and ttt_items and not model_basename.startswith("local-dummy"):
                 print("Preparing TTT dataset...")
                 train_ds, _ = prep_ttt_dataset(ttt_items, TEST_SIZE)
                 if len(train_ds) > 0:
                     print(f"Starting TTT with {len(train_ds)} examples...")
-                    error_tracker['total_training_attempts'] += 1
+                    error_tracker["total_training_attempts"] += 1
                     train_metrics = None
-                    args = {k: _S(k, 'training') for k in ['learning_rate', 'weight_decay', 'num_train_epochs', 'gradient_accumulation_steps', 'logging_steps', 'dataloader_num_workers', 'trainable_layer_patterns', 'label_smoothing', 'loss_variant', 'focal_gamma', 'focal_alpha', 'eos_weight', 'position_weight_scheme', 'position_weight_max'] if _S(k, 'training') is not None}
-                    args.update({k: _S(k, 'general') for k in ['max_input_length', 'max_target_length'] if _S(k, 'general') is not None})
-                    use_bf16 = _S('use_bf16', 'training', False)
-                    use_fp16 = _S('use_fp16', 'training', False)
-                    args.update({
-                        'use_mixed_precision': (use_bf16 or use_fp16), 'use_bf16': use_bf16, 'use_fp16': use_fp16,
-                        'use_gradient_checkpointing': _S('gradient_checkpointing', 'training', False),
-                        'per_device_train_batch_size': _S('train_batch_size', 'training', 1),
-                        'use_torch_compile': _S('use_torch_compile', 'training', False),
-                        'seed': int(time.time() * 1000) % 100000, 'warmup_ratio': _S('warmup_ratio', 'training', 0.1),
-                        'tokenizer_dropout_enabled': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('enabled', False),
-                        'tokenizer_dropout_rate': _S('tokenizer_dropout', 'general', {}).get('train', {}).get('rate', 0.1),
-                        'enable_token_filtering': enable_tf, 'filter_tokens_early': early_tf,
-                    })
-                    save_default = _S('save_steps', 'training', None)
+                    args = {
+                        k: _S(k, "training")
+                        for k in [
+                            "learning_rate",
+                            "weight_decay",
+                            "num_train_epochs",
+                            "gradient_accumulation_steps",
+                            "logging_steps",
+                            "dataloader_num_workers",
+                            "trainable_layer_patterns",
+                            "label_smoothing",
+                            "loss_variant",
+                            "focal_gamma",
+                            "focal_alpha",
+                            "eos_weight",
+                            "position_weight_scheme",
+                            "position_weight_max",
+                        ]
+                        if _S(k, "training") is not None
+                    }
+                    args.update(
+                        {
+                            k: _S(k, "general")
+                            for k in ["max_input_length", "max_target_length"]
+                            if _S(k, "general") is not None
+                        }
+                    )
+                    use_bf16 = _S("use_bf16", "training", False)
+                    use_fp16 = _S("use_fp16", "training", False)
+                    args.update(
+                        {
+                            "use_mixed_precision": (use_bf16 or use_fp16),
+                            "use_bf16": use_bf16,
+                            "use_fp16": use_fp16,
+                            "use_gradient_checkpointing": _S("gradient_checkpointing", "training", False),
+                            "per_device_train_batch_size": _S("train_batch_size", "training", 1),
+                            "use_torch_compile": _S("use_torch_compile", "training", False),
+                            "seed": int(time.time() * 1000) % 100000,
+                            "warmup_ratio": _S("warmup_ratio", "training", 0.1),
+                            "tokenizer_dropout_enabled": _S("tokenizer_dropout", "general", {})
+                            .get("train", {})
+                            .get("enabled", False),
+                            "tokenizer_dropout_rate": _S("tokenizer_dropout", "general", {})
+                            .get("train", {})
+                            .get("rate", 0.1),
+                            "enable_token_filtering": enable_tf,
+                            "filter_tokens_early": early_tf,
+                        }
+                    )
+                    save_default = _S("save_steps", "training", None)
                     save_steps = _determine_save_steps(len(train_ds), args, save_default)
-                    args['save_steps'] = save_steps
-                    args['save_strategy'] = 'steps'
+                    args["save_steps"] = save_steps
+                    args["save_strategy"] = "steps"
                     print(f"  • Checkpoint interval: every {save_steps} step(s) (SAVE_STEPS={config.SAVE_STEPS})")
                     try:
                         # Add logging context if available
-                        tr_log_dir = os.environ.get('ARC_TRAINING_LOG_DIR') or (os.environ.get('ARC_LOG_DIR') and os.path.join(os.environ.get('ARC_LOG_DIR'), 'training_logs'))
+                        tr_log_dir = os.environ.get("ARC_TRAINING_LOG_DIR") or (
+                            os.environ.get("ARC_LOG_DIR")
+                            and os.path.join(os.environ.get("ARC_LOG_DIR"), "training_logs")
+                        )
                         if tr_log_dir:
-                            args['log_dir'] = tr_log_dir
-                        if hasattr(run_logger, 'run_id'):
-                            args['run_id'] = run_logger.run_id
+                            args["log_dir"] = tr_log_dir
+                        if hasattr(run_logger, "run_id"):
+                            args["run_id"] = run_logger.run_id
                         train_metrics = train_distributed(start_model, train_ds, RELOAD_PATH, args)
                         if train_metrics:
                             ttft_train_metrics = train_metrics
@@ -2040,7 +2384,7 @@ def _process_single_model(
                         if model_scaling_enabled and scaling_collector is not None and not ttft_only_logged:
                             try:
                                 run_scaling_inference_phase(
-                                    'ttft_only',
+                                    "ttft_only",
                                     model_for_run,
                                     current_model_settings,
                                     all_task_data,
@@ -2067,38 +2411,66 @@ def _process_single_model(
                         msg = f"TTT failed for {model_basename}: {e}"
                         print(msg, file=sys.stderr)
                         traceback.print_exc(file=sys.stderr)
-                        error_tracker['training_errors'].append({'model': model_basename, 'run': run_num+1, 'error': msg, 'timestamp': time.time()})
-                        error_tracker['current_run_errors'].append(f"Training: {msg}")
+                        error_tracker["training_errors"].append(
+                            {"model": model_basename, "run": run_num + 1, "error": msg, "timestamp": time.time()}
+                        )
+                        error_tracker["current_run_errors"].append(f"Training: {msg}")
                         ttft_train_metrics = None
                         model_for_run = model_path_current
                     _safe_gpu_clear()
                 else:
                     print("TTT dataset empty. Skipping fine-tuning.", file=sys.stderr)
-            inf_payload = {k: v for k, v in inf_data.items() if k in active_task_keys and v.get('tasks')}
+            inf_payload = {k: v for k, v in inf_data.items() if k in active_task_keys and v.get("tasks")}
             if inf_payload:
-                if model_basename.startswith('local-dummy'):
+                if model_basename.startswith("local-dummy"):
                     print("Dummy model: generating mock predictions...")
-                    raw_pred = {k: [{'texts': ["5 2 2 01 01 10", "5 2 2 01 10 01"], 'decoder': {'geom_name': 'identity', 'colmap_inv': {0: 0, 1: 1}}}, {'texts': ["5 2 2 01 01 10", "5 2 2 01 10 01"], 'decoder': {'geom_name': 'rot180', 'colmap_inv': {0: 0, 1: 1}}}] for k in inf_payload.keys()}
+                    raw_pred = {
+                        k: [
+                            {
+                                "texts": ["5 2 2 01 01 10", "5 2 2 01 10 01"],
+                                "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}},
+                            },
+                            {
+                                "texts": ["5 2 2 01 01 10", "5 2 2 01 10 01"],
+                                "decoder": {"geom_name": "rot180", "colmap_inv": {0: 0, 1: 1}},
+                            },
+                        ]
+                        for k in inf_payload
+                    }
                 else:
                     print(f"Running inference on {len(inf_payload)} active tasks...")
-                    inf_settings = build_inference_settings(current_model_settings, model_path_current, airv_enabled_run)
+                    inf_settings = build_inference_settings(
+                        current_model_settings, model_path_current, airv_enabled_run
+                    )
                     try:
-                        error_tracker['total_inference_attempts'] += 1
-                        raw_pred = predict_distributed(model_for_run, inf_payload, list(inf_payload.keys()), inf_settings)
+                        error_tracker["total_inference_attempts"] += 1
+                        raw_pred = predict_distributed(
+                            model_for_run, inf_payload, list(inf_payload.keys()), inf_settings
+                        )
                     except Exception as e:
                         msg = f"Inference failed for {model_basename}: {e}"
                         print(f"🔴 {msg}", file=sys.stderr)
                         traceback.print_exc(file=sys.stderr)
-                        error_tracker['inference_errors'].append({'model': model_basename, 'run': run_num+1, 'error': msg, 'timestamp': time.time()})
-                        error_tracker['current_run_errors'].append(f"Inference: {msg}")
+                        error_tracker["inference_errors"].append(
+                            {"model": model_basename, "run": run_num + 1, "error": msg, "timestamp": time.time()}
+                        )
+                        error_tracker["current_run_errors"].append(f"Inference: {msg}")
                         raw_pred = {}
                     _safe_gpu_clear()
                 print(f"Post-processing {sum(len(v) for v in raw_pred.values())} augmented predictions ...")
                 # Build per-model aggregate only; rebuild global aggregation explicitly after
                 run_delta, _, _ = postprocess_predictions(
-                    raw_pred, model_basename, current_model_settings,
-                    per_run_predictions, per_model_predictions, aggregated_predictions,
-                    model_idx, run_num, counters, enable_self_ens, False
+                    raw_pred,
+                    model_basename,
+                    current_model_settings,
+                    per_run_predictions,
+                    per_model_predictions,
+                    aggregated_predictions,
+                    model_idx,
+                    run_num,
+                    counters,
+                    enable_self_ens,
+                    False,
                 )
                 aggregated_predictions = _rebuild_aggregated_predictions(
                     per_model_predictions, model_ensemble_flags, model_idx, all_task_keys_for_submission
@@ -2117,8 +2489,12 @@ def _process_single_model(
                     print(f"🔒 PRESERVE_FINETUNED_MODEL=True; keeping {RELOAD_PATH}")
             print("Updating submission...")
             make_submission(aggregated_predictions, all_task_keys_for_submission, SUBMISSION_PATH)
-            print(f"\n📊 Scoring progress after Run {run_num+1} ...")
-            run_aug_meta = {"total_model_outputs": counters['total_raw'], "unparseable_outputs": counters['total_raw'] - counters['total_parsed'], "run_info": f"Model {model_basename}, Run {run_num+1}/{num_runs}"}
+            print(f"\n📊 Scoring progress after Run {run_num + 1} ...")
+            run_aug_meta = {
+                "total_model_outputs": counters["total_raw"],
+                "unparseable_outputs": counters["total_raw"] - counters["total_parsed"],
+                "run_info": f"Model {model_basename}, Run {run_num + 1}/{num_runs}",
+            }
             run_log_data = run_logger.run_data
             inter = score_if_solutions_available(
                 SUBMISSION_PATH,
@@ -2130,45 +2506,93 @@ def _process_single_model(
                 skip_visuals=model_scaling_enabled,
             )
             if inter:
-                overall = inter.get('overall_stats', {})
-                overall_score = overall.get('overall_top2_score', 0.0)
-                task_results = inter.get('task_results', [])
-                solved = sum(1 for t in task_results if t.get('task_score', 0) > 0)
-                total_tasks = overall.get('total_tasks', len(all_task_keys_loaded))
+                overall = inter.get("overall_stats", {})
+                overall_score = overall.get("overall_top2_score", 0.0)
+                task_results = inter.get("task_results", [])
+                solved = sum(1 for t in task_results if t.get("task_score", 0) > 0)
+                total_tasks = overall.get("total_tasks", len(all_task_keys_loaded))
                 score_delta = overall_score - last_score
                 solved_delta = solved - last_solved
-                print(f"🎯 Current Score: {overall_score:.3f} ({score_delta:+.3f}) | Solved: {solved}/{total_tasks} ({solved_delta:+d}) ({solved/total_tasks*100:.1f}%)")
-                run_errors = error_tracker['current_run_errors'].copy()
-                error_tracker['current_run_errors'].clear()
-                progress_log.append({'checkpoint': f"Model {model_basename} Run {run_num+1}", 'score': overall_score, 'score_delta': score_delta, 'solved': solved, 'solved_delta': solved_delta, 'total': total_tasks, 'active_remaining': len(active_task_keys), 'time_elapsed': time.time() - start_time, 'errors': run_errors, 'has_errors': len(run_errors) > 0})
+                solved_pct = (solved / total_tasks * 100) if total_tasks else 0.0
+                print(
+                    "🎯 Current Score: "
+                    f"{overall_score:.3f} ({score_delta:+.3f}) | "
+                    f"Solved: {solved}/{total_tasks} ({solved_delta:+d}) ({solved_pct:.1f}%)"
+                )
+                run_errors = error_tracker["current_run_errors"].copy()
+                error_tracker["current_run_errors"].clear()
+                progress_log.append(
+                    {
+                        "checkpoint": f"Model {model_basename} Run {run_num + 1}",
+                        "score": overall_score,
+                        "score_delta": score_delta,
+                        "solved": solved,
+                        "solved_delta": solved_delta,
+                        "total": total_tasks,
+                        "active_remaining": len(active_task_keys),
+                        "time_elapsed": time.time() - start_time,
+                        "errors": run_errors,
+                        "has_errors": len(run_errors) > 0,
+                    }
+                )
                 last_score, last_solved = overall_score, solved
             else:
                 print("📝 No scoring available")
             if active_task_keys:
-                active_task_keys, filt = apply_confidence_filter(aggregated_predictions, active_task_keys, current_model_settings, DATA_PATH)
+                active_task_keys, filt = apply_confidence_filter(
+                    aggregated_predictions, active_task_keys, current_model_settings, DATA_PATH
+                )
                 if filt:
-                    global_filter_stats['total_filtering_calls'] += 1
-                    global_filter_stats['total_tasks_filtered'] = filt['filtered_total']
-                    global_filter_stats['total_correct_filtered'] = filt['filtered_correct']
-                    global_filter_stats['total_remaining_tasks'] = filt['remaining_total']
-                    global_filter_stats['total_correct_remaining'] = filt['remaining_correct']
-                    entry = {'model': model_basename, 'run': run_num+1, 'stage': 'post_scoring', 'filtered_correct': filt['filtered_correct'], 'filtered_total': filt['filtered_total'], 'remaining_correct': filt['remaining_correct'], 'remaining_total': filt['remaining_total'], 'current_threshold': filt['current_threshold'], 'optimal_threshold': filt['optimal_threshold']}
-                    if 'vote_counts' in filt:
-                        entry['vote_counts'] = filt['vote_counts']
-                    global_filter_stats['filtering_history'].append(entry)
+                    global_filter_stats["total_filtering_calls"] += 1
+                    global_filter_stats["total_tasks_filtered"] = filt["filtered_total"]
+                    global_filter_stats["total_correct_filtered"] = filt["filtered_correct"]
+                    global_filter_stats["total_remaining_tasks"] = filt["remaining_total"]
+                    global_filter_stats["total_correct_remaining"] = filt["remaining_correct"]
+                    entry = {
+                        "model": model_basename,
+                        "run": run_num + 1,
+                        "stage": "post_scoring",
+                        "filtered_correct": filt["filtered_correct"],
+                        "filtered_total": filt["filtered_total"],
+                        "remaining_correct": filt["remaining_correct"],
+                        "remaining_total": filt["remaining_total"],
+                        "current_threshold": filt["current_threshold"],
+                        "optimal_threshold": filt["optimal_threshold"],
+                    }
+                    if "vote_counts" in filt:
+                        entry["vote_counts"] = filt["vote_counts"]
+                    global_filter_stats["filtering_history"].append(entry)
             run_dur = time.time() - run_start
             run_stats["duration"] = run_dur
             run_stats["active_tasks_after"] = len(active_task_keys)
             if inter:
-                run_stats["score"] = overall.get('overall_top2_score', 0)
-                run_stats["solved_tasks"] = sum(1 for t in task_results if t.get('task_score', 0) > 0)
-                run_stats["total_tasks"] = overall.get('total_tasks', 0)
+                run_stats["score"] = overall.get("overall_top2_score", 0)
+                run_stats["solved_tasks"] = sum(1 for t in task_results if t.get("task_score", 0) > 0)
+                run_stats["total_tasks"] = overall.get("total_tasks", 0)
             run_logger.log_model_run(logged_model_idx, run_num + 1, run_stats)
-            session_logger.log_run_completion(run_stats.get("score", 0), {'model': model_basename, 'run_number': run_num + 1, 'duration': run_dur, 'solved_tasks': run_stats.get("solved_tasks", 0), 'total_tasks': run_stats.get("total_tasks", 0), 'active_tasks_remaining': len(active_task_keys)})
-            print(f"Run {run_num+1} complete in {run_dur:.1f}s | elapsed {time.time() - start_time:.1f}s | active remaining {len(active_task_keys)}")
+            session_logger.log_run_completion(
+                run_stats.get("score", 0),
+                {
+                    "model": model_basename,
+                    "run_number": run_num + 1,
+                    "duration": run_dur,
+                    "solved_tasks": run_stats.get("solved_tasks", 0),
+                    "total_tasks": run_stats.get("total_tasks", 0),
+                    "active_tasks_remaining": len(active_task_keys),
+                },
+            )
+            elapsed = time.time() - start_time
+            print(
+                f"Run {run_num + 1} complete in {run_dur:.1f}s | "
+                f"elapsed {elapsed:.1f}s | active remaining {len(active_task_keys)}"
+            )
         run_logger.log_model_end(logged_model_idx)
-    print(f"\n🎯 SCORING SUMMARY AFTER MODEL {model_idx+1}/{len(MODEL_PATHS)}: {model_basename}\n{'=' * 60}")
-    model_aug_meta = {"total_model_outputs": counters['total_raw'], "unparseable_outputs": counters['total_raw'] - counters['total_parsed'], "model_info": f"After all runs for {model_basename}"}
+    print(f"\n🎯 SCORING SUMMARY AFTER MODEL {model_idx + 1}/{len(MODEL_PATHS)}: {model_basename}\n{'=' * 60}")
+    model_aug_meta = {
+        "total_model_outputs": counters["total_raw"],
+        "unparseable_outputs": counters["total_raw"] - counters["total_parsed"],
+        "model_info": f"After all runs for {model_basename}",
+    }
     run_log_data = run_logger.run_data
     mres = score_if_solutions_available(
         SUBMISSION_PATH,
@@ -2180,13 +2604,18 @@ def _process_single_model(
         skip_visuals=model_scaling_enabled,
     )
     if mres:
-        overall = mres.get('overall_stats', {})
-        score = overall.get('overall_top2_score', 0.0)
-        top1_score = overall.get('overall_top1_score')
-        task_res = mres.get('task_results', [])
-        solved = sum(1 for t in task_res if t.get('task_score', 0) > 0)
-        total_tasks = overall.get('total_tasks', len(all_task_keys_loaded))
-        print(f"🏆 Final Score: {score:.3f}\n✅ Tasks Solved: {solved}/{total_tasks} ({solved/total_tasks*100:.1f}%)\n🔄 Active Remaining: {len(active_task_keys)}\n{'=' * 60}")
+        overall = mres.get("overall_stats", {})
+        score = overall.get("overall_top2_score", 0.0)
+        top1_score = overall.get("overall_top1_score")
+        task_res = mres.get("task_results", [])
+        solved = sum(1 for t in task_res if t.get("task_score", 0) > 0)
+        total_tasks = overall.get("total_tasks", len(all_task_keys_loaded))
+        solved_pct = (solved / total_tasks * 100) if total_tasks else 0.0
+        print(
+            f"🏆 Final Score: {score:.3f}\n"
+            f"✅ Tasks Solved: {solved}/{total_tasks} ({solved_pct:.1f}%)\n"
+            f"🔄 Active Remaining: {len(active_task_keys)}\n{'=' * 60}"
+        )
     else:
         top1_score = None
         score = None
@@ -2200,7 +2629,7 @@ def _process_single_model(
             print(f"⚠️ Scaling TTFT phase start failed: {exc}")
         else:
             phase_end = time.time()
-            devices_per_host = device_summary.get('devices_per_host')
+            devices_per_host = device_summary.get("devices_per_host")
             host_count = None
             try:
                 if devices_per_host and devices_per_host > 0:
@@ -2208,39 +2637,41 @@ def _process_single_model(
             except Exception:
                 host_count = None
             metrics_row = {
-                'time_start': ttft_phase_context.time_start,
-                'time_end': phase_end,
-                'commit_sha': repo_state.get('commit_sha'),
-                'git_branch': repo_state.get('git_branch'),
-                'git_dirty': repo_state.get('git_dirty'),
-                'host_count': host_count,
-                'devices_per_host': devices_per_host,
-                'world_size': world_size,
-                'device_type': device_summary.get('device_type'),
-                'vram_gb': device_summary.get('vram_gb'),
-                'driver_version': device_summary.get('driver_version'),
-                'cuda_rocm_xla_version': device_summary.get('cuda_rocm_xla_version'),
-                'scaling_enabled': True,
-                'scaling_phases': 'ttft_airv',
-                'model_name': model_basename,
-                'ttt_enabled': ttt_enabled,
-                'airv_enabled': airv_enabled,
-                'items_solved': solved,
-                'items_scored': total_tasks,
-                'items_failed': (total_tasks - solved) if (total_tasks is not None and solved is not None) else None,
-                'top1_pass': top1_score,
-                'top2_pass': score,
-                'beam_size': _S('num_beams', 'inference', 1),
-                'temperature': _S('temperature', 'inference', None),
-                'top_p': _S('top_p', 'inference', None),
-                'dataset_mixture_json': json.dumps({}),
-                'delta_vs_prev_phase_json': json.dumps({}),
-                'determinism_flags_json': json.dumps({'beam_size': _S('num_beams', 'inference', 1)}),
-                'shape_metadata_json': json.dumps({'model_type': _S('model_type', 'general', 'seq2seq')}),
-                'precision_metadata_json': json.dumps({
-                    'use_bf16': _S('use_bf16', 'training', False),
-                    'use_fp16': _S('use_fp16', 'training', False),
-                }),
+                "time_start": ttft_phase_context.time_start,
+                "time_end": phase_end,
+                "commit_sha": repo_state.get("commit_sha"),
+                "git_branch": repo_state.get("git_branch"),
+                "git_dirty": repo_state.get("git_dirty"),
+                "host_count": host_count,
+                "devices_per_host": devices_per_host,
+                "world_size": world_size,
+                "device_type": device_summary.get("device_type"),
+                "vram_gb": device_summary.get("vram_gb"),
+                "driver_version": device_summary.get("driver_version"),
+                "cuda_rocm_xla_version": device_summary.get("cuda_rocm_xla_version"),
+                "scaling_enabled": True,
+                "scaling_phases": "ttft_airv",
+                "model_name": model_basename,
+                "ttt_enabled": ttt_enabled,
+                "airv_enabled": airv_enabled,
+                "items_solved": solved,
+                "items_scored": total_tasks,
+                "items_failed": (total_tasks - solved) if (total_tasks is not None and solved is not None) else None,
+                "top1_pass": top1_score,
+                "top2_pass": score,
+                "beam_size": _S("num_beams", "inference", 1),
+                "temperature": _S("temperature", "inference", None),
+                "top_p": _S("top_p", "inference", None),
+                "dataset_mixture_json": json.dumps({}),
+                "delta_vs_prev_phase_json": json.dumps({}),
+                "determinism_flags_json": json.dumps({"beam_size": _S("num_beams", "inference", 1)}),
+                "shape_metadata_json": json.dumps({"model_type": _S("model_type", "general", "seq2seq")}),
+                "precision_metadata_json": json.dumps(
+                    {
+                        "use_bf16": _S("use_bf16", "training", False),
+                        "use_fp16": _S("use_fp16", "training", False),
+                    }
+                ),
             }
             if ttft_train_metrics:
                 for key, value in ttft_train_metrics.items():
@@ -2249,26 +2680,26 @@ def _process_single_model(
             ood_metrics_final = {}
             if ood_panel_info:
                 ood_metrics_final = _evaluate_ood_panel(
-                    'ttft_airv',
+                    "ttft_airv",
                     model_path_current,
                     current_model_settings,
                     ood_panel_info,
                     airv_enabled=airv_enabled,
                     baseline_score=score,
                 )
-                if ood_metrics_final.get('ood_panel_loss') is not None:
-                    metrics_row['ood_panel_loss'] = ood_metrics_final['ood_panel_loss']
-                if ood_metrics_final.get('ood_offset_vs_indist') is not None:
-                    metrics_row['ood_offset_vs_indist'] = ood_metrics_final['ood_offset_vs_indist']
+                if ood_metrics_final.get("ood_panel_loss") is not None:
+                    metrics_row["ood_panel_loss"] = ood_metrics_final["ood_panel_loss"]
+                if ood_metrics_final.get("ood_offset_vs_indist") is not None:
+                    metrics_row["ood_offset_vs_indist"] = ood_metrics_final["ood_offset_vs_indist"]
             summary_payload = {
-                'run_id': run_logger.run_id,
-                'phase': 'ttft_airv',
-                'model': model_basename,
-                'items_solved': solved,
-                'items_scored': total_tasks,
-                'score_top2': score,
-                'duration_s': phase_end - ttft_phase_context.time_start,
-                'ood_panel_loss': ood_metrics_final.get('ood_panel_loss') if ood_metrics_final else None,
+                "run_id": run_logger.run_id,
+                "phase": "ttft_airv",
+                "model": model_basename,
+                "items_solved": solved,
+                "items_scored": total_tasks,
+                "score_top2": score,
+                "duration_s": phase_end - ttft_phase_context.time_start,
+                "ood_panel_loss": ood_metrics_final.get("ood_panel_loss") if ood_metrics_final else None,
             }
             final_ttft_rows = build_ttft_task_rows(ttt_items, ttft_train_metrics) if ttft_train_metrics else None
             try:
@@ -2302,7 +2733,7 @@ def _maybe_run_refine_after_vote_stage(
     runtime: RuntimeContext,
     tasks: TaskLoadResult,
     state: PipelineState,
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     if not MODEL_PATHS or DISABLE_REFINEMENT:
         return None
 
@@ -2319,14 +2750,14 @@ def _maybe_run_refine_after_vote_stage(
 
         refine_model_path = resolve_refine_model_path(rfv, default_model)
         train_cfg = (MODEL_SETTINGS.get(refine_model_path, {}) or {}).get("training", {})
-        refine_train = (train_cfg.get("refine", {}) or {})
+        refine_train = train_cfg.get("refine", {}) or {}
         steps = int(rfv.get("iterative_steps") or refine_train.get("iterative_steps", 2))
         top_k = int(rfv.get("top_k", 1))
         print(
             f"\n🔧 Refine-After-Vote enabled: refining top-{top_k} per task using "
             f"{os.path.basename(refine_model_path)} (steps={steps})"
         )
-        refine_stage_info: Dict[str, Any] = {
+        refine_stage_info: dict[str, Any] = {
             "model_path": refine_model_path,
             "top_k": top_k,
             "steps": steps,
@@ -2374,8 +2805,8 @@ def _generate_submission_metadata(
     runtime: RuntimeContext,
     tasks: TaskLoadResult,
     state: PipelineState,
-    refine_stage_info: Optional[Dict[str, Any]],
-) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    refine_stage_info: dict[str, Any] | None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     aggregated_predictions = state.aggregated_predictions
     counters = state.counters
     global_aug_stats = state.global_aug_stats
@@ -2396,10 +2827,7 @@ def _generate_submission_metadata(
             f"Decoded & validated (of total raw): {counters['total_valid']} ({dec_total_perc:.2f}%)"
         )
     else:
-        print(
-            f"Parsed by output_to_grid: {counters['total_parsed']}\n"
-            f"Decoded & validated: {counters['total_valid']}"
-        )
+        print(f"Parsed by output_to_grid: {counters['total_parsed']}\nDecoded & validated: {counters['total_valid']}")
 
     overall_stats = {
         "total_raw_outputs": counters["total_raw"],
@@ -2420,7 +2848,7 @@ def _generate_submission_metadata(
         "model_paths_for_tracking": model_paths_for_tracking,
         "ensemble_settings_per_model": [get_ensemble_settings(mp) for mp in model_paths_for_tracking],
     }
-    aug_meta: Dict[str, Any] = {
+    aug_meta: dict[str, Any] = {
         "total_model_outputs": counters["total_raw"],
         "unparseable_outputs": counters["total_raw"] - counters["total_parsed"],
         "total_augmentations_generated": global_aug_stats["total_augmentations_generated"],
@@ -2455,10 +2883,10 @@ def _score_submission_and_update_progress(
     runtime: RuntimeContext,
     tasks: TaskLoadResult,
     state: PipelineState,
-    refine_stage_info: Optional[Dict[str, Any]],
-    aug_meta: Dict[str, Any],
-    granular_data: Dict[str, Any],
-) -> Optional[Dict[str, Any]]:
+    refine_stage_info: dict[str, Any] | None,
+    aug_meta: dict[str, Any],
+    granular_data: dict[str, Any],
+) -> dict[str, Any] | None:
     run_logger = runtime.run_logger
     session_logger = runtime.session_logger
     scaling_collector = runtime.scaling_collector
@@ -2567,7 +2995,13 @@ def _display_progress_summary(runtime: RuntimeContext, state: PipelineState) -> 
     run_logger = runtime.run_logger
 
     print("\n" + "=" * 90 + "\n📊 PROGRESS SUMMARY TABLE\n" + "=" * 90)
-    print(f"{'Checkpoint':<25} {'Score':<8} {'Delta':<8} {'Solved':<8} {'Delta':<6} {'Active':<7} {'Time(s)':<8} {'Status':<9}")
+    print(
+        
+            f"{'Checkpoint':<25} {'Score':<8} {'Delta':<8} "
+            f"{'Solved':<8} {'Delta':<6} {'Active':<7} "
+            f"{'Time(s)':<8} {'Status':<9}"
+        
+    )
     print("-" * 90)
     total_errors = 0
     for entry in progress_log:
@@ -2617,16 +3051,18 @@ def _display_progress_summary(runtime: RuntimeContext, state: PipelineState) -> 
         csv_path = csv_dir / f"{getattr(run_logger, 'run_id', 'run')}_progress.csv"
         with csv_path.open("w", newline="") as handle:
             writer = csv.writer(handle)
-            writer.writerow([
-                "checkpoint",
-                "score",
-                "score_delta",
-                "solved",
-                "solved_delta",
-                "active",
-                "time_seconds",
-                "status",
-            ])
+            writer.writerow(
+                [
+                    "checkpoint",
+                    "score",
+                    "score_delta",
+                    "solved",
+                    "solved_delta",
+                    "active",
+                    "time_seconds",
+                    "status",
+                ]
+            )
             for entry in progress_log:
                 writer.writerow(
                     [
@@ -2656,7 +3092,9 @@ def _finalize_run_artifacts(runtime: RuntimeContext) -> None:
     except Exception as exc:
         print(f"⚠️ Failed to stage scaling artifacts locally: {exc}")
     print(
-        "\n" + "=" * 70 + f"\n✅ COMPLETED: {RUN_TITLE}\n🆔 Run ID: {run_logger.run_id}\n📁 Run logs: {run_logger.run_log_file}"
+        "\n"
+        + "=" * 70
+        + f"\n✅ COMPLETED: {RUN_TITLE}\n🆔 Run ID: {run_logger.run_id}\n📁 Run logs: {run_logger.run_log_file}"
     )
     scoring_vis_dir = "/kaggle/working/scoring_visualizations" if runtime.is_kaggle else "scoring_visualizations"
     if os.path.exists(os.path.join(scoring_vis_dir, "scoring_report.html")):

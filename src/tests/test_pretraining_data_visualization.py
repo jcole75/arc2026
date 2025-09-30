@@ -4,33 +4,45 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable
 import csv
+from datetime import datetime
 import html
 import importlib
 import json
 import os
+from pathlib import Path
 import re
 import sys
-from datetime import datetime
-from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any
 
 import matplotlib
+
 
 # Use a non-interactive backend so we can render images in headless environments.
 matplotlib.use("Agg")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.modules.rearc_pretraining import build_rearc_pretrain_records  # type: ignore
-from src.modules.visuals import (
-    convert_arc_board_string_to_array,
-    convert_nlp_arc_string_to_arc_arrays,
-    plot_riddle_two_rows,
-)
-from src.modules.grid_utils import decode_symbols_in_text
+try:
+    from src.modules.grid_utils import decode_symbols_in_text
+    from src.modules.rearc_pretraining import build_rearc_pretrain_records  # type: ignore
+    from src.modules.visuals import (
+        convert_arc_board_string_to_array,
+        convert_nlp_arc_string_to_arc_arrays,
+        plot_riddle_two_rows,
+    )
+except ModuleNotFoundError:  # pragma: no cover - path fallback for direct invocation
+    if str(PROJECT_ROOT) not in sys.path:
+        sys.path.insert(0, str(PROJECT_ROOT))
+    from src.modules.grid_utils import decode_symbols_in_text
+    from src.modules.rearc_pretraining import build_rearc_pretrain_records  # type: ignore
+    from src.modules.visuals import (
+        convert_arc_board_string_to_array,
+        convert_nlp_arc_string_to_arc_arrays,
+        plot_riddle_two_rows,
+    )
+
 
 # Keys that map directly from the rearc_pretraining config to build_rearc_pretrain_records
 REARC_CONFIG_KEYS = {
@@ -106,16 +118,11 @@ def resolve_module_name(spec: str) -> str:
     """Turn the user-supplied config spec into an importable module path."""
     if spec.endswith(".py"):
         path = Path(spec)
-        if not path.is_absolute():
-            path = (Path.cwd() / path).resolve()
-        else:
-            path = path.resolve()
+        path = (Path.cwd() / path).resolve() if not path.is_absolute() else path.resolve()
         try:
             rel = path.relative_to(PROJECT_ROOT)
         except ValueError as exc:
-            raise ConfigLoadError(
-                f"Config file {path} is outside the repository root ({PROJECT_ROOT})."
-            ) from exc
+            raise ConfigLoadError(f"Config file {path} is outside the repository root ({PROJECT_ROOT}).") from exc
         module = ".".join(rel.with_suffix("").parts)
         return module
 
@@ -126,7 +133,7 @@ def resolve_module_name(spec: str) -> str:
     return spec
 
 
-def load_model_config(module_name: str) -> Tuple[str, Dict[str, Any]]:
+def load_model_config(module_name: str) -> tuple[str, dict[str, Any]]:
     """Import the config module and return (module_name, MODEL_CONFIG)."""
     try:
         module = importlib.import_module(module_name)
@@ -135,13 +142,11 @@ def load_model_config(module_name: str) -> Tuple[str, Dict[str, Any]]:
 
     model_config = getattr(module, "MODEL_CONFIG", None)
     if not isinstance(model_config, dict):
-        raise ConfigLoadError(
-            f"Config module '{module_name}' does not define a MODEL_CONFIG dict."
-        )
+        raise ConfigLoadError(f"Config module '{module_name}' does not define a MODEL_CONFIG dict.")
     return module.__name__, model_config
 
 
-def _resolve_path(path_like: str) -> Optional[Path]:
+def _resolve_path(path_like: str) -> Path | None:
     """Resolve a filesystem path, checking common roots (cwd, repo root)."""
     if not path_like:
         return None
@@ -156,7 +161,7 @@ def _resolve_path(path_like: str) -> Optional[Path]:
     return None
 
 
-def _normalise_record(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _normalise_record(record: dict[str, Any]) -> dict[str, Any] | None:
     """Ensure a record has prompt/correct_answer keys and drop Null entries."""
     prompt = record.get("prompt") or record.get("input") or record.get("question")
     answer = record.get("correct_answer") or record.get("target") or record.get("answer")
@@ -173,8 +178,8 @@ def _normalise_record(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return cleaned
 
 
-def _read_records_from_csv(path: Path, limit: int) -> List[Dict[str, Any]]:
-    records: List[Dict[str, Any]] = []
+def _read_records_from_csv(path: Path, limit: int) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
     with path.open("r", newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
         for row in reader:
@@ -188,8 +193,8 @@ def _read_records_from_csv(path: Path, limit: int) -> List[Dict[str, Any]]:
     return records
 
 
-def _read_records_from_json(path: Path, limit: int) -> List[Dict[str, Any]]:
-    records: List[Dict[str, Any]] = []
+def _read_records_from_json(path: Path, limit: int) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
     with path.open("r", encoding="utf-8") as handle:
         data = json.load(handle)
     if isinstance(data, dict):
@@ -209,8 +214,8 @@ def _read_records_from_json(path: Path, limit: int) -> List[Dict[str, Any]]:
     return records
 
 
-def _read_records_from_jsonl(path: Path, limit: int) -> List[Dict[str, Any]]:
-    records: List[Dict[str, Any]] = []
+def _read_records_from_jsonl(path: Path, limit: int) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             line = line.strip()
@@ -232,7 +237,7 @@ def _read_records_from_jsonl(path: Path, limit: int) -> List[Dict[str, Any]]:
     return records
 
 
-def read_records_from_path(path: Path, limit: int) -> List[Dict[str, Any]]:
+def read_records_from_path(path: Path, limit: int) -> list[dict[str, Any]]:
     suffix = path.suffix.lower()
     if suffix == ".csv":
         return _read_records_from_csv(path, limit)
@@ -243,9 +248,11 @@ def read_records_from_path(path: Path, limit: int) -> List[Dict[str, Any]]:
     raise PretrainingSampleError(f"Unsupported pretraining file format: {path.suffix}")
 
 
-def sample_from_directory(directory: Path, limit: int, verbose: bool = False) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    records: List[Dict[str, Any]] = []
-    files_used: List[str] = []
+def sample_from_directory(
+    directory: Path, limit: int, verbose: bool = False
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    files_used: list[str] = []
     for file_path in sorted(directory.iterdir()):
         if not file_path.is_file():
             continue
@@ -264,24 +271,22 @@ def sample_from_directory(directory: Path, limit: int, verbose: bool = False) ->
         if len(records) >= limit:
             break
     if not records:
-        raise PretrainingSampleError(
-            f"No usable pretraining records found in directory: {directory}"
-        )
+        raise PretrainingSampleError(f"No usable pretraining records found in directory: {directory}")
     return records, {"directory": str(directory), "files_used": files_used}
 
 
 def sample_pretraining_records(
-    config: Dict[str, Any],
+    config: dict[str, Any],
     *,
     records_limit: int,
     puzzle_limit: int,
     verbose: bool = False,
-) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     training_cfg = config.get("training", {})
 
     rearc_cfg = training_cfg.get("rearc_pretraining")
     if isinstance(rearc_cfg, dict) and rearc_cfg.get("enabled"):
-        kwargs: Dict[str, Any] = {}
+        kwargs: dict[str, Any] = {}
         for key in REARC_CONFIG_KEYS:
             if key in rearc_cfg and rearc_cfg[key] is not None:
                 kwargs[key] = rearc_cfg[key]
@@ -333,14 +338,10 @@ def sample_pretraining_records(
     if pretrain_file:
         file_path = _resolve_path(pretrain_file)
         if not file_path or not file_path.is_file():
-            raise PretrainingSampleError(
-                f"Configured pretraining file not found: {pretrain_file}"
-            )
+            raise PretrainingSampleError(f"Configured pretraining file not found: {pretrain_file}")
         records = read_records_from_path(file_path, records_limit)
         if not records:
-            raise PretrainingSampleError(
-                f"No usable pretraining records found in file: {file_path}"
-            )
+            raise PretrainingSampleError(f"No usable pretraining records found in file: {file_path}")
         meta = {
             "source": "pretrain_file",
             "requested_records": records_limit,
@@ -372,7 +373,7 @@ def _decode_grid_tokens(text: str) -> str:
     return _GRID_TOKEN_RE.sub(_replace, text)
 
 
-def _decode_correct_answer_grid(answer: Any) -> Optional[List[List[int]]]:
+def _decode_correct_answer_grid(answer: Any) -> list[list[int]] | None:
     """Convert the encoded correct_answer string back into a grid."""
     if not answer:
         return None
@@ -381,7 +382,7 @@ def _decode_correct_answer_grid(answer: Any) -> Optional[List[List[int]]]:
     if not text:
         return None
 
-    if text.endswith('.'):
+    if text.endswith("."):
         text = text[:-1].strip()
         if not text:
             return None
@@ -403,14 +404,14 @@ def _decode_correct_answer_grid(answer: Any) -> Optional[List[List[int]]]:
         return None
 
     if len(row_tokens) < height:
-        combined = ''.join(row_tokens)
+        combined = "".join(row_tokens)
         if len(combined) < height * width:
             return None
         row_tokens = [combined[i * width : (i + 1) * width] for i in range(height)]
     else:
         row_tokens = row_tokens[:height]
 
-    grid: List[List[int]] = []
+    grid: list[list[int]] = []
     for token in row_tokens:
         row_values = convert_arc_board_string_to_array(token)
         if not isinstance(row_values, list):
@@ -431,7 +432,7 @@ def _decode_correct_answer_grid(answer: Any) -> Optional[List[List[int]]]:
     return grid
 
 
-def _render_arc_visual(record: Dict[str, Any]) -> str:
+def _render_arc_visual(record: dict[str, Any]) -> str:
     """Build an HTML snippet containing an ARC grid visualization for a record."""
     prompt_text = record.get("prompt")
     answer_text = record.get("correct_answer")
@@ -445,9 +446,7 @@ def _render_arc_visual(record: Dict[str, Any]) -> str:
 
     combined_clean = _decode_grid_tokens(combined_text)
     try:
-        train_inputs, train_outputs, test_inputs, test_outputs = convert_nlp_arc_string_to_arc_arrays(
-            combined_clean
-        )
+        train_inputs, train_outputs, test_inputs, test_outputs = convert_nlp_arc_string_to_arc_arrays(combined_clean)
     except Exception:
         return ""
 
@@ -480,17 +479,17 @@ def _render_arc_visual(record: Dict[str, Any]) -> str:
         return ""
 
     return (
-        "<div class=\"field\">"
-        "  <div class=\"field-label\">ARC Visualization</div>"
-        f"  <img class=\"arc-image\" src=\"data:image/png;base64,{image_b64}\" "
-        "alt=\"ARC puzzle visualization\">"
+        '<div class="field">'
+        '  <div class="field-label">ARC Visualization</div>'
+        f'  <img class="arc-image" src="data:image/png;base64,{image_b64}" '
+        'alt="ARC puzzle visualization">'
         "</div>"
     )
 
 
 def render_html(
-    records: List[Dict[str, Any]],
-    metadata: Dict[str, Any],
+    records: list[dict[str, Any]],
+    metadata: dict[str, Any],
     *,
     module_name: str,
     output_dir: Path,
@@ -500,9 +499,7 @@ def render_html(
     filename = f"pretraining_sample_{module_name.split('.')[-1]}.html"
     output_path = output_dir / filename
     if output_path.exists() and not overwrite:
-        raise PretrainingSampleError(
-            f"Refusing to overwrite existing file without --overwrite: {output_path}"
-        )
+        raise PretrainingSampleError(f"Refusing to overwrite existing file without --overwrite: {output_path}")
 
     timestamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
     meta_json = html.escape(json.dumps(metadata, indent=2, sort_keys=True, ensure_ascii=True))
@@ -511,15 +508,11 @@ def render_html(
     for idx, record in enumerate(records, start=1):
         prompt = _escape_text(record.get("prompt", ""))
         answer = _escape_text(record.get("correct_answer", ""))
-        extras = {
-            k: v for k, v in record.items() if k not in {"prompt", "correct_answer"}
-        }
+        extras = {k: v for k, v in record.items() if k not in {"prompt", "correct_answer"}}
         extras_html = ""
         if extras:
             try:
-                extras_json = json.dumps(
-                    extras, indent=2, sort_keys=True, ensure_ascii=True, default=str
-                )
+                extras_json = json.dumps(extras, indent=2, sort_keys=True, ensure_ascii=True, default=str)
             except TypeError:
                 extras_json = json.dumps(
                     {k: str(v) for k, v in extras.items()},
@@ -528,28 +521,23 @@ def render_html(
                     ensure_ascii=True,
                 )
             extras_html = (
-                "<div class=\"field\">"
-                "<div class=\"field-label\">Metadata</div>"
-                f"<pre>{html.escape(extras_json)}</pre>"
-                "</div>"
+                f'<div class="field"><div class="field-label">Metadata</div><pre>{html.escape(extras_json)}</pre></div>'
             )
         arc_html = _render_arc_visual(record)
         record_sections.append(
-            (
-                f"<div class=\"record\">"
-                f"  <div class=\"record-header\">Record #{idx}</div>"
-                f"  <div class=\"field\">"
-                f"    <div class=\"field-label\">Prompt</div>"
-                f"    <pre>{prompt}</pre>"
-                f"  </div>"
-                f"  {arc_html}"
-                f"  <div class=\"field\">"
-                f"    <div class=\"field-label\">Correct Answer</div>"
-                f"    <pre>{answer}</pre>"
-                f"  </div>"
-                f"  {extras_html}"
-                f"</div>"
-            )
+            f'<div class="record">'
+            f'  <div class="record-header">Record #{idx}</div>'
+            f'  <div class="field">'
+            f'    <div class="field-label">Prompt</div>'
+            f"    <pre>{prompt}</pre>"
+            f"  </div>"
+            f"  {arc_html}"
+            f'  <div class="field">'
+            f'    <div class="field-label">Correct Answer</div>'
+            f"    <pre>{answer}</pre>"
+            f"  </div>"
+            f"  {extras_html}"
+            f"</div>"
         )
 
     html_content = f"""
@@ -557,7 +545,7 @@ def render_html(
 <html lang=\"en\">
 <head>
   <meta charset=\"utf-8\">
-  <title>Pretraining Sample – {html.escape(module_name)}</title>
+  <title>Pretraining Sample - {html.escape(module_name)}</title>
   <style>
     body {{
       font-family: Arial, sans-serif;
@@ -632,7 +620,7 @@ def render_html(
       <p><strong>Records:</strong> {len(records)}</p>
       <pre>{meta_json}</pre>
     </div>
-    {''.join(record_sections)}
+    {"".join(record_sections)}
   </div>
 </body>
 </html>

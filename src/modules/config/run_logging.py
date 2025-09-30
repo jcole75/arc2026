@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+from datetime import datetime
 import json
 import os
-import time
-from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+import time
+from typing import Any
 
 from . import env as env_mod
 
@@ -17,21 +17,18 @@ def _run_logs_dir() -> str:
             return False
         return ("{{" in value and "}}" in value) or ("${" in value and "}" in value)
 
-    base = os.environ.get('ARC_LOG_DIR') or os.environ.get('RUN_LOGS_DIR')
+    base = os.environ.get("ARC_LOG_DIR") or os.environ.get("RUN_LOGS_DIR")
     if base and not _contains_unresolved_template(base):
-        d = Path(base) / 'run_logs'
+        d = Path(base) / "run_logs"
     else:
         # Fallback: try to find the actual task directory in /mnt/logs
         task_dir = _find_real_task_dir()
-        if task_dir:
-            d = task_dir / "run_logs"
-        else:
-            d = Path('run_logs')
+        d = task_dir / "run_logs" if task_dir else Path("run_logs")
     d.mkdir(parents=True, exist_ok=True)
     return str(d)
 
 
-def _find_real_task_dir() -> Optional[Path]:
+def _find_real_task_dir() -> Path | None:
     """Find the real task directory when environment variables fail to resolve."""
     logs_base = Path("/mnt/logs")
     if not logs_base.exists():
@@ -62,15 +59,15 @@ def get_run_logs_dir() -> str:
     return _run_logs_dir()
 
 
-def get_all_run_logs(max_file_size_mb: int = 50) -> List[Dict[str, Any]]:
+def get_all_run_logs(max_file_size_mb: int = 50) -> list[dict[str, Any]]:
     logs_dir = _run_logs_dir()
-    run_logs: List[Dict[str, Any]] = []
+    run_logs: list[dict[str, Any]] = []
     max_file_size_bytes = max_file_size_mb * 1024 * 1024
-    for p in sorted(Path(logs_dir).glob('run_*.json'), key=lambda x: x.stat().st_mtime, reverse=True):
+    for p in sorted(Path(logs_dir).glob("run_*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
         try:
             if p.stat().st_size > max_file_size_bytes:
                 continue
-            with p.open('r') as f:
+            with p.open("r") as f:
                 run_logs.append(json.load(f))
         except Exception:
             continue
@@ -79,18 +76,19 @@ def get_all_run_logs(max_file_size_mb: int = 50) -> List[Dict[str, Any]]:
 
 def _new_run_id() -> str:
     import uuid
+
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     return f"run_{ts}_{str(uuid.uuid4())[:8]}"
 
 
 class RunLogger:
-    def __init__(self, run_id: Optional[str] = None):
+    def __init__(self, run_id: str | None = None):
         self.run_id = run_id or _new_run_id()
         self.logs_dir = _run_logs_dir()
         self.file = Path(self.logs_dir) / f"{self.run_id}.json"
         self.run_log_file = str(self.file)
         self.start_time = time.time()
-        self.data: Dict[str, Any] = {
+        self.data: dict[str, Any] = {
             "run_id": self.run_id,
             "run_title": None,  # set by caller via config
             "start_time": self.start_time,
@@ -122,32 +120,44 @@ class RunLogger:
 
     def _save(self):
         try:
-            with self.file.open('w') as f:
+            with self.file.open("w") as f:
                 json.dump(self.data, f, indent=2, default=str)
         except Exception as e:
             print(f"Warning: Failed to save run log: {e}")
 
-    def log_model_start(self, model_path: str, model_settings: Dict[str, Any]) -> int:
-        self.data["models"].append({
-            "model_path": model_path,
-            "model_basename": Path(model_path).name,
-            "start_time": time.time(),
-            "settings": model_settings,
-            "runs": [],
-            "status": "running",
-        })
+    def log_model_start(self, model_path: str, model_settings: dict[str, Any]) -> int:
+        self.data["models"].append(
+            {
+                "model_path": model_path,
+                "model_basename": Path(model_path).name,
+                "start_time": time.time(),
+                "settings": model_settings,
+                "runs": [],
+                "status": "running",
+            }
+        )
         self._save()
         return len(self.data["models"]) - 1
 
-    def log_model_run(self, model_idx: int, run_num: int, run_stats: Dict[str, Any]):
+    def log_model_run(self, model_idx: int, run_num: int, run_stats: dict[str, Any]):
         if model_idx < len(self.data["models"]):
             entry = {
                 "run_number": run_num,
-                **{k: run_stats.get(k) for k in (
-                    "start_time", "duration", "ttt_items", "inference_items",
-                    "active_tasks_before", "active_tasks_after",
-                    "raw_outputs", "parsed_outputs", "valid_outputs",
-                ) if run_stats.get(k) is not None},
+                **{
+                    k: run_stats.get(k)
+                    for k in (
+                        "start_time",
+                        "duration",
+                        "ttt_items",
+                        "inference_items",
+                        "active_tasks_before",
+                        "active_tasks_after",
+                        "raw_outputs",
+                        "parsed_outputs",
+                        "valid_outputs",
+                    )
+                    if run_stats.get(k) is not None
+                },
             }
 
             # Persist scoring metrics when available so downstream reports capture progress accurately
@@ -164,15 +174,15 @@ class RunLogger:
             self.data["models"][model_idx]["status"] = "completed"
             self._save()
 
-    def log_task_stats(self, task_stats: Dict[str, Any]):
+    def log_task_stats(self, task_stats: dict[str, Any]):
         self.data["task_stats"] = task_stats
         self._save()
 
-    def log_overall_stats(self, overall_stats: Dict[str, Any]):
+    def log_overall_stats(self, overall_stats: dict[str, Any]):
         self.data["overall_stats"] = overall_stats
         self._save()
 
-    def log_scoring_results(self, scoring_results: Dict[str, Any]):
+    def log_scoring_results(self, scoring_results: dict[str, Any]):
         self.data["scoring_results"] = scoring_results
         self._save()
 
@@ -185,8 +195,8 @@ class RunLogger:
 
     # Backward-compat shim for older callsites expecting `run_data`
     @property
-    def run_data(self) -> Dict[str, Any]:
+    def run_data(self) -> dict[str, Any]:
         return self.data
 
 
-current_run_logger: Optional[RunLogger] = None
+current_run_logger: RunLogger | None = None

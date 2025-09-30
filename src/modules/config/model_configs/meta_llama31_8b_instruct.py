@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
 from .. import env as env_mod
 from ..model_common import (
@@ -9,58 +9,59 @@ from ..model_common import (
     Z_SCORE_THRESHOLD,
 )
 
-MODEL_PATH = 'meta-llama/Llama-3.1-8B-Instruct'
+
+MODEL_PATH = "meta-llama/Llama-3.1-8B-Instruct"
 DEFAULT_ACTIVE = False
 
-MODEL_CONFIG: Dict[str, Any] = {
-    'general': {
-        'model_type': 'causal_lm',
-        'airv_enabled': True,
-        'ttt_enabled': True,
-        'max_length': 3000,
-        'enable_token_filtering': True,
+MODEL_CONFIG: dict[str, Any] = {
+    "general": {
+        "model_type": "causal_lm",
+        "airv_enabled": True,
+        "ttt_enabled": True,
+        "max_length": 3000,
+        "enable_token_filtering": True,
     },
-    'training': {
-        'self_ensemble_count': 1,
-        'task_group_size': None,
-        'model_averaging': False,
-        'learning_rate': 3e-5,
-        'weight_decay': 0.01,
-        'num_train_epochs': 1,
-        'gradient_accumulation_steps': 8,
-        'gradient_checkpointing': True,
-        'use_bf16': True,
-        'train_batch_size': 6,
-        'target_total_ttt_items': env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else 50000,
-        'logging_steps': 5,
-        'warmup_ratio': 0.1,
-        'dataloader_num_workers': 0,
-        'use_torch_compile': False,
-        'add_gradient_noise': False,
-        'gradient_noise_scale': 0.001,
+    "training": {
+        "self_ensemble_count": 1,
+        "task_group_size": None,
+        "model_averaging": False,
+        "learning_rate": 3e-5,
+        "weight_decay": 0.01,
+        "num_train_epochs": 1,
+        "gradient_accumulation_steps": 8,
+        "gradient_checkpointing": True,
+        "use_bf16": True,
+        "train_batch_size": 6,
+        "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else 50000,
+        "logging_steps": 5,
+        "warmup_ratio": 0.1,
+        "dataloader_num_workers": 0,
+        "use_torch_compile": False,
+        "add_gradient_noise": False,
+        "gradient_noise_scale": 0.001,
     },
-    'inference': {
-        'target_total_inference_items': env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
-        'eval_batch_size': 40,
-        'num_beams': 1,
-        'num_return_sequences': 1,
-        'top_k': 20,
-        'top_p': 0.9,
-        'temperature': 0.8,
-        'z_score_filtering_threshold': Z_SCORE_THRESHOLD,
-        'min_votes_for_single_pred_filter': MIN_VOTES_SINGLE_PRED,
-        'min_votes_for_ambiguous_filter': MIN_VOTES_AMBIGUOUS,
-        'use_mixed_precision_inference': True,
-        'use_diverse_beam_search': False,
-        'oom_reduction_factor': 0.5,
-        'min_batch_size': 1,
-        'max_oom_retries': 3,
+    "inference": {
+        "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
+        "eval_batch_size": 40,
+        "num_beams": 1,
+        "num_return_sequences": 1,
+        "top_k": 20,
+        "top_p": 0.9,
+        "temperature": 0.8,
+        "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
+        "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
+        "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
+        "use_mixed_precision_inference": True,
+        "use_diverse_beam_search": False,
+        "oom_reduction_factor": 0.5,
+        "min_batch_size": 1,
+        "max_oom_retries": 3,
     },
-    'ensembling': {
-        'enable_self_ensemble': True,
-        'enable_model_ensemble': True,
-        'enable_run_tracking': True,
-        'iterative_ensemble_mode': False,
-        'airv_last_cycle_only': False,
+    "ensembling": {
+        "enable_self_ensemble": True,
+        "enable_model_ensemble": True,
+        "enable_run_tracking": True,
+        "iterative_ensemble_mode": False,
+        "airv_last_cycle_only": False,
     },
 }

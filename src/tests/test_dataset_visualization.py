@@ -6,79 +6,84 @@ This replicates the debug mode dataset generation from main.py and creates an in
 Usage: python -m src.tests.test_dataset_visualization [--plots N] [--port PORT] [--no-server]
 """
 
-import sys
-import os
 import argparse
-import json
+import collections
 import csv
 import http.server
+import os
+from pathlib import Path
 import socketserver
-import webbrowser
+import sys
 import threading
 import time
-import collections
-from pathlib import Path
+import webbrowser
+
 
 # Add src to path to import modules
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from src.modules.config import TEST_MODE, TEST_MODE_TTT_ITEMS, TEST_MODE_INFERENCE_ITEMS, get_data_path, TEST_MODE_NUM_TASKS
+import matplotlib
+
+from src.modules.config import TEST_MODE_NUM_TASKS, get_data_path
 from src.modules.data_loader import load_data
 from src.modules.dataset_generator import make_datasets
+from src.modules.transformations import GEOM_FUNCTION_NAMES
 from src.modules.visuals import visualize_nlp_riddle_two_rows
-from src.modules.grid_utils import makeprompt, grid_to_string
-from src.modules.transformations import get_n_augs, GEOM_FUNCTION_NAMES
-import matplotlib
+
+
 # Set non-interactive backend for headless environments
-matplotlib.use('Agg')
+matplotlib.use("Agg")
+import warnings
+
 import matplotlib.pyplot as plt
 import numpy as np
-import warnings
+
+
 # Suppress matplotlib warnings about non-interactive backend
-warnings.filterwarnings('ignore', category=UserWarning, module='matplotlib')
+warnings.filterwarnings("ignore", category=UserWarning, module="matplotlib")
 
 
 def generate_datasets(num_ttt_items=50, num_inference_items=25):
     """
     Generate TTT and Inference datasets similar to main.py debug mode.
-    
+
     Args:
         num_ttt_items: Number of TTT items to generate
         num_inference_items: Number of inference items to generate
-        
+
     Returns:
         tuple: (ttt_items, inference_data, task_data)
     """
-    print(f"🔬 Generating datasets in test mode...")
+    print("🔬 Generating datasets in test mode...")
     print(f"   TTT items: {num_ttt_items}")
     print(f"   Inference items: {num_inference_items}")
-    
+
     # Use the same data path and loading mechanism as main.py
     data_path = get_data_path()
     print(f"📁 Data source: {data_path}")
-    
+
     # Load data with the same limit as main.py in test mode
     task_limit = TEST_MODE_NUM_TASKS
     task_data = load_data(data_path, limit=task_limit, random_seed=42)
-    
+
     if not task_data:
         print(f"❌ No data loaded from {data_path}")
         return None, None, None
-    
+
     task_keys = list(task_data.keys())
     print(f"📋 Loaded {len(task_keys)} tasks from dataset")
-    
+
     # Generate datasets using the same parameters as main.py
-    ttt_items, inference_data, augmentation_stats = make_datasets(
+    ttt_items, inference_data, _augmentation_stats = make_datasets(
         train_data=task_data,
         keys=task_keys,
         target_ttt=num_ttt_items,
         target_inference=num_inference_items,
         max_input_tokens=2048,
         max_target_tokens=512,
-        model_path='local-dummy-model'  # Use dummy model path to avoid tokenizer issues
+        model_path="local-dummy-model",  # Use dummy model path to avoid tokenizer issues
     )
-    
+
     print(f"✅ Generated {len(ttt_items)} TTT items and {len(inference_data)} inference tasks")
     return ttt_items, inference_data, task_data
 
@@ -86,128 +91,127 @@ def generate_datasets(num_ttt_items=50, num_inference_items=25):
 def compute_dataset_statistics(task_data, ttt_items, inference_data):
     """
     Compute comprehensive statistics about the dataset.
-    
+
     Args:
         task_data: Original task data dictionary
         ttt_items: List of TTT items
         inference_data: Dictionary of inference data
-        
+
     Returns:
         dict: Dictionary containing various statistics
     """
     stats = {}
-    
+
     # Original task statistics
     input_sizes = []
     output_sizes = []
     train_pair_counts = []
     test_pair_counts = []
     color_frequencies = collections.defaultdict(int)
-    
-    for task_key, task in task_data.items():
-        train_examples = task.get('train', [])
-        test_examples = task.get('test', [])
-        
+
+    for _task_key, task in task_data.items():
+        train_examples = task.get("train", [])
+        test_examples = task.get("test", [])
+
         train_pair_counts.append(len(train_examples))
         test_pair_counts.append(len(test_examples))
-        
+
         # Analyze input/output grid sizes and colors
         for example in train_examples + test_examples:
-            if 'input' in example:
-                input_grid = example['input']
+            if "input" in example:
+                input_grid = example["input"]
                 input_sizes.append((len(input_grid), len(input_grid[0]) if input_grid else 0))
                 # Count colors in input
                 for row in input_grid:
                     for cell in row:
                         color_frequencies[cell] += 1
-            
-            if 'output' in example:
-                output_grid = example['output']
+
+            if "output" in example:
+                output_grid = example["output"]
                 output_sizes.append((len(output_grid), len(output_grid[0]) if output_grid else 0))
                 # Count colors in output
                 for row in output_grid:
                     for cell in row:
                         color_frequencies[cell] += 1
-    
+
     # Geometric transformation statistics from inference data
     geom_transform_counts = collections.defaultdict(int)
-    for task_key, task_info in inference_data.items():
-        decoders = task_info.get('decs', [])
+    for _task_key, task_info in inference_data.items():
+        decoders = task_info.get("decs", [])
         for decoder in decoders:
             # Extract transformation info from decoder string
             decoder_str = str(decoder)
             for func_name in GEOM_FUNCTION_NAMES.values():
                 if func_name in decoder_str:
                     geom_transform_counts[func_name] += 1
-    
+
     stats = {
-        'total_tasks': len(task_data),
-        'total_ttt_items': len(ttt_items),
-        'total_inference_items': sum(len(task_info.get('tasks', [])) for task_info in inference_data.values()),
-        
-        'input_sizes': input_sizes,
-        'output_sizes': output_sizes,
-        'train_pair_counts': train_pair_counts,
-        'test_pair_counts': test_pair_counts,
-        'color_frequencies': dict(color_frequencies),
-        'geom_transform_counts': dict(geom_transform_counts),
-        
+        "total_tasks": len(task_data),
+        "total_ttt_items": len(ttt_items),
+        "total_inference_items": sum(len(task_info.get("tasks", [])) for task_info in inference_data.values()),
+        "input_sizes": input_sizes,
+        "output_sizes": output_sizes,
+        "train_pair_counts": train_pair_counts,
+        "test_pair_counts": test_pair_counts,
+        "color_frequencies": dict(color_frequencies),
+        "geom_transform_counts": dict(geom_transform_counts),
         # Summary statistics
-        'avg_train_pairs': np.mean(train_pair_counts) if train_pair_counts else 0,
-        'avg_test_pairs': np.mean(test_pair_counts) if test_pair_counts else 0,
-        'avg_input_area': np.mean([h*w for h, w in input_sizes]) if input_sizes else 0,
-        'avg_output_area': np.mean([h*w for h, w in output_sizes]) if output_sizes else 0,
-        'unique_colors': len(color_frequencies),
-        'total_transformations': sum(geom_transform_counts.values())
+        "avg_train_pairs": np.mean(train_pair_counts) if train_pair_counts else 0,
+        "avg_test_pairs": np.mean(test_pair_counts) if test_pair_counts else 0,
+        "avg_input_area": np.mean([h * w for h, w in input_sizes]) if input_sizes else 0,
+        "avg_output_area": np.mean([h * w for h, w in output_sizes]) if output_sizes else 0,
+        "unique_colors": len(color_frequencies),
+        "total_transformations": sum(geom_transform_counts.values()),
     }
-    
+
     return stats
 
 
 def save_datasets_to_csv(ttt_items, inference_data, output_dir="dataset_visualizations"):
     """
     Save datasets to CSV files for inspection.
-    
+
     Args:
         ttt_items: List of TTT items (prompt, correct_answer)
         inference_data: Dictionary of inference data
         output_dir: Directory to save CSV files
     """
     os.makedirs(output_dir, exist_ok=True)
-    
+
     # Save TTT dataset
     ttt_csv_path = os.path.join(output_dir, "ttt_dataset.csv")
-    with open(ttt_csv_path, 'w', newline='', encoding='utf-8') as f:
+    with open(ttt_csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(['key', 'prompt', 'correct_answer'])
-        
+        writer.writerow(["key", "prompt", "correct_answer"])
+
         for i, item in enumerate(ttt_items):
-            prompt = item['prompt']
-            correct_answer = item['target']
-            writer.writerow([f'ttt_item_{i}', prompt, correct_answer])
-    
+            prompt = item["prompt"]
+            correct_answer = item["target"]
+            writer.writerow([f"ttt_item_{i}", prompt, correct_answer])
+
     print(f"📄 Saved TTT dataset: {ttt_csv_path}")
-    
+
     # Save Inference dataset
     inference_csv_path = os.path.join(output_dir, "inference_dataset.csv")
-    with open(inference_csv_path, 'w', newline='', encoding='utf-8') as f:
+    with open(inference_csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(['key', 'prompt', 'decoder'])
-        
+        writer.writerow(["key", "prompt", "decoder"])
+
         for task_key, task_info in inference_data.items():
-            tasks = task_info.get('tasks', [])
-            decoders = task_info.get('decs', [])
-            
-            for aug_idx, (task, decoder) in enumerate(zip(tasks, decoders)):
+            tasks = task_info.get("tasks", [])
+            decoders = task_info.get("decs", [])
+
+            for aug_idx, (task, decoder) in enumerate(zip(tasks, decoders, strict=False)):
                 # Create prompt from task data
                 from src.modules.grid_utils import makeprompt
+
                 try:
                     prompt = makeprompt(task)
                     key = f"{task_key}_aug_{aug_idx}"
                     writer.writerow([key, prompt, str(decoder)])
                 except Exception as e:
                     print(f"⚠️ Error creating prompt for {task_key}_aug_{aug_idx}: {e}")
-    
+
     print(f"📄 Saved Inference dataset: {inference_csv_path}")
     return ttt_csv_path, inference_csv_path
 
@@ -215,215 +219,217 @@ def save_datasets_to_csv(ttt_items, inference_data, output_dir="dataset_visualiz
 def visualize_datasets(ttt_items, inference_data, num_plots=10, output_dir="dataset_visualizations"):
     """
     Generate visualizations for TTT and Inference datasets.
-    
+
     Args:
         ttt_items: List of TTT items
-        inference_data: Dictionary of inference data  
+        inference_data: Dictionary of inference data
         num_plots: Number of items to visualize
         output_dir: Directory to save plot images
-        
+
     Returns:
         tuple: (ttt_plot_files, inference_plot_files)
     """
     os.makedirs(output_dir, exist_ok=True)
-    
+
     ttt_plot_files = []
     inference_plot_files = []
-    
+
     print(f"🎨 Generating {num_plots} TTT visualizations...")
-    
+
     # Visualize TTT items
     for i, item in enumerate(ttt_items[:num_plots]):
         try:
-            prompt = item['prompt']
-            correct_answer = item['target']
+            prompt = item["prompt"]
+            correct_answer = item["target"]
             # Combine prompt and correct_answer to form the complete NLP string
             nlp_string = prompt + correct_answer
-            
+
             # Generate visualization
-            fig = visualize_nlp_riddle_two_rows(
-                nlp_string, 
-                title=f"TTT Item {i}: {nlp_string[:50]}..."
-            )
-            
+            fig = visualize_nlp_riddle_two_rows(nlp_string, title=f"TTT Item {i}: {nlp_string[:50]}...")
+
             if fig:
                 plot_file = os.path.join(output_dir, f"ttt_item_{i:03d}.png")
-                fig.savefig(plot_file, dpi=150, bbox_inches='tight')
+                fig.savefig(plot_file, dpi=150, bbox_inches="tight")
                 plt.close(fig)
                 ttt_plot_files.append((f"ttt_item_{i:03d}.png", f"TTT Item {i}", nlp_string))
                 print(f"   ✅ Saved TTT item {i}")
             else:
                 print(f"   ❌ Failed to visualize TTT item {i}")
-                
+
         except Exception as e:
             print(f"   ❌ Error visualizing TTT item {i}: {e}")
-    
+
     print(f"🎨 Generating {num_plots} Inference visualizations...")
-    
+
     # Visualize Inference items
     count = 0
     for task_key, task_info in inference_data.items():
         if count >= num_plots:
             break
-            
-        tasks = task_info.get('tasks', [])
-        decoders = task_info.get('decs', [])
-        
-        for aug_idx, (task, decoder) in enumerate(zip(tasks, decoders)):
+
+        tasks = task_info.get("tasks", [])
+        decoders = task_info.get("decs", [])
+
+        for aug_idx, (task, decoder) in enumerate(zip(tasks, decoders, strict=False)):
             if count >= num_plots:
                 break
-                
+
             try:
                 from src.modules.grid_utils import makeprompt
+
                 prompt = makeprompt(task)
-                
-                # Generate visualization  
-                fig = visualize_nlp_riddle_two_rows(
-                    prompt,
-                    title=f"Inference {task_key}_aug_{aug_idx}"
-                )
-                
+
+                # Generate visualization
+                fig = visualize_nlp_riddle_two_rows(prompt, title=f"Inference {task_key}_aug_{aug_idx}")
+
                 if fig:
                     plot_file = os.path.join(output_dir, f"inference_item_{count:03d}.png")
-                    fig.savefig(plot_file, dpi=150, bbox_inches='tight')
+                    fig.savefig(plot_file, dpi=150, bbox_inches="tight")
                     plt.close(fig)
-                    inference_plot_files.append((
-                        f"inference_item_{count:03d}.png", 
-                        f"Inference {task_key}_aug_{aug_idx}",
-                        prompt,
-                        str(decoder)
-                    ))
+                    inference_plot_files.append(
+                        (f"inference_item_{count:03d}.png", f"Inference {task_key}_aug_{aug_idx}", prompt, str(decoder))
+                    )
                     print(f"   ✅ Saved Inference item {count}")
                     count += 1
                 else:
                     print(f"   ❌ Failed to visualize {task_key}_aug_{aug_idx}")
-                    
+
             except Exception as e:
                 print(f"   ❌ Error visualizing {task_key}_aug_{aug_idx}: {e}")
-    
+
     return ttt_plot_files, inference_plot_files
 
 
 def generate_statistics_plots(stats, output_dir="dataset_visualizations"):
     """
     Generate histogram plots for dataset statistics.
-    
+
     Args:
         stats: Dictionary of statistics from compute_dataset_statistics
         output_dir: Directory to save plot images
-        
+
     Returns:
         list: List of (filename, title) tuples for generated plots
     """
     os.makedirs(output_dir, exist_ok=True)
     plot_files = []
-    
+
     # Set style for smaller plots
-    plt.style.use('default')
-    
+    plt.style.use("default")
+
     # Input/Output board sizes histogram
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
-    
+
     # Input sizes
-    input_areas = [h*w for h, w in stats['input_sizes']]
-    ax1.hist(input_areas, bins=20, alpha=0.7, color='skyblue', edgecolor='black')
-    ax1.set_xlabel('Grid Area (height × width)')
-    ax1.set_ylabel('Frequency')
-    ax1.set_title('Input Grid Sizes')
+    input_areas = [h * w for h, w in stats["input_sizes"]]
+    ax1.hist(input_areas, bins=20, alpha=0.7, color="skyblue", edgecolor="black")
+    ax1.set_xlabel("Grid Area (height x width)")
+    ax1.set_ylabel("Frequency")
+    ax1.set_title("Input Grid Sizes")
     ax1.grid(True, alpha=0.3)
-    
-    # Output sizes  
-    output_areas = [h*w for h, w in stats['output_sizes']]
-    ax2.hist(output_areas, bins=20, alpha=0.7, color='lightcoral', edgecolor='black')
-    ax2.set_xlabel('Grid Area (height × width)')
-    ax2.set_ylabel('Frequency')
-    ax2.set_title('Output Grid Sizes')
+
+    # Output sizes
+    output_areas = [h * w for h, w in stats["output_sizes"]]
+    ax2.hist(output_areas, bins=20, alpha=0.7, color="lightcoral", edgecolor="black")
+    ax2.set_xlabel("Grid Area (height x width)")
+    ax2.set_ylabel("Frequency")
+    ax2.set_title("Output Grid Sizes")
     ax2.grid(True, alpha=0.3)
-    
+
     plt.tight_layout()
     plot_file = os.path.join(output_dir, "grid_sizes_histogram.png")
-    fig.savefig(plot_file, dpi=120, bbox_inches='tight')
+    fig.savefig(plot_file, dpi=120, bbox_inches="tight")
     plt.close(fig)
     plot_files.append(("grid_sizes_histogram.png", "Grid Sizes Distribution"))
-    
+
     # Train/Test pairs histogram
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
-    
-    ax1.hist(stats['train_pair_counts'], bins=range(max(stats['train_pair_counts'])+2), 
-             alpha=0.7, color='lightgreen', edgecolor='black')
-    ax1.set_xlabel('Number of Training Pairs')
-    ax1.set_ylabel('Number of Tasks')
-    ax1.set_title('Training Pairs per Task')
+
+    ax1.hist(
+        stats["train_pair_counts"],
+        bins=range(max(stats["train_pair_counts"]) + 2),
+        alpha=0.7,
+        color="lightgreen",
+        edgecolor="black",
+    )
+    ax1.set_xlabel("Number of Training Pairs")
+    ax1.set_ylabel("Number of Tasks")
+    ax1.set_title("Training Pairs per Task")
     ax1.grid(True, alpha=0.3)
-    
-    ax2.hist(stats['test_pair_counts'], bins=range(max(stats['test_pair_counts'])+2),
-             alpha=0.7, color='orange', edgecolor='black')
-    ax2.set_xlabel('Number of Test Pairs')
-    ax2.set_ylabel('Number of Tasks')
-    ax2.set_title('Test Pairs per Task')
+
+    ax2.hist(
+        stats["test_pair_counts"],
+        bins=range(max(stats["test_pair_counts"]) + 2),
+        alpha=0.7,
+        color="orange",
+        edgecolor="black",
+    )
+    ax2.set_xlabel("Number of Test Pairs")
+    ax2.set_ylabel("Number of Tasks")
+    ax2.set_title("Test Pairs per Task")
     ax2.grid(True, alpha=0.3)
-    
+
     plt.tight_layout()
     plot_file = os.path.join(output_dir, "train_test_pairs_histogram.png")
-    fig.savefig(plot_file, dpi=120, bbox_inches='tight')
+    fig.savefig(plot_file, dpi=120, bbox_inches="tight")
     plt.close(fig)
     plot_files.append(("train_test_pairs_histogram.png", "Train/Test Pairs Distribution"))
-    
+
     # Color frequency plot
-    if stats['color_frequencies']:
+    if stats["color_frequencies"]:
         fig, ax = plt.subplots(figsize=(8, 4))
-        colors = sorted(stats['color_frequencies'].keys())
-        frequencies = [stats['color_frequencies'][c] for c in colors]
-        
-        bars = ax.bar(colors, frequencies, alpha=0.7, edgecolor='black')
-        ax.set_xlabel('Color ID')
-        ax.set_ylabel('Frequency')
-        ax.set_title('Color Frequency Distribution')
+        colors = sorted(stats["color_frequencies"].keys())
+        frequencies = [stats["color_frequencies"][c] for c in colors]
+
+        bars = ax.bar(colors, frequencies, alpha=0.7, edgecolor="black")
+        ax.set_xlabel("Color ID")
+        ax.set_ylabel("Frequency")
+        ax.set_title("Color Frequency Distribution")
         ax.grid(True, alpha=0.3)
-        
+
         # Color the bars according to ARC color scheme if possible
-        arc_colors = ['black', 'blue', 'red', 'green', 'yellow', 'gray', 'magenta', 'orange', 'lightblue', 'brown']
+        arc_colors = ["black", "blue", "red", "green", "yellow", "gray", "magenta", "orange", "lightblue", "brown"]
         for i, bar in enumerate(bars):
             if i < len(arc_colors):
                 bar.set_color(arc_colors[i])
-        
+
         plt.tight_layout()
         plot_file = os.path.join(output_dir, "color_frequency_histogram.png")
-        fig.savefig(plot_file, dpi=120, bbox_inches='tight')
+        fig.savefig(plot_file, dpi=120, bbox_inches="tight")
         plt.close(fig)
         plot_files.append(("color_frequency_histogram.png", "Color Frequency Distribution"))
-    
+
     # Geometric transformations frequency plot
-    if stats['geom_transform_counts']:
+    if stats["geom_transform_counts"]:
         fig, ax = plt.subplots(figsize=(10, 4))
-        transforms = list(stats['geom_transform_counts'].keys())
-        counts = list(stats['geom_transform_counts'].values())
-        
-        bars = ax.bar(transforms, counts, alpha=0.7, color='mediumpurple', edgecolor='black')
-        ax.set_xlabel('Transformation Type')
-        ax.set_ylabel('Frequency')
-        ax.set_title('Geometric Transformation Usage')
+        transforms = list(stats["geom_transform_counts"].keys())
+        counts = list(stats["geom_transform_counts"].values())
+
+        bars = ax.bar(transforms, counts, alpha=0.7, color="mediumpurple", edgecolor="black")
+        ax.set_xlabel("Transformation Type")
+        ax.set_ylabel("Frequency")
+        ax.set_title("Geometric Transformation Usage")
         ax.grid(True, alpha=0.3)
         plt.xticks(rotation=45)
-        
+
         plt.tight_layout()
         plot_file = os.path.join(output_dir, "geometric_transforms_histogram.png")
-        fig.savefig(plot_file, dpi=120, bbox_inches='tight')
+        fig.savefig(plot_file, dpi=120, bbox_inches="tight")
         plt.close(fig)
         plot_files.append(("geometric_transforms_histogram.png", "Geometric Transformations Usage"))
-    
+
     return plot_files
 
 
 def generate_html_report(ttt_plot_files, inference_plot_files, output_dir="dataset_visualizations"):
     """
     Generate an HTML report with all visualizations.
-    
+
     Args:
         ttt_plot_files: List of TTT plot file info
         inference_plot_files: List of Inference plot file info
         output_dir: Directory containing the plots
-        
+
     Returns:
         str: Path to the generated HTML file
     """
@@ -564,16 +570,19 @@ def generate_html_report(ttt_plot_files, inference_plot_files, output_dir="datas
         
         <div id="ttt-section" class="section">
             <h2>🎯 TTT (Test-Time Training) Dataset</h2>
-            <p>These items are used for meta-learning - teaching the model to infer transformation rules from examples.</p>
+            <p>
+                These items are used for meta-learning—teaching the model to infer transformation
+                rules from examples.
+            </p>
             
             <div class="item-grid">
 """
-    
+
     # Add TTT items
     for filename, title, nlp_string in ttt_plot_files:
         # Truncate long strings for display
         display_string = nlp_string[:200] + "..." if len(nlp_string) > 200 else nlp_string
-        
+
         html_content += f"""
                 <div class="item-card">
                     <div class="item-header ttt-header">{title}</div>
@@ -588,8 +597,8 @@ def generate_html_report(ttt_plot_files, inference_plot_files, output_dir="datas
                     </div>
                 </div>
 """
-    
-    html_content += f"""
+
+    html_content += """
             </div>
         </div>
         
@@ -599,13 +608,13 @@ def generate_html_report(ttt_plot_files, inference_plot_files, output_dir="datas
             
             <div class="item-grid">
 """
-    
+
     # Add Inference items
     for filename, title, prompt, decoder in inference_plot_files:
         # Truncate long strings for display
         display_prompt = prompt[:200] + "..." if len(prompt) > 200 else prompt
         display_decoder = decoder[:100] + "..." if len(decoder) > 100 else decoder
-        
+
         html_content += f"""
                 <div class="item-card">
                     <div class="item-header inference-header">{title}</div>
@@ -624,7 +633,7 @@ def generate_html_report(ttt_plot_files, inference_plot_files, output_dir="datas
                     </div>
                 </div>
 """
-    
+
     html_content += """
             </div>
         </div>
@@ -639,12 +648,12 @@ def generate_html_report(ttt_plot_files, inference_plot_files, output_dir="datas
 </body>
 </html>
 """
-    
+
     # Save HTML file
     html_path = os.path.join(output_dir, "dataset_visualizations.html")
-    with open(html_path, 'w', encoding='utf-8') as f:
+    with open(html_path, "w", encoding="utf-8") as f:
         f.write(html_content)
-    
+
     print(f"📄 HTML report generated: {os.path.abspath(html_path)}")
     return html_path
 
@@ -652,41 +661,41 @@ def generate_html_report(ttt_plot_files, inference_plot_files, output_dir="datas
 def start_web_server(output_dir, port=8000):
     """
     Start a simple HTTP server to serve the visualizations.
-    
+
     Args:
         output_dir: Directory containing the HTML and image files
         port: Port number for the web server
     """
     # Get absolute path to avoid directory confusion
     output_dir = os.path.abspath(output_dir)
-    
+
     class QuietHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=output_dir, **kwargs)
-            
+
         def log_message(self, format, *args):
             # Suppress default logging
             pass
-    
+
     try:
         with socketserver.TCPServer(("", port), QuietHTTPRequestHandler) as httpd:
             print(f"🌐 Starting web server at http://localhost:{port}")
             print(f"📁 Serving files from: {output_dir}")
             print("💡 Press Ctrl+C to stop the server")
-            
+
             # Open browser after a short delay
             def open_browser():
                 time.sleep(1)
                 webbrowser.open(f"http://localhost:{port}/dataset_visualizations.html")
-            
+
             browser_thread = threading.Thread(target=open_browser)
             browser_thread.daemon = True
             browser_thread.start()
-            
+
             httpd.serve_forever()
-            
+
     except KeyboardInterrupt:
-        print(f"\n🛑 Web server stopped")
+        print("\n🛑 Web server stopped")
     except OSError as e:
         if "Address already in use" in str(e):
             print(f"❌ Port {port} is already in use. Try a different port with --port")
@@ -704,46 +713,41 @@ Examples:
   python -m src.tests.test_dataset_visualization --plots 20
   python -m src.tests.test_dataset_visualization --plots 5 --port 8080
   python -m src.tests.test_dataset_visualization --no-server
-        """
+        """,
     )
-    
-    parser.add_argument('--plots', type=int, default=10, 
-                       help='Number of items to visualize (default: 10)')
-    parser.add_argument('--port', type=int, default=8000,
-                       help='Port for web server (default: 8000)')
-    parser.add_argument('--no-server', action='store_true',
-                       help='Generate files but do not start web server')
-    
+
+    parser.add_argument("--plots", type=int, default=10, help="Number of items to visualize (default: 10)")
+    parser.add_argument("--port", type=int, default=8000, help="Port for web server (default: 8000)")
+    parser.add_argument("--no-server", action="store_true", help="Generate files but do not start web server")
+
     args = parser.parse_args()
-    
+
     print("🧪 ARC Dataset Visualization Test")
     print("=" * 50)
-    
+
     # Generate datasets
     ttt_items, inference_data, task_data = generate_datasets(
         num_ttt_items=args.plots * 2,  # Generate more items to have variety
-        num_inference_items=args.plots * 2
+        num_inference_items=args.plots * 2,
     )
-    
+
     if not ttt_items or not inference_data or not task_data:
         print("❌ Failed to generate datasets")
         return
-    
+
     output_dir = "dataset_visualizations"
-    
+
     # Save to CSV files
     save_datasets_to_csv(ttt_items, inference_data, output_dir)
-    
+
     # Generate visualizations
-    ttt_plots, inference_plots = visualize_datasets(
-        ttt_items, inference_data, args.plots, output_dir
-    )
-    
+    ttt_plots, inference_plots = visualize_datasets(ttt_items, inference_data, args.plots, output_dir)
+
     # Generate HTML report (original format)
     html_path = generate_html_report(ttt_plots, inference_plots, output_dir)
-    
+
     if args.no_server:
-        print(f"\n✅ Visualizations complete!")
+        print("\n✅ Visualizations complete!")
         print(f"📄 Open the HTML report in your browser: file://{os.path.abspath(html_path)}")
     else:
         # Start web server

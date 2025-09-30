@@ -1,5 +1,5 @@
-import os
 import json
+import os
 import tempfile
 import unittest
 
@@ -7,27 +7,20 @@ import unittest
 class TestRefineAfterVote(unittest.TestCase):
     def _make_task(self):
         # Build minimal ARC-like task with single train/test example
-        return {
-            'train': [
-                {'input': [[0]], 'output': [[1]]}
-            ],
-            'test': [
-                {'input': [[0]]}
-            ]
-        }
+        return {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[0]]}]}
 
     def test_refine_after_vote_appends_refined(self):
         from src import main as main_mod
         from src.modules import inference_worker as iw
 
         # Aggregated predictions with votes: grid [[1]] appears twice, [[2]] once
-        aggregated = {'task_001': [[[1]], [[2]], [[1]]]}
-        task_data = {'task_001': self._make_task()}
+        aggregated = {"task_001": [[[1]], [[2]], [[1]]]}
+        task_data = {"task_001": self._make_task()}
 
         captured = {}
 
         def fake_get_model(model_path, rank, *args, **kwargs):
-            captured['model_path'] = model_path
+            captured["model_path"] = model_path
             return None, None, None
 
         def fake_refine_iter(model, tokenizer, device, base_prompts, drafts, **kwargs):
@@ -42,34 +35,42 @@ class TestRefineAfterVote(unittest.TestCase):
         try:
             # Run enhancement with masking enabled to exercise the masking path
             rfv = {
-                'apply_masking': True,
-                'mask_frac_start': 0.5,
-                'mask_frac_end': 0.5,
-                'top_k': 1,
+                "apply_masking": True,
+                "mask_frac_start": 0.5,
+                "mask_frac_end": 0.5,
+                "top_k": 1,
             }
-            before = len(aggregated['task_001'])
-            stats = main_mod.refine_after_vote_enhancement(aggregated, task_data, model_path_for_refine='/kaggle/input/codet5-small', top_k=1, steps=2, rfv_settings=rfv)
-            after = len(aggregated['task_001'])
-            self.assertEqual(after, before + 1, 'Refined grid should be appended')
-            self.assertIn('model_path', captured)
+            before = len(aggregated["task_001"])
+            stats = main_mod.refine_after_vote_enhancement(
+                aggregated,
+                task_data,
+                model_path_for_refine="/kaggle/input/codet5-small",
+                top_k=1,
+                steps=2,
+                rfv_settings=rfv,
+            )
+            after = len(aggregated["task_001"])
+            self.assertEqual(after, before + 1, "Refined grid should be appended")
+            self.assertIn("model_path", captured)
             self.assertIsNotNone(stats)
-            self.assertEqual(stats.get('refined_predictions'), 1)
+            self.assertEqual(stats.get("refined_predictions"), 1)
         finally:
             iw.get_model = orig_get_model
             iw.refine_predict_iterative_batch = orig_refine
 
     def test_resolve_refine_model_path_prefers_reload(self):
         from src import main as main_mod
+
         with tempfile.TemporaryDirectory() as tmpd:
             # Create a dummy model indicator file
-            with open(os.path.join(tmpd, 'config.json'), 'w') as f:
-                json.dump({'architectures': []}, f)
+            with open(os.path.join(tmpd, "config.json"), "w") as f:
+                json.dump({"architectures": []}, f)
             # Monkeypatch RELOAD_PATH to point to tmp dir
             old_reload = main_mod.RELOAD_PATH
             main_mod.RELOAD_PATH = tmpd
             try:
-                rfv = {'enabled': True}
-                sel = main_mod.resolve_refine_model_path(rfv, default_model_path='/kaggle/input/base-model')
+                rfv = {"enabled": True}
+                sel = main_mod.resolve_refine_model_path(rfv, default_model_path="/kaggle/input/base-model")
                 self.assertEqual(sel, tmpd)
             finally:
                 main_mod.RELOAD_PATH = old_reload
@@ -77,23 +78,23 @@ class TestRefineAfterVote(unittest.TestCase):
     def test_select_refine_after_vote_source_prefers_enabled_model(self):
         from src import main as main_mod
 
-        model_paths = ['/kaggle/input/codet5-large', '/kaggle/input/codet5-large-v3']
+        model_paths = ["/kaggle/input/codet5-large", "/kaggle/input/codet5-large-v3"]
         model_settings = {
-            '/kaggle/input/codet5-large': {
-                'inference': {
-                    'refine': {
-                        'after_vote': {
-                            'enabled': False,
+            "/kaggle/input/codet5-large": {
+                "inference": {
+                    "refine": {
+                        "after_vote": {
+                            "enabled": False,
                         }
                     }
                 }
             },
-            '/kaggle/input/codet5-large-v3': {
-                'inference': {
-                    'refine': {
-                        'after_vote': {
-                            'enabled': True,
-                            'iterative_steps': 4,
+            "/kaggle/input/codet5-large-v3": {
+                "inference": {
+                    "refine": {
+                        "after_vote": {
+                            "enabled": True,
+                            "iterative_steps": 4,
                         }
                     }
                 }
@@ -101,36 +102,35 @@ class TestRefineAfterVote(unittest.TestCase):
         }
 
         path, rfv = main_mod.select_refine_after_vote_source(model_paths, model_settings)
-        self.assertEqual(path, '/kaggle/input/codet5-large-v3')
-        self.assertTrue(rfv.get('enabled'))
+        self.assertEqual(path, "/kaggle/input/codet5-large-v3")
+        self.assertTrue(rfv.get("enabled"))
 
     def test_refine_during_inference_knob(self):
         from src import main as main_mod
 
         model_cfg = {
-            'training': {
-                'refine': {
-                    'enabled': True,
-                    'iterative_steps': 3,
+            "training": {
+                "refine": {
+                    "enabled": True,
+                    "iterative_steps": 3,
                 }
             },
-            'inference': {
-                'refine': {
-                    'during': {
-                        'enabled': False,
+            "inference": {
+                "refine": {
+                    "during": {
+                        "enabled": False,
                     }
                 }
-            }
+            },
         }
 
-        settings = main_mod.build_inference_settings(model_cfg, 'dummy-model', airv_enabled=False)
-        self.assertFalse(settings.get('use_refine_predict', True))
+        settings = main_mod.build_inference_settings(model_cfg, "dummy-model", airv_enabled=False)
+        self.assertFalse(settings.get("use_refine_predict", True))
         # Flip the knob to ensure override to True works
-        model_cfg['inference']['refine']['during']['enabled'] = True
-        settings_enabled = main_mod.build_inference_settings(model_cfg, 'dummy-model', airv_enabled=False)
-        self.assertTrue(settings_enabled.get('use_refine_predict', False))
+        model_cfg["inference"]["refine"]["during"]["enabled"] = True
+        settings_enabled = main_mod.build_inference_settings(model_cfg, "dummy-model", airv_enabled=False)
+        self.assertTrue(settings_enabled.get("use_refine_predict", False))
 
 
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

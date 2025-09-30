@@ -2,13 +2,16 @@ import os
 from pathlib import Path
 import sys
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+
+try:
+    from src.modules.scaling_logging import PhaseContext, ScalingMetricsCollector, stage_scaling_logs
+except ModuleNotFoundError:  # pragma: no cover - path fallback for direct invocation
+    project_root = Path(__file__).resolve().parents[2]
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+    from src.modules.scaling_logging import PhaseContext, ScalingMetricsCollector, stage_scaling_logs
 
 os.environ.setdefault("ARC_SKIP_SKYLOG_STAGE", "1")
-
-from src.modules.scaling_logging import PhaseContext, ScalingMetricsCollector, stage_scaling_logs
 
 
 def test_finalize_phase_handles_missing_time_values(tmp_path):

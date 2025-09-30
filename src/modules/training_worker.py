@@ -1,34 +1,57 @@
 # File: ./src/modules/training_worker.py
-#!/usr/bin/env python3
+# !/usr/bin/env python3
 """Compact training worker: same features, fewer lines, clearer flow."""
 
 from __future__ import annotations
-import os, sys, time, signal, warnings, logging, argparse, traceback, glob, inspect, json
-from contextlib import nullcontext
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
-sys.stdout.reconfigure(line_buffering=True); sys.stderr.reconfigure(line_buffering=True)
+
+import argparse
+from collections.abc import Iterable
+from contextlib import nullcontext, suppress
+import glob
+import inspect
+import json
+import logging
+import os
+import signal
+import sys
+import time
+import traceback
+from typing import Any
+import warnings
+
+
+sys.stdout.reconfigure(line_buffering=True)
+sys.stderr.reconfigure(line_buffering=True)
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers")
 warnings.filterwarnings("ignore", message=r"Trainer\\.tokenizer is now deprecated.*", category=FutureWarning)
 warnings.filterwarnings("ignore", message=".*copying from a non-meta parameter.*assign=True.*", category=UserWarning)
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 
-import torch, torch.nn as nn
-import statistics
-from torch.optim import AdamW
-from transformers import (
-    AutoConfig, AutoTokenizer,
-    AutoModelForSeq2SeqLM, AutoModelForCausalLM,
-    Seq2SeqTrainingArguments, TrainingArguments,
-    Seq2SeqTrainer, Trainer,
-    DataCollatorForSeq2Seq, get_linear_schedule_with_warmup,
+import statistics  # noqa: E402
+
+import torch  # noqa: E402
+import torch.nn as nn  # noqa: E402
+from torch.optim import AdamW  # noqa: E402
+from transformers import (  # noqa: E402
+    AutoConfig,
+    AutoModelForCausalLM,
+    AutoModelForSeq2SeqLM,
+    AutoTokenizer,
+    DataCollatorForSeq2Seq,
+    Seq2SeqTrainer,
+    Seq2SeqTrainingArguments,
+    Trainer,
+    TrainingArguments,
+    get_linear_schedule_with_warmup,
 )
-from transformers.optimization import Adafactor
-from transformers.modeling_flax_pytorch_utils import (
+from transformers.modeling_flax_pytorch_utils import (  # noqa: E402
     load_flax_checkpoint_in_pytorch_model,
     load_flax_weights_in_pytorch_model,
 )
-from transformers.trainer_callback import TrainerCallback
+from transformers.optimization import Adafactor  # noqa: E402
+from transformers.trainer_callback import TrainerCallback  # noqa: E402
+
 
 _TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(Trainer.__init__).parameters
 _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(Seq2SeqTrainer.__init__).parameters
@@ -36,36 +59,43 @@ _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(S
 # ---------- local imports (module or script mode) ----------
 try:
     from . import config
-    from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
     from .config import env as config_env
+    from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
 except Exception:
     from pathlib import Path
+
     sys.path.insert(0, str(Path(__file__).parent))
     import config
-    from refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
     from config import env as config_env
+    from refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 # ---------- env helpers ----------
-_ENV: Dict[str, Any] = {}
+_ENV: dict[str, Any] = {}
 if hasattr(config_env, "_ENV") and isinstance(config_env._ENV, dict):
     _ENV = {str(k): v for k, v in config_env._ENV.items()}
 
-def _env_str(k: str, d: Optional[str] = None) -> Optional[str]:
+
+def _env_str(k: str, d: str | None = None) -> str | None:
     v = os.environ.get(k, _ENV.get(k))
     v = None if v is None else str(v).strip()
     return v if v else d
 
-def _env_float(k: str) -> Optional[float]:
-    v = os.environ.get(k, _ENV.get(k))
-    if v is None or str(v).strip() == "": return None
-    try: return float(v)
-    except Exception:
-        logger.warning("Invalid float for %s: %s", k, v); return None
 
-def _env_int(k: str, d: Optional[int] = None) -> Optional[int]:
+def _env_float(k: str) -> float | None:
+    v = os.environ.get(k, _ENV.get(k))
+    if v is None or str(v).strip() == "":
+        return None
+    try:
+        return float(v)
+    except Exception:
+        logger.warning("Invalid float for %s: %s", k, v)
+        return None
+
+
+def _env_int(k: str, d: int | None = None) -> int | None:
     v = os.environ.get(k, _ENV.get(k))
     if v is None:
         return d
@@ -86,43 +116,89 @@ def _env_int(k: str, d: Optional[int] = None) -> Optional[int]:
         logger.warning("Invalid int for %s: %s", k, v)
         return d
 
+
 # ---------- Muon helpers ----------
-_MUON_EXCLUDE_DEFAULT = {"bias","layernorm","norm","embedding","embeddings","lm_head"}
-def _normalize_muon_exclusions(ex: Optional[Iterable[str] | str]) -> Set[str]:
-    if ex is None: return set(_MUON_EXCLUDE_DEFAULT)
-    toks = [t.strip().lower() for t in (ex.replace(";", ",").split(",") if isinstance(ex,str) else map(str,ex)) if t.strip()]
+_MUON_EXCLUDE_DEFAULT = {"bias", "layernorm", "norm", "embedding", "embeddings", "lm_head"}
+
+
+def _normalize_muon_exclusions(ex: Iterable[str] | str | None) -> set[str]:
+    if ex is None:
+        return set(_MUON_EXCLUDE_DEFAULT)
+    toks = [
+        t.strip().lower()
+        for t in (ex.replace(";", ",").split(",") if isinstance(ex, str) else map(str, ex))
+        if t.strip()
+    ]
     return set([] if "none" in toks else toks).union(_MUON_EXCLUDE_DEFAULT)
 
-def _is_muon_param(name: str, p: torch.nn.Parameter, excl: Set[str]) -> bool:
-    if p is None or not p.requires_grad or p.ndim < 2: return False
-    if p.shape[-1] <= 1 or p.shape[-2] <= 1: return False
-    ln = name.lower(); return not any(k in ln for k in excl)
 
-def _split_param_groups(trainer, use_muon: bool, excl: Set[str]) -> Tuple[List[torch.nn.Parameter], List[torch.nn.Parameter], List[torch.nn.Parameter]]:
+def _is_muon_param(name: str, p: torch.nn.Parameter, excl: set[str]) -> bool:
+    if p is None or not p.requires_grad or p.ndim < 2:
+        return False
+    if p.shape[-1] <= 1 or p.shape[-2] <= 1:
+        return False
+    ln = name.lower()
+    return not any(k in ln for k in excl)
+
+
+def _split_param_groups(
+    trainer, use_muon: bool, excl: set[str]
+) -> tuple[list[torch.nn.Parameter], list[torch.nn.Parameter], list[torch.nn.Parameter]]:
     decay_names = trainer.get_decay_parameter_names(trainer.model)
     muon, dec, nodec = [], [], []
-    for n,p in trainer.model.named_parameters():
-        if not p.requires_grad: continue
-        if use_muon and _is_muon_param(n,p,excl): muon.append(p); continue
+    for n, p in trainer.model.named_parameters():
+        if not p.requires_grad:
+            continue
+        if use_muon and _is_muon_param(n, p, excl):
+            muon.append(p)
+            continue
         (dec if n in decay_names else nodec).append(p)
     return muon, dec, nodec
 
+
 def _mk_adamw(trainer, dec, nodec):
     groups = []
-    if dec: groups.append({"params": list(dec), "weight_decay": trainer.args.weight_decay})
-    if nodec: groups.append({"params": list(nodec), "weight_decay": 0.0})
-    if not groups: groups = [{"params": [p for p in trainer.model.parameters() if p.requires_grad], "weight_decay": trainer.args.weight_decay}]
-    return AdamW(groups, lr=trainer.args.learning_rate, betas=(0.9,0.999), eps=trainer.args.adam_epsilon, weight_decay=trainer.args.weight_decay)
+    if dec:
+        groups.append({"params": list(dec), "weight_decay": trainer.args.weight_decay})
+    if nodec:
+        groups.append({"params": list(nodec), "weight_decay": 0.0})
+    if not groups:
+        groups = [
+            {
+                "params": [p for p in trainer.model.parameters() if p.requires_grad],
+                "weight_decay": trainer.args.weight_decay,
+            }
+        ]
+    return AdamW(
+        groups,
+        lr=trainer.args.learning_rate,
+        betas=(0.9, 0.999),
+        eps=trainer.args.adam_epsilon,
+        weight_decay=trainer.args.weight_decay,
+    )
+
 
 def _mk_adafactor(trainer, dec, nodec):
     groups = []
-    if dec: groups.append({"params": list(dec), "weight_decay": trainer.args.weight_decay})
-    if nodec: groups.append({"params": list(nodec), "weight_decay": 0.0})
-    if not groups: groups = [{"params": [p for p in trainer.model.parameters() if p.requires_grad], "weight_decay": trainer.args.weight_decay}]
-    return Adafactor(groups, lr=trainer.args.learning_rate, relative_step=False, scale_parameter=False, warmup_init=False)
+    if dec:
+        groups.append({"params": list(dec), "weight_decay": trainer.args.weight_decay})
+    if nodec:
+        groups.append({"params": list(nodec), "weight_decay": 0.0})
+    if not groups:
+        groups = [
+            {
+                "params": [p for p in trainer.model.parameters() if p.requires_grad],
+                "weight_decay": trainer.args.weight_decay,
+            }
+        ]
+    return Adafactor(
+        groups, lr=trainer.args.learning_rate, relative_step=False, scale_parameter=False, warmup_init=False
+    )
+
 
 def _mk_muon(trainer, muon_params, dec, nodec, muon_lr: float, muon_mom: float):
-    if not muon_params: raise ValueError("Muon requested but no eligible parameters found.")
+    if not muon_params:
+        raise ValueError("Muon requested but no eligible parameters found.")
     try:
         import muon as _muon_mod
         from muon import MuonWithAuxAdam, SingleDeviceMuonWithAuxAdam
@@ -130,9 +206,37 @@ def _mk_muon(trainer, muon_params, dec, nodec, muon_lr: float, muon_mom: float):
         raise ImportError("Install muon-optimizer: `pip install muon-optimizer`.") from e
     betas = (0.9, 0.999)
     groups = []
-    if dec:   groups.append({"params": list(dec),   "lr": trainer.args.learning_rate, "betas": betas, "eps": trainer.args.adam_epsilon, "weight_decay": trainer.args.weight_decay, "use_muon": False})
-    if nodec: groups.append({"params": list(nodec), "lr": trainer.args.learning_rate, "betas": betas, "eps": trainer.args.adam_epsilon, "weight_decay": 0.0, "use_muon": False})
-    groups.append({"params": list(muon_params), "lr": float(muon_lr), "momentum": float(muon_mom), "weight_decay": trainer.args.weight_decay, "use_muon": True})
+    if dec:
+        groups.append(
+            {
+                "params": list(dec),
+                "lr": trainer.args.learning_rate,
+                "betas": betas,
+                "eps": trainer.args.adam_epsilon,
+                "weight_decay": trainer.args.weight_decay,
+                "use_muon": False,
+            }
+        )
+    if nodec:
+        groups.append(
+            {
+                "params": list(nodec),
+                "lr": trainer.args.learning_rate,
+                "betas": betas,
+                "eps": trainer.args.adam_epsilon,
+                "weight_decay": 0.0,
+                "use_muon": False,
+            }
+        )
+    groups.append(
+        {
+            "params": list(muon_params),
+            "lr": float(muon_lr),
+            "momentum": float(muon_mom),
+            "weight_decay": trainer.args.weight_decay,
+            "use_muon": True,
+        }
+    )
     dist = torch.distributed.is_available() and torch.distributed.is_initialized()
     base_cls = MuonWithAuxAdam if dist else SingleDeviceMuonWithAuxAdam
 
@@ -145,9 +249,7 @@ def _mk_muon(trainer, muon_params, dec, nodec, muon_lr: float, muon_mom: float):
                     loss = closure()
 
             dist_ready = (
-                base_cls is MuonWithAuxAdam
-                and torch.distributed.is_available()
-                and torch.distributed.is_initialized()
+                base_cls is MuonWithAuxAdam and torch.distributed.is_available() and torch.distributed.is_initialized()
             )
 
             # muon<=0.1.0 has incorrect padding logic for distributed all_gather when the
@@ -180,11 +282,11 @@ def _mk_muon(trainer, muon_params, dec, nodec, muon_lr: float, muon_mom: float):
                             p.mul_(1 - group["lr"] * group["weight_decay"])
                             p.add_(update, alpha=-group["lr"])
                         torch.distributed.all_gather(
-                            params_pad[base_i:base_i + world_size],
+                            params_pad[base_i : base_i + world_size],
                             params_pad[base_i + rank],
                         )
                 else:
-                    beta1, beta2 = group["betas"]
+                    _beta1, _beta2 = group["betas"]
                     for p in group["params"]:
                         state = self.state[p]
                         if len(state) == 0:
@@ -207,34 +309,53 @@ def _mk_muon(trainer, muon_params, dec, nodec, muon_lr: float, muon_mom: float):
 
     return _AccelerateFriendlyMuon(groups)
 
+
 # ---------- loss helpers ----------
 def _token_ce_loss(logits, labels, label_smoothing=0.0):
-    V = logits.size(-1); f = nn.CrossEntropyLoss(ignore_index=-100, reduction="none", label_smoothing=label_smoothing)
+    V = logits.size(-1)
+    f = nn.CrossEntropyLoss(ignore_index=-100, reduction="none", label_smoothing=label_smoothing)
     return f(logits.view(-1, V), labels.view(-1)).view_as(labels)
 
+
 def _token_focal_loss(logits, labels, gamma=2.0, alpha=0.25):
-    B,T,V = logits.shape; lp = torch.nn.functional.log_softmax(logits, dim=-1)
-    lab = labels.clamp(min=0); lp = lp.view(-1,V).gather(1, lab.view(-1,1)).view(B,T)
-    ign = labels.eq(-100); lp = lp.masked_fill(ign, 0.0)
-    p = lp.exp().clamp(min=1e-8, max=1); mod = (1-p)**float(gamma); 
-    if alpha is not None: mod = mod*float(alpha)
-    out = -mod*lp; return out.masked_fill(ign, 0.0)
+    B, T, V = logits.shape
+    lp = torch.nn.functional.log_softmax(logits, dim=-1)
+    lab = labels.clamp(min=0)
+    lp = lp.view(-1, V).gather(1, lab.view(-1, 1)).view(B, T)
+    ign = labels.eq(-100)
+    lp = lp.masked_fill(ign, 0.0)
+    p = lp.exp().clamp(min=1e-8, max=1)
+    mod = (1 - p) ** float(gamma)
+    if alpha is not None:
+        mod = mod * float(alpha)
+    out = -mod * lp
+    return out.masked_fill(ign, 0.0)
+
 
 def _token_weights(labels, proc_or_tok, eos_weight=1.0, pos_scheme="none", pos_max=1.0):
     with torch.no_grad():
-        dev = labels.device; B,T = labels.shape
-        w = torch.ones((B,T), device=dev); ign = labels.eq(-100); w = w.masked_fill(ign, 0.0)
+        dev = labels.device
+        B, T = labels.shape
+        w = torch.ones((B, T), device=dev)
+        ign = labels.eq(-100)
+        w = w.masked_fill(ign, 0.0)
         if pos_scheme != "none" and pos_max and pos_max > 1.0:
-            valid = labels.ne(-100); L = valid.sum(1).clamp(min=1)
-            pos = torch.arange(T, device=dev).unsqueeze(0).expand(B,T)
-            norm = (L-1).clamp(min=1).unsqueeze(1).expand_as(pos)
-            frac = (pos / norm).clamp(0,1)
-            wpos = (1.0 + (pos_max-1.0)*frac) if pos_scheme=="linear" else (pos_max**frac if pos_scheme=="exp" else 1.0)
-            w = torch.where(valid, w*wpos, w)
+            valid = labels.ne(-100)
+            L = valid.sum(1).clamp(min=1)
+            pos = torch.arange(T, device=dev).unsqueeze(0).expand(B, T)
+            norm = (L - 1).clamp(min=1).unsqueeze(1).expand_as(pos)
+            frac = (pos / norm).clamp(0, 1)
+            wpos = (
+                (1.0 + (pos_max - 1.0) * frac)
+                if pos_scheme == "linear"
+                else (pos_max**frac if pos_scheme == "exp" else 1.0)
+            )
+            w = torch.where(valid, w * wpos, w)
         eos_id = getattr(proc_or_tok, "eos_token_id", None)
-        if eos_weight and eos_weight!=1.0 and eos_id is not None:
-            w = torch.where(labels.eq(eos_id), w*float(eos_weight), w)
+        if eos_weight and eos_weight != 1.0 and eos_id is not None:
+            w = torch.where(labels.eq(eos_id), w * float(eos_weight), w)
         return w
+
 
 # ---------- Seq2Seq trainer ----------
 class TokenLoggingMixin:
@@ -259,7 +380,7 @@ class TokenLoggingMixin:
             except Exception:
                 return 1
 
-    def _count_examples(self, inputs: Dict[str, Any]) -> float:
+    def _count_examples(self, inputs: dict[str, Any]) -> float:
         ids = inputs.get("input_ids")
         if isinstance(ids, torch.Tensor):
             return float(ids.size(0))
@@ -268,7 +389,7 @@ class TokenLoggingMixin:
             return float(labels.size(0))
         return 0.0
 
-    def _count_input_tokens(self, inputs: Dict[str, Any]) -> float:
+    def _count_input_tokens(self, inputs: dict[str, Any]) -> float:
         mask = inputs.get("attention_mask")
         if isinstance(mask, torch.Tensor):
             return float(mask.sum().item())
@@ -286,13 +407,13 @@ class TokenLoggingMixin:
             return float(ids.numel())
         return 0.0
 
-    def _count_target_tokens(self, inputs: Dict[str, Any]) -> float:
+    def _count_target_tokens(self, inputs: dict[str, Any]) -> float:
         labels = inputs.get("labels")
         if isinstance(labels, torch.Tensor):
             return float(labels.ne(-100).sum().item())
         return 0.0
 
-    def _update_token_counters(self, inputs: Dict[str, Any]) -> None:
+    def _update_token_counters(self, inputs: dict[str, Any]) -> None:
         try:
             self._init_token_logging()
             state = self._token_log_state  # type: ignore[attr-defined]
@@ -306,7 +427,7 @@ class TokenLoggingMixin:
         except Exception:
             pass
 
-    def get_token_statistics(self) -> Optional[Dict[str, float]]:
+    def get_token_statistics(self) -> dict[str, float] | None:
         state = getattr(self, "_token_log_state", None)
         if not state:
             return None
@@ -319,11 +440,11 @@ class TokenLoggingMixin:
             "last_update": state.get("last_update"),
         }
 
-    def _augment_logs_with_token_metrics(self, logs: Dict[str, Any]) -> Dict[str, Any]:
+    def _augment_logs_with_token_metrics(self, logs: dict[str, Any]) -> dict[str, Any]:
         stats = self.get_token_statistics()
         if not stats:
             return logs
-        updates: Dict[str, Any] = {}
+        updates: dict[str, Any] = {}
         inputs_total = stats.get("input_tokens")
         targets_total = stats.get("target_tokens")
         examples_total = stats.get("examples")
@@ -342,21 +463,39 @@ class TokenLoggingMixin:
 
 
 class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
-    def __init__(self, label_smoothing=0.1, max_grad_norm=1.0, add_gradient_noise=False, gradient_noise_scale=0.001,
-                 loss_variant="standard", focal_gamma=2.0, focal_alpha: Optional[float]=0.25,
-                 eos_weight=1.0, position_weight_scheme="none", position_weight_max=1.0,
-                 optimizer_choice="adamw", muon_learning_rate: Optional[float]=None,
-                 muon_momentum=0.95, muon_exclude_keywords: Optional[Iterable[str] | str]=None, **kw):
+    def __init__(
+        self,
+        label_smoothing=0.1,
+        max_grad_norm=1.0,
+        add_gradient_noise=False,
+        gradient_noise_scale=0.001,
+        loss_variant="standard",
+        focal_gamma=2.0,
+        focal_alpha: float | None = 0.25,
+        eos_weight=1.0,
+        position_weight_scheme="none",
+        position_weight_max=1.0,
+        optimizer_choice="adamw",
+        muon_learning_rate: float | None = None,
+        muon_momentum=0.95,
+        muon_exclude_keywords: Iterable[str] | str | None = None,
+        **kw,
+    ):
         super().__init__(**kw)
-        self.label_smoothing=float(label_smoothing); self.max_grad_norm=float(max_grad_norm)
-        self.add_gradient_noise=bool(add_gradient_noise); self.gradient_noise_scale=float(gradient_noise_scale)
-        self.loss_variant=(loss_variant or "standard").lower(); self.focal_gamma=float(focal_gamma)
-        self.focal_alpha=None if focal_alpha is None else float(focal_alpha)
-        self.eos_weight=float(eos_weight); self.position_weight_scheme=(position_weight_scheme or "none").lower()
-        self.position_weight_max=float(position_weight_max)
-        self.optimizer_choice=(optimizer_choice or "adamw").lower()
-        self.muon_learning_rate=muon_learning_rate; self.muon_momentum=float(muon_momentum)
-        self.muon_exclude_keywords=_normalize_muon_exclusions(muon_exclude_keywords)
+        self.label_smoothing = float(label_smoothing)
+        self.max_grad_norm = float(max_grad_norm)
+        self.add_gradient_noise = bool(add_gradient_noise)
+        self.gradient_noise_scale = float(gradient_noise_scale)
+        self.loss_variant = (loss_variant or "standard").lower()
+        self.focal_gamma = float(focal_gamma)
+        self.focal_alpha = None if focal_alpha is None else float(focal_alpha)
+        self.eos_weight = float(eos_weight)
+        self.position_weight_scheme = (position_weight_scheme or "none").lower()
+        self.position_weight_max = float(position_weight_max)
+        self.optimizer_choice = (optimizer_choice or "adamw").lower()
+        self.muon_learning_rate = muon_learning_rate
+        self.muon_momentum = float(muon_momentum)
+        self.muon_exclude_keywords = _normalize_muon_exclusions(muon_exclude_keywords)
         self._init_token_logging()
         self._reset_runtime_stats()
 
@@ -384,7 +523,7 @@ class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
         if rm.numel() != w.size(0):
             return
         bm = 1.0 - rm
-        per_ex = (weighted.detach().sum(1) / w.detach().sum(1).clamp(min=1e-8))
+        per_ex = weighted.detach().sum(1) / w.detach().sum(1).clamp(min=1e-8)
         self._rt["refine_loss_sum"] += float((per_ex * rm).sum().item())
         self._rt["base_loss_sum"] += float((per_ex * bm).sum().item())
         self._rt["refine_count"] += float(rm.sum().item())
@@ -404,41 +543,50 @@ class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
         self._rt["base_token_total"] += float((token_totals * bm).sum().item())
 
     def compute_loss(self, model, inputs, return_outputs=False, *a, **k):
-        keep = {k:v for k,v in inputs.items() if k in {"input_ids","attention_mask","labels","decoder_input_ids"}}
-        out = model(**{k:v for k,v in keep.items() if k!="labels"}); logits = out.logits; labels = keep.get("labels")
-        if labels is None: return super().compute_loss(model, keep, return_outputs, *a, **k)
+        keep = {k: v for k, v in inputs.items() if k in {"input_ids", "attention_mask", "labels", "decoder_input_ids"}}
+        out = model(**{k: v for k, v in keep.items() if k != "labels"})
+        logits = out.logits
+        labels = keep.get("labels")
+        if labels is None:
+            return super().compute_loss(model, keep, return_outputs, *a, **k)
         preds = logits.argmax(dim=-1)
-        per_tok = _token_focal_loss(logits, labels, self.focal_gamma, self.focal_alpha) if self.loss_variant=="focal" else _token_ce_loss(logits, labels, self.label_smoothing)
+        per_tok = (
+            _token_focal_loss(logits, labels, self.focal_gamma, self.focal_alpha)
+            if self.loss_variant == "focal"
+            else _token_ce_loss(logits, labels, self.label_smoothing)
+        )
         proc = getattr(self, "processing_class", None)
         if proc is None:
             proc = getattr(self, "_tokenizer", None)
         if proc is None:
             proc = self.__dict__.get("tokenizer")
         w = _token_weights(labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max)
-        weighted = per_tok * w; loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
+        weighted = per_tok * w
+        loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
         if model.training:
-            try:
+            with suppress(Exception):
                 self._accum(inputs, w, weighted, preds.detach(), labels.detach())
-            except Exception: pass
-        if return_outputs: out.loss=loss; return (loss, out)
+        if return_outputs:
+            out.loss = loss
+            return (loss, out)
         return loss
 
     def log(self, logs: dict, *a, **k):  # type: ignore[override]
         L = dict(logs or {})
-        if self._rt["total_examples"]>0:
+        if self._rt["total_examples"] > 0:
             rc, bc = self._rt["refine_count"], self._rt["base_count"]
-            L["refine_loss"] = self._rt["refine_loss_sum"]/max(rc,1e-8) if rc>0 else 0.0
-            L["base_loss"]   = self._rt["base_loss_sum"]/max(bc,1e-8) if bc>0 else 0.0
-            L["refine_frac"] = rc/max(self._rt["total_examples"],1e-8)
-            L["refine_examples"], L["base_examples"] = int(round(rc)), int(round(bc))
+            L["refine_loss"] = self._rt["refine_loss_sum"] / max(rc, 1e-8) if rc > 0 else 0.0
+            L["base_loss"] = self._rt["base_loss_sum"] / max(bc, 1e-8) if bc > 0 else 0.0
+            L["refine_frac"] = rc / max(self._rt["total_examples"], 1e-8)
+            L["refine_examples"], L["base_examples"] = round(rc), round(bc)
             acc_pct = refine_acc_pct = base_acc_pct = None
-            if self._rt["token_total"]>0:
+            if self._rt["token_total"] > 0:
                 acc_pct = 100.0 * (self._rt["token_correct"] / max(self._rt["token_total"], 1e-8))
                 L["accuracy_pct"] = acc_pct
-            if self._rt["refine_token_total"]>0:
+            if self._rt["refine_token_total"] > 0:
                 refine_acc_pct = 100.0 * (self._rt["refine_token_correct"] / max(self._rt["refine_token_total"], 1e-8))
                 L["refine_accuracy_pct"] = refine_acc_pct
-            if self._rt["base_token_total"]>0:
+            if self._rt["base_token_total"] > 0:
                 base_acc_pct = 100.0 * (self._rt["base_token_correct"] / max(self._rt["base_token_total"], 1e-8))
                 L["base_accuracy_pct"] = base_acc_pct
             if refine_acc_pct is not None and base_acc_pct is not None:
@@ -452,55 +600,75 @@ class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
         super().log(L, *a, **k)
 
     def create_optimizer(self):
-        if self.optimizer is not None: return self.optimizer
-        use_muon = self.optimizer_choice in {"muon","adamuon"}
+        if self.optimizer is not None:
+            return self.optimizer
+        use_muon = self.optimizer_choice in {"muon", "adamuon"}
         muon, dec, nodec = _split_param_groups(self, use_muon, self.muon_exclude_keywords)
         if use_muon:
             lr = self.muon_learning_rate if self.muon_learning_rate is not None else self.args.learning_rate
             self.optimizer = _mk_muon(self, muon, dec, nodec, lr, self.muon_momentum)
-        elif self.optimizer_choice=="adafactor":
+        elif self.optimizer_choice == "adafactor":
             self.optimizer = _mk_adafactor(self, dec, nodec)
         else:
             self.optimizer = _mk_adamw(self, dec, nodec)
         return self.optimizer
 
-    def create_scheduler(self, num_training_steps: int, optimizer: torch.optim.Optimizer=None):
+    def create_scheduler(self, num_training_steps: int, optimizer: torch.optim.Optimizer = None):
         if self.lr_scheduler is None:
             ws = int(num_training_steps * self.args.warmup_ratio)
             self.lr_scheduler = get_linear_schedule_with_warmup(optimizer or self.optimizer, ws, num_training_steps)
         return self.lr_scheduler
 
     def training_step(self, model, inputs, num_items_in_batch=None):
-        model.train(); inputs = self._prepare_inputs(inputs)
+        model.train()
+        inputs = self._prepare_inputs(inputs)
         self._update_token_counters(inputs)
-        with self.compute_loss_context_manager(): loss = self.compute_loss(model, inputs)
-        if self.args.n_gpu>1: loss = loss.mean()
-        if self.args.gradient_accumulation_steps>1 and not self.deepspeed: loss = loss/self.args.gradient_accumulation_steps
+        with self.compute_loss_context_manager():
+            loss = self.compute_loss(model, inputs)
+        if self.args.n_gpu > 1:
+            loss = loss.mean()
+        if self.args.gradient_accumulation_steps > 1 and not self.deepspeed:
+            loss = loss / self.args.gradient_accumulation_steps
         self.accelerator.backward(loss)
-        if getattr(self, "add_gradient_noise", False) and self.gradient_noise_scale>0:
+        if getattr(self, "add_gradient_noise", False) and self.gradient_noise_scale > 0:
             for p in model.parameters():
-                if p.grad is not None: p.grad.add_(torch.randn_like(p.grad)*self.gradient_noise_scale)
-        if self.max_grad_norm>0:
-            if hasattr(self.accelerator,"clip_grad_norm_"): self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
-            else: torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
-        return loss.detach()/self.args.gradient_accumulation_steps
+                if p.grad is not None:
+                    p.grad.add_(torch.randn_like(p.grad) * self.gradient_noise_scale)
+        if self.max_grad_norm > 0:
+            if hasattr(self.accelerator, "clip_grad_norm_"):
+                self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
+            else:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
+        return loss.detach() / self.args.gradient_accumulation_steps
+
 
 def _retie_embeddings(m):
     try:
-        if hasattr(m,"tie_weights"): m.tie_weights()
-        shared = getattr(m,"shared",None)
-        for emb in [getattr(getattr(m,"encoder",None),"embed_tokens",None), getattr(getattr(m,"decoder",None),"embed_tokens",None)]:
-            if not emb or getattr(getattr(emb,"weight",None),"is_meta",False): continue
-            if shared is not None and not getattr(shared.weight,"is_meta",False) and emb.weight.data_ptr()!=shared.weight.data_ptr():
-                setattr(emb,"weight",shared.weight)
+        if hasattr(m, "tie_weights"):
+            m.tie_weights()
+        shared = getattr(m, "shared", None)
+        for emb in [
+            getattr(getattr(m, "encoder", None), "embed_tokens", None),
+            getattr(getattr(m, "decoder", None), "embed_tokens", None),
+        ]:
+            if not emb or getattr(getattr(emb, "weight", None), "is_meta", False):
+                continue
+            if (
+                shared is not None
+                and not getattr(shared.weight, "is_meta", False)
+                and emb.weight.data_ptr() != shared.weight.data_ptr()
+            ):
+                emb.weight = shared.weight
     except Exception as e:
         print(f"Retie embeddings warn: {e}", flush=True)
 
+
 def _should_from_flax(path: str) -> bool:
-    if not os.path.isdir(path): return False
-    torch_files = ('pytorch_model.bin','model.safetensors','pytorch_model.safetensors','model.bin')
-    has_torch = any(os.path.exists(os.path.join(path,f)) for f in torch_files)
-    return (not has_torch) and os.path.exists(os.path.join(path,"flax_model.msgpack"))
+    if not os.path.isdir(path):
+        return False
+    torch_files = ("pytorch_model.bin", "model.safetensors", "pytorch_model.safetensors", "model.bin")
+    has_torch = any(os.path.exists(os.path.join(path, f)) for f in torch_files)
+    return (not has_torch) and os.path.exists(os.path.join(path, "flax_model.msgpack"))
 
 
 def _load_flax_params_into(model, model_id: str, load_fn):
@@ -541,20 +709,23 @@ def _load_model_and_tokenizer(args, model_id: str):
     # attn impl passthrough from config
     attn_impl = None
     try:
-        ms = getattr(config,"MODEL_SETTINGS",{}).get(model_id,{})
+        ms = getattr(config, "MODEL_SETTINGS", {}).get(model_id, {})
         attn_impl = (ms.get("general") or {}).get("attn_implementation")
-        if attn_impl: print(f"Using attention implementation: {attn_impl}", flush=True)
-    except Exception: pass
+        if attn_impl:
+            print(f"Using attention implementation: {attn_impl}", flush=True)
+    except Exception:
+        pass
 
     model_kwargs = {"trust_remote_code": True}
-    if attn_impl: model_kwargs["attn_implementation"] = attn_impl
+    if attn_impl:
+        model_kwargs["attn_implementation"] = attn_impl
 
     # Autoconfig to detect enc/dec vs causal
     base_cfg = None
     try:
         base_cfg = AutoConfig.from_pretrained(model_id, trust_remote_code=True)
         model_kwargs.setdefault("config", base_cfg)
-        is_encdec = bool(getattr(base_cfg,"is_encoder_decoder",False))
+        is_encdec = bool(getattr(base_cfg, "is_encoder_decoder", False))
         args.model_type = "seq2seq" if is_encdec else "causal_lm"
         args.is_causal_lm = not is_encdec
     except Exception as e:
@@ -562,16 +733,18 @@ def _load_model_and_tokenizer(args, model_id: str):
 
     # Flax hint if only Flax weights present
     if _should_from_flax(model_id):
-        model_kwargs["from_flax"]=True; model_kwargs.setdefault("low_cpu_mem_usage", False)
+        model_kwargs["from_flax"] = True
+        model_kwargs.setdefault("low_cpu_mem_usage", False)
         print("No PyTorch weights; trying from_flax=True", flush=True)
 
     # Load model w/ fallback to manual Flax→PT
-    torch_files = ('pytorch_model.bin','model.safetensors','pytorch_model.safetensors','model.bin')
-    has_torch = any(os.path.exists(os.path.join(model_id,f)) for f in torch_files)
+    torch_files = ("pytorch_model.bin", "model.safetensors", "pytorch_model.safetensors", "model.bin")
+    has_torch = any(os.path.exists(os.path.join(model_id, f)) for f in torch_files)
     need_retie = bool(model_kwargs.get("from_flax"))
 
     def _manual_flax_seq2seq():
         from transformers import FlaxAutoModelForSeq2SeqLM
+
         cfg = base_cfg or AutoConfig.from_pretrained(model_id, trust_remote_code=True)
         mdl = AutoModelForSeq2SeqLM.from_config(cfg)
         _load_flax_params_into(
@@ -581,8 +754,10 @@ def _load_model_and_tokenizer(args, model_id: str):
         )
         _retie_embeddings(mdl)
         return mdl
+
     def _manual_flax_causal():
         from transformers import FlaxAutoModelForCausalLM
+
         cfg = base_cfg or AutoConfig.from_pretrained(model_id, trust_remote_code=True)
         mdl = AutoModelForCausalLM.from_config(cfg)
         _load_flax_params_into(
@@ -594,72 +769,106 @@ def _load_model_and_tokenizer(args, model_id: str):
         return mdl
 
     if args.is_causal_lm:
-        try: model = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
+        try:
+            model = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
         except Exception as e:
-            model = _manual_flax_causal() if (model_kwargs.get("from_flax") and not has_torch) else (_ for _ in ()).throw(e)
+            model = (
+                _manual_flax_causal() if (model_kwargs.get("from_flax") and not has_torch) else (_ for _ in ()).throw(e)
+            )
     else:
-        try: model = AutoModelForSeq2SeqLM.from_pretrained(model_id, **model_kwargs)
+        try:
+            model = AutoModelForSeq2SeqLM.from_pretrained(model_id, **model_kwargs)
         except Exception as e:
-            model = _manual_flax_seq2seq() if (model_kwargs.get("from_flax") and not has_torch) else (_ for _ in ()).throw(e)
-    if need_retie: _retie_embeddings(model)
+            model = (
+                _manual_flax_seq2seq()
+                if (model_kwargs.get("from_flax") and not has_torch)
+                else (_ for _ in ()).throw(e)
+            )
+    if need_retie:
+        _retie_embeddings(model)
 
     # Tokenizers: optional SP dropout for encoder side; deterministic copy for labels if needed
-    sp = {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate} if (args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate>0) else {}
+    sp = (
+        {"enable_sampling": True, "alpha": args.tokenizer_dropout_rate}
+        if (args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate > 0)
+        else {}
+    )
     tok = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True, **sp)
     label_tok = tok
-    if args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate>0 and not args.is_causal_lm:
+    if args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate > 0 and not args.is_causal_lm:
         try:
-            label_tok = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True, use_fast=getattr(tok,"is_fast",False))
-            label_tok.padding_side = getattr(tok,"padding_side", label_tok.padding_side)
-            if getattr(tok,"pad_token",None) and getattr(label_tok,"pad_token",None) is None:
+            label_tok = AutoTokenizer.from_pretrained(
+                model_id, trust_remote_code=True, use_fast=getattr(tok, "is_fast", False)
+            )
+            label_tok.padding_side = getattr(tok, "padding_side", label_tok.padding_side)
+            if getattr(tok, "pad_token", None) and getattr(label_tok, "pad_token", None) is None:
                 label_tok.pad_token = tok.pad_token
             print("Tokenizer dropout: using deterministic label tokenizer.", flush=True)
         except Exception as e:
-            print(f"Label tokenizer fallback: {e}", flush=True); label_tok = tok
+            print(f"Label tokenizer fallback: {e}", flush=True)
+            label_tok = tok
 
     # Causal LM padding defaults
+    if args.is_causal_lm and tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+        print("Set pad_token=eos_token for causal LM", flush=True)
     if args.is_causal_lm:
-        if tok.pad_token is None: tok.pad_token = tok.eos_token; print("Set pad_token=eos_token for causal LM", flush=True)
-        tok.padding_side = "left"; print("padding_side='left' for decoder-only", flush=True)
+        tok.padding_side = "left"
+        print("padding_side='left' for decoder-only", flush=True)
 
     # Device placement
-    if model_kwargs.get("device_map") is None:
-        if torch.cuda.is_available():
-            dev = f"cuda:{os.getenv('LOCAL_RANK','0')}"
-            try: model.to(dev)
-            except NotImplementedError as e:
-                if "meta tensor" in str(e): model = model.to_empty(device=dev)
-                else: raise
+    if model_kwargs.get("device_map") is None and torch.cuda.is_available():
+        dev = f"cuda:{os.getenv('LOCAL_RANK', '0')}"
+        try:
+            model.to(dev)
+        except NotImplementedError as e:
+            if "meta tensor" in str(e):
+                model = model.to_empty(device=dev)
+            else:
+                raise
 
     return model, tok, label_tok
 
+
 # ---------- refine dataset stats ----------
-def _log_refine_dataset_stats(ds, name: str, k: int=3):
+def _log_refine_dataset_stats(ds, name: str, k: int = 3):
     try:
-        if ds is None or not hasattr(ds,"column_names") or "prompt" not in ds.column_names:
-            logger.info(f"[Refine] {name}: no 'prompt' column."); return
-        total = len(ds); 
-        if not total: logger.info(f"[Refine] {name}: empty."); return
-        flags = compute_refine_flags(ds["prompt"]); cnt = sum(flags); frac = (cnt/total if total else 0.0)
-        if cnt==0: print(f" 🔧 Refine prompts in {name}: none of {total}.", flush=True); return
+        if ds is None or not hasattr(ds, "column_names") or "prompt" not in ds.column_names:
+            logger.info(f"[Refine] {name}: no 'prompt' column.")
+            return
+        total = len(ds)
+        if not total:
+            logger.info(f"[Refine] {name}: empty.")
+            return
+        flags = compute_refine_flags(ds["prompt"])
+        cnt = sum(flags)
+        frac = cnt / total if total else 0.0
+        if cnt == 0:
+            print(f" 🔧 Refine prompts in {name}: none of {total}.", flush=True)
+            return
         ex = []
-        for p,f in zip(ds["prompt"], flags):
-            if f and len(ex)<k:
+        for p, f in zip(ds["prompt"], flags, strict=False):
+            if f and len(ex) < k:
                 s = " ".join(p.strip().split())
-                ex.append((s[:117]+"...") if len(s)>120 else s)
-        print(f" 🔧 Refine prompts in {name}: {cnt}/{total} ({frac*100:.1f}%). Examples: {' | '.join(ex) if ex else 'n/a'}", flush=True)
+                ex.append((s[:117] + "...") if len(s) > 120 else s)
+        examples = " | ".join(ex) if ex else "n/a"
+        print(
+            " 🔧 Refine prompts in "
+            f"{name}: {cnt}/{total} ({frac * 100:.1f}%). Examples: {examples}",
+            flush=True,
+        )
     except Exception as e:
         logger.warning(f"[Refine] {name} stats failed: {e}")
 
 
 def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
-    metrics = dict(getattr(train_result, 'metrics', {}) or {})
+    metrics = dict(getattr(train_result, "metrics", {}) or {})
     world_size = 1
     try:
-        world_size = max(1, int(os.environ.get('WORLD_SIZE', '1') or 1))
+        world_size = max(1, int(os.environ.get("WORLD_SIZE", "1") or 1))
     except Exception:
         world_size = 1
-    steps_total = int(getattr(trainer.state, 'global_step', 0) or 0)
+    steps_total = int(getattr(trainer.state, "global_step", 0) or 0)
 
     def _safe_float(val):
         try:
@@ -669,7 +878,7 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         except Exception:
             return None
 
-    train_runtime = _safe_float(metrics.get('train_runtime'))
+    train_runtime = _safe_float(metrics.get("train_runtime"))
     try:
         train_example_count = len(train_ds) if train_ds is not None else None
     except Exception:
@@ -682,7 +891,7 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
             param_count_total += count
             if param.requires_grad:
                 param_count_trainable += count
-            if 'embed' in name.lower():
+            if "embed" in name.lower():
                 param_count_embeddings += count
     except Exception:
         pass
@@ -690,8 +899,8 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
 
     tokens_total_dataset = None
     try:
-        input_ids_column = token_train['input_ids']
-        if hasattr(input_ids_column, 'to_pylist'):
+        input_ids_column = token_train["input_ids"]
+        if hasattr(input_ids_column, "to_pylist"):
             input_ids_column = input_ids_column.to_pylist()
         tokens_total_dataset = int(sum(len(ids) for ids in input_ids_column))
     except Exception:
@@ -713,11 +922,11 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         ttok = token_stats.get("target_tokens")
         ex_seen = token_stats.get("examples")
         if itok and itok > 0:
-            tokens_seen = int(round(itok))
+            tokens_seen = round(itok)
         if ttok and ttok > 0:
-            target_tokens_seen = int(round(ttok))
+            target_tokens_seen = round(ttok)
         if ex_seen and ex_seen > 0:
-            examples_seen = int(round(ex_seen))
+            examples_seen = round(ex_seen)
         start_t, end_t = token_stats.get("start_time"), token_stats.get("last_update")
         if start_t and end_t and end_t > start_t:
             token_wall_time = end_t - start_t
@@ -727,12 +936,18 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
     runtime_for_throughput = train_runtime if train_runtime else token_wall_time
 
     tokens_per_step = (tokens_total / steps_total) if tokens_total is not None and steps_total else None
-    throughput_tokens_per_s = (tokens_total / runtime_for_throughput) if tokens_total is not None and runtime_for_throughput else None
-    examples_per_s = (examples_effective / runtime_for_throughput) if (examples_effective and runtime_for_throughput) else None
-    seq_len_effective_mean = (tokens_total / examples_effective) if (tokens_total is not None and examples_effective) else None
+    throughput_tokens_per_s = (
+        (tokens_total / runtime_for_throughput) if tokens_total is not None and runtime_for_throughput else None
+    )
+    examples_per_s = (
+        (examples_effective / runtime_for_throughput) if (examples_effective and runtime_for_throughput) else None
+    )
+    seq_len_effective_mean = (
+        (tokens_total / examples_effective) if (tokens_total is not None and examples_effective) else None
+    )
     context_length = None
     try:
-        context_length = int(args.max_length if getattr(args, 'is_causal_lm', False) else args.max_input_length)
+        context_length = int(args.max_length if getattr(args, "is_causal_lm", False) else args.max_input_length)
     except Exception:
         context_length = None
 
@@ -743,7 +958,7 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
     grad_clip_hits = 0
     grad_clip_den = 0
     try:
-        max_grad_norm = float(args.max_grad_norm) if getattr(args, 'max_grad_norm', None) else None
+        max_grad_norm = float(args.max_grad_norm) if getattr(args, "max_grad_norm", None) else None
     except Exception:
         max_grad_norm = None
 
@@ -751,28 +966,28 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         for entry in trainer.state.log_history:
             if not isinstance(entry, dict):
                 continue
-            if 'loss' in entry:
+            if "loss" in entry:
                 try:
-                    val = float(entry['loss'])
+                    val = float(entry["loss"])
                     loss_history.append(val)
-                    step_val = entry.get('step')
+                    step_val = entry.get("step")
                     if step_val is not None:
                         step_loss_pairs.append((int(step_val), val))
                 except Exception:
                     pass
-            if 'grad_norm' in entry:
+            if "grad_norm" in entry:
                 try:
-                    g = float(entry['grad_norm'])
+                    g = float(entry["grad_norm"])
                     grad_norms.append(g)
                     grad_clip_den += 1
                     if max_grad_norm is not None and g >= max_grad_norm:
                         grad_clip_hits += 1
                 except Exception:
                     pass
-            if 'eval_loss' in entry:
+            if "eval_loss" in entry:
                 try:
-                    eval_val = float(entry['eval_loss'])
-                    step_val = entry.get('step')
+                    eval_val = float(entry["eval_loss"])
+                    step_val = entry.get("step")
                     if step_val is not None:
                         eval_loss_pairs.append((int(step_val), eval_val))
                 except Exception:
@@ -787,7 +1002,7 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
 
     loss_train_min = min(loss_history) if loss_history else None
     loss_train_first = loss_history[0] if loss_history else None
-    loss_train_final = _safe_float(metrics.get('train_loss'))
+    loss_train_final = _safe_float(metrics.get("train_loss"))
     if loss_train_final is None and loss_history:
         loss_train_final = loss_history[-1]
 
@@ -834,7 +1049,7 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
     grad_noise_scale = None
     bcrit_estimate = None
     if grad_norm_mean and grad_norm_mean > 0 and grad_norm_std is not None and global_batch:
-        grad_noise_scale = (grad_norm_std ** 2) / max(grad_norm_mean ** 2, 1e-12)
+        grad_noise_scale = (grad_norm_std**2) / max(grad_norm_mean**2, 1e-12)
         bcrit_estimate = max(grad_noise_scale * global_batch, 1e-3)
 
     b_over_bcrit = None
@@ -857,71 +1072,79 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
     if compute_c_raw is not None:
         compute_columns_used = "C=6*N_trainable*B*steps;Cmin=C/(1+B/Bcrit_est)"
 
-    train_samples_per_second = examples_per_s if examples_per_s is not None else _safe_float(metrics.get('train_samples_per_second'))
-    train_tokens_per_second = throughput_tokens_per_s if throughput_tokens_per_s is not None else _safe_float(metrics.get('train_tokens_per_second'))
+    train_samples_per_second = (
+        examples_per_s if examples_per_s is not None else _safe_float(metrics.get("train_samples_per_second"))
+    )
+    train_tokens_per_second = (
+        throughput_tokens_per_s
+        if throughput_tokens_per_s is not None
+        else _safe_float(metrics.get("train_tokens_per_second"))
+    )
 
     metrics_payload = {
-        'steps_total': steps_total if steps_total else None,
-        'microbatches': int(args.gradient_accumulation_steps),
-        'global_batch_size_effective': global_batch,
-        'tokens_total': tokens_total,
-        'tokens_per_step': tokens_per_step,
-        'throughput_tokens_per_s': throughput_tokens_per_s,
-        'examples_per_s': examples_per_s,
-        'seq_len_effective_mean': seq_len_effective_mean,
-        'context_length': context_length,
-        'loss_train_final': loss_train_final,
-        'loss_train_min': loss_train_min,
-        'train_loss_first': loss_train_first,
-        'ttft_train_loss_delta': (loss_train_final - loss_train_first) if (loss_train_final is not None and loss_train_first is not None) else None,
-        'loss_eval_min': eval_loss_min,
-        'loss_eval_at_min_step': loss_eval_at_min_step,
-        'eval_steps': eval_steps,
-        'train_runtime': train_runtime,
-        'train_samples_per_second': train_samples_per_second,
-        'train_steps_per_second': _safe_float(metrics.get('train_steps_per_second')),
-        'train_tokens_per_second': train_tokens_per_second,
-        'ttft_batch_size': int(args.per_device_train_batch_size),
-        'ttft_lr': _safe_float(args.learning_rate),
-        'ttft_time_s': train_runtime,
-        'ttft_tokens': tokens_total,
-        'ttft_steps': steps_total if steps_total else None,
-        'ttft_dataset_examples': train_example_count,
-        'train_examples_seen': examples_seen,
-        'num_input_tokens_seen': tokens_seen,
-        'num_target_tokens_seen': target_tokens_seen,
-        'device_hours': device_hours,
-        'grad_norm_mean': grad_norm_mean,
-        'grad_norm_std': grad_norm_std,
-        'grad_clip_hit_rate': grad_clip_hit_rate,
-        'param_count_total': param_count_total or None,
-        'param_count_trainable': param_count_trainable or None,
-        'param_count_embeddings': param_count_embeddings or None,
-        'param_count_non_embedding': param_count_non_embedding or None,
-        'compute_c_raw': compute_c_raw,
-        'compute_cmin': compute_cmin,
-        'compute_columns_used': compute_columns_used,
-        'tflops_per_device_est': tflops_per_device,
-        'flops_total_est': flops_total_est,
-        'Bcrit_estimate': bcrit_estimate,
-        'B_over_Bcrit': b_over_bcrit,
-        'Smin_estimate': smin_estimate,
-        'Emin_estimate': emin_estimate,
-        'convergence_factor': convergence_factor,
-        'grad_noise_scale': grad_noise_scale,
+        "steps_total": steps_total if steps_total else None,
+        "microbatches": int(args.gradient_accumulation_steps),
+        "global_batch_size_effective": global_batch,
+        "tokens_total": tokens_total,
+        "tokens_per_step": tokens_per_step,
+        "throughput_tokens_per_s": throughput_tokens_per_s,
+        "examples_per_s": examples_per_s,
+        "seq_len_effective_mean": seq_len_effective_mean,
+        "context_length": context_length,
+        "loss_train_final": loss_train_final,
+        "loss_train_min": loss_train_min,
+        "train_loss_first": loss_train_first,
+        "ttft_train_loss_delta": (loss_train_final - loss_train_first)
+        if (loss_train_final is not None and loss_train_first is not None)
+        else None,
+        "loss_eval_min": eval_loss_min,
+        "loss_eval_at_min_step": loss_eval_at_min_step,
+        "eval_steps": eval_steps,
+        "train_runtime": train_runtime,
+        "train_samples_per_second": train_samples_per_second,
+        "train_steps_per_second": _safe_float(metrics.get("train_steps_per_second")),
+        "train_tokens_per_second": train_tokens_per_second,
+        "ttft_batch_size": int(args.per_device_train_batch_size),
+        "ttft_lr": _safe_float(args.learning_rate),
+        "ttft_time_s": train_runtime,
+        "ttft_tokens": tokens_total,
+        "ttft_steps": steps_total if steps_total else None,
+        "ttft_dataset_examples": train_example_count,
+        "train_examples_seen": examples_seen,
+        "num_input_tokens_seen": tokens_seen,
+        "num_target_tokens_seen": target_tokens_seen,
+        "device_hours": device_hours,
+        "grad_norm_mean": grad_norm_mean,
+        "grad_norm_std": grad_norm_std,
+        "grad_clip_hit_rate": grad_clip_hit_rate,
+        "param_count_total": param_count_total or None,
+        "param_count_trainable": param_count_trainable or None,
+        "param_count_embeddings": param_count_embeddings or None,
+        "param_count_non_embedding": param_count_non_embedding or None,
+        "compute_c_raw": compute_c_raw,
+        "compute_cmin": compute_cmin,
+        "compute_columns_used": compute_columns_used,
+        "tflops_per_device_est": tflops_per_device,
+        "flops_total_est": flops_total_est,
+        "Bcrit_estimate": bcrit_estimate,
+        "B_over_Bcrit": b_over_bcrit,
+        "Smin_estimate": smin_estimate,
+        "Emin_estimate": emin_estimate,
+        "convergence_factor": convergence_factor,
+        "grad_noise_scale": grad_noise_scale,
     }
     try:
-        if isinstance(getattr(train_result, 'metrics', None), dict):
+        if isinstance(getattr(train_result, "metrics", None), dict):
             if tokens_seen is not None:
-                train_result.metrics['num_input_tokens_seen'] = tokens_seen
+                train_result.metrics["num_input_tokens_seen"] = tokens_seen
             if target_tokens_seen is not None:
-                train_result.metrics['num_target_tokens_seen'] = target_tokens_seen
+                train_result.metrics["num_target_tokens_seen"] = target_tokens_seen
             if train_tokens_per_second is not None:
-                train_result.metrics['train_tokens_per_second'] = train_tokens_per_second
+                train_result.metrics["train_tokens_per_second"] = train_tokens_per_second
             if train_samples_per_second is not None:
-                train_result.metrics['train_samples_per_second'] = train_samples_per_second
+                train_result.metrics["train_samples_per_second"] = train_samples_per_second
             if examples_seen is not None:
-                train_result.metrics['train_examples_seen'] = examples_seen
+                train_result.metrics["train_examples_seen"] = examples_seen
     except Exception:
         pass
     return metrics_payload
@@ -935,49 +1158,83 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
         if args.enable_token_filtering and not args.filter_tokens_early:
             tinp = tokenizer(inp, truncation=False, padding=False)
             ttgt = label_tokenizer(tgt, truncation=False, padding=False)
-            L = [(len(a)<=args.max_input_length and len(b)<=args.max_target_length) for a,b in zip(tinp["input_ids"], ttgt["input_ids"])]
-            if not any(L): return {"input_ids":[], "attention_mask":[], "labels":[], "is_refine":[]}
-            inp = [x for x,m in zip(inp,L) if m]; tgt = [x for x,m in zip(tgt,L) if m]
+            L = [
+                (len(a) <= args.max_input_length and len(b) <= args.max_target_length)
+                for a, b in zip(tinp["input_ids"], ttgt["input_ids"], strict=False)
+            ]
+            if not any(L):
+                return {"input_ids": [], "attention_mask": [], "labels": [], "is_refine": []}
+            inp = [x for x, m in zip(inp, L, strict=False) if m]
+            tgt = [x for x, m in zip(tgt, L, strict=False) if m]
         model_in = tokenizer(inp, max_length=args.max_input_length, truncation=True, padding=False)
         flags = compute_refine_flags(inp)
-        ctx = label_tokenizer.as_target_tokenizer() if hasattr(label_tokenizer,"as_target_tokenizer") else nullcontext()
+        ctx = (
+            label_tokenizer.as_target_tokenizer() if hasattr(label_tokenizer, "as_target_tokenizer") else nullcontext()
+        )
         with ctx:
-            lbl_ids = label_tokenizer(tgt, max_length=args.max_target_length, truncation=True, padding=False)["input_ids"]
+            lbl_ids = label_tokenizer(tgt, max_length=args.max_target_length, truncation=True, padding=False)[
+                "input_ids"
+            ]
         pad_id = label_tokenizer.pad_token_id if label_tokenizer.pad_token_id is not None else tokenizer.pad_token_id
-        labels = [[(t if (pad_id is None or t!=pad_id) else -100) for t in row] for row in lbl_ids]
-        model_in["labels"] = labels; model_in["is_refine"] = flags; return model_in
+        labels = [[(t if (pad_id is None or t != pad_id) else -100) for t in row] for row in lbl_ids]
+        model_in["labels"] = labels
+        model_in["is_refine"] = flags
+        return model_in
+
     return fn
+
 
 def _prep_causal(args, tokenizer):
     def fn(ex):
         inp, tgt = ex["prompt"], ex["correct_answer"]
         texts, plen, flags = [], [], []
-        for p,t in zip(inp,tgt):
-            combo, pfx, is_ref = prepare_causal_prompt_with_target(p,t)
-            texts.append(combo); plen.append(len(tokenizer(pfx, add_special_tokens=False)["input_ids"])); flags.append(1 if is_ref else 0)
+        for p, t in zip(inp, tgt, strict=False):
+            combo, pfx, is_ref = prepare_causal_prompt_with_target(p, t)
+            texts.append(combo)
+            plen.append(len(tokenizer(pfx, add_special_tokens=False)["input_ids"]))
+            flags.append(1 if is_ref else 0)
         model_in = tokenizer(texts, max_length=args.max_length, truncation=True, padding=False)
         labels = []
-        for ids, L in zip(model_in["input_ids"], plen):
+        for ids, L in zip(model_in["input_ids"], plen, strict=False):
             lab = ids.copy()
-            for j in range(min(L,len(lab))): lab[j] = -100
+            for j in range(min(L, len(lab))):
+                lab[j] = -100
             labels.append(lab)
-        model_in["labels"] = labels; model_in["is_refine"]=flags; return model_in
+        model_in["labels"] = labels
+        model_in["is_refine"] = flags
+        return model_in
+
     return fn
+
 
 # ---------- collator for causal LM ----------
 class DataCollatorForCausalLM:
-    def __init__(self, tokenizer, pad_to_multiple_of: Optional[int]=None, return_tensors="pt"):
-        self.tokenizer = tokenizer; self.pad_to_multiple_of = pad_to_multiple_of; self.return_tensors = return_tensors
-    def __call__(self, feats: List[Dict[str, Any]]) -> Dict[str, Any]:
-        ids = [f["input_ids"] for f in feats]; labels = [f["labels"] for f in feats]; flags = [f.get("is_refine",0) for f in feats]
-        batch = self.tokenizer.pad({"input_ids": ids}, padding=True, pad_to_multiple_of=self.pad_to_multiple_of, return_tensors=self.return_tensors)
-        L = batch["input_ids"].shape[1]; lab = [row + [-100]*(L-len(row)) for row in labels]
-        batch["labels"] = torch.tensor(lab, dtype=torch.long); batch["is_refine"] = torch.tensor(flags, dtype=torch.float32); return batch
+    def __init__(self, tokenizer, pad_to_multiple_of: int | None = None, return_tensors="pt"):
+        self.tokenizer = tokenizer
+        self.pad_to_multiple_of = pad_to_multiple_of
+        self.return_tensors = return_tensors
+
+    def __call__(self, feats: list[dict[str, Any]]) -> dict[str, Any]:
+        ids = [f["input_ids"] for f in feats]
+        labels = [f["labels"] for f in feats]
+        flags = [f.get("is_refine", 0) for f in feats]
+        batch = self.tokenizer.pad(
+            {"input_ids": ids},
+            padding=True,
+            pad_to_multiple_of=self.pad_to_multiple_of,
+            return_tensors=self.return_tensors,
+        )
+        L = batch["input_ids"].shape[1]
+        lab = [row + [-100] * (L - len(row)) for row in labels]
+        batch["labels"] = torch.tensor(lab, dtype=torch.long)
+        batch["is_refine"] = torch.tensor(flags, dtype=torch.float32)
+        return batch
+
 
 # ---------- timeout ----------
 # Public timeout helpers (mirrors inference worker naming)
 def timeout_handler(*_):
-    print(f"[Rank {os.getenv('LOCAL_RANK','N/A')}] Training timeout, exiting...", flush=True)
+    print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Training timeout, exiting...", flush=True)
     sys.exit(1)
 
 
@@ -985,59 +1242,102 @@ def setup_timeout(seconds: int):
     signal.signal(signal.SIGALRM, timeout_handler)
     signal.alarm(int(seconds))
 
+
 # ---------- CSV callback ----------
 class CSVLoggingCallback(TrainerCallback):
-    def __init__(self, out_dir: Optional[str], model_name: str, lr: float, ctx: int, run_id: Optional[str]):
+    def __init__(self, out_dir: str | None, model_name: str, lr: float, ctx: int, run_id: str | None):
         self.enabled = bool(out_dir)
-        if not self.enabled: return
+        if not self.enabled:
+            return
         os.makedirs(out_dir, exist_ok=True)
-        ts = time.strftime("%Y%m%d_%H%M%S"); safe = model_name.replace("/","_")
+        ts = time.strftime("%Y%m%d_%H%M%S")
+        safe = model_name.replace("/", "_")
         self.step_log_path = os.path.join(out_dir, f"training_steps_{run_id or ts}_{safe}.csv")
         self.overall_path = os.path.join(out_dir, "training_overall.csv")
         self.meta = {"model_name": model_name, "learning_rate": lr, "context_size": ctx, "run_id": run_id or ts}
+
     def on_log(self, args, state, control, logs=None, **kw):
-        if not self.enabled or not logs: return
-        row = {"timestamp": time.time(), "step": state.global_step, "loss": logs.get("loss", logs.get("train_loss")),
-               "learning_rate": logs.get("learning_rate"), "epoch": logs.get("epoch"), **self.meta}
+        if not self.enabled or not logs:
+            return
+        row = {
+            "timestamp": time.time(),
+            "step": state.global_step,
+            "loss": logs.get("loss", logs.get("train_loss")),
+            "learning_rate": logs.get("learning_rate"),
+            "epoch": logs.get("epoch"),
+            **self.meta,
+        }
         try:
-            import csv, os
+            import csv
+            import os
+
             write_header = not os.path.exists(self.step_log_path)
             with open(self.step_log_path, "a", newline="") as f:
-                w = csv.DictWriter(f, fieldnames=list(row.keys())); 
-                if write_header: w.writeheader()
+                w = csv.DictWriter(f, fieldnames=list(row.keys()))
+                if write_header:
+                    w.writeheader()
                 w.writerow(row)
         except Exception as e:
             print(f"CSV step log warn: {e}", flush=True)
 
+
 # ---------- main ----------
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model_path", required=True); p.add_argument("--train_data_path", required=True); p.add_argument("--reload_path", required=True)
-    p.add_argument("--timeout", type=int, default=3600); p.add_argument("--num_train_epochs", type=float, default=3.0)
-    p.add_argument("--per_device_train_batch_size", type=int, default=1); p.add_argument("--per_device_eval_batch_size", type=int, default=3)
-    p.add_argument("--gradient_accumulation_steps", type=int, default=1); p.add_argument("--learning_rate", type=float, default=5e-5)
+    p.add_argument("--model_path", required=True)
+    p.add_argument("--train_data_path", required=True)
+    p.add_argument("--reload_path", required=True)
+    p.add_argument("--timeout", type=int, default=3600)
+    p.add_argument("--num_train_epochs", type=float, default=3.0)
+    p.add_argument("--per_device_train_batch_size", type=int, default=1)
+    p.add_argument("--per_device_eval_batch_size", type=int, default=3)
+    p.add_argument("--gradient_accumulation_steps", type=int, default=1)
+    p.add_argument("--learning_rate", type=float, default=5e-5)
     p.add_argument("--weight_decay", type=float, default=0.01)
     env_opt = (_env_str("ARC_TORCH_OPTIMIZER") or _env_str("ARC_OPTIMIZER") or "adamw").lower()
-    env_opt = env_opt if env_opt in {"adamw","muon","adamuon","adafactor"} else "adamw"
-    p.add_argument("--optimizer", type=str, default=env_opt, choices=["adamw","muon","adamuon","adafactor"])
+    env_opt = env_opt if env_opt in {"adamw", "muon", "adamuon", "adafactor"} else "adamw"
+    p.add_argument("--optimizer", type=str, default=env_opt, choices=["adamw", "muon", "adamuon", "adafactor"])
     p.add_argument("--muon_learning_rate", type=float, default=_env_float("ARC_TORCH_MUON_LR"))
     p.add_argument("--muon_momentum", type=float, default=_env_float("ARC_TORCH_MUON_MOMENTUM") or 0.95)
-    p.add_argument("--muon_exclude_keywords", type=str, default=_env_str("ARC_TORCH_MUON_EXCLUDE","bias,layernorm,norm,embedding,embeddings,lm_head"))
-    p.add_argument("--warmup_ratio", type=float, default=0.1); p.add_argument("--save_steps", type=int, default=_env_int("SAVE_STEPS", 500)); p.add_argument("--logging_steps", type=int, default=100)
-    p.add_argument("--max_input_length", type=int, default=2048); p.add_argument("--max_target_length", type=int, default=600)
-    p.add_argument("--enable_token_filtering", action="store_true"); p.add_argument("--filter_tokens_early", action="store_true")
-    p.add_argument("--use_mixed_precision", action="store_true"); p.add_argument("--use_gradient_checkpointing", action="store_true")
-    p.add_argument("--tokenizer_dropout_enabled", action="store_true"); p.add_argument("--tokenizer_dropout_rate", type=float, default=0.1)
-    p.add_argument("--dataloader_num_workers", type=int, default=0); p.add_argument("--use_bf16", action="store_true")
-    p.add_argument("--seed", type=int, default=42); p.add_argument("--label_smoothing", type=float, default=0.1)
-    p.add_argument("--max_grad_norm", type=float, default=1.0); p.add_argument("--eval_strategy", type=str, default="no", choices=["steps","epoch","no"])
-    p.add_argument("--eval_steps", type=int, default=500); p.add_argument("--save_strategy", type=str, default="no", choices=["steps","epoch","no"])
-    p.add_argument("--max_steps", type=int, default=-1); p.add_argument("--log_dir", type=str, default=None); p.add_argument("--run_id", type=str, default=None); p.add_argument("--metrics_output", type=str, default=None)
-    p.add_argument("--is_causal_lm", action="store_true"); p.add_argument("--model_type", type=str, default="seq2seq", choices=["seq2seq","causal_lm"])
-    p.add_argument("--max_length", type=int, default=4096); p.add_argument("--add_gradient_noise", action="store_true"); p.add_argument("--gradient_noise_scale", type=float, default=0.001)
-    p.add_argument("--loss_variant", type=str, default="standard", choices=["standard","focal"]); p.add_argument("--focal_gamma", type=float, default=2.0)
-    p.add_argument("--focal_alpha", type=float, default=0.25); p.add_argument("--eos_weight", type=float, default=1.0)
-    p.add_argument("--position_weight_scheme", type=str, default="none", choices=["none","linear","exp"]); p.add_argument("--position_weight_max", type=float, default=1.0)
+    p.add_argument(
+        "--muon_exclude_keywords",
+        type=str,
+        default=_env_str("ARC_TORCH_MUON_EXCLUDE", "bias,layernorm,norm,embedding,embeddings,lm_head"),
+    )
+    p.add_argument("--warmup_ratio", type=float, default=0.1)
+    p.add_argument("--save_steps", type=int, default=_env_int("SAVE_STEPS", 500))
+    p.add_argument("--logging_steps", type=int, default=100)
+    p.add_argument("--max_input_length", type=int, default=2048)
+    p.add_argument("--max_target_length", type=int, default=600)
+    p.add_argument("--enable_token_filtering", action="store_true")
+    p.add_argument("--filter_tokens_early", action="store_true")
+    p.add_argument("--use_mixed_precision", action="store_true")
+    p.add_argument("--use_gradient_checkpointing", action="store_true")
+    p.add_argument("--tokenizer_dropout_enabled", action="store_true")
+    p.add_argument("--tokenizer_dropout_rate", type=float, default=0.1)
+    p.add_argument("--dataloader_num_workers", type=int, default=0)
+    p.add_argument("--use_bf16", action="store_true")
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--label_smoothing", type=float, default=0.1)
+    p.add_argument("--max_grad_norm", type=float, default=1.0)
+    p.add_argument("--eval_strategy", type=str, default="no", choices=["steps", "epoch", "no"])
+    p.add_argument("--eval_steps", type=int, default=500)
+    p.add_argument("--save_strategy", type=str, default="no", choices=["steps", "epoch", "no"])
+    p.add_argument("--max_steps", type=int, default=-1)
+    p.add_argument("--log_dir", type=str, default=None)
+    p.add_argument("--run_id", type=str, default=None)
+    p.add_argument("--metrics_output", type=str, default=None)
+    p.add_argument("--is_causal_lm", action="store_true")
+    p.add_argument("--model_type", type=str, default="seq2seq", choices=["seq2seq", "causal_lm"])
+    p.add_argument("--max_length", type=int, default=4096)
+    p.add_argument("--add_gradient_noise", action="store_true")
+    p.add_argument("--gradient_noise_scale", type=float, default=0.001)
+    p.add_argument("--loss_variant", type=str, default="standard", choices=["standard", "focal"])
+    p.add_argument("--focal_gamma", type=float, default=2.0)
+    p.add_argument("--focal_alpha", type=float, default=0.25)
+    p.add_argument("--eos_weight", type=float, default=1.0)
+    p.add_argument("--position_weight_scheme", type=str, default="none", choices=["none", "linear", "exp"])
+    p.add_argument("--position_weight_max", type=float, default=1.0)
     p.add_argument("--last_top2_score", type=float, default=None)
     args = p.parse_args()
 
@@ -1054,123 +1354,214 @@ def main():
 
     setup_timeout(args.timeout)
     try:
-        print(f"LOSS_SETTINGS: variant={args.loss_variant} label_smoothing={args.label_smoothing} focal_gamma={args.focal_gamma} focal_alpha={args.focal_alpha} eos_weight={args.eos_weight} pos_scheme={args.position_weight_scheme} pos_max={args.position_weight_max}", flush=True)
+        print(
+            "LOSS_SETTINGS: "
+            f"variant={args.loss_variant} label_smoothing={args.label_smoothing} "
+            f"focal_gamma={args.focal_gamma} focal_alpha={args.focal_alpha} "
+            f"eos_weight={args.eos_weight} pos_scheme={args.position_weight_scheme} "
+            f"pos_max={args.position_weight_max}",
+            flush=True,
+        )
         print(f"Loading model from {args.model_path}...", flush=True)
 
         model, tokenizer, label_tokenizer = _load_model_and_tokenizer(args, args.model_path)
         print(f"Tokenizer pad_id={tokenizer.pad_token_id} eos_id={tokenizer.eos_token_id}", flush=True)
-        if not args.is_causal_lm: print(f"Decoder start id: {getattr(model.config,'decoder_start_token_id',None)}", flush=True)
+        if not args.is_causal_lm:
+            print(f"Decoder start id: {getattr(model.config, 'decoder_start_token_id', None)}", flush=True)
 
         # gradient checkpointing (non-reentrant for DDP)
         if args.use_gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):
-            model.gradient_checkpointing_enable(); 
-            if hasattr(model,"encoder"): model.encoder.gradient_checkpointing = True
-            if hasattr(model,"decoder"): model.decoder.gradient_checkpointing = True
-            print(f"[Rank {os.getenv('LOCAL_RANK','N/A')}] Enabled non-reentrant gradient checkpointing.", flush=True)
+            model.gradient_checkpointing_enable()
+            if hasattr(model, "encoder"):
+                model.encoder.gradient_checkpointing = True
+            if hasattr(model, "decoder"):
+                model.decoder.gradient_checkpointing = True
+            print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Enabled non-reentrant gradient checkpointing.", flush=True)
 
         # datasets
         from datasets import load_from_disk
+
         ds = load_from_disk(args.train_data_path)
-        if "train" in ds: train_ds, eval_ds = ds["train"], ds.get("test", None)
-        else: train_ds, eval_ds = ds, None
-        if args.eval_strategy!="no" and (eval_ds is None or len(eval_ds)==0):
-            n = max(50, min(int(0.1*len(train_ds)), 500)); eval_ds = train_ds.select(range(min(n, len(train_ds))))
+        if "train" in ds:
+            train_ds, eval_ds = ds["train"], ds.get("test", None)
+        else:
+            train_ds, eval_ds = ds, None
+        if args.eval_strategy != "no" and (eval_ds is None or len(eval_ds) == 0):
+            n = max(50, min(int(0.1 * len(train_ds)), 500))
+            eval_ds = train_ds.select(range(min(n, len(train_ds))))
             train_ds = train_ds.select(range(min(n, len(train_ds)), len(train_ds)))
-        args.log_dir = args.log_dir or os.environ.get("ARC_TRAINING_LOG_DIR") or (os.environ.get("ARC_LOG_DIR") and os.path.join(os.environ["ARC_LOG_DIR"],"training_logs")) or "training_logs"
+        args.log_dir = (
+            args.log_dir
+            or os.environ.get("ARC_TRAINING_LOG_DIR")
+            or (os.environ.get("ARC_LOG_DIR") and os.path.join(os.environ["ARC_LOG_DIR"], "training_logs"))
+            or "training_logs"
+        )
         print(f"Train={len(train_ds)} Eval={0 if eval_ds is None else len(eval_ds)}", flush=True)
-        _log_refine_dataset_stats(train_ds, "train"); 
-        if eval_ds is not None: _log_refine_dataset_stats(eval_ds, "eval")
+        _log_refine_dataset_stats(train_ds, "train")
+        if eval_ds is not None:
+            _log_refine_dataset_stats(eval_ds, "eval")
         if args.last_top2_score is not None:
             try:
                 last_score_val = float(args.last_top2_score)
-                print(f"📈 Previous ensemble top-2 score: {last_score_val:.3f} ({last_score_val*100:.2f}%)", flush=True)
+                print(
+                    f"📈 Previous ensemble top-2 score: {last_score_val:.3f} ({last_score_val * 100:.2f}%)", flush=True
+                )
             except Exception:
                 print(f"📈 Previous ensemble top-2 score: {args.last_top2_score}", flush=True)
 
-        preprocess = _prep_causal(args, tokenizer) if args.is_causal_lm else _prep_seq2seq(args, tokenizer, label_tokenizer)
-        rm_cols = [c for c in ("prompt","correct_answer") if c in train_ds.column_names]
+        preprocess = (
+            _prep_causal(args, tokenizer) if args.is_causal_lm else _prep_seq2seq(args, tokenizer, label_tokenizer)
+        )
+        rm_cols = [c for c in ("prompt", "correct_answer") if c in train_ds.column_names]
         token_train = train_ds.map(preprocess, batched=True, remove_columns=rm_cols, desc="Preprocess Train")
-        token_eval  = None if eval_ds is None else eval_ds.map(preprocess, batched=True, remove_columns=rm_cols, desc="Preprocess Eval")
+        token_eval = (
+            None
+            if eval_ds is None
+            else eval_ds.map(preprocess, batched=True, remove_columns=rm_cols, desc="Preprocess Eval")
+        )
 
         bf16_ok = args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported())
         fp16_ok = args.use_mixed_precision and not bf16_ok
-        collator = (DataCollatorForCausalLM(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
-                    if args.is_causal_lm else
-                    DataCollatorForSeq2Seq(tokenizer=tokenizer, model=model, label_pad_token_id=-100,
-                                           pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None, return_tensors="pt"))
+        collator = (
+            DataCollatorForCausalLM(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
+            if args.is_causal_lm
+            else DataCollatorForSeq2Seq(
+                tokenizer=tokenizer,
+                model=model,
+                label_pad_token_id=-100,
+                pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None,
+                return_tensors="pt",
+            )
+        )
 
         # TrainingArguments
         gc_kwargs = {"use_reentrant": False} if args.use_gradient_checkpointing else None
         targs = dict(
-            output_dir=args.reload_path, num_train_epochs=args.num_train_epochs,
-            max_steps=(args.max_steps if args.max_steps and args.max_steps>0 else -1),
-            learning_rate=args.learning_rate, weight_decay=args.weight_decay, warmup_ratio=args.warmup_ratio,
-            per_device_train_batch_size=args.per_device_train_batch_size, per_device_eval_batch_size=args.per_device_eval_batch_size,
-            gradient_accumulation_steps=args.gradient_accumulation_steps, gradient_checkpointing=args.use_gradient_checkpointing,
-            fp16=fp16_ok, bf16=bf16_ok, ddp_find_unused_parameters=True if args.use_gradient_checkpointing else None,
-            logging_strategy="steps", logging_steps=args.logging_steps,
-            eval_strategy=args.eval_strategy, eval_steps=(args.eval_steps if args.eval_strategy=="steps" else None),
-            save_strategy=args.save_strategy, save_steps=(args.save_steps if args.save_strategy=="steps" else None),
-            save_total_limit=(2 if args.save_strategy!="no" else 0),
-            load_best_model_at_end=(args.eval_strategy!="no" and args.save_strategy!="no"),
-            metric_for_best_model="eval_loss", greater_is_better=False, report_to="none",
-            seed=args.seed, data_seed=args.seed, dataloader_num_workers=args.dataloader_num_workers, dataloader_pin_memory=True,
-            remove_unused_columns=False, prediction_loss_only=True,
+            output_dir=args.reload_path,
+            num_train_epochs=args.num_train_epochs,
+            max_steps=(args.max_steps if args.max_steps and args.max_steps > 0 else -1),
+            learning_rate=args.learning_rate,
+            weight_decay=args.weight_decay,
+            warmup_ratio=args.warmup_ratio,
+            per_device_train_batch_size=args.per_device_train_batch_size,
+            per_device_eval_batch_size=args.per_device_eval_batch_size,
+            gradient_accumulation_steps=args.gradient_accumulation_steps,
+            gradient_checkpointing=args.use_gradient_checkpointing,
+            fp16=fp16_ok,
+            bf16=bf16_ok,
+            ddp_find_unused_parameters=True if args.use_gradient_checkpointing else None,
+            logging_strategy="steps",
+            logging_steps=args.logging_steps,
+            eval_strategy=args.eval_strategy,
+            eval_steps=(args.eval_steps if args.eval_strategy == "steps" else None),
+            save_strategy=args.save_strategy,
+            save_steps=(args.save_steps if args.save_strategy == "steps" else None),
+            save_total_limit=(2 if args.save_strategy != "no" else 0),
+            load_best_model_at_end=(args.eval_strategy != "no" and args.save_strategy != "no"),
+            metric_for_best_model="eval_loss",
+            greater_is_better=False,
+            report_to="none",
+            seed=args.seed,
+            data_seed=args.seed,
+            dataloader_num_workers=args.dataloader_num_workers,
+            dataloader_pin_memory=True,
+            remove_unused_columns=False,
+            prediction_loss_only=True,
         )
-        if gc_kwargs: targs["gradient_checkpointing_kwargs"] = gc_kwargs
+        if gc_kwargs:
+            targs["gradient_checkpointing_kwargs"] = gc_kwargs
 
-        TrainerCls = Trainer if args.is_causal_lm else EnhancedSeq2SeqTrainer
         TArgsCls = TrainingArguments if args.is_causal_lm else Seq2SeqTrainingArguments
         training_args = TArgsCls(**targs)
 
         # Build trainer (causal variant reuses CE/focal logic via small subclass)
         if args.is_causal_lm:
+
             class EnhancedCausalLMTrainer(TokenLoggingMixin, Trainer):
                 def __init__(self, **kw):
                     super().__init__(**kw)
-                    self.max_grad_norm=args.max_grad_norm; self.add_gradient_noise=args.add_gradient_noise
-                    self.gradient_noise_scale=args.gradient_noise_scale; self.loss_variant=args.loss_variant
-                    self.label_smoothing=args.label_smoothing; self.focal_gamma=args.focal_gamma
-                    self.focal_alpha=(None if args.focal_alpha is None else args.focal_alpha)
-                    self.eos_weight=args.eos_weight; self.position_weight_scheme=args.position_weight_scheme
-                    self.position_weight_max=args.position_weight_max; self.optimizer_choice=args.optimizer
-                    self.muon_learning_rate=args.muon_learning_rate; self.muon_momentum=args.muon_momentum
-                    self.muon_exclude_keywords=_normalize_muon_exclusions(args.muon_exclude_keywords)
+                    self.max_grad_norm = args.max_grad_norm
+                    self.add_gradient_noise = args.add_gradient_noise
+                    self.gradient_noise_scale = args.gradient_noise_scale
+                    self.loss_variant = args.loss_variant
+                    self.label_smoothing = args.label_smoothing
+                    self.focal_gamma = args.focal_gamma
+                    self.focal_alpha = None if args.focal_alpha is None else args.focal_alpha
+                    self.eos_weight = args.eos_weight
+                    self.position_weight_scheme = args.position_weight_scheme
+                    self.position_weight_max = args.position_weight_max
+                    self.optimizer_choice = args.optimizer
+                    self.muon_learning_rate = args.muon_learning_rate
+                    self.muon_momentum = args.muon_momentum
+                    self.muon_exclude_keywords = _normalize_muon_exclusions(args.muon_exclude_keywords)
                     self._init_token_logging()
+
                 def create_optimizer(self):
-                    if self.optimizer is not None: return self.optimizer
-                    use_muon = self.optimizer_choice=="muon"
+                    if self.optimizer is not None:
+                        return self.optimizer
+                    use_muon = self.optimizer_choice == "muon"
                     muon, dec, nodec = _split_param_groups(self, use_muon, self.muon_exclude_keywords)
-                    self.optimizer = _mk_muon(self, muon, dec, nodec, (self.muon_learning_rate or self.args.learning_rate), self.muon_momentum) if use_muon else _mk_adamw(self, dec, nodec)
+                    self.optimizer = (
+                        _mk_muon(
+                            self,
+                            muon,
+                            dec,
+                            nodec,
+                            (self.muon_learning_rate or self.args.learning_rate),
+                            self.muon_momentum,
+                        )
+                        if use_muon
+                        else _mk_adamw(self, dec, nodec)
+                    )
                     return self.optimizer
+
                 def compute_loss(self, model, inputs, return_outputs=False):
                     inputs = self._prepare_inputs(inputs)
-                    out = model(**{k:v for k,v in inputs.items() if k!="labels"}); logits = out.logits; labels = inputs.get("labels")
-                    if labels is None: return super().compute_loss(model, inputs, return_outputs)
-                    per = _token_focal_loss(logits, labels, self.focal_gamma, self.focal_alpha) if self.loss_variant=="focal" else _token_ce_loss(logits, labels, self.label_smoothing)
+                    out = model(**{k: v for k, v in inputs.items() if k != "labels"})
+                    logits = out.logits
+                    labels = inputs.get("labels")
+                    if labels is None:
+                        return super().compute_loss(model, inputs, return_outputs)
+                    per = (
+                        _token_focal_loss(logits, labels, self.focal_gamma, self.focal_alpha)
+                        if self.loss_variant == "focal"
+                        else _token_ce_loss(logits, labels, self.label_smoothing)
+                    )
                     proc = getattr(self, "processing_class", None)
                     if proc is None:
                         proc = getattr(self, "_tokenizer", None)
                     if proc is None:
                         proc = self.__dict__.get("tokenizer")
-                    w = _token_weights(labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max)
-                    loss = (per*w).sum()/torch.clamp(w.sum(),min=1.0)
-                    if return_outputs: out.loss=loss; return (loss,out)
+                    w = _token_weights(
+                        labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max
+                    )
+                    loss = (per * w).sum() / torch.clamp(w.sum(), min=1.0)
+                    if return_outputs:
+                        out.loss = loss
+                        return (loss, out)
                     return loss
+
                 def training_step(self, model, inputs, num_items_in_batch=None):
-                    model.train(); inputs = self._prepare_inputs(inputs)
+                    model.train()
+                    inputs = self._prepare_inputs(inputs)
                     self._update_token_counters(inputs)
-                    with self.compute_loss_context_manager(): loss = self.compute_loss(model, inputs)
-                    if self.args.n_gpu>1: loss=loss.mean()
-                    if self.args.gradient_accumulation_steps>1 and not self.deepspeed: loss=loss/self.args.gradient_accumulation_steps
+                    with self.compute_loss_context_manager():
+                        loss = self.compute_loss(model, inputs)
+                    if self.args.n_gpu > 1:
+                        loss = loss.mean()
+                    if self.args.gradient_accumulation_steps > 1 and not self.deepspeed:
+                        loss = loss / self.args.gradient_accumulation_steps
                     self.accelerator.backward(loss)
-                    if self.add_gradient_noise and self.gradient_noise_scale>0:
+                    if self.add_gradient_noise and self.gradient_noise_scale > 0:
                         for p in model.parameters():
-                            if p.grad is not None: p.grad.add_(torch.randn_like(p.grad)*self.gradient_noise_scale)
-                    if self.max_grad_norm>0:
-                        if hasattr(self.accelerator,"clip_grad_norm_"): self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
-                        else: torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
-                    return loss.detach()/self.args.gradient_accumulation_steps
+                            if p.grad is not None:
+                                p.grad.add_(torch.randn_like(p.grad) * self.gradient_noise_scale)
+                    if self.max_grad_norm > 0:
+                        if hasattr(self.accelerator, "clip_grad_norm_"):
+                            self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
+                        else:
+                            torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
+                    return loss.detach() / self.args.gradient_accumulation_steps
 
                 def log(self, logs: dict) -> None:  # type: ignore[override]
                     L = dict(logs or {})
@@ -1182,24 +1573,40 @@ def main():
                     super().log(L)
 
             trainer = EnhancedCausalLMTrainer(
-                model=model, args=training_args, train_dataset=token_train, eval_dataset=token_eval, data_collator=collator,
-                processing_class=tokenizer if _TRAINER_SUPPORTS_PROCESSING else None
+                model=model,
+                args=training_args,
+                train_dataset=token_train,
+                eval_dataset=token_eval,
+                data_collator=collator,
+                processing_class=tokenizer if _TRAINER_SUPPORTS_PROCESSING else None,
             )
             if getattr(trainer, "processing_class", None) is None:
-                setattr(trainer, "processing_class", tokenizer)
+                trainer.processing_class = tokenizer
         else:
             trainer = EnhancedSeq2SeqTrainer(
-                model=model, args=training_args, train_dataset=token_train, eval_dataset=token_eval, data_collator=collator,
-                label_smoothing=args.label_smoothing, max_grad_norm=args.max_grad_norm,
-                add_gradient_noise=args.add_gradient_noise, gradient_noise_scale=args.gradient_noise_scale,
-                loss_variant=args.loss_variant, focal_gamma=args.focal_gamma, focal_alpha=(None if args.focal_alpha is None else args.focal_alpha),
-                eos_weight=args.eos_weight, position_weight_scheme=args.position_weight_scheme, position_weight_max=args.position_weight_max,
-                optimizer_choice=args.optimizer, muon_learning_rate=args.muon_learning_rate, muon_momentum=args.muon_momentum,
+                model=model,
+                args=training_args,
+                train_dataset=token_train,
+                eval_dataset=token_eval,
+                data_collator=collator,
+                label_smoothing=args.label_smoothing,
+                max_grad_norm=args.max_grad_norm,
+                add_gradient_noise=args.add_gradient_noise,
+                gradient_noise_scale=args.gradient_noise_scale,
+                loss_variant=args.loss_variant,
+                focal_gamma=args.focal_gamma,
+                focal_alpha=(None if args.focal_alpha is None else args.focal_alpha),
+                eos_weight=args.eos_weight,
+                position_weight_scheme=args.position_weight_scheme,
+                position_weight_max=args.position_weight_max,
+                optimizer_choice=args.optimizer,
+                muon_learning_rate=args.muon_learning_rate,
+                muon_momentum=args.muon_momentum,
                 muon_exclude_keywords=args.muon_exclude_keywords,
-                processing_class=tokenizer if _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING else None
+                processing_class=tokenizer if _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING else None,
             )
             if getattr(trainer, "processing_class", None) is None:
-                setattr(trainer, "processing_class", tokenizer)
+                trainer.processing_class = tokenizer
 
         trainer.last_top2_score = None
         if getattr(args, "last_top2_score", None) is not None:
@@ -1209,17 +1616,22 @@ def main():
                 trainer.last_top2_score = None
 
         # Seeds + logging callback
-        torch.manual_seed(args.seed); 
-        if torch.cuda.is_available(): torch.cuda.manual_seed_all(args.seed)
-        ctx_size = (args.max_length if args.is_causal_lm else args.max_input_length)
-        cb = CSVLoggingCallback(args.log_dir, os.path.basename(args.model_path), float(args.learning_rate), int(ctx_size), args.run_id)
-        if getattr(cb,"enabled",False): trainer.add_callback(cb)
+        torch.manual_seed(args.seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(args.seed)
+        ctx_size = args.max_length if args.is_causal_lm else args.max_input_length
+        cb = CSVLoggingCallback(
+            args.log_dir, os.path.basename(args.model_path), float(args.learning_rate), int(ctx_size), args.run_id
+        )
+        if getattr(cb, "enabled", False):
+            trainer.add_callback(cb)
 
         # Train
         logger.info("Starting training...")
         train_result = trainer.train()
-        if hasattr(train_result,"metrics"):
-            for k,v in train_result.metrics.items(): logger.info(f"{k}: {v}")
+        if hasattr(train_result, "metrics"):
+            for k, v in train_result.metrics.items():
+                logger.info(f"{k}: {v}")
 
         metrics_payload = None
         try:
@@ -1229,7 +1641,7 @@ def main():
             metrics_payload = None
         if args.metrics_output and metrics_payload:
             try:
-                with open(args.metrics_output, 'w') as mf:
+                with open(args.metrics_output, "w") as mf:
                     json.dump(metrics_payload, mf)
             except Exception as metrics_err:
                 print(f"Training metrics write warn: {metrics_err}", flush=True)
@@ -1237,31 +1649,45 @@ def main():
         # Save (rank 0 handled by HF)
         print(f"Saving final model to {args.reload_path} ...", flush=True)
         trainer.save_model()
-        if getattr(trainer,"is_world_process_zero",lambda:True)():
-            tokenizer.save_pretrained(args.reload_path); print("Tokenizer saved.", flush=True)
+        if getattr(trainer, "is_world_process_zero", lambda: True)():
+            tokenizer.save_pretrained(args.reload_path)
+            print("Tokenizer saved.", flush=True)
         # cleanup checkpoints if not preserving
         try:
             from . import config as _cfg
         except Exception:
             import config as _cfg
-        if not getattr(_cfg,"PRESERVE_FINETUNED_MODEL", False):
-            for ck in glob.glob(os.path.join(args.reload_path,"checkpoint-*")):
-                try: import shutil; shutil.rmtree(ck); print(f"Cleaned {ck}", flush=True)
-                except Exception as e: print(f"Cleanup warn {ck}: {e}", flush=True)
+        if not getattr(_cfg, "PRESERVE_FINETUNED_MODEL", False):
+            for ck in glob.glob(os.path.join(args.reload_path, "checkpoint-*")):
+                try:
+                    import shutil
+
+                    shutil.rmtree(ck)
+                    print(f"Cleaned {ck}", flush=True)
+                except Exception as e:
+                    print(f"Cleanup warn {ck}: {e}", flush=True)
 
         # overall CSV
         if args.log_dir:
             try:
                 import csv
+
                 os.makedirs(args.log_dir, exist_ok=True)
-                overall = os.path.join(args.log_dir,"training_overall.csv")
-                metrics = dict(getattr(train_result,"metrics",{}))
-                row = {"timestamp": time.time(), "model_name": os.path.basename(args.model_path), "run_id": args.run_id or "",
-                       "learning_rate": args.learning_rate, "context_size": ctx_size, "global_steps": getattr(trainer.state,"global_step",None),
-                       **{k: metrics.get(k) for k in sorted(metrics.keys())}}
-                with open(overall,"a",newline="") as f:
-                    w = csv.DictWriter(f, fieldnames=list(row.keys())); 
-                    if f.tell()==0: w.writeheader()
+                overall = os.path.join(args.log_dir, "training_overall.csv")
+                metrics = dict(getattr(train_result, "metrics", {}))
+                row = {
+                    "timestamp": time.time(),
+                    "model_name": os.path.basename(args.model_path),
+                    "run_id": args.run_id or "",
+                    "learning_rate": args.learning_rate,
+                    "context_size": ctx_size,
+                    "global_steps": getattr(trainer.state, "global_step", None),
+                    **{k: metrics.get(k) for k in sorted(metrics.keys())},
+                }
+                with open(overall, "a", newline="") as f:
+                    w = csv.DictWriter(f, fieldnames=list(row.keys()))
+                    if f.tell() == 0:
+                        w.writeheader()
                     w.writerow(row)
             except Exception as e:
                 print(f"Overall CSV warn: {e}", flush=True)
@@ -1269,9 +1695,12 @@ def main():
         print("Training completed successfully!", flush=True)
 
     except Exception as e:
-        print(f"Training failed: {e}", file=sys.stderr); traceback.print_exc(file=sys.stderr); sys.exit(1)
+        print(f"Training failed: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        sys.exit(1)
     finally:
         signal.alarm(0)
+
 
 if __name__ == "__main__":
     main()

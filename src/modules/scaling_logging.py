@@ -8,16 +8,18 @@ to compute the actual metrics before handing them to the collector.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import csv
+from dataclasses import dataclass, field
 import json
 import os
+from pathlib import Path
 import shutil
 import time
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any
 
-SCALING_CSV_COLUMNS: List[str] = [
+
+SCALING_CSV_COLUMNS: list[str] = [
     "run_id",
     "phase",
     "time_start",
@@ -139,7 +141,7 @@ SCALING_CSV_COLUMNS: List[str] = [
     "precision_metadata_json",
 ]
 
-TTFT_CSV_COLUMNS: List[str] = [
+TTFT_CSV_COLUMNS: list[str] = [
     "run_id",
     "phase",
     "task_id",
@@ -162,7 +164,7 @@ TTFT_CSV_FILENAME = "ttft_task_metrics.csv"
 _TRUTHY_VALUES = {"1", "true", "yes", "on"}
 
 
-def _is_truthy(value: Optional[str]) -> bool:
+def _is_truthy(value: str | None) -> bool:
     if value is None:
         return False
     return value.strip().lower() in _TRUTHY_VALUES
@@ -191,7 +193,7 @@ def stage_scaling_logs(source: Path | str, run_id: str, *, force: bool = False) 
     if _is_truthy(os.environ.get("ARC_SKIP_SKYLOG_STAGE")):
         return
 
-    def _sanitize_component(raw: Optional[str]) -> Optional[str]:
+    def _sanitize_component(raw: str | None) -> str | None:
         if not raw:
             return None
         cleaned = raw.strip().strip("/")
@@ -213,7 +215,7 @@ def stage_scaling_logs(source: Path | str, run_id: str, *, force: bool = False) 
         print(f"⚠️ Unable to prepare sky_logs directory at {sky_root}: {err}")
         return
 
-    destinations: List[Path] = []
+    destinations: list[Path] = []
     if task_id:
         destinations.append(sky_root / task_id / "scaling")
     if job_id and job_name:
@@ -224,9 +226,9 @@ def stage_scaling_logs(source: Path | str, run_id: str, *, force: bool = False) 
         destinations.append(sky_root / job_name / "scaling")
 
     managed_root = sky_root / "managed_jobs"
-    managed_destinations: List[Path] = []
+    managed_destinations: list[Path] = []
     if job_id or job_name:
-        managed_bases: List[str] = []
+        managed_bases: list[str] = []
         if job_id and job_name:
             managed_bases.append(f"{job_id}-{job_name}")
         if job_id:
@@ -247,7 +249,7 @@ def stage_scaling_logs(source: Path | str, run_id: str, *, force: bool = False) 
     elif force:
         destinations.append(sky_root / "run_scaling")
 
-    unique_destinations: List[Path] = []
+    unique_destinations: list[Path] = []
     for dest in destinations:
         if dest not in unique_destinations:
             unique_destinations.append(dest)
@@ -259,7 +261,7 @@ def stage_scaling_logs(source: Path | str, run_id: str, *, force: bool = False) 
             print(f"⚠️ Failed to stage scaling logs to {dest}: {err}")
 
 
-def _expand_path(raw: Optional[str]) -> Optional[Path]:
+def _expand_path(raw: str | None) -> Path | None:
     if raw is None:
         return None
     text = raw.strip()
@@ -292,14 +294,14 @@ def _default_scaling_dir() -> Path:
     return Path("run_logs") / "scaling"
 
 
-def _find_real_task_dir() -> Optional[Path]:
+def _find_real_task_dir() -> Path | None:
     """Find the real task directory when environment variables fail to resolve."""
     logs_base = Path("/mnt/logs")
     if not logs_base.exists():
         return None
 
     managed_root = logs_base / "managed_jobs"
-    candidate_entries: List[tuple[float, Path]] = []
+    candidate_entries: list[tuple[float, Path]] = []
     seen: set[Path] = set()
 
     def _append_candidate(path: Path) -> None:
@@ -329,7 +331,7 @@ def _find_real_task_dir() -> Optional[Path]:
 
     job_id = os.environ.get("SKYPILOT_JOB_ID")
     job_name = os.environ.get("SKYPILOT_JOB_NAME") or os.environ.get("SKYPILOT_JOB_LABEL")
-    managed_keys: List[str] = []
+    managed_keys: list[str] = []
     if job_id and job_name:
         managed_keys.append(f"{job_id}-{job_name}")
     if job_id:
@@ -365,7 +367,7 @@ def _find_real_task_dir() -> Optional[Path]:
     return candidate_entries[0][1]
 
 
-def resolve_task_log_dir() -> Optional[Path]:
+def resolve_task_log_dir() -> Path | None:
     """Public wrapper used by other modules to locate the active task directory."""
     return _find_real_task_dir()
 
@@ -381,10 +383,10 @@ def _contains_unresolved_template(value: str) -> bool:
 class PhaseContext:
     run_id: str
     phase: str
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
     time_start: float = field(default_factory=time.time)
 
-    def as_dict(self) -> Dict[str, Any]:
+    def as_dict(self) -> dict[str, Any]:
         data = {"run_id": self.run_id, "phase": self.phase, **self.metadata}
         data.setdefault("time_start", self.time_start)
         return data
@@ -393,7 +395,7 @@ class PhaseContext:
 class ScalingMetricsCollector:
     """Collects metrics for scaling-law runs and writes them to disk."""
 
-    def __init__(self, output_dir: Optional[Path | str] = None) -> None:
+    def __init__(self, output_dir: Path | str | None = None) -> None:
         self.output_dir = Path(output_dir) if output_dir else _default_scaling_dir()
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self._scaling_csv = self.output_dir / SCALING_CSV_FILENAME
@@ -401,7 +403,7 @@ class ScalingMetricsCollector:
         self._summary_path = self.output_dir / SUMMARY_FILENAME
         self._ensure_header(self._scaling_csv, SCALING_CSV_COLUMNS)
         self._ensure_header(self._ttft_csv, TTFT_CSV_COLUMNS)
-        self._current_context: Optional[PhaseContext] = None
+        self._current_context: PhaseContext | None = None
 
     @staticmethod
     def _ensure_header(path: Path, columns: Iterable[str]) -> None:
@@ -417,10 +419,10 @@ class ScalingMetricsCollector:
 
     def finalize_phase(
         self,
-        metrics: Dict[str, Any],
+        metrics: dict[str, Any],
         *,
-        summary: Optional[Dict[str, Any]] = None,
-        ttft_tasks: Optional[Iterable[Dict[str, Any]]] = None,
+        summary: dict[str, Any] | None = None,
+        ttft_tasks: Iterable[dict[str, Any]] | None = None,
     ) -> None:
         if self._current_context is None:
             raise RuntimeError("ScalingMetricsCollector.finalize_phase called before start_phase")
@@ -440,7 +442,7 @@ class ScalingMetricsCollector:
         self._stage_to_sky_logs(ctx.run_id)
         self._current_context = None
 
-    def _prepare_row(self, context: PhaseContext, metrics: Dict[str, Any]) -> Dict[str, Any]:
+    def _prepare_row(self, context: PhaseContext, metrics: dict[str, Any]) -> dict[str, Any]:
         merged = {key: metrics.get(key) for key in SCALING_CSV_COLUMNS}
         base = context.as_dict()
         merged.update({k: base.get(k) for k in SCALING_CSV_COLUMNS if k in base})
@@ -454,13 +456,13 @@ class ScalingMetricsCollector:
         return merged
 
     @staticmethod
-    def _append_row(path: Path, columns: Iterable[str], row: Dict[str, Any]) -> None:
+    def _append_row(path: Path, columns: Iterable[str], row: dict[str, Any]) -> None:
         ordered = {col: row.get(col) for col in columns}
         with path.open("a", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=list(columns))
             writer.writerow(ordered)
 
-    def _append_summary(self, payload: Dict[str, Any]) -> None:
+    def _append_summary(self, payload: dict[str, Any]) -> None:
         payload = dict(payload)
         payload.setdefault("timestamp", time.time())
         with self._summary_path.open("a") as handle:
@@ -473,7 +475,7 @@ class ScalingMetricsCollector:
         except Exception as err:
             print(f"⚠️ Failed to stage scaling metrics for {run_id}: {err}")
 
-    def last_phase_row(self) -> Optional[Dict[str, Any]]:
+    def last_phase_row(self) -> dict[str, Any] | None:
         if not self._scaling_csv.exists():
             return None
         with self._scaling_csv.open("r", newline="") as handle:
@@ -483,9 +485,9 @@ class ScalingMetricsCollector:
 
     def print_csv_to_logs(self) -> None:
         """Print CSV data to stdout so it appears in job logs for harvesting."""
-        print("\n" + "="*80)
+        print("\n" + "=" * 80)
         print("📊 SCALING METRICS CSV DATA (for log harvesting)")
-        print("="*80)
+        print("=" * 80)
 
         # Print scaling metrics CSV
         if self._scaling_csv.exists() and self._scaling_csv.stat().st_size > 0:
@@ -514,16 +516,16 @@ class ScalingMetricsCollector:
                     print(content)
             print(f"📋 SUMMARY_END:{SUMMARY_FILENAME}")
 
-        print("="*80)
+        print("=" * 80)
         print("📊 END SCALING METRICS CSV DATA")
-        print("="*80 + "\n")
+        print("=" * 80 + "\n")
 
 
 __all__ = [
-    "PhaseContext",
-    "ScalingMetricsCollector",
     "SCALING_CSV_COLUMNS",
     "TTFT_CSV_COLUMNS",
-    "stage_scaling_logs",
+    "PhaseContext",
+    "ScalingMetricsCollector",
     "resolve_task_log_dir",
+    "stage_scaling_logs",
 ]

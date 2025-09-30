@@ -1,8 +1,9 @@
 """Compatibility utilities for Hugging Face models used in ARC solution."""
+
 from __future__ import annotations
 
 import logging
-from typing import Optional
+
 
 __all__ = ["apply_t5gemma_config_patch"]
 
@@ -10,7 +11,7 @@ logger = logging.getLogger(__name__)
 _PATCHED_FLAG = "_arc_num_hidden_layers_patched"
 
 
-def apply_t5gemma_config_patch(source: Optional[str] = None) -> bool:
+def apply_t5gemma_config_patch(source: str | None = None) -> bool:
     """Ensure T5Gemma configs expose ``num_hidden_layers`` for newer HF releases."""
     try:
         from transformers.models.t5gemma.configuration_t5gemma import T5GemmaConfig  # type: ignore

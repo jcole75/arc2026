@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """CLI helper to bundle file contents and copy them to the clipboard."""
+
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable
 import json
-import sys
 from pathlib import Path
-from typing import Iterable, List, Tuple
+import sys
+
 
 try:
     import pyperclip  # type: ignore
-except Exception as exc:  # pragma: no cover - import guard
-    sys.stderr.write(
-        "pyperclip is required. Install it with `pip install pyperclip` before running this tool.\n"
-    )
+except Exception:  # pragma: no cover - import guard
+    sys.stderr.write("pyperclip is required. Install it with `pip install pyperclip` before running this tool.\n")
     raise
 
 try:
@@ -27,7 +27,7 @@ def extract_notebook_content(path: Path) -> str:
     with path.open("r", encoding="utf-8") as f:
         notebook = json.load(f)
 
-    chunks: List[str] = []
+    chunks: list[str] = []
     for cell in notebook.get("cells", []):
         cell_type = cell.get("cell_type", "").lower()
         if cell_type in {"markdown", "code"}:
@@ -62,15 +62,15 @@ def read_text_for_clipboard(path: Path) -> str:
         return raw.decode("utf-8", errors="replace")
 
 
-def file_stats(text: str) -> Tuple[int, int, int]:
+def file_stats(text: str) -> tuple[int, int, int]:
     lines = len(text.splitlines())
     chars = len(text)
     tokens = round(chars / 4)
     return lines, chars, tokens
 
 
-def normalize_paths(values: Iterable[str]) -> List[Path]:
-    result: List[Path] = []
+def normalize_paths(values: Iterable[str]) -> list[Path]:
+    result: list[Path] = []
     for raw in values:
         candidate = Path(raw).expanduser()
         if not candidate.exists():
@@ -81,9 +81,9 @@ def normalize_paths(values: Iterable[str]) -> List[Path]:
     return result
 
 
-def build_clipboard_payload(paths: Iterable[Path]) -> Tuple[str, List[Tuple[str, int, int, int]]]:
-    combined_chunks: List[str] = []
-    report: List[Tuple[str, int, int, int]] = []
+def build_clipboard_payload(paths: Iterable[Path]) -> tuple[str, list[tuple[str, int, int, int]]]:
+    combined_chunks: list[str] = []
+    report: list[tuple[str, int, int, int]] = []
 
     for path in paths:
         text = read_text_for_clipboard(path)
@@ -98,7 +98,7 @@ def copy_to_clipboard(text: str) -> None:
     pyperclip.copy(text)
 
 
-def print_report(rows: Iterable[Tuple[str, int, int, int]]) -> None:
+def print_report(rows: Iterable[tuple[str, int, int, int]]) -> None:
     rows = list(rows)
     if not rows:
         print("No files processed.")
@@ -129,9 +129,7 @@ def print_report(rows: Iterable[Tuple[str, int, int, int]]) -> None:
 
 
 def parse_args(argv: Iterable[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Copy one or more file contents to the clipboard with banners."
-    )
+    parser = argparse.ArgumentParser(description="Copy one or more file contents to the clipboard with banners.")
     parser.add_argument(
         "files",
         nargs="+",

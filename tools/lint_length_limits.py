@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Validate module and function length constraints for the project."""
+
 from __future__ import annotations
 
 import argparse
 import ast
-import sys
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import Iterable, Iterator
+import sys
+
 
 try:  # Python 3.11+
     import tomllib  # type: ignore[attr-defined]
@@ -39,10 +41,7 @@ def load_config(pyproject_path: Path) -> LengthConfig:
     src_roots = list(map(str, ruff_config.get("src", ["src"])))
     extend_exclude = list(map(str, ruff_config.get("extend-exclude", [])))
 
-    arc_config = (
-        tool_section.get("arc", {})  # type: ignore[assignment]
-        .get("lint-lengths", {})
-    )
+    arc_config = tool_section.get("arc", {}).get("lint-lengths", {})  # type: ignore[assignment]
     max_function_lines = int(arc_config.get("max-function-lines", 120))
     max_module_lines = int(arc_config.get("max-module-lines", 800))
 
@@ -110,9 +109,7 @@ def collect_function_violations(path: Path, max_lines: int) -> Iterator[Violatio
                 name = getattr(node, "name", "<lambda>")
                 yield Violation(
                     path=path,
-                    message=(
-                        f"Function '{name}' spans {length} lines (max {max_lines} lines)"
-                    ),
+                    message=(f"Function '{name}' spans {length} lines (max {max_lines} lines)"),
                     lineno=node.lineno,
                 )
 

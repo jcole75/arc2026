@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import shlex
 import subprocess
-from typing import Iterable, List, Optional
 
 
 def _format_command(parts: Iterable[str]) -> str:
@@ -21,19 +21,19 @@ class CommandError(RuntimeError):
 def run(
     command: Iterable[str],
     *,
-    cwd: Optional[str] = None,
+    cwd: str | None = None,
     dry_run: bool = False,
     capture_output: bool = False,
     stream_output: bool = True,
     echo: bool = True,
 ) -> subprocess.CompletedProcess[str]:
-    cmd_list: List[str] = list(command)
+    cmd_list: list[str] = list(command)
     if echo:
         print(f"$ {_format_command(cmd_list)}")
     if dry_run:
         return subprocess.CompletedProcess(cmd_list, returncode=0, stdout="", stderr="")
 
-    stdout_chunks: List[str] = []
+    stdout_chunks: list[str] = []
     try:
         process = subprocess.Popen(
             cmd_list,

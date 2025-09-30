@@ -5,9 +5,15 @@ combinations produced by expand_model_configurations in config.
 
 Minimal, dependency-light implementation: pure string templates.
 """
+
 from __future__ import annotations
-import os, json, datetime, statistics
-from typing import List, Dict, Any, Optional, Tuple
+
+import datetime
+import json
+import os
+import statistics
+from typing import Any
+
 
 REPORT_DIR = "test_reports"
 
@@ -15,13 +21,16 @@ REPORT_DIR = "test_reports"
 # Data helpers
 # ---------------------------------------------------------------------------
 
+
 def ensure_report_dir(path: str = REPORT_DIR) -> str:
     os.makedirs(path, exist_ok=True)
     return path
 
+
 # ---------------------------------------------------------------------------
 # Simple index builder for test report directories
 # ---------------------------------------------------------------------------
+
 
 def write_reports_index(output_dir: str, title: str = "Augmentation Reports") -> str:
     """Create a minimal index.html in output_dir linking to all *.html reports.
@@ -30,11 +39,11 @@ def write_reports_index(output_dir: str, title: str = "Augmentation Reports") ->
     """
     ensure_report_dir(output_dir)
     try:
-        files = [f for f in os.listdir(output_dir) if f.endswith('.html') and f != 'index.html']
+        files = [f for f in os.listdir(output_dir) if f.endswith(".html") and f != "index.html"]
         files.sort()
-        items = "\n".join(
-            f"<li><a href=\"{name}\">{name}</a></li>" for name in files
-        ) or "<li><em>No reports found</em></li>"
+        items = (
+            "\n".join(f'<li><a href="{name}">{name}</a></li>' for name in files) or "<li><em>No reports found</em></li>"
+        )
         html = f"""
         <!DOCTYPE html>
         <html>
@@ -57,22 +66,24 @@ def write_reports_index(output_dir: str, title: str = "Augmentation Reports") ->
         </body>
         </html>
         """
-        index_path = os.path.join(output_dir, 'index.html')
-        with open(index_path, 'w', encoding='utf-8') as fh:
+        index_path = os.path.join(output_dir, "index.html")
+        with open(index_path, "w", encoding="utf-8") as fh:
             fh.write(html)
         return index_path
     except Exception:
         # Fallback: best-effort empty index
-        index_path = os.path.join(output_dir, 'index.html')
-        with open(index_path, 'w', encoding='utf-8') as fh:
+        index_path = os.path.join(output_dir, "index.html")
+        with open(index_path, "w", encoding="utf-8") as fh:
             fh.write("<html><body><p>No reports found.</p></body></html>")
         return index_path
+
 
 # ---------------------------------------------------------------------------
 # Core reporting
 # ---------------------------------------------------------------------------
 
-def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]], output_basename: str) -> str:
+
+def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]], output_basename: str) -> str:
     """Build HTML string for grid search results.
 
     Each element of combinations should contain:
@@ -81,83 +92,98 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
     timestamp = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
 
     # Filter successful scores
-    top2_scores = [c.get('score', {}).get('top2_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top2_score') is not None and c.get('status') == 'success']
-    top_max_scores = [c.get('score', {}).get('top_max_score') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('top_max_score') is not None]
-    pix2_scores = [c.get('score', {}).get('pixel_acc_top2') for c in combinations if isinstance(c.get('score'), dict) and c.get('score', {}).get('pixel_acc_top2') is not None]
-    
+    top2_scores = [
+        c.get("score", {}).get("top2_score")
+        for c in combinations
+        if isinstance(c.get("score"), dict)
+        and c.get("score", {}).get("top2_score") is not None
+        and c.get("status") == "success"
+    ]
+    top_max_scores = [
+        c.get("score", {}).get("top_max_score")
+        for c in combinations
+        if isinstance(c.get("score"), dict) and c.get("score", {}).get("top_max_score") is not None
+    ]
+    pix2_scores = [
+        c.get("score", {}).get("pixel_acc_top2")
+        for c in combinations
+        if isinstance(c.get("score"), dict) and c.get("score", {}).get("pixel_acc_top2") is not None
+    ]
+
     best_top2 = f"{max(top2_scores):.4f}" if top2_scores else "N/A"
     worst_top2 = f"{min(top2_scores):.4f}" if top2_scores else "N/A"
     avg_top2 = f"{statistics.mean(top2_scores):.4f}" if top2_scores else "N/A"
-    
+
     best_top_max = f"{max(top_max_scores):.4f}" if top_max_scores else "N/A"
     worst_top_max = f"{min(top_max_scores):.4f}" if top_max_scores else "N/A"
     avg_top_max = f"{statistics.mean(top_max_scores):.4f}" if top_max_scores else "N/A"
-    
+
     best_pix2 = f"{max(pix2_scores):.4f}" if pix2_scores else "N/A"
     worst_pix2 = f"{min(pix2_scores):.4f}" if pix2_scores else "N/A"
     avg_pix2 = f"{statistics.mean(pix2_scores):.4f}" if pix2_scores else "N/A"
-    
+
     total = len(combinations)
-    successes = sum(1 for c in combinations if c.get('status') == 'success')
-    failures = sum(1 for c in combinations if c.get('status') == 'failed')
+    successes = sum(1 for c in combinations if c.get("status") == "success")
+    failures = sum(1 for c in combinations if c.get("status") == "failed")
 
     # Sort combos (successful by descending top2_score first, then failures)
     def sort_key(c):
-        score_dict = c.get('score')
-        if not isinstance(score_dict, dict) or score_dict.get('top2_score') is None:
+        score_dict = c.get("score")
+        if not isinstance(score_dict, dict) or score_dict.get("top2_score") is None:
             return (1, 0)  # failures last
-        return (0, -score_dict.get('top2_score', 0))
+        return (0, -score_dict.get("top2_score", 0))
+
     sorted_combos = sorted(combinations, key=sort_key)
 
     # ---------------- Aggregations (collapsed across levels) ----------------
-    def _score_tuple(c: Dict[str, Any]) -> Optional[Tuple[float, float, float, float, float]]:
-        s = c.get('score', {}) if isinstance(c.get('score'), dict) else {}
+    def _score_tuple(c: dict[str, Any]) -> tuple[float, float, float, float, float] | None:
+        s = c.get("score", {}) if isinstance(c.get("score"), dict) else {}
         if not s:
             return None
         try:
             return (
-                float(s.get('top1_score')),
-                float(s.get('top2_score')),
-                float(s.get('top_max_score')),
-                float(s.get('pixel_acc_top1')),
-                float(s.get('pixel_acc_top2')),
+                float(s.get("top1_score")),
+                float(s.get("top2_score")),
+                float(s.get("top_max_score")),
+                float(s.get("pixel_acc_top1")),
+                float(s.get("pixel_acc_top2")),
             )
         except Exception:
             return None
 
-    def _group_and_collapse(rows: List[Dict[str, Any]], group_param: str) -> Dict[str, Dict[str, float]]:
+    def _group_and_collapse(rows: list[dict[str, Any]], group_param: str) -> dict[str, dict[str, float]]:
         # Build map from signature->latest combo when self-ensemble enabled
-        latest_by_signature: Dict[Tuple[Tuple[str, Any], ...], Dict[str, Any]] = {}
+        latest_by_signature: dict[tuple[tuple[str, Any], ...], dict[str, Any]] = {}
         for r in rows:
-            params = r.get('parameters_used', {}) or {}
+            params = r.get("parameters_used", {}) or {}
             sig = tuple(sorted(params.items()))
-            if params.get('ensembling.enable_self_ensemble') is True:
+            if params.get("ensembling.enable_self_ensemble") is True:
                 # Keep the last (highest combination_id)
                 prev = latest_by_signature.get(sig)
-                if prev is None or (r.get('combination_id', -1) > prev.get('combination_id', -1)):
+                if prev is None or (r.get("combination_id", -1) > prev.get("combination_id", -1)):
                     latest_by_signature[sig] = r
             else:
                 # For non-self-ensemble, include all runs with unique signatures
                 # but preserve original parameters_used for grouping
-                unique_sig = (*sig, ('_run', r.get('combination_id', 0)))
+                unique_sig = (*sig, ("_run", r.get("combination_id", 0)))
                 latest_by_signature[unique_sig] = r
 
-        groups: Dict[str, List[Tuple[float, float, float, float, float, float]]] = {}
+        groups: dict[str, list[tuple[float, float, float, float, float, float]]] = {}
         for r in latest_by_signature.values():
-            if r.get('status') != 'success':
+            if r.get("status") != "success":
                 continue
             st = _score_tuple(r)
             if not st:
                 continue
-            params = r.get('parameters_used', {}) or {}
+            params = r.get("parameters_used", {}) or {}
             gval = params.get(group_param)
             if gval is None:
                 continue
-            dur = float(r.get('duration_sec') or 0.0)
+            dur = float(r.get("duration_sec") or 0.0)
             groups.setdefault(str(gval), []).append((*st, dur))
 
         # Aggregate means
-        out: Dict[str, Dict[str, float]] = {}
+        out: dict[str, dict[str, float]] = {}
         for key, vals in groups.items():
             if not vals:
                 continue
@@ -169,40 +195,47 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
             p2 = [v[4] for v in vals]
             du = [v[5] for v in vals]
             out[key] = {
-                'avg_top1': statistics.mean(t1),
-                'avg_top2': statistics.mean(t2),
-                'avg_topmax': statistics.mean(tm),
-                'avg_pixel1': statistics.mean(p1),
-                'avg_pixel2': statistics.mean(p2),
-                'avg_duration': statistics.mean(du),
-                'count': float(len(vals)),
+                "avg_top1": statistics.mean(t1),
+                "avg_top2": statistics.mean(t2),
+                "avg_topmax": statistics.mean(tm),
+                "avg_pixel1": statistics.mean(p1),
+                "avg_pixel2": statistics.mean(p2),
+                "avg_duration": statistics.mean(du),
+                "count": float(len(vals)),
             }
         return out
 
     # Identify common interesting params
     all_params = set()
     for c in combinations:
-        for k in (c.get('parameters_used') or {}).keys():
+        for k in c.get("parameters_used") or {}:
             all_params.add(k)
     rows_html = []
     for c in sorted_combos:
+
         def _label_for(k: str) -> str:
-            parts = k.split('.')
-            return parts[-2] + '.' + parts[-1] if len(parts) >= 2 else parts[-1]
-        params_html = "".join(
-            f"<div class='param-item'><strong>{_label_for(k)}</strong>=<code>{v}</code></div>" for k, v in c.get('parameters_used', {}).items()
-        ) or "<em>None</em>"
-        
-        score_dict = c.get('score')
+            parts = k.split(".")
+            return parts[-2] + "." + parts[-1] if len(parts) >= 2 else parts[-1]
+
+        params_html = (
+            "".join(
+                f"<div class='param-item'><strong>{_label_for(k)}</strong>=<code>{v}</code></div>"
+                for k, v in c.get("parameters_used", {}).items()
+            )
+            or "<em>None</em>"
+        )
+
+        score_dict = c.get("score")
         if isinstance(score_dict, dict):
-            top1 = score_dict.get('top1_score')
-            top2 = score_dict.get('top2_score')
-            top_max = score_dict.get('top_max_score')
-            pixel1 = score_dict.get('pixel_acc_top1')
-            pixel2 = score_dict.get('pixel_acc_top2')
-            num_cases = score_dict.get('num_test_cases')
-            
-            score_str = f"""
+            top1 = score_dict.get("top1_score")
+            top2 = score_dict.get("top2_score")
+            top_max = score_dict.get("top_max_score")
+            pixel1 = score_dict.get("pixel_acc_top1")
+            pixel2 = score_dict.get("pixel_acc_top2")
+            num_cases = score_dict.get("num_test_cases")
+
+            score_str = (
+                f"""
             <div class='score-details'>
                 <div>Top1: {top1:.3f}</div>
                 <div>Top2: {top2:.3f}</div>
@@ -211,47 +244,51 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
                 <div>Pixel2: {pixel2:.3f}</div>
                 <div>Cases: {num_cases}</div>
             </div>
-            """ if top1 is not None else "—"
+            """
+                if top1 is not None
+                else "—"
+            )
         else:
             score_str = "—"
-            
-        status = c.get('status', 'unknown')
-        status_class = 'status-success' if status == 'success' else 'status-failed'
-        duration = c.get('duration_sec')
+
+        status = c.get("status", "unknown")
+        status_class = "status-success" if status == "success" else "status-failed"
+        duration = c.get("duration_sec")
         duration_str = f"{duration:.1f}s" if isinstance(duration, (int, float)) else "—"
         rows_html.append(f"""
         <tr class='{status_class}'>
-            <td>{c.get('combination_id')}</td>
+            <td>{c.get("combination_id")}</td>
             <td>{score_str}</td>
             <td>{duration_str}</td>
             <td>{status}</td>
             <td><div class='parameters-cell'>{params_html}</div></td>
-            <td><code>{os.path.basename(str(c.get('submission_path') or ''))}</code></td>
+            <td><code>{os.path.basename(str(c.get("submission_path") or ""))}</code></td>
         </tr>
         """)
 
     # Build inline script separately to avoid f-string brace escaping
     # Serialize aggregated data for client-side charts
     import json as _json
+
     # Auto-detect varying parameters across combinations and aggregate for each
     # Only include parameters that vary across runs (more than one unique value)
-    param_values: Dict[str, set] = {}
+    param_values: dict[str, set] = {}
     for c in combinations:
-        for k, v in (c.get('parameters_used') or {}).items():
+        for k, v in (c.get("parameters_used") or {}).items():
             param_values.setdefault(k, set()).add(str(v))
     varying_params = [k for k, s in param_values.items() if len(s) > 1]
 
     # Build aggregations for all varying params
-    agg_all: Dict[str, Dict[str, Any]] = {}
+    agg_all: dict[str, dict[str, Any]] = {}
     for k in varying_params:
         data = _group_and_collapse(combinations, k)
         if data:
             agg_all[k] = {
-                'label': '.'.join(k.split('.')[-2:]) if len(k.split('.')) >= 2 else k,
-                'groups': data,
+                "label": ".".join(k.split(".")[-2:]) if len(k.split(".")) >= 2 else k,
+                "groups": data,
             }
 
-    agg_json = _json.dumps({ 'all': agg_all })
+    agg_json = _json.dumps({"all": agg_all})
 
     script_block = """
 <script>
@@ -326,9 +363,9 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
     const d=parseRows(); if(!d.length) return; const labels=d.map(x=>x.id), top2=d.map(x=>x.top2||0), topmax=d.map(x=>x.topmax||0), dur=d.map(x=>x.durSec||0), pix1=d.map(x=>x.pix1||0), pix2=d.map(x=>x.pix2||0);
     bar(document.getElementById('chartTop2Bar'), labels, top2, '#667eea');
     scatter(document.getElementById('chartDurScatter'), dur, top2, '#e67e22');
-    grouped(document.getElementById('chartTopCompare'), labels, [top2, topmax], ['#4caf50','#03a9f4'], ['Top‑2','Top‑Max']);
+    grouped(document.getElementById('chartTopCompare'), labels, [top2, topmax], ['#4caf50','#03a9f4'], ['Top-2','Top-Max']);
     bar(document.getElementById('chartPix2Bar'), labels, pix2, '#9c27b0');
-    grouped(document.getElementById('chartPixCompare'), labels, [pix1, pix2], ['#ff9800','#9c27b0'], ['Pixel‑1','Pixel‑2']);
+    grouped(document.getElementById('chartPixCompare'), labels, [pix1, pix2], ['#ff9800','#9c27b0'], ['Pixel-1','Pixel-2']);
 
     // Aggregated charts (automatic for all varying parameters)
     const agg = __AGG_JSON__;
@@ -344,7 +381,7 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
         block.style.cssText = 'background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;';
         const title = document.createElement('div');
         title.style.cssText = 'font-weight:600;margin:2px 0 8px;';
-        title.textContent = label + ' (avg Top‑2)';
+        title.textContent = label + ' (avg Top-2)';
         block.appendChild(title);
         const canvas = document.createElement('canvas'); canvas.width=520; canvas.height=240; block.appendChild(canvas);
         const tw = document.createElement('div'); tw.className='table-wrapper';
@@ -369,7 +406,7 @@ def build_html_report(title: str, run_id: str, combinations: List[Dict[str, Any]
 </script>
 """
     # Safely inject JSON without interfering with JS braces in the template
-    script_block = script_block.replace('__AGG_JSON__', agg_json)
+    script_block = script_block.replace("__AGG_JSON__", agg_json)
 
     html = f"""<!DOCTYPE html>
 <html lang='en'>
@@ -410,7 +447,7 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
       <div class='metric'><span>Total Combinations</span><span>{total}</span></div>
       <div class='metric'><span>Successes</span><span>{successes}</span></div>
       <div class='metric'><span>Failures</span><span>{failures}</span></div>
-      <div class='metric'><span>Success Rate</span><span>{(successes/total*100 if total else 0):.1f}%</span></div>
+      <div class='metric'><span>Success Rate</span><span>{(successes / total * 100 if total else 0):.1f}%</span></div>
     </div>
     <div class='card'>
       <h3>Top-2 Scores</h3>
@@ -425,7 +462,7 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
       <div class='metric'><span>Average</span><span>{avg_top_max}</span></div>
     </div>
     <div class='card'>
-      <h3>Pixel Acc (Top‑2)</h3>
+      <h3>Pixel Acc (Top-2)</h3>
       <div class='metric'><span>Best</span><span>{best_pix2}</span></div>
       <div class='metric'><span>Worst</span><span>{worst_pix2}</span></div>
       <div class='metric'><span>Average</span><span>{avg_pix2}</span></div>
@@ -434,23 +471,23 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
   <h2 style="margin-top:28px;">📈 Visualizations</h2>
   <div class="charts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin:14px 0 24px;align-items:start;">
     <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
-      <div style="font-weight:600;margin:2px 0 8px;">Top‑2 Score by Run</div>
+      <div style="font-weight:600;margin:2px 0 8px;">Top-2 Score by Run</div>
       <canvas id="chartTop2Bar" width="520" height="260"></canvas>
     </div>
     <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
-      <div style="font-weight:600;margin:2px 0 8px;">Duration vs Top‑2 (scatter)</div>
+      <div style="font-weight:600;margin:2px 0 8px;">Duration vs Top-2 (scatter)</div>
       <canvas id="chartDurScatter" width="520" height="260"></canvas>
     </div>
     <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
-      <div style="font-weight:600;margin:2px 0 8px;">Top‑Max vs Top‑2 (comparison)</div>
+      <div style="font-weight:600;margin:2px 0 8px;">Top-Max vs Top-2 (comparison)</div>
       <canvas id="chartTopCompare" width="520" height="260"></canvas>
     </div>
     <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
-      <div style="font-weight:600;margin:2px 0 8px;">Pixel‑2 by Run</div>
+      <div style="font-weight:600;margin:2px 0 8px;">Pixel-2 by Run</div>
       <canvas id="chartPix2Bar" width="520" height="260"></canvas>
     </div>
     <div class="chart-card" style="background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;">
-      <div style="font-weight:600;margin:2px 0 8px;">Pixel‑1 vs Pixel‑2 (comparison)</div>
+      <div style="font-weight:600;margin:2px 0 8px;">Pixel-1 vs Pixel-2 (comparison)</div>
       <canvas id="chartPixCompare" width="520" height="260"></canvas>
     </div>
   </div>
@@ -464,7 +501,7 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
         </tr>
       </thead>
       <tbody>
-        {''.join(rows_html)}
+        {"".join(rows_html)}
       </tbody>
     </table>
   </div>
@@ -474,36 +511,44 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
     return html
 
 
-def write_reports(title: str, run_id: str, combinations: List[Dict[str, Any]], output_prefix: str) -> Dict[str, str]:
+def write_reports(title: str, run_id: str, combinations: list[dict[str, Any]], output_prefix: str) -> dict[str, str]:
     ensure_report_dir()
     html = build_html_report(title, run_id, combinations, output_prefix)
     # Include run_id in filenames to avoid overwriting and improve traceability
     html_path = os.path.join(REPORT_DIR, f"{output_prefix}_{run_id}.html")
     json_path = os.path.join(REPORT_DIR, f"{output_prefix}_{run_id}.json")
-    with open(html_path, 'w', encoding='utf-8') as f:
+    with open(html_path, "w", encoding="utf-8") as f:
         f.write(html)
-    with open(json_path, 'w', encoding='utf-8') as f:
-        json.dump({
-            'title': title,
-            'run_id': run_id,
-            'generated': datetime.datetime.utcnow().isoformat(),
-            'combinations': combinations
-        }, f, indent=2)
-    return {'html': html_path, 'json': json_path}
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "title": title,
+                "run_id": run_id,
+                "generated": datetime.datetime.utcnow().isoformat(),
+                "combinations": combinations,
+            },
+            f,
+            indent=2,
+        )
+    return {"html": html_path, "json": json_path}
+
 
 # ---------------------------------------------------------------------------
 # Simple metric extraction from run logs
 # ---------------------------------------------------------------------------
 
-def find_latest_run_log(within_seconds: float = 3600) -> Optional[str]:
+
+def find_latest_run_log(within_seconds: float = 3600) -> str | None:
     from .config import get_run_logs_dir  # local import to avoid cycles
+
     logs_dir = get_run_logs_dir()
     if not os.path.isdir(logs_dir):
         return None
     now = datetime.datetime.utcnow().timestamp()
     candidates = []
     for fn in os.listdir(logs_dir):
-        if not fn.endswith('.json'): continue
+        if not fn.endswith(".json"):
+            continue
         full = os.path.join(logs_dir, fn)
         try:
             mtime = os.path.getmtime(full)
@@ -516,149 +561,152 @@ def find_latest_run_log(within_seconds: float = 3600) -> Optional[str]:
     candidates.sort(reverse=True)
     return candidates[0][1]
 
-def extract_score_from_latest_run() -> Optional[float]:
+
+def extract_score_from_latest_run() -> float | None:
     path = find_latest_run_log()
     if not path:
         return None
     try:
-        with open(path, 'r', encoding='utf-8') as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         # Heuristic fields to try
-        for key in ('final_score', 'best_score', 'overall_score'):
+        for key in ("final_score", "best_score", "overall_score"):
             if key in data and isinstance(data[key], (int, float)):
                 return float(data[key])
         # Nested possibilities
-        overall = data.get('overall_stats') or data.get('overall') or {}
-        for k in ('validation_success_rate', 'parsing_success_rate'):
+        overall = data.get("overall_stats") or data.get("overall") or {}
+        for k in ("validation_success_rate", "parsing_success_rate"):
             if k in overall and isinstance(overall[k], (int, float)):
                 return float(overall[k])
     except Exception:
         return None
     return None
 
-def calculate_arc_scores(submission_path: str, solution_path: str = None) -> Dict[str, Any]:
+
+def calculate_arc_scores(submission_path: str, solution_path: str | None = None) -> dict[str, Any]:
     """Calculate ARC evaluation scores from submission file.
-    
+
     Returns:
         Dict with keys: top1_score, top2_score, pixel_acc_top1, pixel_acc_top2, num_test_cases
     """
     if not os.path.exists(submission_path):
         return {"error": "Submission file not found"}
-    
+
     # Default solution paths
     if solution_path is None:
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         solution_path = os.path.join(base_dir, "data", "arc-agi-1_evaluation_solutions.json")
-    
+
     if not os.path.exists(solution_path):
         return {"error": "Solution file not found"}
-    
+
     try:
         # Load submission and solutions
-        with open(submission_path, 'r') as f:
+        with open(submission_path) as f:
             submission = json.load(f)
-        with open(solution_path, 'r') as f:
+        with open(solution_path) as f:
             solutions = json.load(f)
-        
+
         # Create mapping from task_N format to hex IDs if needed
         task_id_mapping = {}
-        if any(key.startswith('task_') for key in submission.keys()):
+        if any(key.startswith("task_") for key in submission):
             # Load challenges file to get ordered hex IDs
-            challenges_path = solution_path.replace('_solutions.json', '_challenges.json')
+            challenges_path = solution_path.replace("_solutions.json", "_challenges.json")
             if os.path.exists(challenges_path):
-                with open(challenges_path, 'r') as f:
+                with open(challenges_path) as f:
                     challenges = json.load(f)
-                sorted_hex_ids = sorted(challenges.keys())
-                
+                sorted_hex_ids = sorted(challenges)
+
                 for i, hex_id in enumerate(sorted_hex_ids, 1):
                     task_key = f"task_{i}"
                     task_id_mapping[task_key] = hex_id
-        
+
         # Initialize counters
         top1_correct = 0
-        top2_correct = 0 
+        top2_correct = 0
         pixel_acc_top1_total = 0
         pixel_acc_top2_total = 0
         total_pixels = 0
         num_test_cases = 0
-        
+
         for task_id, task_predictions in submission.items():
             # Map task_N format to hex ID if needed
             actual_task_id = task_id_mapping.get(task_id, task_id)
-            
+
             if actual_task_id not in solutions:
                 continue
-                
+
             expected_outputs = solutions[actual_task_id]
-            
+
             for test_idx, test_predictions in enumerate(task_predictions):
                 if test_idx >= len(expected_outputs):
                     continue
-                    
+
                 expected = expected_outputs[test_idx]
                 num_test_cases += 1
-                
+
                 # Get top 2 attempts
-                attempt1 = test_predictions.get('attempt_1', [])
-                attempt2 = test_predictions.get('attempt_2', [])
-                
+                attempt1 = test_predictions.get("attempt_1", [])
+                attempt2 = test_predictions.get("attempt_2", [])
+
                 # Check exact matches
-                top1_match = (attempt1 == expected)
+                top1_match = attempt1 == expected
                 top2_match = (attempt1 == expected) or (attempt2 == expected)
-                
+
                 if top1_match:
                     top1_correct += 1
                 if top2_match:
                     top2_correct += 1
-                
+
                 # Calculate pixel accuracy
                 if attempt1 and expected:
                     pixels_correct_1 = calculate_pixel_accuracy(attempt1, expected)
                     pixel_acc_top1_total += pixels_correct_1
-                    
+
                 if attempt2 and expected:
                     pixels_correct_2 = max(
-                        calculate_pixel_accuracy(attempt1, expected),
-                        calculate_pixel_accuracy(attempt2, expected)
+                        calculate_pixel_accuracy(attempt1, expected), calculate_pixel_accuracy(attempt2, expected)
                     )
                     pixel_acc_top2_total += pixels_correct_2
-                
+
                 if expected:
                     total_pixels += count_pixels(expected)
-        
+
         # Calculate final scores
         top1_score = top1_correct / num_test_cases if num_test_cases > 0 else 0
         top2_score = top2_correct / num_test_cases if num_test_cases > 0 else 0
         pixel_acc_top1 = pixel_acc_top1_total / total_pixels if total_pixels > 0 else 0
         pixel_acc_top2 = pixel_acc_top2_total / total_pixels if total_pixels > 0 else 0
-        
+
         return {
             "top1_score": top1_score,
-            "top2_score": top2_score, 
+            "top2_score": top2_score,
             "pixel_acc_top1": pixel_acc_top1,
             "pixel_acc_top2": pixel_acc_top2,
-            "num_test_cases": num_test_cases
+            "num_test_cases": num_test_cases,
         }
-        
+
     except Exception as e:
-        return {"error": f"Failed to calculate scores: {str(e)}"}
+        return {"error": f"Failed to calculate scores: {e!s}"}
+
 
 def calculate_pixel_accuracy(predicted, expected):
     """Calculate number of pixels that match between predicted and expected grids."""
     if not predicted or not expected:
         return 0
-    
+
     correct_pixels = 0
-    
+
     for i in range(min(len(predicted), len(expected))):
         pred_row = predicted[i] if i < len(predicted) else []
         exp_row = expected[i] if i < len(expected) else []
-        
+
         for j in range(min(len(pred_row), len(exp_row))):
             if pred_row[j] == exp_row[j]:
                 correct_pixels += 1
-                
+
     return correct_pixels
+
 
 def count_pixels(grid):
     """Count total pixels in a grid."""
@@ -666,6 +714,5 @@ def count_pixels(grid):
         return 0
     return sum(len(row) for row in grid)
 
-__all__ = [
-    'write_reports', 'extract_score_from_latest_run'
-]
+
+__all__ = ["extract_score_from_latest_run", "write_reports"]

@@ -13,65 +13,83 @@ Exposed API (used elsewhere):
 - get_n_augs(task, n, use_case='inference', task_pool=None) -> (tasks, decs)
 """
 
-from typing import List, Dict, Tuple, Any, Callable
+from collections.abc import Callable
 from random import choice, sample, shuffle
+from typing import Any
+
 
 try:
-    from .grid_utils import is_grid
     from .config import MAX_SYMBOLS, debug_print
+    from .grid_utils import is_grid
 except ImportError:  # script-style fallback
-    import sys, os
+    import os
+    import sys
+
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from grid_utils import is_grid  # type: ignore
     from config import MAX_SYMBOLS, debug_print  # type: ignore
+    from grid_utils import is_grid  # type: ignore
 
 # -----------------------------------------------------------------------------
 # Geometric transforms
 # -----------------------------------------------------------------------------
 
-def identity(g: List[List[int]]) -> List[List[int]]:
+
+def identity(g: list[list[int]]) -> list[list[int]]:
     return g
 
-def rot90(g: List[List[int]]) -> List[List[int]]:
-    # 90° clockwise
-    return [list(r) for r in zip(*g[::-1])]
 
-def rot180(g: List[List[int]]) -> List[List[int]]:
+def rot90(g: list[list[int]]) -> list[list[int]]:
+    # 90° clockwise
+    return [list(r) for r in zip(*g[::-1], strict=False)]
+
+
+def rot180(g: list[list[int]]) -> list[list[int]]:
     return [row[::-1] for row in g[::-1]]
 
-def rot270(g: List[List[int]]) -> List[List[int]]:
-    # 90° counter-clockwise
-    return [list(r) for r in zip(*g)][::-1]
 
-def hmirror(g: List[List[int]]) -> List[List[int]]:
+def rot270(g: list[list[int]]) -> list[list[int]]:
+    # 90° counter-clockwise
+    return [list(r) for r in zip(*g, strict=False)][::-1]
+
+
+def hmirror(g: list[list[int]]) -> list[list[int]]:
     # flip vertically (top<->bottom)
     return g[::-1]
 
-def vmirror(g: List[List[int]]) -> List[List[int]]:
+
+def vmirror(g: list[list[int]]) -> list[list[int]]:
     # flip horizontally (left<->right)
     return [row[::-1] for row in g]
 
-def dmirror(g: List[List[int]]) -> List[List[int]]:
+
+def dmirror(g: list[list[int]]) -> list[list[int]]:
     # main-diagonal mirror (transpose)
-    return [list(r) for r in zip(*g)]
+    return [list(r) for r in zip(*g, strict=False)]
 
-def cmirror(g: List[List[int]]) -> List[List[int]]:
+
+def cmirror(g: list[list[int]]) -> list[list[int]]:
     # counter-diagonal mirror (anti-diagonal)
-    return [list(row) for row in zip(*(r[::-1] for r in g[::-1]))]
+    return [list(row) for row in zip(*(r[::-1] for r in g[::-1]), strict=False)]
 
-GEOM_FUNCTIONS: Dict[str, Callable[[List[List[int]]], List[List[int]]]] = {
-    "identity": identity, "rot90": rot90, "rot180": rot180, "rot270": rot270,
-    "hmirror": hmirror, "vmirror": vmirror, "dmirror": dmirror, "cmirror": cmirror,
+
+GEOM_FUNCTIONS: dict[str, Callable[[list[list[int]]], list[list[int]]]] = {
+    "identity": identity,
+    "rot90": rot90,
+    "rot180": rot180,
+    "rot270": rot270,
+    "hmirror": hmirror,
+    "vmirror": vmirror,
+    "dmirror": dmirror,
+    "cmirror": cmirror,
 }
-GEOM_FUNCTION_NAMES: Dict[Callable[[List[List[int]]], List[List[int]]], str] = {
-    v: k for k, v in GEOM_FUNCTIONS.items()
-}
+GEOM_FUNCTION_NAMES: dict[Callable[[list[list[int]]], list[list[int]]], str] = {v: k for k, v in GEOM_FUNCTIONS.items()}
 
 # -----------------------------------------------------------------------------
 # Decoder (legacy entry point maintained for compatibility)
 # -----------------------------------------------------------------------------
 
-def apply_decoder_description(grid_to_decode: Any, decoder_desc: Dict) -> List[List[int]]:
+
+def apply_decoder_description(grid_to_decode: Any, decoder_desc: dict) -> list[list[int]]:
     """
     Legacy shim used by older code paths (e.g., main.py).
     - If decoder_desc has 'type', delegate to augmentation_framework.apply_decoder_description_flexible.
@@ -87,6 +105,7 @@ def apply_decoder_description(grid_to_decode: Any, decoder_desc: Dict) -> List[L
     try:
         if "type" in decoder_desc:
             from .augmentation_framework import apply_decoder_description_flexible  # local import avoids circularity
+
             out = apply_decoder_description_flexible(grid_to_decode, decoder_desc)
             return out if is_grid(out) else [[0]]
     except Exception as e:
@@ -113,11 +132,13 @@ def apply_decoder_description(grid_to_decode: Any, decoder_desc: Dict) -> List[L
         debug_print(f"apply_decoder_description: legacy decode error: {e}")
         return [[0]]
 
+
 # -----------------------------------------------------------------------------
 # Color + symbol utilities
 # -----------------------------------------------------------------------------
 
-def get_symbols(task: Dict) -> List[int]:
+
+def get_symbols(task: dict) -> list[int]:
     """Collect unique symbols from all grids in a task."""
     syms = set()
     for ex in task.get("train", []) or []:
@@ -133,7 +154,8 @@ def get_symbols(task: Dict) -> List[int]:
             syms.update(row)
     return sorted(syms)
 
-def get_colormaps(n_colors: int, n_maps: int) -> List[List[int]]:
+
+def get_colormaps(n_colors: int, n_maps: int) -> list[list[int]]:
     """
     Return n_maps permutations of [0..MAX_SYMBOLS-1].
     We dedupe the first n_colors slice to encourage variety without heavy bookkeeping.
@@ -158,13 +180,15 @@ def get_colormaps(n_colors: int, n_maps: int) -> List[List[int]]:
         colormaps.append(choice(colormaps) if colormaps else base[:])
     return colormaps
 
+
 # -----------------------------------------------------------------------------
 # Pair mixing utility (public API used elsewhere)
 # -----------------------------------------------------------------------------
 
+
 def mix_augms(
-    items1_list: List, items2_list: List, expansion_factor: float, pruning_factor: float
-) -> Tuple[List, List]:
+    items1_list: list, items2_list: list, expansion_factor: float, pruning_factor: float
+) -> tuple[list, list]:
     """
     Pair up two lists, optionally expand via random duplicates and prune.
     Returns (items1_selected, items2_selected) with the same length.
@@ -175,26 +199,29 @@ def mix_augms(
         return [], []
     a = (items1_list + [items1_list[-1]] * (n - n1)) if n1 else [None] * n
     b = (items2_list + [items2_list[-1]] * (n - n2)) if n2 else [None] * n
-    paired = list(zip(a, b))
+    paired = list(zip(a, b, strict=False))
     base_len = min(n1, n2)
     if base_len and expansion_factor > 0:
         idxs = sample(range(base_len), min(int(base_len * expansion_factor), base_len))
         paired += [paired[i] for i in idxs] if idxs else []
     keep = max(0, int(len(paired) * (1.0 - pruning_factor))) if 0.0 <= pruning_factor < 1.0 else len(paired)
     selected = [paired[i] for i in sorted(sample(range(len(paired)), keep))] if keep and paired else []
-    return (list(t) for t in zip(*selected)) if selected else ([], [])
+    return (list(t) for t in zip(*selected, strict=False)) if selected else ([], [])
+
 
 # -----------------------------------------------------------------------------
 # Backward compatibility shim for augmentation API
 # -----------------------------------------------------------------------------
 
-def get_n_augs(task: Dict, n: int, use_case: str = 'inference', task_pool: Any = None) -> Tuple[List[Dict], List[Dict]]:
+
+def get_n_augs(task: dict, n: int, use_case: str = "inference", task_pool: Any = None) -> tuple[list[dict], list[dict]]:
     """
     Legacy wrapper for the old transformations.get_n_augs API.
     Delegates to augmentation_framework.get_n_augs_flexible and returns (tasks, decoders).
     """
     try:
         from .augmentation_framework import get_n_augs_flexible
+
         tasks, decs, _stats = get_n_augs_flexible(task, n, use_case, task_pool)
         return tasks, decs
     except Exception as e:
