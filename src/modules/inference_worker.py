@@ -12,6 +12,7 @@ Public functions preserved:
 """
 
 from contextlib import suppress
+from dataclasses import dataclass, replace
 import glob
 import hashlib
 import logging
@@ -111,6 +112,175 @@ def wait_and_clear_gpu_memory(attempt: int, base_wait=1.0, max_wait=30.0) -> Non
     time.sleep(w)
 
 
+@dataclass
+class GenerationConfig:
+    num_beams: int = 1
+    num_return_sequences: int = 1
+    top_k: int | None = None
+    top_p: float | None = None
+    temperature: float = 1.0
+    max_generation_length: int = 600
+    max_input_length: int = 2048
+    use_mixed_precision: bool = False
+    use_diverse_beam_search: bool = False
+    diverse_num_groups: int = 2
+    diverse_penalty: float = 0.5
+    model_type: str = "seq2seq"
+    is_causal_lm: bool = False
+    max_length: int = 4096
+
+
+@dataclass
+class AdaptiveConfig:
+    min_batch_size: int = 1
+    max_oom_retries: int = 3
+    oom_reduction_factor: float = 0.5
+
+
+@dataclass
+class RefineLoopConfig:
+    steps: int = 2
+    min_steps: int = 1
+    stop_if_stable_for: int = 2
+
+
+@dataclass
+class UncertaintyRefineConfig:
+    params: dict | None = None
+    percentile: float = 10.0
+    windows: tuple[int, ...] = (5, 4, 3, 2, 1)
+    max_mask_frac: float = 0.18
+    max_segments: int | None = None
+    agg: str = "mean"
+    trimmed: int = 1
+    max_new_tokens: int = 256
+    temperature: float | None = None
+    top_p: float | None = None
+    top_k: int | None = None
+    candidates_per_prompt: int = 1
+    fallback_temperature: float = 0.0
+
+
+@dataclass
+class PreviewController:
+    enabled: bool
+    interval: int
+    max_samples: int
+    rank: int
+    batches: int = 0
+    total: int = 0
+    non_empty: int = 0
+    sample_offset: int = 0
+
+    def process_batch(
+        self,
+        payloads: list[dict[str, Any]],
+        texts_batch: list[list[str]],
+        worker_settings: dict[str, Any],
+    ) -> None:
+        if not self.enabled:
+            return
+        batch_total = len(texts_batch)
+        self.batches += 1
+        self.total += batch_total
+        self.non_empty += sum(1 for seqs in texts_batch if seqs and seqs[0] and seqs[0].strip())
+        if not self.interval or self.batches % self.interval or not payloads:
+            return
+        pct = (self.non_empty / self.total) * 100.0 if self.total else 0.0
+        print(
+            f"\n[Preview][Rank {self.rank}] Batch {self.batches}: "
+            f"processed {self.total} prompts; non-empty {self.non_empty} ({pct:.1f}%)"
+        )
+        sample_span = min(self.max_samples, len(payloads))
+        for offset in range(sample_span):
+            idx = (self.sample_offset + offset) % len(payloads)
+            raw_text = texts_batch[idx][0] if idx < len(texts_batch) and texts_batch[idx] else ""
+            payload = payloads[idx]
+            label = payload.get("display") or payload.get("base_key") or f"idx{idx}"
+            _emit_preview_sample(label, payload.get("prompt", ""), raw_text, worker_settings)
+        self.sample_offset = (self.sample_offset + sample_span) % max(1, len(payloads))
+        sys.stdout.flush()
+
+
+@dataclass
+class RefineContext:
+    enabled: bool
+    mode: str = "iterative"
+    loop: RefineLoopConfig | None = None
+    generation: GenerationConfig | None = None
+    worker_settings: dict[str, Any] | None = None
+
+    def emit_banner(self, rank: int) -> None:
+        if not self.enabled or self.worker_settings is None:
+            return
+        if self.worker_settings.get("_refine_banner_emitted"):
+            return
+        self.worker_settings["_refine_banner_emitted"] = True
+        if self.mode == "uncertainty_guided":
+            unc_cfg = self.worker_settings.get("refine_uncertainty") or {}
+            summary = (
+                f"[Rank {rank}] Refinement mode=uncertainty_guided "
+                f"(percentile={unc_cfg.get('percentile', 10.0)}, "
+                f"windows={unc_cfg.get('windows', (5, 4, 3, 2, 1))}, "
+                f"max_mask_frac={unc_cfg.get('max_mask_frac', unc_cfg.get('train_mask_frac', 0.18))}, "
+                f"trimmed={unc_cfg.get('trimmed', unc_cfg.get('train_trimmed', 1) or 0)}, "
+                f"candidates={unc_cfg.get('candidates_per_prompt', unc_cfg.get('max_candidates', 1))})"
+            )
+            print(summary)
+        else:
+            temperature = self._iterative_temperature()
+            num_beams = self.generation.num_beams if self.generation else 1
+            steps = self.loop.steps if self.loop else 0
+            print(
+                f"[Rank {rank}] Refinement mode=iterative "
+                f"(steps={steps}, temperature={temperature}, num_beams={num_beams})"
+            )
+
+    def apply(
+        self,
+        model,
+        tokenizer,
+        device,
+        prompts: list[str],
+        texts_batch: list[list[str]],
+        adaptive_cfg: AdaptiveConfig,
+    ) -> list[list[str]]:
+        if not self.enabled or not self.worker_settings:
+            return texts_batch
+        try:
+            if self.mode == "uncertainty_guided":
+                return _apply_uncertainty_refine_batch(
+                    model,
+                    tokenizer,
+                    prompts,
+                    texts_batch,
+                    self.worker_settings,
+                )
+            drafts_groups = [t if isinstance(t, list) else [] for t in texts_batch]
+            return refine_predict_iterative_batch(
+                model,
+                tokenizer,
+                device,
+                prompts,
+                drafts_groups,
+                loop=self.loop,
+                generation=self.generation,
+                adaptive=adaptive_cfg,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Refine pass failed; using drafts. Error: %s",
+                exc,
+                exc_info=True,
+            )
+            return texts_batch
+
+    def _iterative_temperature(self) -> float:
+        if not self.generation or self.generation.temperature is None:
+            return 0.0
+        return float(self.generation.temperature)
+
+
 def timeout_handler(*_):
     print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Inference timeout, exiting.")
     sys.exit(1)
@@ -192,6 +362,13 @@ def _safe_int(value, default: int) -> int:
         return default
 
 
+def _safe_float(value, default: float) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _indent_lines(text: str, prefix: str = "    ") -> str:
     return "\n".join(f"{prefix}{line}" for line in text.splitlines())
 
@@ -233,157 +410,223 @@ def get_model(
     tokenizer_dropout_rate=0.1,
     attn_implementation=None,
 ):
-    device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
-    ms = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
-    gs = ms.get("general", {}) or {}
-
-    # Optional: force-from-flax
-    load_path = model_path
-    if gs.get("force_from_flax"):
-        has_flax = os.path.isdir(model_path) and os.path.exists(os.path.join(model_path, "flax_model.msgpack"))
-        if not has_flax and gs.get("force_from_flax_convert_from_pt", True):
-            cache_dir = os.path.abspath(
-                gs.get("force_from_flax_cache_dir")
-                or os.path.join(".cache", "flax", _sanitize_model_cache_name(model_path))
-            )
-            os.makedirs(cache_dir, exist_ok=True)
-            load_path = _ensure_flax_weights(model_path, cache_dir, rank=rank)
-        else:
-            load_path = model_path
-
-    sp = (
-        {"enable_sampling": True, "alpha": float(tokenizer_dropout_rate)}
-        if (tokenizer_dropout_enabled and tokenizer_dropout_rate > 0)
-        else {}
+    loader = _ModelLoader(
+        model_path=model_path,
+        rank=rank,
+        use_torch_compile=use_torch_compile,
+        model_type=model_type,
+        is_causal_lm=is_causal_lm,
+        tokenizer_dropout_enabled=tokenizer_dropout_enabled,
+        tokenizer_dropout_rate=tokenizer_dropout_rate,
+        attn_implementation=attn_implementation,
     )
-    tokenizer = AutoTokenizer.from_pretrained(load_path, trust_remote_code=True, **sp)
+    return loader.load()
 
-    model_kwargs = {"trust_remote_code": True}
-    if os.path.isdir(load_path):
-        direct_weight_files = ("pytorch_model.bin", "model.safetensors", "pytorch_model.safetensors", "model.bin")
-        has_direct_weight = any(os.path.exists(os.path.join(load_path, f)) for f in direct_weight_files)
-        has_sharded_safetensors = bool(glob.glob(os.path.join(load_path, "model-*.safetensors"))) or os.path.exists(
-            os.path.join(load_path, "model.safetensors.index.json")
+
+class _ModelLoader:
+    def __init__(
+        self,
+        *,
+        model_path: str,
+        rank: int,
+        use_torch_compile: bool,
+        model_type: str,
+        is_causal_lm: bool,
+        tokenizer_dropout_enabled: bool,
+        tokenizer_dropout_rate: float,
+        attn_implementation: str | None,
+    ) -> None:
+        self.model_path = model_path
+        self.rank = rank
+        self.use_torch_compile = use_torch_compile
+        self.requested_model_type = model_type
+        self.is_causal_lm = is_causal_lm
+        self.tokenizer_dropout_enabled = tokenizer_dropout_enabled
+        self.tokenizer_dropout_rate = tokenizer_dropout_rate
+        self.attn_implementation = attn_implementation
+        self.settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
+        self.general_settings = self.settings.get("general", {}) or {}
+        self.device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
+
+    def load(self):
+        load_path = self._resolve_load_path()
+        tokenizer = self._initialize_tokenizer(load_path)
+        model_kwargs = self._build_model_kwargs(load_path)
+        model = self._create_model(load_path, model_kwargs, tokenizer)
+        model = self._finalize_model(model_kwargs, model)
+        return model, tokenizer, self.device
+
+    # ---- path & tokenizer -------------------------------------------------
+
+    def _resolve_load_path(self) -> str:
+        if not self.general_settings.get("force_from_flax"):
+            return self.model_path
+        if self._flax_weights_exist(self.model_path):
+            return self.model_path
+        if not self.general_settings.get("force_from_flax_convert_from_pt", True):
+            return self.model_path
+        cache_dir = os.path.abspath(
+            self.general_settings.get("force_from_flax_cache_dir")
+            or os.path.join(".cache", "flax", _sanitize_model_cache_name(self.model_path))
         )
-        has_sharded_pt = bool(glob.glob(os.path.join(load_path, "pytorch_model-*.bin"))) or os.path.exists(
-            os.path.join(load_path, "pytorch_model.bin.index.json")
+        os.makedirs(cache_dir, exist_ok=True)
+        return _ensure_flax_weights(self.model_path, cache_dir, rank=self.rank)
+
+    def _flax_weights_exist(self, load_path: str) -> bool:
+        return os.path.isdir(load_path) and os.path.exists(os.path.join(load_path, "flax_model.msgpack"))
+
+    def _initialize_tokenizer(self, load_path: str):
+        sampling = self.tokenizer_dropout_enabled and self.tokenizer_dropout_rate > 0
+        extra = {"enable_sampling": True, "alpha": float(self.tokenizer_dropout_rate)} if sampling else {}
+        return AutoTokenizer.from_pretrained(load_path, trust_remote_code=True, **extra)
+
+    # ---- model kwargs -----------------------------------------------------
+
+    def _build_model_kwargs(self, load_path: str) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {"trust_remote_code": True}
+        self._maybe_enable_flax_bridge(load_path, kwargs)
+        config = self._safe_load_config(load_path)
+        if config is not None:
+            kwargs.setdefault("config", config)
+            self.is_causal_lm = not bool(getattr(config, "is_encoder_decoder", False))
+        if self.attn_implementation:
+            kwargs["attn_implementation"] = self.attn_implementation
+        return kwargs
+
+    def _maybe_enable_flax_bridge(self, load_path: str, kwargs: dict[str, Any]) -> None:
+        if not os.path.isdir(load_path):
+            return
+        has_direct, has_sharded = self._weight_presence_flags(load_path)
+        if load_path == self.model_path and (has_direct or has_sharded):
+            return
+        kwargs["from_flax"] = True
+        kwargs.setdefault("low_cpu_mem_usage", False)
+
+    def _weight_presence_flags(self, load_path: str) -> tuple[bool, bool]:
+        direct_files = (
+            "pytorch_model.bin",
+            "model.safetensors",
+            "pytorch_model.safetensors",
+            "model.bin",
         )
-    else:
-        has_direct_weight = has_sharded_safetensors = has_sharded_pt = False
-    if load_path != model_path or (
-        os.path.isdir(load_path) and not (has_direct_weight or has_sharded_safetensors or has_sharded_pt)
-    ):
-        model_kwargs["from_flax"] = True
-        model_kwargs.setdefault("low_cpu_mem_usage", False)
+        has_direct = any(os.path.exists(os.path.join(load_path, name)) for name in direct_files)
+        has_sharded = bool(glob.glob(os.path.join(load_path, "model-*.safetensors")))
+        has_sharded |= os.path.exists(os.path.join(load_path, "model.safetensors.index.json"))
+        has_sharded |= bool(glob.glob(os.path.join(load_path, "pytorch_model-*.bin")))
+        has_sharded |= os.path.exists(os.path.join(load_path, "pytorch_model.bin.index.json"))
+        return has_direct, has_sharded
 
-    hf_cfg = None
-    with suppress(Exception):
-        hf_cfg = AutoConfig.from_pretrained(load_path, trust_remote_code=True)
-        model_kwargs.setdefault("config", hf_cfg)
-        is_causal_lm = not bool(getattr(hf_cfg, "is_encoder_decoder", False))
+    def _safe_load_config(self, load_path: str):
+        with suppress(Exception):
+            return AutoConfig.from_pretrained(load_path, trust_remote_code=True)
+        return None
 
-    if attn_implementation:
-        model_kwargs["attn_implementation"] = attn_implementation
+    # ---- model creation ---------------------------------------------------
 
-    def _manual_from_flax(load_fn, build_fn, cfg):
-        os.environ.setdefault("ACCELERATE_DISABLE_DEVICE_MAP", "1")
+    def _create_model(self, load_path: str, model_kwargs: dict[str, Any], tokenizer):
+        if self.is_causal_lm:
+            model = self._load_causal_model(load_path, model_kwargs)
+            if tokenizer.pad_token is None:
+                tokenizer.pad_token = tokenizer.eos_token
+            tokenizer.padding_side = "left"
+            return model
+        return self._load_seq2seq_model(load_path, model_kwargs)
 
-        model = build_fn(cfg)
+    def _load_causal_model(self, load_path: str, model_kwargs: dict[str, Any]):
+        try:
+            return AutoModelForCausalLM.from_pretrained(load_path, **model_kwargs)
+        except Exception:
+            config = model_kwargs.get("config")
+            if config is None:
+                raise
+            return self._manual_from_flax(
+                load_fn=lambda p: __import__("transformers").FlaxAutoModelForCausalLM.from_pretrained(p),
+                build_fn=lambda cfg: AutoModelForCausalLM.from_config(cfg),
+                load_path=load_path,
+                config=config,
+            )
 
-        flax_checkpoint = None
-        if os.path.isdir(load_path):
-            candidate = os.path.join(load_path, "flax_model.msgpack")
-            if os.path.exists(candidate):
-                flax_checkpoint = candidate
-        if flax_checkpoint is None:
+    def _load_seq2seq_model(self, load_path: str, model_kwargs: dict[str, Any]):
+        try:
+            return AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
+        except Exception as exc:
+            config = model_kwargs.get("config")
+            if getattr(config, "__class__", None).__name__ == "T5GemmaConfig":
+                from transformers import T5GemmaForConditionalGeneration
+
+                return T5GemmaForConditionalGeneration.from_pretrained(load_path, **model_kwargs)
+            if config is None:
+                raise
             try:
-                from transformers.utils.hub import cached_file
+                return self._manual_from_flax(
+                    load_fn=lambda p: __import__("transformers").FlaxAutoModelForSeq2SeqLM.from_pretrained(p),
+                    build_fn=lambda cfg: AutoModelForSeq2SeqLM.from_config(cfg),
+                    load_path=load_path,
+                    config=config,
+                )
+            except Exception as manual_err:
+                raise exc from manual_err
 
-                flax_checkpoint = cached_file(load_path, "flax_model.msgpack")
-            except Exception:
-                flax_checkpoint = None
-
-        if flax_checkpoint and os.path.exists(flax_checkpoint):
+    def _manual_from_flax(self, *, load_fn, build_fn, load_path: str, config):
+        os.environ.setdefault("ACCELERATE_DISABLE_DEVICE_MAP", "1")
+        model = build_fn(config)
+        flax_checkpoint = self._discover_flax_checkpoint(load_path)
+        if flax_checkpoint:
             load_flax_checkpoint_in_pytorch_model(model, flax_checkpoint)
         else:
-            fm = load_fn(load_path)
+            flax_model = load_fn(load_path)
             try:
-                flax_params = getattr(fm, "params", None)
+                flax_params = getattr(flax_model, "params", None)
                 if flax_params is None:
                     raise RuntimeError("Flax model params unavailable for manual conversion")
-                payload = (
-                    flax_params
-                    if (hasattr(flax_params, "keys") and "params" in flax_params)
-                    else {"params": flax_params}
-                )
+                if hasattr(flax_params, "keys") and "params" in flax_params:
+                    payload = flax_params
+                else:
+                    payload = {"params": flax_params}
                 load_flax_weights_in_pytorch_model(model, payload)
             finally:
-                del fm
-
+                del flax_model
         if hasattr(model, "tie_weights"):
             with suppress(Exception):
                 model.tie_weights()
         return model
 
-    # Load model
-    if is_causal_lm:
-        try:
-            model = AutoModelForCausalLM.from_pretrained(load_path, **model_kwargs)
-        except Exception:
-            if hf_cfg is None:
-                raise
-            model = _manual_from_flax(
-                lambda p: __import__("transformers").FlaxAutoModelForCausalLM.from_pretrained(p),
-                lambda cfg: AutoModelForCausalLM.from_config(cfg),
-                hf_cfg,
-            )
-        if tokenizer.pad_token is None:
-            tokenizer.pad_token = tokenizer.eos_token
-        tokenizer.padding_side = "left"
-    else:
-        try:
-            model = AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
-        except Exception as auto_err:
-            cfg_cls = hf_cfg.__class__.__name__ if hf_cfg is not None else None
-            if cfg_cls == "T5GemmaConfig":
-                from transformers import T5GemmaForConditionalGeneration
-
-                model = T5GemmaForConditionalGeneration.from_pretrained(load_path, **model_kwargs)
-            else:
-                try:
-                    if hf_cfg is None:
-                        raise auto_err
-                    model = _manual_from_flax(
-                        lambda p: __import__("transformers").FlaxAutoModelForSeq2SeqLM.from_pretrained(p),
-                        lambda cfg: AutoModelForSeq2SeqLM.from_config(cfg),
-                        hf_cfg,
-                    )
-                except Exception as manual_err:
-                    raise auto_err from manual_err
-
-    # Place model
-    if model_kwargs.get("device_map") is None:
-        try:
-            model.to(device)
-        except NotImplementedError as e:
-            if "meta tensor" in str(e):
-                model = model.to_empty(device=device)
-            else:
-                raise
-    model.eval()
-    if hasattr(model, "tie_weights"):
+    def _discover_flax_checkpoint(self, load_path: str) -> str | None:
+        if os.path.isdir(load_path):
+            candidate = os.path.join(load_path, "flax_model.msgpack")
+            if os.path.exists(candidate):
+                return candidate
         with suppress(Exception):
-            model.tie_weights()
+            from transformers.utils.hub import cached_file
 
-    cfg = getattr(model, "config", None)
-    _coerce_generation_config(cfg)
+            return cached_file(load_path, "flax_model.msgpack")
+        return None
 
-    if use_torch_compile and hasattr(torch, "compile"):
+    # ---- final touches ----------------------------------------------------
+
+    def _finalize_model(self, model_kwargs: dict[str, Any], model):
+        model = self._place_model_on_device(model_kwargs, model)
+        cfg = getattr(model, "config", None)
+        _coerce_generation_config(cfg)
+        if self.use_torch_compile and hasattr(torch, "compile"):
+            with suppress(Exception):
+                compiled = torch.compile(model, mode="reduce-overhead")
+                if compiled is not None:
+                    model = compiled
+        return model
+
+    def _place_model_on_device(self, model_kwargs: dict[str, Any], model):
+        if model_kwargs.get("device_map") is not None or not torch.cuda.is_available():
+            return model
+        dev = f"cuda:{os.getenv('LOCAL_RANK', '0')}"
         try:
-            model = torch.compile(model, mode="reduce-overhead")
-        except Exception as e:
-            logger.warning(f"torch.compile skipped: {e}")
-    return model, tokenizer, device
+            model.to(dev)
+        except NotImplementedError as exc:
+            if "meta tensor" in str(exc):
+                model = model.to_empty(device=dev)
+            else:
+                raise
+        return model
 
 
 # =============================== Generation ===============================
@@ -392,50 +635,58 @@ def multipredict_causal_lm(
     tokenizer,
     device,
     prompts_for_batch,
-    num_beams=1,
-    num_return_sequences=1,
-    top_k=None,
-    top_p=None,
-    temperature=1.0,
-    max_generation_length=600,
-    max_length=4096,
-    use_mixed_precision=False,
+    *,
+    generation: GenerationConfig | None = None,
 ):
     if not prompts_for_batch:
         return []
+    cfg = generation or GenerationConfig()
+    max_in_length = (
+        max(1, cfg.max_length - cfg.max_generation_length)
+        if cfg.max_generation_length < cfg.max_length
+        else cfg.max_length // 2
+    )
     try:
-        max_in = max(1, (max_length - max_generation_length)) if max_generation_length < max_length else max_length // 2
-        tok = tokenizer(prompts_for_batch, return_tensors="pt", padding=True, truncation=True, max_length=max_in)
-        input_ids, attn = tok.input_ids.to(device), tok.attention_mask.to(device)
-    except Exception as e:
-        logger.error(f"Tokenize fail (causal): {e}")
-        return [[""] * num_return_sequences for _ in prompts_for_batch]
+        tokenized = tokenizer(
+            prompts_for_batch,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=max_in_length,
+        )
+        input_ids = tokenized.input_ids.to(device)
+        attention_mask = tokenized.attention_mask.to(device)
+    except Exception as exc:
+        logger.error(f"Tokenize fail (causal): {exc}")
+        empty = [""] * int(cfg.num_return_sequences)
+        return [empty for _ in prompts_for_batch]
 
-    gen = {
-        "max_new_tokens": max_generation_length,
+    gen_kwargs = {
+        "max_new_tokens": cfg.max_generation_length,
         "pad_token_id": tokenizer.eos_token_id if tokenizer.pad_token_id is None else tokenizer.pad_token_id,
         "eos_token_id": tokenizer.eos_token_id,
-        "num_return_sequences": int(num_return_sequences),
+        "num_return_sequences": int(cfg.num_return_sequences),
     }
-    if num_beams and num_beams > 1:
-        gen.update(num_beams=int(num_beams), do_sample=False, early_stopping=True)
+    if cfg.num_beams > 1:
+        gen_kwargs.update(num_beams=int(cfg.num_beams), do_sample=False, early_stopping=True)
     else:
-        gen["do_sample"] = True
-        if temperature and temperature > 0:
-            gen["temperature"] = float(temperature)
-        if top_k and top_k > 0:
-            gen["top_k"] = int(top_k)
-        if top_p and 0.0 < top_p < 1.0:
-            gen["top_p"] = float(top_p)
+        gen_kwargs["do_sample"] = True
+        if cfg.temperature and cfg.temperature > 0:
+            gen_kwargs["temperature"] = float(cfg.temperature)
+        if cfg.top_k and cfg.top_k > 0:
+            gen_kwargs["top_k"] = int(cfg.top_k)
+        if cfg.top_p and 0.0 < cfg.top_p < 1.0:
+            gen_kwargs["top_p"] = float(cfg.top_p)
 
-    with torch.no_grad(), _maybe_autocast(use_mixed_precision):
-        seqs = model.generate(input_ids, attention_mask=attn, **gen)
-    ilen = input_ids.shape[1]
-    gen_only = [s[ilen:] for s in seqs]
-    dec = tokenizer.batch_decode(gen_only, skip_special_tokens=True)
-    nrs = int(num_return_sequences)
-    B = len(prompts_for_batch)
-    return [dec[i * nrs : (i + 1) * nrs] for i in range(B)]
+    with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+        sequences = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+    if hasattr(sequences, "sequences"):
+        sequences = sequences.sequences
+    prompt_length = input_ids.shape[1]
+    generated_only = [seq[prompt_length:] for seq in sequences]
+    decoded = tokenizer.batch_decode(generated_only, skip_special_tokens=True)
+    nrs = int(cfg.num_return_sequences)
+    return [decoded[i * nrs : (i + 1) * nrs] for i in range(len(prompts_for_batch))]
 
 
 def multipredict(
@@ -443,184 +694,219 @@ def multipredict(
     tokenizer,
     device,
     prompts_for_batch,
-    num_beams=1,
-    num_return_sequences=1,
-    top_k=None,
-    top_p=None,
-    temperature=1.0,
-    max_generation_length=600,
-    max_input_length=2048,
-    use_mixed_precision=False,
-    use_diverse_beam_search=False,
-    diverse_num_groups=2,
-    diverse_penalty=0.5,
-    model_type="seq2seq",
-    is_causal_lm=False,
-    max_length=4096,
+    *,
+    generation: GenerationConfig | None = None,
 ):
     if not prompts_for_batch:
         return []
-    if is_causal_lm or model_type == "causal_lm":
-        return multipredict_causal_lm(
-            model,
-            tokenizer,
-            device,
-            prompts_for_batch,
-            num_beams,
-            num_return_sequences,
-            top_k,
-            top_p,
-            temperature,
-            max_generation_length,
-            max_length,
-            use_mixed_precision,
-        )
-    try:
-        tok = tokenizer(
-            prompts_for_batch, return_tensors="pt", padding=True, truncation=True, max_length=max_input_length
-        )
-        input_ids, attn = tok.input_ids.to(device), tok.attention_mask.to(device)
-    except Exception as e:
-        logger.error(f"Tokenize fail (seq2seq): {e}")
-        nrs = min(num_return_sequences, num_beams)
-        return [[""] * nrs for _ in prompts_for_batch]
+    cfg = generation or GenerationConfig()
+    if cfg.is_causal_lm or cfg.model_type == "causal_lm":
+        return multipredict_causal_lm(model, tokenizer, device, prompts_for_batch, generation=cfg)
 
-    nrs = min(int(num_return_sequences), int(num_beams))
-    do_sample = (num_beams == 1) and (
-        (top_k and top_k > 0) or (top_p and 0 < top_p < 1) or (temperature and temperature > 0)
-    )
-    gen = {
+    try:
+        tokenized = tokenizer(
+            prompts_for_batch,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=cfg.max_input_length,
+        )
+        input_ids = tokenized.input_ids.to(device)
+        attention_mask = tokenized.attention_mask.to(device)
+    except Exception as exc:
+        logger.error(f"Tokenize fail: {exc}")
+        empty = [""] * int(cfg.num_return_sequences)
+        return [empty for _ in prompts_for_batch]
+
+    gen_kwargs = {
+        "max_new_tokens": cfg.max_generation_length,
+        "num_beams": int(cfg.num_beams),
+        "num_return_sequences": int(cfg.num_return_sequences),
         "pad_token_id": tokenizer.pad_token_id,
         "eos_token_id": tokenizer.eos_token_id,
-        "max_length": max_generation_length,
-        "num_beams": int(max(1, num_beams)),
-        "num_return_sequences": int(nrs),
-        "do_sample": bool(do_sample),
+        "early_stopping": False,
     }
-    if do_sample:
-        if temperature and temperature > 0:
-            gen["temperature"] = float(temperature)
-        if top_k and top_k > 0:
-            gen["top_k"] = int(top_k)
-        if top_p and 0.0 < top_p < 1.0:
-            gen["top_p"] = float(top_p)
-    if use_diverse_beam_search and num_beams > 1:
-        gen.update(
-            num_beam_groups=int(diverse_num_groups),
-            diversity_penalty=float(diverse_penalty),
+    gen_kwargs["do_sample"] = cfg.num_beams <= 1
+    if gen_kwargs["do_sample"]:
+        if cfg.temperature and cfg.temperature > 0:
+            gen_kwargs["temperature"] = float(cfg.temperature)
+        if cfg.top_k and cfg.top_k > 0:
+            gen_kwargs["top_k"] = int(cfg.top_k)
+        if cfg.top_p and 0.0 < cfg.top_p < 1.0:
+            gen_kwargs["top_p"] = float(cfg.top_p)
+    if cfg.use_diverse_beam_search and cfg.num_beams > 1:
+        gen_kwargs.update(
+            num_beam_groups=int(cfg.diverse_num_groups),
+            diversity_penalty=float(cfg.diverse_penalty),
             do_sample=False,
             early_stopping=True,
         )
-    elif gen["num_beams"] > 1:
-        gen["early_stopping"] = True
+    elif gen_kwargs["num_beams"] > 1:
+        gen_kwargs["early_stopping"] = True
 
-    with torch.no_grad(), _maybe_autocast(use_mixed_precision):
-        seqs = model.generate(input_ids, attention_mask=attn, **gen)
-        if hasattr(seqs, "sequences"):
-            seqs = seqs.sequences
-    dec = tokenizer.batch_decode(seqs, skip_special_tokens=True)
-    return [dec[i * nrs : (i + 1) * nrs] for i in range(len(prompts_for_batch))]
+    with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+        sequences = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+        if hasattr(sequences, "sequences"):
+            sequences = sequences.sequences
+    decoded = tokenizer.batch_decode(sequences, skip_special_tokens=True)
+    nrs = int(cfg.num_return_sequences)
+    return [decoded[i * nrs : (i + 1) * nrs] for i in range(len(prompts_for_batch))]
 
 
-def multipredict_adaptive(model, tokenizer, device, prompts_for_batch, **kw):
-    """Retry with shrinking batch size on OOM; preserves signature via **kw."""
+def multipredict_adaptive(
+    model,
+    tokenizer,
+    device,
+    prompts_for_batch,
+    *,
+    generation: GenerationConfig,
+    adaptive: AdaptiveConfig | None = None,
+):
     if not prompts_for_batch:
         return []
+    adaptive = adaptive or AdaptiveConfig()
+    current_generation = generation
     cur_bs = len(prompts_for_batch)
-    min_bs = int(kw.get("min_batch_size", 1))
-    nrs = min(int(kw.get("num_return_sequences", 1)), int(kw.get("num_beams", 1)))
+    nrs = min(int(current_generation.num_return_sequences), int(current_generation.num_beams or 1))
     model_id = id(model)
 
-    # Strip adaptive-only kwargs before delegating to the plain multipredict helper.
-    forward_keys = {
-        "num_beams",
-        "num_return_sequences",
-        "top_k",
-        "top_p",
-        "temperature",
-        "max_generation_length",
-        "max_input_length",
-        "use_mixed_precision",
-        "use_diverse_beam_search",
-        "diverse_num_groups",
-        "diverse_penalty",
-        "model_type",
-        "is_causal_lm",
-        "max_length",
-    }
-    mp_kwargs = {k: kw[k] for k in forward_keys if k in kw}
+    if current_generation.use_mixed_precision and model_id in _MP_DISABLED_MODELS:
+        current_generation = replace(current_generation, use_mixed_precision=False)
 
-    # Automatically disable mixed precision if we have marked this model as unstable.
-    if mp_kwargs.get("use_mixed_precision") and model_id in _MP_DISABLED_MODELS:
-        kw["use_mixed_precision"] = False
-        mp_kwargs["use_mixed_precision"] = False
+    if cur_bs <= adaptive.min_batch_size:
+        return multipredict(model, tokenizer, device, prompts_for_batch, generation=current_generation)
 
+    outputs: list[list[str]] = []
+    index, retries, total = 0, 0, len(prompts_for_batch)
+    max_retries = adaptive.max_oom_retries
     mp_fallback_used = False
 
-    if cur_bs <= min_bs:
-        return multipredict(model, tokenizer, device, prompts_for_batch, **mp_kwargs)
-    out, i, retries, total = [], 0, 0, len(prompts_for_batch)
-    max_retries = int(kw.get("max_oom_retries", 3))
-    while i < total:
-        size = min(cur_bs, total - i)
-        sl = slice(i, i + size)
-        sub = prompts_for_batch[sl]
+    while index < total:
+        size = min(cur_bs, total - index)
+        subset = prompts_for_batch[index : index + size]
         try:
-            res = multipredict(model, tokenizer, device, sub, **mp_kwargs)
-            out.extend(res)
-            i += size
+            result = multipredict(model, tokenizer, device, subset, generation=current_generation)
+            outputs.extend(result)
+            index += size
             retries = 0
-        except Exception as e:
-            if is_gpu_oom_error(e):
-                if cur_bs <= min_bs:
-                    out.extend([["GPU_OOM_ERROR"] * nrs for _ in range(size)])
-                    i += size
-                    retries = 0
-                else:
-                    cur_bs = calculate_reduced_batch_size_gpu(cur_bs, kw.get("oom_reduction_factor", 0.5), min_bs)
-                    retries += 1
-                    if retries <= max_retries:
-                        wait_and_clear_gpu_memory(retries - 1)
-                    else:
-                        out.extend([["MAX_RETRIES_EXCEEDED"] * nrs for _ in range(size)])
-                        i += size
-                        retries = 0
-            else:
-                if kw.get("use_mixed_precision") and not mp_fallback_used:
-                    mp_fallback_used = True
-                    _MP_DISABLED_MODELS.add(model_id)
-                    kw["use_mixed_precision"] = False
-                    mp_kwargs["use_mixed_precision"] = False
-                    logger.warning(
-                        "Mixed-precision generation failed for model %s; retrying without MP. Error: %s",
-                        getattr(model, "name_or_path", model.__class__.__name__),
-                        e,
-                        exc_info=True,
-                    )
-                    retries = 0
-                    continue
-                retries += 1
-                if retries <= max_retries:
-                    logger.warning(
-                        "Generation retry %d/%d for model %s after error: %s",
-                        retries,
-                        max_retries,
-                        getattr(model, "name_or_path", model.__class__.__name__),
-                        e,
-                    )
-                    wait_and_clear_gpu_memory(retries - 1)
-                else:
-                    logger.error(
-                        "Generation failed after %d retries for model %s: %s",
-                        retries,
-                        getattr(model, "name_or_path", model.__class__.__name__),
-                        e,
-                        exc_info=True,
-                    )
-                    out.extend([["ERROR_GENERATING"] * nrs for _ in range(size)])
-                    i += size
-                    retries = 0
-    return out
+            continue
+        except Exception as exc:
+            cur_bs, index, retries, handled = _handle_oom_generation_error(
+                exc,
+                adaptive_cfg=adaptive,
+                outputs=outputs,
+                nrs=nrs,
+                size=size,
+                cur_bs=cur_bs,
+                index=index,
+                retries=retries,
+                max_retries=max_retries,
+            )
+            if handled:
+                continue
+
+            current_generation, mp_fallback_used, index, retries, handled = _handle_non_oom_generation_error(
+                exc,
+                current_generation=current_generation,
+                model=model,
+                mp_fallback_used=mp_fallback_used,
+                outputs=outputs,
+                nrs=nrs,
+                size=size,
+                index=index,
+                retries=retries,
+                max_retries=max_retries,
+            )
+            if handled:
+                continue
+            raise
+    return outputs
+
+
+def _handle_oom_generation_error(
+    exc: Exception,
+    *,
+    adaptive_cfg: AdaptiveConfig,
+    outputs: list[list[str]],
+    nrs: int,
+    size: int,
+    cur_bs: int,
+    index: int,
+    retries: int,
+    max_retries: int,
+):
+    if not is_gpu_oom_error(exc):
+        return cur_bs, index, retries, False
+    if cur_bs <= adaptive_cfg.min_batch_size:
+        outputs.extend([["GPU_OOM_ERROR"] * nrs for _ in range(size)])
+        index += size
+        retries = 0
+    else:
+        cur_bs = calculate_reduced_batch_size_gpu(
+            cur_bs,
+            adaptive_cfg.oom_reduction_factor,
+            adaptive_cfg.min_batch_size,
+        )
+        retries += 1
+        if retries <= max_retries:
+            wait_and_clear_gpu_memory(retries - 1)
+        else:
+            outputs.extend([["MAX_RETRIES_EXCEEDED"] * nrs for _ in range(size)])
+            index += size
+            retries = 0
+    return cur_bs, index, retries, True
+
+
+def _handle_non_oom_generation_error(
+    exc: Exception,
+    *,
+    current_generation: GenerationConfig,
+    model,
+    mp_fallback_used: bool,
+    outputs: list[list[str]],
+    nrs: int,
+    size: int,
+    index: int,
+    retries: int,
+    max_retries: int,
+):
+    model_identifier = id(model)
+    if current_generation.use_mixed_precision and not mp_fallback_used:
+        mp_fallback_used = True
+        _MP_DISABLED_MODELS.add(model_identifier)
+        current_generation = replace(current_generation, use_mixed_precision=False)
+        logger.warning(
+            "Mixed-precision generation failed for model %s; retrying without MP. Error: %s",
+            getattr(model, "name_or_path", model.__class__.__name__),
+            exc,
+            exc_info=True,
+        )
+        retries = 0
+        return current_generation, mp_fallback_used, index, retries, True
+
+    retries += 1
+    if retries <= max_retries:
+        logger.warning(
+            "Generation retry %d/%d for model %s after error: %s",
+            retries,
+            max_retries,
+            getattr(model, "name_or_path", model.__class__.__name__),
+            exc,
+        )
+        wait_and_clear_gpu_memory(retries - 1)
+        return current_generation, mp_fallback_used, index, retries, True
+
+    logger.error(
+        "Generation failed after %d retries for model %s: %s",
+        retries,
+        getattr(model, "name_or_path", model.__class__.__name__),
+        exc,
+        exc_info=True,
+    )
+    outputs.extend([["ERROR_GENERATING"] * nrs for _ in range(size)])
+    index += size
+    retries = 0
+    return current_generation, mp_fallback_used, index, retries, True
 
 
 # =============================== Batching ===============================
@@ -647,82 +933,77 @@ def refine_predict_iterative_batch(
     device,
     base_prompts,
     drafts,
-    steps=2,
     *,
-    num_beams=1,
-    temperature=0.0,
-    top_k=None,
-    top_p=None,
-    max_generation_length=600,
-    max_input_length=2048,
-    use_mixed_precision=False,
-    model_type="seq2seq",
-    is_causal_lm=False,
-    max_length=4096,
-    stop_if_stable_for=2,
+    loop: RefineLoopConfig | None = None,
+    generation: GenerationConfig | None = None,
+    adaptive: AdaptiveConfig | None = None,
 ):
     """Iterative refine; accepts drafts as flat list or list-of-lists; returns same layout."""
     if not base_prompts or not drafts:
         return drafts
-    # normalize drafts layout
-    grouped = drafts if (drafts and isinstance(drafts[0], (list, tuple))) else [[d] for d in drafts]
-    B = len(grouped)
+
+    grouped = drafts if isinstance(drafts[0], (list, tuple)) else [[d] for d in drafts]
     prev = [row[:] for row in grouped]
     cur = [row[:] for row in grouped]
     stable = [[1] * len(row) for row in grouped]
     active = [[True] * len(row) for row in grouped]
 
-    total_steps = max(1, int(steps))
-    min_steps = 1 if total_steps <= 1 else min(2, total_steps)
-    for s in range(total_steps):
+    loop_cfg = loop or RefineLoopConfig()
+    total_steps = max(1, int(loop_cfg.steps))
+    min_steps = 1 if total_steps <= 1 else min(loop_cfg.min_steps, total_steps)
+    stability_target = max(0, loop_cfg.stop_if_stable_for)
+
+    base_generation = generation or GenerationConfig()
+    refine_generation = replace(
+        base_generation,
+        num_return_sequences=1,
+        use_diverse_beam_search=False,
+        diverse_num_groups=2,
+        diverse_penalty=0.0,
+    )
+    adaptive_cfg = adaptive or AdaptiveConfig()
+
+    for step_index in range(total_steps):
         any_active = False
         max_cols = max(len(row) for row in cur)
-        for c in range(max_cols):
-            batch_prompts, back = [], []
-            for i in range(B):
-                if c >= len(cur[i]) or not active[i][c]:
+        for col in range(max_cols):
+            batch_prompts: list[str] = []
+            backrefs: list[tuple[int, int]] = []
+            for row_idx, row in enumerate(cur):
+                if col >= len(row) or not active[row_idx][col]:
                     continue
                 any_active = True
-                batch_prompts.append(build_refine_prompt(base_prompts[i], cur[i][c]))
-                back.append((i, c))
+                batch_prompts.append(build_refine_prompt(base_prompts[row_idx], row[col]))
+                backrefs.append((row_idx, col))
             if not batch_prompts:
                 continue
-            outs = multipredict_adaptive(
+
+            outputs = multipredict_adaptive(
                 model,
                 tokenizer,
                 device,
                 batch_prompts,
-                num_beams=num_beams,
-                num_return_sequences=1,
-                top_k=top_k,
-                top_p=top_p,
-                temperature=temperature,
-                max_generation_length=max_generation_length,
-                max_input_length=max_input_length,
-                use_mixed_precision=use_mixed_precision,
-                use_diverse_beam_search=False,
-                diverse_num_groups=2,
-                diverse_penalty=0.0,
-                oom_reduction_factor=0.5,
-                min_batch_size=1,
-                max_oom_retries=3,
-                model_type=model_type,
-                is_causal_lm=is_causal_lm,
-                max_length=max_length,
+                generation=refine_generation,
+                adaptive=adaptive_cfg,
             )
-            for k, (i, c) in enumerate(back):
-                new_txt = outs[k][0] if (k < len(outs) and outs[k] and outs[k][0]) else cur[i][c]
-                if new_txt == prev[i][c]:
-                    stable[i][c] += 1
+            for out_idx, (row_idx, col_idx) in enumerate(backrefs):
+                has_output = out_idx < len(outputs) and outputs[out_idx]
+                candidate = outputs[out_idx][0] if has_output else cur[row_idx][col_idx]
+                if candidate == prev[row_idx][col_idx]:
+                    stable[row_idx][col_idx] += 1
                 else:
-                    stable[i][c] = 1
-                prev[i][c] = new_txt
-                cur[i][c] = new_txt
-                if (s + 1) >= min_steps and stop_if_stable_for and stable[i][c] >= stop_if_stable_for:
-                    active[i][c] = False
+                    stable[row_idx][col_idx] = 1
+                prev[row_idx][col_idx] = candidate
+                cur[row_idx][col_idx] = candidate
+                reached_min_steps = (step_index + 1) >= min_steps
+                if reached_min_steps and stability_target and stable[row_idx][col_idx] >= stability_target:
+                    active[row_idx][col_idx] = False
         if not any_active:
             break
-    return [rows[0] if rows else "" for rows in cur] if not isinstance(drafts[0], (list, tuple)) else cur
+
+    if isinstance(drafts[0], (list, tuple)):
+        return cur
+    return [rows[0] if rows else "" for rows in cur]
 
 
 def _normalize_uncertainty_windows(value) -> tuple[int, ...]:
@@ -750,19 +1031,8 @@ def _refine_single_candidate_uncertainty(
     tokenizer,
     base_prompt: str,
     prev_text: str,
-    *,
-    params=None,
-    percentile: float,
-    windows: tuple[int, ...],
-    max_mask_frac: float,
-    max_segments: int | None,
-    agg: str,
-    trimmed: int,
-    max_new_tokens: int,
-    temperature: float | None,
-    top_p: float | None,
-    top_k: int | None,
-):
+    config: UncertaintyRefineConfig,
+) -> str:
     if not prev_text or not isinstance(prev_text, str):
         return prev_text
     grid = output_to_grid(prev_text)
@@ -777,17 +1047,17 @@ def _refine_single_candidate_uncertainty(
             tokenizer,
             base_prompt,
             grid_str,
-            params=params,
-            percentile=percentile,
-            windows=windows,
-            max_mask_frac=max_mask_frac,
-            max_segments=max_segments,
-            agg=agg,
-            trimmed=trimmed,
-            max_new_tokens=max_new_tokens,
-            temperature=temperature,
-            top_p=top_p,
-            top_k=top_k,
+            params=config.params,
+            percentile=config.percentile,
+            windows=config.windows,
+            max_mask_frac=config.max_mask_frac,
+            max_segments=config.max_segments,
+            agg=config.agg,
+            trimmed=config.trimmed,
+            max_new_tokens=config.max_new_tokens,
+            temperature=config.temperature if config.temperature is not None else config.fallback_temperature,
+            top_p=config.top_p,
+            top_k=config.top_k,
         )
         final_grid = info.get("grid") if isinstance(info, dict) else None
         if final_grid is None:
@@ -800,10 +1070,12 @@ def _refine_single_candidate_uncertainty(
         return prev_text
 
 
-def _apply_uncertainty_refine_batch(model, tokenizer, prompts, texts_batch, worker_settings):
+def _build_uncertainty_config(
+    worker_settings,
+) -> tuple[UncertaintyRefineConfig | None, dict[str, int]]:
     cfg = worker_settings.get("refine_uncertainty") or {}
     if not cfg:
-        return texts_batch
+        return None, {}
 
     stats = cfg.setdefault("_stats", {"processed": 0, "changed": 0, "fallback": 0})
 
@@ -812,14 +1084,17 @@ def _apply_uncertainty_refine_batch(model, tokenizer, prompts, texts_batch, work
     windows = _normalize_uncertainty_windows(cfg.get("windows"))
     max_mask_frac = float(cfg.get("max_mask_frac", cfg.get("train_mask_frac", 0.18)))
     max_mask_frac = max(1e-3, min(max_mask_frac, 0.9))
+
     max_segments = cfg.get("max_segments")
     try:
         max_segments = int(max_segments) if max_segments is not None else None
     except (TypeError, ValueError):
         max_segments = None
+
     agg = str(cfg.get("agg", "mean"))
     trimmed = int(cfg.get("trimmed", cfg.get("train_trimmed", 1) or 0))
     max_new_tokens = int(cfg.get("max_new_tokens", worker_settings.get("max_generation_length", 256)))
+
     temperature = cfg.get("temperature", worker_settings.get("temperature"))
     try:
         temperature = float(temperature) if temperature is not None else None
@@ -837,6 +1112,7 @@ def _apply_uncertainty_refine_batch(model, tokenizer, prompts, texts_batch, work
         top_k = int(top_k) if top_k is not None else None
     except (TypeError, ValueError):
         top_k = None
+
     params = cfg.get("params")
     candidates_per_prompt = cfg.get("candidates_per_prompt", cfg.get("max_candidates", 1))
     try:
@@ -846,21 +1122,44 @@ def _apply_uncertainty_refine_batch(model, tokenizer, prompts, texts_batch, work
     if candidates_per_prompt <= 0:
         candidates_per_prompt = 1
 
-    refined_batches = []
     fallback_temperature = worker_settings.get("temperature", 0.0)
     try:
         fallback_temperature = float(fallback_temperature)
     except (TypeError, ValueError):
         fallback_temperature = 0.0
 
+    config = UncertaintyRefineConfig(
+        params=params,
+        percentile=percentile,
+        windows=windows,
+        max_mask_frac=max_mask_frac,
+        max_segments=max_segments,
+        agg=agg,
+        trimmed=trimmed,
+        max_new_tokens=max_new_tokens,
+        temperature=temperature,
+        top_p=top_p,
+        top_k=top_k,
+        candidates_per_prompt=candidates_per_prompt,
+        fallback_temperature=fallback_temperature,
+    )
+    return config, stats
+
+
+def _apply_uncertainty_refine_batch(model, tokenizer, prompts, texts_batch, worker_settings):
+    config, stats = _build_uncertainty_config(worker_settings)
+    if config is None:
+        return texts_batch
+
+    refined_batches = []
     for prompt, outputs in zip(prompts, texts_batch, strict=False):
         if not outputs:
             refined_batches.append(outputs)
             continue
 
-        refined_candidates = []
+        refined_candidates: list[str] = []
         for idx, candidate in enumerate(outputs):
-            if idx >= candidates_per_prompt:
+            if idx >= config.candidates_per_prompt:
                 refined_candidates.extend(outputs[idx:])
                 break
             refined_val = _refine_single_candidate_uncertainty(
@@ -868,17 +1167,7 @@ def _apply_uncertainty_refine_batch(model, tokenizer, prompts, texts_batch, work
                 tokenizer,
                 prompt,
                 candidate,
-                params=params,
-                percentile=percentile,
-                windows=windows,
-                max_mask_frac=max_mask_frac,
-                max_segments=max_segments,
-                agg=agg,
-                trimmed=trimmed,
-                max_new_tokens=max_new_tokens,
-                temperature=temperature if temperature is not None else fallback_temperature,
-                top_p=top_p,
-                top_k=top_k,
+                config,
             )
             stats["processed"] += 1
             if refined_val != candidate:
@@ -886,14 +1175,7 @@ def _apply_uncertainty_refine_batch(model, tokenizer, prompts, texts_batch, work
             else:
                 stats["fallback"] += 1
             refined_candidates.append(refined_val)
-        else:
-            # Completed all outputs without break
-            pass
-
-        if refined_candidates:
-            refined_batches.append(refined_candidates)
-        else:
-            refined_batches.append(outputs)
+        refined_batches.append(refined_candidates if refined_candidates else outputs)
 
     return refined_batches
 
@@ -909,21 +1191,282 @@ def _build_batches_global(
     return [all_items[i : i + fixed_bs] for i in range(0, len(all_items), fixed_bs)]
 
 
+def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, AdaptiveConfig]:
+    top_k_raw = worker_settings.get("top_k", 50)
+    top_p_raw = worker_settings.get("top_p", 0.95)
+    temperature = _safe_float(worker_settings.get("temperature", 0.1), 0.1)
+    generation = GenerationConfig(
+        num_beams=_safe_int(worker_settings.get("num_beams", 1), 1),
+        num_return_sequences=_safe_int(worker_settings.get("num_return_sequences", 1), 1),
+        top_k=None if top_k_raw is None else _safe_int(top_k_raw, 0),
+        top_p=None if top_p_raw is None else _safe_float(top_p_raw, 0.0),
+        temperature=temperature,
+        max_generation_length=_safe_int(worker_settings.get("max_generation_length", 600), 600),
+        max_input_length=_safe_int(worker_settings.get("max_input_length", 2048), 2048),
+        use_mixed_precision=bool(worker_settings.get("use_mixed_precision_inference", False)),
+        use_diverse_beam_search=bool(worker_settings.get("use_diverse_beam_search", False)),
+        diverse_num_groups=_safe_int(worker_settings.get("diverse_num_groups", 2), 2),
+        diverse_penalty=_safe_float(worker_settings.get("diverse_penalty", 0.5), 0.5),
+        model_type=str(worker_settings.get("model_type", "seq2seq")),
+        is_causal_lm=bool(worker_settings.get("is_causal_lm", False)),
+        max_length=_safe_int(worker_settings.get("max_length", 4096), 4096),
+    )
+
+    adaptive = AdaptiveConfig(
+        min_batch_size=_safe_int(worker_settings.get("min_batch_size", 1), 1),
+        max_oom_retries=_safe_int(worker_settings.get("max_oom_retries", 3), 3),
+        oom_reduction_factor=_safe_float(worker_settings.get("oom_reduction_factor", 0.5), 0.5),
+    )
+    return generation, adaptive
+
+
+def _build_refine_configs(
+    worker_settings,
+    base_generation: GenerationConfig,
+) -> tuple[RefineLoopConfig, GenerationConfig]:
+    default_loop = RefineLoopConfig()
+    loop = RefineLoopConfig(
+        steps=_safe_int(worker_settings.get("refine_steps", default_loop.steps), default_loop.steps),
+        min_steps=_safe_int(worker_settings.get("refine_min_steps", default_loop.min_steps), default_loop.min_steps),
+        stop_if_stable_for=_safe_int(
+            worker_settings.get("refine_stop_if_stable_for", default_loop.stop_if_stable_for),
+            default_loop.stop_if_stable_for,
+        ),
+    )
+
+    top_k_raw = worker_settings.get("refine_top_k", base_generation.top_k)
+    top_p_raw = worker_settings.get("refine_top_p", base_generation.top_p)
+
+    refine_num_beams = _safe_int(
+        worker_settings.get("refine_num_beams", base_generation.num_beams),
+        base_generation.num_beams,
+    )
+    refine_top_k = None if top_k_raw is None else _safe_int(top_k_raw, base_generation.top_k or 0)
+    refine_top_p = None if top_p_raw is None else _safe_float(top_p_raw, base_generation.top_p or 0.0)
+    refine_temperature = _safe_float(
+        worker_settings.get("refine_temperature", base_generation.temperature),
+        base_generation.temperature,
+    )
+    refine_max_generation_length = _safe_int(
+        worker_settings.get("refine_max_generation_length", base_generation.max_generation_length),
+        base_generation.max_generation_length,
+    )
+    refine_max_input_length = _safe_int(
+        worker_settings.get("refine_max_input_length", base_generation.max_input_length),
+        base_generation.max_input_length,
+    )
+    refine_use_mp = bool(
+        worker_settings.get("refine_use_mixed_precision", base_generation.use_mixed_precision)
+    )
+    refine_max_length = _safe_int(
+        worker_settings.get("refine_max_length", base_generation.max_length),
+        base_generation.max_length,
+    )
+
+    refine_generation = replace(
+        base_generation,
+        num_beams=refine_num_beams,
+        top_k=refine_top_k,
+        top_p=refine_top_p,
+        temperature=refine_temperature,
+        max_generation_length=refine_max_generation_length,
+        max_input_length=refine_max_input_length,
+        use_mixed_precision=refine_use_mp,
+        max_length=refine_max_length,
+    )
+    return loop, refine_generation
+
+
+def _configure_cuda_device(rank: int) -> None:
+    if not torch.cuda.is_available():
+        return
+    try:
+        torch.cuda.set_device(rank % max(1, torch.cuda.device_count()))
+    except Exception as exc:
+        logger.warning("[Rank %s] set_device failed: %s", rank, exc)
+
+
+def _resolve_attention_impl(model_path_for_worker: str | None):
+    if not model_path_for_worker:
+        return None
+    with suppress(Exception):
+        model_settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path_for_worker, {})
+        general_settings = model_settings.get("general") or {}
+        return general_settings.get("attn_implementation")
+    return None
+
+
+def _update_worker_model_flags(model, worker_settings: dict[str, Any]) -> None:
+    cfg = getattr(model, "config", None)
+    if cfg is None:
+        return
+    is_encoder_decoder = bool(getattr(cfg, "is_encoder_decoder", False))
+    worker_settings["model_type"] = "seq2seq" if is_encoder_decoder else "causal_lm"
+    worker_settings["is_causal_lm"] = not is_encoder_decoder
+
+
+def _extract_infer_data(data_subsets_for_spawn, rank: int) -> dict:
+    infer_data = data_subsets_for_spawn.get(rank, {}) or {}
+    return infer_data if isinstance(infer_data, dict) else {}
+
+
+def _collect_inference_payloads(
+    infer_data: dict,
+    worker_settings: dict[str, Any],
+    rank: int,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    registry: list[dict[str, Any]] = []
+    prompts_global: list[str] = []
+    items = infer_data.items()
+    iterator = tqdm.tqdm(items, desc="Rank 0 Collect", unit="task") if rank == 0 else items
+    for task_key, task_data in iterator:
+        base_key = task_data.get("__original_task_key__", task_key)
+        shard_idx = task_data.get("__shard_index__")
+        display_key = (
+            f"{base_key}#shard{shard_idx}" if shard_idx is not None and base_key != task_key else task_key
+        )
+        aug_tasks, decs = task_data.get("tasks", []), task_data.get("decs", [])
+        mixed_tasks, mixed_decs = mix_augms(
+            aug_tasks,
+            decs,
+            worker_settings.get("expand_factor", 0.0),
+            worker_settings.get("prune_factor", 0.0),
+        )
+        if not mixed_tasks:
+            continue
+        for index, task in enumerate(mixed_tasks):
+            prompt = makeprompt(task).rstrip() + " "
+            if not prompt or "[prompt_error]" in prompt:
+                continue
+            registry.append(
+                {
+                    "base_key": base_key,
+                    "out_index": index,
+                    "decoder": mixed_decs[index],
+                    "prompt": prompt,
+                    "display": display_key,
+                }
+            )
+            prompts_global.append(prompt)
+    return registry, prompts_global
+
+
+def _build_preview_controller(worker_settings: dict[str, Any], rank: int) -> PreviewController:
+    interval = _safe_int(worker_settings.get("preview_interval_batches", 0), 0)
+    enabled_all_ranks = _truthy(worker_settings.get("preview_all_ranks", False))
+    enabled = interval > 0 and (rank == 0 or enabled_all_ranks)
+    max_samples = max(1, _safe_int(worker_settings.get("preview_max_samples", 1), 1))
+    return PreviewController(enabled=enabled, interval=interval, max_samples=max_samples, rank=rank)
+
+
+def _build_refine_context(
+    worker_settings: dict[str, Any],
+    base_generation: GenerationConfig,
+) -> RefineContext:
+    if not worker_settings.get("use_refine_predict"):
+        return RefineContext(enabled=False)
+    loop, refine_generation = _build_refine_configs(worker_settings, base_generation)
+    mode = str(worker_settings.get("refine_mode", "iterative")).strip().lower()
+    return RefineContext(
+        enabled=True,
+        mode=mode,
+        loop=loop,
+        generation=refine_generation,
+        worker_settings=worker_settings,
+    )
+
+
+def _execute_inference_batches(
+    batches: list[list[tuple[dict[str, Any], str]]],
+    model,
+    tokenizer,
+    device,
+    generation_cfg: GenerationConfig,
+    adaptive_cfg: AdaptiveConfig,
+    refine_context: RefineContext,
+    preview_controller: PreviewController,
+    worker_settings: dict[str, Any],
+    rank: int,
+) -> dict[tuple[str, int], list[str]]:
+    texts_map: dict[tuple[str, int], list[str]] = {}
+    iterator = tqdm.tqdm(batches, desc="Global batches", unit="batch") if rank == 0 else batches
+    for batch in iterator:
+        payloads = [payload for (payload, _) in batch]
+        prompts = [prompt for (_, prompt) in batch]
+        texts_batch = multipredict_adaptive(
+            model,
+            tokenizer,
+            device,
+            prompts,
+            generation=generation_cfg,
+            adaptive=adaptive_cfg,
+        )
+        texts_batch = refine_context.apply(
+            model,
+            tokenizer,
+            device,
+            prompts,
+            texts_batch,
+            adaptive_cfg,
+        )
+        preview_controller.process_batch(payloads, texts_batch, worker_settings)
+        for idx, payload in enumerate(payloads):
+            key = (payload["base_key"], payload["out_index"])
+            texts_map[key] = texts_batch[idx] if idx < len(texts_batch) else [""]
+    return texts_map
+
+
+def _assemble_predictions(
+    registry: list[dict[str, Any]],
+    texts_map: dict[tuple[str, int], list[str]],
+) -> dict[str, list[dict[str, Any]]]:
+    worker_predictions_map: dict[str, list[dict[str, Any]]] = {}
+    for entry in registry:
+        base_key = entry["base_key"]
+        out_index = entry["out_index"]
+        texts = texts_map.get((base_key, out_index), [""])
+        worker_predictions_map.setdefault(base_key, []).append(
+            {
+                "prompt": entry["prompt"],
+                "texts": texts,
+                "decoder": entry["decoder"],
+            }
+        )
+    return worker_predictions_map
+
+
+def _emit_uncertainty_summary(refine_context: RefineContext, worker_settings: dict[str, Any], rank: int) -> None:
+    if not refine_context.enabled or refine_context.mode != "uncertainty_guided":
+        return
+    unc_cfg = worker_settings.get("refine_uncertainty") or {}
+    stats = unc_cfg.get("_stats") or {}
+    processed = int(stats.get("processed", 0))
+    if processed <= 0:
+        return
+    changed = int(stats.get("changed", 0))
+    fallback = int(stats.get("fallback", 0))
+    percentage = (changed / processed) * 100.0 if processed else 0.0
+    print(
+        f"[Rank {rank}] Uncertainty refine summary: processed={processed}, "
+        f"changed={changed} ({percentage:.1f}%), fallback={fallback}"
+    )
+
+
+def _build_worker_failure_payload(exc: Exception, rank: int) -> dict[str, Any]:
+    return {
+        "__worker_failure__": True,
+        "__error_message__": str(exc),
+        "__error_type__": type(exc).__name__,
+        "__rank__": rank,
+        "__gpu_count__": (torch.cuda.device_count() if torch.cuda.is_available() else 0),
+    }
+
+
 def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_worker, worker_settings, return_dict_mp):
     setup_timeout(int(worker_settings.get("timeout", 3600)))
     try:
-        # CUDA device selection
-        if torch.cuda.is_available():
-            try:
-                torch.cuda.set_device(rank % max(1, torch.cuda.device_count()))
-            except Exception as e:
-                logger.warning(f"[Rank {rank}] set_device failed: {e}")
-
-        # Attention impl (optional, from config)
-        attn_impl = None
-        with suppress(Exception):
-            ms = getattr(config, "MODEL_SETTINGS", {}).get(model_path_for_worker, {})
-            attn_impl = (ms.get("general") or {}).get("attn_implementation")
+        _configure_cuda_device(rank)
+        attn_impl = _resolve_attention_impl(model_path_for_worker)
 
         model, tokenizer, device = get_model(
             model_path_for_worker,
@@ -935,237 +1478,53 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             worker_settings.get("tokenizer_dropout_rate", 0.1),
             attn_impl,
         )
-        cfg = getattr(model, "config", None)
-        if cfg is not None:
-            worker_settings["model_type"] = (
-                "seq2seq" if bool(getattr(cfg, "is_encoder_decoder", False)) else "causal_lm"
-            )
-            worker_settings["is_causal_lm"] = not bool(getattr(cfg, "is_encoder_decoder", False))
+        _update_worker_model_flags(model, worker_settings)
 
-        # ---------------- Collect & flatten all prompts globally ----------------
-        infer_data = data_subsets_for_spawn.get(rank, {}) or {}
+        infer_data = _extract_infer_data(data_subsets_for_spawn, rank)
         if not infer_data:
             logger.info(f"[Rank {rank}] No tasks assigned.")
             return_dict_mp[rank] = {}
             return
 
-        # generation defaults
-        gen_args = dict(
-            num_beams=worker_settings.get("num_beams", 1),
-            num_return_sequences=worker_settings.get("num_return_sequences", 1),
-            top_k=worker_settings.get("top_k", 50),
-            top_p=worker_settings.get("top_p", 0.95),
-            temperature=worker_settings.get("temperature", 0.1),
-            max_generation_length=worker_settings.get("max_generation_length", 600),
-            max_input_length=worker_settings.get("max_input_length", 2048),
-            use_mixed_precision=worker_settings.get("use_mixed_precision_inference", False),
-            use_diverse_beam_search=worker_settings.get("use_diverse_beam_search", False),
-            diverse_num_groups=worker_settings.get("diverse_num_groups", 2),
-            diverse_penalty=worker_settings.get("diverse_penalty", 0.5),
-            oom_reduction_factor=worker_settings.get("oom_reduction_factor", 0.5),
-            min_batch_size=worker_settings.get("min_batch_size", 1),
-            max_oom_retries=worker_settings.get("max_oom_retries", 3),
-            model_type=worker_settings.get("model_type", "seq2seq"),
-            is_causal_lm=worker_settings.get("is_causal_lm", False),
-            max_length=worker_settings.get("max_length", 4096),
-        )
-
-        use_refine = bool(worker_settings.get("use_refine_predict", False))
-        refine_params = dict(
-            steps=int(worker_settings.get("refine_steps", 2)),
-            num_beams=int(worker_settings.get("refine_num_beams", 1)),
-            temperature=float(worker_settings.get("refine_temperature", 0.0)),
-            top_k=worker_settings.get("refine_top_k", None),
-            top_p=worker_settings.get("refine_top_p", None),
-            max_generation_length=int(
-                worker_settings.get("refine_max_generation_length", worker_settings.get("max_generation_length", 600))
-            ),
-            max_input_length=int(
-                worker_settings.get("refine_max_input_length", worker_settings.get("max_input_length", 2048))
-            ),
-            use_mixed_precision=bool(
-                worker_settings.get(
-                    "refine_use_mixed_precision", worker_settings.get("use_mixed_precision_inference", False)
-                )
-            ),
-            model_type=gen_args["model_type"],
-            is_causal_lm=gen_args["is_causal_lm"],
-            max_length=gen_args["max_length"],
-            stop_if_stable_for=int(worker_settings.get("refine_stop_if_stable_for", 0)),
-        )
+        generation_cfg, adaptive_cfg = _build_generation_configs(worker_settings)
+        refine_context = _build_refine_context(worker_settings, generation_cfg)
+        preview_controller = _build_preview_controller(worker_settings, rank)
 
         eval_bs = int(worker_settings.get("eval_batch_size", 16))
         use_dynamic = bool(worker_settings.get("use_dynamic_batching", False))
         max_tok_batch = int(worker_settings.get("max_tokens_per_batch", 8192))
 
-        # Payload registry for mapping outputs back
-        # payload = dict(base_key, out_index, decoder, prompt, task_display_key)
-        registry: list[dict[str, Any]] = []
-        prompts_global: list[str] = []
-
-        for task_key, task_data in (
-            tqdm.tqdm(infer_data.items(), desc="Rank 0 Collect", unit="task") if rank == 0 else infer_data.items()
-        ):
-            base_key = task_data.get("__original_task_key__", task_key)
-            shard_idx = task_data.get("__shard_index__")
-            display_key = f"{base_key}#shard{shard_idx}" if shard_idx is not None and base_key != task_key else task_key
-            aug_tasks, decs = task_data.get("tasks", []), task_data.get("decs", [])
-            mixed_tasks, mixed_decs = mix_augms(
-                aug_tasks, decs, worker_settings.get("expand_factor", 0.0), worker_settings.get("prune_factor", 0.0)
-            )
-            if not mixed_tasks:
-                continue
-            for i, task in enumerate(mixed_tasks):
-                p = makeprompt(task).rstrip() + " "
-                if not p or "[prompt_error]" in p:
-                    continue
-                registry.append(
-                    {
-                        "base_key": base_key,
-                        "out_index": i,
-                        "decoder": mixed_decs[i],
-                        "prompt": p,
-                        "display": display_key,
-                    }
-                )
-                prompts_global.append(p)
-
+        registry, prompts_global = _collect_inference_payloads(infer_data, worker_settings, rank)
         if not prompts_global:
             logger.warning(f"[Rank {rank}] No valid prompts.")
             return_dict_mp[rank] = {}
             return
 
-        # ---------------- Global batching ----------------
-        all_items = list(zip(registry, prompts_global, strict=False))  # [(payload, prompt)]
+        all_items = list(zip(registry, prompts_global, strict=False))
         batches = _build_batches_global(all_items, use_dynamic, max_tok_batch, eval_bs)
-        batch_iter = tqdm.tqdm(batches, desc="Global batches", unit="batch") if rank == 0 else batches
 
-        # Output accumulation per base_key in original format
-        worker_predictions_map: dict[str, list[dict[str, Any]]] = {}
-        # We'll temporarily store per (base_key, out_index) texts
-        texts_map: dict[tuple[str, int], list[str]] = {}
-
-        preview_interval = _safe_int(worker_settings.get("preview_interval_batches", 0), 0)
-        preview_enabled = preview_interval > 0 and (
-            rank == 0 or _truthy(worker_settings.get("preview_all_ranks", False))
+        refine_context.emit_banner(rank)
+        texts_map = _execute_inference_batches(
+            batches,
+            model,
+            tokenizer,
+            device,
+            generation_cfg,
+            adaptive_cfg,
+            refine_context,
+            preview_controller,
+            worker_settings,
+            rank,
         )
-        preview_max_samples = max(1, _safe_int(worker_settings.get("preview_max_samples", 1), 1))
-        preview_stats = {"batches": 0, "total": 0, "non_empty": 0, "sample_offset": 0}
 
-        refine_mode = str(worker_settings.get("refine_mode", "iterative")).strip().lower()
-
-        if use_refine and not worker_settings.get("_refine_banner_emitted"):
-            worker_settings["_refine_banner_emitted"] = True
-            if refine_mode == "uncertainty_guided":
-                unc_cfg = worker_settings.get("refine_uncertainty") or {}
-                summary = (
-                    f"[Rank {rank}] Refinement mode=uncertainty_guided "
-                    f"(percentile={unc_cfg.get('percentile', 10.0)}, "
-                    f"windows={unc_cfg.get('windows', (5, 4, 3, 2, 1))}, "
-                    f"max_mask_frac={unc_cfg.get('max_mask_frac', unc_cfg.get('train_mask_frac', 0.18))}, "
-                    f"trimmed={unc_cfg.get('trimmed', unc_cfg.get('train_trimmed', 1) or 0)}, "
-                    f"candidates={unc_cfg.get('candidates_per_prompt', unc_cfg.get('max_candidates', 1))})"
-                )
-                print(summary)
-            else:
-                print(
-                    f"[Rank {rank}] Refinement mode=iterative (steps={refine_params.get('steps', 1)}, "
-                    "temperature="
-                    f"{refine_params.get('temperature', 0.0)}, num_beams={refine_params.get('num_beams', 1)})"
-                )
-
-        for _batch_idx, batch in enumerate(batch_iter, start=1):
-            payloads = [pl for (pl, _) in batch]
-            prompts = [pr for (_, pr) in batch]
-
-            texts_batch = multipredict_adaptive(model, tokenizer, device, prompts, **gen_args)
-
-            if use_refine:
-                try:
-                    if refine_mode == "uncertainty_guided":
-                        texts_batch = _apply_uncertainty_refine_batch(
-                            model, tokenizer, prompts, texts_batch, worker_settings
-                        )
-                    else:
-                        drafts_groups = [t if isinstance(t, list) else [] for t in texts_batch]
-                        refined = refine_predict_iterative_batch(
-                            model, tokenizer, device, prompts, drafts_groups, **refine_params
-                        )
-                        texts_batch = refined
-                except Exception as e:
-                    logger.warning(f"[Rank {rank}] Refine pass failed; using drafts. Error: {e}", exc_info=True)
-
-            if preview_enabled:
-                preview_stats["batches"] += 1
-                preview_stats["total"] += len(texts_batch)
-                preview_stats["non_empty"] += sum(1 for seqs in texts_batch if seqs and seqs[0] and seqs[0].strip())
-                if preview_stats["batches"] % preview_interval == 0 and payloads:
-                    total = preview_stats["total"]
-                    non_empty = preview_stats["non_empty"]
-                    pct = (non_empty / total) * 100.0 if total else 0.0
-                    print(
-                        f"\n[Preview][Rank {rank}] Batch {preview_stats['batches']}: "
-                        f"processed {preview_stats['total']} prompts; non-empty {non_empty} ({pct:.1f}%)"
-                    )
-                    sample_offset = preview_stats.get("sample_offset", 0)
-                    sample_span = min(preview_max_samples, len(payloads))
-                    for n in range(sample_span):
-                        idx = (sample_offset + n) % len(payloads)
-                        raw_text = texts_batch[idx][0] if idx < len(texts_batch) and texts_batch[idx] else ""
-                        pl = payloads[idx]
-                        label = pl.get("display") or pl.get("base_key") or f"idx{idx}"
-                        _emit_preview_sample(label, pl.get("prompt", ""), raw_text, worker_settings)
-                    preview_stats["sample_offset"] = (sample_offset + sample_span) % max(1, len(payloads))
-                    sys.stdout.flush()
-
-            for k, pl in enumerate(payloads):
-                key = (pl["base_key"], pl["out_index"])
-                out_k = texts_batch[k] if k < len(texts_batch) else [""]
-                texts_map[key] = out_k
-
-        # Reassemble into expected return structure per base_key
-        # We also need original per-task prompt string for each aug index
-        # Build a small index to retrieve prompts by (base_key, out_index)
-        prompt_index: dict[tuple[str, int], str] = {(pl["base_key"], pl["out_index"]): pl["prompt"] for pl in registry}
-        decoder_index: dict[tuple[str, int], Any] = {
-            (pl["base_key"], pl["out_index"]): pl["decoder"] for pl in registry
-        }
-
-        for (base_key, out_idx), texts in texts_map.items():
-            worker_predictions_map.setdefault(base_key, []).append(
-                {
-                    "prompt": prompt_index.get((base_key, out_idx), "PROMPT_NOT_AVAILABLE"),
-                    "texts": texts,
-                    "decoder": decoder_index.get((base_key, out_idx)),
-                }
-            )
-
+        worker_predictions_map = _assemble_predictions(registry, texts_map)
         logger.info(f"[Rank {rank}] Inference complete for {len(worker_predictions_map)} task keys.")
-
-        if use_refine and refine_mode == "uncertainty_guided":
-            unc_cfg = worker_settings.get("refine_uncertainty") or {}
-            stats = unc_cfg.get("_stats") or {}
-            processed = int(stats.get("processed", 0))
-            if processed > 0:
-                changed = int(stats.get("changed", 0))
-                fallback = int(stats.get("fallback", 0))
-                pct = (changed / processed) * 100.0 if processed else 0.0
-                print(
-                    f"[Rank {rank}] Uncertainty refine summary: processed={processed}, "
-                    f"changed={changed} ({pct:.1f}%), fallback={fallback}"
-                )
-
+        _emit_uncertainty_summary(refine_context, worker_settings, rank)
         return_dict_mp[rank] = worker_predictions_map
 
-    except Exception as e:
-        logger.error(f"[Rank {rank}] CRITICAL: {e}", exc_info=True)
-        return_dict_mp[rank] = {
-            "__worker_failure__": True,
-            "__error_message__": str(e),
-            "__error_type__": type(e).__name__,
-            "__rank__": rank,
-            "__gpu_count__": (torch.cuda.device_count() if torch.cuda.is_available() else 0),
-        }
+    except Exception as exc:
+        logger.error(f"[Rank {rank}] CRITICAL: {exc}", exc_info=True)
+        return_dict_mp[rank] = _build_worker_failure_payload(exc, rank)
     finally:
         signal.alarm(0)
         if torch.cuda.is_available():
