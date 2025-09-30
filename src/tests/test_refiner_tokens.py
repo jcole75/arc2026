@@ -102,7 +102,15 @@ class TestRefinerTokens(unittest.TestCase):
 
         captured = {}
 
-        def fake_multipredict_adaptive(model, tokenizer, device, prompts_for_batch, **kwargs):
+        def fake_multipredict_adaptive(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            *,
+            generation=None,
+            adaptive=None,
+        ):
             # record and return 1-string per input
             captured["prompts"] = list(prompts_for_batch)
             return [["ok"] for _ in prompts_for_batch]
@@ -120,9 +128,9 @@ class TestRefinerTokens(unittest.TestCase):
                 device=None,
                 base_prompts=base,
                 drafts=drafts,
-                steps=1,
-                model_type="seq2seq",
-                is_causal_lm=False,
+                loop=iw.RefineLoopConfig(steps=1),
+                generation=iw.GenerationConfig(model_type="seq2seq", is_causal_lm=False),
+                adaptive=iw.AdaptiveConfig(),
             )
             self.assertTrue(captured["prompts"][0].endswith(" final:"))
             self.assertIn(" |||  refine: <<<DRAFT>>> ", captured["prompts"][0])
@@ -134,9 +142,9 @@ class TestRefinerTokens(unittest.TestCase):
                 device=None,
                 base_prompts=base,
                 drafts=drafts,
-                steps=1,
-                model_type="causal_lm",
-                is_causal_lm=True,
+                loop=iw.RefineLoopConfig(steps=1),
+                generation=iw.GenerationConfig(model_type="causal_lm", is_causal_lm=True),
+                adaptive=iw.AdaptiveConfig(),
             )
             self.assertTrue(captured["prompts"][0].endswith(" final:"))
             self.assertIn(" |||  refine: <<<DRAFT>>> ", captured["prompts"][0])

@@ -43,34 +43,16 @@ select = [
     "RUF", # Ruff-specific
 ]
 extend-select = [
-    "PLR0915", # functions with too many statements (proxy for length)
+    "PLR0912", # too many branches
+    "PLR0913", # too many arguments
+    "PLR0915", # too many statements (function length proxy)
 ]
 ignore = [
     "PLC0415", # allow imports nested inside functions when pragmatic
 ]
 fixable = ["ALL"]
 preview = true
-[tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401"]
-"tests/__init__.py" = ["F401"]
-"src/modules/pipeline_orchestrator.py" = ["F405", "PLR0915"]
-"src/modules/flax_trainer.py" = ["E402", "PLR0915"]
-"src/modules/flax_tpu_inference.py" = ["E402"]
-"src/modules/scoring.py" = ["E501", "PLR0915"]
-"src/modules/implicit_grid_reporting.py" = ["E501", "PLR0915"]
-"scripts/score_submission.py" = ["PLR0915"]
-"src/main_implicit_grid_search.py" = ["PLR0915"]
-"src/modules/augmentation_framework.py" = ["PLR0915"]
-"src/modules/dataset_generator.py" = ["PLR0915"]
-"src/modules/distributed_executor.py" = ["PLR0915"]
-"src/modules/inference_worker.py" = ["PLR0915"]
-"src/modules/training_worker.py" = ["PLR0915"]
-"src/modules/utils.py" = ["PLR0915"]
-"src/tests/test_augmentation_visualization.py" = ["PLR0915"]
-"src/tests/test_dataset_visualization_enhanced.py" = ["PLR0915"]
-"tests/integration/test_actual_model_pipeline.py" = ["PLR0915"]
-"tests/integration/test_actual_model_pipeline_with_html.py" = ["PLR0915"]
-"tools/scaling_manager/reporting.py" = ["PLR0915"]
+ [tool.ruff.lint.per-file-ignores]
 
 [tool.ruff.lint.pylint]
 max-args = 10

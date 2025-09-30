@@ -23,7 +23,17 @@ class TestRefineAfterVote(unittest.TestCase):
             captured["model_path"] = model_path
             return None, None, None
 
-        def fake_refine_iter(model, tokenizer, device, base_prompts, drafts, **kwargs):
+        def fake_refine_iter(
+            model,
+            tokenizer,
+            device,
+            base_prompts,
+            drafts,
+            *,
+            loop=None,
+            generation=None,
+            adaptive=None,
+        ):
             # Return a single refined prediction that decodes to [[1]]
             # Text format: size height width symbols grid
             return ["1 1 1 1 1" for _ in drafts]

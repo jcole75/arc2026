@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""
-Refactored static inference worker:
-- Fewer lines & simpler flow
-- Global batching across tasks/augs (fixes single-batch-by-id slow path)
-- Preserves public API (function names, call signatures, returns)
-
-Public functions preserved:
-  is_gpu_oom_error, calculate_reduced_batch_size_gpu, wait_and_clear_gpu_memory,
-  multipredict_causal_lm, multipredict, multipredict_adaptive,
-  refine_predict_iterative_batch, dynamic_batch_worker, get_model, predict_worker
-"""
-
 from contextlib import suppress
 from dataclasses import dataclass, replace
 import glob
