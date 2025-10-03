@@ -19,7 +19,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "causal_lm",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_length": 6000,
+        "max_length": 3000,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
         # Optional forced-from-flax conversion settings (added for parity with small model)
@@ -42,7 +42,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 8 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 12 if not env_mod.USE_FLAX else 3,
         # Added optional fine-tuning control (present in small model as trainable_layer_patterns)
         "trainable_layer_patterns": None,
         "encoder_layer_numbers_for_training": "all",
@@ -142,7 +142,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 },
             },
             "after_vote": {
-                "enabled": True,
+                "enabled": False,
                 "model_path": None,  # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
                 "top_k": 1,  # number of top-voted unique predictions to refine per task
                 "iterative_steps": 4,  # refine passes for this phase (override)
