@@ -94,8 +94,24 @@ def setup_kaggle_environment() -> tuple[bool, bool]:
 
     # Display GPU information
     if is_kaggle:
-        # Only check TPU devices when not using the Flax pipeline to avoid early JAX initialization
-        if not config.USE_FLAX:
+        def _print_gpu_info():
+            try:
+                gpu_info = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True)
+                print(f"  - GPUs: {gpu_info.stdout.strip() if gpu_info.returncode == 0 else 'None detected'}")
+            except FileNotFoundError:
+                print("  - nvidia-smi not available")
+
+        # Only touch JAX when TPU mode is requested. Otherwise a missing CUDA-enabled
+        # jaxlib (common on local runs) raises runtime errors even for PyTorch flows.
+        if config.USE_FLAX:
+            # When Flax is enabled, avoid importing JAX prematurely but surface accelerator info if available
+            mode_desc = "TPU" if config.USE_TPU else "Flax GPU"
+            print(f"  - {mode_desc} mode enabled - skipping early device detection to avoid JAX initialization")
+            try:
+                _print_gpu_info()
+            except Exception:
+                print("  - Unable to query GPU info (nvidia-smi).")
+        elif config.USE_TPU:
             try:
                 import jax
 
@@ -103,28 +119,12 @@ def setup_kaggle_environment() -> tuple[bool, bool]:
                 if tpu_devices > 0:
                     print(f"  - TPU devices: {tpu_devices}")
                 else:
-                    # Fall back to GPU check
-                    try:
-                        gpu_info = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True)
-                        print(f"  - GPUs: {gpu_info.stdout.strip() if gpu_info.returncode == 0 else 'None detected'}")
-                    except FileNotFoundError:
-                        print("  - nvidia-smi not available")
-            except ImportError:
-                # No JAX, check GPU
-                try:
-                    gpu_info = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True)
-                    print(f"  - GPUs: {gpu_info.stdout.strip() if gpu_info.returncode == 0 else 'None detected'}")
-                except FileNotFoundError:
-                    print("  - nvidia-smi not available")
+                    _print_gpu_info()
+            except (ImportError, RuntimeError) as exc:
+                print(f"  - TPU detection skipped (JAX unavailable: {exc}).")
+                _print_gpu_info()
         else:
-            # When Flax is enabled, avoid importing JAX prematurely but surface accelerator info if available
-            mode_desc = "TPU" if config.USE_TPU else "Flax GPU"
-            print(f"  - {mode_desc} mode enabled - skipping early device detection to avoid JAX initialization")
-            try:
-                gpu_info = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True)
-                print(f"  - GPUs: {gpu_info.stdout.strip() if gpu_info.returncode == 0 else 'None detected'}")
-            except FileNotFoundError:
-                print("  - nvidia-smi not available (expected on TPU-only machines)")
+            _print_gpu_info()
 
     print(f"  - Working directory: {os.getcwd()}")
 

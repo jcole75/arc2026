@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from .. import env as env_mod
@@ -18,9 +19,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_input_length": 3400,
-        "max_target_length": 650,
-        "max_generation_length": 650,
+        "max_input_length": 2900,
+        "max_target_length": 600,
+        "max_generation_length": 600,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
         "force_from_flax": False,
@@ -57,19 +58,37 @@ MODEL_CONFIG: dict[str, Any] = {
         "eos_weight": 1.0,
         "position_weight_scheme": "none",
         "position_weight_max": 1.0,
-        # Refine training configuration
+        # Pretraining controls (added for parity)
+        "pretrain_file": None,
+        "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
+        "pretraining_steps": (
+            int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
+        ),
+        "rearc_pretraining": {
+            "enabled": False,
+            "exclude": ["ARC-2 eval"],
+            "shuffle": True,
+            "use_generators": True,
+            "augment": True,
+            "limit": None,
+            "record_limit": None,
+            "seed": None,
+            "epochs": 1,
+        },
+        "add_gradient_noise": False,
+        "gradient_noise_scale": 0.001,
         "refine": {
             "enabled": False,
             "mode": "uncertainty_guided",
-            "train_prob": 0.80,  # fraction of TTT rows converted to refine pairs
-            "iterative_steps": 4,  # refine passes at inference
+            "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
+            "iterative_steps": 2,  # refine passes at inference
             "mask_frac_start": 0.70,  # corruption fraction schedule (start)
             "mask_frac_end": 0.10,  # ...end
             "mask_mode": "random_uniform",  # corruption schedule sampler
             "arc_only": True,  # only build refine rows for ARC prompts
             "add_confidence_masks": True,  # reserved flag; Mode-A only
             # Independent prompt masking
-            "prompt_mask_enable": True,
+            "prompt_mask_enable": False,
             "prompt_mask_frac_start": 0.15,
             "prompt_mask_frac_end": 0.05,
             "prompt_mask_mode": "random_uniform",
@@ -86,8 +105,8 @@ MODEL_CONFIG: dict[str, Any] = {
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
         "eval_batch_size": 4 if not env_mod.USE_FLAX else 9,
-        "num_beams": 2,
-        "num_return_sequences": 2,
+        "num_beams": 4,
+        "num_return_sequences": 4,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
@@ -95,6 +114,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
         "use_mixed_precision_inference": True,
+        "preview_interval_batches": 5,
+        "preview_max_samples": 1,
+        "preview_show_terminal_grid": True,
+        "preview_snippet_chars": 160,
         "use_diverse_beam_search": False,
         "diverse_num_groups": 2,
         "diverse_penalty": 0.6,
@@ -148,7 +171,7 @@ MODEL_CONFIG: dict[str, Any] = {
     "ensembling": {
         "enable_self_ensemble": True,
         "enable_model_ensemble": True,
-        "enable_run_tracking": False,
+        "enable_run_tracking": True,
         "iterative_ensemble_mode": False,
         "airv_last_cycle_only": False,
     },

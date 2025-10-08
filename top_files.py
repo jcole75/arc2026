@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
+import fnmatch
 import os
 import sys
-import fnmatch
+
 
 # --- Configuration ---
 # The number of files to show in the output.
@@ -19,14 +20,15 @@ SEARCH_DIR = '.'
 ALLOWED_EXTENSIONS = ['.py', '.ipynb', '.md']
 # ---------------------
 
+
 def get_file_stats(path):
     """Gathers statistics for a single file."""
     try:
         bytes_size = os.path.getsize(path)
-        
+
         lines = 0
         chars = 0
-        
+
         # Heuristic: if a file has a null byte in the first 1KB, it's likely binary.
         # This avoids reading huge binary files into memory for char/line counts.
         is_binary = False
@@ -34,13 +36,13 @@ def get_file_stats(path):
             with open(path, 'rb') as f:
                 if b'\0' in f.read(1024):
                     is_binary = True
-        except IOError:
+        except OSError:
             # Can't read the file, skip char/line counting
             is_binary = True
 
         if not is_binary:
             try:
-                with open(path, 'r', encoding='utf-8', errors='ignore') as f:
+                with open(path, encoding='utf-8', errors='ignore') as f:
                     content = f.read()
                     lines = content.count('\n')
                     # If the file is not empty and doesn't end with a newline,
@@ -68,21 +70,23 @@ def get_file_stats(path):
             'bytes': bytes_size,
             'tokens': chars // 4
         }
-    except (IOError, OSError):
+    except OSError:
         # Return None if file is inaccessible (e.g., broken symlink)
         return None
+
 
 def get_gitignore_patterns(path='.'):
     """Reads and parses gitignore patterns from the .gitignore file."""
     gitignore_path = os.path.join(path, '.gitignore')
     patterns = []
     if os.path.exists(gitignore_path):
-        with open(gitignore_path, 'r') as f:
+        with open(gitignore_path) as f:
             for line in f:
                 line = line.strip()
                 if line and not line.startswith('#'):
                     patterns.append(line)
     return patterns
+
 
 def is_ignored(path, gitignore_patterns):
     """Checks if a file path matches any of the gitignore patterns."""
@@ -100,6 +104,7 @@ def is_ignored(path, gitignore_patterns):
              any(fnmatch.fnmatch(part, pattern) for part in path.split('/')):
             return True
     return False
+
 
 def main():
     """Main function to find, sort, and print top N files."""
@@ -158,6 +163,7 @@ def main():
             f"{stats['bytes']:>12,d} {stats['lines']:>10,d} {stats['chars']:>12,d} "
             f"{stats['tokens']:>10,d}   {path_str}"
         )
+
 
 if __name__ == "__main__":
     main()

@@ -9,6 +9,8 @@ extend-exclude = [
     "combine_augmentation_test",
     "combine_decoder_voting_test",
     "data",
+    "docs",
+    "external",
     "logs_e2e",
     "logs_smoke",
     "mixup_combine_decoder_voting_test",
@@ -52,7 +54,6 @@ ignore = [
 ]
 fixable = ["ALL"]
 preview = true
- [tool.ruff.lint.per-file-ignores]
 
 [tool.ruff.lint.pylint]
 max-args = 10

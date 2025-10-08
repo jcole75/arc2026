@@ -64,6 +64,16 @@ class SessionLogger:
             "logs": [],
             "timing": {},
             "environment": {},
+            "empty_output_samples": [],
+            "empty_output_stats": {
+                "total": 0,
+                "by_task": {},
+                "by_model": {},
+                "mixed_precision": {
+                    "with_mp": 0,
+                    "without_mp": 0,
+                },
+            },
         }
 
         # Create logs directory (optionally under ARC_LOG_DIR)
@@ -194,6 +204,63 @@ class SessionLogger:
 
         if data:
             self.logger.debug(f"Event data: {json.dumps(data, indent=2)}")
+
+        self._save_session_data()
+
+    def log_empty_output_sample(
+        self,
+        *,
+        task_id: str,
+        augmentation_index: int,
+        text_index: int,
+        model_name: str,
+        used_mixed_precision: bool,
+        raw_text: str,
+        prompt_snippet: str,
+        context: str = "",
+    ):
+        """Record an inference attempt that produced an empty output."""
+        samples = self.session_data.setdefault("empty_output_samples", [])
+        stats = self.session_data.setdefault(
+            "empty_output_stats",
+            {
+                "total": 0,
+                "by_task": {},
+                "by_model": {},
+                "mixed_precision": {"with_mp": 0, "without_mp": 0},
+            },
+        )
+
+        sample = {
+            "timestamp": datetime.now().isoformat(),
+            "task_id": task_id,
+            "augmentation_index": augmentation_index,
+            "text_index": text_index,
+            "model_name": model_name,
+            "used_mixed_precision": used_mixed_precision,
+            "raw_text_preview": raw_text[:500],
+            "prompt_snippet": prompt_snippet[:500],
+            "context": context,
+        }
+        samples.append(sample)
+
+        stats["total"] = stats.get("total", 0) + 1
+        stats.setdefault("by_task", {})[task_id] = stats["by_task"].get(task_id, 0) + 1
+        stats.setdefault("by_model", {})[model_name] = stats["by_model"].get(model_name, 0) + 1
+        mp_key = "with_mp" if used_mixed_precision else "without_mp"
+        stats.setdefault("mixed_precision", {}).setdefault(mp_key, 0)
+        stats["mixed_precision"][mp_key] += 1
+
+        self.logger.warning(
+            "Empty model output detected for %s (aug=%s text=%s, model=%s, mp=%s)",
+            task_id,
+            augmentation_index,
+            text_index,
+            model_name,
+            used_mixed_precision,
+        )
+        if context:
+            self.logger.info("Empty output context: %s", context)
 
         self._save_session_data()
 
