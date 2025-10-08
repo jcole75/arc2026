@@ -1,6 +1,6 @@
 # Tufa Labs - ARC Prize 2025 Solution
 
-**Authors:** Jack Cole, Dries Smit
+**Team Members:** Jack Cole, Dries Smit, Isaiah Pressman, Mohamed Osman, Michael Hodel
 
 MindsAI official 2025 solution to ARC Prize 2025 (ARC-AGI-2). This repo contains the current solution with a modular architecture for easy iteration and maintenance.
 
