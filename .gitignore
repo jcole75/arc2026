@@ -211,3 +211,4 @@ skypilot
 gh_2*
 artifacts/
 reports/
+.claude/settings.local.json
