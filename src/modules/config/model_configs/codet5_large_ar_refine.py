@@ -83,7 +83,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "refine": {
             "enabled": True,
             "mode": "uncertainty_guided",
-            "train_prob": 0.80,  # fraction of TTT rows converted to refine pairs
+            "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
             "iterative_steps": 4,  # refine passes at inference
             "mask_frac_start": 0.70,  # corruption fraction schedule (start)
             "mask_frac_end": 0.10,  # ...end
@@ -108,8 +108,8 @@ MODEL_CONFIG: dict[str, Any] = {
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
         "eval_batch_size": 80 if not env_mod.USE_FLAX else 4,
-        "num_beams": 4,
-        "num_return_sequences": 4,
+        "num_beams": 2,
+        "num_return_sequences": 2,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
@@ -144,7 +144,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 },
             },
             "after_vote": {
-                "enabled": True,
+                "enabled": False,
                 "model_path": None,  # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
                 "top_k": 1,  # number of top-voted unique predictions to refine per task
                 "iterative_steps": 4,  # refine passes for this phase (override)

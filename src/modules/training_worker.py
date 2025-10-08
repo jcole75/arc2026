@@ -1563,7 +1563,7 @@ def main():
                             torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
                     return loss.detach() / self.args.gradient_accumulation_steps
 
-                def log(self, logs: dict) -> None:  # type: ignore[override]
+                def log(self, logs: dict, start_time=None) -> None:  # type: ignore[override]
                     L = dict(logs or {})
                     L = self._augment_logs_with_token_metrics(L)
                     last_top2 = getattr(self, "last_top2_score", None)

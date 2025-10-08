@@ -13,23 +13,23 @@ from ..model_common import (
 MODEL_PATH = '/kaggle/input/lt5-xl-mod'
 DEFAULT_ACTIVE = False
 
-MODEL_CONFIG: Dict[str, Any] = {
-    'general': {
-        'model_type': 'seq2seq',
-        'airv_enabled': True,
-        'ttt_enabled': True,
-        'max_input_length': 2600,
-        'max_target_length': 550,
-        'max_generation_length': 550,
-        'enable_token_filtering': True,
-        'filter_tokens_early': False,
+MODEL_CONFIG: dict[str, Any] = {
+    "general": {
+        "model_type": "seq2seq",
+        "airv_enabled": True,
+        "ttt_enabled": True,
+        "max_input_length": 3400,
+        "max_target_length": 800,
+        "max_generation_length": 800,
+        "enable_token_filtering": True,
+        "filter_tokens_early": False,
         # Optional forced-from-flax conversion settings (added for parity with small model)
-        'force_from_flax': False,
-        'force_from_flax_convert_from_pt': False,
-        'force_from_flax_cache_dir': './model_caches/codet5_large_flax',
-        'tokenizer_dropout': {
-            'train': {'enabled': True, 'rate': 0.2},
-            'inference': {'enabled': True, 'rate': 0.1},
+        "force_from_flax": False,
+        "force_from_flax_convert_from_pt": False,
+        "force_from_flax_cache_dir": "./model_caches/codet5_large_flax",
+        "tokenizer_dropout": {
+            "train": {"enabled": True, "rate": 0.2},
+            "inference": {"enabled": False, "rate": 0.1},
         },
     },
     "training": {
@@ -43,7 +43,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 20 if not env_mod.USE_FLAX else 3,
         # Added optional fine-tuning control (present in small model as trainable_layer_patterns)
         "trainable_layer_patterns": None,
         "encoder_layer_numbers_for_training": "all",
@@ -82,8 +82,8 @@ MODEL_CONFIG: Dict[str, Any] = {
         "refine": {
             "enabled": True,
             "mode": "uncertainty_guided",
-            "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
-            "iterative_steps": 2,  # refine passes at inference
+            "train_prob": 0.50,  # fraction of TTT rows converted to refine pairs
+            "iterative_steps": 4,  # refine passes at inference
             "mask_frac_start": 0.70,  # corruption fraction schedule (start)
             "mask_frac_end": 0.10,  # ...end
             "mask_mode": "random_uniform",  # corruption schedule sampler
@@ -106,7 +106,7 @@ MODEL_CONFIG: Dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 10 if not env_mod.USE_FLAX else 4,
+        "eval_batch_size": 80 if not env_mod.USE_FLAX else 4,
         "num_beams": 4,
         "num_return_sequences": 4,
         "top_k": 50,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from .. import env as env_mod
@@ -20,42 +21,153 @@ MODEL_CONFIG: dict[str, Any] = {
         "ttt_enabled": True,
         "max_length": 3000,
         "enable_token_filtering": True,
+        "filter_tokens_early": False,
+        # Optional forced-from-flax conversion settings (added for parity with small model)
+        "force_from_flax": False,
+        "force_from_flax_convert_from_pt": False,
+        "force_from_flax_cache_dir": "./model_caches/codet5_large_flax",
+        "tokenizer_dropout": {
+            "train": {"enabled": True, "rate": 0.2},
+            "inference": {"enabled": False, "rate": 0.1},
+        },
     },
     "training": {
-        "self_ensemble_count": 1,
-        "task_group_size": None,
+        "self_ensemble_count": env_mod.SE,
+        "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 3e-5,
+        "learning_rate": 1e-4,
         "weight_decay": 0.01,
         "num_train_epochs": 1,
-        "gradient_accumulation_steps": 8,
+        "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
         "use_bf16": True,
-        "train_batch_size": 10,
-        "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else 50000,
-        "logging_steps": 5,
+        "use_fp16": False,
+        "train_batch_size": 12 if not env_mod.USE_FLAX else 3,
+        # Added optional fine-tuning control (present in small model as trainable_layer_patterns)
+        "trainable_layer_patterns": None,
+        "encoder_layer_numbers_for_training": "all",
+        "decoder_layer_numbers_for_training": "all",
+        "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+        "logging_steps": 10,
         "warmup_ratio": 0.1,
         "dataloader_num_workers": 0,
         "use_torch_compile": False,
+        "label_smoothing": 0.1,
+        "loss_variant": "standard",
+        "focal_gamma": 2.0,
+        "focal_alpha": 0.25,
+        "eos_weight": 1.0,
+        "position_weight_scheme": "none",
+        "position_weight_max": 1.0,
+        # Pretraining controls (added for parity)
+        "pretrain_file": None,
+        "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
+        "pretraining_steps": (
+            int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
+        ),
+        "rearc_pretraining": {
+            "enabled": False,
+            "exclude": ["ARC-2 eval"],
+            "shuffle": True,
+            "use_generators": True,
+            "augment": True,
+            "limit": None,
+            "record_limit": None,
+            "seed": None,
+            "epochs": 1,
+        },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
+        "refine": {
+            "enabled": True,
+            "mode": "uncertainty_guided",
+            "train_prob": 0.10,  # fraction of TTT rows converted to refine pairs
+            "iterative_steps": 4,  # refine passes at inference
+            "mask_frac_start": 0.70,  # corruption fraction schedule (start)
+            "mask_frac_end": 0.10,  # ...end
+            "mask_mode": "random_uniform",  # corruption schedule sampler
+            "arc_only": True,  # only build refine rows for ARC prompts
+            "add_confidence_masks": True,  # reserved flag; Mode-A only
+            # Independent prompt masking
+            "prompt_mask_enable": True,
+            "prompt_mask_frac_start": 0.15,
+            "prompt_mask_frac_end": 0.05,
+            "prompt_mask_mode": "random_uniform",
+            "prompt_mask_guard_digits": True,
+            "prompt_mask_marker_guard": r"^(solve:|train|test|input\d+|output\d+|tinput\d+|toutput\d+|[.,])$",
+            "uncertainty": {
+                "train_mask_frac": 0.18,
+                "windows": (5, 4, 3, 2, 1),
+            },
+        },
     },
     "inference": {
-        "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,
-        "eval_batch_size": 40,
-        "num_beams": 1,
-        "num_return_sequences": 1,
-        "top_k": 20,
-        "top_p": 0.9,
-        "temperature": 0.8,
+        "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
+        if env_mod.TEST_MODE
+        else env_mod.GLOBAL_INF_SAMPLES,
+        "eval_batch_size": 40 if not env_mod.USE_FLAX else 4,
+        "num_beams": 4,
+        "num_return_sequences": 4,
+        "top_k": 50,
+        "top_p": 0.95,
+        "temperature": 0.0,
         "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
         "use_mixed_precision_inference": True,
+        "preview_interval_batches": 5,
+        "preview_max_samples": 1,
+        "preview_show_terminal_grid": True,
+        "preview_snippet_chars": 160,
         "use_diverse_beam_search": False,
-        "oom_reduction_factor": 0.5,
+        "diverse_num_groups": 2,
+        "diverse_penalty": 0.6,
+        "oom_reduction_factor": 0.2,
         "min_batch_size": 1,
-        "max_oom_retries": 3,
+        "max_oom_retries": 5,
+        "refine": {
+            "during": {
+                "enabled": False,  # allow inference-time refine (overrides training.refine if desired)
+                "mode": "uncertainty_guided",
+                "iterative_steps": 4,
+                "stop_if_stable_for": 2,
+                "uncertainty": {
+                    "percentile": 10.0,
+                    "windows": (5, 4, 3, 2, 1),
+                    "max_mask_frac": 0.18,
+                    "trimmed": 1,
+                    "candidates_per_prompt": 1,
+                    "temperature": 0.0,
+                    "max_new_tokens": 128,
+                },
+            },
+            "after_vote": {
+                "enabled": False,
+                "model_path": None,  # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
+                "top_k": 1,  # number of top-voted unique predictions to refine per task
+                "iterative_steps": 4,  # refine passes for this phase (override)
+                "apply_masking": True,  # mask drafts before refining
+                "mask_frac_start": 0.70,  # corruption schedule start
+                "mask_frac_end": 0.40,  # corruption schedule end
+                "add_confidence_masks": False,  # reserved flag; not used yet
+                "stop_if_stable_for": 2,
+                # optional overrides for generation during refine
+                "temperature": None,
+                "num_beams": None,
+                "top_p": None,
+                "top_k_sampling": None,
+                "mode": "uncertainty_guided",
+                "uncertainty": {
+                    "percentile": 10.0,
+                    "windows": (5, 4, 3, 2, 1),
+                    "max_mask_frac": 0.18,
+                    "trimmed": 1,
+                    "candidates_per_prompt": 1,
+                    "temperature": 0.0,
+                    "max_new_tokens": 128,
+                },
+            },
+        },
     },
     "ensembling": {
         "enable_self_ensemble": True,
