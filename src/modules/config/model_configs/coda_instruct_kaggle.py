@@ -42,7 +42,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "weight_decay": 0.01,
         "num_train_epochs": 1.0,
         "gradient_accumulation_steps": 16,
-        "gradient_checkpointing": True,
+        "gradient_checkpointing": False,
         "use_bf16": False,
         "use_fp16": True,
         "train_batch_size": 1,
@@ -86,7 +86,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "prefix_probability": 0.0,
                 "truncate_probability": 0.0,
             },
-            "sampling_eps": 1e-3,
+            "sampling_eps": [1e-3],
         },
         "refine": {
             "enabled": False,

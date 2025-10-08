@@ -536,8 +536,18 @@ class _ModelLoader:
     def _load_causal_model(self, load_path: str, model_kwargs: dict[str, Any]):
         try:
             return AutoModelForCausalLM.from_pretrained(load_path, **model_kwargs)
-        except Exception:
+        except Exception as exc:
             config = model_kwargs.get("config")
+            # Check if this is a CoDA model - needs AutoModel instead of AutoModelForCausalLM
+            config_class_name = getattr(config, "__class__", None).__name__ if config else ""
+            if "CoDA" in config_class_name or "coda" in config_class_name.lower():
+                # CoDA models need AutoModel.from_pretrained with trust_remote_code
+                from transformers import AutoModel
+                model_kwargs_with_trust = {**model_kwargs, "trust_remote_code": True}
+                try:
+                    return AutoModel.from_pretrained(load_path, **model_kwargs_with_trust)
+                except Exception:
+                    pass  # Fall through to manual_from_flax
             if config is None:
                 raise
             return self._manual_from_flax(

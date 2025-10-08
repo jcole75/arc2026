@@ -185,7 +185,40 @@ def _resolve_scalar(value: Any) -> Any:
 def get_model_type(model_path: str | None = None) -> str:
     if model_path is None and MODEL_PATHS:
         model_path = MODEL_PATHS[0]
-    return MODEL_SETTINGS.get(model_path or "", {}).get("general", {}).get("model_type", "seq2seq")
+
+    # First try with the exact model path
+    model_type = MODEL_SETTINGS.get(model_path or "", {}).get("general", {}).get("model_type")
+    if model_type:
+        return model_type
+
+    # If not found and MODEL_PATHS exists, fall back to the first model path
+    if MODEL_PATHS:
+        fallback_model_type = MODEL_SETTINGS.get(MODEL_PATHS[0], {}).get("general", {}).get("model_type")
+        if fallback_model_type:
+            return fallback_model_type
+
+    # Try to detect from the actual model config if it's a local path
+    if model_path and os.path.exists(model_path):
+        config_path = os.path.join(model_path, "config.json")
+        if os.path.exists(config_path):
+            try:
+                import json
+                with open(config_path, "r") as f:
+                    config = json.load(f)
+                # Check for CoDA config or other causal LM architectures
+                arch_type = config.get("architectures", [])
+                model_type_str = config.get("model_type", "")
+                if "CoDA" in str(arch_type) or "CoDA" in model_type_str:
+                    return "causal_lm"
+                # Check for common causal LM architectures
+                causal_lm_archs = ["LlamaForCausalLM", "GPTNeoXForCausalLM", "GPT2LMHeadModel",
+                                   "GPTJForCausalLM", "MistralForCausalLM", "Qwen2ForCausalLM"]
+                if any(arch in str(arch_type) for arch in causal_lm_archs):
+                    return "causal_lm"
+            except:
+                pass
+
+    return "seq2seq"
 
 
 def get_nested_setting(setting_name: str, section: str, default_value: Any, model_path: str | None = None) -> Any:

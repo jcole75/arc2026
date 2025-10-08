@@ -44,11 +44,11 @@ MODEL_CONFIG: dict[str, Any] = {
         "weight_decay": 0.01,
         "num_train_epochs": 1.0,
         "gradient_accumulation_steps": 8,
-        "gradient_checkpointing": True,
+        "gradient_checkpointing": False,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 2,
-        "per_device_eval_batch_size": 2,
+        "train_batch_size": 5,
+        "per_device_eval_batch_size": 5,
         "trainable_layer_patterns": None,
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         "logging_steps": 5,
@@ -88,7 +88,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "prefix_probability": 0.0,
                 "truncate_probability": 0.0,
             },
-            "sampling_eps": 1e-3,
+            "sampling_eps": [1e-3],
         },
         "refine": {
             "enabled": False,
@@ -117,7 +117,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 12,
+        "eval_batch_size": 20,
         "num_beams": 1,
         "num_return_sequences": 1,
         "top_k": None,

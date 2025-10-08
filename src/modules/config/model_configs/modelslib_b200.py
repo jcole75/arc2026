@@ -554,6 +554,27 @@ def get_model_type(model_path: str | None = None) -> str:
         if fallback_model_type:
             return fallback_model_type
 
+    # Try to detect from the actual model config if it's a local path
+    if model_path and os.path.exists(model_path):
+        config_path = os.path.join(model_path, "config.json")
+        if os.path.exists(config_path):
+            try:
+                import json
+                with open(config_path, "r") as f:
+                    config = json.load(f)
+                # Check for CoDA config or other causal LM architectures
+                arch_type = config.get("architectures", [])
+                model_type_str = config.get("model_type", "")
+                if "CoDA" in str(arch_type) or "CoDA" in model_type_str:
+                    return "causal_lm"
+                # Check for common causal LM architectures
+                causal_lm_archs = ["LlamaForCausalLM", "GPTNeoXForCausalLM", "GPT2LMHeadModel",
+                                   "GPTJForCausalLM", "MistralForCausalLM", "Qwen2ForCausalLM"]
+                if any(arch in str(arch_type) for arch in causal_lm_archs):
+                    return "causal_lm"
+            except:
+                pass
+
     return "seq2seq"
 
 

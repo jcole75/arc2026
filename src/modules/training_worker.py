@@ -1626,7 +1626,8 @@ def main():
                         if self.coda_masking_schedule is not None:
                             model_inputs.setdefault("masking_schedule", self.coda_masking_schedule)
                         if "epoch" not in model_inputs or model_inputs.get("epoch") is None:
-                            model_inputs["epoch"] = getattr(self.state, "epoch", None)
+                            epoch_val = getattr(self.state, "epoch", None)
+                            model_inputs["epoch"] = int(epoch_val) if epoch_val is not None else None
                     out = model(**model_inputs)
                     if args.is_coda_model:
                         loss = None
