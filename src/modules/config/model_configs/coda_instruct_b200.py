@@ -35,7 +35,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 1e-4,
+        "learning_rate": 3e-5,
         "weight_decay": 0.01,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
@@ -79,7 +79,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
         "refine": {
-            "enabled": True,
+            "enabled": False,
             "mode": "uncertainty_guided",
             "train_prob": 0.10,  # fraction of TTT rows converted to refine pairs
             "iterative_steps": 4,  # refine passes at inference
@@ -106,8 +106,8 @@ MODEL_CONFIG: dict[str, Any] = {
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
         "eval_batch_size": 40 if not env_mod.USE_FLAX else 4,
-        "num_beams": 4,
-        "num_return_sequences": 4,
+        "num_beams": 1,
+        "num_return_sequences": 1,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,

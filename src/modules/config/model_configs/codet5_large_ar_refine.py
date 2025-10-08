@@ -108,8 +108,8 @@ MODEL_CONFIG: dict[str, Any] = {
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
         "eval_batch_size": 80 if not env_mod.USE_FLAX else 4,
-        "num_beams": 2,
-        "num_return_sequences": 2,
+        "num_beams": 4,
+        "num_return_sequences": 4,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,

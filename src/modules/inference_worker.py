@@ -472,6 +472,11 @@ class _ModelLoader:
 
     def _build_model_kwargs(self, load_path: str) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"trust_remote_code": True}
+        # Explicitly prevent device_map to ensure model stays on single device
+        # This prevents accelerate from automatically distributing the model across GPUs
+        kwargs["device_map"] = None
+        # Also disable low_cpu_mem_usage when device_map is None to ensure standard loading
+        kwargs["low_cpu_mem_usage"] = False
         self._maybe_enable_flax_bridge(load_path, kwargs)
         config = self._safe_load_config(load_path)
         if config is not None:
@@ -604,9 +609,18 @@ class _ModelLoader:
         return model
 
     def _place_model_on_device(self, model_kwargs: dict[str, Any], model):
-        if model_kwargs.get("device_map") is not None or not torch.cuda.is_available():
+        # Skip manual device placement if device_map is set to a truthy non-None value
+        # (e.g., "auto", "balanced", "sequential", etc.)
+        device_map_value = model_kwargs.get("device_map")
+        # device_map_value can be None (manual placement), a string like "auto", or a dict
+        # Only skip if it's a truthy value (not None, not empty dict)
+        if not torch.cuda.is_available():
             return model
-        dev = f"cuda:{os.getenv('LOCAL_RANK', '0')}"
+        if device_map_value is not None and device_map_value:
+            # device_map is explicitly set to something like "auto"
+            return model
+        # Manually place model on the device assigned to this worker (use self.rank, not LOCAL_RANK)
+        dev = f"cuda:{self.rank}"
         try:
             model.to(dev)
         except NotImplementedError as exc:
