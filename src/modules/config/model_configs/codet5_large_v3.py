@@ -36,7 +36,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 8e-5,
+        "learning_rate": 3e-5,
         "weight_decay": 0.01,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
