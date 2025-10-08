@@ -2,6 +2,8 @@ The CoDA model is a **diffusion-based language model** that operates by **progre
 
 ## Part I: Minimalist Inference with CoDA
 
+> **Project integration note**: The ARC solution now ships ready-to-use model configs for CoDA (`coda_instruct_b200` for workstation workflows and `coda_instruct_kaggle` for Kaggle kernels). Those wire in diffusion-aware generation/training defaults, and the inference/training workers auto-detect CoDA to run the discrete diffusion loop. See `configs/accelerate/coda_fsdp_config.yaml` for a matching FSDP launch profile when you need multi-GPU training.
+
 Inference utilizes the standard Hugging Face `generate()` method, but requires CoDA-specific parameters to govern the denoising loop.
 
 ### 1.1 The Baseline: Standard Hugging Face Inference

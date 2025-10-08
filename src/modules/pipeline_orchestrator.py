@@ -695,6 +695,13 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         "use_diverse_beam_search",
         "diverse_num_groups",
         "diverse_penalty",
+        "generation_mode",
+        "diffusion_steps",
+        "diffusion_eps",
+        "diffusion_alg",
+        "diffusion_alg_temp",
+        "coda_quality_profile",
+        "coda_quality_presets",
     ]
     for key in inference_keys:
         value = _get_setting(model_settings, model_path, key, "inference")
@@ -704,6 +711,12 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
     max_input_len = _get_setting(model_settings, model_path, "max_input_length", "general")
     if max_input_len is not None:
         base_settings["max_input_length"] = max_input_len
+    max_length = _get_setting(model_settings, model_path, "max_length", "general")
+    if max_length is not None:
+        base_settings["max_length"] = max_length
+    coda_enabled = _get_setting(model_settings, model_path, "coda_enabled", "general")
+    if coda_enabled is not None:
+        base_settings["coda_enabled"] = coda_enabled
 
     base_settings.update(
         {
@@ -1323,6 +1336,7 @@ class ModelContext:
     settings: dict[str, Any]
     get: Any  # getter function _S(name, section=None, default=None)
     is_causal: bool
+    is_coda: bool
     ttt_enabled: bool
     airv_enabled: bool
     self_ensemble_runs: int
@@ -1373,6 +1387,7 @@ def _summarize_model_context(model_idx: int, total_models: int, mc: ModelContext
         + f"\n🚀 {config.RUN_TITLE}"
         + f"\n📍 Model {model_idx + 1}/{total_models}: {mc.model_basename}"
         + f"\n Type: {'CAUSAL' if mc.is_causal else 'SEQ2SEQ'}"
+        + f"\n Architecture: {'CoDA diffusion LM' if mc.is_coda else 'Standard'}"
         + f"\n TTT: {mc.ttt_enabled}, AIRV: {mc.airv_enabled}, Self-Ensemble Runs: {mc.self_ensemble_runs}"
     )
     if mc.task_group_size is not None:
@@ -1412,10 +1427,10 @@ def _build_train_args(mc: ModelContext, *, seed: int, enable_tf: bool, early_tf:
             "learning_rate", "weight_decay", "num_train_epochs", "gradient_accumulation_steps",
             "logging_steps", "dataloader_num_workers", "trainable_layer_patterns", "label_smoothing",
             "loss_variant", "focal_gamma", "focal_alpha", "eos_weight", "position_weight_scheme",
-            "position_weight_max",
+            "position_weight_max", "per_device_eval_batch_size",
         ] if mc.get(k, "training") is not None
     }
-    for key in ["max_input_length", "max_target_length"]:
+    for key in ["max_input_length", "max_target_length", "max_length"]:
         value = mc.get(key, "general")
         if value is not None:
             args[key] = value
@@ -1434,6 +1449,7 @@ def _build_train_args(mc: ModelContext, *, seed: int, enable_tf: bool, early_tf:
         "tokenizer_dropout_rate": mc.get("tokenizer_dropout", "general", {}).get("train", {}).get("rate", 0.1),
         "enable_token_filtering": enable_tf,
         "filter_tokens_early": early_tf,
+        "is_coda_model": mc.is_coda,
     })
     # Allow external log dir wiring
     tr_log_dir = os.environ.get("ARC_TRAINING_LOG_DIR") or (
@@ -1755,6 +1771,10 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         settings=current_model_settings,
         get=setting_getter,
         is_causal=(setting_getter("model_type", "general", "seq2seq") == "causal_lm"),
+        is_coda=bool(
+            setting_getter("coda_enabled", "general", False)
+            or str(setting_getter("generation_mode", "inference", "") or "").strip().lower() == "diffusion"
+        ),
         ttt_enabled=setting_getter("ttt_enabled", "general", True) and config.GLOBAL_TTT_ENABLED,
         airv_enabled=setting_getter("airv_enabled", "general", True),
         self_ensemble_runs=int(setting_getter("self_ensemble_count", "training", 1) or 1),

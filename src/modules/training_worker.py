@@ -35,6 +35,7 @@ import torch.nn as nn  # noqa: E402
 from torch.optim import AdamW  # noqa: E402
 from transformers import (  # noqa: E402
     AutoConfig,
+    AutoModel,
     AutoModelForCausalLM,
     AutoModelForSeq2SeqLM,
     AutoTokenizer,
@@ -706,15 +707,12 @@ def _load_flax_params_into(model, model_id: str, load_fn):
 
 
 def _load_model_and_tokenizer(args, model_id: str):
+    ms = getattr(config, "MODEL_SETTINGS", {}).get(model_id, {})
+    general_settings = ms.get("general") or {}
+
     # attn impl passthrough from config
-    attn_impl = None
-    try:
-        ms = getattr(config, "MODEL_SETTINGS", {}).get(model_id, {})
-        attn_impl = (ms.get("general") or {}).get("attn_implementation")
-        if attn_impl:
-            print(f"Using attention implementation: {attn_impl}", flush=True)
-    except Exception:
-        pass
+    attn_impl = general_settings.get("attn_implementation")
+    coda_enabled_cfg = bool(general_settings.get("coda_enabled"))
 
     model_kwargs = {"trust_remote_code": True}
     if attn_impl:
@@ -722,14 +720,28 @@ def _load_model_and_tokenizer(args, model_id: str):
 
     # Autoconfig to detect enc/dec vs causal
     base_cfg = None
+    is_coda = coda_enabled_cfg
     try:
         base_cfg = AutoConfig.from_pretrained(model_id, trust_remote_code=True)
         model_kwargs.setdefault("config", base_cfg)
         is_encdec = bool(getattr(base_cfg, "is_encoder_decoder", False))
         args.model_type = "seq2seq" if is_encdec else "causal_lm"
         args.is_causal_lm = not is_encdec
+        model_type_name = str(getattr(base_cfg, "model_type", "") or "").lower()
+        is_coda = is_coda or (model_type_name == "coda")
     except Exception as e:
         print(f"AutoConfig load failed: {e}", flush=True)
+
+    if is_coda and not model_kwargs.get("attn_implementation"):
+        model_kwargs["attn_implementation"] = "eager"
+        print("Using attention implementation: eager", flush=True)
+    elif attn_impl:
+        print(f"Using attention implementation: {attn_impl}", flush=True)
+
+    args.is_coda_model = bool(is_coda)
+    if args.is_coda_model:
+        args.is_causal_lm = True
+        args.model_type = "causal_lm"
 
     # Flax hint if only Flax weights present
     if _should_from_flax(model_id):
@@ -740,7 +752,7 @@ def _load_model_and_tokenizer(args, model_id: str):
     # Load model w/ fallback to manual Flax→PT
     torch_files = ("pytorch_model.bin", "model.safetensors", "pytorch_model.safetensors", "model.bin")
     has_torch = any(os.path.exists(os.path.join(model_id, f)) for f in torch_files)
-    need_retie = bool(model_kwargs.get("from_flax"))
+    need_retie = bool(model_kwargs.get("from_flax")) and not args.is_coda_model
 
     def _manual_flax_seq2seq():
         from transformers import FlaxAutoModelForSeq2SeqLM
@@ -768,7 +780,13 @@ def _load_model_and_tokenizer(args, model_id: str):
         _retie_embeddings(mdl)
         return mdl
 
-    if args.is_causal_lm:
+    if args.is_coda_model:
+        try:
+            model = AutoModel.from_pretrained(model_id, **model_kwargs)
+        except Exception as e:
+            print(f"CoDA AutoModel load failed: {e}", flush=True)
+            raise
+    elif args.is_causal_lm:
         try:
             model = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
         except Exception as e:
@@ -786,6 +804,13 @@ def _load_model_and_tokenizer(args, model_id: str):
             )
     if need_retie:
         _retie_embeddings(model)
+
+    if hasattr(model, "config") and getattr(model.config, "use_cache", None):
+        try:
+            model.config.use_cache = False
+            print("Disabled use_cache for training.", flush=True)
+        except Exception:
+            pass
 
     # Tokenizers: optional SP dropout for encoder side; deterministic copy for labels if needed
     sp = (
@@ -809,10 +834,13 @@ def _load_model_and_tokenizer(args, model_id: str):
             label_tok = tok
 
     # Causal LM padding defaults
-    if args.is_causal_lm and tok.pad_token is None:
+    if args.is_causal_lm and not getattr(args, "is_coda_model", False) and tok.pad_token is None:
         tok.pad_token = tok.eos_token
         print("Set pad_token=eos_token for causal LM", flush=True)
-    if args.is_causal_lm:
+    if getattr(args, "is_coda_model", False):
+        tok.padding_side = "right"
+        print("padding_side='right' for CoDA diffusion LM", flush=True)
+    elif args.is_causal_lm:
         tok.padding_side = "left"
         print("padding_side='left' for decoder-only", flush=True)
 
@@ -1184,6 +1212,34 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
     return fn
 
 
+def _prep_coda(args, tokenizer):
+    def fn(ex):
+        prompts, targets = ex["prompt"], ex["correct_answer"]
+        combined_texts: list[str] = []
+        prefix_lengths: list[int] = []
+        for prompt, target in zip(prompts, targets, strict=False):
+            combo, prefix, _ = prepare_causal_prompt_with_target(prompt, target)
+            combined_texts.append(combo)
+            prefix_len = len(tokenizer(prefix, add_special_tokens=False)["input_ids"])
+            prefix_lengths.append(prefix_len)
+
+        tokenized = tokenizer(
+            combined_texts,
+            max_length=args.max_length,
+            truncation=True,
+            padding=False,
+        )
+        src_masks: list[list[int]] = []
+        for ids, pref_len in zip(tokenized["input_ids"], prefix_lengths, strict=False):
+            keep = min(pref_len, len(ids))
+            mask = [1] * keep + [0] * (len(ids) - keep)
+            src_masks.append(mask)
+        tokenized["src_mask"] = src_masks
+        return tokenized
+
+    return fn
+
+
 def _prep_causal(args, tokenizer):
     def fn(ex):
         inp, tgt = ex["prompt"], ex["correct_answer"]
@@ -1229,6 +1285,40 @@ class DataCollatorForCausalLM:
         batch["labels"] = torch.tensor(lab, dtype=torch.long)
         batch["is_refine"] = torch.tensor(flags, dtype=torch.float32)
         return batch
+
+
+class DataCollatorForCoDA:
+    def __init__(self, tokenizer, pad_to_multiple_of: int | None = None):
+        self.tokenizer = tokenizer
+        self.pad_to_multiple_of = pad_to_multiple_of
+
+    def __call__(self, feats: list[dict[str, Any]]) -> dict[str, Any]:
+        pad_id = self.tokenizer.pad_token_id
+        if pad_id is None:
+            pad_id = getattr(self.tokenizer, "eos_token_id", 0)
+        pad_id = pad_id if pad_id is not None else 0
+
+        input_ids = [f["input_ids"] for f in feats]
+        attention_mask = [f.get("attention_mask") or [1] * len(f["input_ids"]) for f in feats]
+        src_masks = [f.get("src_mask") or [1] * len(f["input_ids"]) for f in feats]
+
+        max_len = max(len(ids) for ids in input_ids) if input_ids else 0
+        if self.pad_to_multiple_of and max_len:
+            multiple = self.pad_to_multiple_of
+            max_len = ((max_len + multiple - 1) // multiple) * multiple
+
+        padded_ids, padded_attn, padded_src = [], [], []
+        for ids, attn, src in zip(input_ids, attention_mask, src_masks, strict=False):
+            pad_len = max(0, max_len - len(ids))
+            padded_ids.append(ids + [pad_id] * pad_len)
+            padded_attn.append(attn + [0] * pad_len)
+            padded_src.append(src + [0] * pad_len)
+
+        return {
+            "input_ids": torch.tensor(padded_ids, dtype=torch.long),
+            "attention_mask": torch.tensor(padded_attn, dtype=torch.float32),
+            "src_mask": torch.tensor(padded_src, dtype=torch.bool),
+        }
 
 
 # ---------- timeout ----------
@@ -1340,6 +1430,8 @@ def main():
     p.add_argument("--position_weight_max", type=float, default=1.0)
     p.add_argument("--last_top2_score", type=float, default=None)
     args = p.parse_args()
+    if not hasattr(args, "is_coda_model"):
+        args.is_coda_model = False
 
     if args.save_steps is not None:
         try:
@@ -1368,6 +1460,10 @@ def main():
         print(f"Tokenizer pad_id={tokenizer.pad_token_id} eos_id={tokenizer.eos_token_id}", flush=True)
         if not args.is_causal_lm:
             print(f"Decoder start id: {getattr(model.config, 'decoder_start_token_id', None)}", flush=True)
+
+        model_settings = getattr(config, "MODEL_SETTINGS", {}).get(args.model_path, {}) or {}
+        training_block = model_settings.get("training") or {}
+        coda_train_cfg = training_block.get("coda") or {}
 
         # gradient checkpointing (non-reentrant for DDP)
         if args.use_gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):
@@ -1409,9 +1505,12 @@ def main():
             except Exception:
                 print(f"📈 Previous ensemble top-2 score: {args.last_top2_score}", flush=True)
 
-        preprocess = (
-            _prep_causal(args, tokenizer) if args.is_causal_lm else _prep_seq2seq(args, tokenizer, label_tokenizer)
-        )
+        if getattr(args, "is_coda_model", False):
+            preprocess = _prep_coda(args, tokenizer)
+        elif args.is_causal_lm:
+            preprocess = _prep_causal(args, tokenizer)
+        else:
+            preprocess = _prep_seq2seq(args, tokenizer, label_tokenizer)
         rm_cols = [c for c in ("prompt", "correct_answer") if c in train_ds.column_names]
         token_train = train_ds.map(preprocess, batched=True, remove_columns=rm_cols, desc="Preprocess Train")
         token_eval = (
@@ -1422,17 +1521,18 @@ def main():
 
         bf16_ok = args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported())
         fp16_ok = args.use_mixed_precision and not bf16_ok
-        collator = (
-            DataCollatorForCausalLM(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
-            if args.is_causal_lm
-            else DataCollatorForSeq2Seq(
+        if getattr(args, "is_coda_model", False):
+            collator = DataCollatorForCoDA(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
+        elif args.is_causal_lm:
+            collator = DataCollatorForCausalLM(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
+        else:
+            collator = DataCollatorForSeq2Seq(
                 tokenizer=tokenizer,
                 model=model,
                 label_pad_token_id=-100,
                 pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None,
                 return_tensors="pt",
             )
-        )
 
         # TrainingArguments
         gc_kwargs = {"use_reentrant": False} if args.use_gradient_checkpointing else None
@@ -1478,7 +1578,8 @@ def main():
         if args.is_causal_lm:
 
             class EnhancedCausalLMTrainer(TokenLoggingMixin, Trainer):
-                def __init__(self, **kw):
+                def __init__(self, *, coda_settings=None, **kw):
+                    self.coda_settings = coda_settings or {}
                     super().__init__(**kw)
                     self.max_grad_norm = args.max_grad_norm
                     self.add_gradient_noise = args.add_gradient_noise
@@ -1494,6 +1595,8 @@ def main():
                     self.muon_learning_rate = args.muon_learning_rate
                     self.muon_momentum = args.muon_momentum
                     self.muon_exclude_keywords = _normalize_muon_exclusions(args.muon_exclude_keywords)
+                    self.coda_training_mode = self.coda_settings.get("training_mode", "sft")
+                    self.coda_masking_schedule = self.coda_settings.get("masking_schedule")
                     self._init_token_logging()
 
                 def create_optimizer(self):
@@ -1517,7 +1620,28 @@ def main():
 
                 def compute_loss(self, model, inputs, return_outputs=False):
                     inputs = self._prepare_inputs(inputs)
-                    out = model(**{k: v for k, v in inputs.items() if k != "labels"})
+                    model_inputs = {k: v for k, v in inputs.items() if k != "labels"}
+                    if args.is_coda_model:
+                        model_inputs.setdefault("training_mode", self.coda_training_mode)
+                        if self.coda_masking_schedule is not None:
+                            model_inputs.setdefault("masking_schedule", self.coda_masking_schedule)
+                        if "epoch" not in model_inputs or model_inputs.get("epoch") is None:
+                            model_inputs["epoch"] = getattr(self.state, "epoch", None)
+                    out = model(**model_inputs)
+                    if args.is_coda_model:
+                        loss = None
+                        if isinstance(out, tuple):
+                            if len(out) > 1 and torch.is_tensor(out[1]) and out[1].ndim == 0:
+                                loss = out[1]
+                            elif len(out) > 0 and torch.is_tensor(out[0]) and out[0].ndim == 0:
+                                loss = out[0]
+                        else:
+                            loss = getattr(out, "loss", None)
+                        if loss is None:
+                            raise ValueError("CoDA model did not return a loss value.")
+                        if return_outputs:
+                            return (loss, out)
+                        return loss
                     logits = out.logits
                     labels = inputs.get("labels")
                     if labels is None:
@@ -1579,6 +1703,7 @@ def main():
                 eval_dataset=token_eval,
                 data_collator=collator,
                 processing_class=tokenizer if _TRAINER_SUPPORTS_PROCESSING else None,
+                coda_settings=coda_train_cfg if getattr(args, "is_coda_model", False) else None,
             )
             if getattr(trainer, "processing_class", None) is None:
                 trainer.processing_class = tokenizer

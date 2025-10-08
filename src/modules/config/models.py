@@ -48,6 +48,8 @@ DEFAULT_MODEL_CONFIG_MODULES: list[str] = [
     f"{_MODEL_CONFIG_BASE}.codet5_large",
     f"{_MODEL_CONFIG_BASE}.codet5_large_v2",
     f"{_MODEL_CONFIG_BASE}.codet5_large_v3",
+    f"{_MODEL_CONFIG_BASE}.coda_instruct_b200",
+    f"{_MODEL_CONFIG_BASE}.coda_instruct_kaggle",
 ]
 
 _ENV_MODULE_OVERRIDE = False

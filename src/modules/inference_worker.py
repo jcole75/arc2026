@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from contextlib import suppress
 from dataclasses import dataclass, replace
+import copy
 import glob
 import hashlib
 import logging
@@ -116,6 +117,13 @@ class GenerationConfig:
     model_type: str = "seq2seq"
     is_causal_lm: bool = False
     max_length: int = 4096
+    generation_mode: str = "standard"
+    diffusion_steps: int | None = None
+    diffusion_eps: float | None = None
+    diffusion_alg: str | None = None
+    diffusion_alg_temp: float | None = None
+    coda_quality_profile: str | None = None
+    coda_quality_presets: dict | None = None
 
 
 @dataclass
@@ -521,7 +529,7 @@ class _ModelLoader:
             model = self._load_causal_model(load_path, model_kwargs)
             if tokenizer.pad_token is None:
                 tokenizer.pad_token = tokenizer.eos_token
-            tokenizer.padding_side = "left"
+            tokenizer.padding_side = "right" if self.general_settings.get("coda_enabled") else "left"
             return model
         return self._load_seq2seq_model(load_path, model_kwargs)
 
@@ -632,6 +640,150 @@ class _ModelLoader:
 
 
 # =============================== Generation ===============================
+def _build_coda_generation_config(model, tokenizer, cfg: GenerationConfig, input_ids, attention_mask):
+    generation_config = getattr(model, "generation_config", None)
+    if generation_config is not None:
+        try:
+            generation_config = copy.deepcopy(generation_config)
+        except Exception:
+            # Fall back to using the existing config instance but avoid mutating shared state.
+            generation_config = generation_config.clone() if hasattr(generation_config, "clone") else generation_config
+    else:
+        generation_config = None
+    if generation_config is None:
+        # Attempt to load from the model package
+        DLMGenerationConfig = None
+        try:
+            module = __import__(model.__module__.rsplit(".", 1)[0] + ".generation_utils", fromlist=["DLMGenerationConfig"])
+            DLMGenerationConfig = getattr(module, "DLMGenerationConfig", None)
+        except Exception:
+            DLMGenerationConfig = None
+        if DLMGenerationConfig is not None:
+            generation_config = DLMGenerationConfig()
+        else:
+            # Minimal fallback object with attribute assignment support
+            class _FallbackConfig:
+                pass
+
+            generation_config = _FallbackConfig()
+
+    pad_token_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+    mask_token_id = getattr(model.config, "mask_token_id", getattr(tokenizer, "mask_token_id", None))
+
+    prompt_lengths = attention_mask.sum(dim=1, dtype=torch.int64)
+    prompt_len_max = int(prompt_lengths.max().item()) if prompt_lengths.numel() else input_ids.shape[-1]
+    max_length = min(
+        cfg.max_length or (prompt_len_max + cfg.max_generation_length),
+        int(getattr(model.config, "max_position_embeddings", prompt_len_max + cfg.max_generation_length)),
+    )
+
+    setattr(generation_config, "max_new_tokens", int(cfg.max_generation_length))
+    setattr(generation_config, "temperature", float(max(cfg.temperature or 0.0, 0.0)))
+    setattr(generation_config, "top_p", None if cfg.top_p is None else float(cfg.top_p))
+    setattr(generation_config, "top_k", None if cfg.top_k is None else int(cfg.top_k))
+    setattr(generation_config, "steps", int(cfg.diffusion_steps or 128))
+    setattr(generation_config, "eps", float(cfg.diffusion_eps or getattr(generation_config, "eps", 1e-3)))
+    if cfg.diffusion_alg:
+        setattr(generation_config, "alg", str(cfg.diffusion_alg))
+    if cfg.diffusion_alg_temp is not None:
+        setattr(generation_config, "alg_temp", float(cfg.diffusion_alg_temp))
+    setattr(generation_config, "num_return_sequences", int(cfg.num_return_sequences))
+    setattr(generation_config, "return_dict_in_generate", True)
+    setattr(generation_config, "output_history", False)
+    if pad_token_id is not None:
+        setattr(generation_config, "pad_token_id", int(pad_token_id))
+    if mask_token_id is not None:
+        setattr(generation_config, "mask_token_id", int(mask_token_id))
+    if tokenizer.eos_token_id is not None:
+        setattr(generation_config, "eos_token_id", int(tokenizer.eos_token_id))
+    if getattr(tokenizer, "bos_token_id", None) is not None:
+        setattr(generation_config, "bos_token_id", int(tokenizer.bos_token_id))
+    setattr(generation_config, "max_length", int(max_length))
+    return generation_config
+
+
+def multipredict_coda(
+    model,
+    tokenizer,
+    device,
+    prompts_for_batch,
+    *,
+    generation: GenerationConfig | None = None,
+):
+    if not prompts_for_batch:
+        return []
+    cfg = generation or GenerationConfig()
+    if not hasattr(model, "diffusion_generate"):
+        logger.warning("CoDA generation requested but model lacks diffusion_generate; falling back to causal LM path.")
+        return multipredict_causal_lm(model, tokenizer, device, prompts_for_batch, generation=cfg)
+    max_prompt_length = cfg.max_input_length or cfg.max_length or 4096
+    try:
+        tokenized = tokenizer(
+            prompts_for_batch,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=max_prompt_length,
+        )
+        input_ids = tokenized.input_ids.to(device)
+        attention_mask = tokenized.attention_mask.to(device) if "attention_mask" in tokenized else None
+    except Exception as exc:
+        logger.error(f"Tokenize fail (CoDA): {exc}")
+        empty = [""] * int(cfg.num_return_sequences)
+        return [empty for _ in prompts_for_batch]
+
+    if attention_mask is None:
+        attention_mask = torch.ones_like(input_ids, dtype=torch.long)
+    prompt_lengths = attention_mask.sum(dim=1, dtype=torch.int64)
+
+    gen_config = _build_coda_generation_config(model, tokenizer, cfg, input_ids, attention_mask)
+
+    with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+        outputs = model.diffusion_generate(
+            inputs=input_ids,
+            attention_mask=attention_mask,
+            generation_config=gen_config,
+        )
+
+    sequences = outputs.sequences if hasattr(outputs, "sequences") else outputs
+    if sequences is None:
+        logger.error("CoDA diffusion_generate returned no sequences.")
+        empty = [""] * int(cfg.num_return_sequences)
+        return [empty for _ in prompts_for_batch]
+    sequences = sequences.to("cpu")
+    prompt_lengths = prompt_lengths.to("cpu")
+
+    batch_size = len(prompts_for_batch)
+    nrs = int(cfg.num_return_sequences)
+    try:
+        sequences = sequences.view(batch_size, nrs, -1)
+    except Exception as exc:
+        logger.error(f"CoDA reshape failure: {exc}")
+        sequences = sequences.reshape(batch_size, nrs, -1)
+
+    pad_token_id = getattr(gen_config, "pad_token_id", tokenizer.pad_token_id)
+    mask_token_id = getattr(gen_config, "mask_token_id", getattr(model.config, "mask_token_id", None))
+
+    decoded_batches: list[list[str]] = []
+    for idx in range(batch_size):
+        prompt_len = int(prompt_lengths[idx].item())
+        samples: list[str] = []
+        for j in range(nrs):
+            tokens = sequences[idx, j]
+            tokens = tokens[prompt_len:]
+            if pad_token_id is not None:
+                tokens = tokens[tokens != pad_token_id]
+            if mask_token_id is not None:
+                tokens = tokens[tokens != mask_token_id]
+            text = tokenizer.decode(tokens, skip_special_tokens=True).strip()
+            if not text:
+                # Fallback to original prompt slice if decoding produced empty output
+                text = tokenizer.decode(tokens, skip_special_tokens=False).strip()
+            samples.append(text)
+        decoded_batches.append(samples)
+    return decoded_batches
+
+
 def multipredict_causal_lm(
     model,
     tokenizer,
@@ -702,6 +854,8 @@ def multipredict(
     if not prompts_for_batch:
         return []
     cfg = generation or GenerationConfig()
+    if cfg.generation_mode == "diffusion":
+        return multipredict_coda(model, tokenizer, device, prompts_for_batch, generation=cfg)
     if cfg.is_causal_lm or cfg.model_type == "causal_lm":
         return multipredict_causal_lm(model, tokenizer, device, prompts_for_batch, generation=cfg)
 
@@ -1197,6 +1351,11 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
     top_k_raw = worker_settings.get("top_k", 50)
     top_p_raw = worker_settings.get("top_p", 0.95)
     temperature = _safe_float(worker_settings.get("temperature", 0.1), 0.1)
+    generation_mode = str(worker_settings.get("generation_mode", "standard") or "standard").strip().lower()
+    presets_raw = worker_settings.get("coda_quality_presets")
+    presets_copy = copy.deepcopy(presets_raw) if isinstance(presets_raw, dict) else None
+    coda_profile = worker_settings.get("coda_quality_profile")
+    coda_profile = str(coda_profile).strip().lower() if coda_profile else None
     generation = GenerationConfig(
         num_beams=_safe_int(worker_settings.get("num_beams", 1), 1),
         num_return_sequences=_safe_int(worker_settings.get("num_return_sequences", 1), 1),
@@ -1212,7 +1371,35 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         model_type=str(worker_settings.get("model_type", "seq2seq")),
         is_causal_lm=bool(worker_settings.get("is_causal_lm", False)),
         max_length=_safe_int(worker_settings.get("max_length", 4096), 4096),
+        generation_mode=generation_mode,
+        diffusion_steps=_safe_int(worker_settings.get("diffusion_steps"), None),
+        diffusion_eps=_safe_float(worker_settings.get("diffusion_eps"), None),
+        diffusion_alg=(str(worker_settings.get("diffusion_alg")).strip().lower() if worker_settings.get("diffusion_alg") else None),
+        diffusion_alg_temp=_safe_float(worker_settings.get("diffusion_alg_temp"), None),
+        coda_quality_profile=coda_profile,
+        coda_quality_presets=presets_copy,
     )
+
+    if generation.generation_mode == "diffusion":
+        presets = generation.coda_quality_presets or {}
+        profile = generation.coda_quality_profile or worker_settings.get("coda_quality_profile")
+        if profile and isinstance(presets, dict):
+            preset_vals = presets.get(profile)
+            if isinstance(preset_vals, dict):
+                if preset_vals.get("diffusion_steps") is not None:
+                    generation.diffusion_steps = _safe_int(preset_vals.get("diffusion_steps"), generation.diffusion_steps)
+                if preset_vals.get("temperature") is not None:
+                    generation.temperature = _safe_float(preset_vals.get("temperature"), generation.temperature)
+                if preset_vals.get("top_p") is not None:
+                    generation.top_p = _safe_float(preset_vals.get("top_p"), generation.top_p)
+                if preset_vals.get("top_k") is not None:
+                    generation.top_k = _safe_int(preset_vals.get("top_k"), generation.top_k or 0)
+        if generation.diffusion_steps is None:
+            generation.diffusion_steps = 128
+        if generation.diffusion_eps is None:
+            generation.diffusion_eps = 1e-3
+        if not generation.diffusion_alg:
+            generation.diffusion_alg = "origin"
 
     adaptive = AdaptiveConfig(
         min_batch_size=_safe_int(worker_settings.get("min_batch_size", 1), 1),
@@ -1265,6 +1452,12 @@ def _build_refine_configs(
         base_generation.max_length,
     )
 
+    refine_generation_mode = str(
+        worker_settings.get("refine_generation_mode", base_generation.generation_mode or "standard") or "standard"
+    ).strip().lower()
+    refine_diffusion_alg = worker_settings.get("refine_diffusion_alg")
+    if refine_diffusion_alg is None:
+        refine_diffusion_alg = base_generation.diffusion_alg
     refine_generation = replace(
         base_generation,
         num_beams=refine_num_beams,
@@ -1275,6 +1468,24 @@ def _build_refine_configs(
         max_input_length=refine_max_input_length,
         use_mixed_precision=refine_use_mp,
         max_length=refine_max_length,
+        generation_mode=refine_generation_mode,
+        diffusion_steps=_safe_int(
+            worker_settings.get("refine_diffusion_steps", base_generation.diffusion_steps),
+            base_generation.diffusion_steps,
+        ),
+        diffusion_eps=_safe_float(
+            worker_settings.get("refine_diffusion_eps", base_generation.diffusion_eps),
+            base_generation.diffusion_eps,
+        ),
+        diffusion_alg=(str(refine_diffusion_alg).strip().lower() if refine_diffusion_alg else refine_diffusion_alg),
+        diffusion_alg_temp=_safe_float(
+            worker_settings.get("refine_diffusion_alg_temp", base_generation.diffusion_alg_temp),
+            base_generation.diffusion_alg_temp,
+        ),
+        coda_quality_profile=worker_settings.get("refine_coda_quality_profile", base_generation.coda_quality_profile),
+        coda_quality_presets=worker_settings.get(
+            "refine_coda_quality_presets", base_generation.coda_quality_presets
+        ),
     )
     return loop, refine_generation
 
@@ -1305,6 +1516,15 @@ def _update_worker_model_flags(model, worker_settings: dict[str, Any]) -> None:
     is_encoder_decoder = bool(getattr(cfg, "is_encoder_decoder", False))
     worker_settings["model_type"] = "seq2seq" if is_encoder_decoder else "causal_lm"
     worker_settings["is_causal_lm"] = not is_encoder_decoder
+    coda_flag = bool(worker_settings.get("coda_enabled"))
+    if not coda_flag:
+        model_type_name = str(getattr(cfg, "model_type", "") or "").lower()
+        coda_flag = model_type_name == "coda"
+    worker_settings["is_coda_model"] = coda_flag
+    if coda_flag and worker_settings.get("generation_mode") is None:
+        worker_settings["generation_mode"] = "diffusion"
+    if coda_flag:
+        worker_settings["is_causal_lm"] = True
 
 
 def _extract_infer_data(data_subsets_for_spawn, rank: int) -> dict:

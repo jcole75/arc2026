@@ -16,50 +16,52 @@ DEFAULT_ACTIVE = False
 
 MODEL_CONFIG: dict[str, Any] = {
     "general": {
+        "coda_enabled": True,
         "model_type": "causal_lm",
+        "attn_implementation": "eager",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_length": 3000,
-        "enable_token_filtering": True,
+        "max_length": 3072,
+        "enable_token_filtering": False,
         "filter_tokens_early": False,
-        # Optional forced-from-flax conversion settings (added for parity with small model)
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
-        "force_from_flax_cache_dir": "./model_caches/codet5_large_flax",
+        "force_from_flax_cache_dir": "./model_caches/coda_instruct_flax",
         "tokenizer_dropout": {
-            "train": {"enabled": True, "rate": 0.2},
-            "inference": {"enabled": False, "rate": 0.1},
+            "train": {"enabled": False, "rate": 0.0},
+            "inference": {"enabled": False, "rate": 0.0},
         },
+        "notes": [
+            "Diffusion-based CoDA model. Requires eager attention kernels.",
+            "Generation defaults and quality presets configured under inference.coda.",
+        ],
     },
     "training": {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 3e-5,
+        "learning_rate": 2e-5,
         "weight_decay": 0.01,
-        "num_train_epochs": 1,
-        "gradient_accumulation_steps": 16,
+        "num_train_epochs": 1.0,
+        "gradient_accumulation_steps": 8,
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 12 if not env_mod.USE_FLAX else 3,
-        # Added optional fine-tuning control (present in small model as trainable_layer_patterns)
+        "train_batch_size": 2,
+        "per_device_eval_batch_size": 2,
         "trainable_layer_patterns": None,
-        "encoder_layer_numbers_for_training": "all",
-        "decoder_layer_numbers_for_training": "all",
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
-        "logging_steps": 10,
-        "warmup_ratio": 0.1,
+        "logging_steps": 5,
+        "warmup_ratio": 0.05,
         "dataloader_num_workers": 0,
         "use_torch_compile": False,
-        "label_smoothing": 0.1,
+        "label_smoothing": 0.0,
         "loss_variant": "standard",
         "focal_gamma": 2.0,
         "focal_alpha": 0.25,
         "eos_weight": 1.0,
         "position_weight_scheme": "none",
         "position_weight_max": 1.0,
-        # Pretraining controls (added for parity)
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
         "pretraining_steps": (
@@ -78,6 +80,16 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
+        "coda": {
+            "training_mode": "sft",
+            "masking_schedule": {
+                "mask_block_sizes": [4, 8, 16, 32],
+                "block_masking_probability": 0.5,
+                "prefix_probability": 0.0,
+                "truncate_probability": 0.0,
+            },
+            "sampling_eps": 1e-3,
+        },
         "refine": {
             "enabled": False,
             "mode": "uncertainty_guided",
@@ -105,12 +117,13 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 40 if not env_mod.USE_FLAX else 4,
+        "eval_batch_size": 12,
         "num_beams": 1,
         "num_return_sequences": 1,
-        "top_k": 50,
+        "top_k": None,
         "top_p": 0.95,
-        "temperature": 0.0,
+        "temperature": 0.7,
+        "max_generation_length": 512,
         "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
@@ -125,6 +138,29 @@ MODEL_CONFIG: dict[str, Any] = {
         "oom_reduction_factor": 0.2,
         "min_batch_size": 1,
         "max_oom_retries": 5,
+        "generation_mode": "diffusion",
+        "diffusion_steps": 128,
+        "diffusion_eps": 1e-3,
+        "diffusion_alg": "origin",
+        "diffusion_alg_temp": None,
+        "coda_quality_profile": "quality",
+        "coda_quality_presets": {
+            "fast": {
+                "diffusion_steps": 64,
+                "temperature": 0.0,
+                "top_p": 0.8,
+            },
+            "quality": {
+                "diffusion_steps": 128,
+                "temperature": 0.7,
+                "top_p": 0.9,
+            },
+            "high_quality": {
+                "diffusion_steps": 256,
+                "temperature": 0.5,
+                "top_p": 0.95,
+            },
+        },
         "refine": {
             "during": {
                 "enabled": False,  # allow inference-time refine (overrides training.refine if desired)
