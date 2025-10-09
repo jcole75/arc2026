@@ -34,7 +34,14 @@ MODEL_CONFIG: dict[str, Any] = {
         "notes": [
             "Diffusion-based CoDA model. Requires eager attention kernels.",
             "Generation defaults and quality presets configured under inference.coda.",
+            "TTT / AIRV runs should surface CoDA diffusion banners in the pipeline for quick verification.",
+            "Look for diffusion step counts and algorithm details in both TTFT and inference phases.",
         ],
+        "phase_markers": {
+            "ttt": "[CoDA] Diffusion TTFT active – using SFT mode with masked prefix training.",
+            "inference": "[CoDA] Diffusion inference engaged – sampling via diffusion_generate.",
+            "airv": "[CoDA] AIRV/preview stages inherit diffusion settings from the active quality preset.",
+        },
     },
     "training": {
         "self_ensemble_count": env_mod.SE,

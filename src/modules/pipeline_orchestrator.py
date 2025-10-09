@@ -1369,6 +1369,111 @@ class PostprocessState:
     use_mp: bool
 
 
+def _get_phase_markers(mc: ModelContext) -> dict[str, str]:
+    general_block = mc.settings.get("general") if isinstance(mc.settings, dict) else {}
+    if not isinstance(general_block, dict):
+        general_block = {}
+    markers = general_block.get("phase_markers")
+    return markers if isinstance(markers, dict) else {}
+
+
+def _print_phase_marker(mc: ModelContext, phase: str) -> bool:
+    markers = _get_phase_markers(mc)
+    marker = markers.get(phase)
+    if isinstance(marker, str) and marker.strip():
+        print(marker)
+        return True
+    return False
+
+
+def _format_collection(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple, set)):
+        return ", ".join(str(v) for v in value)
+    return str(value)
+
+
+def _format_coda_training_summary(mc: ModelContext) -> str | None:
+    training_block = mc.settings.get("training") if isinstance(mc.settings, dict) else {}
+    if not isinstance(training_block, dict):
+        return None
+    coda_cfg = training_block.get("coda")
+    if not isinstance(coda_cfg, dict) or not coda_cfg:
+        return None
+    pieces: list[str] = []
+    mode = coda_cfg.get("training_mode")
+    if mode:
+        pieces.append(f"mode={mode}")
+    mask_cfg = coda_cfg.get("masking_schedule")
+    if isinstance(mask_cfg, dict):
+        mask_blocks = mask_cfg.get("mask_block_sizes")
+        block_prob = mask_cfg.get("block_masking_probability")
+        prefix_prob = mask_cfg.get("prefix_probability")
+        truncate_prob = mask_cfg.get("truncate_probability")
+        if mask_blocks:
+            pieces.append(f"mask_blocks={_format_collection(mask_blocks)}")
+        if block_prob is not None:
+            pieces.append(f"block_prob={block_prob}")
+        if prefix_prob is not None:
+            pieces.append(f"prefix_prob={prefix_prob}")
+        if truncate_prob is not None:
+            pieces.append(f"truncate_prob={truncate_prob}")
+    sampling_eps = coda_cfg.get("sampling_eps")
+    if sampling_eps:
+        pieces.append(f"sampling_eps={_format_collection(sampling_eps)}")
+    return f"  • CoDA training: {'; '.join(pieces)}" if pieces else None
+
+
+def _format_coda_inference_summary(settings: dict[str, Any]) -> str | None:
+    if not isinstance(settings, dict):
+        return None
+    mode = settings.get("generation_mode")
+    if not isinstance(mode, str) or mode.strip().lower() != "diffusion":
+        return None
+    pieces: list[str] = []
+    profile = settings.get("coda_quality_profile")
+    if profile:
+        pieces.append(f"profile={profile}")
+    steps = settings.get("diffusion_steps")
+    if steps is not None:
+        pieces.append(f"steps={steps}")
+    diff_alg = settings.get("diffusion_alg")
+    if diff_alg:
+        pieces.append(f"alg={diff_alg}")
+    diff_eps = settings.get("diffusion_eps")
+    if diff_eps is not None:
+        pieces.append(f"eps={diff_eps}")
+    temp = settings.get("temperature")
+    if temp is not None:
+        pieces.append(f"temperature={temp}")
+    top_p = settings.get("top_p")
+    if top_p is not None:
+        pieces.append(f"top_p={top_p}")
+    num_returns = settings.get("num_return_sequences")
+    if num_returns is not None:
+        pieces.append(f"return_sequences={num_returns}")
+    return f"  • CoDA inference: {'; '.join(pieces)}" if pieces else None
+
+
+def _format_coda_quality_preset(settings: dict[str, Any]) -> str | None:
+    if not isinstance(settings, dict):
+        return None
+    profile = settings.get("coda_quality_profile")
+    presets = settings.get("coda_quality_presets")
+    if not (profile and isinstance(presets, dict)):
+        return None
+    preset_cfg = presets.get(profile)
+    if not isinstance(preset_cfg, dict):
+        return None
+    pieces: list[str] = []
+    for key in ("diffusion_steps", "temperature", "top_p"):
+        value = preset_cfg.get(key)
+        if value is not None:
+            pieces.append(f"{key}={value}")
+    return f"  • Active quality preset '{profile}': {', '.join(pieces)}" if pieces else None
+
+
 # -----------------------------------------------------------------------------
 # Helper utilities (pure or side-effect light)
 # -----------------------------------------------------------------------------
@@ -1406,6 +1511,13 @@ def _summarize_model_context(model_idx: int, total_models: int, mc: ModelContext
             f" Max Input/Target: {mc.get('max_input_length', 'general', 2048)}, "
             f"{mc.get('max_target_length', 'general', 512)}"
         )
+    general_notes = mc.settings.get("general", {}) if isinstance(mc.settings, dict) else {}
+    notes = general_notes.get("notes") if isinstance(general_notes, dict) else None
+    if notes:
+        items = notes if isinstance(notes, (list, tuple)) else [notes]
+        for note in items:
+            if isinstance(note, str) and note.strip():
+                print(f" Note: {note}")
     print("=" * 70)
 
 
@@ -1510,6 +1622,11 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
         print("TTT dataset empty. Skipping fine-tuning.", file=sys.stderr)
         return False, None
     print(f"Starting TTT with {len(train_ds)} examples…")
+    if mc.is_coda:
+        _print_phase_marker(mc, "ttt")
+        summary = _format_coda_training_summary(mc)
+        if summary:
+            print(summary)
     args = _build_train_args(mc, seed=int(time.time() * 1000) % 100000 + run_num,
                              enable_tf=mc.get("enable_token_filtering", "general", True),
                              early_tf=mc.get("filter_tokens_early", "general", True))
@@ -1540,6 +1657,16 @@ def _infer_for_payload(model_for_run: str, inf_payload: dict[str, Any], mc: Mode
         return {}
     print(f"Running inference on {len(inf_payload)} active tasks…")
     settings = build_inference_settings(mc.settings, mc.model_path, mc.airv_enabled)
+    if mc.is_coda:
+        mode = settings.get("generation_mode")
+        if isinstance(mode, str) and mode.strip().lower() == "diffusion":
+            _print_phase_marker(mc, "inference")
+            summary = _format_coda_inference_summary(settings)
+            if summary:
+                print(summary)
+            preset_summary = _format_coda_quality_preset(settings)
+            if preset_summary:
+                print(preset_summary)
     try:
         return predict_distributed(model_for_run, inf_payload, list(inf_payload.keys()), settings)
     except Exception as e:
@@ -2095,6 +2222,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                     print(f"⚠️ Zero-shot scaling phase failed: {exc}")
                 try:
                     if not airv_only_logged and mc.airv_enabled:
+                        _print_phase_marker(mc, "airv")
                         run_scaling_inference_phase(
                             "airv_only", mc.model_path, mc.settings, all_task_data,
                             all_task_keys_for_submission, active_task_keys, scaling_collector, run_logger,
