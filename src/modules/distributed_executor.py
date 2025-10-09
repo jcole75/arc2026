@@ -35,6 +35,82 @@ import traceback
 from .grid_utils import makeprompt
 
 
+def _print_inference_runtime_overview(settings: dict[str, Any], num_workers: int) -> None:
+    if not isinstance(settings, dict):
+        return
+
+    def _coerce_int(value, default: int | None = None) -> int | None:
+        try:
+            as_int = int(value)
+            return as_int
+        except (TypeError, ValueError):
+            return default
+
+    def _coerce_float(value) -> float | None:
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    eval_bs = _coerce_int(settings.get("eval_batch_size"), 16)
+    if eval_bs is None or eval_bs <= 0:
+        eval_bs = 16
+
+    grad_key = settings.get("gradient_accumulation_steps_inference", settings.get("gradient_accumulation_steps", 1))
+    grad_accum = _coerce_int(grad_key, 1)
+    if grad_accum is None or grad_accum <= 0:
+        grad_accum = 1
+
+    world = max(1, int(num_workers or 1))
+    global_batch = eval_bs * grad_accum * world
+
+    mixed_precision = bool(settings.get("use_mixed_precision_inference", False))
+    precision_desc = "float32"
+    if mixed_precision:
+        dtype = "float16"
+        if torch is not None:
+            try:
+                if torch.cuda.is_available() and getattr(torch.cuda, "is_bf16_supported", lambda: False)():
+                    dtype = "bfloat16"
+            except Exception:
+                pass
+        precision_desc = f"autocast {dtype}"
+
+    use_dynamic = bool(settings.get("use_dynamic_batching", False))
+    max_tokens = _coerce_int(settings.get("max_tokens_per_batch"))
+
+    beams = _coerce_int(settings.get("num_beams"))
+    num_return = _coerce_int(settings.get("num_return_sequences"))
+    max_len = _coerce_int(settings.get("max_generation_length") or settings.get("max_length"))
+    temperature = _coerce_float(settings.get("temperature"))
+    top_p = _coerce_float(settings.get("top_p"))
+
+    print("Inference runtime configuration:")
+    print(f"  • Per-device batch size: {eval_bs}")
+    print(f"  • Gradient accumulation: {grad_accum}")
+    print(f"  • Global batch size: {global_batch} (workers={world})")
+    print(f"  • Precision: {precision_desc}")
+    if use_dynamic:
+        token_desc = str(max_tokens) if max_tokens is not None else "auto"
+        print(f"  • Dynamic batching: on (max_tokens_per_batch={token_desc})")
+    else:
+        print("  • Dynamic batching: off")
+
+    generation_parts: list[str] = []
+    if beams is not None:
+        generation_parts.append(f"beams={beams}")
+    if num_return is not None:
+        generation_parts.append(f"returns={num_return}")
+    if max_len is not None:
+        generation_parts.append(f"max_len={max_len}")
+    if temperature is not None:
+        generation_parts.append(f"temperature={temperature}")
+    if top_p is not None:
+        generation_parts.append(f"top_p={top_p}")
+    if generation_parts:
+        print(f"  • Generation: {'; '.join(generation_parts)}")
+
+
 def train_distributed(model_path: str, dataset, reload_path: str, train_args: dict) -> dict[str, Any] | None:
     """Launches distributed training using accelerate or JAX/Flax TPU."""
     # Detect model type and adjust args
@@ -619,6 +695,7 @@ def predict_distributed_gpu(
     world_size = torch.cuda.device_count() if torch else 0
     num_workers = max(1, world_size)
     print(f"Detected up to {num_workers} GPU worker(s) for {os.path.basename(model_path)}. Total keys: {len(keys)}")
+    _print_inference_runtime_overview(settings, num_workers)
     elapsed = time.time() - START_TIME
     timeout = max(120, TOTAL_TIME - elapsed - BUFFER_TIME - 60)
     settings["timeout"] = settings.get("timeout", int(timeout))
