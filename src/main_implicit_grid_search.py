@@ -30,7 +30,7 @@ from .modules.config import (
     expand_model_configurations,
 )
 from .modules.implicit_grid_reporting import extract_score_from_latest_run, write_reports
-from .modules.scoring import score_submission
+from .modules.scoring import get_solutions_path, score_submission
 
 
 def run_single_combination(
@@ -74,12 +74,33 @@ def run_single_combination(
             with open(submission_path) as f:
                 submission_data = json.load(f)
 
-            # Get solutions path and filter to match the actual submission tasks
-            full_solutions_path = "data/arc-agi-1-5_solutions.json"
+            # Resolve a solutions file that matches the active data path
+            data_paths: list[str | None] = [
+                getattr(config_mod, "DATA_PATH", None),
+            ]
+            try:
+                resolved_data_path = config_mod.get_data_path()
+            except Exception:
+                resolved_data_path = None
+            if resolved_data_path and resolved_data_path not in data_paths:
+                data_paths.append(resolved_data_path)
 
-            if os.path.exists(full_solutions_path):
+            candidate_paths: list[str] = []
+            for dp in data_paths:
+                if not dp:
+                    continue
+                candidate = get_solutions_path(dp)
+                if candidate:
+                    candidate_paths.append(candidate)
+            default_solutions = os.path.join("data", "arc-agi-1-5_solutions.json")
+            if default_solutions not in candidate_paths:
+                candidate_paths.append(default_solutions)
+
+            base_solutions_path = next((p for p in candidate_paths if os.path.exists(p)), None)
+
+            if base_solutions_path:
                 # Load full solutions and filter to only the tasks in submission
-                with open(full_solutions_path) as f:
+                with open(base_solutions_path) as f:
                     full_solutions_data = json.load(f)
 
                 # Create filtered solutions file with only tasks that have non-placeholder predictions
@@ -93,7 +114,6 @@ def run_single_combination(
 
                 # If no tasks have real predictions, use a small subset to avoid empty scoring
                 if not filtered_solutions_data:
-                    # Use first few tasks from submission for scoring (even with placeholders)
                     task_keys = list(submission_data.keys())
                     num_tasks_to_score = min(len(task_keys), getattr(config_mod, "TEST_MODE_NUM_TASKS", 10))
                     for i in range(num_tasks_to_score):
@@ -102,7 +122,7 @@ def run_single_combination(
                             filtered_solutions_data[task_key] = full_solutions_data[task_key]
 
                 # Write filtered solutions to temporary file
-                solutions_path = full_solutions_path + ".filtered"
+                solutions_path = f"{base_solutions_path}.filtered"
                 with open(solutions_path, "w") as f:
                     json.dump(filtered_solutions_data, f)
 
@@ -162,6 +182,7 @@ def run_single_combination(
                     # Fallback to log-based score if scoring failed
                     score = {"top1_score": log_score} if log_score is not None else None
             else:
+                print("⚠️ No matching solutions file found; skipping detailed scoring.")
                 # Fallback to log-based score if solutions not found
                 score = {"top1_score": log_score} if log_score is not None else None
         else:
