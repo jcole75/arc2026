@@ -392,6 +392,7 @@ def _emit_preview_sample(label: str, prompt: str, raw_text: str, worker_settings
             print(_indent_lines(rendered))
         else:
             print("    [Preview] Parsed grid unavailable (output_to_grid failed).")
+            print(f"    Raw output string: {repr(raw_text)}")
     elif show_grid and not draw_grid_terminal:
         print("    [Preview] Terminal visualization unavailable in this environment.")
 

@@ -47,7 +47,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 2e-5,
+        "learning_rate": 1e-4,
         "weight_decay": 0.01,
         "num_train_epochs": 1.0,
         "gradient_accumulation_steps": 8,
@@ -75,7 +75,7 @@ MODEL_CONFIG: dict[str, Any] = {
             int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
         ),
         "rearc_pretraining": {
-            "enabled": False,
+            "enabled": True,
             "exclude": ["ARC-2 eval"],
             "shuffle": True,
             "use_generators": True,
@@ -124,7 +124,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 20,
+        "eval_batch_size": 40,
         "num_beams": 1,
         "num_return_sequences": 1,
         "top_k": None,

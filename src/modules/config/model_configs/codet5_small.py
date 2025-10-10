@@ -11,7 +11,7 @@ from ..model_common import (
 )
 
 
-MODEL_PATH = "model_fine_tuned"
+MODEL_PATH = '/mnt/models/jack-arc/arc-codet5-small-refine-pytorch'
 # Default baseline; override MODEL_PATHS env for refine checkpoints when using
 # alternative refine models (e.g., /kaggle/input/arc_codet5_small_refiner_latest).
 DEFAULT_ACTIVE = True
@@ -44,7 +44,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,  # Disabled because TTT is disabled (nothing to average)
-        "learning_rate": 3e-5,
+        "learning_rate": [1e-4, 3e-5],
         "weight_decay": 0.01,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
