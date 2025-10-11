@@ -1161,6 +1161,24 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         "convergence_factor": convergence_factor,
         "grad_noise_scale": grad_noise_scale,
     }
+    early_stop_cb = getattr(trainer, "_arc_early_stop_cb", None)
+    if early_stop_cb is not None:
+        triggered = bool(getattr(early_stop_cb, "stop_reason", None))
+        metrics_payload["early_stop_triggered"] = triggered
+        if triggered:
+            metrics_payload["early_stop_reason"] = early_stop_cb.stop_reason
+        metric_name = getattr(early_stop_cb, "metric_used", None)
+        if metric_name:
+            metrics_payload["early_stop_metric"] = metric_name
+        best_val = getattr(early_stop_cb, "best_value", None)
+        if best_val is not None:
+            metrics_payload["early_stop_best"] = best_val
+        best_step = getattr(early_stop_cb, "best_step", None)
+        if best_step is not None:
+            metrics_payload["early_stop_step"] = best_step
+        last_val = getattr(early_stop_cb, "_last_value", None)
+        if last_val is not None:
+            metrics_payload["early_stop_last_value"] = last_val
     try:
         if isinstance(getattr(train_result, "metrics", None), dict):
             if tokens_seen is not None:
@@ -1333,6 +1351,120 @@ def setup_timeout(seconds: int):
     signal.alarm(int(seconds))
 
 
+# ---------- early stopping callback ----------
+class MetricEarlyStoppingCallback(TrainerCallback):
+    def __init__(
+        self,
+        *,
+        model_name: str | None,
+        metrics: list[str],
+        mode: str = "max",
+        patience: int = 5,
+        min_delta: float = 0.0,
+        warmup_steps: int = 0,
+        target: float | None = None,
+    ):
+        self.model_name = model_name or ""
+        self.metrics = [m for m in metrics if isinstance(m, str) and m.strip()]
+        self.mode = (mode or "max").strip().lower()
+        self.greater_is_better = self.mode != "min"
+        self.patience = max(0, int(patience))
+        try:
+            self.min_delta = float(min_delta)
+        except Exception:
+            self.min_delta = 0.0
+        self.min_delta = max(0.0, self.min_delta)
+        self.warmup_steps = max(0, int(warmup_steps))
+        try:
+            self.target = float(target) if target is not None else None
+        except Exception:
+            self.target = None
+
+        self.metric_used: str | None = None
+        self.best_value: float | None = None
+        self.best_step: int | None = None
+        self.stop_reason: str | None = None
+        self._bad_counts: int = 0
+        self._triggered = False
+        self._last_value: float | None = None
+
+    def _extract_metric(self, logs: dict[str, Any] | None) -> tuple[float | None, str | None]:
+        if not logs:
+            return None, None
+        for name in self.metrics:
+            if name not in logs:
+                continue
+            value = logs.get(name)
+            try:
+                return float(value), name
+            except Exception:
+                continue
+        return None, None
+
+    def _is_improvement(self, value: float) -> bool:
+        if self.best_value is None:
+            return True
+        if self.greater_is_better:
+            return value > (self.best_value + self.min_delta)
+        return value < (self.best_value - self.min_delta)
+
+    def _meets_target(self, value: float) -> bool:
+        if self.target is None:
+            return False
+        if self.greater_is_better:
+            return value >= self.target
+        return value <= self.target
+
+    def _format_metric(self, name: str | None, value: float | None) -> str:
+        if value is None:
+            return f"{name or 'metric'}=n/a"
+        return f"{name or 'metric'}={value:.4f}"
+
+    def _emit(self, message: str) -> None:
+        prefix = f"[EarlyStop]['{self.model_name}'] " if self.model_name else "[EarlyStop] "
+        print(prefix + message, flush=True)
+
+    def on_log(self, args, state, control, logs=None, **kwargs):  # type: ignore[override]
+        if self._triggered or not self.metrics:
+            return
+        step = int(getattr(state, "global_step", 0) or 0)
+        if step < self.warmup_steps:
+            return
+
+        value, metric_name = self._extract_metric(logs)
+        if value is None:
+            return
+        self.metric_used = self.metric_used or metric_name
+        self._last_value = value
+
+        if self._meets_target(value):
+            self.stop_reason = (
+                f"{self._format_metric(metric_name, value)} reached target {self.target:.4f} at step {step}"
+            )
+            self._emit(self.stop_reason)
+            self._triggered = True
+            control.should_training_stop = True
+            control.should_save = True
+            return
+
+        if self._is_improvement(value):
+            self.best_value = value
+            self.best_step = step
+            self._bad_counts = 0
+            return
+
+        self._bad_counts += 1
+        if self._bad_counts >= self.patience:
+            self.stop_reason = (
+                f"{self._format_metric(metric_name, value)} plateaued "
+                f"(best {self._format_metric(metric_name, self.best_value)} at step {self.best_step})"
+            )
+            self._emit(self.stop_reason)
+            self._triggered = True
+            control.should_training_stop = True
+            control.should_save = True
+
+
 # ---------- CSV callback ----------
 class CSVLoggingCallback(TrainerCallback):
     def __init__(self, out_dir: str | None, model_name: str, lr: float, ctx: int, run_id: str | None):
@@ -1463,6 +1595,7 @@ def main():
 
         model_settings = getattr(config, "MODEL_SETTINGS", {}).get(args.model_path, {}) or {}
         training_block = model_settings.get("training") or {}
+        early_stop_cfg = training_block.get("early_stopping") if isinstance(training_block, dict) else {}
         coda_train_cfg = training_block.get("coda") or {}
 
         # gradient checkpointing (non-reentrant for DDP)
@@ -1752,12 +1885,63 @@ def main():
         if getattr(cb, "enabled", False):
             trainer.add_callback(cb)
 
+        if isinstance(early_stop_cfg, dict) and early_stop_cfg.get("enabled"):
+            metrics_cfg = early_stop_cfg.get("metrics")
+            if isinstance(metrics_cfg, str):
+                metrics = [metrics_cfg]
+            elif isinstance(metrics_cfg, (list, tuple)):
+                metrics = [str(m) for m in metrics_cfg if isinstance(m, (str, bytes))]
+            else:
+                metrics = []
+            fallback_metric = early_stop_cfg.get("metric")
+            if fallback_metric:
+                metrics.append(str(fallback_metric))
+            metrics = [m.strip() for m in metrics if m and m.strip()]
+            if metrics:
+                metrics = list(dict.fromkeys(metrics))
+                mode = str(early_stop_cfg.get("mode", "max") or "max")
+                patience = early_stop_cfg.get("patience", 5)
+                warmup_steps = early_stop_cfg.get("warmup_steps", 0)
+                min_delta = early_stop_cfg.get("min_delta", 0.0)
+                target = early_stop_cfg.get("target")
+                try:
+                    patience_i = int(patience)
+                except Exception:
+                    patience_i = 5
+                try:
+                    warmup_i = int(warmup_steps)
+                except Exception:
+                    warmup_i = 0
+                try:
+                    min_delta_f = float(min_delta)
+                except Exception:
+                    min_delta_f = 0.0
+                try:
+                    target_f = float(target) if target is not None else None
+                except Exception:
+                    target_f = None
+                early_stop_cb = MetricEarlyStoppingCallback(
+                    model_name=os.path.basename(args.model_path),
+                    metrics=metrics,
+                    mode=mode,
+                    patience=patience_i,
+                    min_delta=min_delta_f,
+                    warmup_steps=warmup_i,
+                    target=target_f,
+                )
+                trainer.add_callback(early_stop_cb)
+                trainer._arc_early_stop_cb = early_stop_cb
+
         # Train
         logger.info("Starting training...")
         train_result = trainer.train()
         if hasattr(train_result, "metrics"):
             for k, v in train_result.metrics.items():
                 logger.info(f"{k}: {v}")
+        early_stop_cb = getattr(trainer, "_arc_early_stop_cb", None)
+        if early_stop_cb and getattr(early_stop_cb, "stop_reason", None):
+            trainer._arc_early_stop_reason = early_stop_cb.stop_reason
+            logger.info(f"Early stopping triggered: {early_stop_cb.stop_reason}")
 
         metrics_payload = None
         try:

@@ -99,6 +99,15 @@ MODEL_CONFIG: dict[str, Any] = {
                 "windows": (5, 4, 3, 2, 1),
             },
         },
+        "early_stopping": {
+            "enabled": False,
+            "metrics": ["accuracy_pct", "base_accuracy_pct"],
+            "mode": "max",
+            "patience": 6,
+            "min_delta": 0.0,
+            "warmup_steps": 50,
+            "target": None,
+        },
     },
     "inference": {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS

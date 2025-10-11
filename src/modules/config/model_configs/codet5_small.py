@@ -11,9 +11,7 @@ from ..model_common import (
 )
 
 
-MODEL_PATH = '/mnt/models/jack-arc/arc-codet5-small-refine-pytorch'
-# Default baseline; override MODEL_PATHS env for refine checkpoints when using
-# alternative refine models (e.g., /kaggle/input/arc_codet5_small_refiner_latest).
+MODEL_PATH = '/kaggle/input/codet5_small'
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: dict[str, Any] = {
@@ -44,7 +42,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,  # Disabled because TTT is disabled (nothing to average)
-        "learning_rate": [1e-4, 3e-5],
+        "learning_rate": 1e-4,
         "weight_decay": 0.01,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
@@ -90,10 +88,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_noise_scale": 0.001,
         # Refine training configuration
         "refine": {
-            "enabled": True,
+            "enabled": [True, False],
             "mode": "uncertainty_guided",
-            "train_prob": 0.80,  # fraction of TTT rows converted to refine pairs
-            "iterative_steps": 5,  # refine passes at inference
+            "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
+            "iterative_steps": 4,  # refine passes at inference
             "mask_frac_start": 0.70,  # corruption fraction schedule (start)
             "mask_frac_end": 0.10,  # ...end
             "mask_mode": "random_uniform",  # corruption schedule sampler
@@ -110,6 +108,15 @@ MODEL_CONFIG: dict[str, Any] = {
                 "train_mask_frac": 0.18,
                 "windows": (5, 4, 3, 2, 1),
             },
+        },
+        "early_stopping": {
+            "enabled": False,
+            "metrics": ["accuracy_pct", "base_accuracy_pct"],
+            "mode": "max",
+            "patience": 6,
+            "min_delta": 0.0,
+            "warmup_steps": 50,
+            "target": 98.0,
         },
     },
     "inference": {
@@ -140,9 +147,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_oom_retries": 5,  # Maximum number of OOM retry attempts
         "refine": {
             "during": {
-                "enabled": True,  # allow inference-time refine (overrides training.refine if desired)
+                "enabled": False,  # allow inference-time refine (overrides training.refine if desired)
                 "mode": "uncertainty_guided",
-                "iterative_steps": 5,
+                "iterative_steps": 3,
                 "stop_if_stable_for": 2,
                 "uncertainty": {
                     "percentile": 10.0,
@@ -155,7 +162,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 },
             },
             "after_vote": {
-                "enabled": True,
+                "enabled": False,
                 "model_path": None,  # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
                 "top_k": 2,  # number of top-voted unique predictions to refine per task
                 "iterative_steps": 4,  # refine passes for this phase (override)

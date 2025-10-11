@@ -19,7 +19,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_input_length": 2900,
+        "max_input_length": 3400,
         "max_target_length": 600,
         "max_generation_length": 600,
         "enable_token_filtering": True,
@@ -36,8 +36,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 3e-5,
-        "weight_decay": 0.01,
+        "learning_rate": 8e-5,
+        "weight_decay": 0.03,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
@@ -78,10 +78,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
         "refine": {
-            "enabled": False,
+            "enabled": True,
             "mode": "uncertainty_guided",
             "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
-            "iterative_steps": 2,  # refine passes at inference
+            "iterative_steps": 4,  # refine passes at inference
             "mask_frac_start": 0.70,  # corruption fraction schedule (start)
             "mask_frac_end": 0.10,  # ...end
             "mask_mode": "random_uniform",  # corruption schedule sampler
@@ -98,6 +98,15 @@ MODEL_CONFIG: dict[str, Any] = {
                 "train_mask_frac": 0.18,
                 "windows": (5, 4, 3, 2, 1),
             },
+        },
+        "early_stopping": {
+            "enabled": False,
+            "metrics": ["accuracy_pct", "base_accuracy_pct"],
+            "mode": "max",
+            "patience": 6,
+            "min_delta": 0.0,
+            "warmup_steps": 50,
+            "target": 98.0,
         },
     },
     "inference": {

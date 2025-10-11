@@ -41,14 +41,14 @@ apply_t5gemma_config_patch("inference_worker")
 try:
     from . import config
     from .grid_refine_uncertainty import refine_grid_uncertainty_guided
-    from .grid_utils import grid_to_string, makeprompt, output_prefix, output_to_grid
+    from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
     from .refine_utils import build_refine_prompt
     from .transformations import mix_augms
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import config
     from grid_refine_uncertainty import refine_grid_uncertainty_guided
-    from grid_utils import grid_to_string, makeprompt, output_prefix, output_to_grid
+    from grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
     from refine_utils import build_refine_prompt
     from transformations import mix_augms
 
@@ -193,7 +193,14 @@ class PreviewController:
             raw_text = texts_batch[idx][0] if idx < len(texts_batch) and texts_batch[idx] else ""
             payload = payloads[idx]
             label = payload.get("display") or payload.get("base_key") or f"idx{idx}"
-            _emit_preview_sample(label, payload.get("prompt", ""), raw_text, worker_settings)
+            _emit_preview_sample(
+                label,
+                payload.get("prompt", ""),
+                raw_text,
+                payload.get("expected_text"),
+                payload.get("expected_grid"),
+                worker_settings,
+            )
         self.sample_offset = (self.sample_offset + sample_span) % max(1, len(payloads))
         sys.stdout.flush()
 
@@ -369,7 +376,14 @@ def _indent_lines(text: str, prefix: str = "    ") -> str:
     return "\n".join(f"{prefix}{line}" for line in text.splitlines())
 
 
-def _emit_preview_sample(label: str, prompt: str, raw_text: str, worker_settings: dict[str, Any]) -> None:
+def _emit_preview_sample(
+    label: str,
+    prompt: str,
+    raw_text: str,
+    expected_text: str | None,
+    expected_grid: list[list[int]] | None,
+    worker_settings: dict[str, Any],
+) -> None:
     snippet_width = _safe_int(worker_settings.get("preview_snippet_chars", 160), 160)
     prompt_width = _safe_int(worker_settings.get("preview_prompt_chars", 160), 160)
     include_prompt = _truthy(worker_settings.get("preview_include_prompt_snippet", False))
@@ -379,22 +393,32 @@ def _emit_preview_sample(label: str, prompt: str, raw_text: str, worker_settings
     summary = textwrap.shorten(sanitized, width=snippet_width, placeholder="…") if sanitized else "<empty>"
     print(f"  • {label}: {summary}")
 
+    expected_line = str(expected_text).replace("\n", " ").strip() if expected_text else ""
+    if expected_line:
+        target_preview = textwrap.shorten(expected_line, width=snippet_width, placeholder="…")
+        print(f"    Target: {target_preview}")
+
     if include_prompt:
         prompt_s = " ".join((prompt or "").split())
         prompt_preview = textwrap.shorten(prompt_s, width=prompt_width, placeholder="…") if prompt_s else ""
         if prompt_preview:
             print(f"    Prompt: {prompt_preview}")
 
-    if show_grid and draw_grid_terminal and raw_text:
-        grid = output_to_grid(raw_text)
-        if grid is not None:
-            rendered = draw_grid_terminal(grid, title=f"Prediction grid ({label})")
-            print(_indent_lines(rendered))
+    if show_grid:
+        if not draw_grid_terminal:
+            print("    [Preview] Terminal visualization unavailable in this environment.")
         else:
-            print("    [Preview] Parsed grid unavailable (output_to_grid failed).")
-            print(f"    Raw output string: {repr(raw_text)}")
-    elif show_grid and not draw_grid_terminal:
-        print("    [Preview] Terminal visualization unavailable in this environment.")
+            if raw_text:
+                grid = output_to_grid(raw_text)
+                if grid is not None:
+                    rendered = draw_grid_terminal(grid, title=f"Prediction grid ({label})")
+                    print(_indent_lines(rendered))
+                else:
+                    print("    [Preview] Parsed grid unavailable (output_to_grid failed).")
+                    print(f"    Raw output string: {repr(raw_text)}")
+            if expected_grid:
+                rendered_target = draw_grid_terminal(expected_grid, title=f"Target grid ({label})")
+                print(_indent_lines(rendered_target))
 
 
 def get_model(
@@ -1543,6 +1567,34 @@ def _extract_infer_data(data_subsets_for_spawn, rank: int) -> dict:
     return infer_data if isinstance(infer_data, dict) else {}
 
 
+def _extract_expected_output(task: dict) -> tuple[str | None, list[list[int]] | None]:
+    """
+    Extract the reference output (if available) from a task.
+    Returns a tuple of (textual_representation, grid).
+    """
+    try:
+        test_examples = task.get("test", [])
+        if not isinstance(test_examples, list):
+            return None, None
+        for example in test_examples:
+            if not isinstance(example, dict) or "output" not in example:
+                continue
+            target = example["output"]
+            if is_grid(target):
+                text_repr = f"{output_prefix(target)}{grid_to_string(target)}"
+                return text_repr, target
+            if isinstance(target, str):
+                cleaned = target.strip()
+                return (cleaned or None), None
+            if isinstance(target, list):
+                flattened = " ".join(str(item) for item in target if item is not None)
+                cleaned = flattened.strip()
+                return (cleaned or None), None
+        return None, None
+    except Exception:
+        return None, None
+
+
 def _collect_inference_payloads(
     infer_data: dict,
     worker_settings: dict[str, Any],
@@ -1571,6 +1623,7 @@ def _collect_inference_payloads(
             prompt = makeprompt(task).rstrip() + " "
             if not prompt or "[prompt_error]" in prompt:
                 continue
+            expected_text, expected_grid = _extract_expected_output(task)
             registry.append(
                 {
                     "base_key": base_key,
@@ -1578,6 +1631,8 @@ def _collect_inference_payloads(
                     "decoder": mixed_decs[index],
                     "prompt": prompt,
                     "display": display_key,
+                    "expected_text": expected_text,
+                    "expected_grid": expected_grid,
                 }
             )
             prompts_global.append(prompt)
