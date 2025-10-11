@@ -138,6 +138,14 @@ python3 main.py
 | `MIN_VOTES_SINGLE_PRED` | Single pred filter | `7` (prod), `2` (test) | Consensus threshold |
 | `MIN_VOTES_AMBIGUOUS` | Ambiguous filter | `10` (prod), `2` (test) | Ambiguity threshold |
 
+### Pretraining Inputs (opt-in)
+- Enable RE-ARC synthesis with `training.rearc_pretraining.enabled` or `RE_ARC_PRETRAIN=1`; the helper honours include/exclude lists and limits from the model config or environment.
+- Provide a directory of prompt/answer files via `training.pretrain_dir` (defaults to the `PRETRAINING_DATA_DIR` environment variable when unset). Random sampling spans `.csv`, `.csv.gz`, `.json`, `.jsonl`, and `.ndjson` files.
+- Provide a single CSV/JSON file via `training.pretrain_file` (visualization tooling also checks `PRETRAINING_DATA_FILE`).
+- Set `training.pretraining_steps` directly in the config or via `PRETRAINING_STEPS` to cap Hugging Face’s `max_steps`.
+- Bound the number of sampled rows with `training.pretraining_record_limit` or `PRETRAINING_RECORD_LIMIT` (falls back to `pretraining_steps` when provided). Fix the random order via `training.pretraining_seed` or `PRETRAINING_SEED`.
+- When any source is configured, the pipeline automatically runs pretraining ahead of TTT/inference and loads the resulting checkpoint from `${ARC_PRETRAINED_DIR}/<model_basename>`.
+
 ### Automatic Settings
 These are set automatically based on environment:
 

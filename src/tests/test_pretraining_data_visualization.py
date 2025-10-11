@@ -4,14 +4,12 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterable
-import csv
 from datetime import datetime
 import html
 import importlib
 import json
-import os
 from pathlib import Path
+import random
 import re
 import sys
 from typing import Any
@@ -26,7 +24,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 try:
     from src.modules.grid_utils import decode_symbols_in_text
-    from src.modules.rearc_pretraining import build_rearc_pretrain_records  # type: ignore
+    from src.modules.pretraining_loader import (
+        PretrainingLoadError,
+        load_pretraining_records,
+    )
     from src.modules.visuals import (
         convert_arc_board_string_to_array,
         convert_nlp_arc_string_to_arc_arrays,
@@ -36,29 +37,15 @@ except ModuleNotFoundError:  # pragma: no cover - path fallback for direct invoc
     if str(PROJECT_ROOT) not in sys.path:
         sys.path.insert(0, str(PROJECT_ROOT))
     from src.modules.grid_utils import decode_symbols_in_text
-    from src.modules.rearc_pretraining import build_rearc_pretrain_records  # type: ignore
+    from src.modules.pretraining_loader import (  # type: ignore
+        PretrainingLoadError,
+        load_pretraining_records,
+    )
     from src.modules.visuals import (
         convert_arc_board_string_to_array,
         convert_nlp_arc_string_to_arc_arrays,
         plot_riddle_two_rows,
     )
-
-
-# Keys that map directly from the rearc_pretraining config to build_rearc_pretrain_records
-REARC_CONFIG_KEYS = {
-    "include",
-    "exclude",
-    "repo_path",
-    "shuffle",
-    "use_generators",
-    "augment",
-    "seed",
-    "limit",
-    "max_examples_per_puzzle",
-    "min_examples_per_puzzle",
-    "train_only",
-    "epochs",
-}
 
 
 class ConfigLoadError(RuntimeError):
@@ -146,135 +133,6 @@ def load_model_config(module_name: str) -> tuple[str, dict[str, Any]]:
     return module.__name__, model_config
 
 
-def _resolve_path(path_like: str) -> Path | None:
-    """Resolve a filesystem path, checking common roots (cwd, repo root)."""
-    if not path_like:
-        return None
-    candidate = Path(path_like)
-    search_roots = [Path.cwd(), PROJECT_ROOT]
-    if candidate.is_absolute() and candidate.exists():
-        return candidate
-    for root in search_roots:
-        cand = (root / candidate).expanduser().resolve()
-        if cand.exists():
-            return cand
-    return None
-
-
-def _normalise_record(record: dict[str, Any]) -> dict[str, Any] | None:
-    """Ensure a record has prompt/correct_answer keys and drop Null entries."""
-    prompt = record.get("prompt") or record.get("input") or record.get("question")
-    answer = record.get("correct_answer") or record.get("target") or record.get("answer")
-    if prompt is None or answer is None:
-        return None
-    cleaned = {
-        "prompt": str(prompt),
-        "correct_answer": str(answer),
-    }
-    for key, value in record.items():
-        if key in ("prompt", "correct_answer"):
-            continue
-        cleaned[key] = value
-    return cleaned
-
-
-def _read_records_from_csv(path: Path, limit: int) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    with path.open("r", newline="", encoding="utf-8") as handle:
-        reader = csv.DictReader(handle)
-        for row in reader:
-            norm = _normalise_record(row)
-            if norm is None:
-                continue
-            norm.setdefault("source_path", str(path))
-            records.append(norm)
-            if len(records) >= limit:
-                break
-    return records
-
-
-def _read_records_from_json(path: Path, limit: int) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    with path.open("r", encoding="utf-8") as handle:
-        data = json.load(handle)
-    if isinstance(data, dict):
-        data_iter: Iterable[Any] = data.get("records") or data.values()
-    else:
-        data_iter = data
-    for item in data_iter:
-        if not isinstance(item, dict):
-            continue
-        norm = _normalise_record(item)
-        if norm is None:
-            continue
-        norm.setdefault("source_path", str(path))
-        records.append(norm)
-        if len(records) >= limit:
-            break
-    return records
-
-
-def _read_records_from_jsonl(path: Path, limit: int) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    with path.open("r", encoding="utf-8") as handle:
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(obj, dict):
-                continue
-            norm = _normalise_record(obj)
-            if norm is None:
-                continue
-            norm.setdefault("source_path", str(path))
-            records.append(norm)
-            if len(records) >= limit:
-                break
-    return records
-
-
-def read_records_from_path(path: Path, limit: int) -> list[dict[str, Any]]:
-    suffix = path.suffix.lower()
-    if suffix == ".csv":
-        return _read_records_from_csv(path, limit)
-    if suffix == ".json":
-        return _read_records_from_json(path, limit)
-    if suffix in {".jsonl", ".ndjson"}:
-        return _read_records_from_jsonl(path, limit)
-    raise PretrainingSampleError(f"Unsupported pretraining file format: {path.suffix}")
-
-
-def sample_from_directory(
-    directory: Path, limit: int, verbose: bool = False
-) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    files_used: list[str] = []
-    for file_path in sorted(directory.iterdir()):
-        if not file_path.is_file():
-            continue
-        if file_path.suffix.lower() not in {".csv", ".json", ".jsonl", ".ndjson"}:
-            continue
-        needed = limit - len(records)
-        if needed <= 0:
-            break
-        if verbose:
-            print(f"   → Reading {file_path} (need {needed} records)")
-        chunk = read_records_from_path(file_path, needed)
-        if not chunk:
-            continue
-        files_used.append(str(file_path))
-        records.extend(chunk)
-        if len(records) >= limit:
-            break
-    if not records:
-        raise PretrainingSampleError(f"No usable pretraining records found in directory: {directory}")
-    return records, {"directory": str(directory), "files_used": files_used}
-
-
 def sample_pretraining_records(
     config: dict[str, Any],
     *,
@@ -283,74 +141,17 @@ def sample_pretraining_records(
     verbose: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     training_cfg = config.get("training", {})
-
-    rearc_cfg = training_cfg.get("rearc_pretraining")
-    if isinstance(rearc_cfg, dict) and rearc_cfg.get("enabled"):
-        kwargs: dict[str, Any] = {}
-        for key in REARC_CONFIG_KEYS:
-            if key in rearc_cfg and rearc_cfg[key] is not None:
-                kwargs[key] = rearc_cfg[key]
-        if puzzle_limit and puzzle_limit > 0:
-            kwargs["limit"] = min(puzzle_limit, int(kwargs.get("limit", puzzle_limit) or puzzle_limit))
-        if verbose:
-            print("Using rearc_pretraining with arguments:")
-            for k, v in kwargs.items():
-                print(f"  - {k}: {v}")
-        try:
-            all_records = build_rearc_pretrain_records(**kwargs)
-        except FileNotFoundError as exc:
-            raise PretrainingSampleError(
-                "RE-ARC dataset not found. Set RE_ARC_REPO_PATH or init external/re-arc-2."
-            ) from exc
-        if not all_records:
-            raise PretrainingSampleError("RE-ARC pretraining produced no records.")
-        records = all_records[:records_limit]
-        meta = {
-            "source": "rearc_pretraining",
-            "requested_records": records_limit,
-            "puzzles_loaded": kwargs.get("limit"),
-            "records_generated": len(all_records),
-            "sampling_kwargs": {k: v for k, v in kwargs.items() if k != "limit"},
-        }
-        return records, meta
-
-    pretrain_dir = training_cfg.get("pretrain_dir") or os.environ.get("PRETRAINING_DATA_DIR")
-    if pretrain_dir:
-        directory = _resolve_path(pretrain_dir)
-        if not directory or not directory.is_dir():
-            raise PretrainingSampleError(
-                f"Configured pretrain_dir does not exist or is not a directory: {pretrain_dir}"
-            )
-        records, detail = sample_from_directory(directory, records_limit, verbose=verbose)
-        meta = {
-            "source": "pretrain_dir",
-            "requested_records": records_limit,
-            "records_generated": len(records),
-        }
-        meta.update(detail)
-        return records, meta
-
-    pretrain_file = (
-        training_cfg.get("pretrain_file")
-        or training_cfg.get("pretraining_file")
-        or os.environ.get("PRETRAINING_DATA_FILE")
-    )
-    if pretrain_file:
-        file_path = _resolve_path(pretrain_file)
-        if not file_path or not file_path.is_file():
-            raise PretrainingSampleError(f"Configured pretraining file not found: {pretrain_file}")
-        records = read_records_from_path(file_path, records_limit)
-        if not records:
-            raise PretrainingSampleError(f"No usable pretraining records found in file: {file_path}")
-        meta = {
-            "source": "pretrain_file",
-            "requested_records": records_limit,
-            "records_generated": len(records),
-            "file": str(file_path),
-        }
-        return records, meta
-
-    raise PretrainingSampleError("Config does not specify a pretraining source.")
+    try:
+        records, meta = load_pretraining_records(
+            training_cfg,
+            limit=records_limit,
+            puzzle_limit=puzzle_limit,
+            rng=random.Random(42),
+            verbose=verbose,
+        )
+    except PretrainingLoadError as exc:
+        raise PretrainingSampleError(str(exc)) from exc
+    return records, meta
 
 
 def _escape_text(value: Any) -> str:

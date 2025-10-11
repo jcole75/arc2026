@@ -88,7 +88,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_noise_scale": 0.001,
         # Refine training configuration
         "refine": {
-            "enabled": [True, False],
+            "enabled": False,
             "mode": "uncertainty_guided",
             "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
             "iterative_steps": 4,  # refine passes at inference

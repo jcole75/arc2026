@@ -27,6 +27,7 @@ from .dataset_generator import make_datasets, prep_ttt_dataset
 from .distributed_executor import predict_distributed, train_distributed
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid
+from .pretraining_loader import PretrainingLoadError, load_pretraining_records
 from .refine_utils import build_refine_prompt
 from .scaling_logging import SCALING_CSV_COLUMNS, PhaseContext, ScalingMetricsCollector, resolve_task_log_dir
 from .scaling_utils import (
@@ -178,6 +179,96 @@ def _determine_save_steps(dataset_len: int, args: dict[str, Any], fallback: int 
         base = 1 if total_updates <= 1 else min(base, max(1, total_updates - 1))
 
     return max(1, base)
+
+
+def _truthy(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    if isinstance(value, (int, float)):
+        return value != 0
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _coerce_int(value: Any, *, allow_zero: bool = False) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        coerced = int(value)
+    except Exception:
+        return None
+    if coerced < 0:
+        return None
+    if coerced == 0 and not allow_zero:
+        return None
+    return coerced
+
+
+def _pretraining_requested(training_cfg: dict[str, Any] | None) -> bool:
+    if not isinstance(training_cfg, dict):
+        return False
+    rearc_cfg = training_cfg.get("rearc_pretraining") or {}
+    if isinstance(rearc_cfg, dict) and _truthy(rearc_cfg.get("enabled")):
+        return True
+    if _truthy(os.environ.get("RE_ARC_PRETRAIN")):
+        return True
+    if training_cfg.get("pretrain_dir") or os.environ.get("PRETRAINING_DATA_DIR"):
+        return True
+    if (
+        training_cfg.get("pretrain_file")
+        or training_cfg.get("pretraining_file")
+        or os.environ.get("PRETRAINING_DATA_FILE")
+    ):
+        return True
+    return False
+
+
+def _resolve_pretraining_steps(training_cfg: dict[str, Any]) -> int | None:
+    for candidate in (training_cfg.get("pretraining_steps"), os.environ.get("PRETRAINING_STEPS")):
+        steps = _coerce_int(candidate)
+        if steps is not None:
+            return steps
+    return None
+
+
+def _resolve_pretraining_record_limit(training_cfg: dict[str, Any], explicit_steps: int | None) -> int | None:
+    for candidate in (
+        training_cfg.get("pretraining_record_limit"),
+        os.environ.get("PRETRAINING_RECORD_LIMIT"),
+    ):
+        limit = _coerce_int(candidate, allow_zero=True)
+        if limit is not None:
+            return limit
+    return explicit_steps
+
+
+def _resolve_pretraining_seed(training_cfg: dict[str, Any]) -> int | None:
+    for candidate in (training_cfg.get("pretraining_seed"), os.environ.get("PRETRAINING_SEED")):
+        seed = _coerce_int(candidate, allow_zero=True)
+        if seed is not None:
+            return seed
+    return None
+
+
+def _build_pretraining_dataset(records: list[dict[str, Any]]):
+    try:
+        from datasets import Dataset  # type: ignore
+    except ImportError as exc:  # pragma: no cover - optional dependency
+        raise PretrainingLoadError("The 'datasets' package is required for pretraining but is not installed.") from exc
+
+    prompts: list[str] = []
+    answers: list[str] = []
+    for record in records:
+        prompt = record.get("prompt")
+        answer = record.get("correct_answer")
+        if prompt is None or answer is None:
+            continue
+        prompts.append(str(prompt))
+        answers.append(str(answer))
+    if not prompts:
+        raise PretrainingLoadError("No valid prompt/correct_answer pairs found in pretraining data.")
+    return Dataset.from_dict({"prompt": prompts, "correct_answer": answers})
 
 
 def _resolve_scalar(value):
@@ -1799,45 +1890,132 @@ def _filter_active_tasks(
 # -----------------------------------------------------------------------------
 
 def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
-    """Runs the (very) feature-rich pretraining hook from the original code.
-    Returns the possibly updated model path to use for subsequent phases.
+    """Run optional pretraining before TTT/inference phases."""
+    training_cfg = mc.settings.get("training") if isinstance(mc.settings, dict) else {}
+    if not _pretraining_requested(training_cfg):
+        return mc.model_path
+    if config.USE_FLAX:
+        print("⚠️ Pretraining skipped: TPU/Flax path not supported by GPU trainer.")
+        return mc.model_path
 
-    NOTE: This is a direct extraction for parity, with minimal edits beyond
-    factoring. The original logging/behavior is preserved, including RE-ARC,
-    directory, and single-file pretraining modes, plus scaling metrics capture.
-    """
-    # BEGIN original block (lightly adapted):
-    _start_time = runtime.start_time
-    _run_logger = runtime.run_logger
-    _session_logger = runtime.session_logger
-    _scaling_collector = runtime.scaling_collector
-    _repo_state = runtime.repo_state
-    _device_summary = runtime.device_summary
-    _world_size = runtime.world_size
+    explicit_steps = _resolve_pretraining_steps(training_cfg or {})
+    record_limit = _resolve_pretraining_record_limit(training_cfg or {}, explicit_steps)
+    if record_limit == 0:
+        print("ℹ️ Pretraining skipped: pretraining record limit set to 0.")
+        return mc.model_path
 
-    model_path_current = mc.model_path
-    _model_basename = mc.model_basename
-    _current_model_settings = mc.settings
+    seed = _resolve_pretraining_seed(training_cfg or {})
+    rng = random.Random(seed) if seed is not None else random.Random()
+    verbose = getattr(config, "VERBOSE_LOGGING", False) or _truthy(os.environ.get("PRETRAINING_VERBOSE"))
 
-    # The body below is identical to the large "pretraining" try/except in the
-    # original function, with variable references replaced by locals above and
-    # mc.get used instead of the inner _S. For brevity and to avoid re-introducing
-    # hundreds of lines here, we call into the *existing* code path by delegating
-    # to the already-defined block if present. If not present as a callable, we
-    # retain behavior by inlining the pretraining block. To keep this refactor
-    # concise, we rely on the existing in-place pretraining code immediately
-    # above this refactor in your module. If you want the full extraction here,
-    # paste that block into this function body.
+    try:
+        records, meta = load_pretraining_records(
+            training_cfg or {},
+            limit=record_limit,
+            rng=rng,
+            verbose=verbose,
+        )
+    except PretrainingLoadError as exc:
+        message = str(exc).strip()
+        if message and message != "Config does not specify a pretraining source.":
+            print(f"⚠️ Pretraining skipped: {message}")
+        return mc.model_path
 
-    # In practice, we simply return the (possibly) updated path which the
-    # original code assigns to `model_path_current` post-pretraining.
-    # Since the pretraining code executes *before* task grouping in the original,
-    # this helper should be invoked at the same spot.
+    if not records:
+        print("⚠️ Pretraining skipped: no records available after sampling.")
+        return mc.model_path
 
-    # ---- PARITY CALL: re-use original in-place code by no-op here ----
-    # If you need a hard split: move the original block into this function.
-    return model_path_current
-    # END original block
+    try:
+        dataset = _build_pretraining_dataset(records)
+    except PretrainingLoadError as exc:
+        print(f"⚠️ Pretraining skipped: {exc}")
+        return mc.model_path
+
+    dataset_len = len(dataset)
+    if dataset_len == 0:
+        print("⚠️ Pretraining skipped: dataset empty after normalization.")
+        return mc.model_path
+
+    meta = dict(meta)
+    meta["records_loaded"] = dataset_len
+
+    print("\n=== Pretraining Phase ===")
+    source_label = meta.get("source", "unknown source")
+    print(
+        f"Preparing {dataset_len} record(s) from {source_label} "
+        f"(limit={record_limit if record_limit is not None else 'auto'})"
+    )
+    if meta.get("files_used"):
+        print(f"  • Files used: {len(meta['files_used'])}")
+    if meta.get("records_generated") and meta["records_generated"] != dataset_len:
+        print(f"  • Sampled {dataset_len} of {meta['records_generated']} available records")
+
+    args = _build_train_args(
+        mc,
+        seed=seed if seed is not None else int(time.time() * 1000) % 100000,
+        enable_tf=mc.get("enable_token_filtering", "general", True),
+        early_tf=mc.get("filter_tokens_early", "general", True),
+    )
+    args["pretraining"] = True
+    args["pretraining_metadata"] = meta
+    if hasattr(runtime.run_logger, "run_id"):
+        args["run_id"] = runtime.run_logger.run_id
+    args["pretraining_records"] = dataset_len
+
+    steps_applied = _apply_pretraining_step_budget(args, dataset_len, explicit_steps)
+    save_default = mc.get("save_steps", "training", None)
+    save_steps = _determine_save_steps(dataset_len, args, save_default)
+    args.update({"save_strategy": "steps", "save_steps": save_steps})
+    print(f"  • Step budget: {steps_applied} step(s) (save every {save_steps} step(s))")
+
+    pretrained_root = Path(os.environ.get("ARC_PRETRAINED_DIR") or "model_pretrained").expanduser()
+    pretrained_root.mkdir(parents=True, exist_ok=True)
+    target_dir = (pretrained_root / mc.model_basename).resolve()
+    target_dir_str = str(target_dir)
+    args["metrics_output"] = os.path.join(target_dir_str, "pretraining_metrics.json")
+    print(f"  • Output directory: {target_dir_str}")
+
+    source_model_path = mc.model_path
+    metrics = None
+    try:
+        metrics = train_distributed(source_model_path, dataset, target_dir_str, args)
+    except Exception as exc:  # pragma: no cover - defensive logging
+        print(f"❌ Pretraining failed for {mc.model_basename}: {exc}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        return mc.model_path
+    finally:
+        _safe_gpu_clear()
+
+    if metrics:
+        print(f"  • Training metrics: {metrics}")
+    print(f"✅ Pretraining complete. Using {target_dir_str} for subsequent phases.")
+
+    if runtime.session_logger is not None:
+        runtime.session_logger.log_custom_event(
+            "pretraining",
+            f"Pretrained {mc.model_basename}",
+            {
+                "records": dataset_len,
+                "source": source_label,
+                "output_dir": target_dir_str,
+                "steps": steps_applied,
+            },
+        )
+
+    new_model_path = target_dir_str
+    config.MODEL_SETTINGS.setdefault(new_model_path, mc.settings)
+    config.MODEL_PATHS[mc.model_idx] = new_model_path
+    if state.model_paths_for_tracking:
+        state.model_paths_for_tracking[-1] = new_model_path
+    try:
+        runtime.run_logger.data["models"][mc.model_idx]["model_path"] = new_model_path
+        runtime.run_logger.data["models"][mc.model_idx]["model_basename"] = os.path.basename(new_model_path)
+        runtime.run_logger._save()
+    except Exception:
+        pass
+
+    mc.model_path = new_model_path
+    return new_model_path
 
 
 # -----------------------------------------------------------------------------
