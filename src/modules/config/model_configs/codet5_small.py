@@ -110,13 +110,8 @@ MODEL_CONFIG: dict[str, Any] = {
             },
         },
         "early_stopping": {
-            "enabled": False,
-            "metrics": ["accuracy_pct", "base_accuracy_pct"],
-            "mode": "max",
-            "patience": 6,
-            "min_delta": 0.0,
-            "warmup_steps": 50,
-            "target": 98.0,
+            "enabled": True,
+            "accuracy_pct_target": 99.0,
         },
     },
     "inference": {

@@ -1352,6 +1352,62 @@ def setup_timeout(seconds: int):
 
 
 # ---------- early stopping callback ----------
+class AccuracyThresholdEarlyStoppingCallback(TrainerCallback):
+    def __init__(
+        self,
+        *,
+        model_name: str | None,
+        metric_name: str,
+        target: float,
+        warmup_steps: int = 0,
+    ):
+        self.model_name = model_name or ""
+        self.metric_name = metric_name
+        try:
+            self.target = float(target)
+        except Exception:
+            raise ValueError(f"Invalid target for early stopping: {target!r}")
+        try:
+            self.warmup_steps = max(0, int(warmup_steps))
+        except Exception:
+            self.warmup_steps = 0
+        self.metric_used = metric_name
+        self.stop_reason: str | None = None
+        self.best_value: float | None = None
+        self.best_step: int | None = None
+        self._last_value: float | None = None
+        self._triggered = False
+
+    def _emit(self, message: str) -> None:
+        prefix = f"[EarlyStop]['{self.model_name}'] " if self.model_name else "[EarlyStop] "
+        print(prefix + message, flush=True)
+
+    def on_log(self, args, state, control, logs=None, **kwargs):  # type: ignore[override]
+        if self._triggered or not logs:
+            return
+        step = int(getattr(state, "global_step", 0) or 0)
+        if step < self.warmup_steps:
+            return
+        if self.metric_name not in logs:
+            return
+        try:
+            value = float(logs[self.metric_name])
+        except Exception:
+            return
+        self._last_value = value
+        if self.best_value is None or value > self.best_value:
+            self.best_value = value
+            self.best_step = step
+        if value >= self.target:
+            self.stop_reason = (
+                f"{self.metric_name}={value:.4f} reached target {self.target:.4f} at step {step}"
+            )
+            self._emit(self.stop_reason)
+            self._triggered = True
+            control.should_training_stop = True
+            control.should_save = True
+
+
 class MetricEarlyStoppingCallback(TrainerCallback):
     def __init__(
         self,
@@ -1886,51 +1942,81 @@ def main():
             trainer.add_callback(cb)
 
         if isinstance(early_stop_cfg, dict) and early_stop_cfg.get("enabled"):
-            metrics_cfg = early_stop_cfg.get("metrics")
-            if isinstance(metrics_cfg, str):
-                metrics = [metrics_cfg]
-            elif isinstance(metrics_cfg, (list, tuple)):
-                metrics = [str(m) for m in metrics_cfg if isinstance(m, (str, bytes))]
-            else:
-                metrics = []
-            fallback_metric = early_stop_cfg.get("metric")
-            if fallback_metric:
-                metrics.append(str(fallback_metric))
-            metrics = [m.strip() for m in metrics if m and m.strip()]
-            if metrics:
-                metrics = list(dict.fromkeys(metrics))
-                mode = str(early_stop_cfg.get("mode", "max") or "max")
-                patience = early_stop_cfg.get("patience", 5)
-                warmup_steps = early_stop_cfg.get("warmup_steps", 0)
-                min_delta = early_stop_cfg.get("min_delta", 0.0)
-                target = early_stop_cfg.get("target")
+            configured = False
+            metric_name = None
+            target_value = None
+            if "accuracy_pct_target" in early_stop_cfg:
+                metric_name = "accuracy_pct"
+                target_value = early_stop_cfg.get("accuracy_pct_target")
+            elif "base_accuracy_pct_target" in early_stop_cfg:
+                metric_name = "base_accuracy_pct"
+                target_value = early_stop_cfg.get("base_accuracy_pct_target")
+            if metric_name and target_value is not None:
                 try:
-                    patience_i = int(patience)
-                except Exception:
-                    patience_i = 5
-                try:
-                    warmup_i = int(warmup_steps)
-                except Exception:
-                    warmup_i = 0
-                try:
-                    min_delta_f = float(min_delta)
-                except Exception:
-                    min_delta_f = 0.0
-                try:
-                    target_f = float(target) if target is not None else None
+                    target_f = float(target_value)
                 except Exception:
                     target_f = None
-                early_stop_cb = MetricEarlyStoppingCallback(
-                    model_name=os.path.basename(args.model_path),
-                    metrics=metrics,
-                    mode=mode,
-                    patience=patience_i,
-                    min_delta=min_delta_f,
-                    warmup_steps=warmup_i,
-                    target=target_f,
-                )
-                trainer.add_callback(early_stop_cb)
-                trainer._arc_early_stop_cb = early_stop_cb
+                if target_f is not None:
+                    warmup_steps = early_stop_cfg.get("warmup_steps", 0)
+                    try:
+                        warmup_i = int(warmup_steps)
+                    except Exception:
+                        warmup_i = 0
+                    threshold_cb = AccuracyThresholdEarlyStoppingCallback(
+                        model_name=os.path.basename(args.model_path),
+                        metric_name=metric_name,
+                        target=target_f,
+                        warmup_steps=warmup_i,
+                    )
+                    trainer.add_callback(threshold_cb)
+                    trainer._arc_early_stop_cb = threshold_cb
+                    configured = True
+            if not configured:
+                metrics_cfg = early_stop_cfg.get("metrics")
+                if isinstance(metrics_cfg, str):
+                    metrics = [metrics_cfg]
+                elif isinstance(metrics_cfg, (list, tuple)):
+                    metrics = [str(m) for m in metrics_cfg if isinstance(m, (str, bytes))]
+                else:
+                    metrics = []
+                fallback_metric = early_stop_cfg.get("metric")
+                if fallback_metric:
+                    metrics.append(str(fallback_metric))
+                metrics = [m.strip() for m in metrics if m and m.strip()]
+                if metrics:
+                    metrics = list(dict.fromkeys(metrics))
+                    mode = str(early_stop_cfg.get("mode", "max") or "max")
+                    patience = early_stop_cfg.get("patience", 5)
+                    warmup_steps = early_stop_cfg.get("warmup_steps", 0)
+                    min_delta = early_stop_cfg.get("min_delta", 0.0)
+                    target = early_stop_cfg.get("target")
+                    try:
+                        patience_i = int(patience)
+                    except Exception:
+                        patience_i = 5
+                    try:
+                        warmup_i = int(warmup_steps)
+                    except Exception:
+                        warmup_i = 0
+                    try:
+                        min_delta_f = float(min_delta)
+                    except Exception:
+                        min_delta_f = 0.0
+                    try:
+                        target_f = float(target) if target is not None else None
+                    except Exception:
+                        target_f = None
+                    early_stop_cb = MetricEarlyStoppingCallback(
+                        model_name=os.path.basename(args.model_path),
+                        metrics=metrics,
+                        mode=mode,
+                        patience=patience_i,
+                        min_delta=min_delta_f,
+                        warmup_steps=warmup_i,
+                        target=target_f,
+                    )
+                    trainer.add_callback(early_stop_cb)
+                    trainer._arc_early_stop_cb = early_stop_cb
 
         # Train
         logger.info("Starting training...")
