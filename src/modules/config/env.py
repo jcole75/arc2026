@@ -108,11 +108,57 @@ USE_FLAX = USE_TPU or USE_FLAX_GPU
 DEBUG_MODE = _get_bool("DEBUG_MODE", DEBUG_MODE)
 VERBOSE_LOGGING = _get_bool("VERBOSE_LOGGING", VERBOSE_LOGGING)
 
-# Hard-code Kaggle-style environment
-ENVIRONMENT = "kaggle"
-IS_KAGGLE = True
-IS_LOCAL = False
-IS_SKYPILOT = False
+def _detect_environment() -> tuple[str, bool, bool, bool]:
+    """
+    Determine the current execution environment.
+
+    Precedence:
+      1. Explicit ENVIRONMENT value from os.environ or .env file.
+      2. Well-known host environment variables.
+      3. Default to local.
+    """
+
+    def _normalize(value: str) -> str:
+        return value.strip().lower()
+
+    override = _lookup_env("ENVIRONMENT")
+    if isinstance(override, bool):
+        override = "kaggle" if override else "local"
+    environment = _normalize(str(override)) if override else None
+
+    if environment in {"kaggle", "local", "skypilot"}:
+        pass
+    else:
+        environment = None
+
+    if environment is None:
+        kaggle_hints = (
+            os.environ.get("KAGGLE_KERNEL_RUN_TYPE"),
+            os.environ.get("KAGGLE_URL_BASE"),
+            os.environ.get("KAGGLE_USER_SECRETS_TOKEN"),
+            os.environ.get("KAGGLE_CONTAINER_NAME"),
+        )
+        skypilot_hints = (
+            os.environ.get("SKYPILOT_CLUSTER"),
+            os.environ.get("SKYPILOT_TASK_ID"),
+        )
+        if any(hints for hints in kaggle_hints):
+            environment = "kaggle"
+        elif any(hints for hints in skypilot_hints):
+            environment = "skypilot"
+        else:
+            environment = "local"
+
+    env_value = environment if environment in {"kaggle", "local", "skypilot"} else "local"
+    return (
+        env_value,
+        env_value == "kaggle",
+        env_value == "local",
+        env_value == "skypilot",
+    )
+
+
+ENVIRONMENT, IS_KAGGLE, IS_LOCAL, IS_SKYPILOT = _detect_environment()
 
 
 # Test mode and related toggles

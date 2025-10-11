@@ -88,7 +88,7 @@ def setup_kaggle_environment() -> tuple[bool, bool]:
     Setup code from Kaggle dataset and display environment information.
     Returns (code_setup_success, is_kaggle)
     """
-    is_kaggle = os.path.exists("/kaggle")
+    is_kaggle = bool(getattr(config, "IS_KAGGLE", False))
 
     print(f"🌍 Environment: {'Kaggle' if is_kaggle else 'Local'}")
 

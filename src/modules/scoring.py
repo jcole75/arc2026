@@ -640,7 +640,7 @@ def visualize_sorted_tasks_by_pixel_accuracy(
 
     # output dir (Kaggle-friendly)
     plot_output_dir = (
-        "/kaggle/working/scoring_visualizations" if os.path.exists("/kaggle/working") else "scoring_visualizations"
+        "/kaggle/working/scoring_visualizations" if config.IS_KAGGLE else "scoring_visualizations"
     )
     try:
         os.makedirs(plot_output_dir, exist_ok=True)
