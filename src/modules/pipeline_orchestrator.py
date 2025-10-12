@@ -18,6 +18,8 @@ import time
 import traceback
 from typing import Any
 
+import numpy as np
+
 from . import config
 from .confidence_filter import apply_confidence_filter
 from .config import RunLogger, get_ensemble_settings, get_nested_setting, get_scaling_settings
@@ -29,6 +31,7 @@ from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid
 from .pretraining_loader import PretrainingLoadError, load_pretraining_records
 from .refine_utils import build_refine_prompt
+from .span_corruption_refine import SpanCorruptionRefineSettings, build_scr_training_example, refine_grid_predictions
 from .scaling_logging import SCALING_CSV_COLUMNS, PhaseContext, ScalingMetricsCollector, resolve_task_log_dir
 from .scaling_utils import (
     _evaluate_ood_panel,
@@ -586,6 +589,66 @@ def _apply_refine_training_mask(ttt_items, refine_cfg: dict, *, rng: random.Rand
     return new_items
 
 
+def _apply_refine_training_span_corruption(
+    ttt_items,
+    refine_cfg: dict,
+    *,
+    rng: random.Random,
+    train_prob: float,
+    model_path: str,
+):
+    tokenizer_path = refine_cfg.get("tokenizer_path") or model_path
+    try:
+        from transformers import AutoTokenizer  # type: ignore
+
+        tokenizer = AutoTokenizer.from_pretrained(tokenizer_path, use_fast=True, trust_remote_code=True)
+    except Exception as exc:  # pragma: no cover - optional dependency
+        print(f"[Refine] Unable to load tokenizer {tokenizer_path}: {exc}")
+        return ttt_items
+
+    settings = SpanCorruptionRefineSettings(
+        steps=max(1, int(refine_cfg.get("iterative_steps", 8) or 8)),
+        min_mask_pct=_coerce_pct(refine_cfg.get("mask_frac_start"), 60.0),
+        max_mask_pct=_coerce_pct(refine_cfg.get("mask_frac_end"), 60.0),
+        mean_span_len=int(refine_cfg.get("mean_span_len", 1) or 1),
+        retry_p_factor=float(refine_cfg.get("retry_p_factor", 0.5) or 0.5),
+        retry_p_floor=float(refine_cfg.get("retry_p_floor", 0.08) or 0.08),
+        protect_header=bool(refine_cfg.get("protect_header", True)),
+        answer_only=bool(refine_cfg.get("answer_only", True)),
+        place_tag_after_prefix=bool(refine_cfg.get("place_tag_after_prefix", True)),
+        use_time_tag=bool(refine_cfg.get("use_time_tag", True)),
+        timestep_prefix=str(refine_cfg.get("timestep_prefix", "diff_t=") or "diff_t="),
+    )
+
+    as_dict = isinstance(ttt_items, list) and ttt_items and isinstance(ttt_items[0], dict)
+    new_items: list = []
+    for it in ttt_items:
+        if as_dict:
+            prompt = it.get("prompt")
+            target = it.get("correct_answer") or it.get("target")
+        else:
+            prompt, target = it
+        if target is None or rng.random() > train_prob:
+            new_items.append(it)
+            continue
+
+        np_rng = np.random.default_rng(rng.randint(0, 1 << 32))
+        example = build_scr_training_example(prompt, target, tokenizer, settings, rng=np_rng)
+        if example is None:
+            new_items.append(it)
+            continue
+        refine_prompt, target_text = example
+        if as_dict:
+            ne = dict(it)
+            ne["prompt"] = refine_prompt
+            ne["target"] = target_text
+            ne["correct_answer"] = target_text
+            new_items.append(ne)
+        else:
+            new_items.append((refine_prompt, target_text))
+    return new_items
+
+
 def _apply_refine_training_uncertainty(ttt_items, refine_cfg: dict, *, rng: random.Random, train_prob: float):
     unc_cfg = refine_cfg.get("uncertainty") or {}
     mask_frac = float(
@@ -645,6 +708,14 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
         rng = random.Random(seed if isinstance(seed, int) else 0)
         mode_raw = refine_cfg.get("mode") or refine_cfg.get("strategy") or "mask"
         mode = str(mode_raw).strip().lower()
+        if mode in {"span_corruption", "scr", "span-corruption"}:
+            return _apply_refine_training_span_corruption(
+                ttt_items,
+                refine_cfg,
+                rng=rng,
+                train_prob=train_prob,
+                model_path=model_path_for_config,
+            )
         if mode in {"uncertainty", "uncertainty_guided", "uncertainty-guided", "percentile"}:
             return _apply_refine_training_uncertainty(ttt_items, refine_cfg, rng=rng, train_prob=train_prob)
         return _apply_refine_training_mask(ttt_items, refine_cfg, rng=rng, train_prob=train_prob)
@@ -684,19 +755,126 @@ def refine_after_vote_enhancement(
     rfv_settings: dict | None = None,
 ):
     rfv_settings = rfv_settings or {}
-    try:
-        from .refine_runner import run_refine_after_vote  # type: ignore
-    except ImportError:
-        print("[Refine-After-Vote] Refine runner unavailable; skipping.")
+    if not aggregated_predictions:
         return None
-    return run_refine_after_vote(
-        aggregated_predictions,
-        all_task_data,
+
+    def _coerce_bool(value, default=False):
+        if value is None:
+            return default
+        if isinstance(value, bool):
+            return value
+        return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+    try:
+        from .inference_worker import get_model  # type: ignore
+        from .grid_utils import makeprompt, is_grid
+    except ImportError as exc:
+        print(f"[Refine-After-Vote] Required modules unavailable ({exc}); skipping.")
+        return None
+
+    model, tokenizer, device = get_model(
         refine_model_path,
-        top_k=top_k,
-        steps=steps,
-        settings=rfv_settings,
+        rank=0,
+        use_torch_compile=False,
+        model_type="seq2seq",
+        is_causal_lm=False,
+        tokenizer_dropout_enabled=False,
+        tokenizer_dropout_rate=0.0,
+        attn_implementation=None,
     )
+    model.eval()
+
+    default_settings = SpanCorruptionRefineSettings(steps=steps, top_k=max(1, int(top_k)))
+    min_mask = _coerce_pct(rfv_settings.get("mask_frac_start"), default_settings.min_mask_pct)
+    max_mask = _coerce_pct(rfv_settings.get("mask_frac_end"), default_settings.max_mask_pct)
+    retry_factor = float(rfv_settings.get("retry_p_factor", default_settings.retry_p_factor))
+    retry_floor = float(rfv_settings.get("retry_p_floor", default_settings.retry_p_floor))
+    batch_size = int(rfv_settings.get("batch_size", default_settings.batch_size))
+
+    refine_settings = SpanCorruptionRefineSettings(
+        steps=max(1, steps),
+        top_k=max(1, int(top_k)),
+        min_mask_pct=min_mask,
+        max_mask_pct=max_mask,
+        schedule=str(rfv_settings.get("schedule", default_settings.schedule) or default_settings.schedule).strip().lower(),
+        mean_span_len=int(rfv_settings.get("mean_span_len", default_settings.mean_span_len)),
+        protect_header=_coerce_bool(rfv_settings.get("protect_header", default_settings.protect_header)),
+        answer_only=_coerce_bool(rfv_settings.get("answer_only", default_settings.answer_only)),
+        place_tag_after_prefix=_coerce_bool(
+            rfv_settings.get("place_tag_after_prefix", default_settings.place_tag_after_prefix)
+        ),
+        use_time_tag=_coerce_bool(rfv_settings.get("use_time_tag", default_settings.use_time_tag)),
+        retry_p_factor=retry_factor,
+        retry_p_floor=retry_floor,
+        max_gen_tokens_default=int(
+            rfv_settings.get("max_gen_tokens_default", default_settings.max_gen_tokens_default)
+        ),
+        batch_size=batch_size,
+        debug=_coerce_bool(rfv_settings.get("debug", False)),
+        show_raw_generations=_coerce_bool(rfv_settings.get("show_raw_generations", False)),
+        max_input_length=int(rfv_settings.get("max_input_length", default_settings.max_input_length)),
+    )
+
+    num_beams = int(rfv_settings.get("num_beams", 1))
+    sampling_top_k = _safe_int(rfv_settings.get("top_k_sampling"), None)
+    sampling_top_p = _safe_float(rfv_settings.get("top_p"), None)
+    sampling_temperature = _safe_float(rfv_settings.get("temperature"), 0.0)
+    generation_kwargs = {
+        "num_beams": num_beams,
+        "do_sample": num_beams <= 1,
+    }
+    if generation_kwargs["do_sample"]:
+        if sampling_temperature and sampling_temperature > 0:
+            generation_kwargs["temperature"] = sampling_temperature
+        if sampling_top_k and sampling_top_k > 0:
+            generation_kwargs["top_k"] = sampling_top_k
+        if sampling_top_p and 0.0 < sampling_top_p < 1.0:
+            generation_kwargs["top_p"] = sampling_top_p
+
+    task_keys: list[str] = []
+    prompts: list[str] = []
+    grid_candidates: list[list[list[int]]] = []
+
+    for task_key, predictions in aggregated_predictions.items():
+        task = all_task_data.get(task_key)
+        if not task:
+            continue
+        prompt = makeprompt(task).rstrip() + " "
+        uniques: list[list[int]] = []
+        for grid in predictions:
+            if is_grid(grid) and grid not in uniques:
+                uniques.append(grid)
+            if len(uniques) >= top_k:
+                break
+        if not uniques:
+            continue
+        task_keys.append(task_key)
+        prompts.append(prompt)
+        grid_candidates.append(uniques)
+
+    if not prompts:
+        return None
+
+    refined_grids, stats = refine_grid_predictions(
+        model,
+        tokenizer,
+        device,
+        prompts,
+        grid_candidates,
+        settings=refine_settings,
+        generation_kwargs=generation_kwargs,
+    )
+
+    for idx, task_key in enumerate(task_keys):
+        refined_list = refined_grids[idx] if idx < len(refined_grids) else []
+        if not refined_list:
+            continue
+        existing = aggregated_predictions.setdefault(task_key, [])
+        for grid in refined_list:
+            if grid not in existing:
+                existing.append(grid)
+
+    return stats
 
 
 def _apply_persistent_overrides(is_kaggle: bool) -> None:
@@ -838,6 +1016,30 @@ def _collect_preview_settings(model_settings: dict, model_path: str) -> dict[str
     return preview_settings
 
 
+def _safe_int(value, default: int | None = None) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_float(value, default: float | None = None) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _coerce_pct(value, default_pct: float) -> float:
+    try:
+        val = float(value)
+    except (TypeError, ValueError):
+        return default_pct
+    if val <= 1.0:
+        return val * 100.0
+    return val
+
+
 def _collect_refine_settings(model_settings: dict) -> dict[str, Any]:
     try:
         training_block, inference_block = _extract_refine_blocks(model_settings)
@@ -846,9 +1048,6 @@ def _collect_refine_settings(model_settings: dict) -> dict[str, Any]:
             return {}
 
         refine_settings = _build_refine_core_settings(combined)
-        uncertainty = _merge_refine_uncertainty(training_block, inference_block)
-        if uncertainty:
-            refine_settings["refine_uncertainty"] = uncertainty
         return refine_settings
     except Exception:  # pragma: no cover - defensive against malformed configs
         return {}
@@ -874,26 +1073,33 @@ def _build_refine_core_settings(combined: dict[str, Any]) -> dict[str, Any]:
     if enabled_val is not None:
         refine_settings["use_refine_predict"] = bool(enabled_val)
 
-    if "iterative_steps" in combined:
-        refine_settings["refine_steps"] = combined["iterative_steps"]
-    if combined.get("top_k") is not None:
-        refine_settings["refine_top_k"] = combined["top_k"]
+    steps_val = combined.get("iterative_steps", combined.get("steps"))
+    if steps_val is not None:
+        refine_settings["refine_steps"] = steps_val
+    if "top_k" in combined:
+        refine_settings["refine_top_k"] = combined.get("top_k")
 
-    mode_val = combined.get("mode") or combined.get("strategy")
-    if mode_val is not None:
-        refine_settings["refine_mode"] = str(mode_val)
+    key_map = {
+        "mask_frac_start": "refine_mask_frac_start",
+        "mask_frac_end": "refine_mask_frac_end",
+        "mean_span_len": "refine_mean_span_len",
+        "retry_p_factor": "refine_retry_p_factor",
+        "retry_p_floor": "refine_retry_p_floor",
+        "batch_size": "refine_batch_size",
+        "schedule": "refine_schedule",
+        "protect_header": "refine_protect_header",
+        "answer_only": "refine_answer_only",
+        "place_tag_after_prefix": "refine_place_tag_after_prefix",
+        "use_time_tag": "refine_use_time_tag",
+        "max_gen_tokens_default": "refine_max_gen_tokens_default",
+        "max_input_length": "refine_max_input_length",
+        "show_raw_generations": "refine_show_raw_generations",
+        "debug": "refine_debug",
+    }
+    for src_key, dst_key in key_map.items():
+        if src_key in combined and combined[src_key] is not None:
+            refine_settings[dst_key] = combined[src_key]
     return refine_settings
-
-
-def _merge_refine_uncertainty(training_block: dict[str, Any], inference_block: dict[str, Any]) -> dict[str, Any]:
-    params: dict[str, Any] = {}
-    train_unc = training_block.get("uncertainty") if isinstance(training_block, dict) else None
-    inf_unc = inference_block.get("uncertainty") if isinstance(inference_block, dict) else None
-    if isinstance(train_unc, dict):
-        params.update(train_unc)
-    if isinstance(inf_unc, dict):
-        params.update(inf_unc)
-    return params
 
 
 def log_empty_output_sample(task_key, aug_idx, text_idx, model_name, mp_inference, raw_text, prompt, context=""):

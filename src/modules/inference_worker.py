@@ -40,16 +40,14 @@ apply_t5gemma_config_patch("inference_worker")
 
 try:
     from . import config
-    from .grid_refine_uncertainty import refine_grid_uncertainty_guided
     from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
-    from .refine_utils import build_refine_prompt
+    from .span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from .transformations import mix_augms
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import config
-    from grid_refine_uncertainty import refine_grid_uncertainty_guided
     from grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
-    from refine_utils import build_refine_prompt
+    from span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from transformations import mix_augms
 
 try:
@@ -134,30 +132,6 @@ class AdaptiveConfig:
 
 
 @dataclass
-class RefineLoopConfig:
-    steps: int = 2
-    min_steps: int = 1
-    stop_if_stable_for: int = 2
-
-
-@dataclass
-class UncertaintyRefineConfig:
-    params: dict | None = None
-    percentile: float = 10.0
-    windows: tuple[int, ...] = (5, 4, 3, 2, 1)
-    max_mask_frac: float = 0.18
-    max_segments: int | None = None
-    agg: str = "mean"
-    trimmed: int = 1
-    max_new_tokens: int = 256
-    temperature: float | None = None
-    top_p: float | None = None
-    top_k: int | None = None
-    candidates_per_prompt: int = 1
-    fallback_temperature: float = 0.0
-
-
-@dataclass
 class PreviewController:
     enabled: bool
     interval: int
@@ -208,36 +182,21 @@ class PreviewController:
 @dataclass
 class RefineContext:
     enabled: bool
-    mode: str = "iterative"
-    loop: RefineLoopConfig | None = None
+    settings: SpanCorruptionRefineSettings | None = None
     generation: GenerationConfig | None = None
     worker_settings: dict[str, Any] | None = None
 
     def emit_banner(self, rank: int) -> None:
-        if not self.enabled or self.worker_settings is None:
+        if not self.enabled or self.worker_settings is None or self.settings is None:
             return
         if self.worker_settings.get("_refine_banner_emitted"):
             return
         self.worker_settings["_refine_banner_emitted"] = True
-        if self.mode == "uncertainty_guided":
-            unc_cfg = self.worker_settings.get("refine_uncertainty") or {}
-            summary = (
-                f"[Rank {rank}] Refinement mode=uncertainty_guided "
-                f"(percentile={unc_cfg.get('percentile', 10.0)}, "
-                f"windows={unc_cfg.get('windows', (5, 4, 3, 2, 1))}, "
-                f"max_mask_frac={unc_cfg.get('max_mask_frac', unc_cfg.get('train_mask_frac', 0.18))}, "
-                f"trimmed={unc_cfg.get('trimmed', unc_cfg.get('train_trimmed', 1) or 0)}, "
-                f"candidates={unc_cfg.get('candidates_per_prompt', unc_cfg.get('max_candidates', 1))})"
-            )
-            print(summary)
-        else:
-            temperature = self._iterative_temperature()
-            num_beams = self.generation.num_beams if self.generation else 1
-            steps = self.loop.steps if self.loop else 0
-            print(
-                f"[Rank {rank}] Refinement mode=iterative "
-                f"(steps={steps}, temperature={temperature}, num_beams={num_beams})"
-            )
+        print(
+            f"[Rank {rank}] Refinement mode=span_corruption "
+            f"(steps={self.settings.steps}, mask={self.settings.min_mask_pct:.1f}→{self.settings.max_mask_pct:.1f}%, "
+            f"top_k={self.settings.top_k})"
+        )
 
     def apply(
         self,
@@ -246,29 +205,20 @@ class RefineContext:
         device,
         prompts: list[str],
         texts_batch: list[list[str]],
-        adaptive_cfg: AdaptiveConfig,
+        adaptive_cfg: AdaptiveConfig,  # kept for signature compatibility
     ) -> list[list[str]]:
-        if not self.enabled or not self.worker_settings:
+        if not self.enabled or not self.worker_settings or self.settings is None or self.generation is None:
             return texts_batch
         try:
-            if self.mode == "uncertainty_guided":
-                return _apply_uncertainty_refine_batch(
-                    model,
-                    tokenizer,
-                    prompts,
-                    texts_batch,
-                    self.worker_settings,
-                )
-            drafts_groups = [t if isinstance(t, list) else [] for t in texts_batch]
-            return refine_predict_iterative_batch(
+            gen_kwargs = _generation_config_to_kwargs(self.generation)
+            return refine_span_corruption_batch(
                 model,
                 tokenizer,
                 device,
                 prompts,
-                drafts_groups,
-                loop=self.loop,
-                generation=self.generation,
-                adaptive=adaptive_cfg,
+                texts_batch,
+                settings=self.settings,
+                generation_kwargs=gen_kwargs,
             )
         except Exception as exc:
             logger.warning(
@@ -277,11 +227,6 @@ class RefineContext:
                 exc_info=True,
             )
             return texts_batch
-
-    def _iterative_temperature(self) -> float:
-        if not self.generation or self.generation.temperature is None:
-            return 0.0
-        return float(self.generation.temperature)
 
 
 def timeout_handler(*_):
@@ -370,6 +315,16 @@ def _safe_float(value, default: float) -> float:
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def _to_pct(value, default_pct: float) -> float:
+    try:
+        val = float(value)
+    except (TypeError, ValueError):
+        return default_pct
+    if val <= 1.0:
+        return val * 100.0
+    return val
 
 
 def _indent_lines(text: str, prefix: str = "    ") -> str:
@@ -1118,257 +1073,6 @@ def dynamic_batch_worker(items_with_prompts, max_tokens_per_batch: int):
 
 
 # =============================== Refine ===============================
-def refine_predict_iterative_batch(
-    model,
-    tokenizer,
-    device,
-    base_prompts,
-    drafts,
-    *,
-    loop: RefineLoopConfig | None = None,
-    generation: GenerationConfig | None = None,
-    adaptive: AdaptiveConfig | None = None,
-):
-    """Iterative refine; accepts drafts as flat list or list-of-lists; returns same layout."""
-    if not base_prompts or not drafts:
-        return drafts
-
-    grouped = drafts if isinstance(drafts[0], (list, tuple)) else [[d] for d in drafts]
-    prev = [row[:] for row in grouped]
-    cur = [row[:] for row in grouped]
-    stable = [[1] * len(row) for row in grouped]
-    active = [[True] * len(row) for row in grouped]
-
-    loop_cfg = loop or RefineLoopConfig()
-    total_steps = max(1, int(loop_cfg.steps))
-    min_steps = 1 if total_steps <= 1 else min(loop_cfg.min_steps, total_steps)
-    stability_target = max(0, loop_cfg.stop_if_stable_for)
-
-    base_generation = generation or GenerationConfig()
-    refine_generation = replace(
-        base_generation,
-        num_return_sequences=1,
-        use_diverse_beam_search=False,
-        diverse_num_groups=2,
-        diverse_penalty=0.0,
-    )
-    adaptive_cfg = adaptive or AdaptiveConfig()
-
-    for step_index in range(total_steps):
-        any_active = False
-        max_cols = max(len(row) for row in cur)
-        for col in range(max_cols):
-            batch_prompts: list[str] = []
-            backrefs: list[tuple[int, int]] = []
-            for row_idx, row in enumerate(cur):
-                if col >= len(row) or not active[row_idx][col]:
-                    continue
-                any_active = True
-                batch_prompts.append(build_refine_prompt(base_prompts[row_idx], row[col]))
-                backrefs.append((row_idx, col))
-            if not batch_prompts:
-                continue
-
-            outputs = multipredict_adaptive(
-                model,
-                tokenizer,
-                device,
-                batch_prompts,
-                generation=refine_generation,
-                adaptive=adaptive_cfg,
-            )
-            for out_idx, (row_idx, col_idx) in enumerate(backrefs):
-                has_output = out_idx < len(outputs) and outputs[out_idx]
-                candidate = outputs[out_idx][0] if has_output else cur[row_idx][col_idx]
-                if candidate == prev[row_idx][col_idx]:
-                    stable[row_idx][col_idx] += 1
-                else:
-                    stable[row_idx][col_idx] = 1
-                prev[row_idx][col_idx] = candidate
-                cur[row_idx][col_idx] = candidate
-                reached_min_steps = (step_index + 1) >= min_steps
-                if reached_min_steps and stability_target and stable[row_idx][col_idx] >= stability_target:
-                    active[row_idx][col_idx] = False
-        if not any_active:
-            break
-
-    if isinstance(drafts[0], (list, tuple)):
-        return cur
-    return [rows[0] if rows else "" for rows in cur]
-
-
-def _normalize_uncertainty_windows(value) -> tuple[int, ...]:
-    if value is None:
-        return (5, 4, 3, 2, 1)
-    if isinstance(value, (list, tuple)):
-        out: list[int] = []
-        for v in value:
-            try:
-                iv = int(v)
-            except (TypeError, ValueError):
-                continue
-            if iv > 0:
-                out.append(iv)
-        return tuple(out) if out else (5, 4, 3, 2, 1)
-    try:
-        iv = int(value)
-        return (iv,) if iv > 0 else (5, 4, 3, 2, 1)
-    except (TypeError, ValueError):
-        return (5, 4, 3, 2, 1)
-
-
-def _refine_single_candidate_uncertainty(
-    model,
-    tokenizer,
-    base_prompt: str,
-    prev_text: str,
-    config: UncertaintyRefineConfig,
-) -> str:
-    if not prev_text or not isinstance(prev_text, str):
-        return prev_text
-    grid = output_to_grid(prev_text)
-    if grid is None:
-        return prev_text
-    grid_str = grid_to_string(grid)
-    if not grid_str:
-        return prev_text
-    try:
-        final_grid_str, info = refine_grid_uncertainty_guided(
-            model,
-            tokenizer,
-            base_prompt,
-            grid_str,
-            params=config.params,
-            percentile=config.percentile,
-            windows=config.windows,
-            max_mask_frac=config.max_mask_frac,
-            max_segments=config.max_segments,
-            agg=config.agg,
-            trimmed=config.trimmed,
-            max_new_tokens=config.max_new_tokens,
-            temperature=config.temperature if config.temperature is not None else config.fallback_temperature,
-            top_p=config.top_p,
-            top_k=config.top_k,
-        )
-        final_grid = info.get("grid") if isinstance(info, dict) else None
-        if final_grid is None:
-            final_grid = grid
-        prefix = output_prefix(final_grid)
-        refined_text = f"{prefix}{final_grid_str}."
-        return refined_text if refined_text.strip() else prev_text
-    except Exception as exc:  # pragma: no cover - defensive logging
-        logger.debug("Uncertainty-guided refine failed; using original output. Error: %s", exc)
-        return prev_text
-
-
-def _build_uncertainty_config(
-    worker_settings,
-) -> tuple[UncertaintyRefineConfig | None, dict[str, int]]:
-    cfg = worker_settings.get("refine_uncertainty") or {}
-    if not cfg:
-        return None, {}
-
-    stats = cfg.setdefault("_stats", {"processed": 0, "changed": 0, "fallback": 0})
-
-    percentile = float(cfg.get("percentile", 10.0))
-    percentile = max(0.0, min(percentile, 100.0))
-    windows = _normalize_uncertainty_windows(cfg.get("windows"))
-    max_mask_frac = float(cfg.get("max_mask_frac", cfg.get("train_mask_frac", 0.18)))
-    max_mask_frac = max(1e-3, min(max_mask_frac, 0.9))
-
-    max_segments = cfg.get("max_segments")
-    try:
-        max_segments = int(max_segments) if max_segments is not None else None
-    except (TypeError, ValueError):
-        max_segments = None
-
-    agg = str(cfg.get("agg", "mean"))
-    trimmed = int(cfg.get("trimmed", cfg.get("train_trimmed", 1) or 0))
-    max_new_tokens = int(cfg.get("max_new_tokens", worker_settings.get("max_generation_length", 256)))
-
-    temperature = cfg.get("temperature", worker_settings.get("temperature"))
-    try:
-        temperature = float(temperature) if temperature is not None else None
-    except (TypeError, ValueError):
-        temperature = None
-
-    top_p = cfg.get("top_p", worker_settings.get("top_p"))
-    try:
-        top_p = float(top_p) if top_p is not None else None
-    except (TypeError, ValueError):
-        top_p = None
-
-    top_k = cfg.get("top_k", worker_settings.get("top_k"))
-    try:
-        top_k = int(top_k) if top_k is not None else None
-    except (TypeError, ValueError):
-        top_k = None
-
-    params = cfg.get("params")
-    candidates_per_prompt = cfg.get("candidates_per_prompt", cfg.get("max_candidates", 1))
-    try:
-        candidates_per_prompt = int(candidates_per_prompt)
-    except (TypeError, ValueError):
-        candidates_per_prompt = 1
-    if candidates_per_prompt <= 0:
-        candidates_per_prompt = 1
-
-    fallback_temperature = worker_settings.get("temperature", 0.0)
-    try:
-        fallback_temperature = float(fallback_temperature)
-    except (TypeError, ValueError):
-        fallback_temperature = 0.0
-
-    config = UncertaintyRefineConfig(
-        params=params,
-        percentile=percentile,
-        windows=windows,
-        max_mask_frac=max_mask_frac,
-        max_segments=max_segments,
-        agg=agg,
-        trimmed=trimmed,
-        max_new_tokens=max_new_tokens,
-        temperature=temperature,
-        top_p=top_p,
-        top_k=top_k,
-        candidates_per_prompt=candidates_per_prompt,
-        fallback_temperature=fallback_temperature,
-    )
-    return config, stats
-
-
-def _apply_uncertainty_refine_batch(model, tokenizer, prompts, texts_batch, worker_settings):
-    config, stats = _build_uncertainty_config(worker_settings)
-    if config is None:
-        return texts_batch
-
-    refined_batches = []
-    for prompt, outputs in zip(prompts, texts_batch, strict=False):
-        if not outputs:
-            refined_batches.append(outputs)
-            continue
-
-        refined_candidates: list[str] = []
-        for idx, candidate in enumerate(outputs):
-            if idx >= config.candidates_per_prompt:
-                refined_candidates.extend(outputs[idx:])
-                break
-            refined_val = _refine_single_candidate_uncertainty(
-                model,
-                tokenizer,
-                prompt,
-                candidate,
-                config,
-            )
-            stats["processed"] += 1
-            if refined_val != candidate:
-                stats["changed"] += 1
-            else:
-                stats["fallback"] += 1
-            refined_candidates.append(refined_val)
-        refined_batches.append(refined_candidates if refined_candidates else outputs)
-
-    return refined_batches
 
 
 # =============================== Worker ===============================
@@ -1444,85 +1148,135 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
     return generation, adaptive
 
 
+def _generation_config_to_kwargs(cfg: GenerationConfig) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {
+        "num_beams": int(cfg.num_beams),
+        "num_return_sequences": 1,
+        "early_stopping": False,
+    }
+    do_sample = cfg.num_beams <= 1
+    kwargs["do_sample"] = do_sample
+    if do_sample:
+        if cfg.temperature and cfg.temperature > 0:
+            kwargs["temperature"] = float(cfg.temperature)
+        if cfg.top_k and cfg.top_k > 0:
+            kwargs["top_k"] = int(cfg.top_k)
+        if cfg.top_p and 0.0 < cfg.top_p < 1.0:
+            kwargs["top_p"] = float(cfg.top_p)
+    else:
+        kwargs["early_stopping"] = True
+    return kwargs
+
+
 def _build_refine_configs(
     worker_settings,
     base_generation: GenerationConfig,
-) -> tuple[RefineLoopConfig, GenerationConfig]:
-    default_loop = RefineLoopConfig()
-    loop = RefineLoopConfig(
-        steps=_safe_int(worker_settings.get("refine_steps", default_loop.steps), default_loop.steps),
-        min_steps=_safe_int(worker_settings.get("refine_min_steps", default_loop.min_steps), default_loop.min_steps),
-        stop_if_stable_for=_safe_int(
-            worker_settings.get("refine_stop_if_stable_for", default_loop.stop_if_stable_for),
-            default_loop.stop_if_stable_for,
+) -> tuple[SpanCorruptionRefineSettings, GenerationConfig]:
+    default_settings = SpanCorruptionRefineSettings()
+    steps = max(1, _safe_int(worker_settings.get("refine_steps", default_settings.steps), default_settings.steps))
+    min_mask = _to_pct(
+        worker_settings.get(
+            "refine_mask_frac_start",
+            worker_settings.get("mask_frac_start", default_settings.min_mask_pct / 100.0),
+        ),
+        default_settings.min_mask_pct,
+    )
+    max_mask = _to_pct(
+        worker_settings.get(
+            "refine_mask_frac_end",
+            worker_settings.get("mask_frac_end", default_settings.max_mask_pct / 100.0),
+        ),
+        default_settings.max_mask_pct,
+    )
+    schedule = str(worker_settings.get("refine_schedule", default_settings.schedule) or default_settings.schedule).strip().lower()
+    mean_span = max(1, _safe_int(worker_settings.get("refine_mean_span_len", default_settings.mean_span_len), default_settings.mean_span_len))
+    retry_factor = max(0.0, _safe_float(worker_settings.get("refine_retry_p_factor", default_settings.retry_p_factor), default_settings.retry_p_factor))
+    retry_floor = max(1e-4, _safe_float(worker_settings.get("refine_retry_p_floor", default_settings.retry_p_floor), default_settings.retry_p_floor))
+    batch_size = max(
+        1,
+        _safe_int(
+            worker_settings.get("refine_batch_size", worker_settings.get("eval_batch_size", default_settings.batch_size)),
+            default_settings.batch_size,
         ),
     )
+    protect_header = _truthy(worker_settings.get("refine_protect_header", default_settings.protect_header))
+    answer_only = _truthy(worker_settings.get("refine_answer_only", default_settings.answer_only))
+    place_tag = _truthy(worker_settings.get("refine_place_tag_after_prefix", default_settings.place_tag_after_prefix))
+    use_time_tag = _truthy(worker_settings.get("refine_use_time_tag", default_settings.use_time_tag))
+    top_k_candidates = max(1, _safe_int(worker_settings.get("refine_top_k", default_settings.top_k), default_settings.top_k))
+    max_gen_default = max(
+        1,
+        _safe_int(
+            worker_settings.get("refine_max_gen_tokens_default", default_settings.max_gen_tokens_default),
+            default_settings.max_gen_tokens_default,
+        ),
+    )
+    max_input_length = _safe_int(
+        worker_settings.get("refine_max_input_length", base_generation.max_input_length),
+        base_generation.max_input_length,
+    )
+    debug_mode = _truthy(worker_settings.get("refine_debug", default_settings.debug))
+    settings = SpanCorruptionRefineSettings(
+        steps=steps,
+        min_mask_pct=min_mask,
+        max_mask_pct=max_mask,
+        schedule=schedule or default_settings.schedule,
+        mean_span_len=mean_span,
+        protect_header=protect_header,
+        answer_only=answer_only,
+        place_tag_after_prefix=place_tag,
+        use_time_tag=use_time_tag,
+        retry_p_factor=retry_factor,
+        retry_p_floor=retry_floor,
+        max_gen_tokens_default=max_gen_default,
+        batch_size=batch_size,
+        debug=debug_mode,
+        show_raw_generations=_truthy(worker_settings.get("refine_show_raw_generations", default_settings.show_raw_generations)),
+        top_k=top_k_candidates,
+        max_input_length=max_input_length,
+    )
 
-    top_k_raw = worker_settings.get("refine_top_k", base_generation.top_k)
+    top_k_sampling_raw = worker_settings.get("refine_top_k_sampling", base_generation.top_k)
     top_p_raw = worker_settings.get("refine_top_p", base_generation.top_p)
 
-    refine_num_beams = _safe_int(
-        worker_settings.get("refine_num_beams", base_generation.num_beams),
-        base_generation.num_beams,
-    )
-    refine_top_k = None if top_k_raw is None else _safe_int(top_k_raw, base_generation.top_k or 0)
+    refine_num_beams = _safe_int(worker_settings.get("refine_num_beams", base_generation.num_beams), base_generation.num_beams)
+    refine_top_k = None if top_k_sampling_raw is None else _safe_int(top_k_sampling_raw, base_generation.top_k or 0)
     refine_top_p = None if top_p_raw is None else _safe_float(top_p_raw, base_generation.top_p or 0.0)
-    refine_temperature = _safe_float(
-        worker_settings.get("refine_temperature", base_generation.temperature),
-        base_generation.temperature,
-    )
+    refine_temperature = _safe_float(worker_settings.get("refine_temperature", base_generation.temperature), base_generation.temperature)
     refine_max_generation_length = _safe_int(
         worker_settings.get("refine_max_generation_length", base_generation.max_generation_length),
         base_generation.max_generation_length,
     )
-    refine_max_input_length = _safe_int(
-        worker_settings.get("refine_max_input_length", base_generation.max_input_length),
-        base_generation.max_input_length,
-    )
-    refine_use_mp = bool(
-        worker_settings.get("refine_use_mixed_precision", base_generation.use_mixed_precision)
-    )
+    refine_use_mp = bool(worker_settings.get("refine_use_mixed_precision", base_generation.use_mixed_precision))
     refine_max_length = _safe_int(
         worker_settings.get("refine_max_length", base_generation.max_length),
         base_generation.max_length,
     )
-
     refine_generation_mode = str(
         worker_settings.get("refine_generation_mode", base_generation.generation_mode or "standard") or "standard"
     ).strip().lower()
-    refine_diffusion_alg = worker_settings.get("refine_diffusion_alg")
-    if refine_diffusion_alg is None:
-        refine_diffusion_alg = base_generation.diffusion_alg
+    refine_diffusion_alg = worker_settings.get("refine_diffusion_alg", base_generation.diffusion_alg)
+
     refine_generation = replace(
         base_generation,
         num_beams=refine_num_beams,
+        num_return_sequences=1,
         top_k=refine_top_k,
         top_p=refine_top_p,
         temperature=refine_temperature,
         max_generation_length=refine_max_generation_length,
-        max_input_length=refine_max_input_length,
+        max_input_length=max_input_length,
         use_mixed_precision=refine_use_mp,
         max_length=refine_max_length,
         generation_mode=refine_generation_mode,
-        diffusion_steps=_safe_int(
-            worker_settings.get("refine_diffusion_steps", base_generation.diffusion_steps),
-            base_generation.diffusion_steps,
-        ),
-        diffusion_eps=_safe_float(
-            worker_settings.get("refine_diffusion_eps", base_generation.diffusion_eps),
-            base_generation.diffusion_eps,
-        ),
+        diffusion_steps=_safe_int(worker_settings.get("refine_diffusion_steps", base_generation.diffusion_steps), base_generation.diffusion_steps),
+        diffusion_eps=_safe_float(worker_settings.get("refine_diffusion_eps", base_generation.diffusion_eps), base_generation.diffusion_eps),
         diffusion_alg=(str(refine_diffusion_alg).strip().lower() if refine_diffusion_alg else refine_diffusion_alg),
-        diffusion_alg_temp=_safe_float(
-            worker_settings.get("refine_diffusion_alg_temp", base_generation.diffusion_alg_temp),
-            base_generation.diffusion_alg_temp,
-        ),
+        diffusion_alg_temp=_safe_float(worker_settings.get("refine_diffusion_alg_temp", base_generation.diffusion_alg_temp), base_generation.diffusion_alg_temp),
         coda_quality_profile=worker_settings.get("refine_coda_quality_profile", base_generation.coda_quality_profile),
-        coda_quality_presets=worker_settings.get(
-            "refine_coda_quality_presets", base_generation.coda_quality_presets
-        ),
+        coda_quality_presets=worker_settings.get("refine_coda_quality_presets", base_generation.coda_quality_presets),
     )
-    return loop, refine_generation
+    return settings, refine_generation
 
 
 def _configure_cuda_device(rank: int) -> None:
@@ -1653,12 +1407,10 @@ def _build_refine_context(
 ) -> RefineContext:
     if not worker_settings.get("use_refine_predict"):
         return RefineContext(enabled=False)
-    loop, refine_generation = _build_refine_configs(worker_settings, base_generation)
-    mode = str(worker_settings.get("refine_mode", "iterative")).strip().lower()
+    settings, refine_generation = _build_refine_configs(worker_settings, base_generation)
     return RefineContext(
         enabled=True,
-        mode=mode,
-        loop=loop,
+        settings=settings,
         generation=refine_generation,
         worker_settings=worker_settings,
     )
@@ -1721,23 +1473,6 @@ def _assemble_predictions(
             }
         )
     return worker_predictions_map
-
-
-def _emit_uncertainty_summary(refine_context: RefineContext, worker_settings: dict[str, Any], rank: int) -> None:
-    if not refine_context.enabled or refine_context.mode != "uncertainty_guided":
-        return
-    unc_cfg = worker_settings.get("refine_uncertainty") or {}
-    stats = unc_cfg.get("_stats") or {}
-    processed = int(stats.get("processed", 0))
-    if processed <= 0:
-        return
-    changed = int(stats.get("changed", 0))
-    fallback = int(stats.get("fallback", 0))
-    percentage = (changed / processed) * 100.0 if processed else 0.0
-    print(
-        f"[Rank {rank}] Uncertainty refine summary: processed={processed}, "
-        f"changed={changed} ({percentage:.1f}%), fallback={fallback}"
-    )
 
 
 def _build_worker_failure_payload(exc: Exception, rank: int) -> dict[str, Any]:
@@ -1807,7 +1542,6 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
 
         worker_predictions_map = _assemble_predictions(registry, texts_map)
         logger.info(f"[Rank {rank}] Inference complete for {len(worker_predictions_map)} task keys.")
-        _emit_uncertainty_summary(refine_context, worker_settings, rank)
         return_dict_mp[rank] = worker_predictions_map
 
     except Exception as exc:

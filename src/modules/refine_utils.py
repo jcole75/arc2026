@@ -30,6 +30,10 @@ def looks_like_refine_prompt(prompt: str | None) -> bool:
         and "refine_answer:" in prompt_lower
         and FINAL_KEYWORD in prompt_lower
         and "<extra_id_" in prompt_lower
+    ) or (
+        "diff_t=" in prompt_lower
+        and "<extra_id_" in prompt_lower
+        and "toutput1" in prompt_lower
     )
 
 

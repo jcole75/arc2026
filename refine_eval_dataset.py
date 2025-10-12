@@ -174,6 +174,42 @@ def _prefix_up_to_toutput1(prompt_str: str) -> str:
     return m.group(1) if m else (prompt_str.rstrip() + " ")
 
 
+def _parse_model_output(raw_text: str) -> Tuple[str, Optional[List[List[int]]], bool]:
+    if not isinstance(raw_text, str):
+        raw_text = str(raw_text)
+    candidates: List[str] = []
+    strict = extract_answer_segment_strict(raw_text).strip()
+    if strict:
+        candidates.append(strict)
+
+    lower = raw_text.lower()
+    if "toutput1" in lower:
+        split_idx = lower.find("toutput1")
+        after = raw_text[split_idx + len("toutput1") :].strip()
+        if after:
+            candidates.append(after)
+            candidates.append(after.split(".", 1)[0].strip())
+    flattened = raw_text.replace("\n", " ")
+    if flattened.strip():
+        candidates.append(flattened.strip())
+    if raw_text.strip():
+        candidates.append(raw_text.strip())
+
+    seen: set[str] = set()
+    for cand in candidates:
+        cand = cand.strip()
+        if not cand or cand in seen:
+            continue
+        seen.add(cand)
+        grid = output_to_grid(cand)
+        if is_grid(grid):
+            return cand, grid, True
+
+    fallback = strict if strict else raw_text.strip()
+    grid = output_to_grid(fallback) if fallback else None
+    return fallback, grid if is_grid(grid) else None, bool(is_grid(grid))
+
+
 def plot_prediction_strip(correct_grid: Optional[List[List[int]]], titled_grids: List[Tuple[str, List[List[int]]]]):
     if correct_grid is None:
         n = len(titled_grids)
@@ -346,9 +382,7 @@ def run_baseline(
     raw_outputs = generate_texts(tokenizer, model, prompts, batch_size, device, gen_kwargs)
 
     for item, raw in zip(items, raw_outputs):
-        answer_text = extract_answer_segment_strict(raw).strip()
-        grid = output_to_grid(answer_text)
-        parsed = is_grid(grid)
+        answer_text, grid, parsed = _parse_model_output(raw)
         row_acc = None
         if parsed and item.gold_grid is not None and is_grid(item.gold_grid):
             row_acc, _ = rowwise_pixel_accuracy(grid, item.gold_grid)
@@ -416,9 +450,7 @@ def _decode_attempt(
 
     attempt_results: List[StepResult] = []
     for item, raw in zip(items, raw_outputs):
-        answer_text = extract_answer_segment_strict(raw).strip()
-        grid = output_to_grid(answer_text)
-        parsed = is_grid(grid)
+        answer_text, grid, parsed = _parse_model_output(raw)
         row_acc = None
         if parsed and item.gold_grid is not None and is_grid(item.gold_grid):
             row_acc, _ = rowwise_pixel_accuracy(grid, item.gold_grid)

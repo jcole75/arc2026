@@ -19,29 +19,26 @@ class TestRefineAfterVote(unittest.TestCase):
 
         captured = {}
 
+        class DummyModel:
+            def eval(self):
+                return self
+
         def fake_get_model(model_path, rank, *args, **kwargs):
             captured["model_path"] = model_path
-            return None, None, None
+            return DummyModel(), None, "cpu"
 
-        def fake_refine_iter(
-            model,
-            tokenizer,
-            device,
-            base_prompts,
-            drafts,
-            *,
-            loop=None,
-            generation=None,
-            adaptive=None,
-        ):
-            # Return a single refined prediction that decodes to [[1]]
-            # Text format: size height width symbols grid
-            return ["1 1 1 1 1" for _ in drafts]
+        def fake_refine_grids(model, tokenizer, device, prompts, grid_candidates, *, settings, generation_kwargs):
+            captured["prompts"] = prompts
+            captured["candidates"] = grid_candidates
+            # Return single refined grid [[9]] per task
+            return [[[[9]] for _ in candidates] for candidates in grid_candidates], {"refined_predictions": 1}
 
         orig_get_model = iw.get_model
-        orig_refine = iw.refine_predict_iterative_batch
+        from src.modules import span_corruption_refine as scr
+
+        orig_refine = scr.refine_grid_predictions
         iw.get_model = fake_get_model  # type: ignore
-        iw.refine_predict_iterative_batch = fake_refine_iter  # type: ignore
+        scr.refine_grid_predictions = fake_refine_grids  # type: ignore
         try:
             # Run enhancement with masking enabled to exercise the masking path
             rfv = {
@@ -66,7 +63,7 @@ class TestRefineAfterVote(unittest.TestCase):
             self.assertEqual(stats.get("refined_predictions"), 1)
         finally:
             iw.get_model = orig_get_model
-            iw.refine_predict_iterative_batch = orig_refine
+            scr.refine_grid_predictions = orig_refine
 
     def test_resolve_refine_model_path_prefers_reload(self):
         from src import main as main_mod
