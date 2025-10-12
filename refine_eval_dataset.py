@@ -509,37 +509,64 @@ def run_refinement_steps(
     return per_step_records
 
 
-def summarize_step(records: List[StepResult]) -> Dict[str, Any]:
+def summarize_step(records: List[StepResult], items: List[EvalItem]) -> Dict[str, Any]:
     total = len(records)
     parsed = sum(1 for r in records if r.parsed_ok)
     acc_values = [r.row_acc for r in records if r.row_acc is not None]
     mean_acc = float(np.mean(acc_values)) if acc_values else None
     median_acc = float(np.median(acc_values)) if acc_values else None
+    gold_total = sum(1 for item in items if item.gold_grid is not None and is_grid(item.gold_grid))
+    exact = 0
+    for res, item in zip(records, items):
+        if (
+            res.parsed_ok
+            and res.grid is not None
+            and item.gold_grid is not None
+            and is_grid(item.gold_grid)
+            and res.grid == item.gold_grid
+        ):
+            exact += 1
     return {
         "total": total,
         "parsed": parsed,
         "parse_rate": parsed / total if total else 0.0,
         "mean_row_acc": mean_acc,
         "median_row_acc": median_acc,
+        "gold_total": gold_total,
+        "exact_match": exact,
+        "exact_rate": (exact / gold_total) if gold_total else None,
     }
 
 
 def summarize_best_histories(items: List[EvalItem]) -> Dict[str, Any]:
     best_accs: List[float] = []
     ever_parsed = 0
+    exact_any = 0
     for item in items:
         best = None
+        matched_exact = False
         for res in item.history:
             if res.parsed_ok and res.row_acc is not None:
                 if best is None or res.row_acc > best:
                     best = res.row_acc
+            if (
+                res.parsed_ok
+                and res.grid is not None
+                and item.gold_grid is not None
+                and is_grid(item.gold_grid)
+                and res.grid == item.gold_grid
+            ):
+                matched_exact = True
         if best is not None:
             best_accs.append(best)
             ever_parsed += 1
+        if matched_exact:
+            exact_any += 1
     summary: Dict[str, Any] = {
         "ever_parsed": ever_parsed,
         "best_mean_acc": float(np.mean(best_accs)) if best_accs else None,
         "best_median_acc": float(np.median(best_accs)) if best_accs else None,
+        "exact_any": exact_any,
     }
     return summary
 
@@ -632,17 +659,24 @@ def main() -> None:
     per_step_records = run_refinement_steps(items, tokenizer, model, args.batch_size, device, gen_kwargs)
 
     print("\n=== Step statistics ===")
+    gold_total = sum(1 for item in items if item.gold_grid is not None and is_grid(item.gold_grid))
+
     for step in range(0, SCR_STEPS + 1):
-        summary = summarize_step(per_step_records[step])
+        summary = summarize_step(per_step_records[step], items)
         parse_rate = summary["parse_rate"] * 100.0
         mean_acc = summary["mean_row_acc"]
         median_acc = summary["median_row_acc"]
         acc_str = (
             f"mean={mean_acc:.2%} median={median_acc:.2%}" if mean_acc is not None else "mean=N/A median=N/A"
         )
+        if summary["exact_rate"] is not None:
+            exact_pct = summary["exact_rate"] * 100.0
+            exact_str = f" exact={summary['exact_match']}/{summary['gold_total']} ({exact_pct:.1f}%)"
+        else:
+            exact_str = ""
         print(
             f"Step {step:02d}: parsed {summary['parsed']}/{summary['total']} "
-            f"({parse_rate:.1f}%), {acc_str}"
+            f"({parse_rate:.1f}%), {acc_str}{exact_str}"
         )
 
     best_summary = summarize_best_histories(items)
@@ -651,6 +685,8 @@ def main() -> None:
             f"\nBest per-task row accuracy (among {best_summary['ever_parsed']} tasks with gold): "
             f"mean={best_summary['best_mean_acc']:.2%}, median={best_summary['best_median_acc']:.2%}"
         )
+    if gold_total:
+        print(f"Exact match achieved for {best_summary['exact_any']}/{gold_total} tasks across all steps.")
 
     vis_paths = render_visualizations(items, args.vis_count, Path(args.vis_dir))
     if vis_paths:
