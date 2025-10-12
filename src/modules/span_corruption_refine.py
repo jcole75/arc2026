@@ -323,24 +323,28 @@ def _update_item_with_candidate(
     item: _RefineItem,
     candidate_text: str,
     settings: SpanCorruptionRefineSettings,
-) -> bool:
+    step: int,
+) -> tuple[bool, bool]:
     answer_text, grid_val, parsed = _parse_model_output(candidate_text)
     if not parsed or grid_val is None:
-        return False
+        return False, False
     new_header, _, has_hdr = split_header_and_body(answer_text)
     if has_hdr:
         item.header_hint = new_header
     rebuilt = _build_answer_from_grid(grid_val, item.header_hint)
+    changed = rebuilt != item.current_answer
     item.current_answer = rebuilt
     item.current_grid = grid_val
     item.dyn_max_new = _estimate_token_budget(grid_val, settings.max_gen_tokens_default)
     item.history.append(
         {
+            "step": step,
             "step_answer": rebuilt,
             "grid": grid_val,
+            "changed": changed,
         }
     )
-    return True
+    return True, changed
 
 
 def refine_span_corruption_batch(
@@ -386,14 +390,25 @@ def refine_span_corruption_batch(
             return drafts
 
         retry_indices: List[int] = []
+        step_accepts = 0
+        step_changes = 0
         for idx, item in enumerate(items):
             candidate_text = primary_outputs[idx] if idx < len(primary_outputs) else ""
-            if _update_item_with_candidate(item, candidate_text, settings):
+            accepted, changed = _update_item_with_candidate(item, candidate_text, settings, step)
+            if accepted:
                 refined_texts[idx] = item.current_answer
+                step_accepts += 1
+                if changed:
+                    step_changes += 1
             else:
                 retry_indices.append(idx)
 
         if not retry_indices:
+            if settings.debug:
+                print(
+                    f"[Refine SCR] step {step}/{total_steps}: accepted {step_accepts}/{len(items)} "
+                    f"(changed {step_changes}, retries 0)"
+                )
             continue
 
         p_retry = max(settings.retry_p_floor, p_nominal * settings.retry_p_factor)
@@ -414,10 +429,25 @@ def refine_span_corruption_batch(
         except Exception:
             retry_outputs = []
 
+        retry_success = 0
+        retry_changes = 0
         for local_idx, item_idx in enumerate(retry_indices):
             retry_text = retry_outputs[local_idx] if local_idx < len(retry_outputs) else ""
-            if _update_item_with_candidate(items[item_idx], retry_text, settings):
+            accepted, changed = _update_item_with_candidate(items[item_idx], retry_text, settings, step)
+            if accepted:
                 refined_texts[item_idx] = items[item_idx].current_answer
+                retry_success += 1
+                if changed:
+                    retry_changes += 1
+
+        if settings.debug:
+            total_accepts = step_accepts + retry_success
+            total_changes = step_changes + retry_changes
+            total_items = len(items)
+            print(
+                f"[Refine SCR] step {step}/{total_steps}: accepted {total_accepts}/{total_items} "
+                f"(changed {total_changes}, retries {len(retry_indices)}, retry_success {retry_success})"
+            )
 
     # Merge refined outputs back into original drafts
     merged: List[List[str]] = []

@@ -25,6 +25,9 @@ Our solution uses a sophisticated approach combining multiple advanced technique
 - **Grid Transformations**: Systematic data augmentation for pattern recognition
 - **Augmentation Framework**: Advanced data augmentation with combine strategies
 - **TPU Support**: Flax/JAX implementation for TPU training and inference
+- **Span-Corruption Refinement (SCR)**: Unified denoising refiner shared between
+  training, inference, and after-vote enhancement. When `debug` is set in the model
+  config you’ll see `[Refine SCR] step …` logs as each refinement round completes.
 
 ### Core Files
 - `src/main.py` - Main entry point that orchestrates the entire pipeline
@@ -114,6 +117,8 @@ make run-test
 # Or directly:
 TEST_MODE=True python -m src.main
 
+# Refinement details and configuration notes live in `docs/REFINER.md`.
+
 # Test module imports
 python src/tests/test_imports.py
 
@@ -133,6 +138,27 @@ python -m src.main_implicit_grid_search
 
 > Note: the current codebase predates this configuration, so expect a large backlog of Ruff warnings. Fix them gradually or focus on touched files when opening PRs.
 
+#### Running Tests
+
+Use the bundled Make targets (they automatically activate `.venv` when present):
+
+```
+make test         # quick import + dataset sanity checks
+make test-simple  # dataset-only checks
+make test-full    # run the broader Python test suite
+```
+
+You can also invoke pytest directly:
+
+```
+pytest tests
+# or
+python -m pytest
+```
+
+To exercise the refinement loop on a small slice, run `make run-test`—with SCR
+enabled you’ll see `[Refine SCR] step …` progress for each iteration.
+
 #### Execution Modes
 - **Production Mode**: Full dataset, multiple models, production filtering thresholds
 - **Test Mode**: Limited dataset (3 tasks), faster execution for development
@@ -148,6 +174,7 @@ python -m src.main_implicit_grid_search
 - Filtering thresholds and confidence voting
 - Test mode settings and dataset limits
 - TPU/GPU preferences and distributed settings
+- Span-corruption refinement schedule (training, during inference, after-vote)
 
 #### Selecting Model Config Modules
 Model definitions now live under `src/modules/config/model_configs/`. To choose which ones load, set

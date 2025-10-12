@@ -27,6 +27,7 @@ This project now includes comprehensive documentation for all aspects of develop
 |----------|---------|--------------|
 | **`README.md`** | Project overview & basic usage | First-time project introduction |
 | **`DIVERSE_BEAM_SEARCH.md`** | Diverse beam search implementation | Configuring advanced generation |
+| **`REFINER.md`** | Span-corruption refinement (SCR) details | Tuning training/inference refinement |
 | **`READY_TO_UPLOAD.md`** | Upload readiness status | Before uploading to Kaggle |
 
 ## 🎯 Documentation by Use Case
@@ -102,5 +103,6 @@ With this documentation suite, the project is now **completely self-sufficient**
 - **Upload Changes**: `KAGGLE_SETUP_GUIDE.md` → Section "Ongoing Updates"
 - **Understand Architecture**: `PROJECT_DOCUMENTATION.md` → Section "Project Architecture"
 - **Debug Issues**: `INTERACTION_GUIDE.md` → Section "Common Modification Scenarios"
+- **Tune Refinement**: `REFINER.md` → Span-corruption schedules & logging
 
 The ARC Prize 2025 solution is now **fully documented and ready** for competitive deployment! 🏆

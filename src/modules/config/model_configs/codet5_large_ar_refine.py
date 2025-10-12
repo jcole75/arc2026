@@ -141,6 +141,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "retry_p_floor": 0.08,
                 "top_k": 1,
                 "batch_size": 8,
+                "debug": True,
             },
             "after_vote": {
                 "enabled": True,
@@ -156,6 +157,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "temperature": 0.0,
                 "num_beams": 1,
                 "top_p": None,
+                "debug": True,
             },
         },
     },
