@@ -356,7 +356,8 @@ def run_baseline(
         item.current_grid = grid if parsed else None
         if parsed and item.current_grid is not None:
             dims = np.asarray(item.current_grid).shape
-            item.dyn_max_new = max(MAX_GEN_TOKENS_DEFAULT, int(dims.prod() + 64))
+            cell_budget = int(np.prod(dims)) if dims else 0
+            item.dyn_max_new = max(MAX_GEN_TOKENS_DEFAULT, cell_budget + 64)
         item.history.append(
             StepResult(
                 step=0,
@@ -475,7 +476,8 @@ def run_refinement_steps(
                 item.current_answer = final.answer_text
                 item.current_grid = final.grid
                 dims = np.asarray(item.current_grid).shape
-                item.dyn_max_new = max(MAX_GEN_TOKENS_DEFAULT, int(dims.prod() + 64))
+                cell_budget = int(np.prod(dims)) if dims else 0
+                item.dyn_max_new = max(MAX_GEN_TOKENS_DEFAULT, cell_budget + 64)
                 item.history.append(
                     StepResult(
                         step=step,
