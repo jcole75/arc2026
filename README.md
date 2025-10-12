@@ -27,7 +27,12 @@ Our solution uses a sophisticated approach combining multiple advanced technique
 - **TPU Support**: Flax/JAX implementation for TPU training and inference
 - **Span-Corruption Refinement (SCR)**: Unified denoising refiner shared between
   training, inference, and after-vote enhancement. When `debug` is set in the model
-  config you’ll see `[Refine SCR] step …` logs as each refinement round completes.
+  config you’ll see `[Refine SCR] step …` logs as each refinement round completes. The
+  loop replaces the top `k` draft(s) in each prompt’s prediction list so downstream
+  voting sees the refined version. A separate after-vote pass can optionally replace
+  the winning grids (`replace_original=true`) or append the refined result. With
+  `preview_show_terminal_grid=true` the preview shows baseline vs refined grids and
+  the pixel delta for quick inspection.
 
 ### Core Files
 - `src/main.py` - Main entry point that orchestrates the entire pipeline
@@ -256,8 +261,8 @@ You can configure log locations and pretraining behavior via environment variabl
   - `training.pretraining_record_limit` or `PRETRAINING_RECORD_LIMIT` bounds the number of sampled rows (defaults to `training.pretraining_steps` when set). Fix randomness with `training.pretraining_seed` or `PRETRAINING_SEED`.
   - When any source is configured, the orchestrator now runs pretraining before TTT/inference and reuses the checkpoint saved under `${ARC_PRETRAINED_DIR}/<model_basename>` for downstream phases.
   - Inference refine controls now live under `inference.refine`:
-    - `inference.refine.during.enabled` toggles the per-generation refine loop (defaults to `training.refine.enabled` when unset).
-    - `inference.refine.after_vote` mirrors the old block and runs after-vote refinement; existing keys (`top_k`, `iterative_steps`, etc.) are unchanged.
+    - `inference.refine.during.enabled` toggles the per-generation SCR loop (defaults to `training.refine.enabled` when unset).
+    - `inference.refine.after_vote` mirrors the old block and runs the post-vote SCR pass. Existing keys (`top_k`, `iterative_steps`, etc.) remain, and you can set `replace_original: true` to overwrite the winning grids instead of appending refined variants.
 
 - Step limit
   - `training.pretraining_steps` or `PRETRAINING_STEPS` env sets HF `max_steps` for pretraining.

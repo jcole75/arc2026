@@ -161,6 +161,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "temperature": 0.0,
                 "num_beams": 1,
                 "top_p": None,
+                "replace_original": True,
                 "debug": True,
             },
         },

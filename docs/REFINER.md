@@ -83,15 +83,20 @@ Set `refine.debug = True` in the model config to print concise progress summarie
 ```
 
 These logs appear on each worker as soon as refinement is enabled.
+When `preview_show_terminal_grid=true`, the worker preview prints both the baseline
+grid and the refined grid along with a pixel-difference count so you can immediately
+see what changed at that timestep.
 
 ---
 
 #### 3. After-Vote Enhancement
 
 `refine_after_vote_enhancement` reuses the same SCR module. The top `k` voted grids
-per task are converted to ARC text, refined jointly, and any new grids are appended
-to the aggregated predictions. Config options live in
-`inference.refine.after_vote` (mask schedule, batch size, temperature, etc.).
+per task are converted to ARC text, refined jointly, and—by default—any new grids are
+appended to the aggregated predictions. Set `replace_original: true` inside
+`inference.refine.after_vote` to overwrite the voted grid with its refined counterpart
+instead of appending. Config options for mask schedule, batch size, temperature, and
+replace behaviour all live in that block.
 
 ---
 

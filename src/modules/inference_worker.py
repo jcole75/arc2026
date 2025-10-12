@@ -147,6 +147,7 @@ class PreviewController:
         payloads: list[dict[str, Any]],
         texts_batch: list[list[str]],
         worker_settings: dict[str, Any],
+        baseline_batch: list[list[str]] | None = None,
     ) -> None:
         if not self.enabled:
             return
@@ -165,12 +166,16 @@ class PreviewController:
         for offset in range(sample_span):
             idx = (self.sample_offset + offset) % len(payloads)
             raw_text = texts_batch[idx][0] if idx < len(texts_batch) and texts_batch[idx] else ""
+            baseline_text = None
+            if baseline_batch is not None and idx < len(baseline_batch) and baseline_batch[idx]:
+                baseline_text = baseline_batch[idx][0]
             payload = payloads[idx]
             label = payload.get("display") or payload.get("base_key") or f"idx{idx}"
             _emit_preview_sample(
                 label,
                 payload.get("prompt", ""),
                 raw_text,
+                baseline_text,
                 payload.get("expected_text"),
                 payload.get("expected_grid"),
                 worker_settings,
@@ -331,10 +336,26 @@ def _indent_lines(text: str, prefix: str = "    ") -> str:
     return "\n".join(f"{prefix}{line}" for line in text.splitlines())
 
 
+def _count_grid_differences(grid_a: list[list[int]], grid_b: list[list[int]]) -> int | None:
+    if not (is_grid(grid_a) and is_grid(grid_b)):
+        return None
+    rows = max(len(grid_a), len(grid_b))
+    cols = max(len(grid_a[0]), len(grid_b[0])) if rows else 0
+    diff = 0
+    for r in range(rows):
+        for c in range(cols):
+            va = grid_a[r][c] if r < len(grid_a) and c < len(grid_a[r]) else None
+            vb = grid_b[r][c] if r < len(grid_b) and c < len(grid_b[r]) else None
+            if va != vb:
+                diff += 1
+    return diff
+
+
 def _emit_preview_sample(
     label: str,
     prompt: str,
     raw_text: str,
+    baseline_text: str | None,
     expected_text: str | None,
     expected_grid: list[list[int]] | None,
     worker_settings: dict[str, Any],
@@ -363,14 +384,28 @@ def _emit_preview_sample(
         if not draw_grid_terminal:
             print("    [Preview] Terminal visualization unavailable in this environment.")
         else:
-            if raw_text:
-                grid = output_to_grid(raw_text)
-                if grid is not None:
-                    rendered = draw_grid_terminal(grid, title=f"Prediction grid ({label})")
-                    print(_indent_lines(rendered))
-                else:
-                    print("    [Preview] Parsed grid unavailable (output_to_grid failed).")
-                    print(f"    Raw output string: {repr(raw_text)}")
+            baseline_grid = output_to_grid(baseline_text) if baseline_text else None
+            refined_grid = output_to_grid(raw_text) if raw_text else None
+
+            if baseline_grid is not None:
+                rendered_base = draw_grid_terminal(baseline_grid, title=f"Baseline grid ({label})")
+                print(_indent_lines(rendered_base))
+            elif baseline_text:
+                print("    [Preview] Baseline grid unavailable (output_to_grid failed).")
+                print(f"    Baseline text: {repr(baseline_text)}")
+
+            if refined_grid is not None:
+                rendered_refined = draw_grid_terminal(refined_grid, title=f"Refined grid ({label})")
+                print(_indent_lines(rendered_refined))
+            elif raw_text:
+                print("    [Preview] Refined grid unavailable (output_to_grid failed).")
+                print(f"    Refined text: {repr(raw_text)}")
+
+            if baseline_grid is not None and refined_grid is not None:
+                diff = _count_grid_differences(baseline_grid, refined_grid)
+                if diff is not None:
+                    print(f"    Δ pixels baseline→refined: {diff}")
+
             if expected_grid:
                 rendered_target = draw_grid_terminal(expected_grid, title=f"Target grid ({label})")
                 print(_indent_lines(rendered_target))
@@ -1441,6 +1476,7 @@ def _execute_inference_batches(
             generation=generation_cfg,
             adaptive=adaptive_cfg,
         )
+        baseline_batch = [row[:] for row in texts_batch]
         texts_batch = refine_context.apply(
             model,
             tokenizer,
@@ -1449,7 +1485,7 @@ def _execute_inference_batches(
             texts_batch,
             adaptive_cfg,
         )
-        preview_controller.process_batch(payloads, texts_batch, worker_settings)
+        preview_controller.process_batch(payloads, texts_batch, worker_settings, baseline_batch)
         for idx, payload in enumerate(payloads):
             key = (payload["base_key"], payload["out_index"])
             texts_map[key] = texts_batch[idx] if idx < len(texts_batch) else [""]

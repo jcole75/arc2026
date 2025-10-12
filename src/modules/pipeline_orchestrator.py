@@ -596,6 +596,7 @@ def _apply_refine_training_span_corruption(
     rng: random.Random,
     train_prob: float,
     model_path: str,
+    log_summary: bool = False,
 ):
     tokenizer_path = refine_cfg.get("tokenizer_path") or model_path
     try:
@@ -622,6 +623,7 @@ def _apply_refine_training_span_corruption(
 
     as_dict = isinstance(ttt_items, list) and ttt_items and isinstance(ttt_items[0], dict)
     new_items: list = []
+    sample_prompt: str | None = None
     for it in ttt_items:
         if as_dict:
             prompt = it.get("prompt")
@@ -646,6 +648,24 @@ def _apply_refine_training_span_corruption(
             new_items.append(ne)
         else:
             new_items.append((refine_prompt, target_text))
+        if sample_prompt is None:
+            sample_prompt = refine_prompt
+
+    if log_summary:
+        print(
+            " 🔧 SCR refine config:"
+            f" steps={settings.steps}"
+            f" mask={settings.min_mask_pct:.1f}->{settings.max_mask_pct:.1f}%"
+            f" mean_span={settings.mean_span_len}"
+            f" protect_header={settings.protect_header}"
+            f" answer_only={settings.answer_only}"
+            f" place_tag_after_prefix={settings.place_tag_after_prefix}"
+            f" use_time_tag={settings.use_time_tag}"
+        )
+        if sample_prompt:
+            print("    Sample refined prompt:")
+            print(f"    {sample_prompt}")
+
     return new_items
 
 
@@ -715,6 +735,7 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
                 rng=rng,
                 train_prob=train_prob,
                 model_path=model_path_for_config,
+                log_summary=True,
             )
         if mode in {"uncertainty", "uncertainty_guided", "uncertainty-guided", "percentile"}:
             return _apply_refine_training_uncertainty(ttt_items, refine_cfg, rng=rng, train_prob=train_prob)
@@ -815,6 +836,8 @@ def refine_after_vote_enhancement(
         max_input_length=int(rfv_settings.get("max_input_length", default_settings.max_input_length)),
     )
 
+    replace_original = _coerce_bool(rfv_settings.get("replace_original"), False)
+
     num_beams = int(rfv_settings.get("num_beams", 1))
     sampling_top_k = _safe_int(rfv_settings.get("top_k_sampling"), None)
     sampling_top_p = _safe_float(rfv_settings.get("top_p"), None)
@@ -867,10 +890,23 @@ def refine_after_vote_enhancement(
 
     for idx, task_key in enumerate(task_keys):
         refined_list = refined_grids[idx] if idx < len(refined_grids) else []
+        originals = grid_candidates[idx] if idx < len(grid_candidates) else []
         if not refined_list:
             continue
         existing = aggregated_predictions.setdefault(task_key, [])
-        for grid in refined_list:
+        for cand_idx, grid in enumerate(refined_list):
+            if not is_grid(grid):
+                continue
+            orig_grid = originals[cand_idx] if cand_idx < len(originals) else None
+            if replace_original and orig_grid is not None:
+                try:
+                    pos = next(i for i, g in enumerate(existing) if g == orig_grid)
+                except StopIteration:
+                    pos = None
+                if pos is not None:
+                    if existing[pos] != grid:
+                        existing[pos] = grid
+                    continue
             if grid not in existing:
                 existing.append(grid)
 
