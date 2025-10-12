@@ -36,7 +36,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 8e-5,
+        "learning_rate": 6e-5,
         "weight_decay": 0.03,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
@@ -101,12 +101,7 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "early_stopping": {
             "enabled": False,
-            "metrics": ["accuracy_pct", "base_accuracy_pct"],
-            "mode": "max",
-            "patience": 6,
-            "min_delta": 0.0,
-            "warmup_steps": 50,
-            "target": 98.0,
+            "accuracy_pct_target": 99.0,
         },
     },
     "inference": {

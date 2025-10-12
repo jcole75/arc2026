@@ -2,6 +2,13 @@
 
 **Team Members:** Jack Cole, Dries Smit, Isaiah Pressman, Mohamed Osman, Michael Hodel
 
+Contributions:
+Jack Cole contributed all of the code for this solution (some data pipeline and augmentation remnants of Michael Hodel are present).  The pretraining dataset compilation known as RE-ARC-2 was contributed by Dries Smit. Michael Hodel's past work on RE-ARC Train and Eval were an invaluable contribution to the training data.  The quality of this training data and hours of work by Michael in previous years can't be overstated.  Michael also refactored our entire solution last year into a much more efficient and concise version.  Parts of this code contributed to our SoTA score of 58 on ARC-AGI-1 (official was 56, but a run finished after the close). Dries Smit and Isaiah Pressman worked on ideas in the refinement domain.  Some Dries' ideas were incorporated into the pretraining formula for strengthening the base model. Mohamed contributed in the idea space in previous years and in communicating the ideas this year.
+
+I would also like to thank Matteo Battelic for his contribution of previous ideas (2022/2023). Although it didn't work as originally conceived and used in the field, his suggestion of Test-Time Augmentation contributed to the development of AIRV.  This was the form that I developed that did work powerfully.  Mohamed Osman and I developed TTFT contemporaneously.  His single-item idea did not prove useful, by my pretraining and group-wise TTFT ended up being the right formula.  Our discussions and sharing of ideas was very fruitful. His willingness to contribute thoughts and ideas as well as his ability to communicate about our work has been invaluable.  Phung Cheng Fei contributed to the project in 2022/2023. He brought a lot of enthusiasm, curiosity, and brought a lot of pertinent thoughts and literature to the team.  He contributed to the original TPU training code.
+
+
+
 MindsAI official 2025 solution to ARC Prize 2025 (ARC-AGI-2). This repo contains the current solution with a modular architecture for easy iteration and maintenance.
 
 ## About
