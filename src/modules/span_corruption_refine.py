@@ -43,11 +43,11 @@ class SpanCorruptionRefineSettings:
 class _RefineItem:
     prompt: str
     prompt_clean: str
-    prefix: str
     header_hint: str
     current_answer: str
     current_grid: Optional[List[List[int]]]
     dyn_max_new: int
+    target_grid: Optional[List[List[int]]]
     history: List[Dict[str, Any]] = field(default_factory=list)
 
 
@@ -144,20 +144,26 @@ def split_header_and_body(text: str, num_header_ints: int = 4) -> Tuple[str, str
     return "", text.strip(), False
 
 
-def _prefix_up_to_toutput1(prompt_str: str) -> str:
-    m = None
-    try:
-        import re
-
-        m = re.search(r"(.*?\btoutput1\s+)", prompt_str, flags=re.S)
-    except Exception:
-        m = None
-    return m.group(1) if m else (prompt_str.rstrip() + " ")
-
-
 def _build_answer_from_grid(grid: List[List[int]], header_hint: str) -> str:
     body = grid_to_string(grid)
     return f"{header_hint} {body}".strip() if header_hint else body
+
+
+def _count_grid_differences(grid_a: Optional[List[List[int]]], grid_b: Optional[List[List[int]]]) -> Optional[int]:
+    if not (is_grid(grid_a) and is_grid(grid_b)):
+        return None
+    rows = max(len(grid_a), len(grid_b))
+    cols_a = len(grid_a[0]) if grid_a else 0
+    cols_b = len(grid_b[0]) if grid_b else 0
+    cols = max(cols_a, cols_b)
+    diff = 0
+    for r in range(rows):
+        for c in range(cols):
+            va = grid_a[r][c] if r < len(grid_a) and c < len(grid_a[r]) else None
+            vb = grid_b[r][c] if r < len(grid_b) and c < len(grid_b[r]) else None
+            if va != vb:
+                diff += 1
+    return diff
 
 
 def _parse_model_output(raw_text: str) -> Tuple[str, Optional[List[List[int]]], bool]:
@@ -227,17 +233,28 @@ def _estimate_token_budget(grid: Optional[List[List[int]]], default: int) -> int
 def _prepare_refine_items(
     prompts: List[str],
     drafts: List[List[str]],
+    target_grids: Optional[List[Optional[List[List[int]]]]],
     settings: SpanCorruptionRefineSettings,
 ) -> Tuple[List[_RefineItem], Dict[Tuple[int, int], int], List[int], List[bool]]:
     items: List[_RefineItem] = []
     index_map: Dict[Tuple[int, int], int] = {}
+    if target_grids is None:
+        target_iter: list[Optional[List[List[int]]]] = [None] * len(prompts)
+    else:
+        target_iter = list(target_grids)
+        if len(target_iter) < len(prompts):
+            target_iter.extend([None] * (len(prompts) - len(target_iter)))
     item_to_prompt: List[int] = []
     item_is_primary: List[bool] = []
     for prompt_idx, (prompt, outputs) in enumerate(zip(prompts, drafts, strict=False)):
         if not outputs:
             continue
         prompt_clean = prompt.strip()
-        prefix = _prefix_up_to_toutput1(prompt) if settings.answer_only else prompt
+        target_grid = None
+        if target_iter and prompt_idx < len(target_iter):
+            candidate_target = target_iter[prompt_idx]
+            if is_grid(candidate_target):
+                target_grid = candidate_target
         limit = min(settings.top_k, len(outputs))
         for cand_idx in range(limit):
             raw_text = outputs[cand_idx]
@@ -247,11 +264,11 @@ def _prepare_refine_items(
             item = _RefineItem(
                 prompt=prompt,
                 prompt_clean=prompt_clean,
-                prefix=prefix,
                 header_hint=header_hint if has_hdr else "",
                 current_answer=answer_text,
                 current_grid=grid_val if parsed else None,
                 dyn_max_new=dyn_max,
+                target_grid=target_grid if is_grid(target_grid) else None,
                 history=[],
             )
             idx = len(items)
@@ -332,10 +349,25 @@ def _update_item_with_candidate(
     candidate_text: str,
     settings: SpanCorruptionRefineSettings,
     step: int,
-) -> tuple[bool, bool]:
+) -> tuple[bool, bool, int, int]:
     answer_text, grid_val, parsed = _parse_model_output(candidate_text)
     if not parsed or grid_val is None:
-        return False, False
+        return False, False, 0, 0
+    prev_grid = item.current_grid if is_grid(item.current_grid) else None
+    prev_error = None
+    diff_count = 0
+    improvement = 0
+    target_grid = item.target_grid if is_grid(item.target_grid) else None
+    if prev_grid is not None:
+        diff_val = _count_grid_differences(prev_grid, grid_val)
+        if diff_val is not None:
+            diff_count = diff_val
+    if target_grid is not None and prev_grid is not None:
+        prev_error = _count_grid_differences(prev_grid, target_grid)
+    new_error = _count_grid_differences(grid_val, target_grid) if target_grid is not None else None
+    if prev_error is not None and new_error is not None:
+        improvement = prev_error - new_error
+
     new_header, _, has_hdr = split_header_and_body(answer_text)
     if has_hdr:
         item.header_hint = new_header
@@ -352,7 +384,7 @@ def _update_item_with_candidate(
             "changed": changed,
         }
     )
-    return True, changed
+    return True, changed, diff_count, improvement
 
 
 def refine_span_corruption_batch(
@@ -364,11 +396,12 @@ def refine_span_corruption_batch(
     *,
     settings: SpanCorruptionRefineSettings,
     generation_kwargs: Dict[str, Any],
+    target_grids: Optional[List[Optional[List[List[int]]]]] = None,
 ) -> Tuple[List[List[str]], List[str] | None]:
     if not prompts or not drafts or settings.steps <= 0 or settings.top_k <= 0:
         return drafts, None
 
-    items, index_map, item_to_prompt, item_is_primary = _prepare_refine_items(prompts, drafts, settings)
+    items, index_map, item_to_prompt, item_is_primary = _prepare_refine_items(prompts, drafts, target_grids, settings)
     if not items:
         return drafts, None
 
@@ -376,6 +409,8 @@ def refine_span_corruption_batch(
     batch_size = max(1, int(settings.batch_size))
     refined_texts = {idx: item.current_answer for idx, item in enumerate(items)}
     prompt_debug: List[str] | None = [""] * len(prompts) if settings.debug else None
+
+    has_targets = any(item.target_grid is not None for item in items)
 
     for step in range(1, total_steps + 1):
         t_eff = total_steps - step + 1
@@ -401,14 +436,19 @@ def refine_span_corruption_batch(
         retry_indices: List[int] = []
         step_accepts = 0
         step_changes = 0
+        step_pixel_changes = 0
+        step_pixel_improvement = 0
         for idx, item in enumerate(items):
             candidate_text = primary_outputs[idx] if idx < len(primary_outputs) else ""
-            accepted, changed = _update_item_with_candidate(item, candidate_text, settings, step)
+            accepted, changed, diff_pixels, improvement = _update_item_with_candidate(item, candidate_text, settings, step)
             if accepted:
                 refined_texts[idx] = item.current_answer
                 step_accepts += 1
                 if changed:
                     step_changes += 1
+                step_pixel_changes += diff_pixels
+                if has_targets:
+                    step_pixel_improvement += improvement
                 if prompt_debug is not None and item_is_primary[idx]:
                     prompt_debug[item_to_prompt[idx]] = prompts_step[idx]
             else:
@@ -444,12 +484,15 @@ def refine_span_corruption_batch(
         retry_changes = 0
         for local_idx, item_idx in enumerate(retry_indices):
             retry_text = retry_outputs[local_idx] if local_idx < len(retry_outputs) else ""
-            accepted, changed = _update_item_with_candidate(items[item_idx], retry_text, settings, step)
+            accepted, changed, diff_pixels, improvement = _update_item_with_candidate(items[item_idx], retry_text, settings, step)
             if accepted:
                 refined_texts[item_idx] = items[item_idx].current_answer
                 retry_success += 1
                 if changed:
                     retry_changes += 1
+                step_pixel_changes += diff_pixels
+                if has_targets:
+                    step_pixel_improvement += improvement
                 if prompt_debug is not None and item_is_primary[item_idx]:
                     prompt_debug[item_to_prompt[item_idx]] = retry_prompts[local_idx]
 
@@ -457,10 +500,14 @@ def refine_span_corruption_batch(
             total_accepts = step_accepts + retry_success
             total_changes = step_changes + retry_changes
             total_items = len(items)
-            print(
+            msg = (
                 f"[Refine SCR] step {step}/{total_steps}: accepted {total_accepts}/{total_items} "
-                f"(changed {total_changes}, retries {len(retry_indices)}, retry_success {retry_success})"
+                f"(changed {total_changes}, retries {len(retry_indices)}, retry_success {retry_success}); "
+                f"pixel_delta={step_pixel_changes}"
             )
+            if has_targets:
+                msg += f", net_improved={step_pixel_improvement}"
+            print(msg)
 
     # Merge refined outputs back into original drafts
     merged: List[List[str]] = []
@@ -544,7 +591,7 @@ def build_scr_training_example(
 
     header_hint, body_only, has_hdr = split_header_and_body(answer_text)
     base_body = body_only if has_hdr else answer_text
-    prefix = _prefix_up_to_toutput1(prompt) if settings.answer_only else prompt
+    prompt_clean = prompt.strip()
 
     # sample step from 1..steps
     step_idx = int(rng.integers(1, max(2, settings.steps + 1)))
@@ -570,13 +617,10 @@ def build_scr_training_example(
         corrupted = corrupted_body
 
     if settings.use_time_tag:
-        tag = f"{settings.timestep_prefix}{t_eff:03d} p={mask_prob:.3f}"
-        if settings.answer_only and settings.place_tag_after_prefix:
-            refine_prompt = f"{prefix}{tag} {corrupted}".strip()
-        else:
-            refine_prompt = f"{tag} {prefix}{corrupted}".strip()
+        tag = f"{settings.timestep_prefix}{t_eff:03d} p={mask_prob:.3f}:"
+        refine_prompt = f"{tag} {prompt_clean} {corrupted}".strip()
     else:
-        refine_prompt = f"{prefix}{corrupted}".strip() if settings.answer_only else f"{corrupted}".strip()
+        refine_prompt = f"{prompt_clean} {corrupted}".strip()
 
     target_text = _build_answer_from_grid(grid_val, header_hint if has_hdr else "")
     return refine_prompt, target_text
