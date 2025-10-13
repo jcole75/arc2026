@@ -361,7 +361,7 @@ def SCR_denoise_iter(tokenizer, model, prompt_str: str, start_answer_text: str):
     - Retry decode once at lower noise if parse fails; otherwise revert and continue.
     - Momentum applies only when shapes match; otherwise we accept raw proposal.
     """
-    prefix = _prefix_up_to_toutput1(prompt_str) if ANSWER_ONLY else ""
+    prompt_clean = prompt_str.strip()
     current_answer = start_answer_text.strip()
 
     # Try to parse a starting grid (OK if it fails)
@@ -388,13 +388,12 @@ def SCR_denoise_iter(tokenizer, model, prompt_str: str, start_answer_text: str):
 
         # Build denoise prompt
         if USE_TIME_TAG:
-            tag = f"{TIMESTEP_PREFIX}{t_eff:03d} p={corruption_p:.3f}:{(' ' + tag_note) if tag_note else ''}".rstrip()
-            if ANSWER_ONLY and PLACE_TAG_AFTER_PREFIX:
-                denoise_prompt = f"{prefix}{tag} {corrupted}".strip()
-            else:
-                denoise_prompt = f"{tag} {prefix}{corrupted}".strip()
+            tag = f"{TIMESTEP_PREFIX}{t_eff:03d} p={corruption_p:.3f}:"
+            if tag_note:
+                tag = f"{tag} {tag_note}"
+            denoise_prompt = f"{tag} {prompt_clean} {corrupted}".strip()
         else:
-            denoise_prompt = f"{prefix}{corrupted}".strip()
+            denoise_prompt = f"{prompt_clean} {corrupted}".strip()
 
         if DEBUG_PRINT:
             print(f"  Denoise Prompt (step {step_idx}): {denoise_prompt[:DEBUG_TRUNC]}{'…' if len(denoise_prompt) > DEBUG_TRUNC else ''}")

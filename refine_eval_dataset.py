@@ -169,11 +169,6 @@ def split_header_and_body(text: str, num_header_ints: int = 4) -> Tuple[str, str
     return "", text.strip(), False
 
 
-def _prefix_up_to_toutput1(prompt_str: str) -> str:
-    m = re.search(r"(.*?\btoutput1\s+)", prompt_str, flags=re.S)
-    return m.group(1) if m else (prompt_str.rstrip() + " ")
-
-
 def _parse_model_output(raw_text: str) -> Tuple[str, Optional[List[List[int]]], bool]:
     if not isinstance(raw_text, str):
         raw_text = str(raw_text)
@@ -271,7 +266,7 @@ class StepResult:
 class EvalItem:
     task_id: str
     prompt: str
-    prefix: str
+    prompt_clean: str
     gold_grid: Optional[List[List[int]]]
     current_answer: str = ""
     current_grid: Optional[List[List[int]]] = None
@@ -326,7 +321,7 @@ def build_eval_items(
 
     for task_id, task in dataset:
         prompt = makeprompt(task).rstrip() + " "
-        prefix = _prefix_up_to_toutput1(prompt)
+        prompt_clean = prompt.strip()
         gold_grid = None
 
         if task_id in solutions:
@@ -335,7 +330,7 @@ def build_eval_items(
                 first_output = sol_entry[0]
                 gold_grid = first_output if is_grid(first_output) else None
 
-        items.append(EvalItem(task_id=task_id, prompt=prompt, prefix=prefix, gold_grid=gold_grid))
+        items.append(EvalItem(task_id=task_id, prompt=prompt, prompt_clean=prompt_clean, gold_grid=gold_grid))
     return items
 
 
@@ -421,17 +416,13 @@ def _build_denoise_prompt(
     else:
         corrupted = corrupted_body
 
+    base_prompt = item.prompt_clean
     if USE_TIME_TAG:
-        tag = f"{TIMESTEP_PREFIX}{t_eff:03d} p={corruption_p:.3f}"
+        tag = f"{TIMESTEP_PREFIX}{t_eff:03d} p={corruption_p:.3f}:"
         if tag_note:
             tag += f" {tag_note}"
-        if ANSWER_ONLY and PLACE_TAG_AFTER_PREFIX:
-            prompt_text = f"{item.prefix}{tag} {corrupted}".strip()
-        else:
-            prompt_text = f"{tag} {item.prefix}{corrupted}".strip()
-    else:
-        prompt_text = f"{item.prefix}{corrupted}".strip()
-    return prompt_text
+        return f"{tag} {base_prompt} {corrupted}".strip()
+    return f"{base_prompt} {corrupted}".strip()
 
 
 def _decode_attempt(
