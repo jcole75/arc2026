@@ -144,7 +144,8 @@ python3 main.py
 - Provide a single CSV/JSON file via `training.pretrain_file` (visualization tooling also checks `PRETRAINING_DATA_FILE`).
 - Set `training.pretraining_steps` directly in the config or via `PRETRAINING_STEPS` to cap Hugging Face’s `max_steps`.
 - Bound the number of sampled rows with `training.pretraining_record_limit` or `PRETRAINING_RECORD_LIMIT` (falls back to `pretraining_steps` when provided). Fix the random order via `training.pretraining_seed` or `PRETRAINING_SEED`.
-- When any source is configured, the pipeline automatically runs pretraining ahead of TTT/inference and loads the resulting checkpoint from `${ARC_PRETRAINED_DIR}/<model_basename>`.
+- Add `training.pretraining_flat_dir: True` (or `PRETRAINING_FLAT_DIR=1`) to write checkpoints directly into `ARC_PRETRAINED_DIR` instead of creating a model-named subdirectory.
+- When any source is configured, the pipeline automatically runs pretraining ahead of TTT/inference and loads the resulting checkpoint (default location `${ARC_PRETRAINED_DIR}/<model_basename>`, or `ARC_PRETRAINED_DIR` itself when the flat flag is set).
 
 ### Automatic Settings
 These are set automatically based on environment:

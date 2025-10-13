@@ -259,6 +259,7 @@ You can configure log locations and pretraining behavior via environment variabl
       Adjust `augment=True` if you also want RE-ARC augmentations in the mix.
   - Resolution order when sampling data: if `training.rearc_pretraining.enabled` it is used first; otherwise the loader looks for `training.pretrain_dir` (falling back to `PRETRAINING_DATA_DIR`) and lastly `training.pretrain_file` / `PRETRAINING_DATA_FILE`.
   - `training.pretraining_record_limit` or `PRETRAINING_RECORD_LIMIT` bounds the number of sampled rows (defaults to `training.pretraining_steps` when set). Fix randomness with `training.pretraining_seed` or `PRETRAINING_SEED`.
+  - Use `training.pretraining_flat_dir` or `PRETRAINING_FLAT_DIR=1` to write checkpoints directly into `ARC_PRETRAINED_DIR` without adding a model subdirectory.
   - When any source is configured, the orchestrator now runs pretraining before TTT/inference and reuses the checkpoint saved under `${ARC_PRETRAINED_DIR}/<model_basename>` for downstream phases.
   - Inference refine controls now live under `inference.refine`:
     - `inference.refine.during.enabled` toggles the per-generation SCR loop (defaults to `training.refine.enabled` when unset).

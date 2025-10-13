@@ -42,6 +42,7 @@ class SpanCorruptionRefineSettings:
 @dataclass
 class _RefineItem:
     prompt: str
+    prompt_clean: str
     prefix: str
     header_hint: str
     current_answer: str
@@ -227,12 +228,15 @@ def _prepare_refine_items(
     prompts: List[str],
     drafts: List[List[str]],
     settings: SpanCorruptionRefineSettings,
-) -> Tuple[List[_RefineItem], Dict[Tuple[int, int], int]]:
+) -> Tuple[List[_RefineItem], Dict[Tuple[int, int], int], List[int], List[bool]]:
     items: List[_RefineItem] = []
     index_map: Dict[Tuple[int, int], int] = {}
+    item_to_prompt: List[int] = []
+    item_is_primary: List[bool] = []
     for prompt_idx, (prompt, outputs) in enumerate(zip(prompts, drafts, strict=False)):
         if not outputs:
             continue
+        prompt_clean = prompt.strip()
         prefix = _prefix_up_to_toutput1(prompt) if settings.answer_only else prompt
         limit = min(settings.top_k, len(outputs))
         for cand_idx in range(limit):
@@ -242,6 +246,7 @@ def _prepare_refine_items(
             dyn_max = _estimate_token_budget(grid_val if parsed else None, settings.max_gen_tokens_default)
             item = _RefineItem(
                 prompt=prompt,
+                prompt_clean=prompt_clean,
                 prefix=prefix,
                 header_hint=header_hint if has_hdr else "",
                 current_answer=answer_text,
@@ -249,9 +254,12 @@ def _prepare_refine_items(
                 dyn_max_new=dyn_max,
                 history=[],
             )
-            index_map[(prompt_idx, cand_idx)] = len(items)
+            idx = len(items)
+            index_map[(prompt_idx, cand_idx)] = idx
+            item_to_prompt.append(prompt_idx)
+            item_is_primary.append(cand_idx == 0)
             items.append(item)
-    return items, index_map
+    return items, index_map, item_to_prompt, item_is_primary
 
 
 def _build_denoise_prompt(
@@ -273,13 +281,13 @@ def _build_denoise_prompt(
         corrupted = span_corrupt_text_tokenlevel(current_answer, tokenizer, settings.mean_span_len, corruption_p)
 
     if settings.use_time_tag:
-        tag = f"{settings.timestep_prefix}{t_eff:03d} p={corruption_p:.3f}"
+        tag = f"{settings.timestep_prefix}{t_eff:03d} p={corruption_p:.3f}:"
         if tag_note:
             tag = f"{tag} {tag_note}"
-        if settings.answer_only and settings.place_tag_after_prefix:
-            return f"{item.prefix}{tag} {corrupted}".strip()
-        return f"{tag} {item.prefix}{corrupted}".strip()
-    return f"{item.prefix}{corrupted}".strip() if settings.answer_only else f"{corrupted}".strip()
+        base_prompt = item.prompt_clean if settings.answer_only else item.prompt
+        return f"{tag} {base_prompt} {corrupted}".strip()
+    base_prompt = item.prompt_clean if settings.answer_only else item.prompt
+    return f"{base_prompt} {corrupted}".strip()
 
 
 def _batched_generate(
@@ -356,17 +364,18 @@ def refine_span_corruption_batch(
     *,
     settings: SpanCorruptionRefineSettings,
     generation_kwargs: Dict[str, Any],
-) -> List[List[str]]:
+) -> Tuple[List[List[str]], List[str] | None]:
     if not prompts or not drafts or settings.steps <= 0 or settings.top_k <= 0:
-        return drafts
+        return drafts, None
 
-    items, index_map = _prepare_refine_items(prompts, drafts, settings)
+    items, index_map, item_to_prompt, item_is_primary = _prepare_refine_items(prompts, drafts, settings)
     if not items:
-        return drafts
+        return drafts, None
 
     total_steps = max(1, int(settings.steps))
     batch_size = max(1, int(settings.batch_size))
     refined_texts = {idx: item.current_answer for idx, item in enumerate(items)}
+    prompt_debug: List[str] | None = [""] * len(prompts) if settings.debug else None
 
     for step in range(1, total_steps + 1):
         t_eff = total_steps - step + 1
@@ -387,7 +396,7 @@ def refine_span_corruption_batch(
                 batch_size=batch_size,
             )
         except Exception:
-            return drafts
+            return drafts, prompt_debug
 
         retry_indices: List[int] = []
         step_accepts = 0
@@ -400,6 +409,8 @@ def refine_span_corruption_batch(
                 step_accepts += 1
                 if changed:
                     step_changes += 1
+                if prompt_debug is not None and item_is_primary[idx]:
+                    prompt_debug[item_to_prompt[idx]] = prompts_step[idx]
             else:
                 retry_indices.append(idx)
 
@@ -439,6 +450,8 @@ def refine_span_corruption_batch(
                 retry_success += 1
                 if changed:
                     retry_changes += 1
+                if prompt_debug is not None and item_is_primary[item_idx]:
+                    prompt_debug[item_to_prompt[item_idx]] = retry_prompts[local_idx]
 
         if settings.debug:
             total_accepts = step_accepts + retry_success
@@ -463,7 +476,7 @@ def refine_span_corruption_batch(
                 continue
             updated[cand_idx] = refined_texts.get(item_index, outputs[cand_idx])
         merged.append(updated)
-    return merged
+    return merged, prompt_debug
 
 
 def grids_to_texts(grids: List[List[List[int]]]) -> List[str]:
@@ -488,7 +501,7 @@ def refine_grid_predictions(
     generation_kwargs: Dict[str, Any],
 ) -> Tuple[List[List[List[int]]], Dict[str, Any]]:
     drafts = [grids_to_texts(cands) for cands in grid_candidates]
-    refined_texts = refine_span_corruption_batch(
+    refined_texts, _ = refine_span_corruption_batch(
         model,
         tokenizer,
         device,

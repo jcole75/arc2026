@@ -24,6 +24,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_generation_length": 600,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
+        # Optional forced-from-flax conversion settings (added for parity with small model)
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
         "force_from_flax_cache_dir": "./model_caches/codet5_large_flax",
@@ -36,8 +37,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 3e-5,
-        "weight_decay": 0.01,
+        "learning_rate": 6e-5,
+        "weight_decay": 0.03,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
@@ -79,34 +80,23 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_noise_scale": 0.001,
         "refine": {
             "enabled": False,
-            "mode": "uncertainty_guided",
+            "mode": "span_corruption",
             "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
-            "iterative_steps": 2,  # refine passes at inference
-            "mask_frac_start": 0.70,  # corruption fraction schedule (start)
-            "mask_frac_end": 0.10,  # ...end
-            "mask_mode": "random_uniform",  # corruption schedule sampler
-            "arc_only": True,  # only build refine rows for ARC prompts
-            "add_confidence_masks": True,  # reserved flag; Mode-A only
-            # Independent prompt masking
-            "prompt_mask_enable": True,
-            "prompt_mask_frac_start": 0.15,
-            "prompt_mask_frac_end": 0.05,
-            "prompt_mask_mode": "random_uniform",
-            "prompt_mask_guard_digits": True,
-            "prompt_mask_marker_guard": r"^(solve:|train|test|input\d+|output\d+|tinput\d+|toutput\d+|[.,])$",
-            "uncertainty": {
-                "train_mask_frac": 0.18,
-                "windows": (5, 4, 3, 2, 1),
-            },
+            "iterative_steps": 8,
+            "mask_frac_start": 0.60,
+            "mask_frac_end": 0.60,
+            "mean_span_len": 1,
+            "retry_p_factor": 0.5,
+            "retry_p_floor": 0.08,
+            "batch_size": 8,
+            "protect_header": True,
+            "answer_only": True,
+            "place_tag_after_prefix": True,
+            "use_time_tag": True,
         },
         "early_stopping": {
             "enabled": False,
-            "metrics": ["accuracy_pct", "base_accuracy_pct"],
-            "mode": "max",
-            "patience": 6,
-            "min_delta": 0.0,
-            "warmup_steps": 50,
-            "target": None,
+            "accuracy_pct_target": 99.0,
         },
     },
     "inference": {
@@ -135,45 +125,33 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_oom_retries": 5,
         "refine": {
             "during": {
-                "enabled": False,  # allow inference-time refine (overrides training.refine if desired)
-                "mode": "uncertainty_guided",
-                "iterative_steps": 4,
-                "stop_if_stable_for": 2,
-                "uncertainty": {
-                    "percentile": 10.0,
-                    "windows": (5, 4, 3, 2, 1),
-                    "max_mask_frac": 0.18,
-                    "trimmed": 1,
-                    "candidates_per_prompt": 1,
-                    "temperature": 0.0,
-                    "max_new_tokens": 128,
-                },
+                "enabled": False,  # enable inference-time span-corruption refinement
+                "iterative_steps": 8,
+                "mask_frac_start": 0.60,
+                "mask_frac_end": 0.60,
+                "mean_span_len": 1,
+                "retry_p_factor": 0.5,
+                "retry_p_floor": 0.08,
+                "top_k": 1,
+                "batch_size": 8,
+                "debug": True,
             },
             "after_vote": {
                 "enabled": False,
                 "model_path": None,  # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
-                "top_k": 1,  # number of top-voted unique predictions to refine per task
-                "iterative_steps": 2,  # refine passes for this phase (override)
-                "apply_masking": True,  # mask drafts before refining
-                "mask_frac_start": 0.70,  # corruption schedule start
-                "mask_frac_end": 0.40,  # corruption schedule end
-                "add_confidence_masks": False,  # reserved flag; not used yet
-                "stop_if_stable_for": 2,
-                # optional overrides for generation during refine
-                "temperature": None,
-                "num_beams": None,
+                "top_k": 2,
+                "iterative_steps": 8,
+                "mask_frac_start": 0.60,
+                "mask_frac_end": 0.40,
+                "mean_span_len": 1,
+                "retry_p_factor": 0.5,
+                "retry_p_floor": 0.08,
+                "batch_size": 16,
+                "temperature": 0.0,
+                "num_beams": 1,
                 "top_p": None,
-                "top_k_sampling": None,
-                "mode": "uncertainty_guided",
-                "uncertainty": {
-                    "percentile": 10.0,
-                    "windows": (5, 4, 3, 2, 1),
-                    "max_mask_frac": 0.18,
-                    "trimmed": 1,
-                    "candidates_per_prompt": 1,
-                    "temperature": 0.0,
-                    "max_new_tokens": 128,
-                },
+                "replace_original": True,
+                "debug": True,
             },
         },
     },

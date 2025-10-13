@@ -244,25 +244,6 @@ def main():
     if args.max_combinations is not None:
         combined = combined[: args.max_combinations]
 
-    print(f"📊 Implicit grid search: {len(combined)} combinations detected")
-
-    results: list[dict[str, Any]] = []
-    for combo in combined:
-        cid = combo["combination_id"]
-        params_used = combo["parameters_used"]
-        print(f"\n▶ Running combination {cid}: {params_used}")
-        run_meta = run_single_combination(combo["model_settings"], cid, combo["augmentation_config"])
-        run_meta["parameters_used"] = params_used
-        print(
-            "   ↳ Status: "
-            f"{run_meta['status']} | Score: {run_meta['score']} | "
-            f"Duration: {run_meta['duration_sec']:.1f}s"
-        )
-        if run_meta.get("error"):
-            print(f"   ⚠ Error: {run_meta['error']}")
-        results.append(run_meta)
-
-    # Derive a meaningful report prefix when not provided
     run_id = time.strftime("%Y%m%d_%H%M%S")
     report_prefix = args.report_prefix
     if report_prefix == "implicit_grid_search":
@@ -284,8 +265,32 @@ def main():
             report_prefix = f"implicit_grid__{slug}"
         else:
             report_prefix = "implicit_grid__no_params"
-    paths = write_reports("Implicit Grid Search", run_id, results, report_prefix)
-    print(f"\n📝 Reports written: {paths['html']} | {paths['json']}")
+
+    print(f"📊 Implicit grid search: {len(combined)} combinations detected")
+
+    results: list[dict[str, Any]] = []
+    last_paths: dict[str, str] | None = None
+    for combo in combined:
+        cid = combo["combination_id"]
+        params_used = combo["parameters_used"]
+        print(f"\n▶ Running combination {cid}: {params_used}")
+        run_meta = run_single_combination(combo["model_settings"], cid, combo["augmentation_config"])
+        run_meta["parameters_used"] = params_used
+        print(
+            "   ↳ Status: "
+            f"{run_meta['status']} | Score: {run_meta['score']} | "
+            f"Duration: {run_meta['duration_sec']:.1f}s"
+        )
+        if run_meta.get("error"):
+            print(f"   ⚠ Error: {run_meta['error']}")
+        results.append(run_meta)
+
+        last_paths = write_reports("Implicit Grid Search", run_id, results, report_prefix)
+        if last_paths:
+            print(f"   📝 Report updated: {last_paths['html']}")
+
+    if last_paths:
+        print(f"\n📝 Reports written: {last_paths['html']} | {last_paths['json']}")
     # Simple best summary
     successful = [r for r in results if r["status"] == "success" and isinstance(r.get("score"), dict)]
     best = None

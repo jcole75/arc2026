@@ -46,10 +46,10 @@ AUGMENTATION_CONFIG: dict[str, Any] = {
         "enabled": True,  # Enable/disable via env_mod.COMBINE_AUGMENTATION
         "reversible": True,
         "use_for_ttt": True,
-        "use_for_inference": True,
+        "use_for_inference": [True, False],
         # 'weight': 0.1,
         "weight_ttt": 0.1,
-        "weight_inference": 0.05,
+        "weight_inference": 0.1,
         "aug_before_with": "geometric_color",
         # Allow up to 4 to enable 2x2 grid combinations
         "max_tasks_to_combine": 2,

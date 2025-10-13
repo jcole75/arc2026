@@ -85,7 +85,9 @@ Set `refine.debug = True` in the model config to print concise progress summarie
 These logs appear on each worker as soon as refinement is enabled.
 When `preview_show_terminal_grid=true`, the worker preview prints both the baseline
 grid and the refined grid along with a pixel-difference count so you can immediately
-see what changed at that timestep.
+see what changed at that timestep. The full refinement prompt (including
+`diff_t=` tags and the corrupted draft) is also printed for the sampled task so you
+can inspect exactly what was fed back into the model.
 
 ---
 

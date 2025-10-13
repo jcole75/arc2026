@@ -148,6 +148,7 @@ class PreviewController:
         texts_batch: list[list[str]],
         worker_settings: dict[str, Any],
         baseline_batch: list[list[str]] | None = None,
+        refine_prompts: list[str] | None = None,
     ) -> None:
         if not self.enabled:
             return
@@ -169,6 +170,9 @@ class PreviewController:
             baseline_text = None
             if baseline_batch is not None and idx < len(baseline_batch) and baseline_batch[idx]:
                 baseline_text = baseline_batch[idx][0]
+            refine_prompt = None
+            if refine_prompts is not None and idx < len(refine_prompts):
+                refine_prompt = refine_prompts[idx]
             payload = payloads[idx]
             label = payload.get("display") or payload.get("base_key") or f"idx{idx}"
             _emit_preview_sample(
@@ -176,6 +180,7 @@ class PreviewController:
                 payload.get("prompt", ""),
                 raw_text,
                 baseline_text,
+                refine_prompt,
                 payload.get("expected_text"),
                 payload.get("expected_grid"),
                 worker_settings,
@@ -211,12 +216,12 @@ class RefineContext:
         prompts: list[str],
         texts_batch: list[list[str]],
         adaptive_cfg: AdaptiveConfig,  # kept for signature compatibility
-    ) -> list[list[str]]:
+    ) -> tuple[list[list[str]], list[str] | None]:
         if not self.enabled or not self.worker_settings or self.settings is None or self.generation is None:
-            return texts_batch
+            return texts_batch, None
         try:
             gen_kwargs = _generation_config_to_kwargs(self.generation)
-            return refine_span_corruption_batch(
+            refined, debug_prompts = refine_span_corruption_batch(
                 model,
                 tokenizer,
                 device,
@@ -225,13 +230,14 @@ class RefineContext:
                 settings=self.settings,
                 generation_kwargs=gen_kwargs,
             )
+            return refined, debug_prompts
         except Exception as exc:
             logger.warning(
                 "Refine pass failed; using drafts. Error: %s",
                 exc,
                 exc_info=True,
             )
-            return texts_batch
+            return texts_batch, None
 
 
 def timeout_handler(*_):
@@ -356,6 +362,7 @@ def _emit_preview_sample(
     prompt: str,
     raw_text: str,
     baseline_text: str | None,
+    refine_prompt: str | None,
     expected_text: str | None,
     expected_grid: list[list[int]] | None,
     worker_settings: dict[str, Any],
@@ -379,6 +386,9 @@ def _emit_preview_sample(
         prompt_preview = textwrap.shorten(prompt_s, width=prompt_width, placeholder="…") if prompt_s else ""
         if prompt_preview:
             print(f"    Prompt: {prompt_preview}")
+    if refine_prompt:
+        print("    Refine prompt:")
+        print(f"    {refine_prompt}")
 
     if show_grid:
         if not draw_grid_terminal:
@@ -394,17 +404,16 @@ def _emit_preview_sample(
                 print("    [Preview] Baseline grid unavailable (output_to_grid failed).")
                 print(f"    Baseline text: {repr(baseline_text)}")
 
-            if refined_grid is not None:
+            if refine_prompt and refined_grid is not None:
                 rendered_refined = draw_grid_terminal(refined_grid, title=f"Refined grid ({label})")
                 print(_indent_lines(rendered_refined))
-            elif raw_text:
+                if baseline_grid is not None:
+                    diff = _count_grid_differences(baseline_grid, refined_grid)
+                    if diff is not None:
+                        print(f"    Δ pixels baseline→refined: {diff}")
+            elif refine_prompt and raw_text:
                 print("    [Preview] Refined grid unavailable (output_to_grid failed).")
                 print(f"    Refined text: {repr(raw_text)}")
-
-            if baseline_grid is not None and refined_grid is not None:
-                diff = _count_grid_differences(baseline_grid, refined_grid)
-                if diff is not None:
-                    print(f"    Δ pixels baseline→refined: {diff}")
 
             if expected_grid:
                 rendered_target = draw_grid_terminal(expected_grid, title=f"Target grid ({label})")
@@ -1477,7 +1486,7 @@ def _execute_inference_batches(
             adaptive=adaptive_cfg,
         )
         baseline_batch = [row[:] for row in texts_batch]
-        texts_batch = refine_context.apply(
+        texts_batch, debug_prompts = refine_context.apply(
             model,
             tokenizer,
             device,
@@ -1485,7 +1494,7 @@ def _execute_inference_batches(
             texts_batch,
             adaptive_cfg,
         )
-        preview_controller.process_batch(payloads, texts_batch, worker_settings, baseline_batch)
+        preview_controller.process_batch(payloads, texts_batch, worker_settings, baseline_batch, debug_prompts)
         for idx, payload in enumerate(payloads):
             key = (payload["base_key"], payload["out_index"])
             texts_map[key] = texts_batch[idx] if idx < len(texts_batch) else [""]

@@ -254,6 +254,20 @@ def _resolve_pretraining_seed(training_cfg: dict[str, Any]) -> int | None:
     return None
 
 
+def _resolve_pretrained_output_dir(base_dir: Path, model_basename: str, training_cfg: dict[str, Any]) -> Path:
+    flat_flag = training_cfg.get("pretraining_flat_dir")
+    if flat_flag is None:
+        flat_flag = os.environ.get("PRETRAINING_FLAT_DIR")
+    if _truthy(flat_flag):
+        return base_dir
+
+    subdir_override = training_cfg.get("pretraining_subdir")
+    if isinstance(subdir_override, str) and subdir_override.strip():
+        return base_dir / subdir_override.strip()
+
+    return base_dir / model_basename
+
+
 def _build_pretraining_dataset(records: list[dict[str, Any]]):
     try:
         from datasets import Dataset  # type: ignore
@@ -1310,6 +1324,19 @@ def _process_single_prediction(
         )
         return []
 
+    combine_dec, combine_tail = _extract_combine_chain(decoder)
+    if combine_dec is not None:
+        combine_results = _process_combine_prediction(
+            task_key,
+            parsed,
+            combine_dec,
+            combine_tail,
+            counters,
+            state,
+        )
+        if combine_results is not None:
+            return combine_results
+
     final_grid = apply_decoder_description(parsed, decoder)
     if not is_valid_prediction(final_grid):
         if config.DEBUG_MODE or config.VERBOSE_LOGGING:
@@ -1456,6 +1483,92 @@ def _decode_mixup_predictions(
     while len(split_keys) < len(decoded_list):
         split_keys.append(None)
     return list(zip(split_keys, decoded_list, strict=False))
+
+
+def _extract_combine_chain(decoder: dict[str, Any]) -> tuple[dict[str, Any] | None, list[dict[str, Any]] | None]:
+    if not isinstance(decoder, dict):
+        return None, None
+    if decoder.get("type") == "combine":
+        return decoder, []
+    if decoder.get("type") == "chain":
+        sequence = decoder.get("sequence") or []
+        if sequence and isinstance(sequence[0], dict) and sequence[0].get("type") == "combine":
+            tail = [s for s in sequence[1:] if isinstance(s, dict)]
+            return sequence[0], tail
+    return None, None
+
+
+def _compose_decoder_from_sequence(sequence: list[dict[str, Any]] | None) -> dict[str, Any] | None:
+    if not sequence:
+        return None
+    if len(sequence) == 1:
+        return sequence[0]
+    return {"type": "chain", "sequence": sequence}
+
+
+def _decode_combine_predictions(
+    parsed: Any,
+    combine_desc: dict[str, Any],
+) -> tuple[list[list[list[int]]], list[list[int]] | None]:
+    try:
+        from .augmentation_framework import AugmentationManager
+
+        mgr = AugmentationManager()
+        aug = mgr.augmentations.get("combine")
+        if not aug:
+            return [], None
+        decoded_list, combined = aug.apply_decoder_multi_task(parsed, combine_desc)
+        return decoded_list or [], combined
+    except Exception as exc:
+        debug_print(f"combine multi-task decode failed: {exc}")
+        return [], None
+
+
+def _apply_decoder_sequence(grid: Any, decoder_desc: dict[str, Any] | None) -> Any:
+    if decoder_desc is None:
+        return grid
+    try:
+        return apply_decoder_description(grid, decoder_desc)
+    except Exception as exc:
+        debug_print(f"Failed to apply chained decoder after combine split: {exc}")
+        return grid
+
+
+def _process_combine_prediction(
+    task_key: str,
+    parsed: Any,
+    combine_dec: dict[str, Any],
+    post_sequence: list[dict[str, Any]] | None,
+    counters: dict[str, Any],
+    state: PostprocessState,
+) -> list[Any] | None:
+    decoded_list, combined = _decode_combine_predictions(parsed, combine_dec)
+    if not decoded_list and combined is None:
+        return None
+
+    tail_decoder = _compose_decoder_from_sequence(post_sequence)
+    expected = len(combine_dec.get("original_sizes") or [])
+    splits_success = len(decoded_list) > 1 or (expected > 1 and len(decoded_list) == expected)
+
+    final_candidates: list[Any] = []
+    if splits_success:
+        for grid in decoded_list:
+            processed = _apply_decoder_sequence(grid, tail_decoder)
+            if not is_valid_prediction(processed):
+                continue
+            _record_valid_prediction(counters, state)
+            final_candidates.append(processed)
+        if final_candidates:
+            return final_candidates
+
+    if combined is not None:
+        fallback = _apply_decoder_sequence(combined, tail_decoder)
+        if is_valid_prediction(fallback):
+            _record_valid_prediction(counters, state)
+            return [fallback]
+        return []
+
+    return None
 
 
 def _scaling_postprocess_wrapper(
@@ -2167,6 +2280,21 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
         print("⚠️ Pretraining skipped: no records available after sampling.")
         return mc.model_path
 
+    refine_cfg = (training_cfg or {}).get("refine") or {}
+    refine_mode = str(refine_cfg.get("mode") or "").strip().lower()
+    if refine_cfg.get("enabled") and refine_mode in {"span_corruption", "span-corruption", "scr"}:
+        train_prob = float(refine_cfg.get("train_prob", 1.0) or 0.0)
+        train_prob = min(max(train_prob, 0.0), 1.0)
+        if train_prob > 0.0:
+            records = _apply_refine_training_span_corruption(
+                records,
+                refine_cfg,
+                rng=rng,
+                train_prob=train_prob,
+                model_path=mc.model_path,
+                log_summary=False,
+            )
+
     try:
         dataset = _build_pretraining_dataset(records)
     except PretrainingLoadError as exc:
@@ -2212,7 +2340,8 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
 
     pretrained_root = Path(os.environ.get("ARC_PRETRAINED_DIR") or "model_pretrained").expanduser()
     pretrained_root.mkdir(parents=True, exist_ok=True)
-    target_dir = (pretrained_root / mc.model_basename).resolve()
+    target_dir = _resolve_pretrained_output_dir(pretrained_root, mc.model_basename, training_cfg or {}).resolve()
+    target_dir.mkdir(parents=True, exist_ok=True)
     target_dir_str = str(target_dir)
     args["metrics_output"] = os.path.join(target_dir_str, "pretraining_metrics.json")
     print(f"  • Output directory: {target_dir_str}")

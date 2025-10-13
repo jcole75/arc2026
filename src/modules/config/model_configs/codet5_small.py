@@ -88,7 +88,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_noise_scale": 0.001,
         # Refine training configuration
         "refine": {
-            "enabled": True,
+            "enabled": False,
             "mode": "span_corruption",
             "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
             "iterative_steps": 8,
@@ -136,7 +136,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_oom_retries": 5,  # Maximum number of OOM retry attempts
         "refine": {
             "during": {
-                "enabled": True,  # allow inference-time refine (overrides training.refine if desired)
+                "enabled": False,  # allow inference-time refine (overrides training.refine if desired)
                 "iterative_steps": 8,
                 "mask_frac_start": 0.60,
                 "mask_frac_end": 0.60,
@@ -148,7 +148,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "debug": True,
             },
             "after_vote": {
-                "enabled": True,
+                "enabled": False,
                 "model_path": None,  # override refine model; defaults to first in MODEL_PATHS or RELOAD_PATH
                 "top_k": 2,  # number of top-voted unique predictions to refine per task
                 "iterative_steps": 8,
