@@ -8,6 +8,7 @@ torchvision
 # Hugging Face ecosystem
 transformers
 accelerate
+peft
 datasets
 huggingface-hub
 safetensors
@@ -31,5 +32,7 @@ optax
 # Utilities
 tqdm
 tomli; python_version < "3.11"
+
+muon-optimizer
 
 # Cluster-specific binaries live in requirements.cluster.txt
