@@ -25,6 +25,10 @@ MODEL_CONFIG: dict[str, Any] = {
             "device_map": "auto",
             "allow_multi_process": False,
         },
+        "prompt_settings": {
+            "general_prefix": "",
+            "refine_prefix": "",
+        },
     },
     "training": {
         "self_ensemble_count": 1,

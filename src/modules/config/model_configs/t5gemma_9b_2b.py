@@ -44,6 +44,10 @@ MODEL_CONFIG: dict[str, Any] = {
             },
         },
     },
+    "prompt_settings": {
+        "general_prefix": "<S> ",
+        "refine_prefix": "<X> ",
+    },
     "training": {
         "self_ensemble_count": 1,
         "task_group_size": None,

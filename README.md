@@ -178,6 +178,7 @@ enabled you’ll see `[Refine SCR] step …` progress for each iteration.
 - Training hyperparameters and mixed precision
 - Optional LoRA adapter knobs (`training.lora`) with defaults in each model config
 - Optional model-parallel hints (`general.model_parallel`) for single-process sharding across multiple GPUs
+- Prompt prefix controls (`general.prompt_settings`) to prepend task vs. refine tokens (e.g., `<S>`/`<X>` for UL2-style T5)
 - Inference parameters and beam search
 - Filtering thresholds and confidence voting
 - Test mode settings and dataset limits

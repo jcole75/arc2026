@@ -17,6 +17,34 @@ FINAL_KEYWORD = "final:"
 DEFAULT_CAUSAL_OUTPUT_LABEL = "Output:"
 
 
+def _normalize_prefix(prefix: str | None) -> str:
+    return str(prefix or "")
+
+
+def ensure_general_prompt_prefix(prompt: str | None, general_prefix: str, refine_prefix: str = "") -> str:
+    """Ensure prompts include the general prefix unless they already start with the refine prefix."""
+    text = "" if prompt is None else str(prompt)
+    general = _normalize_prefix(general_prefix)
+    refine = _normalize_prefix(refine_prefix)
+    if not general:
+        return text
+    if text.startswith(general) or (refine and text.startswith(refine)):
+        return text
+    return f"{general}{text}"
+
+
+def ensure_refine_prompt_prefix(prompt: str | None, general_prefix: str, refine_prefix: str) -> str:
+    """Swap any general prefix for the refine prefix (or add if missing)."""
+    text = "" if prompt is None else str(prompt)
+    general = _normalize_prefix(general_prefix)
+    refine = _normalize_prefix(refine_prefix) or general
+    if general and text.startswith(general):
+        text = text[len(general) :]
+    if refine and not text.startswith(refine):
+        text = f"{refine}{text}"
+    return text
+
+
 def looks_like_refine_prompt(prompt: str | None) -> bool:
     """Heuristic detection for Refiner-style prompts (matches legacy logic)."""
     if not isinstance(prompt, str):
@@ -86,6 +114,8 @@ __all__ = [
     "REFINE_SEP",
     "build_refine_prompt",
     "compute_refine_flags",
+    "ensure_general_prompt_prefix",
+    "ensure_refine_prompt_prefix",
     "looks_like_refine_prompt",
     "prepare_causal_prompt_with_target",
 ]

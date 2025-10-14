@@ -30,7 +30,12 @@ from .distributed_executor import predict_distributed, train_distributed
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid
 from .pretraining_loader import PretrainingLoadError, load_pretraining_records
-from .refine_utils import build_refine_prompt
+from .refine_utils import (
+    build_refine_prompt,
+    ensure_general_prompt_prefix,
+    ensure_refine_prompt_prefix,
+    looks_like_refine_prompt,
+)
 from .span_corruption_refine import SpanCorruptionRefineSettings, build_scr_training_example, refine_grid_predictions
 from .scaling_logging import SCALING_CSV_COLUMNS, PhaseContext, ScalingMetricsCollector, resolve_task_log_dir
 from .scaling_utils import (
@@ -430,10 +435,18 @@ def _normalize_window_tuple(value, default: tuple[int, ...] = (5, 4, 3, 2, 1)) -
         return default
 
 
-def _build_uncertainty_training_prompt(base_prompt: str, corrupted_answer: str) -> str:
-    base = (base_prompt or "").rstrip()
+def _build_uncertainty_training_prompt(
+    base_prompt: str,
+    corrupted_answer: str,
+    *,
+    general_prefix: str = "",
+    refine_prefix: str = "",
+) -> str:
+    base_with_prefix = ensure_general_prompt_prefix(base_prompt, general_prefix, refine_prefix)
+    base = base_with_prefix.rstrip()
     prompt = f"{base} {SEP} {REFINE_ANSWER_PREFIX} {corrupted_answer} {FINAL_PREFIX}"
-    return re.sub(r"\s+", " ", prompt).strip()
+    prompt = re.sub(r"\s+", " ", prompt).strip()
+    return ensure_refine_prompt_prefix(prompt, general_prefix, refine_prefix)
 
 
 def _select_uncertainty_training_spans_for_row(
@@ -561,6 +574,8 @@ def _build_uncertainty_training_example(
 
 
 def _apply_refine_training_mask(ttt_items, refine_cfg: dict, *, rng: random.Random, train_prob: float):
+    general_prefix = str(refine_cfg.get("_prompt_general_prefix") or "")
+    refine_prefix = str(refine_cfg.get("_prompt_refine_prefix") or general_prefix)
     tok = None
     mask_frac = _resolve_mask_fraction(refine_cfg, 0.5)
     add_conf = bool(refine_cfg.get("add_confidence_masks"))
@@ -586,6 +601,7 @@ def _apply_refine_training_mask(ttt_items, refine_cfg: dict, *, rng: random.Rand
         if target is None or rng.random() > train_prob:
             new_items.append(it)
             continue
+        prompt = ensure_general_prompt_prefix(prompt, general_prefix, refine_prefix)
         draft = _mask_answer_text(
             target,
             mask_frac,
@@ -594,6 +610,7 @@ def _apply_refine_training_mask(ttt_items, refine_cfg: dict, *, rng: random.Rand
             mask_token_str=mask_tok_str,
         )
         refine_prompt = build_refine_prompt(prompt, draft)
+        refine_prompt = ensure_refine_prompt_prefix(refine_prompt, general_prefix, refine_prefix)
         if as_dict:
             ne = dict(it)
             ne["prompt"] = refine_prompt
@@ -612,6 +629,8 @@ def _apply_refine_training_span_corruption(
     model_path: str,
     log_summary: bool = False,
 ):
+    general_prefix = str(refine_cfg.get("_prompt_general_prefix") or "")
+    refine_prefix = str(refine_cfg.get("_prompt_refine_prefix") or general_prefix)
     tokenizer_path = refine_cfg.get("tokenizer_path") or model_path
     try:
         from transformers import AutoTokenizer  # type: ignore
@@ -647,6 +666,7 @@ def _apply_refine_training_span_corruption(
         if target is None or rng.random() > train_prob:
             new_items.append(it)
             continue
+        prompt = ensure_general_prompt_prefix(prompt, general_prefix, refine_prefix)
 
         np_rng = np.random.default_rng(rng.randint(0, 1 << 32))
         example = build_scr_training_example(prompt, target, tokenizer, settings, rng=np_rng)
@@ -654,6 +674,7 @@ def _apply_refine_training_span_corruption(
             new_items.append(it)
             continue
         refine_prompt, target_text = example
+        refine_prompt = ensure_refine_prompt_prefix(refine_prompt, general_prefix, refine_prefix)
         if as_dict:
             ne = dict(it)
             ne["prompt"] = refine_prompt
@@ -692,6 +713,8 @@ def _apply_refine_training_uncertainty(ttt_items, refine_cfg: dict, *, rng: rand
     windows_raw = unc_cfg.get("train_windows") or unc_cfg.get("windows") or (5, 4, 3, 2, 1)
     windows = _normalize_window_tuple(windows_raw)
 
+    general_prefix = str(refine_cfg.get("_prompt_general_prefix") or "")
+    refine_prefix = str(refine_cfg.get("_prompt_refine_prefix") or general_prefix)
     as_dict = isinstance(ttt_items, list) and ttt_items and isinstance(ttt_items[0], dict)
     new_items = []
     for it in ttt_items:
@@ -703,6 +726,7 @@ def _apply_refine_training_uncertainty(ttt_items, refine_cfg: dict, *, rng: rand
         if target is None or rng.random() > train_prob:
             new_items.append(it)
             continue
+        prompt = ensure_general_prompt_prefix(prompt, general_prefix, refine_prefix)
         grid = output_to_grid(target)
         if grid is None:
             new_items.append(it)
@@ -718,7 +742,12 @@ def _apply_refine_training_uncertainty(ttt_items, refine_cfg: dict, *, rng: rand
             new_items.append(it)
             continue
         corrupted, target_text = example
-        refine_prompt = _build_uncertainty_training_prompt(prompt, corrupted)
+        refine_prompt = _build_uncertainty_training_prompt(
+            prompt,
+            corrupted,
+            general_prefix=general_prefix,
+            refine_prefix=refine_prefix,
+        )
         if as_dict:
             ne = dict(it)
             ne["prompt"] = refine_prompt
@@ -736,6 +765,10 @@ def apply_refine_training(ttt_items, model_path_for_config: str):
         refine_cfg = model_settings.get("training", {}).get("refine", {})
         if not refine_cfg or not refine_cfg.get("enabled"):
             return ttt_items
+        prompt_general_prefix, prompt_refine_prefix = _get_prompt_prefixes_for_model(model_path_for_config)
+        refine_cfg = dict(refine_cfg)
+        refine_cfg["_prompt_general_prefix"] = prompt_general_prefix
+        refine_cfg["_prompt_refine_prefix"] = prompt_refine_prefix
         train_prob = float(refine_cfg.get("train_prob", 1.0) or 0.0)
         train_prob = min(max(train_prob, 0.0), 1.0)
         seed = refine_cfg.get("seed")
@@ -819,6 +852,8 @@ def refine_after_vote_enhancement(
     )
     model.eval()
 
+    prompt_general_prefix, prompt_refine_prefix = _get_prompt_prefixes_for_model(refine_model_path)
+
     default_settings = SpanCorruptionRefineSettings(steps=steps, top_k=max(1, int(top_k)))
     min_mask = _coerce_pct(rfv_settings.get("mask_frac_start"), default_settings.min_mask_pct)
     max_mask = _coerce_pct(rfv_settings.get("mask_frac_end"), default_settings.max_mask_pct)
@@ -876,7 +911,8 @@ def refine_after_vote_enhancement(
         task = all_task_data.get(task_key)
         if not task:
             continue
-        prompt = makeprompt(task).rstrip() + " "
+        prompt_raw = makeprompt(task)
+        prompt = ensure_general_prompt_prefix(prompt_raw, prompt_general_prefix, prompt_refine_prefix).rstrip() + " "
         uniques: list[list[int]] = []
         for grid in predictions:
             if is_grid(grid) and grid not in uniques:
@@ -993,6 +1029,9 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
     settings.update(_collect_base_inference_settings(model_settings, model_path, airv_enabled))
     settings.update(_collect_preview_settings(model_settings, model_path))
     settings.update(_collect_refine_settings(model_settings))
+    general_prefix, refine_prefix = _get_prompt_prefixes_for_model(model_path)
+    settings["prompt_general_prefix"] = general_prefix
+    settings["prompt_refine_prefix"] = refine_prefix
 
     solutions_path = get_solutions_path(config.DATA_PATH)
     if solutions_path:
@@ -1790,6 +1829,8 @@ class ModelContext:
     model_averaging: bool
     ensemble: dict[str, Any]
     scaling_enabled_for_model: bool
+    prompt_general_prefix: str
+    prompt_refine_prefix: str
 
 
 @dataclass
@@ -1923,6 +1964,15 @@ def _format_coda_quality_preset(settings: dict[str, Any]) -> str | None:
 # -----------------------------------------------------------------------------
 # Helper utilities (pure or side-effect light)
 # -----------------------------------------------------------------------------
+
+def _get_prompt_prefixes_for_model(model_path: str) -> tuple[str, str]:
+    settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
+    general_block = settings.get("general", {}) or {}
+    prompt_cfg = general_block.get("prompt_settings") or {}
+    general_prefix = str(prompt_cfg.get("general_prefix") or "")
+    refine_prefix = str(prompt_cfg.get("refine_prefix") or general_prefix)
+    return general_prefix, refine_prefix
+
 
 def _model_getter(current_model_settings: dict, model_path: str):
     """Return a closure to fetch nested settings consistently."""
@@ -2371,6 +2421,21 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
         print(f"⚠️ Pretraining skipped: {exc}")
         return mc.model_path
 
+    general_prefix = getattr(mc, "prompt_general_prefix", "")
+    refine_prefix = getattr(mc, "prompt_refine_prefix", general_prefix)
+    if general_prefix or refine_prefix:
+        try:
+            def _apply_prompt_prefixes(example):
+                prompt_text = ensure_general_prompt_prefix(example.get("prompt"), general_prefix, refine_prefix)
+                if looks_like_refine_prompt(prompt_text):
+                    prompt_text = ensure_refine_prompt_prefix(prompt_text, general_prefix, refine_prefix)
+                example["prompt"] = prompt_text
+                return example
+
+            dataset = dataset.map(_apply_prompt_prefixes)
+        except Exception as map_err:
+            print(f"⚠️ Pretraining prefix map failed: {map_err}")
+
     dataset_len = len(dataset)
     if dataset_len == 0:
         print("⚠️ Pretraining skipped: dataset empty after normalization.")
@@ -2510,6 +2575,8 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
     logged_model_idx = run_logger.log_model_start(model_path_current, current_model_settings)
     session_logger.log_model_usage(model_basename, current_model_settings)
 
+    prompt_general_prefix, prompt_refine_prefix = _get_prompt_prefixes_for_model(model_path_current)
+
     mc = ModelContext(
         model_idx=model_idx,
         model_path=model_path_current,
@@ -2532,6 +2599,8 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 (get_scaling_settings(model_path_current) or {}).get("enabled_default", False)
             )
         ),
+        prompt_general_prefix=prompt_general_prefix,
+        prompt_refine_prefix=prompt_refine_prefix,
     )
 
     print(

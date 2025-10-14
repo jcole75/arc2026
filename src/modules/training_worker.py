@@ -884,6 +884,18 @@ def _load_model_and_tokenizer(args, model_id: str):
     attn_impl = general_settings.get("attn_implementation")
     coda_enabled_cfg = bool(general_settings.get("coda_enabled"))
 
+    prompt_settings = general_settings.get("prompt_settings") or {}
+    prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
+    prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or prompt_general_prefix)
+    prompt_special_tokens: list[str] = []
+    for prefix in (prompt_general_prefix, prompt_refine_prefix):
+        trimmed = str(prefix or "").strip()
+        if not trimmed:
+            continue
+        token = trimmed.split()[0]
+        if token and token.startswith("<") and token.endswith(">") and token not in prompt_special_tokens:
+            prompt_special_tokens.append(token)
+
     model_kwargs = {"trust_remote_code": True}
     if attn_impl:
         model_kwargs["attn_implementation"] = attn_impl
@@ -1032,6 +1044,29 @@ def _load_model_and_tokenizer(args, model_id: str):
         except Exception as e:
             print(f"Label tokenizer fallback: {e}", flush=True)
             label_tok = tok
+
+    tokens_added = 0
+    if prompt_special_tokens:
+        try:
+            tokens_to_add = [tokn for tokn in prompt_special_tokens if tokn not in tok.get_vocab()]
+            if tokens_to_add:
+                tokens_added = tok.add_special_tokens({"additional_special_tokens": tokens_to_add})
+        except Exception as add_err:
+            print(f"Prompt token add warn: {add_err}", flush=True)
+            tokens_added = 0
+        if label_tok is not tok:
+            try:
+                tokens_to_add_label = [tokn for tokn in prompt_special_tokens if tokn not in label_tok.get_vocab()]
+                if tokens_to_add_label:
+                    label_tok.add_special_tokens({"additional_special_tokens": tokens_to_add_label})
+            except Exception as add_label_err:
+                print(f"Prompt token (label) warn: {add_label_err}", flush=True)
+
+    if tokens_added:
+        try:
+            model.resize_token_embeddings(len(tok))
+        except Exception as resize_err:
+            print(f"Token embedding resize warn: {resize_err}", flush=True)
 
     # Causal LM padding defaults
     if args.is_causal_lm and not getattr(args, "is_coda_model", False) and tok.pad_token is None:

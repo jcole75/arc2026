@@ -155,6 +155,11 @@ python3 main.py
 - Dependencies: `peft` is now part of both `requirements.txt` and `requirements.cluster.txt`; install the refreshed environment before enabling LoRA.
 - Each LoRA run logs a breakdown of adapter vs preserved-module trainable parameters so tweaking `r` or `modules_to_save` has an immediate, visible effect in the console.
 
+### Prompt Prefixes (optional)
+- Seq2seq models that expect UL2-style sentinels (e.g., T5 Gemma) can declare `general.prompt_settings` under their config. Set `general_prefix` for standard prompts and `refine_prefix` for refinement prompts. Both training and inference automatically prepend the right marker (`<S>`, `<X>`, etc.).
+- Prompts generated for pretraining, TTFT, inference, and after-vote refinement all receive the configured prefix. Refinement conversions (`training.refine`) swap the general prefix for the refine prefix so draft prompts start with the correct token.
+- Tokenizers automatically register any new bracketed tokens (e.g., `<S>`) and resize the model embeddings when needed, so no manual vocabulary edits are required.
+
 ### Model Parallelism (optional)
 - Large backbones (Gemma, LLaMA, etc.) now expose a `general.model_parallel` block. Set `enabled: True` and provide any Hugging Face `from_pretrained` kwargs you need (e.g. `device_map: "auto"`, `max_memory`, `offload_folder`, …).
 - The loader automatically skips those hints when `WORLD_SIZE > 1` (multi-process Accelerate launches) to avoid clashes with data-parallel sharding. To force model-parallel loading even in a multi-process job, add `allow_multi_process: True`.

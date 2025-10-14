@@ -19,7 +19,9 @@ from matplotlib import pyplot as plt
 from matplotlib.colors import ListedColormap, Normalize
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
+from src.modules import config
 from src.modules.grid_utils import makeprompt, output_to_grid, is_grid
+from src.modules.refine_utils import ensure_general_prompt_prefix
 
 # Use non-interactive backend for headless environments
 plt.switch_backend("Agg")
@@ -309,18 +311,32 @@ def _load_solutions(solutions_path: Optional[str]) -> Dict[str, Any]:
     return payload
 
 
+def _get_prompt_prefixes(model_path: str) -> Tuple[str, str]:
+    settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
+    general_settings = settings.get("general", {}) or {}
+    prompt_settings = general_settings.get("prompt_settings") or {}
+    general_prefix = str(prompt_settings.get("general_prefix") or "")
+    refine_prefix = str(prompt_settings.get("refine_prefix") or general_prefix)
+    return general_prefix, refine_prefix
+
+
 def build_eval_items(
     data_path: str,
     solutions_path: Optional[str],
     limit: Optional[int],
     seed: Optional[int],
+    model_path: Optional[str] = None,
 ) -> List[EvalItem]:
     dataset = _load_dataset(data_path, limit, seed)
     solutions = _load_solutions(solutions_path)
     items: List[EvalItem] = []
 
+    prefix_model_path = model_path or MODEL_FOLDER
+    general_prefix, refine_prefix = _get_prompt_prefixes(prefix_model_path)
+
     for task_id, task in dataset:
-        prompt = makeprompt(task).rstrip() + " "
+        prompt_raw = makeprompt(task)
+        prompt = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip() + " "
         prompt_clean = prompt.strip()
         gold_grid = None
 
@@ -670,7 +686,7 @@ def main() -> None:
     except Exception:
         pass
 
-    items = build_eval_items(args.data_path, args.solutions_path, args.limit, args.seed)
+    items = build_eval_items(args.data_path, args.solutions_path, args.limit, args.seed, args.model_folder)
     gen_kwargs = _prepare_generation_kwargs()
 
     print(f"Loaded {len(items)} evaluation tasks from {args.data_path}")

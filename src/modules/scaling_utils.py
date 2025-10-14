@@ -19,11 +19,13 @@ try:  # transformers is optional at runtime
 except Exception:  # pragma: no cover - allow environments without transformers
     AutoTokenizer = None  # type: ignore
 
+from . import config
 from .config import USE_FLAX, USE_TPU
 from .data_loader import load_data
 from .dataset_generator import make_datasets
 from .distributed_executor import predict_distributed
 from .grid_utils import makeprompt
+from .refine_utils import ensure_general_prompt_prefix
 from .scaling_logging import (
     SCALING_CSV_COLUMNS,
     PhaseContext,
@@ -36,6 +38,15 @@ from .submission_handler import make_submission
 
 
 TOKENIZER_CACHE: dict[str, Any] = {}
+
+
+def _get_prompt_prefixes(model_path: str) -> tuple[str, str]:
+    settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
+    general_settings = settings.get("general", {}) or {}
+    prompt_settings = general_settings.get("prompt_settings") or {}
+    general_prefix = str(prompt_settings.get("general_prefix") or "")
+    refine_prefix = str(prompt_settings.get("refine_prefix") or general_prefix)
+    return general_prefix, refine_prefix
 
 
 def _contains_unresolved_template(value: str | None) -> bool:
@@ -209,10 +220,12 @@ def _estimate_inference_token_stats(
     total_prompts = 0
     total_chars = 0
     total_tokens = 0
+    general_prefix, refine_prefix = _get_prompt_prefixes(model_path)
     for entry in inf_payload.values():
         for task in entry.get("tasks", []):
             try:
-                prompt = makeprompt(task).rstrip() + " "
+                prompt_raw = makeprompt(task)
+                prompt = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip() + " "
             except Exception:
                 prompt = ""
             total_prompts += 1

@@ -39,6 +39,7 @@ from transformers import AutoTokenizer
 from .augmentation_framework import get_n_augs_flexible
 from .config import SYMBOL_ENCODING, debug_print, verbose_print
 from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix
+from .refine_utils import ensure_general_prompt_prefix
 
 
 def get_token_count_estimate(text: str, tokenizer=None) -> int:
@@ -81,6 +82,24 @@ def make_datasets(
 
     # Initialize tokenizer for accurate token counting (if needed for filtering)
     tokenizer = None
+
+    prompt_general_prefix = ""
+    prompt_refine_prefix = ""
+    if model_path:
+        try:
+            model_settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
+            general_settings = model_settings.get("general", {}) or {}
+            prompt_settings = general_settings.get("prompt_settings") or {}
+            prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
+            prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or prompt_general_prefix)
+        except Exception:
+            prompt_general_prefix = ""
+            prompt_refine_prefix = ""
+
+    def _format_prompt(raw: str) -> str:
+        prefixed = ensure_general_prompt_prefix(raw, prompt_general_prefix, prompt_refine_prefix)
+        return prefixed.rstrip() + " "
+
     if enable_token_filtering and filter_tokens_early and model_path and not model_path.startswith("local-dummy"):
         try:
             tokenizer = AutoTokenizer.from_pretrained(model_path)
@@ -199,7 +218,7 @@ def make_datasets(
                         )
 
                         # Ensure prompt ends with space and answer starts with space
-                        prompt_formatted = prompt_str.rstrip() + " "  # Remove trailing whitespace, add single space
+                        prompt_formatted = _format_prompt(prompt_str)  # Remove trailing whitespace, add single space
 
                         ttt_total_generated += 1
 
@@ -268,7 +287,7 @@ def make_datasets(
                 original_task = train_data[task_key]
 
                 # Create the prompt string for filtering
-                prompt_str_for_filtering = makeprompt(original_task).rstrip() + " "
+                prompt_str_for_filtering = _format_prompt(makeprompt(original_task))
                 inference_total_generated += 1  # Count before filtering
 
                 # Token length filtering (only if token filtering is enabled and early filtering is True)
@@ -363,7 +382,7 @@ def make_datasets(
                         for aug_idx_loop, (aug, dec) in enumerate(
                             zip(augmented_task_dicts_list, decoder_descs_list, strict=False)
                         ):
-                            pr = makeprompt(aug).rstrip() + " "
+                            pr = _format_prompt(makeprompt(aug))
                             inference_total_generated += 1
 
                             if (
@@ -507,7 +526,7 @@ def make_datasets(
         for task_key, data in inference_data_dict.items():
             for i, (aug_task, decoder) in enumerate(zip(data.get("tasks", []), data.get("decs", []), strict=False)):
                 try:
-                    prompt = makeprompt(aug_task).rstrip() + " "
+                    prompt = _format_prompt(makeprompt(aug_task))
                     inference_debug_data.append(
                         {"key": f"{task_key}_aug_{i}", "prompt": prompt, "decoder": str(decoder)}
                     )

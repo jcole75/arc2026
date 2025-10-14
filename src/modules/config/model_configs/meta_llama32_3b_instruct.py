@@ -27,6 +27,10 @@ MODEL_CONFIG: dict[str, Any] = {
             "device_map": "auto",
             "allow_multi_process": False,
         },
+        "prompt_settings": {
+            "general_prefix": "",
+            "refine_prefix": "",
+        },
         # Optional forced-from-flax conversion settings (added for parity with small model)
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,

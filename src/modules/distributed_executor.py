@@ -33,6 +33,16 @@ else:
 import traceback
 
 from .grid_utils import makeprompt
+from .refine_utils import ensure_general_prompt_prefix
+
+
+def _get_prompt_prefixes(model_path: str) -> tuple[str, str]:
+    settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
+    general_settings = settings.get("general", {}) or {}
+    prompt_settings = general_settings.get("prompt_settings") or {}
+    general_prefix = str(prompt_settings.get("general_prefix") or "")
+    refine_prefix = str(prompt_settings.get("refine_prefix") or general_prefix)
+    return general_prefix, refine_prefix
 
 
 def _print_inference_runtime_overview(settings: dict[str, Any], num_workers: int) -> None:
@@ -540,12 +550,14 @@ def predict_distributed_flax(
 
     try:
         data = []
+        general_prefix, _ = _get_prompt_prefixes(model_path)
         for key in keys:
             if key in infer_data:
                 tasks = infer_data[key].get("tasks", [])
                 decs = infer_data[key].get("decs", [])
                 for i, task in enumerate(tasks):
-                    prompt = makeprompt(task).rstrip() + " "
+                    prompt_raw = makeprompt(task)
+                    prompt = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip() + " "
                     dec = str(decs[i] if i < len(decs) else {})
                     data.append({"prompt": prompt, "task_key": key, "decoder": dec})
         if not data:

@@ -44,6 +44,10 @@ MODEL_CONFIG: dict[str, Any] = {
             },
         },
     },
+    "prompt_settings": {
+        "general_prefix": "<S> ",
+        "refine_prefix": "<X> ",
+    },
     "training": {
         "self_ensemble_count": env_mod.SE if hasattr(env_mod, "SE") else 1,
         "task_group_size": None,

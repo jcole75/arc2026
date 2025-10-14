@@ -41,12 +41,14 @@ apply_t5gemma_config_patch("inference_worker")
 try:
     from . import config
     from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
+    from .refine_utils import ensure_general_prompt_prefix
     from .span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from .transformations import mix_augms
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import config
     from grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
+    from refine_utils import ensure_general_prompt_prefix
     from span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from transformations import mix_augms
 
@@ -467,12 +469,17 @@ class _ModelLoader:
         self.settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
         self.general_settings = self.settings.get("general", {}) or {}
         self.device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
+        prompt_settings = self.general_settings.get("prompt_settings") or {}
+        self.prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
+        self.prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or self.prompt_general_prefix)
+        self._prompt_tokens_added = False
 
     def load(self):
         load_path = self._resolve_load_path()
         tokenizer = self._initialize_tokenizer(load_path)
         model_kwargs = self._build_model_kwargs(load_path)
         model = self._create_model(load_path, model_kwargs, tokenizer)
+        self._resize_token_embeddings_if_needed(model, tokenizer)
         model = self._finalize_model(model_kwargs, model)
         return model, tokenizer, self.device
 
@@ -498,7 +505,26 @@ class _ModelLoader:
     def _initialize_tokenizer(self, load_path: str):
         sampling = self.tokenizer_dropout_enabled and self.tokenizer_dropout_rate > 0
         extra = {"enable_sampling": True, "alpha": float(self.tokenizer_dropout_rate)} if sampling else {}
-        return AutoTokenizer.from_pretrained(load_path, trust_remote_code=True, **extra)
+        tokenizer = AutoTokenizer.from_pretrained(load_path, trust_remote_code=True, **extra)
+        special_tokens = self._collect_prompt_special_tokens()
+        if special_tokens:
+            tokens_to_add = [tok for tok in special_tokens if tok not in tokenizer.get_vocab()]
+            if tokens_to_add:
+                with suppress(Exception):
+                    tokenizer.add_special_tokens({"additional_special_tokens": tokens_to_add})
+                    self._prompt_tokens_added = True
+        return tokenizer
+
+    def _collect_prompt_special_tokens(self) -> list[str]:
+        tokens: list[str] = []
+        for prefix in (self.prompt_general_prefix, self.prompt_refine_prefix):
+            trimmed = str(prefix or "").strip()
+            if not trimmed:
+                continue
+            token = trimmed.split()[0]
+            if token and token.startswith("<") and token.endswith(">") and token not in tokens:
+                tokens.append(token)
+        return tokens
 
     # ---- model kwargs -----------------------------------------------------
 
@@ -556,6 +582,16 @@ class _ModelLoader:
             tokenizer.padding_side = "right" if self.general_settings.get("coda_enabled") else "left"
             return model
         return self._load_seq2seq_model(load_path, model_kwargs)
+
+    def _resize_token_embeddings_if_needed(self, model, tokenizer) -> None:
+        if not getattr(self, "_prompt_tokens_added", False):
+            return
+        if not hasattr(model, "resize_token_embeddings"):
+            return
+        try:
+            model.resize_token_embeddings(len(tokenizer))
+        except Exception:
+            pass
 
     def _load_causal_model(self, load_path: str, model_kwargs: dict[str, Any]):
         try:
@@ -1400,6 +1436,8 @@ def _collect_inference_payloads(
 ) -> tuple[list[dict[str, Any]], list[str]]:
     registry: list[dict[str, Any]] = []
     prompts_global: list[str] = []
+    general_prefix = str(worker_settings.get("prompt_general_prefix") or "")
+    refine_prefix = str(worker_settings.get("prompt_refine_prefix") or general_prefix)
     items = infer_data.items()
     iterator = tqdm.tqdm(items, desc="Rank 0 Collect", unit="task") if rank == 0 else items
     for task_key, task_data in iterator:
@@ -1418,7 +1456,8 @@ def _collect_inference_payloads(
         if not mixed_tasks:
             continue
         for index, task in enumerate(mixed_tasks):
-            prompt = makeprompt(task).rstrip() + " "
+            prompt_raw = makeprompt(task)
+            prompt = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip() + " "
             if not prompt or "[prompt_error]" in prompt:
                 continue
             expected_text, expected_grid = _extract_expected_output(task)
