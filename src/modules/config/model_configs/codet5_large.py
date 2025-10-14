@@ -44,9 +44,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 5 if not env_mod.USE_FLAX else 3,
         "lora": {
-            "enabled": False,
+            "enabled": True,
             "r": 16,
             "alpha": 32,
             "dropout": 0.05,

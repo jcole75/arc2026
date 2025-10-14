@@ -19,7 +19,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_input_length": 3400,
+        "max_input_length": 2900,
         "max_target_length": 600,
         "max_generation_length": 600,
         "enable_token_filtering": True,
@@ -44,7 +44,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 1,
+        "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
         "lora": {
             "enabled": False,
             "r": 16,
