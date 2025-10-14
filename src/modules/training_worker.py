@@ -823,15 +823,33 @@ def _apply_lora_if_enabled(model, args):
     if bool(getattr(args, "lora_use_dora", False)):
         lora_kwargs["use_dora"] = True
 
-    lora_config = LoraConfig(**lora_kwargs)
+    def _apply_with_config(config_kwargs, *, fallback=False):
+        cfg = LoraConfig(**config_kwargs)
+        print(
+            ("Retrying LoRA with automatic target detection: " if fallback else "Applying LoRA adapters: ")
+            + f"r={cfg.r}, alpha={cfg.lora_alpha}, dropout={cfg.lora_dropout}, "
+            f"target_modules={config_kwargs.get('target_modules') or 'auto'}",
+            flush=True,
+        )
+        return cfg
 
-    print(
-        "Applying LoRA adapters: "
-        f"r={lora_config.r}, alpha={lora_config.lora_alpha}, dropout={lora_config.lora_dropout}, "
-        f"target_modules={target_modules or 'auto'}",
-        flush=True,
-    )
-    model = get_peft_model(model, lora_config)
+    lora_config = _apply_with_config(lora_kwargs)
+
+    try:
+        model = get_peft_model(model, lora_config)
+    except ValueError as err:
+        message = str(err)
+        missing_targets = target_modules and "No modules were targeted for adaptation" in message
+        if not missing_targets:
+            raise
+        print(
+            "LoRA warning: target modules "
+            f"{target_modules} not found in model. Falling back to automatic selection.",
+            flush=True,
+        )
+        lora_kwargs.pop("target_modules", None)
+        lora_config = _apply_with_config(lora_kwargs, fallback=True)
+        model = get_peft_model(model, lora_config)
     if hasattr(model, "print_trainable_parameters"):
         try:
             model.print_trainable_parameters()

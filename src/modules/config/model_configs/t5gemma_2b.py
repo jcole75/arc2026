@@ -59,7 +59,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "dropout": 0.05,
             "bias": "none",
             "task_type": "seq2seq_lm",
-            "target_modules": ["q", "v"],
+            "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"],
             "modules_to_save": ["lm_head"],
         },
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
