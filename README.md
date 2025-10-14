@@ -71,6 +71,7 @@ Our solution uses a sophisticated approach combining multiple advanced technique
 - **TPU/GPU Support**: Both PyTorch and Flax/JAX implementations
 - **Distributed Processing**: Multi-GPU training and inference support
 - **Test-Time Training (TTT)**: Dynamic fine-tuning during inference
+- **LoRA Adapters**: Optional PEFT-based adapters controlled per model via `training.lora` for lightweight updates
 - **Confidence Filtering**: Intelligent task filtering based on prediction confidence
 - **Ensemble Methods**: Multiple model runs with sophisticated voting
 
@@ -175,11 +176,19 @@ enabled you’ll see `[Refine SCR] step …` progress for each iteration.
 #### Configurable Settings
 - Model paths and settings (environment-aware)
 - Training hyperparameters and mixed precision
+- Optional LoRA adapter knobs (`training.lora`) with defaults in each model config
 - Inference parameters and beam search
 - Filtering thresholds and confidence voting
 - Test mode settings and dataset limits
 - TPU/GPU preferences and distributed settings
 - Span-corruption refinement schedule (training, during inference, after-vote)
+
+#### LoRA Adapters
+- Every model config now exposes a `training.lora` block (disabled by default) showing recommended ranks, dropout, and target modules for that architecture.
+- Set `training.lora.enabled` to `True` (either in the config file or via notebook overrides) to activate PEFT; the orchestrator threads these flags through pretraining, TTFT, and standard training alike.
+- When enabled, the worker wraps the model with `peft.LoraConfig`, keeps specified `modules_to_save` (e.g., `lm_head`), and prints trainable parameter counts for quick sanity checks.
+- `peft` is already listed in `requirements.txt` / `requirements.cluster.txt`; install the updated dependencies before running with adapters.
+- At save time the worker calls `merge_and_unload()` so the final checkpoint already includes the LoRA deltas—no changes are required in inference or AIRV flows.
 
 #### Selecting Model Config Modules
 Model definitions now live under `src/modules/config/model_configs/`. To choose which ones load, set

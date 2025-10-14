@@ -147,6 +147,13 @@ python3 main.py
 - Add `training.pretraining_flat_dir: True` (or `PRETRAINING_FLAT_DIR=1`) to write checkpoints directly into `ARC_PRETRAINED_DIR` instead of creating a model-named subdirectory.
 - When any source is configured, the pipeline automatically runs pretraining ahead of TTT/inference and loads the resulting checkpoint (default location `${ARC_PRETRAINED_DIR}/<model_basename>`, or `ARC_PRETRAINED_DIR` itself when the flat flag is set).
 
+### LoRA Adapters (optional)
+- Every standalone model config under `src/modules/config/model_configs/` now ships with a `training.lora` section describing the suggested rank, scaling, dropout, and target modules for that architecture. The block is disabled by default.
+- Toggle adapters by setting `training.lora.enabled: True` (directly in the config, through `MODEL_CONFIG_OVERRIDES`, or from the Kaggle notebook overrides). The orchestrator automatically threads the flags through pretraining, TTFT, and main training runs—no additional wiring is required.
+- Extra keys map to `peft.LoraConfig` (`r`, `alpha`, `dropout`, `bias`, `task_type`, `target_modules`, `modules_to_save`, `rank_pattern`, `layers_to_transform`, `use_dora`, etc.). Unsupported values raise a `ValueError` before launch so mistakes surface early.
+- The training worker wraps the model with PEFT, reports the fraction of trainable parameters, and, before saving, calls `merge_and_unload()` so the generated checkpoint is a plain Hugging Face model. Inference, AIRV, and ensemble code paths therefore continue to load the merged weights without needing PEFT at runtime.
+- Dependencies: `peft` is now part of both `requirements.txt` and `requirements.cluster.txt`; install the refreshed environment before enabling LoRA.
+
 ### Automatic Settings
 These are set automatically based on environment:
 
