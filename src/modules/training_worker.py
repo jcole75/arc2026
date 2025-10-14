@@ -706,6 +706,140 @@ def _load_flax_params_into(model, model_id: str, load_fn):
     return model
 
 
+def _normalize_lora_list(items) -> list[str] | None:
+    if not items:
+        return None
+    normalized: list[str] = []
+    for item in items:
+        if item is None:
+            continue
+        text = str(item).strip()
+        if not text:
+            continue
+        normalized.append(text)
+    return normalized or None
+
+
+def _normalize_lora_layers(items) -> list[int] | None:
+    if not items:
+        return None
+    layers: list[int] = []
+    for item in items:
+        if item is None:
+            continue
+        text = str(item).strip()
+        if not text:
+            continue
+        try:
+            layers.append(int(text))
+        except Exception:
+            raise ValueError(f"LoRA layer value '{text}' is not an integer.")
+    return layers or None
+
+
+def _parse_lora_rank_pattern(spec: str | None) -> dict[str, int] | None:
+    if not spec:
+        return None
+    try:
+        payload = json.loads(spec)
+    except Exception as exc:
+        raise ValueError(f"Failed to parse LoRA rank_pattern JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("LoRA rank_pattern must decode to an object/dict.")
+    pattern: dict[str, int] = {}
+    for key, value in payload.items():
+        if value is None:
+            continue
+        try:
+            pattern[str(key)] = int(value)
+        except Exception as exc:
+            raise ValueError(f"LoRA rank for '{key}' must be an integer: {exc}") from exc
+    return pattern or None
+
+
+def _apply_lora_if_enabled(model, args):
+    if not getattr(args, "use_lora", False):
+        return model
+    try:
+        from peft import LoraConfig, TaskType, get_peft_model  # type: ignore
+    except ImportError as exc:
+        raise ImportError("LoRA requested but the 'peft' package is not installed. Install via `pip install peft`.") from exc
+
+    target_modules = _normalize_lora_list(getattr(args, "lora_target_modules", None))
+    modules_to_save = _normalize_lora_list(getattr(args, "lora_modules_to_save", None))
+    layers_to_transform = _normalize_lora_layers(getattr(args, "lora_layers_to_transform", None))
+    rank_pattern = _parse_lora_rank_pattern(getattr(args, "lora_rank_pattern", None))
+    layers_pattern = getattr(args, "lora_layers_pattern", None)
+    scaling = getattr(args, "lora_scaling", None)
+
+    init_spec = getattr(args, "lora_init_lora_weights", None)
+    init_lora_weights: bool | str | None
+    if init_spec is None:
+        init_lora_weights = None
+    else:
+        txt = str(init_spec).strip().lower()
+        if txt in {"true", "1", "yes", "y"}:
+            init_lora_weights = True
+        elif txt in {"false", "0", "no", "n"}:
+            init_lora_weights = False
+        else:
+            init_lora_weights = str(init_spec)
+
+    if getattr(args, "lora_task_type", None):
+        raw = str(args.lora_task_type).strip().upper()
+        raw = raw.replace("-", "_")
+        raw = raw.replace("SEQ2SEQ", "SEQ_2_SEQ")
+        if not raw.endswith("_LM") and raw in {"SEQ_2_SEQ", "SEQ2SEQ"}:
+            raw = "SEQ_2_SEQ_LM"
+        try:
+            task_type = TaskType[raw]
+        except KeyError as exc:
+            valid = ", ".join(sorted(t.name for t in TaskType))
+            raise ValueError(f"Unsupported LoRA task_type '{args.lora_task_type}'. Valid options: {valid}") from exc
+    else:
+        task_type = TaskType.CAUSAL_LM if getattr(args, "is_causal_lm", False) else TaskType.SEQ_2_SEQ_LM
+
+    lora_kwargs: dict[str, Any] = {
+        "r": int(getattr(args, "lora_r", 8)),
+        "lora_alpha": float(getattr(args, "lora_alpha", 16)),
+        "lora_dropout": float(getattr(args, "lora_dropout", 0.0)),
+        "bias": str(getattr(args, "lora_bias", "none")),
+        "task_type": task_type,
+    }
+    if target_modules:
+        lora_kwargs["target_modules"] = target_modules
+    if modules_to_save:
+        lora_kwargs["modules_to_save"] = modules_to_save
+    if init_lora_weights is not None:
+        lora_kwargs["init_lora_weights"] = init_lora_weights
+    if rank_pattern:
+        lora_kwargs["rank_pattern"] = rank_pattern
+    if scaling is not None:
+        lora_kwargs["scaling"] = scaling
+    if layers_to_transform:
+        lora_kwargs["layers_to_transform"] = layers_to_transform
+    if layers_pattern:
+        lora_kwargs["layers_pattern"] = layers_pattern
+    if bool(getattr(args, "lora_use_dora", False)):
+        lora_kwargs["use_dora"] = True
+
+    lora_config = LoraConfig(**lora_kwargs)
+
+    print(
+        "Applying LoRA adapters: "
+        f"r={lora_config.r}, alpha={lora_config.lora_alpha}, dropout={lora_config.lora_dropout}, "
+        f"target_modules={target_modules or 'auto'}",
+        flush=True,
+    )
+    model = get_peft_model(model, lora_config)
+    if hasattr(model, "print_trainable_parameters"):
+        try:
+            model.print_trainable_parameters()
+        except Exception:
+            pass
+    return model
+
+
 def _load_model_and_tokenizer(args, model_id: str):
     ms = getattr(config, "MODEL_SETTINGS", {}).get(model_id, {})
     general_settings = ms.get("general") or {}
@@ -811,6 +945,8 @@ def _load_model_and_tokenizer(args, model_id: str):
             print("Disabled use_cache for training.", flush=True)
         except Exception:
             pass
+
+    model = _apply_lora_if_enabled(model, args)
 
     # Tokenizers: optional SP dropout for encoder side; deterministic copy for labels if needed
     sp = (
@@ -1617,6 +1753,21 @@ def main():
     p.add_argument("--position_weight_scheme", type=str, default="none", choices=["none", "linear", "exp"])
     p.add_argument("--position_weight_max", type=float, default=1.0)
     p.add_argument("--last_top2_score", type=float, default=None)
+    p.add_argument("--pretraining", action="store_true")
+    p.add_argument("--use_lora", action="store_true")
+    p.add_argument("--lora_r", type=int, default=8)
+    p.add_argument("--lora_alpha", type=float, default=16.0)
+    p.add_argument("--lora_dropout", type=float, default=0.0)
+    p.add_argument("--lora_bias", type=str, default="none")
+    p.add_argument("--lora_task_type", type=str, default=None)
+    p.add_argument("--lora_target_modules", action="append", default=None)
+    p.add_argument("--lora_modules_to_save", action="append", default=None)
+    p.add_argument("--lora_init_lora_weights", type=str, default=None)
+    p.add_argument("--lora_rank_pattern", type=str, default=None)
+    p.add_argument("--lora_scaling", type=float, default=None)
+    p.add_argument("--lora_use_dora", action="store_true")
+    p.add_argument("--lora_layers_to_transform", action="append", default=None)
+    p.add_argument("--lora_layers_pattern", type=str, default=None)
     args = p.parse_args()
     if not hasattr(args, "is_coda_model"):
         args.is_coda_model = False
@@ -1652,6 +1803,10 @@ def main():
         model_settings = getattr(config, "MODEL_SETTINGS", {}).get(args.model_path, {}) or {}
         training_block = model_settings.get("training") or {}
         early_stop_cfg = training_block.get("early_stopping") if isinstance(training_block, dict) else {}
+        if args.pretraining and isinstance(early_stop_cfg, dict):
+            if early_stop_cfg.get("enabled"):
+                print("[Pretraining] Early stopping disabled for pretraining run.", flush=True)
+            early_stop_cfg = {}
         coda_train_cfg = training_block.get("coda") or {}
 
         # gradient checkpointing (non-reentrant for DDP)
@@ -2044,6 +2199,17 @@ def main():
 
         # Save (rank 0 handled by HF)
         print(f"Saving final model to {args.reload_path} ...", flush=True)
+        if getattr(args, "use_lora", False):
+            try:
+                from peft import PeftModel  # type: ignore
+
+                if isinstance(trainer.model, PeftModel):
+                    print("Merging LoRA adapters into base model for export…", flush=True)
+                    merged_model = trainer.model.merge_and_unload()
+                    trainer.model = merged_model
+                    model = merged_model
+            except Exception as merge_err:
+                print(f"LoRA merge warn: {merge_err}", flush=True)
         trainer.save_model()
         if getattr(trainer, "is_world_process_zero", lambda: True)():
             tokenizer.save_pretrained(args.reload_path)

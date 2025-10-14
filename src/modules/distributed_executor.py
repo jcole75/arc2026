@@ -383,6 +383,9 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "filter_tokens_early",
         "is_causal_lm",
         "add_gradient_noise",
+        "pretraining",
+        "use_lora",
+        "lora_use_dora",
     ]
     for key in bool_keys:
         if train_args.get(key):
@@ -419,6 +422,15 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "position_weight_max",
         "metrics_output",
         "last_top2_score",
+        "lora_r",
+        "lora_alpha",
+        "lora_dropout",
+        "lora_bias",
+        "lora_task_type",
+        "lora_init_lora_weights",
+        "lora_rank_pattern",
+        "lora_scaling",
+        "lora_layers_pattern",
     ]
     for key in value_keys:
         val = train_args.get(key)
@@ -428,6 +440,16 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
     if train_args.get("trainable_layer_patterns"):
         for pat in train_args["trainable_layer_patterns"]:
             cmd.extend(["--trainable_layer_patterns", pat])
+
+    for key, flag in [
+        ("lora_target_modules", "--lora_target_modules"),
+        ("lora_modules_to_save", "--lora_modules_to_save"),
+        ("lora_layers_to_transform", "--lora_layers_to_transform"),
+    ]:
+        values = train_args.get(key)
+        if values:
+            for value in values:
+                cmd.extend([flag, str(value)])
 
     # Optional logging directory and run_id for CSV logs
     if train_args.get("log_dir"):

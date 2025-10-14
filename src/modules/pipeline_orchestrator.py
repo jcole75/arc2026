@@ -2009,6 +2009,76 @@ def _build_train_args(mc: ModelContext, *, seed: int, enable_tf: bool, early_tf:
         "filter_tokens_early": early_tf,
         "is_coda_model": mc.is_coda,
     })
+
+    def _collect_str_list(value) -> list[str] | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            parts = [part.strip() for part in value.replace(";", ",").split(",") if part.strip()]
+            return parts or None
+        if isinstance(value, (list, tuple, set)):
+            out = [str(item).strip() for item in value if str(item).strip()]
+            return out or None
+        text = str(value).strip()
+        return [text] if text else None
+
+    def _collect_int_list(value) -> list[int] | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            raw = [part.strip() for part in value.replace(";", ",").split(",") if part.strip()]
+        elif isinstance(value, (list, tuple, set)):
+            raw = list(value)
+        else:
+            raw = [value]
+        collected: list[int] = []
+        for item in raw:
+            if item is None:
+                continue
+            try:
+                collected.append(int(item))
+            except Exception:
+                raise ValueError(f"LoRA layers_to_transform entry '{item}' could not be parsed as an integer.")
+        return collected or None
+
+    lora_cfg = mc.get("lora", "training")
+    if isinstance(lora_cfg, dict) and lora_cfg.get("enabled"):
+        args["use_lora"] = True
+        for src, dest, caster in [
+            ("r", "lora_r", int),
+            ("alpha", "lora_alpha", float),
+            ("dropout", "lora_dropout", float),
+            ("bias", "lora_bias", str),
+            ("task_type", "lora_task_type", str),
+            ("init_lora_weights", "lora_init_lora_weights", None),
+            ("scaling", "lora_scaling", float),
+            ("layers_pattern", "lora_layers_pattern", str),
+        ]:
+            val = lora_cfg.get(src)
+            if val is not None:
+                if caster is None:
+                    args[dest] = val
+                else:
+                    try:
+                        args[dest] = caster(val)
+                    except Exception:
+                        raise ValueError(f"LoRA config value '{src}'={val!r} could not be cast with {caster.__name__}.")
+        if lora_cfg.get("use_dora"):
+            args["lora_use_dora"] = True
+        for src, dest in [
+            ("target_modules", "lora_target_modules"),
+            ("modules_to_save", "lora_modules_to_save"),
+        ]:
+            values = _collect_str_list(lora_cfg.get(src))
+            if values:
+                args[dest] = values
+        layers_to_transform = _collect_int_list(lora_cfg.get("layers_to_transform"))
+        if layers_to_transform:
+            args["lora_layers_to_transform"] = layers_to_transform
+        rank_pattern = lora_cfg.get("rank_pattern")
+        if isinstance(rank_pattern, dict) and rank_pattern:
+            args["lora_rank_pattern"] = json.dumps(rank_pattern)
+
     # Allow external log dir wiring
     tr_log_dir = os.environ.get("ARC_TRAINING_LOG_DIR") or (
         os.environ.get("ARC_LOG_DIR") and os.path.join(os.environ.get("ARC_LOG_DIR"), "training_logs")
