@@ -46,7 +46,7 @@ AUGMENTATION_CONFIG: dict[str, Any] = {
         "enabled": True,  # Enable/disable via env_mod.COMBINE_AUGMENTATION
         "reversible": True,
         "use_for_ttt": True,
-        "use_for_inference": [True, False],
+        "use_for_inference": False,
         # 'weight': 0.1,
         "weight_ttt": 0.1,
         "weight_inference": 0.1,
