@@ -45,6 +45,16 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_bf16": True,
         "use_fp16": False,
         "train_batch_size": 1,
+        "lora": {
+            "enabled": False,
+            "r": 16,
+            "alpha": 32,
+            "dropout": 0.05,
+            "bias": "none",
+            "task_type": "seq2seq_lm",
+            "target_modules": ["q", "v"],
+            "modules_to_save": ["lm_head"],
+        },
         "encoder_layer_numbers_for_training": "all",
         "decoder_layer_numbers_for_training": "all",
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
@@ -79,14 +89,14 @@ MODEL_CONFIG: dict[str, Any] = {
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
         "refine": {
-            "enabled": False,
+            "enabled": True,
             "mode": "span_corruption",
             "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
-            "iterative_steps": 8,
+            "iterative_steps": 2,
             "mask_frac_start": 0.60,
             "mask_frac_end": 0.60,
             "mean_span_len": 1,
-            "retry_p_factor": 0.5,
+            "retry_p_factor": 0.95,
             "retry_p_floor": 0.08,
             "batch_size": 8,
             "protect_header": True,
@@ -125,12 +135,12 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_oom_retries": 5,
         "refine": {
             "during": {
-                "enabled": False,  # enable inference-time span-corruption refinement
-                "iterative_steps": 8,
+                "enabled": True,  # enable inference-time span-corruption refinement
+                "iterative_steps": 1,
                 "mask_frac_start": 0.60,
                 "mask_frac_end": 0.60,
                 "mean_span_len": 1,
-                "retry_p_factor": 0.5,
+                "retry_p_factor": 0.95,
                 "retry_p_floor": 0.08,
                 "top_k": 1,
                 "batch_size": 8,

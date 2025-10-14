@@ -41,6 +41,16 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_fp16": False,
         "train_batch_size": 3,
         "trainable_layer_patterns": None,
+        "lora": {
+            "enabled": False,
+            "r": 16,
+            "alpha": 32,
+            "dropout": 0.05,
+            "bias": "none",
+            "task_type": "causal_lm",
+            "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"],
+            "modules_to_save": ["lm_head"],
+        },
         # For causal LM, max_length is used; the helper maps max_input/target when needed
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         "logging_steps": 10,

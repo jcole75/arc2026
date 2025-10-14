@@ -46,6 +46,16 @@ MODEL_CONFIG: dict[str, Any] = {
         "train_batch_size": 20 if not env_mod.USE_FLAX else 3,
         # Added optional fine-tuning control (present in small model as trainable_layer_patterns)
         "trainable_layer_patterns": None,
+        "lora": {
+            "enabled": False,
+            "r": 16,
+            "alpha": 32,
+            "dropout": 0.05,
+            "bias": "none",
+            "task_type": "seq2seq_lm",
+            "target_modules": ["q", "v"],
+            "modules_to_save": ["lm_head"],
+        },
         "encoder_layer_numbers_for_training": "all",
         "decoder_layer_numbers_for_training": "all",
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
