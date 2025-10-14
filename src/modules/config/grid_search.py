@@ -11,6 +11,8 @@ def detect_list_parameters(model_settings: dict[str, Any]) -> dict[str, dict[str
     DO_NOT_SWEEP_FULL_KEYS = {
         "ensembling.iterative_ensemble_mode",
         "scaling.phase_order",
+        "training.lora.target_modules",
+        "training.lora.modules_to_save",
     }
 
     def _collect_lists(section_name: str, node: dict[str, Any], prefix: list[str], sink: dict[str, list[Any]]):
