@@ -20,6 +20,11 @@ MODEL_CONFIG: dict[str, Any] = {
         "ttt_enabled": True,
         "max_length": 3000,
         "enable_token_filtering": True,
+        "model_parallel": {
+            "enabled": False,
+            "device_map": "auto",
+            "allow_multi_process": False,
+        },
     },
     "training": {
         "self_ensemble_count": 1,

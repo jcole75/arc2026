@@ -27,6 +27,11 @@ MODEL_CONFIG: dict[str, Any] = {
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
         "force_from_flax_cache_dir": "./model_caches/t5gemma_2b_flax",
+        "model_parallel": {
+            "enabled": False,
+            "device_map": "auto",
+            "allow_multi_process": False,
+        },
         "attn_implementation": "eager",  # Alternative attention kernels disabled
         "tokenizer_dropout": {
             "train": {

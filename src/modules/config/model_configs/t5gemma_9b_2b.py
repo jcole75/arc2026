@@ -19,14 +19,19 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_input_length": 6000,
-        "max_target_length": 1200,
-        "max_generation_length": 1200,
+        "max_input_length": 2800,
+        "max_target_length": 600,
+        "max_generation_length": 600,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
         "force_from_flax_cache_dir": "./model_caches/t5gemma_2b_flax",
+        "model_parallel": {
+            "enabled": False,
+            "device_map": "auto",
+            "allow_multi_process": False,
+        },
         "attn_implementation": "eager",  # Alternative attention kernels disabled
         "tokenizer_dropout": {
             "train": {

@@ -153,6 +153,12 @@ python3 main.py
 - Extra keys map to `peft.LoraConfig` (`r`, `alpha`, `dropout`, `bias`, `task_type`, `target_modules`, `modules_to_save`, `rank_pattern`, `layers_to_transform`, `use_dora`, etc.). Unsupported values raise a `ValueError` before launch so mistakes surface early.
 - The training worker wraps the model with PEFT, reports the fraction of trainable parameters, and, before saving, calls `merge_and_unload()` so the generated checkpoint is a plain Hugging Face model. Inference, AIRV, and ensemble code paths therefore continue to load the merged weights without needing PEFT at runtime.
 - Dependencies: `peft` is now part of both `requirements.txt` and `requirements.cluster.txt`; install the refreshed environment before enabling LoRA.
+- Each LoRA run logs a breakdown of adapter vs preserved-module trainable parameters so tweaking `r` or `modules_to_save` has an immediate, visible effect in the console.
+
+### Model Parallelism (optional)
+- Large backbones (Gemma, LLaMA, etc.) now expose a `general.model_parallel` block. Set `enabled: True` and provide any Hugging Face `from_pretrained` kwargs you need (e.g. `device_map: "auto"`, `max_memory`, `offload_folder`, …).
+- The loader automatically skips those hints when `WORLD_SIZE > 1` (multi-process Accelerate launches) to avoid clashes with data-parallel sharding. To force model-parallel loading even in a multi-process job, add `allow_multi_process: True`.
+- Leave `enabled` at `False` for standard data-parallel runs—the pipeline will continue to replicate models per process the way it always has.
 
 ### Automatic Settings
 These are set automatically based on environment:

@@ -177,6 +177,7 @@ enabled you’ll see `[Refine SCR] step …` progress for each iteration.
 - Model paths and settings (environment-aware)
 - Training hyperparameters and mixed precision
 - Optional LoRA adapter knobs (`training.lora`) with defaults in each model config
+- Optional model-parallel hints (`general.model_parallel`) for single-process sharding across multiple GPUs
 - Inference parameters and beam search
 - Filtering thresholds and confidence voting
 - Test mode settings and dataset limits
@@ -189,6 +190,7 @@ enabled you’ll see `[Refine SCR] step …` progress for each iteration.
 - When enabled, the worker wraps the model with `peft.LoraConfig`, keeps specified `modules_to_save` (e.g., `lm_head`), and prints trainable parameter counts for quick sanity checks.
 - `peft` is already listed in `requirements.txt` / `requirements.cluster.txt`; install the updated dependencies before running with adapters.
 - At save time the worker calls `merge_and_unload()` so the final checkpoint already includes the LoRA deltas—no changes are required in inference or AIRV flows.
+- To shard large backbones across multiple GPUs on a single host (e.g. Kaggle’s multi-GPU pods), set `general.model_parallel.enabled: True` and optionally override `device_map`/`max_memory`. By default we skip model-parallel hints when `WORLD_SIZE>1` (multi-process Accelerate runs) unless you also set `allow_multi_process: True`, preventing conflicts with data-parallel launches.
 
 #### Selecting Model Config Modules
 Model definitions now live under `src/modules/config/model_configs/`. To choose which ones load, set

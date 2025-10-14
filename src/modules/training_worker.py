@@ -855,6 +855,24 @@ def _apply_lora_if_enabled(model, args):
             model.print_trainable_parameters()
         except Exception:
             pass
+    try:
+        total_params = sum(p.numel() for p in model.parameters())
+        trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        lora_params = sum(
+            p.numel()
+            for name, p in model.named_parameters()
+            if p.requires_grad and isinstance(name, str) and "lora_" in name
+        )
+        preserved_params = trainable_params - lora_params
+        pct = (trainable_params / total_params * 100.0) if total_params else 0.0
+        print(
+            "LoRA trainable breakdown → "
+            f"adapters: {lora_params:,} | preserved modules: {preserved_params:,} | "
+            f"total trainable: {trainable_params:,} ({pct:.4f}%)",
+            flush=True,
+        )
+    except Exception as count_err:
+        print(f"LoRA param accounting warn: {count_err}", flush=True)
     return model
 
 
@@ -869,6 +887,34 @@ def _load_model_and_tokenizer(args, model_id: str):
     model_kwargs = {"trust_remote_code": True}
     if attn_impl:
         model_kwargs["attn_implementation"] = attn_impl
+
+    device_map_used = False
+    mp_cfg = general_settings.get("model_parallel")
+    if isinstance(mp_cfg, dict):
+        enabled = bool(mp_cfg.get("enabled"))
+        allow_multi = bool(mp_cfg.get("allow_multi_process"))
+        mp_kwargs = {
+            k: v for k, v in mp_cfg.items() if k not in {"enabled", "notes", "allow_multi_process"} and v is not None
+        }
+        if enabled and mp_kwargs:
+            try:
+                world_size = int(os.environ.get("WORLD_SIZE", "1") or "1")
+            except Exception:
+                world_size = 1
+            if world_size > 1 and not allow_multi:
+                print(
+                    "Model-parallel settings detected but WORLD_SIZE>1. "
+                    "Skipping device_map because allow_multi_process is False.",
+                    flush=True,
+                )
+            else:
+                model_kwargs.update(mp_kwargs)
+                device_map_used = "device_map" in mp_kwargs and mp_kwargs["device_map"] is not None
+                print(f"Using model-parallel settings: {mp_kwargs}", flush=True)
+    elif general_settings.get("device_map"):
+        model_kwargs["device_map"] = general_settings["device_map"]
+        device_map_used = True
+        print(f"Using device_map from config: {model_kwargs['device_map']}", flush=True)
 
     # Autoconfig to detect enc/dec vs causal
     base_cfg = None
@@ -998,8 +1044,12 @@ def _load_model_and_tokenizer(args, model_id: str):
         tok.padding_side = "left"
         print("padding_side='left' for decoder-only", flush=True)
 
+    device_map_used = model_kwargs.get("device_map") is not None
+    if device_map_used:
+        print(f"Model loaded with device_map={model_kwargs['device_map']}", flush=True)
+
     # Device placement
-    if model_kwargs.get("device_map") is None and torch.cuda.is_available():
+    if not device_map_used and torch.cuda.is_available():
         dev = f"cuda:{os.getenv('LOCAL_RANK', '0')}"
         try:
             model.to(dev)
