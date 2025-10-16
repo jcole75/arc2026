@@ -20,8 +20,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "airv_enabled": True,
         "ttt_enabled": True,
         "max_input_length": 3200,
-        "max_target_length": 700,
-        "max_generation_length": 700,
+        "max_target_length": 600,
+        "max_generation_length": 600,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
         "force_from_flax": False,
@@ -56,10 +56,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "weight_decay": 0.01,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
-        "gradient_checkpointing": False,
+        "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 8 if not env_mod.USE_FLAX else 3,
         "trainable_layer_patterns": None,
         "lora": {
             "enabled": False,
@@ -74,7 +74,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         "logging_steps": 10,
         "warmup_ratio": 0.1,
-        "dataloader_num_workers": 0,
+        "dataloader_num_workers": 4,
         "use_torch_compile": False,
         "label_smoothing": 0.05,
         "loss_variant": "standard",
@@ -88,6 +88,9 @@ MODEL_CONFIG: dict[str, Any] = {
         # - Optionally cap steps via pretraining_steps (HF max_steps)
         "pretrain_file": None,  # Example: './data/pretrain_smoke.csv'
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
+        "pretraining_examples": (
+            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
+        ),
         "pretraining_steps": (
             int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
         ),
@@ -98,10 +101,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "shuffle": True,
             "use_generators": True,
             "augment": True,
-            "limit": None,
-            "record_limit": None,
             "seed": None,
-            "epochs": 1,
             "max_examples_per_puzzle": 6,
             "min_examples_per_puzzle": 2,
             "train_only": False,

@@ -231,23 +231,79 @@ def build_rearc_pretrain_records(
     min_examples_per_puzzle: int = 2,
     train_only: bool = False,
     epochs: int | None = 1,
+    target_records: int | None = None,
 ) -> list[Record]:
     """Load RE-ARC puzzles and convert them into prompt/answer rows."""
-    puzzles = load_rearc_puzzles(
-        include=include,
-        exclude=exclude,
-        repo_path=repo_path,
-        shuffle=shuffle,
-        use_generators=use_generators,
+    puzzle_cap = limit if (limit is not None and limit > 0) else None
+    target_cap = target_records if (target_records is not None and target_records > 0) else None
+
+    normalized_epochs: int | None
+    if epochs is None:
+        normalized_epochs = None if target_cap is not None else 1
+    else:
+        normalized_epochs = epochs if epochs > 0 else None
+
+    ensure_rearc_importable(repo_path and Path(repo_path))
+    from re_arc.data_loader import DataLoader  # type: ignore
+
+    loader_kwargs = dict(
+        include=_parse_dataset_list(include),
+        exclude=_parse_dataset_list(exclude),
         augment=augment,
         seed=seed,
+        shuffle=shuffle,
+        use_generators=use_generators,
         max_examples_per_puzzle=max_examples_per_puzzle,
         min_examples_per_puzzle=min_examples_per_puzzle,
         train_only=train_only,
-        limit=limit,
-        epochs=epochs,
+        batch_size=1,
     )
-    return puzzles_to_records(puzzles)
+
+    loader = DataLoader(**loader_kwargs)
+    records: list[Record] = []
+    puzzles_emitted = 0
+    epochs_completed = 0
+
+    while True:
+        if target_cap is not None and len(records) >= target_cap:
+            break
+        if puzzle_cap is not None and puzzles_emitted >= puzzle_cap:
+            break
+
+        try:
+            puzzle = next(loader)
+        except StopIteration:
+            epochs_completed += 1
+            if normalized_epochs is not None and epochs_completed >= normalized_epochs:
+                break
+            loader.reset()
+            continue
+
+        puzzles_emitted += 1
+        puzzle_records = puzzle_to_records(puzzle)
+        if puzzle_records:
+            records.extend(puzzle_records)
+
+    if target_cap is None:
+        return records
+
+    if target_cap == 0:
+        return []
+
+    if len(records) >= target_cap:
+        return records[:target_cap]
+
+    if not records:
+        return []
+
+    baseline = list(records)
+    extras: list[Record] = []
+    while len(baseline) + len(extras) < target_cap:
+        remaining = target_cap - (len(baseline) + len(extras))
+        source = baseline if remaining >= len(baseline) else baseline[:remaining]
+        extras.extend(dict(item) for item in source)
+
+    return baseline + extras[: target_cap - len(baseline)]
 
 
 def _is_valid_pair(example: dict[str, Any]) -> bool:

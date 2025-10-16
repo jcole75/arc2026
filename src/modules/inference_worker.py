@@ -43,6 +43,8 @@ try:
     from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
     from .refine_utils import ensure_general_prompt_prefix
     from .span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
+    from .generation.graph_logits_processor import GraphConstrainedLogitsProcessor
+    from .decode_graph import build_arc_decode_graph
     from .transformations import mix_augms
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -50,6 +52,8 @@ except Exception:
     from grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
     from refine_utils import ensure_general_prompt_prefix
     from span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
+    from generation.graph_logits_processor import GraphConstrainedLogitsProcessor
+    from decode_graph import build_arc_decode_graph
     from transformations import mix_augms
 
 try:
@@ -124,6 +128,8 @@ class GenerationConfig:
     diffusion_alg_temp: float | None = None
     coda_quality_profile: str | None = None
     coda_quality_presets: dict | None = None
+    use_graph_decode: bool = False
+    graph_decode_enforce_header: bool = True
 
 
 @dataclass
@@ -259,6 +265,18 @@ def _maybe_autocast(enabled: bool):
         dtype = torch.bfloat16 if getattr(torch.cuda, "is_bf16_supported", lambda: False)() else torch.float16
         return torch.amp.autocast(device_type="cuda", dtype=dtype)
     return nullcontext()
+
+
+def _build_graph_processor(tokenizer, cfg: GenerationConfig):
+    graph = build_arc_decode_graph(
+        allow_trailing_period=True,
+        enforce_header_consistency=cfg.graph_decode_enforce_header,
+    )
+    return GraphConstrainedLogitsProcessor(
+        graph=graph,
+        tokenizer=tokenizer,
+        eos_token_id=getattr(tokenizer, "eos_token_id", None),
+    )
 
 
 def _truthy(v) -> bool:
@@ -902,6 +920,12 @@ def multipredict_causal_lm(
         if cfg.top_p and 0.0 < cfg.top_p < 1.0:
             gen_kwargs["top_p"] = float(cfg.top_p)
 
+    if cfg.use_graph_decode:
+        processor = _build_graph_processor(tokenizer, cfg)
+        processors = list(gen_kwargs.get("logits_processor", []))
+        processors.append(processor)
+        gen_kwargs["logits_processor"] = processors
+
     with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
         sequences = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
     if hasattr(sequences, "sequences"):
@@ -969,6 +993,12 @@ def multipredict(
         )
     elif gen_kwargs["num_beams"] > 1:
         gen_kwargs["early_stopping"] = True
+
+    if cfg.use_graph_decode:
+        processor = _build_graph_processor(tokenizer, cfg)
+        processors = list(gen_kwargs.get("logits_processor", []))
+        processors.append(processor)
+        gen_kwargs["logits_processor"] = processors
 
     with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
         sequences = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
@@ -1198,6 +1228,11 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         coda_quality_profile=coda_profile,
         coda_quality_presets=presets_copy,
     )
+
+    graph_settings = worker_settings.get("graph_decode") or {}
+    if isinstance(graph_settings, dict):
+        generation.use_graph_decode = bool(graph_settings.get("enabled", False))
+        generation.graph_decode_enforce_header = bool(graph_settings.get("enforce_header", generation.graph_decode_enforce_header))
 
     if generation.generation_mode == "diffusion":
         presets = generation.coda_quality_presets or {}

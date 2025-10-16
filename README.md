@@ -135,6 +135,11 @@ make implicit-grid
 python -m src.main_implicit_grid_search
 ```
 
+- Add `REPEAT=N` (or `--repeat N`) to re-run each combination multiple times when you
+  need more stable metrics.
+- Use `_grid_zip_groups` inside `MODEL_SETTINGS` to zip related list values (e.g.
+  LoRA `r` and `alpha`) instead of expanding the full cartesian product.
+
 #### Code Quality
 
 - `make lint`: runs `ruff check --preview` and validates function/module length limits via `tools/lint_length_limits.py`.
@@ -254,23 +259,21 @@ You can configure log locations and pretraining behavior via environment variabl
 - Pretraining dataset inputs
   - Single file (CSV/JSON) via `training.pretrain_file` in `MODEL_SETTINGS`.
   - Directory of files via `training.pretrain_dir` or `PRETRAINING_DATA_DIR` env. Supports `.csv`, `.csv.gz`, `.json`, `.jsonl`, `.ndjson` and randomly samples across files to honour the configured record limit.
-  - RE-ARC submodule support via `training.rearc_pretraining`. Enable it (or set `RE_ARC_PRETRAIN=1`) to auto-build prompts from `external/re-arc-2`. Use `RE_ARC_INCLUDE_DATASETS` / `RE_ARC_EXCLUDE_DATASETS` (comma separated) to filter sources.
+  - RE-ARC submodule support via `training.rearc_pretraining`. Enable it (or set `RE_ARC_PRETRAIN=1`) to auto-build prompts from `external/re-arc-2`. Use `RE_ARC_INCLUDE_DATASETS` / `RE_ARC_EXCLUDE_DATASETS` (comma separated) to filter sources and the loader automatically backfills records until `training.pretraining_examples` (or `PRETRAINING_EXAMPLES`) is satisfied.
     - Script: `python scripts/build_rearc_pretraining.py --output data/rearc_pretraining.csv --include "ARC-1 train,ARC-2 train" --exclude ARC-2 eval`
-    - Env knobs: `RE_ARC_PUZZLE_LIMIT` (per-puzzle cap), `RE_ARC_RECORD_LIMIT` (final row clamp), `RE_ARC_SEED`, `RE_ARC_USE_GENERATORS`, `RE_ARC_AUGMENT`, `RE_ARC_TRAIN_ONLY`, `RE_ARC_MAX_EXAMPLES`, `RE_ARC_MIN_EXAMPLES`, `RE_ARC_EPOCHS` (repeat passes through the loader; `0`/`None` loops until the puzzle limit is met).
-    - Sizing tip: A single pass over ARC-1/ARC-2 yields ~1k–7k rows depending on augment/generator flags. To reach large corpora (e.g., 50k+) enable generators, raise the puzzle limit (`RE_ARC_PUZZLE_LIMIT=120000`), repeat epochs (`RE_ARC_EPOCHS=64`), and optionally clamp the final frame with `RE_ARC_RECORD_LIMIT`.
+    - Optional env knobs: `RE_ARC_SEED`, `RE_ARC_USE_GENERATORS`, `RE_ARC_AUGMENT`, `RE_ARC_TRAIN_ONLY`, `RE_ARC_MAX_EXAMPLES`, `RE_ARC_MIN_EXAMPLES`, `RE_ARC_REPO_PATH`.
     - Equivalent model config snippet:
       ```python
       'rearc_pretraining': {
           'enabled': True,
           'include': ['ARC-1 train', 'ARC-1 eval', 'ARC-2 train'],
           'use_generators': True,
-          'limit': 120_000,
-          'record_limit': 100_000,
       }
       ```
       Adjust `augment=True` if you also want RE-ARC augmentations in the mix.
   - Resolution order when sampling data: if `training.rearc_pretraining.enabled` it is used first; otherwise the loader looks for `training.pretrain_dir` (falling back to `PRETRAINING_DATA_DIR`) and lastly `training.pretrain_file` / `PRETRAINING_DATA_FILE`.
-  - `training.pretraining_record_limit` or `PRETRAINING_RECORD_LIMIT` bounds the number of sampled rows (defaults to `training.pretraining_steps` when set). Fix randomness with `training.pretraining_seed` or `PRETRAINING_SEED`.
+  - `training.pretraining_examples` or `PRETRAINING_EXAMPLES` sets the total number of rows to sample (step count is derived automatically from batch/accelerator size). Fix randomness with `training.pretraining_seed` or `PRETRAINING_SEED`.
+  - Legacy knobs `training.pretraining_record_limit` / `PRETRAINING_RECORD_LIMIT` continue to work and take effect when `pretraining_examples` is not provided.
   - Use `training.pretraining_flat_dir` or `PRETRAINING_FLAT_DIR=1` to write checkpoints directly into `ARC_PRETRAINED_DIR` without adding a model subdirectory.
   - When any source is configured, the orchestrator now runs pretraining before TTT/inference and reuses the checkpoint saved under `${ARC_PRETRAINED_DIR}/<model_basename>` for downstream phases.
   - Inference refine controls now live under `inference.refine`:
@@ -278,9 +281,8 @@ You can configure log locations and pretraining behavior via environment variabl
     - `inference.refine.after_vote` mirrors the old block and runs the post-vote SCR pass. Existing keys (`top_k`, `iterative_steps`, etc.) remain, and you can set `replace_original: true` to overwrite the winning grids instead of appending refined variants.
 
 - Step limit
-  - `training.pretraining_steps` or `PRETRAINING_STEPS` env sets HF `max_steps` for pretraining.
+  - `training.pretraining_steps` or `PRETRAINING_STEPS` env sets HF `max_steps` for pretraining (optional when you rely on `pretraining_examples`).
   - If `max_steps` exceeds natural steps from data, training continues over multiple passes with shuffling (keeps going).
-  - When no explicit record limit is provided for directory/file sources, the loader samples approximately this many rows by default.
 
 Outputs written
 - Run logs (JSON): `${ARC_LOG_DIR}/run_logs/run_*.json`
@@ -297,8 +299,8 @@ ARC_LOG_DIR=/mnt/logs
 ARC_TRAINING_LOG_DIR=/mnt/logs/training
 ARC_PRETRAINED_DIR=/mnt/models/pretrained
 PRETRAINING_DATA_DIR=/mnt/datasets/pretrain
-PRETRAINING_STEPS=2000
-PRETRAINING_RECORD_LIMIT=2000
+PRETRAINING_EXAMPLES=2000
+# Optional: PRETRAINING_STEPS=2000
 PRETRAINING_SEED=1337
 # Use a Kaggle model path example
 # MODEL_PATHS=/kaggle/input/codet5-small

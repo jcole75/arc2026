@@ -90,6 +90,11 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
         combination_id, parameters_used (dict), status, duration_sec, score (dict|None), submission_path
     """
     timestamp = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+    has_repeat_runs = any(isinstance(c.get("repeat_index"), int) for c in combinations)
+    has_base_ids = any(
+        c.get("base_combination_id") is not None and c.get("base_combination_id") != c.get("combination_id")
+        for c in combinations
+    )
 
     # Filter successful scores
     top2_scores = [
@@ -255,9 +260,18 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
         status_class = "status-success" if status == "success" else "status-failed"
         duration = c.get("duration_sec")
         duration_str = f"{duration:.1f}s" if isinstance(duration, (int, float)) else "—"
+        combo_id = c.get("combination_id")
+        base_id = c.get("base_combination_id")
+        repeat_idx = c.get("repeat_index")
+        sub_bits: list[str] = []
+        if has_base_ids and base_id is not None:
+            sub_bits.append(f"base {base_id}")
+        if has_repeat_runs and repeat_idx is not None:
+            sub_bits.append(f"repeat {repeat_idx + 1}")
+        sub_html = f"<div class='sub-id'>{' · '.join(sub_bits)}</div>" if sub_bits else ""
         rows_html.append(f"""
         <tr class='{status_class}'>
-            <td>{c.get("combination_id")}</td>
+            <td>{combo_id}{sub_html}</td>
             <td>{score_str}</td>
             <td>{duration_str}</td>
             <td>{status}</td>
@@ -433,6 +447,7 @@ tr:nth-child(even) {{ background:#fafafa; }}
 .param-item {{ background:#eef1f7; padding:2px 6px; border-radius:4px; }}
 .score-details {{ font-size:0.75em; line-height:1.2; }}
 .score-details div {{ margin:1px 0; }}
+.sub-id {{ font-size:0.7em; color:#777; }}
 footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
 </style>
 </head>

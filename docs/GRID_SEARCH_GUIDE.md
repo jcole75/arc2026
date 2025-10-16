@@ -206,6 +206,54 @@ Only list parameters trigger grid search - single values remain constant:
 # Creates 2 × 2 = 4 combinations (learning_rate × train_batch_size)
 ```
 
+### Paired (Zipped) Parameters
+
+Sometimes parameters should move together instead of forming a full cartesian product
+(e.g. LoRA `r` and `alpha`). Use the reserved `_grid_zip_groups` key to zip related
+lists by index:
+
+```python
+'training': {
+    'lora': {
+        '_grid_zip_groups': [['r', 'alpha']],
+        'enabled': True,
+        'r': [8, 16],        # Pair with alpha
+        'alpha': [16, 32],   # Pair with r
+        'dropout': [0.0, 0.1]
+    }
+}
+# Creates 2 (zipped r/alpha pairs) × 2 (dropout) = 4 combinations
+```
+
+`_grid_zip_groups` can live at any level in the model configuration. Use dotted paths
+when the paired values are in different sub-dicts:
+
+```python
+MODEL_SETTINGS['modelA'] = {
+    '_grid_zip_groups': [['training.learning_rate', 'training.weight_decay']],
+    'training': {
+        'learning_rate': [1e-5, 3e-5],
+        'weight_decay': [0.01, 0.02],
+    },
+}
+# Produces (1e-5, 0.01) and (3e-5, 0.02)
+```
+
+The helper removes `_grid_zip_groups` before each run, so your pipeline sees only the
+resolved scalar values.
+
+### Repeat Runs for Statistical Confidence
+
+Pass `--repeat N` (or `REPEAT=N make implicit-grid`) to re-run every detected
+combination multiple times:
+
+```bash
+python -m src.main_implicit_grid_search --repeat 3 --max-combinations 4
+```
+
+Each run appears in the HTML/JSON reports with its unique run ID along with the base
+combination it came from, making it easy to compare variance across repeats.
+
 ## Limitations
 
 1. **Single Model**: Currently supports one model with list parameters per run

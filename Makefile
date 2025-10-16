@@ -294,8 +294,13 @@ logs:
 
 # Run implicit grid search (list-based MODEL_SETTINGS sweep)
 implicit-grid:
+	@if echo "$(MAKECMDGOALS)" | grep -E '\b(REPEAT|MAX)\b' >/dev/null; then \
+		echo "❌ Detected bare 'REPEAT' or 'MAX'. Use assignment syntax (e.g. make implicit-grid REPEAT=4 MAX=10)"; \
+		exit 2; \
+	fi
 	@echo "Running implicit grid search (list-based parameters)..."
-	python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),)
+	@echo "Use MAX to limit combinations and REPEAT to repeat each (e.g. make implicit-grid MAX=10 REPEAT=3)"
+	python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),)
 
 # Scaling experiment menu entry point
 scaling-menu:

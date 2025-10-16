@@ -74,6 +74,9 @@ MODEL_CONFIG: dict[str, Any] = {
         # - Optionally cap steps via pretraining_steps (HF max_steps)
         "pretrain_file": None,  # Example: './data/pretrain_smoke.csv'
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
+        "pretraining_examples": (
+            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
+        ),
         "pretraining_steps": (
             int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
         ),
@@ -83,10 +86,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "shuffle": True,
             "use_generators": True,
             "augment": True,
-            "limit": None,
-            "record_limit": None,
             "seed": None,
-            "epochs": 1,
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,

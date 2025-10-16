@@ -19,34 +19,38 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_input_length": 2900,
+        "max_input_length": 3400,
         "max_target_length": 600,
         "max_generation_length": 600,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
+        "graph_decode": {
+            "enabled": True,
+            "enforce_header": True,
+        },
         # Optional forced-from-flax conversion settings (added for parity with small model)
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
         "force_from_flax_cache_dir": "./model_caches/codet5_large_flax",
         "tokenizer_dropout": {
             "train": {"enabled": True, "rate": 0.2},
-            "inference": {"enabled": False, "rate": 0.1},
+            "inference": {"enabled": True, "rate": 0.1},
         },
     },
     "training": {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 6e-5,
+        "learning_rate": 1e-3,
         "weight_decay": 0.03,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 3 if not env_mod.USE_FLAX else 3,
         "lora": {
-            "enabled": False,
+            "enabled": True,
             "r": 16,
             "alpha": 32,
             "dropout": 0.05,
@@ -72,6 +76,9 @@ MODEL_CONFIG: dict[str, Any] = {
         # Pretraining controls (added for parity)
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
+        "pretraining_examples": (
+            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
+        ),
         "pretraining_steps": (
             int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
         ),
@@ -81,10 +88,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "shuffle": True,
             "use_generators": True,
             "augment": True,
-            "limit": None,
-            "record_limit": None,
             "seed": None,
-            "epochs": 1,
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
@@ -113,7 +117,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 4 if not env_mod.USE_FLAX else 9,
+        "eval_batch_size": 8 if not env_mod.USE_FLAX else 9,
         "num_beams": 4,
         "num_return_sequences": 4,
         "top_k": 50,
@@ -135,7 +139,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_oom_retries": 5,
         "refine": {
             "during": {
-                "enabled": True,  # enable inference-time span-corruption refinement
+                "enabled": False,  # enable inference-time span-corruption refinement
                 "iterative_steps": 1,
                 "mask_frac_start": 0.60,
                 "mask_frac_end": 0.60,

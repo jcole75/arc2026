@@ -40,6 +40,23 @@ def test_rearc_pretraining_sample_generation():
 
 
 @pytest.mark.slow
+def test_rearc_pretraining_respects_target_records():
+    """The builder should backfill records so callers only specify a target count."""
+    target_records = 10
+    records = build_rearc_pretrain_records(
+        include=["ARC-1 train"],
+        shuffle=False,
+        use_generators=False,
+        augment=False,
+        limit=1,
+        max_examples_per_puzzle=4,
+        min_examples_per_puzzle=2,
+        target_records=target_records,
+    )
+    assert len(records) == target_records, "Expected builder to repeat/reuse records to hit the target size"
+
+
+@pytest.mark.slow
 def test_rearc_puzzle_visualization_snapshot():
     """Load a puzzle and create ASCII visualizations of train/test grids."""
     puzzles = load_rearc_puzzles(

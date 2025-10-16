@@ -242,6 +242,8 @@ def _resolve_pretraining_steps(training_cfg: dict[str, Any]) -> int | None:
 
 def _resolve_pretraining_record_limit(training_cfg: dict[str, Any], explicit_steps: int | None) -> int | None:
     for candidate in (
+        training_cfg.get("pretraining_examples"),
+        os.environ.get("PRETRAINING_EXAMPLES"),
         training_cfg.get("pretraining_record_limit"),
         os.environ.get("PRETRAINING_RECORD_LIMIT"),
     ):
@@ -1084,6 +1086,9 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
             "filter_tokens_early": _get_setting(model_settings, model_path, "filter_tokens_early", "general", True),
         }
     )
+    graph_settings = _get_setting(model_settings, model_path, "graph_decode", "inference")
+    if isinstance(graph_settings, dict):
+        base_settings["graph_decode"] = graph_settings
     return base_settings
 
 

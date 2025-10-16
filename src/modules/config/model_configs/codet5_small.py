@@ -24,6 +24,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_generation_length": 800,
         "enable_token_filtering": False,  # Disable token filtering completely for this model
         "filter_tokens_early": False,  # When token filtering is enabled, avoid early filtering due to tokenizer dropout
+        "graph_decode": {
+            "enabled": [True, False],
+            "enforce_header": True,
+        },        
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
         "force_from_flax_cache_dir": "./model_caches/codet5_small_flax",
@@ -49,12 +53,13 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": False,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 6 if not env_mod.USE_FLAX else 12,
+        "train_batch_size": 5 if not env_mod.USE_FLAX else 12,
         "trainable_layer_patterns": None,
         "lora": {
+            '_grid_zip_groups': [['r', 'alpha']],
             "enabled": True,
-            "r": 16,
-            "alpha": 32,
+            "r": [8,16],
+            "alpha": [16,32],
             "dropout": 0.05,
             "bias": "none",
             "task_type": "seq2seq_lm",
@@ -80,6 +85,9 @@ MODEL_CONFIG: dict[str, Any] = {
         # - Optionally cap steps via pretraining_steps (HF max_steps)
         "pretrain_file": None,  # Example: './data/pretrain_smoke.csv'
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
+        "pretraining_examples": (
+            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
+        ),
         "pretraining_steps": (
             int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
         ),
@@ -89,10 +97,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "shuffle": True,
             "use_generators": True,
             "augment": True,
-            "limit": None,
-            "record_limit": None,
             "seed": None,
-            "epochs": 1,
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
@@ -122,7 +127,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 10,
+        "eval_batch_size": 20,
         "num_beams": 4,
         "num_return_sequences": 4,
         "top_k": 50,

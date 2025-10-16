@@ -85,6 +85,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "position_weight_max": 1.0,
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
+        "pretraining_examples": (
+            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
+        ),
         "pretraining_steps": (
             int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
         ),
@@ -96,10 +99,8 @@ MODEL_CONFIG: dict[str, Any] = {
             "shuffle": True,
             "use_generators": True,
             "augment": True,
-            "limit": None,
             "record_limit": 50_000,
             "seed": 1337,
-            "epochs": 1,
             "max_examples_per_puzzle": 6,
             "min_examples_per_puzzle": 2,
             "train_only": False,

@@ -469,6 +469,14 @@ from modules.augmentation_framework import apply_decoder_description_flexible
 decoded_grid = apply_decoder_description_flexible(prediction_grid, decoder_desc)
 ```
 
+### Graph-Constrained Generation (optional)
+- Set `graph_decode.enabled: true` in a model’s inference config to attach a generation-time constraint that enforces the ARC header + row format while decoding logits.
+- When enabled, the logits processor blocks tokens that would violate the inferred grid shape or palette, helping beams stay on-structure without changing prompts or downstream decoders.
+- Additional knobs (`graph_decode.enforce_header`) let you relax header parity checks for experimentation; use cautiously and monitor logs for masked-sequence counts.
+- Internally the system uses `decode_graph.ArcDecodeGraph` to parse the emitted text one character at a time. The graph derives the expected height/width from the header and restricts logits for each beam to the palette specified. Invalid beams are forced toward EOS, keeping the existing decoding/voting code path intact.
+
+**Future extensions:** you can extend the graph to incorporate task-aware palettes (e.g., only colours observed in the prompt), add penalties instead of hard masks, or expose more knobs such as `allow_partial_rows` for exploratory decoding. Contributions in `src/modules/decode_graph.py` and `src/modules/generation/graph_logits_processor.py` are straightforward—each new rule simply adjusts the allowed-character set before logits are masked.
+
 ## Best Practices
 
 ### 1. Validation

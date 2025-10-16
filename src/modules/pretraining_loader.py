@@ -173,13 +173,18 @@ def load_pretraining_records(
             current = kwargs.get("limit")
             kwargs["limit"] = puzzle_limit if current is None else min(int(current), puzzle_limit)
 
+        config_record_cap = kwargs.pop("record_limit", None)
+        target_records = record_limit if record_limit is not None else config_record_cap
+
         if verbose:
             print("Loading RE-ARC pretraining data with arguments:")
             for k, v in kwargs.items():
                 print(f"  - {k}: {v}")
+            if target_records is not None:
+                print(f"  - target_records: {target_records}")
 
         try:
-            all_records = build_rearc_pretrain_records(**kwargs)
+            all_records = build_rearc_pretrain_records(target_records=target_records, **kwargs)
         except FileNotFoundError as exc:
             raise PretrainingLoadError(
                 "RE-ARC dataset not found. Initialise external/re-arc-2 or set RE_ARC_REPO_PATH."
@@ -197,7 +202,12 @@ def load_pretraining_records(
             "records_requested": record_limit or len(sampled),
             "records_generated": len(all_records),
             "records_sampled": len(sampled),
-            "sampling_kwargs": {k: v for k, v in kwargs.items() if k != "limit"},
+            "sampling_kwargs": {
+                **{k: v for k, v in kwargs.items() if k != "limit"},
+                **({"limit": kwargs["limit"]} if "limit" in kwargs else {}),
+                **({"record_limit": config_record_cap} if config_record_cap is not None else {}),
+                **({"target_records": target_records} if target_records is not None else {}),
+            },
         }
         return sampled, meta
 

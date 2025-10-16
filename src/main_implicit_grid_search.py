@@ -219,7 +219,16 @@ def main():
         "--report-prefix", default="implicit_grid_search", help="Base filename (without extension) for reports"
     )
     ap.add_argument("--max-combinations", type=int, default=None, help="Limit number of combinations")
+    ap.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="Number of times to repeat each detected combination (>=1)",
+    )
     args = ap.parse_args()
+
+    if args.repeat < 1:
+        raise ValueError("--repeat must be >= 1")
 
     model_combos = expand_model_configurations(config_mod.MODEL_SETTINGS)
     aug_combos = expand_augmentation_configurations(config_mod.AUGMENTATION_CONFIG)
@@ -245,6 +254,7 @@ def main():
         combined = combined[: args.max_combinations]
 
     run_id = time.strftime("%Y%m%d_%H%M%S")
+    repeat_count = args.repeat
     report_prefix = args.report_prefix
     if report_prefix == "implicit_grid_search":
         # Collect parameter keys that varied across combinations
@@ -266,28 +276,45 @@ def main():
         else:
             report_prefix = "implicit_grid__no_params"
 
-    print(f"📊 Implicit grid search: {len(combined)} combinations detected")
+    total_runs = len(combined) * repeat_count
+    if repeat_count > 1:
+        print(
+            f"📊 Implicit grid search: {len(combined)} combinations detected "
+            f"(total runs: {total_runs}, repeat={repeat_count})"
+        )
+    else:
+        print(f"📊 Implicit grid search: {len(combined)} combinations detected")
 
     results: list[dict[str, Any]] = []
     last_paths: dict[str, str] | None = None
+    global_run_id = 0
     for combo in combined:
         cid = combo["combination_id"]
         params_used = combo["parameters_used"]
-        print(f"\n▶ Running combination {cid}: {params_used}")
-        run_meta = run_single_combination(combo["model_settings"], cid, combo["augmentation_config"])
-        run_meta["parameters_used"] = params_used
-        print(
-            "   ↳ Status: "
-            f"{run_meta['status']} | Score: {run_meta['score']} | "
-            f"Duration: {run_meta['duration_sec']:.1f}s"
-        )
-        if run_meta.get("error"):
-            print(f"   ⚠ Error: {run_meta['error']}")
-        results.append(run_meta)
+        for repeat_index in range(repeat_count):
+            run_id_for_combo = global_run_id
+            repeat_note = ""
+            if repeat_count > 1:
+                repeat_note = f" (repeat {repeat_index + 1}/{repeat_count})"
+            print(f"\n▶ Running combination {cid}{repeat_note}: {params_used}")
+            run_meta = run_single_combination(combo["model_settings"], run_id_for_combo, combo["augmentation_config"])
+            run_meta["parameters_used"] = params_used
+            run_meta["base_combination_id"] = cid
+            if repeat_count > 1:
+                run_meta["repeat_index"] = repeat_index
+            print(
+                "   ↳ Status: "
+                f"{run_meta['status']} | Score: {run_meta['score']} | "
+                f"Duration: {run_meta['duration_sec']:.1f}s"
+            )
+            if run_meta.get("error"):
+                print(f"   ⚠ Error: {run_meta['error']}")
+            results.append(run_meta)
+            global_run_id += 1
 
-        last_paths = write_reports("Implicit Grid Search", run_id, results, report_prefix)
-        if last_paths:
-            print(f"   📝 Report updated: {last_paths['html']}")
+            last_paths = write_reports("Implicit Grid Search", run_id, results, report_prefix)
+            if last_paths:
+                print(f"   📝 Report updated: {last_paths['html']}")
 
     if last_paths:
         print(f"\n📝 Reports written: {last_paths['html']} | {last_paths['json']}")
@@ -303,7 +330,13 @@ def main():
             else r["score"].get("pixel_acc_top2", 0),
         )
         scores = best["score"]
-        print(f"🏆 Best combination: {best['combination_id']}")
+        base_cid = best.get("base_combination_id", best["combination_id"])
+        repeat_idx = best.get("repeat_index")
+        if repeat_count > 1 and repeat_idx is not None:
+            repeat_msg = f", repeat {repeat_idx + 1}"
+        else:
+            repeat_msg = ""
+        print(f"🏆 Best combination: run {best['combination_id']} (base {base_cid}{repeat_msg})")
         print(f"   Top-2: {scores.get('top2_score', 0):.4f} | Top-1: {scores.get('top1_score', 0):.4f}")
         print(
             "   Pixel Acc (Top-2): "

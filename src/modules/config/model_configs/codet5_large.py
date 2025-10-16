@@ -24,6 +24,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_generation_length": 600,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
+        "graph_decode": {
+            "enabled": False,
+            "enforce_header": True,
+        },        
         # Optional forced-from-flax conversion settings (added for parity with small model)
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
@@ -37,7 +41,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 6e-5,
+        "learning_rate": 1e-3,
         "weight_decay": 0.03,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
@@ -72,6 +76,9 @@ MODEL_CONFIG: dict[str, Any] = {
         # Pretraining controls (added for parity)
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
+        "pretraining_examples": (
+            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
+        ),
         "pretraining_steps": (
             int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
         ),
@@ -81,10 +88,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "shuffle": True,
             "use_generators": True,
             "augment": True,
-            "limit": None,
-            "record_limit": None,
             "seed": None,
-            "epochs": 1,
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
