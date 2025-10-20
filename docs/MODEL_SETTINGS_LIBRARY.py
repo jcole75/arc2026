@@ -1,5 +1,52 @@
 # Auto-generated from legacy config at commit 9dd01fafb3e77a099e8904e1ff3b1a6efa102b04
 
+"""
+Model Settings Library
+
+Tokenizer Dropout Configuration:
+--------------------------------
+tokenizer_dropout controls BPE dropout during tokenization, which can improve robustness
+and prevent overfitting by randomly dropping merge operations during training.
+
+Structure:
+    tokenizer_dropout: {
+        'train': {
+            'enabled': bool,              # Enable tokenizer dropout during training
+            'rate': float,                # Dropout rate (alpha parameter for SentencePiece, typically 0.1-0.2)
+            'apply_to_labels': bool,      # If True, apply dropout to labels as well as inputs
+                                          # If False (default), labels use deterministic tokenization
+        },
+        'inference': {
+            'enabled': bool,              # Enable tokenizer dropout during inference (for ensemble diversity)
+            'rate': float,                # Dropout rate for inference (typically lower than training)
+                                          # Note: 'apply_to_labels' is not used for inference since
+                                          # no labels are tokenized during inference
+        }
+    }
+
+Key Points:
+- When tokenizer dropout is enabled for inputs but not labels (apply_to_labels=False),
+  the model sees varied tokenizations of the same text during training, but targets are
+  consistent. This is the default and recommended setting.
+- Setting apply_to_labels=True makes both inputs and labels use the same dropout,
+  which can be useful when you want labels to experience the same BPE variations as inputs.
+  This ensures both are tokenized with the same randomly dropped merges.
+- For seq2seq models, a separate label tokenizer is created when apply_to_labels=False.
+- For causal LM models, apply_to_labels has no effect (input=label).
+- During INFERENCE, apply_to_labels is NOT USED because no labels are tokenized.
+  Only input prompts are tokenized; the model generates outputs which are then decoded.
+
+Example Use Cases:
+1. Standard training (default): {'train': {'enabled': True, 'rate': 0.2, 'apply_to_labels': False}}
+   - Inputs get varied tokenizations, labels stay deterministic
+   
+2. Synchronized dropout: {'train': {'enabled': True, 'rate': 0.2, 'apply_to_labels': True}}
+   - Both inputs and labels experience the same BPE dropout
+   
+3. Inference diversity: {'inference': {'enabled': True, 'rate': 0.1, 'apply_to_labels': False}}
+   - Create diverse predictions for ensembling
+"""
+
 MODEL_SETTINGS = {
     'google/t5gemma-s-s-ul2': {
         'general': {
@@ -15,6 +62,7 @@ MODEL_SETTINGS = {
                 'train': {
                     'enabled': True,
                     'rate': 0.2,
+                    'apply_to_labels': False,  # Use deterministic tokenization for labels
                 },
                 'inference': {
                     'enabled': False,
@@ -41,6 +89,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -104,6 +155,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -174,6 +228,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -242,6 +299,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -311,6 +371,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -381,6 +444,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -444,6 +510,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
             'min_ttt_augmentations': 4 if TEST_MODE else 90,
             'max_ttt_augmentations': 4 if TEST_MODE else 100,
         },
@@ -502,6 +571,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -564,6 +636,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 2000,
@@ -628,6 +703,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 5000,
@@ -698,6 +776,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -768,6 +849,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -837,6 +921,9 @@ MODEL_SETTINGS = {
             'use_torch_compile': False,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -883,6 +970,9 @@ MODEL_SETTINGS = {
             'target_total_ttt_items': 10,
             'add_gradient_noise': False,
             'gradient_noise_scale': 0.001,
+            'use_swp': False,
+            'swp_scale': 0.0,
+            'swp_step_interval': 1,
         },
         'inference': {
             'target_total_inference_items': 10,

@@ -1189,6 +1189,8 @@ def _build_refine_core_settings(combined: dict[str, Any]) -> dict[str, Any]:
         "max_input_length": "refine_max_input_length",
         "show_raw_generations": "refine_show_raw_generations",
         "debug": "refine_debug",
+        "replace_original": "refine_replace_original",
+        "always_use_original": "refine_always_use_original",
     }
     for src_key, dst_key in key_map.items():
         if src_key in combined and combined[src_key] is not None:
@@ -2060,10 +2062,24 @@ def _build_train_args(mc: ModelContext, *, seed: int, enable_tf: bool, early_tf:
         "warmup_ratio": mc.get("warmup_ratio", "training", 0.1),
         "tokenizer_dropout_enabled": mc.get("tokenizer_dropout", "general", {}).get("train", {}).get("enabled", False),
         "tokenizer_dropout_rate": mc.get("tokenizer_dropout", "general", {}).get("train", {}).get("rate", 0.1),
+        "tokenizer_dropout_apply_to_labels": mc.get("tokenizer_dropout", "general", {}).get("train", {}).get("apply_to_labels", False),
         "enable_token_filtering": enable_tf,
         "filter_tokens_early": early_tf,
         "is_coda_model": mc.is_coda,
     })
+
+    args["use_swp"] = bool(mc.get("use_swp", "training", False))
+    swp_scale_raw = mc.get("swp_scale", "training", 0.0)
+    try:
+        args["swp_scale"] = float(swp_scale_raw if swp_scale_raw is not None else 0.0)
+    except Exception:
+        args["swp_scale"] = 0.0
+    swp_interval_raw = mc.get("swp_step_interval", "training", 1)
+    try:
+        swp_interval = int(swp_interval_raw if swp_interval_raw is not None else 1)
+    except Exception:
+        swp_interval = 1
+    args["swp_step_interval"] = max(swp_interval, 1)
 
     def _collect_str_list(value) -> list[str] | None:
         if value is None:

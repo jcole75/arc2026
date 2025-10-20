@@ -9,6 +9,7 @@ Minimal, dependency-light implementation: pure string templates.
 from __future__ import annotations
 
 import datetime
+import html
 import json
 import os
 import statistics
@@ -268,7 +269,14 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
             sub_bits.append(f"base {base_id}")
         if has_repeat_runs and repeat_idx is not None:
             sub_bits.append(f"repeat {repeat_idx + 1}")
+        run_identifier = c.get('run_id')
+        if run_identifier:
+            sub_bits.append(f"run {run_identifier}")
         sub_html = f"<div class='sub-id'>{' · '.join(sub_bits)}</div>" if sub_bits else ""
+        run_title_value = c.get('run_title')
+        if run_title_value:
+            safe_title = html.escape(str(run_title_value))
+            sub_html += f"<div class='sub-id'>{safe_title}</div>"
         rows_html.append(f"""
         <tr class='{status_class}'>
             <td>{combo_id}{sub_html}</td>
@@ -596,6 +604,30 @@ def extract_score_from_latest_run() -> float | None:
     except Exception:
         return None
     return None
+
+
+def extract_scoring_summary_from_latest_run() -> dict[str, Any] | None:
+    path = find_latest_run_log()
+    if not path:
+        return None
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+    except Exception:
+        return None
+    if data.get('status') != 'completed':
+        return None
+    scoring = data.get('scoring_results') or {}
+    overall = scoring.get('overall_stats')
+    submission_path = (data.get('submission_path')
+                       or data.get('config', {}).get('SUBMISSION_PATH')
+                       or data.get('SUBMISSION_PATH'))
+    return {
+        'overall_stats': overall,
+        'run_id': data.get('run_id'),
+        'run_title': data.get('run_title'),
+        'submission_path': submission_path,
+    }
 
 
 def calculate_arc_scores(submission_path: str, solution_path: str | None = None) -> dict[str, Any]:

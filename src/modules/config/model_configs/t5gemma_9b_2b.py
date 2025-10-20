@@ -37,6 +37,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "train": {
                 "enabled": True,
                 "rate": 0.1,
+                "apply_to_labels": False,
             },
             "inference": {
                 "enabled": True,
@@ -107,6 +108,9 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
+        "use_swp": False,
+        "swp_scale": 0.0,
+        "swp_step_interval": 1,
         "refine": {
             "enabled": False,
             "train_prob": 0.20,

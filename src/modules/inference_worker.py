@@ -203,6 +203,8 @@ class RefineContext:
     settings: SpanCorruptionRefineSettings | None = None
     generation: GenerationConfig | None = None
     worker_settings: dict[str, Any] | None = None
+    replace_original: bool = True
+    always_use_original: bool = False
 
     def emit_banner(self, rank: int) -> None:
         if not self.enabled or self.worker_settings is None or self.settings is None:
@@ -1283,6 +1285,32 @@ def _generation_config_to_kwargs(cfg: GenerationConfig) -> dict[str, Any]:
     return kwargs
 
 
+def _merge_refined_texts(baseline: list[str], refined: list[str]) -> list[str]:
+    combined: list[str] = list(baseline) if baseline else []
+    if refined:
+        for text in refined:
+            if text not in combined:
+                combined.append(text)
+    return combined
+
+
+def _prepare_refine_inputs(
+    refine_context: RefineContext,
+    baseline_batch: list[list[str]],
+    current_batch: list[list[str]],
+) -> list[list[str]]:
+    if not refine_context.enabled or not refine_context.always_use_original:
+        return current_batch
+    prepared: list[list[str]] = []
+    for baseline_texts in baseline_batch:
+        if baseline_texts:
+            first = baseline_texts[0]
+            prepared.append([first] * len(baseline_texts))
+        else:
+            prepared.append([])
+    return prepared
+
+
 def _build_refine_configs(
     worker_settings,
     base_generation: GenerationConfig,
@@ -1526,11 +1554,15 @@ def _build_refine_context(
     if not worker_settings.get("use_refine_predict"):
         return RefineContext(enabled=False)
     settings, refine_generation = _build_refine_configs(worker_settings, base_generation)
+    replace_original = _truthy(worker_settings.get("refine_replace_original", True))
+    always_use_original = _truthy(worker_settings.get("refine_always_use_original", False))
     return RefineContext(
         enabled=True,
         settings=settings,
         generation=refine_generation,
         worker_settings=worker_settings,
+        replace_original=replace_original,
+        always_use_original=always_use_original,
     )
 
 
@@ -1560,14 +1592,27 @@ def _execute_inference_batches(
             adaptive=adaptive_cfg,
         )
         baseline_batch = [row[:] for row in texts_batch]
-        texts_batch, debug_prompts = refine_context.apply(
+        refine_inputs = _prepare_refine_inputs(refine_context, baseline_batch, texts_batch)
+
+        refined_batch, debug_prompts = refine_context.apply(
             model,
             tokenizer,
             device,
             prompts,
-            texts_batch,
+            refine_inputs,
             adaptive_cfg,
         )
+        if refine_context.enabled:
+            if not refine_context.replace_original:
+                merged_batch: list[list[str]] = []
+                for idx, refined_texts in enumerate(refined_batch):
+                    baseline_texts = baseline_batch[idx] if idx < len(baseline_batch) else []
+                    merged_batch.append(_merge_refined_texts(baseline_texts, refined_texts))
+                texts_batch = merged_batch
+            else:
+                texts_batch = refined_batch
+        else:
+            texts_batch = refined_batch
         preview_controller.process_batch(payloads, texts_batch, worker_settings, baseline_batch, debug_prompts)
         for idx, payload in enumerate(payloads):
             key = (payload["base_key"], payload["out_index"])

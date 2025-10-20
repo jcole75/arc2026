@@ -36,6 +36,7 @@ from random import shuffle  # Added sample
 import tqdm
 from transformers import AutoTokenizer
 
+from . import config
 from .augmentation_framework import get_n_augs_flexible
 from .config import SYMBOL_ENCODING, debug_print, verbose_print
 from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix

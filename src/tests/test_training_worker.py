@@ -43,11 +43,15 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         self.mock_model = MagicMock()
         weight_param = nn.Parameter(torch.ones(2, 2))
         bias_param = nn.Parameter(torch.ones(2))
+        self.embedding_module = nn.Embedding(4, 2)
+        embedding_param = self.embedding_module.weight
         self.mock_model.named_parameters.return_value = [
+            ("shared.embedding", embedding_param),
             ("encoder.layer.0.weight", weight_param),
             ("decoder.layer.0.bias", bias_param),
         ]
-        self.mock_model.parameters.return_value = [weight_param, bias_param]
+        self.mock_model.parameters.return_value = [embedding_param, weight_param, bias_param]
+        self.mock_model.modules.return_value = [self.embedding_module]
 
         self.mock_tokenizer = Mock()
         self.mock_tokenizer.pad_token_id = 0
@@ -84,6 +88,11 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         trainer.accelerator = types.SimpleNamespace(
             backward=lambda loss: None,
             clip_grad_norm_=lambda params, max_norm: None,
+        )
+        trainer._init_swp(
+            overrides.get("use_swp", False),
+            overrides.get("swp_scale", 0.0),
+            overrides.get("swp_step_interval", 1),
         )
         trainer.train_dataset = None
         trainer.eval_dataset = None
@@ -137,6 +146,29 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
             self.assertIsInstance(loss, torch.Tensor)
         except Exception as e:
             self.fail(f"Loss computation failed: {e}")
+
+    def test_swp_applies_noise_scaled_by_lr_and_skips_embeddings(self):
+        """SWP should perturb non-embedding weights and skip embeddings."""
+        trainer = self._make_trainer(use_swp=True, swp_scale=0.5, swp_step_interval=1)
+        trainer.state.global_step = 1
+        trainer.optimizer = types.SimpleNamespace(param_groups=[{"lr": 0.01}])
+
+        embed_param, weight_param, bias_param = self.mock_model.parameters.return_value
+        embed_before = embed_param.detach().clone()
+        weight_before = weight_param.detach().clone()
+        bias_before = bias_param.detach().clone()
+
+        with patch("src.modules.training_worker.torch.randn_like", side_effect=lambda x: torch.ones_like(x)):
+            trainer._maybe_apply_swp()
+
+        expected_delta = trainer.swp_scale * 0.01
+        expected_weight = weight_before + torch.full_like(weight_before, expected_delta)
+        expected_bias = bias_before + torch.full_like(bias_before, expected_delta)
+
+        self.assertTrue(torch.allclose(embed_param, embed_before))
+        self.assertTrue(torch.allclose(weight_param, expected_weight))
+        self.assertTrue(torch.allclose(bias_param, expected_bias))
+        self.assertEqual(trainer._swp_last_applied_step, trainer.state.global_step)
 
     def test_optimizer_creation(self):
         """Test that optimizer is created with correct parameters."""

@@ -463,13 +463,96 @@ class TokenLoggingMixin:
         return logs
 
 
-class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
+class StochasticWeightPerturbationMixin:
+    """Inject small random noise into weights after optimizer steps."""
+
+    def _init_swp(self, enabled=False, scale=0.0, step_interval=1) -> None:
+        self.swp_enabled = bool(enabled)
+        self.swp_scale = float(scale)
+        try:
+            interval = int(step_interval)
+        except Exception:
+            interval = 0
+        self.swp_step_interval = max(interval, 0)
+        self._swp_last_applied_step = -1
+        self._swp_excluded_param_ids: set[int] | None = None
+
+    def _swp_current_lr(self) -> float:
+        opt = getattr(self, "optimizer", None)
+        if opt is None:
+            return float(getattr(getattr(self, "args", None), "learning_rate", 0.0) or 0.0)
+        try:
+            lrs = [float(g.get("lr", 0.0) or 0.0) for g in getattr(opt, "param_groups", [])]
+            return max(lrs) if lrs else float(getattr(self.args, "learning_rate", 0.0) or 0.0)
+        except Exception:
+            return float(getattr(self.args, "learning_rate", 0.0) or 0.0)
+
+    def _swp_embedding_param_ids(self) -> set[int]:
+        if self._swp_excluded_param_ids is not None:
+            return self._swp_excluded_param_ids
+        excluded: set[int] = set()
+        model = getattr(self, "model", None)
+        if model is not None:
+            try:
+                for module in model.modules():
+                    if isinstance(module, nn.Embedding):
+                        for param in module.parameters(recurse=False):
+                            excluded.add(id(param))
+            except Exception:
+                pass
+        self._swp_excluded_param_ids = excluded
+        return excluded
+
+    def _maybe_apply_swp(self) -> None:
+        if not getattr(self, "swp_enabled", False):
+            return
+        if getattr(self, "swp_scale", 0.0) <= 0.0:
+            return
+        interval = getattr(self, "swp_step_interval", 0)
+        if interval <= 0:
+            return
+        state = getattr(self, "state", None)
+        step = getattr(state, "global_step", None)
+        if step is None or step <= 0:
+            return
+        if self._swp_last_applied_step == step:
+            return
+        if step % interval != 0:
+            return
+        lr = self._swp_current_lr()
+        if lr <= 0.0:
+            return
+        noise_std = float(self.swp_scale) * float(lr)
+        if noise_std <= 0.0:
+            return
+        model = getattr(self, "model", None)
+        if model is None:
+            return
+        excluded_ids = self._swp_embedding_param_ids()
+        device_noise = noise_std
+        rng = torch.randn_like
+        with torch.no_grad():
+            for param in model.parameters():
+                if not param.requires_grad:
+                    continue
+                if id(param) in excluded_ids:
+                    continue
+                if not param.is_floating_point():
+                    continue
+                param.add_(rng(param) * device_noise)
+        self._swp_last_applied_step = step
+
+
+class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixin, Seq2SeqTrainer):
     def __init__(
         self,
         label_smoothing=0.1,
         max_grad_norm=1.0,
         add_gradient_noise=False,
         gradient_noise_scale=0.001,
+        use_swp=False,
+        swp_scale=0.0,
+        swp_step_interval=1,
         loss_variant="standard",
         focal_gamma=2.0,
         focal_alpha: float | None = 0.25,
@@ -483,6 +566,7 @@ class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
         **kw,
     ):
         super().__init__(**kw)
+        self._init_swp(use_swp, swp_scale, swp_step_interval)
         self.label_smoothing = float(label_smoothing)
         self.max_grad_norm = float(max_grad_norm)
         self.add_gradient_noise = bool(add_gradient_noise)
@@ -571,6 +655,25 @@ class EnhancedSeq2SeqTrainer(TokenLoggingMixin, Seq2SeqTrainer):
             out.loss = loss
             return (loss, out)
         return loss
+
+    def optimizer_step(
+        self,
+        epoch: int,
+        batch_idx: int,
+        optimizer: torch.optim.Optimizer,
+        optimizer_closure=None,
+        on_tpu: bool = False,
+        **kwargs,
+    ) -> None:
+        super().optimizer_step(
+            epoch,
+            batch_idx,
+            optimizer,
+            optimizer_closure=optimizer_closure,
+            on_tpu=on_tpu,
+            **kwargs,
+        )
+        self._maybe_apply_swp()
 
     def log(self, logs: dict, *a, **k):  # type: ignore[override]
         L = dict(logs or {})
@@ -1032,18 +1135,26 @@ def _load_model_and_tokenizer(args, model_id: str):
     )
     tok = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True, **sp)
     label_tok = tok
+    
+    # If tokenizer dropout is enabled and we're not doing causal LM, decide whether to use dropout for labels
     if args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate > 0 and not args.is_causal_lm:
-        try:
-            label_tok = AutoTokenizer.from_pretrained(
-                model_id, trust_remote_code=True, use_fast=getattr(tok, "is_fast", False)
-            )
-            label_tok.padding_side = getattr(tok, "padding_side", label_tok.padding_side)
-            if getattr(tok, "pad_token", None) and getattr(label_tok, "pad_token", None) is None:
-                label_tok.pad_token = tok.pad_token
-            print("Tokenizer dropout: using deterministic label tokenizer.", flush=True)
-        except Exception as e:
-            print(f"Label tokenizer fallback: {e}", flush=True)
+        if args.tokenizer_dropout_apply_to_labels:
+            # Use the same tokenizer with dropout for labels
+            print("Tokenizer dropout: using dropout for both inputs and labels.", flush=True)
             label_tok = tok
+        else:
+            # Create a separate deterministic tokenizer for labels
+            try:
+                label_tok = AutoTokenizer.from_pretrained(
+                    model_id, trust_remote_code=True, use_fast=getattr(tok, "is_fast", False)
+                )
+                label_tok.padding_side = getattr(tok, "padding_side", label_tok.padding_side)
+                if getattr(tok, "pad_token", None) and getattr(label_tok, "pad_token", None) is None:
+                    label_tok.pad_token = tok.pad_token
+                print("Tokenizer dropout: using deterministic label tokenizer.", flush=True)
+            except Exception as e:
+                print(f"Label tokenizer fallback: {e}", flush=True)
+                label_tok = tok
 
     tokens_added = 0
     if prompt_special_tokens:
@@ -1832,6 +1943,7 @@ def main():
     p.add_argument("--use_gradient_checkpointing", action="store_true")
     p.add_argument("--tokenizer_dropout_enabled", action="store_true")
     p.add_argument("--tokenizer_dropout_rate", type=float, default=0.1)
+    p.add_argument("--tokenizer_dropout_apply_to_labels", action="store_true", help="Apply tokenizer dropout to labels as well (when enabled)")
     p.add_argument("--dataloader_num_workers", type=int, default=0)
     p.add_argument("--use_bf16", action="store_true")
     p.add_argument("--seed", type=int, default=42)
@@ -1849,6 +1961,19 @@ def main():
     p.add_argument("--max_length", type=int, default=4096)
     p.add_argument("--add_gradient_noise", action="store_true")
     p.add_argument("--gradient_noise_scale", type=float, default=0.001)
+    p.add_argument("--use_swp", action="store_true", help="Enable stochastic weight perturbation (SWP).")
+    p.add_argument(
+        "--swp_scale",
+        type=float,
+        default=0.0,
+        help="Base SWP scale. Effective std = swp_scale * current learning rate.",
+    )
+    p.add_argument(
+        "--swp_step_interval",
+        type=int,
+        default=1,
+        help="Apply SWP every N optimizer steps (>=1).",
+    )
     p.add_argument("--loss_variant", type=str, default="standard", choices=["standard", "focal"])
     p.add_argument("--focal_gamma", type=float, default=2.0)
     p.add_argument("--focal_alpha", type=float, default=0.25)
@@ -2024,10 +2149,11 @@ def main():
         # Build trainer (causal variant reuses CE/focal logic via small subclass)
         if args.is_causal_lm:
 
-            class EnhancedCausalLMTrainer(TokenLoggingMixin, Trainer):
+            class EnhancedCausalLMTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixin, Trainer):
                 def __init__(self, *, coda_settings=None, **kw):
                     self.coda_settings = coda_settings or {}
                     super().__init__(**kw)
+                    self._init_swp(args.use_swp, args.swp_scale, args.swp_step_interval)
                     self.max_grad_norm = args.max_grad_norm
                     self.add_gradient_noise = args.add_gradient_noise
                     self.gradient_noise_scale = args.gradient_noise_scale
@@ -2135,6 +2261,25 @@ def main():
                             torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
                     return loss.detach() / self.args.gradient_accumulation_steps
 
+                def optimizer_step(
+                    self,
+                    epoch: int,
+                    batch_idx: int,
+                    optimizer: torch.optim.Optimizer,
+                    optimizer_closure=None,
+                    on_tpu: bool = False,
+                    **kwargs,
+                ) -> None:
+                    super().optimizer_step(
+                        epoch,
+                        batch_idx,
+                        optimizer,
+                        optimizer_closure=optimizer_closure,
+                        on_tpu=on_tpu,
+                        **kwargs,
+                    )
+                    self._maybe_apply_swp()
+
                 def log(self, logs: dict, start_time=None) -> None:  # type: ignore[override]
                     L = dict(logs or {})
                     L = self._augment_logs_with_token_metrics(L)
@@ -2166,6 +2311,9 @@ def main():
                 max_grad_norm=args.max_grad_norm,
                 add_gradient_noise=args.add_gradient_noise,
                 gradient_noise_scale=args.gradient_noise_scale,
+                use_swp=args.use_swp,
+                swp_scale=args.swp_scale,
+                swp_step_interval=args.swp_step_interval,
                 loss_variant=args.loss_variant,
                 focal_gamma=args.focal_gamma,
                 focal_alpha=(None if args.focal_alpha is None else args.focal_alpha),

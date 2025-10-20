@@ -23,7 +23,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "enable_token_filtering": False,
         "filter_tokens_early": False,
         "tokenizer_dropout": {
-            "train": {"enabled": True, "rate": 0.2},
+            "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
             "inference": {"enabled": True, "rate": 0.1},
         },
         # Optional optimized attention controls

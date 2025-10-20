@@ -25,7 +25,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "enable_token_filtering": False,  # Disable token filtering completely for this model
         "filter_tokens_early": False,  # When token filtering is enabled, avoid early filtering due to tokenizer dropout
         "graph_decode": {
-            "enabled": [True, False],
+            "enabled": False,
             "enforce_header": True,
         },        
         "force_from_flax": False,
@@ -35,6 +35,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "train": {
                 "enabled": True,
                 "rate": 0.2,
+                "apply_to_labels": False,  # If True, labels are tokenized with same dropout as inputs
             },
             "inference": {
                 "enabled": True,
@@ -53,13 +54,13 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": False,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 5 if not env_mod.USE_FLAX else 12,
+        "train_batch_size": 3 if not env_mod.USE_FLAX else 12, # 5 for lora 3 for full fine-tuning
         "trainable_layer_patterns": None,
         "lora": {
-            '_grid_zip_groups': [['r', 'alpha']],
-            "enabled": True,
-            "r": [8,16],
-            "alpha": [16,32],
+            # '_grid_zip_groups': [['r', 'alpha']],
+            "enabled": False,
+            "r": 8,
+            "alpha": 16,
             "dropout": 0.05,
             "bias": "none",
             "task_type": "seq2seq_lm",
@@ -99,8 +100,11 @@ MODEL_CONFIG: dict[str, Any] = {
             "augment": True,
             "seed": None,
         },
-        "add_gradient_noise": False,
-        "gradient_noise_scale": 0.001,
+        "add_gradient_noise": [True],
+        "gradient_noise_scale": [0.2, 0.1, 0.001, 0.0],
+        "use_swp": False,
+        "swp_scale": 0.0,
+        "swp_step_interval": 1,
         # Refine training configuration
         "refine": {
             "enabled": False,

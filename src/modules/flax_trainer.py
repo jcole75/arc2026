@@ -169,6 +169,9 @@ class ModelArguments:
     tokenizer_dropout_rate: float = 0.1
     add_gradient_noise: bool = False
     gradient_noise_scale: float = 0.001
+    use_swp: bool = False
+    swp_scale: float = 0.0
+    swp_step_interval: int = 1
     model_type: str = "seq2seq"
     is_causal_lm: bool = False
     pass
@@ -258,12 +261,20 @@ def create_optimizer(learning_rate_fn, weight_decay):
 
 
 def train_step(
-    state, batch, apply_fn, learning_rate_fn, add_gradient_noise=False, gradient_noise_scale=0.0, axis_name=None
+    state,
+    batch,
+    apply_fn,
+    learning_rate_fn,
+    add_gradient_noise=False,
+    gradient_noise_scale=0.0,
+    use_swp=False,
+    swp_scale=0.0,
+    swp_step_interval=1,
+    axis_name=None,
 ):
-    # Split the key from the state to get a new state key and a key for this step's random ops.
+    # Split the key from the state to get a new state key and keys for stochastic ops.
     step_rng, new_dropout_rng = jax.random.split(state.dropout_rng)
-    # Split the step key for dropout and for noise.
-    dropout_rng, noise_rng = jax.random.split(step_rng)
+    dropout_rng, grad_noise_rng, swp_rng = jax.random.split(step_rng, 3)
 
     def compute_loss(params):
         labels = batch["labels"]
@@ -275,30 +286,54 @@ def train_step(
         loss = (per_token_loss * valid_mask).sum() / valid_mask.sum()
         return loss
 
-    # compute_loss returns scalar loss only (no aux) so has_aux must be False
     grad_fn = jax.value_and_grad(compute_loss, has_aux=False)
     loss, grad = grad_fn(state.params)
     if axis_name:
         grad = jax.lax.psum(grad, axis_name)
 
-    # Add gradient noise if enabled
     if add_gradient_noise:
-        # Flatten the gradients and create corresponding random keys
         grad_flat, grad_treedef = jax.tree_util.tree_flatten(grad)
-        noise_keys = jax.random.split(noise_rng, len(grad_flat))
+        noise_keys = jax.random.split(grad_noise_rng, len(grad_flat))
         noise_keys_tree = jax.tree_unflatten(grad_treedef, noise_keys)
-
-        # Generate Gaussian noise for each gradient parameter
         noise = jax.tree_map(
             lambda g, key: gradient_noise_scale * jax.random.normal(key, g.shape, dtype=g.dtype), grad, noise_keys_tree
         )
-        # Add the noise to the gradients
         grad = jax.tree_map(lambda g, n: g + n, grad, noise)
 
     new_state = state.apply_gradients(grads=grad, dropout_rng=new_dropout_rng)
+    current_lr = learning_rate_fn(state.step)
+
+    if bool(use_swp) and swp_scale > 0.0 and swp_step_interval > 0:
+        interval = max(int(swp_step_interval), 1)
+        step_mod = jnp.mod(new_state.step, interval)
+        should_apply = jnp.equal(step_mod, 0)
+        swp_std = jnp.asarray(swp_scale, dtype=current_lr.dtype) * current_lr
+
+        def _apply_swp(params):
+            flat = traverse_util.flatten_dict(params, keep_empty_nodes=True)
+            if not flat:
+                return params
+            flat_items = list(flat.items())
+            noise_keys = jax.random.split(swp_rng, len(flat_items))
+            updated = {}
+            for idx, (path, value) in enumerate(flat_items):
+                if not jnp.issubdtype(value.dtype, jnp.floating):
+                    updated[path] = value
+                    continue
+                path_tokens = [str(part).lower() for part in path]
+                if any("embed" in token for token in path_tokens):
+                    updated[path] = value
+                    continue
+                noise = swp_std * jax.random.normal(noise_keys[idx], value.shape, dtype=value.dtype)
+                updated[path] = value + noise
+            return traverse_util.unflatten_dict(updated)
+
+        new_params = jax.lax.cond(should_apply, _apply_swp, lambda p: p, new_state.params)
+        new_state = new_state.replace(params=new_params)
+
     metrics = {
         "loss": jax.lax.psum(loss, axis_name) if axis_name else loss,
-        "learning_rate": learning_rate_fn(state.step),
+        "learning_rate": current_lr,
     }
     return new_state, metrics
 
@@ -441,6 +476,9 @@ def main():
                 learning_rate_fn=learning_rate_fn,
                 add_gradient_noise=model_args.add_gradient_noise,
                 gradient_noise_scale=model_args.gradient_noise_scale,
+                use_swp=model_args.use_swp,
+                swp_scale=model_args.swp_scale,
+                swp_step_interval=model_args.swp_step_interval,
                 axis_name="batch",
             ),
             axis_name="batch",
@@ -455,6 +493,9 @@ def main():
                 learning_rate_fn=learning_rate_fn,
                 add_gradient_noise=model_args.add_gradient_noise,
                 gradient_noise_scale=model_args.gradient_noise_scale,
+                use_swp=model_args.use_swp,
+                swp_scale=model_args.swp_scale,
+                swp_step_interval=model_args.swp_step_interval,
                 axis_name=None,
             )
         )

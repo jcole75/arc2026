@@ -5,11 +5,13 @@ from pathlib import Path
 
 try:
     from src.modules.config.grid_search import expand_model_configurations
+    from src.main_implicit_grid_search import _format_run_title
 except ModuleNotFoundError:  # pragma: no cover - fallback when root not on PYTHONPATH
     project_root = Path(__file__).resolve().parents[1]
     if str(project_root) not in sys.path:
         sys.path.insert(0, str(project_root))
     from src.modules.config.grid_search import expand_model_configurations
+    from src.main_implicit_grid_search import _format_run_title
 
 
 def test_expand_model_configurations_with_zip_groups():
@@ -110,3 +112,18 @@ def test_expand_model_configurations_with_dotted_zip_paths():
     assert observed == expected
     for combo in combos:
         assert "_grid_zip_groups" not in str(combo["model_settings"])
+
+
+def test_format_run_title_placeholders():
+    template = "Sweep {combo_id} repeat {repeat_number}/{repeat_count}"
+    meta = {
+        'combo_id': 7,
+        'base_combo_id': 3,
+        'repeat_index': 1,
+        'repeat_number': 2,
+        'repeat_count': 4,
+        'run_index': 12,
+    }
+    assert _format_run_title(template, meta) == "Sweep 7 repeat 2/4"
+    # Unknown placeholders should survive unchanged
+    assert _format_run_title("Test {unknown}", meta) == "Test {unknown}"

@@ -254,6 +254,14 @@ python -m src.main_implicit_grid_search --repeat 3 --max-combinations 4
 Each run appears in the HTML/JSON reports with its unique run ID along with the base
 combination it came from, making it easy to compare variance across repeats.
 
+Customize the underlying pipeline `RUN_TITLE` with the `RUN_TITLE` variable or the
+`--run-title` flag. The value can be a template that references `{combo_id}`,
+`{base_combo_id}`, `{repeat_index}`, `{repeat_number}`, `{repeat_count}`, and `{run_index}`:
+
+```bash
+make implicit-grid REPEAT=3 RUN_TITLE="LoRA Sweep {combo_id} (repeat {repeat_number})"
+```
+
 ## Limitations
 
 1. **Single Model**: Currently supports one model with list parameters per run

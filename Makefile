@@ -38,6 +38,7 @@ help:
 	@echo "                Usage: make serve [PORT=8000]"
 	@echo "  logs          View recent run logs and generate leaderboard"
 	@echo "  implicit-grid Run implicit list-based grid search with reporting"
+	@echo "                Usage: make implicit-grid [MAX=N] [REPEAT=N] [TITLE=\"Custom Title\"]"
 	@echo ""
 	@echo "Scaling Experiments:"
 	@echo "  scaling-menu  Launch interactive scaling workflow menu"
@@ -294,13 +295,14 @@ logs:
 
 # Run implicit grid search (list-based MODEL_SETTINGS sweep)
 implicit-grid:
-	@if echo "$(MAKECMDGOALS)" | grep -E '\b(REPEAT|MAX)\b' >/dev/null; then \
-		echo "❌ Detected bare 'REPEAT' or 'MAX'. Use assignment syntax (e.g. make implicit-grid REPEAT=4 MAX=10)"; \
+	@if echo "$(MAKECMDGOALS)" | grep -E '\b(REPEAT|MAX|TITLE|RUN_TITLE)\b' >/dev/null; then \
+		echo "❌ Detected bare 'REPEAT', 'MAX', 'TITLE', or 'RUN_TITLE'. Use assignment syntax (e.g. make implicit-grid REPEAT=4 MAX=10 TITLE=\"My Experiment\" RUN_TITLE=\"Sweep {combo_id}\")"; \
 		exit 2; \
 	fi
 	@echo "Running implicit grid search (list-based parameters)..."
-	@echo "Use MAX to limit combinations and REPEAT to repeat each (e.g. make implicit-grid MAX=10 REPEAT=3)"
-	python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),)
+	@echo "Use MAX to limit combinations, REPEAT to repeat each, TITLE for custom report names, and RUN_TITLE for per-run titles"
+	@echo "Example: make implicit-grid MAX=10 REPEAT=3 TITLE=\"Tokenizer Dropout Experiment\" RUN_TITLE=\"LoRA Sweep {combo_id}\""
+	python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),) $(if $(TITLE),--title "$(TITLE)",) $(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",)
 
 # Scaling experiment menu entry point
 scaling-menu:

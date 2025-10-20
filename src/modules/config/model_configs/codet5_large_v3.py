@@ -19,21 +19,21 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_input_length": 3400,
+        "max_input_length": 2900,
         "max_target_length": 600,
         "max_generation_length": 600,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
         "graph_decode": {
-            "enabled": True,
-            "enforce_header": True,
+            "enabled": False,
+            "enforce_header": False,
         },
         # Optional forced-from-flax conversion settings (added for parity with small model)
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
         "force_from_flax_cache_dir": "./model_caches/codet5_large_flax",
         "tokenizer_dropout": {
-            "train": {"enabled": True, "rate": 0.2},
+            "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
             "inference": {"enabled": True, "rate": 0.1},
         },
     },
@@ -41,16 +41,16 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 1e-3,
-        "weight_decay": 0.03,
+        "learning_rate": 2e-5, # for lora 1e-3,
+        "weight_decay": 0.0,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 3 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
         "lora": {
-            "enabled": True,
+            "enabled": False,
             "r": 16,
             "alpha": 32,
             "dropout": 0.05,
@@ -92,10 +92,13 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
+        "use_swp": False,
+        "swp_scale": 0.0,
+        "swp_step_interval": 1,
         "refine": {
             "enabled": True,
             "mode": "span_corruption",
-            "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
+            "train_prob": 0.50,  # fraction of TTT rows converted to refine pairs
             "iterative_steps": 2,
             "mask_frac_start": 0.60,
             "mask_frac_end": 0.60,
@@ -139,7 +142,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_oom_retries": 5,
         "refine": {
             "during": {
-                "enabled": False,  # enable inference-time span-corruption refinement
+                "enabled": True,  # enable inference-time span-corruption refinement
                 "iterative_steps": 1,
                 "mask_frac_start": 0.60,
                 "mask_frac_end": 0.60,

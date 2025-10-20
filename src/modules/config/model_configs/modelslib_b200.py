@@ -69,6 +69,7 @@ MODEL_SETTINGS: dict[str, Any] = {
                 "train": {
                     "enabled": True,
                     "rate": 0.1,
+                    "apply_to_labels": False,
                 },
                 "inference": {
                     "enabled": True,
@@ -142,7 +143,7 @@ MODEL_SETTINGS: dict[str, Any] = {
             "enable_token_filtering": True,
             "filter_tokens_early": False,
             "tokenizer_dropout": {
-                "train": {"enabled": True, "rate": 0.2},
+                "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
                 "inference": {"enabled": True, "rate": 0.1},
             },
         },
@@ -232,7 +233,7 @@ MODEL_SETTINGS: dict[str, Any] = {
             "enable_token_filtering": True,
             "filter_tokens_early": False,
             "tokenizer_dropout": {
-                "train": {"enabled": True, "rate": 0.2},
+                "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
                 "inference": {"enabled": False, "rate": 0.1},
             },
         },
@@ -332,7 +333,7 @@ MODEL_SETTINGS: dict[str, Any] = {
             "enable_token_filtering": True,
             "filter_tokens_early": False,
             "tokenizer_dropout": {
-                "train": {"enabled": True, "rate": 0.2},
+                "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
                 "inference": {"enabled": True, "rate": 0.1},
             },
         },
@@ -418,7 +419,7 @@ MODEL_SETTINGS: dict[str, Any] = {
             "enable_token_filtering": True,
             "filter_tokens_early": False,
             "tokenizer_dropout": {
-                "train": {"enabled": True, "rate": 0.2},
+                "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
                 "inference": {"enabled": True, "rate": 0.1},
             },
         },

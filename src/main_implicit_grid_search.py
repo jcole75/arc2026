@@ -29,17 +29,37 @@ from .modules.config import (
     expand_augmentation_configurations,
     expand_model_configurations,
 )
-from .modules.implicit_grid_reporting import extract_score_from_latest_run, write_reports
+from .modules.implicit_grid_reporting import (
+    extract_score_from_latest_run,
+    extract_scoring_summary_from_latest_run,
+    write_reports,
+)
 from .modules.scoring import get_solutions_path, score_submission
 
 
+class _RunTitleSafeDict(dict):
+    def __missing__(self, key: str) -> str:
+        return '{' + key + '}'
+
+
+def _format_run_title(template: str, metadata: dict[str, Any]) -> str:
+    try:
+        return template.format_map(_RunTitleSafeDict(metadata))
+    except Exception:
+        return template
+
+
 def run_single_combination(
-    expanded_settings: dict[str, Any], combination_id: int, aug_settings: dict[str, Any] | None = None
+    expanded_settings: dict[str, Any],
+    combination_id: int,
+    aug_settings: dict[str, Any] | None = None,
+    run_title: str | None = None,
 ) -> dict[str, Any]:
     """Run one configuration combination, returning metadata dict."""
     # Backup original
     original = copy.deepcopy(config_mod.MODEL_SETTINGS)
     original_aug = copy.deepcopy(config_mod.AUGMENTATION_CONFIG)
+    original_title = getattr(config_mod, "RUN_TITLE", None)
     config_mod.MODEL_SETTINGS.clear()
     for k, v in expanded_settings.items():
         config_mod.MODEL_SETTINGS[k] = v
@@ -49,7 +69,12 @@ def run_single_combination(
         for k, v in aug_settings.items():
             config_mod.AUGMENTATION_CONFIG[k] = v
 
+    if run_title is not None:
+        config_mod.RUN_TITLE = run_title
+
     start = time.time()
+    run_meta_run_id: str | None = None
+    run_meta_run_title: str | None = None
     status = "success"
     error = None
     score = None
@@ -188,6 +213,22 @@ def run_single_combination(
         else:
             # Fallback to log-based score if available
             score = {"top1_score": log_score} if log_score is not None else None
+
+        log_summary = extract_scoring_summary_from_latest_run()
+        if log_summary:
+            stats = log_summary.get("overall_stats")
+            if isinstance(stats, dict) and stats:
+                score = {
+                    "top1_score": stats.get("overall_top1_score", 0.0),
+                    "top2_score": stats.get("overall_top2_score", 0.0),
+                    "top_max_score": stats.get("overall_top_max_score", 0.0),
+                    "pixel_acc_top1": stats.get("overall_pixel_accuracy_top1", 0.0),
+                    "pixel_acc_top2": stats.get("overall_pixel_accuracy_top2", 0.0),
+                    "num_test_cases": stats.get("total_tasks", 0),
+                }
+            run_meta_run_id = log_summary.get("run_id") or run_meta_run_id
+            run_meta_run_title = log_summary.get("run_title") or run_meta_run_title
+            submission_path = log_summary.get("submission_path", submission_path)
     except Exception as e:
         status = "failed"
         error = f"{type(e).__name__}: {e}"
@@ -201,6 +242,12 @@ def run_single_combination(
         config_mod.AUGMENTATION_CONFIG.clear()
         for k, v in original_aug.items():
             config_mod.AUGMENTATION_CONFIG[k] = v
+        if run_title is not None:
+            if original_title is not None:
+                config_mod.RUN_TITLE = original_title
+            else:
+                if hasattr(config_mod, 'RUN_TITLE'):
+                    delattr(config_mod, 'RUN_TITLE')
     duration = time.time() - start
     return {
         "combination_id": combination_id,
@@ -210,6 +257,8 @@ def run_single_combination(
         "score": score,
         "submission_path": submission_path,
         "error": error,
+        "run_id": run_meta_run_id,
+        "run_title": run_meta_run_title,
     }
 
 
@@ -224,6 +273,19 @@ def main():
         type=int,
         default=1,
         help="Number of times to repeat each detected combination (>=1)",
+    )
+    ap.add_argument(
+        "--run-title",
+        type=str,
+        default=None,
+        help=("Optional template for RUN_TITLE. Available fields: "
+              "{combo_id}, {base_combo_id}, {repeat_index}, {repeat_number}, {repeat_count}, {run_index}"),
+    )
+    ap.add_argument(
+        "--title",
+        type=str,
+        default="Implicit Grid Search",
+        help="Title for the grid search report",
     )
     args = ap.parse_args()
 
@@ -297,8 +359,25 @@ def main():
             if repeat_count > 1:
                 repeat_note = f" (repeat {repeat_index + 1}/{repeat_count})"
             print(f"\n▶ Running combination {cid}{repeat_note}: {params_used}")
-            run_meta = run_single_combination(combo["model_settings"], run_id_for_combo, combo["augmentation_config"])
+            run_title_override = None
+            if args.run_title:
+                run_title_override = _format_run_title(
+                    args.run_title,
+                    {
+                        "combo_id": cid,
+                        "base_combo_id": cid,
+                        "repeat_index": repeat_index,
+                        "repeat_number": repeat_index + 1,
+                        "repeat_count": repeat_count,
+                        "run_index": run_id_for_combo,
+                    },
+                )
+            run_meta = run_single_combination(
+                combo["model_settings"], run_id_for_combo, combo["augmentation_config"], run_title=run_title_override
+            )
             run_meta["parameters_used"] = params_used
+            if run_title_override and not run_meta.get("run_title"):
+                run_meta["run_title"] = run_title_override
             run_meta["base_combination_id"] = cid
             if repeat_count > 1:
                 run_meta["repeat_index"] = repeat_index
@@ -312,7 +391,7 @@ def main():
             results.append(run_meta)
             global_run_id += 1
 
-            last_paths = write_reports("Implicit Grid Search", run_id, results, report_prefix)
+            last_paths = write_reports(args.title, run_id, results, report_prefix)
             if last_paths:
                 print(f"   📝 Report updated: {last_paths['html']}")
 
@@ -344,6 +423,10 @@ def main():
             f"Pixel Acc (Top-1): {scores.get('pixel_acc_top1', 0):.4f}"
         )
         print(f"   Test Cases: {scores.get('num_test_cases', 0)} | Params: {best['parameters_used']}")
+        if best.get('run_title'):
+            print(f"   Run Title: {best['run_title']}")
+        if best.get('run_id'):
+            print(f"   Run ID: {best['run_id']}")
 
 
 if __name__ == "__main__":

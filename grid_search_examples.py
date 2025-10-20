@@ -8,6 +8,7 @@ Define lists in MODEL_SETTINGS or AUGMENTATION_CONFIG and run:
   - make implicit-grid
   - or: python -m src.main_implicit_grid_search --max-combinations 4
   - add --repeat N (or REPEAT=N make implicit-grid) to rerun combinations N times
+  - use --run-title 'Sweep {combo_id} (repeat {repeat_number})' (or RUN_TITLE=...) for custom RUN_TITLE per run
 
 You can also call the runner programmatically from Python (see below).
 """

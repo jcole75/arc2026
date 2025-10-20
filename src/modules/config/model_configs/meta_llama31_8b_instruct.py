@@ -58,6 +58,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_torch_compile": False,
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
+        "use_swp": False,
+        "swp_scale": 0.0,
+        "swp_step_interval": 1,
     },
     "inference": {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else 5000,

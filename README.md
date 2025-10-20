@@ -139,6 +139,8 @@ python -m src.main_implicit_grid_search
   need more stable metrics.
 - Use `_grid_zip_groups` inside `MODEL_SETTINGS` to zip related list values (e.g.
   LoRA `r` and `alpha`) instead of expanding the full cartesian product.
+- Provide `RUN_TITLE="My Sweep {combo_id}"` (or `--run-title`) to customize `config.RUN_TITLE`
+  per run; placeholders include `{combo_id}`, `{repeat_index}`, `{repeat_number}`, `{repeat_count}`, and `{run_index}`.
 
 #### Code Quality
 
