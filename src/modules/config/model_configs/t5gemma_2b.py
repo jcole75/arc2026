@@ -11,21 +11,21 @@ from ..model_common import (
 )
 
 
-MODEL_PATH = "google/t5gemma-2b-2b-ul2-it" #"/mnt/models/jack-arc/t5-gemma-1m-rearc/checkpoint-3906" # '/mnt/models/jack-arc/t5gemma-arc2-then-arc15-21c' #
+MODEL_PATH = "/mnt/models/jack-arc/t5-gemma-1m-rearc/checkpoint-3906" #"google/t5gemma-2b-2b-ul2-it" #"/mnt/models/jack-arc/t5-gemma-1m-rearc/checkpoint-3906" # '/mnt/models/jack-arc/t5gemma-arc2-then-arc15-21c' #
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: dict[str, Any] = {
     "general": {
         "model_type": "seq2seq",
         "airv_enabled": True,
-        "ttt_enabled": False,
+        "ttt_enabled": True,
         "max_input_length": 3200,
         "max_target_length": 600,
         "max_generation_length": 600,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
         "graph_decode": {
-            "enabled": [True, False],
+            "enabled": False,
             "enforce_header": True,
         },                
         "force_from_flax": False,
@@ -113,10 +113,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "swp_scale": 0.0,
         "swp_step_interval": 1,
         "refine": {
-            "enabled": False,
+            "enabled": True,
             "mode": "span_corruption",
             "train_prob": 0.20,
-            "iterative_steps": 4,
+            "iterative_steps": 2,
             "mask_frac_start": 0.60,
             "mask_frac_end": 0.20,
             "prompt_mask_enable": True,
