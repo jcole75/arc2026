@@ -2118,7 +2118,14 @@ def _prepare_task_groups(
     return None, None
 
 
-def _build_train_args(mc: ModelContext, *, seed: int, enable_tf: bool, early_tf: bool) -> dict[str, Any]:
+def _build_train_args(
+    mc: ModelContext,
+    *,
+    seed: int,
+    enable_tf: bool,
+    early_tf: bool,
+    phase: str = "train",
+) -> dict[str, Any]:
     args = {
         k: mc.get(k, "training")
         for k in [
@@ -2171,6 +2178,24 @@ def _build_train_args(mc: ModelContext, *, seed: int, enable_tf: bool, early_tf:
         args["gradient_noise_scale"] = float(noise_scale_raw if noise_scale_raw is not None else 0.0)
     except Exception:
         args["gradient_noise_scale"] = 0.0
+
+    lr_reset_value = mc.get("lr_reset_examples", "training")
+    if lr_reset_value is None:
+        env_keys = ["LR_RESET_EXAMPLES"]
+        if phase == "pretraining":
+            env_keys.insert(0, "PRETRAINING_LR_RESET_EXAMPLES")
+        for env_key in env_keys:
+            env_val = _env_lookup(env_key)
+            if env_val not in (None, ""):
+                lr_reset_value = env_val
+                break
+    if lr_reset_value not in (None, ""):
+        try:
+            lr_reset_int = int(float(lr_reset_value))
+        except Exception:
+            lr_reset_int = 0
+        if lr_reset_int and lr_reset_int > 0:
+            args["lr_reset_examples"] = int(lr_reset_int)
 
     def _collect_str_list(value) -> list[str] | None:
         if value is None:
@@ -2305,9 +2330,13 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
         summary = _format_coda_training_summary(mc)
         if summary:
             print(summary)
-    args = _build_train_args(mc, seed=int(time.time() * 1000) % 100000 + run_num,
-                             enable_tf=mc.get("enable_token_filtering", "general", True),
-                             early_tf=mc.get("filter_tokens_early", "general", True))
+    args = _build_train_args(
+        mc,
+        seed=int(time.time() * 1000) % 100000 + run_num,
+        enable_tf=mc.get("enable_token_filtering", "general", True),
+        early_tf=mc.get("filter_tokens_early", "general", True),
+        phase="ttt",
+    )
     # Save strategy
     save_default = mc.get("save_steps", "training", None)
     save_steps = _determine_save_steps(len(train_ds), args, save_default)
@@ -2579,6 +2608,7 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
         seed=seed if seed is not None else int(time.time() * 1000) % 100000,
         enable_tf=mc.get("enable_token_filtering", "general", True),
         early_tf=mc.get("filter_tokens_early", "general", True),
+        phase="pretraining",
     )
     args["pretraining"] = True
     args["pretraining_metadata"] = meta
@@ -2813,9 +2843,13 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
 
             success = False
             if train_ds:
-                args = _build_train_args(mc, seed=int(time.time() * 1000) % 100000 + run_num,
-                                         enable_tf=mc.get("enable_token_filtering", "general", True),
-                                         early_tf=mc.get("filter_tokens_early", "general", True))
+                args = _build_train_args(
+                    mc,
+                    seed=int(time.time() * 1000) % 100000 + run_num,
+                    enable_tf=mc.get("enable_token_filtering", "general", True),
+                    early_tf=mc.get("filter_tokens_early", "general", True),
+                    phase="ttt",
+                )
                 save_default = mc.get("save_steps", "training", None)
                 save_steps = _determine_save_steps(len(train_ds), args, save_default)
                 args.update({"save_steps": save_steps, "save_strategy": "steps"})

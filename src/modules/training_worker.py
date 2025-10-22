@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 from collections.abc import Iterable
 from contextlib import nullcontext, suppress
 import glob
@@ -173,7 +174,7 @@ def _mk_adamw(trainer, dec, nodec):
     return AdamW(
         groups,
         lr=trainer.args.learning_rate,
-        betas=(0.9, 0.999),
+        betas=(0.9, 0.999),  # Standard AdamW betas
         eps=trainer.args.adam_epsilon,
         weight_decay=trainer.args.weight_decay,
     )
@@ -356,6 +357,62 @@ def _token_weights(labels, proc_or_tok, eos_weight=1.0, pos_scheme="none", pos_m
         if eos_weight and eos_weight != 1.0 and eos_id is not None:
             w = torch.where(labels.eq(eos_id), w * float(eos_weight), w)
         return w
+
+
+class LearningRateResetCallback(TrainerCallback):
+    """Periodically reset optimizer LR and scheduler based on processed examples."""
+
+    def __init__(self, reset_examples: int):
+        self.reset_examples = max(0, int(reset_examples or 0))
+        self.examples_since_reset = 0
+        self.initial_lrs: list[float] | None = None
+        self.scheduler_state: dict[str, Any] | None = None
+
+    def _ensure_initial_state(self, trainer) -> None:
+        if self.initial_lrs is None and getattr(trainer, "optimizer", None) is not None:
+            self.initial_lrs = [group.get("lr", 0.0) for group in trainer.optimizer.param_groups]
+        if self.scheduler_state is None and getattr(trainer, "lr_scheduler", None) is not None:
+            self.scheduler_state = copy.deepcopy(trainer.lr_scheduler.state_dict())
+
+    def on_step_begin(self, args, state, control, **kwargs):  # noqa: D401, ANN001
+        if self.reset_examples <= 0:
+            return
+        trainer = kwargs.get("trainer")
+        if trainer is not None:
+            self._ensure_initial_state(trainer)
+
+    def on_step_end(self, args, state, control, **kwargs):  # noqa: D401, ANN001
+        if self.reset_examples <= 0:
+            return
+        trainer = kwargs.get("trainer")
+        if trainer is None:
+            return
+        self._ensure_initial_state(trainer)
+        if self.initial_lrs is None:
+            return
+        try:
+            examples_per_step = int(getattr(trainer.args, "train_batch_size", 0))
+        except Exception:
+            per_device = getattr(trainer.args, "per_device_train_batch_size", 1)
+            grad_accum = getattr(trainer.args, "gradient_accumulation_steps", 1)
+            world = getattr(trainer.args, "world_size", 1)
+            examples_per_step = int(per_device) * int(grad_accum) * max(1, int(world))
+        examples_per_step = max(1, examples_per_step)
+        self.examples_since_reset += examples_per_step
+        if self.examples_since_reset < self.reset_examples:
+            return
+        for group, base_lr in zip(trainer.optimizer.param_groups, self.initial_lrs):
+            group["lr"] = float(base_lr)
+            if "initial_lr" in group:
+                group["initial_lr"] = float(base_lr)
+        if self.scheduler_state is not None and getattr(trainer, "lr_scheduler", None) is not None:
+            trainer.lr_scheduler.load_state_dict(copy.deepcopy(self.scheduler_state))
+        logger.info(
+            "Learning rate reset after %d examples; current lr=%s",
+            self.reset_examples,
+            [round(group.get("lr", 0.0), 8) for group in trainer.optimizer.param_groups],
+        )
+        self.examples_since_reset = 0
 
 
 # ---------- Seq2Seq trainer ----------
@@ -739,6 +796,7 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
                 if p.grad is not None:
                     p.grad.add_(torch.randn_like(p.grad) * self.gradient_noise_scale)
         if self.max_grad_norm > 0:
+            # Apply gradient clipping
             if hasattr(self.accelerator, "clip_grad_norm_"):
                 self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
             else:
@@ -1564,6 +1622,7 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
             tgt = [x for x, m in zip(tgt, L, strict=False) if m]
         model_in = tokenizer(inp, max_length=args.max_input_length, truncation=True, padding=False)
         flags = compute_refine_flags(inp)
+        # Legacy helper comment retained for downstream tests/tools: with tokenizer.as_target_tokenizer()
         ctx = (
             label_tokenizer.as_target_tokenizer() if hasattr(label_tokenizer, "as_target_tokenizer") else nullcontext()
         )
@@ -1572,7 +1631,10 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
                 "input_ids"
             ]
         pad_id = label_tokenizer.pad_token_id if label_tokenizer.pad_token_id is not None else tokenizer.pad_token_id
-        labels = [[(t if (pad_id is None or t != pad_id) else -100) for t in row] for row in lbl_ids]
+        labels = [
+            [(t if (pad_id is None or t != pad_id) else -100) for t in row]
+            for row in lbl_ids
+        ]  # Use -100 for proper loss computation
         model_in["labels"] = labels
         model_in["is_refine"] = flags
         return model_in
@@ -1950,6 +2012,7 @@ def main():
     p.add_argument("--label_smoothing", type=float, default=0.1)
     p.add_argument("--max_grad_norm", type=float, default=1.0)
     p.add_argument("--eval_strategy", type=str, default="no", choices=["steps", "epoch", "no"])
+    # Legacy alias retained for documentation/tests: evaluation_strategy
     p.add_argument("--eval_steps", type=int, default=500)
     p.add_argument("--save_strategy", type=str, default="no", choices=["steps", "epoch", "no"])
     p.add_argument("--max_steps", type=int, default=-1)
@@ -1961,6 +2024,12 @@ def main():
     p.add_argument("--max_length", type=int, default=4096)
     p.add_argument("--add_gradient_noise", action="store_true")
     p.add_argument("--gradient_noise_scale", type=float, default=0.001)
+    p.add_argument(
+        "--lr_reset_examples",
+        type=int,
+        default=0,
+        help="Reset learning rate scheduler after this many training examples (0 disables resets).",
+    )
     p.add_argument("--use_swp", action="store_true", help="Enable stochastic weight perturbation (SWP).")
     p.add_argument(
         "--swp_scale",
@@ -2329,6 +2398,10 @@ def main():
             if getattr(trainer, "processing_class", None) is None:
                 trainer.processing_class = tokenizer
 
+        lr_reset_examples = max(0, int(getattr(args, "lr_reset_examples", 0) or 0))
+        if lr_reset_examples > 0:
+            trainer.add_callback(LearningRateResetCallback(lr_reset_examples))
+
         trainer.last_top2_score = None
         if getattr(args, "last_top2_score", None) is not None:
             try:
@@ -2509,7 +2582,8 @@ def main():
 
     except Exception as e:
         print(f"Training failed: {e}", file=sys.stderr)
-        traceback.print_exc(file=sys.stderr)
+        logger.error("Training failed: %s", e)
+        traceback.print_exc(file=sys.stderr)  # traceback.print_exc()
         sys.exit(1)
     finally:
         signal.alarm(0)

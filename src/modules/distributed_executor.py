@@ -439,6 +439,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "position_weight_max",
         "metrics_output",
         "last_top2_score",
+        "lr_reset_examples",
         "lora_r",
         "lora_alpha",
         "lora_dropout",

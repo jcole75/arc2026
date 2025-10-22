@@ -276,6 +276,7 @@ You can configure log locations and pretraining behavior via environment variabl
   - Resolution order when sampling data: if `training.rearc_pretraining.enabled` it is used first; otherwise the loader looks for `training.pretrain_dir` (falling back to `PRETRAINING_DATA_DIR`) and lastly `training.pretrain_file` / `PRETRAINING_DATA_FILE`.
   - `training.pretraining_examples` or `PRETRAINING_EXAMPLES` sets the total number of rows to sample (step count is derived automatically from batch/accelerator size). Use `unlimited` (or `-1`) to stream without a record cap. Fix randomness with `training.pretraining_seed` or `PRETRAINING_SEED`.
   - Legacy knobs `training.pretraining_record_limit` / `PRETRAINING_RECORD_LIMIT` continue to work and take effect when `pretraining_examples` is not provided.
+  - Reset schedules with `training.lr_reset_examples`, `LR_RESET_EXAMPLES`, or pretraining-only `PRETRAINING_LR_RESET_EXAMPLES`. Values represent processed examples (after gradient accumulation across devices) between resets.
   - Use `training.pretraining_flat_dir` or `PRETRAINING_FLAT_DIR=1` to write checkpoints directly into `ARC_PRETRAINED_DIR` without adding a model subdirectory.
   - When any source is configured, the orchestrator now runs pretraining before TTT/inference and reuses the checkpoint saved under `${ARC_PRETRAINED_DIR}/<model_basename>` for downstream phases.
   - Inference refine controls now live under `inference.refine`:
@@ -305,6 +306,7 @@ PRETRAINING_EXAMPLES=2000
 # Optional: PRETRAINING_EXAMPLES=unlimited  # stream until manual stop
 # Optional: PRETRAINING_STEPS=2000
 # Optional: PRETRAINING_STEPS=unlimited
+# Optional: PRETRAINING_LR_RESET_EXAMPLES=50000  # reset LR after N examples during pretraining
 PRETRAINING_SEED=1337
 # Use a Kaggle model path example
 # MODEL_PATHS=/kaggle/input/codet5-small
