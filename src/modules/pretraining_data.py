@@ -12,7 +12,9 @@ from __future__ import annotations
 import csv
 import gzip
 import json
+import os
 import random
+import sys
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
@@ -37,6 +39,31 @@ _SUPPORTED_SUFFIXES = {
     ".ndjson",
 }
 _SUPPORTED_COMPRESSED_SUFFIXES = {suffix + ".gz" for suffix in _SUPPORTED_SUFFIXES}
+
+
+def _configure_csv_field_limit() -> None:
+    env_limit = os.environ.get("PRETRAINING_CSV_FIELD_LIMIT")
+    limit: int | None = None
+    if env_limit not in (None, ""):
+        try:
+            limit = int(float(env_limit))
+        except Exception:
+            limit = None
+    if limit is None or limit <= 0:
+        # default to Python's max size guard but fall back if platform disallows it
+        limit = sys.maxsize
+    while limit > 0:
+        try:
+            csv.field_size_limit(limit)
+            return
+        except OverflowError:
+            limit = limit // 2
+        except Exception:
+            # If other errors occur, stop attempting to adjust
+            return
+
+
+_configure_csv_field_limit()
 
 
 def _is_supported_file(path: Path) -> bool:
