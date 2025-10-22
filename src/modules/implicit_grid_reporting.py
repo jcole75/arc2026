@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime
 import html
 import json
+import time
 import os
 import statistics
 from typing import Any
@@ -606,28 +607,56 @@ def extract_score_from_latest_run() -> float | None:
     return None
 
 
-def extract_scoring_summary_from_latest_run() -> dict[str, Any] | None:
-    path = find_latest_run_log()
-    if not path:
-        return None
-    try:
-        with open(path, encoding='utf-8') as f:
-            data = json.load(f)
-    except Exception:
-        return None
-    if data.get('status') != 'completed':
-        return None
-    scoring = data.get('scoring_results') or {}
-    overall = scoring.get('overall_stats')
-    submission_path = (data.get('submission_path')
-                       or data.get('config', {}).get('SUBMISSION_PATH')
-                       or data.get('SUBMISSION_PATH'))
-    return {
-        'overall_stats': overall,
-        'run_id': data.get('run_id'),
-        'run_title': data.get('run_title'),
-        'submission_path': submission_path,
-    }
+def extract_scoring_summary_from_latest_run(
+    min_mtime: float | None = None,
+    wait_seconds: float = 10.0,
+    poll_interval: float = 0.5,
+) -> dict[str, Any] | None:
+    deadline = time.time() + max(wait_seconds, 0)
+    last_path: str | None = None
+    while True:
+        path = find_latest_run_log()
+        if path:
+            try:
+                if min_mtime is not None and os.path.getmtime(path) <= min_mtime:
+                    path = None
+                else:
+                    last_path = path
+            except OSError:
+                path = None
+        if not path:
+            if time.time() >= deadline:
+                return None
+            time.sleep(poll_interval)
+            continue
+        try:
+            with open(path, encoding='utf-8') as f:
+                data = json.load(f)
+        except Exception:
+            if time.time() >= deadline:
+                return None
+            time.sleep(poll_interval)
+            continue
+        if data.get('status') != 'completed':
+            if time.time() >= deadline:
+                return None
+            time.sleep(poll_interval)
+            continue
+        scoring = data.get('scoring_results') or {}
+        overall = scoring.get('overall_stats') or data.get('overall_stats')
+        submission_path = (data.get('submission_path')
+                           or data.get('config', {}).get('SUBMISSION_PATH')
+                           or data.get('SUBMISSION_PATH'))
+        if overall:
+            return {
+                'overall_stats': overall,
+                'run_id': data.get('run_id'),
+                'run_title': data.get('run_title'),
+                'submission_path': submission_path,
+            }
+        if time.time() >= deadline:
+            return None
+        time.sleep(poll_interval)
 
 
 def calculate_arc_scores(submission_path: str, solution_path: str | None = None) -> dict[str, Any]:

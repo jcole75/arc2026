@@ -38,3 +38,9 @@ def test_prepare_refine_inputs_passthrough_when_disabled():
     baseline = [["first", "second"]]
     current = [["pred1", "pred2"]]
     assert _prepare_refine_inputs(context, baseline, current) == current
+
+
+def test_merge_refined_texts_without_dedupe_allows_duplicates():
+    baseline = ["a"]
+    refined = ["a", "b"]
+    assert _merge_refined_texts(baseline, refined, dedupe=False) == ["a", "a", "b"]

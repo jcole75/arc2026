@@ -70,7 +70,7 @@ class TestRefinerTokens(unittest.TestCase):
             captured["prompts"] = list(prompts)
             captured["drafts"] = list(drafts)
             captured["steps"] = settings.steps
-            return [["refined" for _ in row] for row in drafts]
+            return [["refined" for _ in row] for row in drafts], None
 
         original = iw.refine_span_corruption_batch
         iw.refine_span_corruption_batch = fake_span_refine  # type: ignore
@@ -83,8 +83,8 @@ class TestRefinerTokens(unittest.TestCase):
             )
             prompts = ["solve: train input1 0 output1 1. test tinput1 0 toutput1 "]
             drafts = [["1 0 1"]]
-            result = ctx.apply(None, None, None, prompts, drafts, iw.AdaptiveConfig())
-            self.assertEqual(result[0][0], "refined")
+            refined, _ = ctx.apply(None, None, None, prompts, drafts, iw.AdaptiveConfig())
+            self.assertEqual(refined[0][0], "refined")
             self.assertEqual(captured["prompts"], prompts)
             self.assertEqual(captured["drafts"], drafts)
             self.assertEqual(captured["steps"], 2)

@@ -32,6 +32,7 @@ from .modules.config import (
 from .modules.implicit_grid_reporting import (
     extract_score_from_latest_run,
     extract_scoring_summary_from_latest_run,
+    find_latest_run_log,
     write_reports,
 )
 from .modules.scoring import get_solutions_path, score_submission
@@ -71,6 +72,14 @@ def run_single_combination(
 
     if run_title is not None:
         config_mod.RUN_TITLE = run_title
+
+    min_mtime: float | None = None
+    prev_log_path = find_latest_run_log()
+    if prev_log_path:
+        try:
+            min_mtime = os.path.getmtime(prev_log_path)
+        except OSError:
+            min_mtime = None
 
     start = time.time()
     run_meta_run_id: str | None = None
@@ -214,7 +223,7 @@ def run_single_combination(
             # Fallback to log-based score if available
             score = {"top1_score": log_score} if log_score is not None else None
 
-        log_summary = extract_scoring_summary_from_latest_run()
+        log_summary = extract_scoring_summary_from_latest_run(min_mtime=min_mtime)
         if log_summary:
             stats = log_summary.get("overall_stats")
             if isinstance(stats, dict) and stats:

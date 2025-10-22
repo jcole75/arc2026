@@ -1285,12 +1285,13 @@ def _generation_config_to_kwargs(cfg: GenerationConfig) -> dict[str, Any]:
     return kwargs
 
 
-def _merge_refined_texts(baseline: list[str], refined: list[str]) -> list[str]:
+def _merge_refined_texts(baseline: list[str], refined: list[str], *, dedupe: bool = True) -> list[str]:
     combined: list[str] = list(baseline) if baseline else []
     if refined:
         for text in refined:
-            if text not in combined:
-                combined.append(text)
+            if dedupe and text in combined:
+                continue
+            combined.append(text)
     return combined
 
 
