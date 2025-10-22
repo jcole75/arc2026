@@ -98,6 +98,8 @@ def _normalise_limit(value: Any) -> int | None:
     except Exception as exc:
         raise PretrainingLoadError(f"Invalid pretraining record limit: {value!r}") from exc
     if limit < 0:
+        if limit == -1:
+            return None
         raise PretrainingLoadError(f"Pretraining record limit must be >= 0 (received {value!r})")
     return limit
 

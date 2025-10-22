@@ -34,23 +34,23 @@ MODEL_CONFIG: dict[str, Any] = {
         "force_from_flax_cache_dir": "./model_caches/codet5_large_flax",
         "tokenizer_dropout": {
             "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
-            "inference": {"enabled": False, "rate": 0.1},
+            "inference": {"enabled": True, "rate": 0.1},
         },
     },
     "training": {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 1e-3,
+        "learning_rate": 2e-5,
         "weight_decay": 0.03,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 5 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
         "lora": {
-            "enabled": True,
+            "enabled": False,
             "r": 16,
             "alpha": 32,
             "dropout": 0.05,
@@ -76,12 +76,8 @@ MODEL_CONFIG: dict[str, Any] = {
         # Pretraining controls (added for parity)
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
-        "pretraining_examples": (
-            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
-        ),
-        "pretraining_steps": (
-            int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
-        ),
+        "pretraining_examples": env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
+        "pretraining_steps": env_mod.PRETRAINING_STEPS_OVERRIDE,
         "rearc_pretraining": {
             "enabled": False,
             "exclude": ["ARC-2 eval"],
@@ -90,8 +86,8 @@ MODEL_CONFIG: dict[str, Any] = {
             "augment": True,
             "seed": None,
         },
-        "add_gradient_noise": False,
-        "gradient_noise_scale": 0.001,
+        "add_gradient_noise": True,
+        "gradient_noise_scale": 0.1,
         "use_swp": False,
         "swp_scale": 0.0,
         "swp_step_interval": 1,
@@ -105,7 +101,6 @@ MODEL_CONFIG: dict[str, Any] = {
             "mean_span_len": 1,
             "retry_p_factor": 0.5,
             "retry_p_floor": 0.08,
-            "batch_size": 8,
             "protect_header": True,
             "answer_only": True,
             "place_tag_after_prefix": True,

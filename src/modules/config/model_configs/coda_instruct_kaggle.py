@@ -72,12 +72,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "position_weight_max": 1.0,
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
-        "pretraining_examples": (
-            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
-        ),
-        "pretraining_steps": (
-            int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
-        ),
+        "pretraining_examples": env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
+        "pretraining_steps": env_mod.PRETRAINING_STEPS_OVERRIDE,
         "rearc_pretraining": {
             "enabled": False,
             "exclude": ["ARC-2 eval"],
@@ -174,7 +170,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "refine": {
             "during": {
                 "enabled": False,
-                "mode": "uncertainty_guided",
+                                "mode": "uncertainty_guided",
                 "iterative_steps": 3,
                 "stop_if_stable_for": 2,
                 "uncertainty": {

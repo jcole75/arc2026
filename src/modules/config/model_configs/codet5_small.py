@@ -47,7 +47,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,  # Disabled because TTT is disabled (nothing to average)
-        "learning_rate": 1e-4,
+        "learning_rate": 5e-5,
         "weight_decay": 0.01,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
@@ -86,12 +86,8 @@ MODEL_CONFIG: dict[str, Any] = {
         # - Optionally cap steps via pretraining_steps (HF max_steps)
         "pretrain_file": None,  # Example: './data/pretrain_smoke.csv'
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
-        "pretraining_examples": (
-            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
-        ),
-        "pretraining_steps": (
-            int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
-        ),
+        "pretraining_examples": env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
+        "pretraining_steps": env_mod.PRETRAINING_STEPS_OVERRIDE,
         "rearc_pretraining": {
             "enabled": False,
             "exclude": ["ARC-2 eval"],
@@ -100,11 +96,11 @@ MODEL_CONFIG: dict[str, Any] = {
             "augment": True,
             "seed": None,
         },
-        "add_gradient_noise": [True],
-        "gradient_noise_scale": [0.2, 0.1, 0.001, 0.0],
-        "use_swp": False,
-        "swp_scale": 0.0,
-        "swp_step_interval": 1,
+        "add_gradient_noise": True,
+        "gradient_noise_scale": 0.2,
+        "use_swp": True,
+        "swp_scale": [0.1, 0.5],
+        "swp_step_interval": [1,5],
         # Refine training configuration
         "refine": {
             "enabled": False,
@@ -114,10 +110,9 @@ MODEL_CONFIG: dict[str, Any] = {
             "mask_frac_start": 0.60,
             "mask_frac_end": 0.60,
             "mean_span_len": 1,
-            "retry_p_factor": 0.5,
-            "retry_p_floor": 0.08,
-            "batch_size": 8,
-            "protect_header": True,
+        "retry_p_factor": 0.5,
+        "retry_p_floor": 0.08,
+        "protect_header": True,
             "answer_only": True,
             "place_tag_after_prefix": True,
             "use_time_tag": True,
@@ -156,7 +151,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "refine": {
             "during": {
                 "enabled": False,  # allow inference-time refine (overrides training.refine if desired)
-                "iterative_steps": 8,
+                "iterative_steps": 1,
                 "mask_frac_start": 0.60,
                 "mask_frac_end": 0.60,
                 "mean_span_len": 1,

@@ -76,12 +76,8 @@ MODEL_CONFIG: dict[str, Any] = {
         # Pretraining controls (added for parity)
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
-        "pretraining_examples": (
-            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
-        ),
-        "pretraining_steps": (
-            int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
-        ),
+        "pretraining_examples": env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
+        "pretraining_steps": env_mod.PRETRAINING_STEPS_OVERRIDE,
         "rearc_pretraining": {
             "enabled": False,
             "exclude": ["ARC-2 eval"],
@@ -90,22 +86,21 @@ MODEL_CONFIG: dict[str, Any] = {
             "augment": True,
             "seed": None,
         },
-        "add_gradient_noise": False,
-        "gradient_noise_scale": 0.001,
+        "add_gradient_noise": True,
+        "gradient_noise_scale": 0.1,
         "use_swp": False,
         "swp_scale": 0.0,
         "swp_step_interval": 1,
         "refine": {
             "enabled": True,
             "mode": "span_corruption",
-            "train_prob": 0.50,  # fraction of TTT rows converted to refine pairs
-            "iterative_steps": 2,
+            "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
+            "iterative_steps": 1,
             "mask_frac_start": 0.60,
             "mask_frac_end": 0.60,
             "mean_span_len": 1,
             "retry_p_factor": 0.95,
             "retry_p_floor": 0.08,
-            "batch_size": 8,
             "protect_header": True,
             "answer_only": True,
             "place_tag_after_prefix": True,
@@ -120,7 +115,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 8 if not env_mod.USE_FLAX else 9,
+        "eval_batch_size": 4 if not env_mod.USE_FLAX else 9,
         "num_beams": 4,
         "num_return_sequences": 4,
         "top_k": 50,
@@ -142,7 +137,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_oom_retries": 5,
         "refine": {
             "during": {
-                "enabled": True,  # enable inference-time span-corruption refinement
+                "enabled": False,  # enable inference-time span-corruption refinement
                 "iterative_steps": 1,
                 "mask_frac_start": 0.60,
                 "mask_frac_end": 0.60,

@@ -74,12 +74,8 @@ MODEL_CONFIG: dict[str, Any] = {
         # Pretraining controls (added for parity)
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
-        "pretraining_examples": (
-            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
-        ),
-        "pretraining_steps": (
-            int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
-        ),
+        "pretraining_examples": env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
+        "pretraining_steps": env_mod.PRETRAINING_STEPS_OVERRIDE,
         "rearc_pretraining": {
             "enabled": False,
             "exclude": ["ARC-2 eval"],
@@ -100,11 +96,10 @@ MODEL_CONFIG: dict[str, Any] = {
             "iterative_steps": 8,
             "mask_frac_start": 0.60,
             "mask_frac_end": 0.60,
-            "mean_span_len": 1,
-            "retry_p_factor": 0.5,
-            "retry_p_floor": 0.08,
-            "batch_size": 8,
-            "protect_header": True,
+        "mean_span_len": 1,
+        "retry_p_factor": 0.5,
+        "retry_p_floor": 0.08,
+        "protect_header": True,
             "answer_only": True,
             "place_tag_after_prefix": True,
             "use_time_tag": True,
@@ -146,7 +141,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "refine": {
             "during": {
                 "enabled": True,  # enable inference-time span-corruption refinement
-                "iterative_steps": 8,
+                                "iterative_steps": 8,
                 "mask_frac_start": 0.60,
                 "mask_frac_end": 0.60,
                 "mean_span_len": 1,

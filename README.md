@@ -274,7 +274,7 @@ You can configure log locations and pretraining behavior via environment variabl
       ```
       Adjust `augment=True` if you also want RE-ARC augmentations in the mix.
   - Resolution order when sampling data: if `training.rearc_pretraining.enabled` it is used first; otherwise the loader looks for `training.pretrain_dir` (falling back to `PRETRAINING_DATA_DIR`) and lastly `training.pretrain_file` / `PRETRAINING_DATA_FILE`.
-  - `training.pretraining_examples` or `PRETRAINING_EXAMPLES` sets the total number of rows to sample (step count is derived automatically from batch/accelerator size). Fix randomness with `training.pretraining_seed` or `PRETRAINING_SEED`.
+  - `training.pretraining_examples` or `PRETRAINING_EXAMPLES` sets the total number of rows to sample (step count is derived automatically from batch/accelerator size). Use `unlimited` (or `-1`) to stream without a record cap. Fix randomness with `training.pretraining_seed` or `PRETRAINING_SEED`.
   - Legacy knobs `training.pretraining_record_limit` / `PRETRAINING_RECORD_LIMIT` continue to work and take effect when `pretraining_examples` is not provided.
   - Use `training.pretraining_flat_dir` or `PRETRAINING_FLAT_DIR=1` to write checkpoints directly into `ARC_PRETRAINED_DIR` without adding a model subdirectory.
   - When any source is configured, the orchestrator now runs pretraining before TTT/inference and reuses the checkpoint saved under `${ARC_PRETRAINED_DIR}/<model_basename>` for downstream phases.
@@ -283,7 +283,7 @@ You can configure log locations and pretraining behavior via environment variabl
     - `inference.refine.after_vote` mirrors the old block and runs the post-vote SCR pass. Existing keys (`top_k`, `iterative_steps`, etc.) remain, and you can set `replace_original: true` to overwrite the winning grids instead of appending refined variants.
 
 - Step limit
-  - `training.pretraining_steps` or `PRETRAINING_STEPS` env sets HF `max_steps` for pretraining (optional when you rely on `pretraining_examples`).
+- `training.pretraining_steps` or `PRETRAINING_STEPS` env sets HF `max_steps` for pretraining (optional when you rely on `pretraining_examples`). Set it to `unlimited` (or `-1`) to remove the step cap and let the trainer run until you stop it.
   - If `max_steps` exceeds natural steps from data, training continues over multiple passes with shuffling (keeps going).
 
 Outputs written
@@ -302,7 +302,9 @@ ARC_TRAINING_LOG_DIR=/mnt/logs/training
 ARC_PRETRAINED_DIR=/mnt/models/pretrained
 PRETRAINING_DATA_DIR=/mnt/datasets/pretrain
 PRETRAINING_EXAMPLES=2000
+# Optional: PRETRAINING_EXAMPLES=unlimited  # stream until manual stop
 # Optional: PRETRAINING_STEPS=2000
+# Optional: PRETRAINING_STEPS=unlimited
 PRETRAINING_SEED=1337
 # Use a Kaggle model path example
 # MODEL_PATHS=/kaggle/input/codet5-small

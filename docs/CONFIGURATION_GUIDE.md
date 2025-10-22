@@ -142,10 +142,10 @@ python3 main.py
 - Enable RE-ARC synthesis with `training.rearc_pretraining.enabled` or `RE_ARC_PRETRAIN=1`; the helper honours include/exclude lists and limits from the model config or environment.
 - Provide a directory of prompt/answer files via `training.pretrain_dir` (defaults to the `PRETRAINING_DATA_DIR` environment variable when unset). Random sampling spans `.csv`, `.csv.gz`, `.json`, `.jsonl`, and `.ndjson` files.
 - Provide a single CSV/JSON file via `training.pretrain_file` (visualization tooling also checks `PRETRAINING_DATA_FILE`).
-- Set `training.pretraining_examples` (or `PRETRAINING_EXAMPLES`) to target an exact number of rows; the orchestrator derives the step budget automatically based on the effective global batch size.
+- Set `training.pretraining_examples` (or `PRETRAINING_EXAMPLES`) to target an exact number of rows; the orchestrator derives the step budget automatically based on the effective global batch size. Use `unlimited` (or `-1`) to keep sampling without a hard cap.
 - When `training.rearc_pretraining.enabled` is set, the loader keeps sampling (and, if needed, repeats records) until the requested example count is met—no more juggling RE-ARC `limit`/`record_limit`/`epochs` knobs.
 - Legacy knobs `training.pretraining_record_limit` / `PRETRAINING_RECORD_LIMIT` continue to work and take effect when `pretraining_examples` is not provided.
-- Optionally set `training.pretraining_steps` / `PRETRAINING_STEPS` when you need to hard-cap the Hugging Face trainer even if more data is available.
+- Optionally set `training.pretraining_steps` / `PRETRAINING_STEPS` when you need to hard-cap the Hugging Face trainer even if more data is available. Set it to `unlimited` (or `-1`) to remove the cap so training runs until you manually stop it.
 - Fix the random order via `training.pretraining_seed` or `PRETRAINING_SEED`.
 - Add `training.pretraining_flat_dir: True` (or `PRETRAINING_FLAT_DIR=1`) to write checkpoints directly into `ARC_PRETRAINED_DIR` instead of creating a model-named subdirectory.
 - When any source is configured, the pipeline automatically runs pretraining ahead of TTT/inference and loads the resulting checkpoint (default location `${ARC_PRETRAINED_DIR}/<model_basename>`, or `ARC_PRETRAINED_DIR` itself when the flat flag is set).

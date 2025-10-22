@@ -18,13 +18,13 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_input_length": 2900,
-        "max_target_length": 600,
-        "max_generation_length": 600,
+        "max_input_length": 1200,
+        "max_target_length": 500,
+        "max_generation_length": 500,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
         "graph_decode": {
-            "enabled": True,
+            "enabled": False,
             "enforce_header": True,
         },
         # Optional forced-from-flax conversion settings (added for parity with small model)
@@ -47,12 +47,12 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 3 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 1 if not env_mod.USE_FLAX else 3, # 3 for lora
         # Added optional fine-tuning control (present in small model as trainable_layer_patterns)
         "trainable_layer_patterns": None,
         "lora": {
-            "enabled": True,
-            "r": 16,
+            "enabled": False,
+            "r": 32,
             "alpha": 32,
             "dropout": 0.05,
             "bias": "none",
@@ -77,12 +77,8 @@ MODEL_CONFIG: dict[str, Any] = {
         # Pretraining controls (added for parity)
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
-        "pretraining_examples": (
-            int(os.environ.get("PRETRAINING_EXAMPLES")) if os.environ.get("PRETRAINING_EXAMPLES") else None
-        ),
-        "pretraining_steps": (
-            int(os.environ.get("PRETRAINING_STEPS")) if os.environ.get("PRETRAINING_STEPS") else None
-        ),
+        "pretraining_examples": env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
+        "pretraining_steps": env_mod.PRETRAINING_STEPS_OVERRIDE,
         "rearc_pretraining": {
             "enabled": False,
             "exclude": ["ARC-2 eval"],
@@ -91,8 +87,8 @@ MODEL_CONFIG: dict[str, Any] = {
             "augment": True,
             "seed": None,
         },
-        "add_gradient_noise": False,
-        "gradient_noise_scale": 0.001,
+        "add_gradient_noise": True,
+        "gradient_noise_scale": 0.1,
         "use_swp": False,
         "swp_scale": 0.0,
         "swp_step_interval": 1,
@@ -100,13 +96,12 @@ MODEL_CONFIG: dict[str, Any] = {
             "enabled": True,
             "mode": "span_corruption",
             "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
-            "iterative_steps": 2,
+            "iterative_steps": 1,
             "mask_frac_start": 0.60,
             "mask_frac_end": 0.60,
             "mean_span_len": 1,
             "retry_p_factor": 0.95,
             "retry_p_floor": 0.08,
-            "batch_size": 8,
             "protect_header": True,
             "answer_only": True,
             "place_tag_after_prefix": True,
@@ -121,7 +116,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 8 if not env_mod.USE_FLAX else 9,
+        "eval_batch_size": 4 if not env_mod.USE_FLAX else 9,
         "num_beams": 4,
         "num_return_sequences": 4,
         "top_k": 50,
@@ -143,7 +138,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_oom_retries": 5,
         "refine": {
             "during": {
-                "enabled": True,  # enable inference-time span-corruption refinement
+                "enabled": False,  # enable inference-time span-corruption refinement
                 "iterative_steps": 1,
                 "mask_frac_start": 0.60,
                 "mask_frac_end": 0.60,
@@ -151,7 +146,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "retry_p_factor": 0.95,
                 "retry_p_floor": 0.08,
                 "top_k": 1,
-                "batch_size": 8,
+                "batch_size": 4,
                 "debug": True,
             },
             "after_vote": {

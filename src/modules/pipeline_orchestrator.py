@@ -23,6 +23,7 @@ import numpy as np
 from . import config
 from .confidence_filter import apply_confidence_filter
 from .config import RunLogger, get_ensemble_settings, get_nested_setting, get_scaling_settings
+from .config import env as env_mod
 from .config import run_logging as _run_logging
 from .data_loader import load_data
 from .dataset_generator import make_datasets, prep_ttt_dataset
@@ -140,8 +141,11 @@ def _estimate_global_batch(per_device_bs: int, grad_accum: int) -> int:
     return max(1, per_device_bs * grad_accum * world_size)
 
 
-def _apply_pretraining_step_budget(args: dict, dataset_len: int, explicit_steps: int | None) -> int:
-    if explicit_steps and explicit_steps > 0:
+def _apply_pretraining_step_budget(args: dict, dataset_len: int, explicit_steps: int | None) -> int | str:
+    if explicit_steps == -1:
+        args["max_steps"] = -1
+        return "unlimited"
+    if isinstance(explicit_steps, int) and explicit_steps > 0:
         args["max_steps"] = int(explicit_steps)
         return int(explicit_steps)
     if dataset_len <= 0:
@@ -233,21 +237,28 @@ def _pretraining_requested(training_cfg: dict[str, Any] | None) -> bool:
 
 
 def _resolve_pretraining_steps(training_cfg: dict[str, Any]) -> int | None:
-    for candidate in (training_cfg.get("pretraining_steps"), os.environ.get("PRETRAINING_STEPS")):
-        steps = _coerce_int(candidate)
+    candidates = (
+        training_cfg.get("pretraining_steps"),
+        os.environ.get("PRETRAINING_STEPS"),
+        env_mod.PRETRAINING_STEPS_OVERRIDE,
+    )
+    for candidate in candidates:
+        steps = env_mod.parse_pretraining_steps(candidate)
         if steps is not None:
             return steps
     return None
 
 
 def _resolve_pretraining_record_limit(training_cfg: dict[str, Any], explicit_steps: int | None) -> int | None:
-    for candidate in (
+    candidates = (
         training_cfg.get("pretraining_examples"),
         os.environ.get("PRETRAINING_EXAMPLES"),
         training_cfg.get("pretraining_record_limit"),
         os.environ.get("PRETRAINING_RECORD_LIMIT"),
-    ):
-        limit = _coerce_int(candidate, allow_zero=True)
+        env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
+    )
+    for candidate in candidates:
+        limit = env_mod.parse_pretraining_examples(candidate)
         if limit is not None:
             return limit
     return explicit_steps
@@ -994,6 +1005,13 @@ def _apply_persistent_overrides(is_kaggle: bool) -> None:
             print(f"⚠️ Failed to parse MODEL_PATHS env var: {exc}")
 
 
+_TRUEY_FLAG_VALUES = {"true", "1", "yes", "t", "y"}
+_FALSEY_FLAG_VALUES = {"false", "0", "no", "f", "n"}
+_PUBLIC_EVAL_SENTINEL_IDS = {
+    "00576224",  # ARC public evaluation sentinel
+}
+
+
 def _enable_test_mode_and_overrides(reason: str) -> None:
     config.TEST_MODE = True
     for mpath in config.MODEL_SETTINGS:
@@ -1011,19 +1029,75 @@ def _enable_test_mode_and_overrides(reason: str) -> None:
 def _maybe_enable_test_mode_via_env_or_taskid() -> None:
     env_flag = os.getenv("TEST_MODE")
     if env_flag is not None:
-        if env_flag.strip().lower() in ("true", "1", "yes", "t", "y"):
+        normalized_env_flag = env_flag.strip().lower()
+        if normalized_env_flag in _TRUEY_FLAG_VALUES:
             _enable_test_mode_and_overrides("env var")
-        return
+            return
+        if normalized_env_flag not in _FALSEY_FLAG_VALUES:
+            return
+
     detect_id_flag = os.getenv("DETECT_TEST_MODE_ID")
-    if detect_id_flag is not None and detect_id_flag.strip().lower() in ("false", "0", "no", "f", "n"):
+    if detect_id_flag is not None and detect_id_flag.strip().lower() in _FALSEY_FLAG_VALUES:
         return
-    try:
-        with open(config.DATA_PATH) as f:
-            ch = json.load(f)
-        if "00576224" in ch:
-            _enable_test_mode_and_overrides("found task 00576224 in challenges file")
-    except Exception as exc:
-        print(f"Warning: Could not check for task ID 00576224: {exc}")
+
+    data_path = config.DATA_PATH or ""
+    normalized_path = data_path.replace("\\", "/").lower()
+    if normalized_path.endswith("arc-agi_test_challenges.json"):
+        _enable_test_mode_and_overrides("data path arc-agi_test_challenges.json")
+        return
+
+    sentinel_ids = set(_PUBLIC_EVAL_SENTINEL_IDS)
+    extra_ids_raw = os.getenv("DETECT_TEST_MODE_IDS")
+    if extra_ids_raw:
+        parsed_extra: set[str] = set()
+        cleaned = extra_ids_raw.strip()
+        if cleaned:
+            try:
+                if cleaned.startswith("["):
+                    extra = json.loads(cleaned)
+                    if isinstance(extra, (list, tuple)):
+                        parsed_extra = {str(item).strip() for item in extra if str(item).strip()}
+                else:
+                    parsed_extra = {item.strip() for item in cleaned.split(",") if item.strip()}
+            except Exception as exc:
+                print(f"Warning: Could not parse DETECT_TEST_MODE_IDS env var: {exc}")
+        sentinel_ids.update(parsed_extra)
+
+    if not sentinel_ids:
+        return
+
+    candidate_paths: list[str] = []
+    if config.DATA_PATH:
+        candidate_paths.append(config.DATA_PATH)
+    fallback_path = config.get_data_path()
+    if fallback_path and fallback_path not in candidate_paths:
+        candidate_paths.append(fallback_path)
+
+    errors: list[str] = []
+
+    for data_path in candidate_paths:
+        if not data_path or not os.path.isfile(data_path):
+            continue
+        try:
+            with open(data_path) as f:
+                contents = json.load(f)
+        except Exception as exc:
+            errors.append(f"{data_path}: {exc}")
+            continue
+
+        if isinstance(contents, dict):
+            matching = next((sid for sid in sentinel_ids if sid in contents), None)
+        else:
+            # Non-standard formats are ignored for detection; continue to next candidate
+            matching = None
+
+        if matching:
+            _enable_test_mode_and_overrides(f"found task {matching} in {data_path}")
+            return
+
+    if errors:
+        joined = "\n  - ".join(errors)
+        print(f"Warning: Could not check for test-mode detection IDs:\n  - {joined}")
 
 
 def build_inference_settings(model_settings: dict, model_path: str, airv_enabled: bool) -> dict:
@@ -2081,6 +2155,14 @@ def _build_train_args(mc: ModelContext, *, seed: int, enable_tf: bool, early_tf:
         swp_interval = 1
     args["swp_step_interval"] = max(swp_interval, 1)
 
+    add_noise_flag = mc.get("add_gradient_noise", "training", False)
+    args["add_gradient_noise"] = bool(add_noise_flag)
+    noise_scale_raw = mc.get("gradient_noise_scale", "training", 0.0)
+    try:
+        args["gradient_noise_scale"] = float(noise_scale_raw if noise_scale_raw is not None else 0.0)
+    except Exception:
+        args["gradient_noise_scale"] = 0.0
+
     def _collect_str_list(value) -> list[str] | None:
         if value is None:
             return None
@@ -2396,6 +2478,7 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
 
     explicit_steps = _resolve_pretraining_steps(training_cfg or {})
     record_limit = _resolve_pretraining_record_limit(training_cfg or {}, explicit_steps)
+    loader_limit = None if record_limit == -1 else record_limit
     if record_limit == 0:
         print("ℹ️ Pretraining skipped: pretraining record limit set to 0.")
         return mc.model_path
@@ -2407,7 +2490,7 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
     try:
         records, meta = load_pretraining_records(
             training_cfg or {},
-            limit=record_limit,
+            limit=loader_limit,
             rng=rng,
             verbose=verbose,
         )
@@ -2467,9 +2550,15 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
 
     print("\n=== Pretraining Phase ===")
     source_label = meta.get("source", "unknown source")
+    limit_display: str | int = "auto"
+    if record_limit == -1:
+        limit_display = "unlimited"
+    elif record_limit is not None:
+        limit_display = record_limit
+
     print(
         f"Preparing {dataset_len} record(s) from {source_label} "
-        f"(limit={record_limit if record_limit is not None else 'auto'})"
+        f"(limit={limit_display})"
     )
     if meta.get("files_used"):
         print(f"  • Files used: {len(meta['files_used'])}")
@@ -2492,7 +2581,10 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
     save_default = mc.get("save_steps", "training", None)
     save_steps = _determine_save_steps(dataset_len, args, save_default)
     args.update({"save_strategy": "steps", "save_steps": save_steps})
-    print(f"  • Step budget: {steps_applied} step(s) (save every {save_steps} step(s))")
+    if steps_applied == "unlimited":
+        print(f"  • Step budget: unlimited (manual stop required, save every {save_steps} step(s))")
+    else:
+        print(f"  • Step budget: {steps_applied} step(s) (save every {save_steps} step(s))")
 
     pretrained_root = Path(os.environ.get("ARC_PRETRAINED_DIR") or "model_pretrained").expanduser()
     pretrained_root.mkdir(parents=True, exist_ok=True)

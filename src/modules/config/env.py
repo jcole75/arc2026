@@ -81,6 +81,57 @@ def _lookup_env(env_name: str):
     return _ENV.get(env_name)
 
 
+_UNLIMITED_TOKENS = {"unlimited", "infinite", "infinity", "inf", "no_limit", "nolimit"}
+
+
+def _parse_int_with_unlimited(raw: Any, *, allow_zero: bool = False) -> int | None:
+    """Parse an integer-like value while allowing a '-1'/'unlimited' sentinel."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        raw = int(raw)
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        value = int(raw)
+        if value == -1:
+            return -1
+        if value < 0:
+            return None
+        if value == 0 and not allow_zero:
+            return None
+        return value
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return None
+        lowered = text.lower()
+        if lowered in {"none", "null", "auto"}:
+            return None
+        if lowered in _UNLIMITED_TOKENS:
+            return -1
+        try:
+            value = int(text)
+        except Exception:
+            return None
+        if value == -1:
+            return -1
+        if value < 0:
+            return None
+        if value == 0 and not allow_zero:
+            return None
+        return value
+    try:
+        value = int(raw)
+    except Exception:
+        return None
+    if value == -1:
+        return -1
+    if value < 0:
+        return None
+    if value == 0 and not allow_zero:
+        return None
+    return value
+
+
 _BOOL_TRUE_VALUES = {"true", "1", "yes", "on", "enable", "enabled", "test", "testing", "t", "y"}
 _BOOL_FALSE_VALUES = {"false", "0", "no", "off", "disable", "disabled", "f", "n"}
 
@@ -206,12 +257,26 @@ def _get_optional_int(env_name: str, default: int | None) -> int | None:
         return default
 
 
+def parse_pretraining_examples(value: Any) -> int | None:
+    """Parse a pretraining example limit, allowing '-1' or 'unlimited'."""
+    return _parse_int_with_unlimited(value, allow_zero=True)
+
+
+def parse_pretraining_steps(value: Any) -> int | None:
+    """Parse a pretraining step limit, allowing '-1' or 'unlimited'."""
+    return _parse_int_with_unlimited(value, allow_zero=False)
+
+
 # Defaults based on user request
 GLOBAL_TTT_SAMPLES = _get_int("GLOBAL_TTT_SAMPLES", 42000)
 GLOBAL_INF_SAMPLES = _get_int("GLOBAL_INF_SAMPLES", 20000)
 SE = _get_int("SE", 1)
 GROUP_SIZE = _get_optional_int("GROUP_SIZE", None)
 SAVE_STEPS = _get_optional_int("SAVE_STEPS", None)
+
+
+PRETRAINING_EXAMPLES_OVERRIDE = parse_pretraining_examples(_lookup_env("PRETRAINING_EXAMPLES"))
+PRETRAINING_STEPS_OVERRIDE = parse_pretraining_steps(_lookup_env("PRETRAINING_STEPS"))
 
 
 def _parse_str_list(raw: Any) -> list[str]:
