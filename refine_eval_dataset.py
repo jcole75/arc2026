@@ -29,7 +29,8 @@ plt.switch_backend("Agg")
 # ==============================================================================
 # CONFIG (matches refine_test defaults where possible)
 # ==============================================================================
-MODEL_FOLDER = "/mnt/models/jack-arc/arc-codet5-large-ar-refine"
+# MODEL_FOLDER = "/mnt/models/jack-arc/arc-codet5-large-ar-refine"
+MODEL_FOLDER = "./model_fine_tuned"
 DEVICE_DEFAULT = "cuda" if torch.cuda.is_available() else "cpu"
 
 SCR_STEPS = 8
@@ -45,7 +46,7 @@ PROTECT_HEADER = True
 DO_SAMPLE = False
 MAX_GEN_TOKENS_DEFAULT = 600
 
-RETRY_P_FACTOR = 0.5
+RETRY_P_FACTOR = 0.95
 RETRY_P_FLOOR = 0.08
 
 ENABLE_STICKY_MOMENTUM = False

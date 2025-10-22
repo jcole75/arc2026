@@ -11,7 +11,7 @@ from ..model_common import (
 )
 
 
-MODEL_PATH = "google/t5gemma-2b-2b-ul2-it"  # '/mnt/models/jack-arc/t5gemma-arc2-then-arc15-21c' #
+MODEL_PATH = "/mnt/models/jack-arc/t5-gemma-1m-rearc/checkpoint-3906" #"google/t5gemma-2b-2b-ul2-it" #"/mnt/models/jack-arc/t5-gemma-1m-rearc/checkpoint-3906" # '/mnt/models/jack-arc/t5gemma-arc2-then-arc15-21c' #
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: dict[str, Any] = {
@@ -24,6 +24,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_generation_length": 600,
         "enable_token_filtering": True,
         "filter_tokens_early": False,
+        "graph_decode": {
+            "enabled": False,
+            "enforce_header": True,
+        },                
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
         "force_from_flax_cache_dir": "./model_caches/t5gemma_2b_flax",
@@ -103,16 +107,16 @@ MODEL_CONFIG: dict[str, Any] = {
             "min_examples_per_puzzle": 2,
             "train_only": False,
         },
-        "add_gradient_noise": False,
-        "gradient_noise_scale": 0.001,
+        "add_gradient_noise": True,
+        "gradient_noise_scale": 0.1,
         "use_swp": False,
         "swp_scale": 0.0,
         "swp_step_interval": 1,
         "refine": {
-            "enabled": False,
+            "enabled": True,
             "mode": "span_corruption",
             "train_prob": 0.20,
-            "iterative_steps": 4,
+            "iterative_steps": 2,
             "mask_frac_start": 0.60,
             "mask_frac_end": 0.20,
             "prompt_mask_enable": True,
@@ -139,8 +143,8 @@ MODEL_CONFIG: dict[str, Any] = {
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
         "eval_batch_size": 80 if not env_mod.USE_FLAX else 4,
-        "num_beams": 4,
-        "num_return_sequences": 4,
+        "num_beams": 1,
+        "num_return_sequences": 1,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
