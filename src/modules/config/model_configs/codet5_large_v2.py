@@ -22,7 +22,6 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_target_length": 600,
         "max_generation_length": 600,
         "enable_token_filtering": True,
-        "filter_tokens_early": False,
         "tokenizer_dropout": {
             "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
             "inference": {"enabled": False, "rate": 0.1},

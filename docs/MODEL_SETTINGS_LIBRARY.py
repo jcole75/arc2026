@@ -57,7 +57,6 @@ MODEL_SETTINGS = {
             'max_target_length': 800,
             'max_generation_length': 800,
             'enable_token_filtering': False,  # Disable token filtering completely for this model
-            'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
@@ -124,7 +123,6 @@ MODEL_SETTINGS = {
             'max_target_length': 550,
             'max_generation_length': 550,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
-            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
@@ -197,7 +195,6 @@ MODEL_SETTINGS = {
             'max_target_length': 550,
             'max_generation_length': 550,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
-            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
@@ -269,7 +266,6 @@ MODEL_SETTINGS = {
             'max_target_length': 600,
             'max_generation_length': 600,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
-            'filter_tokens_early': True,     # When token filtering is enabled, filter early since tokenizer dropout is disabled
             'tokenizer_dropout': {
                 'train': {
                     'enabled': False,
@@ -340,7 +336,6 @@ MODEL_SETTINGS = {
             'max_target_length': 800,
             'max_generation_length': 800,
             'enable_token_filtering': False,  # Disable token filtering completely for this model
-            'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
@@ -413,7 +408,6 @@ MODEL_SETTINGS = {
             'max_target_length': 800,
             'max_generation_length': 800,
             'enable_token_filtering': False,  # Disable token filtering completely for this model
-            'filter_tokens_early': False,    # When token filtering is enabled, avoid early filtering due to tokenizer dropout
             'tokenizer_dropout': {
                 'train': {
                     'enabled': True,
@@ -485,7 +479,6 @@ MODEL_SETTINGS = {
             'max_target_length': 500,
             'max_generation_length': 500,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
-            'filter_tokens_early': True,     # When token filtering is enabled, filter early since tokenizer dropout is disabled
             'tokenizer_dropout': {
                 'train': { 'enabled': False, 'rate': 0.1 },
                 'inference': { 'enabled': False, 'rate': 0.1 }
@@ -605,7 +598,6 @@ MODEL_SETTINGS = {
             'max_target_length': 256,
             'max_generation_length': 256,
             'enable_token_filtering': False,  # Disable token filtering initially
-            'filter_tokens_early': False,
             'tokenizer_dropout': {
                 'train': {
                     'enabled': False,
@@ -671,7 +663,6 @@ MODEL_SETTINGS = {
             'max_target_length': 800,
             'max_generation_length': 800,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
-            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
             'attn_implementation': 'eager',  # Use eager attention for T5Gemma as recommended
             'tokenizer_dropout': {
                 'train': {
@@ -744,7 +735,6 @@ MODEL_SETTINGS = {
             'max_target_length': 800,
             'max_generation_length': 800,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
-            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
             'attn_implementation': 'eager',  # Use eager attention for T5Gemma as recommended
             'tokenizer_dropout': {
                 'train': {
@@ -817,7 +807,6 @@ MODEL_SETTINGS = {
             'max_target_length': 800,
             'max_generation_length': 800,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
-            'filter_tokens_early': False,    # When token filtering is enabled, filter early (True) or during training/inference (False)
             'attn_implementation': 'eager',  # Use eager attention for T5Gemma as recommended
             'tokenizer_dropout': {
                 'train': {
@@ -889,7 +878,6 @@ MODEL_SETTINGS = {
             'max_target_length': 600,
             'max_generation_length': 600,
             'enable_token_filtering': False,  # Disable token filtering for T5Gemma initially
-            'filter_tokens_early': False,
             'attn_implementation': 'eager',  # Use eager attention for T5Gemma as recommended
             'tokenizer_dropout': {
                 'train': {
@@ -961,7 +949,6 @@ MODEL_SETTINGS = {
             'max_target_length': 256,
             'max_generation_length': 256,
             'enable_token_filtering': True,   # Enable/disable token filtering completely
-            'filter_tokens_early': True,     # When token filtering is enabled, filter early for local testing
         },
         'training': {
             'self_ensemble_count': 2,

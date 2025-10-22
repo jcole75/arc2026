@@ -21,7 +21,6 @@ MODEL_CONFIG: dict[str, Any] = {
         "ttt_enabled": True,
         "max_length": 3000,
         "enable_token_filtering": True,
-        "filter_tokens_early": False,
         "model_parallel": {
             "enabled": False,
             "device_map": "auto",

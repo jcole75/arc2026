@@ -63,7 +63,6 @@ MODEL_SETTINGS: dict[str, Any] = {
             "max_target_length": 1200,
             "max_generation_length": 1200,
             "enable_token_filtering": True,  # Enable/disable token filtering completely
-            "filter_tokens_early": False,  # When token filtering is enabled, filter early or during inference
             "attn_implementation": "eager",  # Use eager attention for T5Gemma as recommended
             "tokenizer_dropout": {
                 "train": {
@@ -141,8 +140,7 @@ MODEL_SETTINGS: dict[str, Any] = {
             "max_target_length": 600,
             "max_generation_length": 600,
             "enable_token_filtering": True,
-            "filter_tokens_early": False,
-            "tokenizer_dropout": {
+                "tokenizer_dropout": {
                 "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
                 "inference": {"enabled": True, "rate": 0.1},
             },
@@ -231,8 +229,7 @@ MODEL_SETTINGS: dict[str, Any] = {
             "max_target_length": 800,
             "max_generation_length": 800,
             "enable_token_filtering": True,
-            "filter_tokens_early": False,
-            "tokenizer_dropout": {
+                "tokenizer_dropout": {
                 "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
                 "inference": {"enabled": False, "rate": 0.1},
             },
@@ -331,8 +328,7 @@ MODEL_SETTINGS: dict[str, Any] = {
             "max_target_length": 600,
             "max_generation_length": 600,
             "enable_token_filtering": True,
-            "filter_tokens_early": False,
-            "tokenizer_dropout": {
+                "tokenizer_dropout": {
                 "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
                 "inference": {"enabled": True, "rate": 0.1},
             },
@@ -417,8 +413,7 @@ MODEL_SETTINGS: dict[str, Any] = {
             "max_target_length": 600,
             "max_generation_length": 600,
             "enable_token_filtering": True,
-            "filter_tokens_early": False,
-            "tokenizer_dropout": {
+                "tokenizer_dropout": {
                 "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
                 "inference": {"enabled": True, "rate": 0.1},
             },

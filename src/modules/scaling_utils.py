@@ -321,7 +321,6 @@ def _evaluate_ood_panel(
             max_tg,
             model_path,
             airv_enabled_for_model=airv_enabled,
-            filter_tokens_early=_S("filter_tokens_early", "general", True),
             enable_token_filtering=_S("enable_token_filtering", "general", True),
         )
         inf_payload = {k: v for k, v in inf_data.items() if v.get("tasks")}
@@ -440,7 +439,6 @@ def run_scaling_inference_phase(
             max_tg,
             model_path,
             airv_enabled_for_model=airv_enabled,
-            filter_tokens_early=_S("filter_tokens_early", "general", True),
             enable_token_filtering=_S("enable_token_filtering", "general", True),
         )
         inf_payload = {k: v for k, v in inf_data.items() if v.get("tasks")}

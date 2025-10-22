@@ -1609,7 +1609,7 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
     def fn(ex):
         inp, tgt = ex["prompt"], ex["correct_answer"]
         # optional length filtering (late)
-        if args.enable_token_filtering and not args.filter_tokens_early:
+        if args.enable_token_filtering:
             tinp = tokenizer(inp, truncation=False, padding=False)
             ttgt = label_tokenizer(tgt, truncation=False, padding=False)
             L = [
@@ -2000,7 +2000,6 @@ def main():
     p.add_argument("--max_input_length", type=int, default=2048)
     p.add_argument("--max_target_length", type=int, default=600)
     p.add_argument("--enable_token_filtering", action="store_true")
-    p.add_argument("--filter_tokens_early", action="store_true")
     p.add_argument("--use_mixed_precision", action="store_true")
     p.add_argument("--use_gradient_checkpointing", action="store_true")
     p.add_argument("--tokenizer_dropout_enabled", action="store_true")

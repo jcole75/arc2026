@@ -8,7 +8,6 @@
             "max_target_length": 600,
             "max_generation_length": 600,
             "enable_token_filtering": false,
-            "filter_tokens_early": false,
             "attn_implementation": "eager",
             "tokenizer_dropout": {
                 "train": {
@@ -78,7 +77,6 @@
             "max_target_length": 550,
             "max_generation_length": 550,
             "enable_token_filtering": true,
-            "filter_tokens_early": false,
             "tokenizer_dropout": {
                 "train": {
                     "enabled": true,
@@ -149,7 +147,6 @@
             "max_target_length": 800,
             "max_generation_length": 800,
             "enable_token_filtering": false,
-            "filter_tokens_early": false,
             "tokenizer_dropout": {
                 "train": {
                     "enabled": true,
@@ -219,7 +216,6 @@
             "max_target_length": 600,
             "max_generation_length": 600,
             "enable_token_filtering": true,
-            "filter_tokens_early": true,
             "tokenizer_dropout": {
                 "train": {
                     "enabled": false,
@@ -288,7 +284,6 @@
             "max_target_length": 800,
             "max_generation_length": 800,
             "enable_token_filtering": false,
-            "filter_tokens_early": false,
             "tokenizer_dropout": {
                 "train": {
                     "enabled": true,
@@ -359,7 +354,6 @@
             "max_target_length": 500,
             "max_generation_length": 500,
             "enable_token_filtering": true,
-            "filter_tokens_early": true,
             "tokenizer_dropout": {
                 "train": {
                     "enabled": false,
@@ -483,7 +477,6 @@
             "max_target_length": 256,
             "max_generation_length": 256,
             "enable_token_filtering": false,
-            "filter_tokens_early": false,
             "tokenizer_dropout": {
                 "train": {
                     "enabled": false,
@@ -547,7 +540,6 @@
             "max_target_length": 800,
             "max_generation_length": 800,
             "enable_token_filtering": true,
-            "filter_tokens_early": false,
             "attn_implementation": "eager",
             "tokenizer_dropout": {
                 "train": {
@@ -618,7 +610,6 @@
             "max_target_length": 800,
             "max_generation_length": 800,
             "enable_token_filtering": true,
-            "filter_tokens_early": false,
             "attn_implementation": "eager",
             "tokenizer_dropout": {
                 "train": {
@@ -689,7 +680,6 @@
             "max_target_length": 800,
             "max_generation_length": 800,
             "enable_token_filtering": true,
-            "filter_tokens_early": false,
             "attn_implementation": "eager",
             "tokenizer_dropout": {
                 "train": {
@@ -759,7 +749,6 @@
             "max_target_length": 256,
             "max_generation_length": 256,
             "enable_token_filtering": true,
-            "filter_tokens_early": true,
         },
         "training": {
             "self_ensemble_count": 2,

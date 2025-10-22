@@ -394,7 +394,6 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "tokenizer_dropout_enabled",
         "tokenizer_dropout_apply_to_labels",
         "enable_token_filtering",
-        "filter_tokens_early",
         "is_causal_lm",
         "add_gradient_noise",
         "use_swp",

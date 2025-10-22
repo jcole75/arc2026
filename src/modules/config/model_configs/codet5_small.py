@@ -23,7 +23,6 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_target_length": 800,
         "max_generation_length": 800,
         "enable_token_filtering": False,  # Disable token filtering completely for this model
-        "filter_tokens_early": False,  # When token filtering is enabled, avoid early filtering due to tokenizer dropout
         "graph_decode": {
             "enabled": False,
             "enforce_header": True,

@@ -23,7 +23,6 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_target_length": 600,
         "max_generation_length": 600,
         "enable_token_filtering": True,
-        "filter_tokens_early": False,
         "force_from_flax": False,
         "force_from_flax_convert_from_pt": False,
         "force_from_flax_cache_dir": "./model_caches/t5gemma_2b_flax",

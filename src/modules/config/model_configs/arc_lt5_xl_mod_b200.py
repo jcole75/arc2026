@@ -22,7 +22,6 @@ MODEL_CONFIG: Dict[str, Any] = {
         'max_target_length': 800,
         'max_generation_length': 800,
         'enable_token_filtering': True,
-        'filter_tokens_early': False,
         # Optional forced-from-flax conversion settings (added for parity with small model)
         'force_from_flax': False,
         'force_from_flax_convert_from_pt': False,

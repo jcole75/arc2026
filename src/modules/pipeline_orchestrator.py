@@ -1166,7 +1166,6 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
             "use_torch_compile": _get_setting(model_settings, model_path, "use_torch_compile", "training", False),
             "expand_factor": config.EXPAND_FACTOR if airv_enabled else 0.0,
             "prune_factor": config.PRUNE_FACTOR if airv_enabled else 0.0,
-            "filter_tokens_early": _get_setting(model_settings, model_path, "filter_tokens_early", "general", True),
         }
     )
     graph_settings = _get_setting(model_settings, model_path, "graph_decode", "inference")
@@ -2123,7 +2122,6 @@ def _build_train_args(
     *,
     seed: int,
     enable_tf: bool,
-    early_tf: bool,
     phase: str = "train",
 ) -> dict[str, Any]:
     args = {
@@ -2154,7 +2152,6 @@ def _build_train_args(
         "tokenizer_dropout_rate": mc.get("tokenizer_dropout", "general", {}).get("train", {}).get("rate", 0.1),
         "tokenizer_dropout_apply_to_labels": mc.get("tokenizer_dropout", "general", {}).get("train", {}).get("apply_to_labels", False),
         "enable_token_filtering": enable_tf,
-        "filter_tokens_early": early_tf,
         "is_coda_model": mc.is_coda,
     })
 
@@ -2283,7 +2280,6 @@ def _make_ttt_and_infer_datasets(
     airv_enabled_for_run: bool,
 ) -> tuple[list, dict[str, Any], dict[str, Any]]:
     enable_tf = mc.get("enable_token_filtering", "general", True)
-    early_tf = mc.get("filter_tokens_early", "general", True)
     max_in = mc.get("max_input_length", "general", 2048)
     max_tg = mc.get("max_target_length", "general", 512)
 
@@ -2301,7 +2297,6 @@ def _make_ttt_and_infer_datasets(
         max_tg,
         mc.model_path,
         airv_enabled_for_model=airv_enabled_for_run,
-        filter_tokens_early=early_tf,
         enable_token_filtering=enable_tf,
     )
     return ttt_items, inf_data, ds_stats
@@ -2334,7 +2329,6 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
         mc,
         seed=int(time.time() * 1000) % 100000 + run_num,
         enable_tf=mc.get("enable_token_filtering", "general", True),
-        early_tf=mc.get("filter_tokens_early", "general", True),
         phase="ttt",
     )
     # Save strategy
@@ -2622,7 +2616,6 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
         mc,
         seed=seed if seed is not None else int(time.time() * 1000) % 100000,
         enable_tf=mc.get("enable_token_filtering", "general", True),
-        early_tf=mc.get("filter_tokens_early", "general", True),
         phase="pretraining",
     )
     args["pretraining"] = True
@@ -2862,7 +2855,6 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                     mc,
                     seed=int(time.time() * 1000) % 100000 + run_num,
                     enable_tf=mc.get("enable_token_filtering", "general", True),
-                    early_tf=mc.get("filter_tokens_early", "general", True),
                     phase="ttt",
                 )
                 save_default = mc.get("save_steps", "training", None)
@@ -2919,7 +2911,6 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         target_inf = mc.get("target_total_inference_items", "inference", 0)
         max_in, max_tg = mc.get("max_input_length", "general", 2048), mc.get("max_target_length", "general", 512)
         enable_tf = mc.get("enable_token_filtering", "general", True)
-        early_tf = mc.get("filter_tokens_early", "general", True)
         _, inf_data, ds_stats = make_datasets(
             data_for_keys,
             list(data_for_keys.keys()),
@@ -2929,7 +2920,6 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
             max_tg,
             mc.model_path,
             airv_enabled_for_model=mc.airv_enabled,
-            filter_tokens_early=early_tf,
             enable_token_filtering=enable_tf,
         )
         update_augmentation_stats(global_aug_stats, ds_stats)
