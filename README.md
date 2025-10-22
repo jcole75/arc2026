@@ -277,7 +277,7 @@ You can configure log locations and pretraining behavior via environment variabl
   - `training.pretraining_examples` or `PRETRAINING_EXAMPLES` sets the total number of rows to sample (step count is derived automatically from batch/accelerator size). Use `unlimited` (or `-1`) to stream without a record cap. Fix randomness with `training.pretraining_seed` or `PRETRAINING_SEED`.
   - Legacy knobs `training.pretraining_record_limit` / `PRETRAINING_RECORD_LIMIT` continue to work and take effect when `pretraining_examples` is not provided.
   - Reset schedules with `training.lr_reset_examples`, `LR_RESET_EXAMPLES`, or pretraining-only `PRETRAINING_LR_RESET_EXAMPLES`. Values represent processed examples (after gradient accumulation across devices) between resets.
-  - Datasets with extremely long fields (e.g., JSON grids serialized into CSV columns) may require raising Python's CSV field limit. Set `PRETRAINING_CSV_FIELD_LIMIT` (bytes) if you hit `_csv.Error: field larger than field limit`.
+  - Datasets with extremely long fields (e.g., JSON grids serialized into CSV columns) may require raising Python's CSV field limit. Set `PRETRAINING_CSV_FIELD_LIMIT` (bytes) if you hit `_csv.Error: field larger than field limit`. The pretraining summary lists the sampled files and real record counts so you can spot imbalances quickly.
   - Use `training.pretraining_flat_dir` or `PRETRAINING_FLAT_DIR=1` to write checkpoints directly into `ARC_PRETRAINED_DIR` without adding a model subdirectory.
   - When any source is configured, the orchestrator now runs pretraining before TTT/inference and reuses the checkpoint saved under `${ARC_PRETRAINED_DIR}/<model_basename>` for downstream phases.
   - Inference refine controls now live under `inference.refine`:

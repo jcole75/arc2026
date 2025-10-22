@@ -236,6 +236,7 @@ def sample_directory_records(
 
     records: list[dict[str, Any]] = []
     files_used: list[str] = []
+    file_record_counts: list[tuple[str, int]] = []
 
     for file_path in files:
         needed = None if normalized_limit is None else normalized_limit - len(records)
@@ -247,11 +248,15 @@ def sample_directory_records(
             else:
                 print(f"   → Reading {file_path} (need {needed} records)")
         chunk = read_records_from_path(file_path, needed)
+        chunk_count = len(chunk)
         if not chunk:
             continue
         prng.shuffle(chunk)
         records.extend(chunk)
         files_used.append(str(file_path))
+        file_record_counts.append((str(file_path), chunk_count))
+        if verbose:
+            print(f"     Loaded {chunk_count} record(s) from {file_path}")
 
     if not records:
         raise PretrainingDataError(f"No usable pretraining records found in directory: {directory}")
@@ -266,5 +271,9 @@ def sample_directory_records(
         "files_used": files_used,
         "records_requested": normalized_limit if normalized_limit is not None else len(records),
         "records_loaded": len(records),
+        "files_detail": [
+            {"path": path, "records": count}
+            for path, count in file_record_counts
+        ],
     }
     return records, meta

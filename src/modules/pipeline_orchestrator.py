@@ -2598,7 +2598,22 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
         f"Preparing {dataset_len} record(s) from {source_label} "
         f"(limit={limit_display})"
     )
-    if meta.get("files_used"):
+    files_detail = meta.get("files_detail") or []
+    if files_detail:
+        print(f"  • Files used: {len(files_detail)}")
+        max_lines = 5
+        for entry in files_detail[:max_lines]:
+            file_path = entry.get("path", "")
+            display = Path(file_path).name if file_path else str(file_path)
+            try:
+                count = int(entry.get("records", 0))
+            except Exception:
+                count = entry.get("records")
+            print(f"     - {display}: {count} record(s)")
+        remaining = len(files_detail) - max_lines
+        if remaining > 0:
+            print(f"     - … {remaining} more file(s)")
+    elif meta.get("files_used"):
         print(f"  • Files used: {len(meta['files_used'])}")
     if meta.get("records_generated") and meta["records_generated"] != dataset_len:
         print(f"  • Sampled {dataset_len} of {meta['records_generated']} available records")

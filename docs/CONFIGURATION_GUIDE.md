@@ -147,7 +147,7 @@ python3 main.py
 - Legacy knobs `training.pretraining_record_limit` / `PRETRAINING_RECORD_LIMIT` continue to work and take effect when `pretraining_examples` is not provided.
 - Optionally set `training.pretraining_steps` / `PRETRAINING_STEPS` when you need to hard-cap the Hugging Face trainer even if more data is available. Set it to `unlimited` (or `-1`) to remove the cap so training runs until you manually stop it.
 - Reset learning-rate schedules with `training.lr_reset_examples` (global), `LR_RESET_EXAMPLES`, or `PRETRAINING_LR_RESET_EXAMPLES` when you want warm restarts based on processed examples.
-- If you ingest CSV files with large serialized grids, raise Python's CSV field limit via `PRETRAINING_CSV_FIELD_LIMIT` to avoid `_csv.Error: field larger than field limit`.
+- If you ingest CSV files with large serialized grids, raise Python's CSV field limit via `PRETRAINING_CSV_FIELD_LIMIT` to avoid `_csv.Error: field larger than field limit`. The loader reports the actual per-file record counts (first few entries) during the pretraining phase to aid troubleshooting.
 - Fix the random order via `training.pretraining_seed` or `PRETRAINING_SEED`.
 - Add `training.pretraining_flat_dir: True` (or `PRETRAINING_FLAT_DIR=1`) to write checkpoints directly into `ARC_PRETRAINED_DIR` instead of creating a model-named subdirectory.
 - When any source is configured, the pipeline automatically runs pretraining ahead of TTT/inference and loads the resulting checkpoint (default location `${ARC_PRETRAINED_DIR}/<model_basename>`, or `ARC_PRETRAINED_DIR` itself when the flat flag is set).
