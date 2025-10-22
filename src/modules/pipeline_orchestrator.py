@@ -202,6 +202,15 @@ def _truthy(value: Any) -> bool:
         return value != 0
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
+def _env_lookup(name: str) -> Any:
+    value = os.environ.get(name)
+    if value is not None:
+        return value
+    try:
+        return env_mod._lookup_env(name)
+    except Exception:
+        return None
+
 
 def _coerce_int(value: Any, *, allow_zero: bool = False) -> int | None:
     if value is None or value == "":
@@ -223,14 +232,14 @@ def _pretraining_requested(training_cfg: dict[str, Any] | None) -> bool:
     rearc_cfg = training_cfg.get("rearc_pretraining") or {}
     if isinstance(rearc_cfg, dict) and _truthy(rearc_cfg.get("enabled")):
         return True
-    if _truthy(os.environ.get("RE_ARC_PRETRAIN")):
+    if _truthy(_env_lookup("RE_ARC_PRETRAIN")):
         return True
-    if training_cfg.get("pretrain_dir") or os.environ.get("PRETRAINING_DATA_DIR"):
+    if training_cfg.get("pretrain_dir") or _env_lookup("PRETRAINING_DATA_DIR"):
         return True
     if (
         training_cfg.get("pretrain_file")
         or training_cfg.get("pretraining_file")
-        or os.environ.get("PRETRAINING_DATA_FILE")
+        or _env_lookup("PRETRAINING_DATA_FILE")
     ):
         return True
     return False
@@ -252,9 +261,9 @@ def _resolve_pretraining_steps(training_cfg: dict[str, Any]) -> int | None:
 def _resolve_pretraining_record_limit(training_cfg: dict[str, Any], explicit_steps: int | None) -> int | None:
     candidates = (
         training_cfg.get("pretraining_examples"),
-        os.environ.get("PRETRAINING_EXAMPLES"),
+        _env_lookup("PRETRAINING_EXAMPLES"),
         training_cfg.get("pretraining_record_limit"),
-        os.environ.get("PRETRAINING_RECORD_LIMIT"),
+        _env_lookup("PRETRAINING_RECORD_LIMIT"),
         env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
     )
     for candidate in candidates:

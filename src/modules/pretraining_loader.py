@@ -5,6 +5,11 @@ import random
 from pathlib import Path
 from typing import Any
 
+try:
+    from .config import env as env_mod
+except Exception:  # pragma: no cover - defensive import guard
+    env_mod = None
+
 from .pretraining_data import (
     PretrainingDataError,
     read_records_from_path,
@@ -38,6 +43,18 @@ REARC_CONFIG_KEYS = {
     "train_only",
     "epochs",
 }
+
+
+def _env_lookup(name: str) -> Any:
+    value = os.environ.get(name)
+    if value is not None:
+        return value
+    if env_mod is not None and hasattr(env_mod, "_lookup_env"):
+        try:
+            return env_mod._lookup_env(name)
+        except Exception:
+            return None
+    return None
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -106,26 +123,26 @@ def _normalise_limit(value: Any) -> int | None:
 
 def _merge_rearc_config(training_cfg: dict[str, Any]) -> dict[str, Any]:
     cfg = dict(training_cfg.get("rearc_pretraining") or {})
-    env_enabled = _truthy(os.environ.get("RE_ARC_PRETRAIN"))
+    env_enabled = _truthy(_env_lookup("RE_ARC_PRETRAIN"))
     if env_enabled:
         cfg["enabled"] = True
     if not _truthy(cfg.get("enabled")):
         return {}
 
     env_overrides = {
-        "include": os.environ.get("RE_ARC_INCLUDE_DATASETS"),
-        "exclude": os.environ.get("RE_ARC_EXCLUDE_DATASETS"),
-        "limit": os.environ.get("RE_ARC_PUZZLE_LIMIT"),
-        "record_limit": os.environ.get("RE_ARC_RECORD_LIMIT"),
-        "seed": os.environ.get("RE_ARC_SEED"),
-        "use_generators": os.environ.get("RE_ARC_USE_GENERATORS"),
-        "augment": os.environ.get("RE_ARC_AUGMENT"),
-        "shuffle": os.environ.get("RE_ARC_SHUFFLE"),
-        "train_only": os.environ.get("RE_ARC_TRAIN_ONLY"),
-        "max_examples_per_puzzle": os.environ.get("RE_ARC_MAX_EXAMPLES"),
-        "min_examples_per_puzzle": os.environ.get("RE_ARC_MIN_EXAMPLES"),
-        "epochs": os.environ.get("RE_ARC_EPOCHS"),
-        "repo_path": os.environ.get("RE_ARC_REPO_PATH") or os.environ.get("REARC_REPO_PATH"),
+        "include": _env_lookup("RE_ARC_INCLUDE_DATASETS"),
+        "exclude": _env_lookup("RE_ARC_EXCLUDE_DATASETS"),
+        "limit": _env_lookup("RE_ARC_PUZZLE_LIMIT"),
+        "record_limit": _env_lookup("RE_ARC_RECORD_LIMIT"),
+        "seed": _env_lookup("RE_ARC_SEED"),
+        "use_generators": _env_lookup("RE_ARC_USE_GENERATORS"),
+        "augment": _env_lookup("RE_ARC_AUGMENT"),
+        "shuffle": _env_lookup("RE_ARC_SHUFFLE"),
+        "train_only": _env_lookup("RE_ARC_TRAIN_ONLY"),
+        "max_examples_per_puzzle": _env_lookup("RE_ARC_MAX_EXAMPLES"),
+        "min_examples_per_puzzle": _env_lookup("RE_ARC_MIN_EXAMPLES"),
+        "epochs": _env_lookup("RE_ARC_EPOCHS"),
+        "repo_path": _env_lookup("RE_ARC_REPO_PATH") or _env_lookup("REARC_REPO_PATH"),
     }
     for key, env_value in env_overrides.items():
         if env_value not in (None, ""):
@@ -213,7 +230,7 @@ def load_pretraining_records(
         }
         return sampled, meta
 
-    pretrain_dir = training_cfg.get("pretrain_dir") or os.environ.get("PRETRAINING_DATA_DIR")
+    pretrain_dir = training_cfg.get("pretrain_dir") or _env_lookup("PRETRAINING_DATA_DIR")
     if pretrain_dir:
         directory = _resolve_path(pretrain_dir)
         if not directory:
@@ -234,7 +251,7 @@ def load_pretraining_records(
     pretrain_file = (
         training_cfg.get("pretrain_file")
         or training_cfg.get("pretraining_file")
-        or os.environ.get("PRETRAINING_DATA_FILE")
+        or _env_lookup("PRETRAINING_DATA_FILE")
     )
     if pretrain_file:
         file_path = _resolve_path(pretrain_file)
