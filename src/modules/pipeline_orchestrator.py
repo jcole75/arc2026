@@ -1016,9 +1016,7 @@ def _apply_persistent_overrides(is_kaggle: bool) -> None:
 
 _TRUEY_FLAG_VALUES = {"true", "1", "yes", "t", "y"}
 _FALSEY_FLAG_VALUES = {"false", "0", "no", "f", "n"}
-_PUBLIC_EVAL_SENTINEL_IDS = {
-    "00576224",  # ARC public evaluation sentinel
-}
+_PUBLIC_EVAL_SENTINEL_ID = "00576224"  # ARC public evaluation sentinel
 
 
 def _enable_test_mode_and_overrides(reason: str) -> None:
@@ -1049,32 +1047,6 @@ def _maybe_enable_test_mode_via_env_or_taskid() -> None:
     if detect_id_flag is not None and detect_id_flag.strip().lower() in _FALSEY_FLAG_VALUES:
         return
 
-    data_path = config.DATA_PATH or ""
-    normalized_path = data_path.replace("\\", "/").lower()
-    if normalized_path.endswith("arc-agi_test_challenges.json"):
-        _enable_test_mode_and_overrides("data path arc-agi_test_challenges.json")
-        return
-
-    sentinel_ids = set(_PUBLIC_EVAL_SENTINEL_IDS)
-    extra_ids_raw = os.getenv("DETECT_TEST_MODE_IDS")
-    if extra_ids_raw:
-        parsed_extra: set[str] = set()
-        cleaned = extra_ids_raw.strip()
-        if cleaned:
-            try:
-                if cleaned.startswith("["):
-                    extra = json.loads(cleaned)
-                    if isinstance(extra, (list, tuple)):
-                        parsed_extra = {str(item).strip() for item in extra if str(item).strip()}
-                else:
-                    parsed_extra = {item.strip() for item in cleaned.split(",") if item.strip()}
-            except Exception as exc:
-                print(f"Warning: Could not parse DETECT_TEST_MODE_IDS env var: {exc}")
-        sentinel_ids.update(parsed_extra)
-
-    if not sentinel_ids:
-        return
-
     candidate_paths: list[str] = []
     if config.DATA_PATH:
         candidate_paths.append(config.DATA_PATH)
@@ -1082,31 +1054,19 @@ def _maybe_enable_test_mode_via_env_or_taskid() -> None:
     if fallback_path and fallback_path not in candidate_paths:
         candidate_paths.append(fallback_path)
 
-    errors: list[str] = []
-
     for data_path in candidate_paths:
         if not data_path or not os.path.isfile(data_path):
             continue
         try:
-            with open(data_path) as f:
-                contents = json.load(f)
-        except Exception as exc:
-            errors.append(f"{data_path}: {exc}")
+            with open(data_path, encoding="utf-8") as f:
+                contents = f.read()
+        except OSError as exc:
+            print(f"Warning: Could not read {data_path} to detect test mode: {exc}")
             continue
 
-        if isinstance(contents, dict):
-            matching = next((sid for sid in sentinel_ids if sid in contents), None)
-        else:
-            # Non-standard formats are ignored for detection; continue to next candidate
-            matching = None
-
-        if matching:
-            _enable_test_mode_and_overrides(f"found task {matching} in {data_path}")
+        if _PUBLIC_EVAL_SENTINEL_ID in contents:
+            _enable_test_mode_and_overrides(f"found task {_PUBLIC_EVAL_SENTINEL_ID} in {data_path}")
             return
-
-    if errors:
-        joined = "\n  - ".join(errors)
-        print(f"Warning: Could not check for test-mode detection IDs:\n  - {joined}")
 
 
 def build_inference_settings(model_settings: dict, model_path: str, airv_enabled: bool) -> dict:

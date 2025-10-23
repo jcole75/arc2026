@@ -20,16 +20,13 @@ MODEL_CONFIG: dict[str, Any] = {
         "airv_enabled": True,
         "ttt_enabled": True,
         "max_input_length": 3200,
-        "max_target_length": 800,
-        "max_generation_length": 800,
-        "enable_token_filtering": False,  # Disable token filtering completely for this model
+        "max_target_length": 600,
+        "max_generation_length": 600,
+        "enable_token_filtering": True,  # Enable token filtering completely for this model
         "graph_decode": {
             "enabled": False,
             "enforce_header": True,
-        },        
-        "force_from_flax": False,
-        "force_from_flax_convert_from_pt": False,
-        "force_from_flax_cache_dir": "./model_caches/codet5_small_flax",
+        },
         "tokenizer_dropout": {
             "train": {
                 "enabled": True,
@@ -53,7 +50,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": False,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 3 if not env_mod.USE_FLAX else 12, # 5 for lora 3 for full fine-tuning
+        "train_batch_size": 4 if not env_mod.USE_FLAX else 12, # 5 for lora 3 for full fine-tuning
         "trainable_layer_patterns": None,
         "lora": {
             # '_grid_zip_groups': [['r', 'alpha']],
@@ -97,9 +94,9 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": True,
         "gradient_noise_scale": 0.2,
-        "use_swp": True,
-        "swp_scale": [0.1, 0.5],
-        "swp_step_interval": [1,5],
+        "use_swp": [True, False],
+        "swp_scale": [0.1, 0.5, 1.0],
+        "swp_step_interval": [1,5, 10],
         # Refine training configuration
         "refine": {
             "enabled": False,

@@ -3,11 +3,9 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 import copy
 import glob
-import hashlib
 import logging
 import os
 import re
-import shutil
 import signal
 import sys
 import textwrap
@@ -285,35 +283,6 @@ def _truthy(v) -> bool:
     return v if isinstance(v, bool) else (str(v).strip().lower() in ("1", "true", "yes", "on"))
 
 
-def _sanitize_model_cache_name(model_id: str) -> str:
-    c = re.sub(r"[^a-zA-Z0-9_.-]+", "_", (model_id or "").strip())
-    return c if c else f"model_{hashlib.sha256((model_id or 'unknown').encode()).hexdigest()[:10]}"
-
-
-def _ensure_flax_weights(src: str, cache_dir: str, *, rank: int | None = None, trust_remote_code=True) -> str:
-    marker = os.path.join(cache_dir, "flax_model.msgpack")
-    if os.path.exists(marker):
-        if rank is not None:
-            print(f"[Rank {rank}] Reusing Flax weights at {cache_dir}", flush=True)
-        return cache_dir
-    tmp = os.path.join(cache_dir, f".tmp_flax_{os.getpid()}_{int(time.time())}")
-    os.makedirs(tmp, exist_ok=True)
-    try:
-        from transformers import FlaxAutoModelForSeq2SeqLM
-
-        print(f"{'[Rank ' + str(rank) + '] ' if rank is not None else ''}Converting PT→Flax at {cache_dir}", flush=True)
-        tok = AutoTokenizer.from_pretrained(src, trust_remote_code=trust_remote_code)
-        fm = FlaxAutoModelForSeq2SeqLM.from_pretrained(src, from_pt=True, trust_remote_code=trust_remote_code)
-        fm.save_pretrained(tmp)
-        tok.save_pretrained(tmp)
-        shutil.copytree(tmp, cache_dir, dirs_exist_ok=True)
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-    if not os.path.exists(marker):
-        raise RuntimeError("Flax conversion failed")
-    return cache_dir
-
-
 # =============================== Model load ===============================
 def _coerce_generation_config(cfg) -> None:
     """Ensure HF configs expose attributes expected by modern generation helpers."""
@@ -506,21 +475,7 @@ class _ModelLoader:
     # ---- path & tokenizer -------------------------------------------------
 
     def _resolve_load_path(self) -> str:
-        if not self.general_settings.get("force_from_flax"):
-            return self.model_path
-        if self._flax_weights_exist(self.model_path):
-            return self.model_path
-        if not self.general_settings.get("force_from_flax_convert_from_pt", True):
-            return self.model_path
-        cache_dir = os.path.abspath(
-            self.general_settings.get("force_from_flax_cache_dir")
-            or os.path.join(".cache", "flax", _sanitize_model_cache_name(self.model_path))
-        )
-        os.makedirs(cache_dir, exist_ok=True)
-        return _ensure_flax_weights(self.model_path, cache_dir, rank=self.rank)
-
-    def _flax_weights_exist(self, load_path: str) -> bool:
-        return os.path.isdir(load_path) and os.path.exists(os.path.join(load_path, "flax_model.msgpack"))
+        return self.model_path
 
     def _initialize_tokenizer(self, load_path: str):
         sampling = self.tokenizer_dropout_enabled and self.tokenizer_dropout_rate > 0
@@ -617,6 +572,11 @@ class _ModelLoader:
         try:
             return AutoModelForCausalLM.from_pretrained(load_path, **model_kwargs)
         except Exception as exc:
+            logger.info(
+                "PyTorch checkpoint load failed for %s; attempting Flax fallback. Error: %s",
+                load_path,
+                exc,
+            )
             config = model_kwargs.get("config")
             # Check if this is a CoDA model - needs AutoModel instead of AutoModelForCausalLM
             config_class_name = getattr(config, "__class__", None).__name__ if config else ""
@@ -641,6 +601,11 @@ class _ModelLoader:
         try:
             return AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
         except Exception as exc:
+            logger.info(
+                "PyTorch checkpoint load failed for %s; attempting Flax fallback. Error: %s",
+                load_path,
+                exc,
+            )
             config = model_kwargs.get("config")
             if getattr(config, "__class__", None).__name__ == "T5GemmaConfig":
                 from transformers import T5GemmaForConditionalGeneration

@@ -25,9 +25,6 @@ MODEL_CONFIG: dict[str, Any] = {
         "ttt_enabled": True,
         "max_length": 2816,
         "enable_token_filtering": False,
-        "force_from_flax": False,
-        "force_from_flax_convert_from_pt": False,
-        "force_from_flax_cache_dir": "./model_caches/coda_instruct_flax",
         "tokenizer_dropout": {
             "train": {"enabled": False, "rate": 0.0, "apply_to_labels": False},
             "inference": {"enabled": False, "rate": 0.0},

@@ -30,10 +30,6 @@ MODEL_CONFIG: dict[str, Any] = {
             "general_prefix": "",
             "refine_prefix": "",
         },
-        # Optional forced-from-flax conversion settings (added for parity with small model)
-        "force_from_flax": False,
-        "force_from_flax_convert_from_pt": False,
-        "force_from_flax_cache_dir": "./model_caches/codet5_large_flax",
         "tokenizer_dropout": {
             "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
             "inference": {"enabled": False, "rate": 0.1},
