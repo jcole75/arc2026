@@ -24,6 +24,7 @@ from transformers.optimization import Adafactor
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from src.modules.training_worker import (
+    MAX_SIGNAL_SECONDS,
     EnhancedSeq2SeqTrainer,
     DataCollatorForUL2Objective,
     _normalize_muon_exclusions,
@@ -401,6 +402,19 @@ class TestTrainingScript(unittest.TestCase):
             setup_timeout(3600)
             mock_signal.assert_called_once()
             mock_alarm.assert_called_once_with(3600)
+
+    def test_setup_timeout_caps_large_values(self):
+        """Large timeout values should be capped to the maximum supported by signal."""
+        with patch("signal.signal"), patch("signal.alarm") as mock_alarm:
+            huge_timeout = MAX_SIGNAL_SECONDS * 10
+            setup_timeout(huge_timeout)
+            mock_alarm.assert_called_once_with(MAX_SIGNAL_SECONDS)
+
+    def test_setup_timeout_disables_on_invalid(self):
+        """Invalid timeout inputs should disable the alarm rather than raising."""
+        with patch("signal.signal"), patch("signal.alarm") as mock_alarm:
+            setup_timeout("not-a-number")
+            mock_alarm.assert_called_once_with(0)
 
 
 class TestDataValidation(unittest.TestCase):
