@@ -31,6 +31,7 @@ The module also includes functionality to convert the generated TTT items into
 HuggingFace `Dataset` objects, suitable for training and evaluation pipelines.
 """
 
+from typing import Any
 from random import shuffle  # Added sample
 
 import tqdm
@@ -41,6 +42,7 @@ from .augmentation_framework import get_n_augs_flexible
 from .config import SYMBOL_ENCODING, debug_print, verbose_print
 from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix
 from .refine_utils import ensure_general_prompt_prefix
+from .power_sampling import PowerSampler, PowerSamplingSettings, estimate_task_weight
 
 
 def get_token_count_estimate(text: str, tokenizer=None) -> int:
@@ -64,6 +66,7 @@ def make_datasets(
     model_path: str | None = None,
     airv_enabled_for_model: bool = True,
     enable_token_filtering: bool = True,
+    power_sampling_cfg: dict[str, Any] | PowerSamplingSettings | None = None,
 ) -> tuple[list, dict, dict]:
     """Generates TTT and inference datasets with token length filtering."""
     ttt_items = []
@@ -124,6 +127,60 @@ def make_datasets(
         "failed_augmentations": 0,
         "augmentation_type_breakdown": {},
     }
+    sampler_settings = PowerSamplingSettings.from_config(power_sampling_cfg)
+    power_sampler_ttt: PowerSampler | None = None
+    power_sampler_inference: PowerSampler | None = None
+    power_sampling_summary: dict[str, Any] | None = None
+
+    if sampler_settings.enabled and keys:
+        weights_map: dict[str, float] = {}
+        for key in keys:
+            task = train_data.get(key)
+            if task is None:
+                continue
+            weights_map[key] = sampler_settings.weight_for(key, task)
+
+        if weights_map:
+            settings_ttt = sampler_settings.for_target("ttt", seed_offset=0)
+            settings_inf = sampler_settings.for_target("inference", seed_offset=1)
+            values = list(weights_map.values())
+            power_sampling_summary = {
+                "enabled_targets": sorted(sampler_settings.targets),
+                "power": sampler_settings.power,
+                "burn_in": sampler_settings.burn_in,
+                "min_weight": min(values),
+                "max_weight": max(values),
+                "mean_weight": sum(values) / len(values),
+            }
+            if settings_ttt.enabled:
+                power_sampler_ttt = PowerSampler(
+                    list(weights_map.keys()),
+                    weights_map,
+                    power=settings_ttt.power,
+                    burn_in=settings_ttt.burn_in,
+                    seed=settings_ttt.seed,
+                    min_weight=settings_ttt.min_weight,
+                    jitter=settings_ttt.jitter,
+                )
+            if settings_inf.enabled:
+                power_sampler_inference = PowerSampler(
+                    list(weights_map.keys()),
+                    weights_map,
+                    power=settings_inf.power,
+                    burn_in=settings_inf.burn_in,
+                    seed=settings_inf.seed,
+                    min_weight=settings_inf.min_weight,
+                    jitter=settings_inf.jitter,
+                )
+
+    def _next_task_batch(target: str, sampler: PowerSampler | None) -> list[str]:
+        if not keys:
+            return []
+        if sampler is None:
+            shuffled = list(keys)
+            shuffle(shuffled)
+            return shuffled
+        return sampler.next_unique(len(keys))
 
     # Generate TTT dataset
     if target_ttt > 0:
@@ -136,14 +193,15 @@ def make_datasets(
                 passes_done += 1
                 items_generated_this_pass = 0
 
-                shuffled_task_keys = list(keys)
-                shuffle(shuffled_task_keys)
+                task_order = _next_task_batch("ttt", power_sampler_ttt)
 
-                for _key_idx, task_key in enumerate(shuffled_task_keys):
+                for _key_idx, task_key in enumerate(task_order):
                     if len(ttt_items) >= target_ttt:
                         break
 
-                    original_task = train_data[task_key]
+                    original_task = train_data.get(task_key)
+                    if original_task is None:
+                        continue
 
                     augmented_tasks_list, aug_decoder_descriptions, ttt_aug_stats = get_n_augs_flexible(
                         original_task, 1, "ttt", list(train_data.values())
@@ -281,8 +339,14 @@ def make_datasets(
         if not airv_enabled_for_model:  # 0-shot inference path
             print("  Generating 0-shot inference prompts (original tasks only).")
             items_added_0_shot = 0
-            for task_key in tqdm.tqdm(keys, desc="0-Shot Inference Prep", unit="task"):
-                original_task = train_data[task_key]
+            if power_sampler_inference is not None:
+                inference_order = _next_task_batch("inference", power_sampler_inference)
+            else:
+                inference_order = list(keys)
+            for task_key in tqdm.tqdm(inference_order, desc="0-Shot Inference Prep", unit="task"):
+                original_task = train_data.get(task_key)
+                if original_task is None:
+                    continue
 
                 # Create the prompt string for filtering
                 prompt_str_for_filtering = _format_prompt(makeprompt(original_task))
@@ -323,8 +387,11 @@ def make_datasets(
             )
 
             distribution_plan = {}
-            keys_shuffled = keys.copy()
-            shuffle(keys_shuffled)
+            if power_sampler_inference is not None:
+                keys_shuffled = power_sampler_inference.next_unique(len(keys))
+            else:
+                keys_shuffled = keys.copy()
+                shuffle(keys_shuffled)
 
             for i, task_key in enumerate(keys_shuffled):
                 distribution_plan[task_key] = base_augs_per_task + (1 if i < extra_augs_needed else 0)
@@ -334,7 +401,7 @@ def make_datasets(
 
             estimated_total_airv = sum(distribution_plan.values()) if distribution_plan else 0
             with tqdm.tqdm(total=estimated_total_airv, desc="AIRV Augmentation Generation", unit="aug") as pbar:
-                for task_key in keys:
+                for task_key in keys_shuffled:
                     if task_key not in distribution_plan:
                         debug_print(f"Skipping task {task_key} - not in distribution plan (this should not happen).")
                         continue
@@ -343,9 +410,15 @@ def make_datasets(
                     if augs_for_this_task == 0:  # if still 0, skip
                         continue
 
-                    original_task = train_data[task_key]
+                    original_task = train_data.get(task_key)
+                    if original_task is None:
+                        continue
                     # Provide a pool with task keys so mixup_combine can record source IDs
-                    task_pool = [{"task_key": k, "task": train_data[k]} for k in keys]
+                    task_pool = [
+                        {"task_key": k, "task": train_data[k]}
+                        for k in keys
+                        if k in train_data
+                    ]
                     augmented_task_dicts_list, decoder_descs_list, inf_aug_stats = get_n_augs_flexible(
                         original_task, augs_for_this_task, "inference", task_pool=task_pool
                     )
@@ -548,6 +621,9 @@ def make_datasets(
             debug_print(
                 f"    Original task has {train_ex_count} train examples, {test_ex_count} test examples. Filtered out?"
             )
+
+    if power_sampling_summary:
+        augmentation_stats["power_sampling"] = power_sampling_summary
 
     return ttt_items, inference_data_dict, augmentation_stats
 

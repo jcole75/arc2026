@@ -11,7 +11,7 @@ from ..model_common import (
 )
 
 
-MODEL_PATH = "/mnt/models/jack-arc/t5-gemma-1m-rearc/checkpoint-3906" #"google/t5gemma-2b-2b-ul2-it" #"/mnt/models/jack-arc/t5-gemma-1m-rearc/checkpoint-3906" # '/mnt/models/jack-arc/t5gemma-arc2-then-arc15-21c' #
+MODEL_PATH = "google/t5gemma-2b-2b-ul2-it" #"/mnt/models/jack-arc/t5-gemma-1m-rearc/checkpoint-3906" # #"/mnt/models/jack-arc/t5-gemma-1m-rearc/checkpoint-3906" # '/mnt/models/jack-arc/t5gemma-arc2-then-arc15-21c' #
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: dict[str, Any] = {
@@ -62,17 +62,17 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE if hasattr(env_mod, "SE") else 1,
         "task_group_size": None,
         "model_averaging": False,
-        "learning_rate": 1e-4,
+        "learning_rate": 1e-3,
         "weight_decay": 0.01,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 8 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 6 if not env_mod.USE_FLAX else 3,
         "trainable_layer_patterns": None,
         "lora": {
-            "enabled": False,
+            "enabled": True,
             "r": 16,
             "alpha": 32,
             "dropout": 0.05,
@@ -120,6 +120,14 @@ MODEL_CONFIG: dict[str, Any] = {
             "min_examples_per_puzzle": 2,
             "train_only": False,
         },
+        "power_sampling": {
+            "enabled": False,
+            "targets": ["ttt", "inference"],
+            "power": 1.2,
+            "burn_in": 64,
+            "seed": None,
+            "min_weight": 1e-3,
+        },
         "add_gradient_noise": True,
         "gradient_noise_scale": 0.1,
         "use_swp": False,
@@ -140,9 +148,9 @@ MODEL_CONFIG: dict[str, Any] = {
             "prompt_mask_guard_digits": True,
             "prompt_mask_marker_guard": r"^(solve:|train|test|input\d+|output\d+|tinput\d+|toutput\d+|[.,])$",
             "mean_span_len": 1,
-        "retry_p_factor": 0.5,
-        "retry_p_floor": 0.08,
-        "protect_header": True,
+            "retry_p_factor": 0.5,
+            "retry_p_floor": 0.08,
+            "protect_header": True,
             "answer_only": True,
             "place_tag_after_prefix": True,
             "use_time_tag": True,
@@ -156,7 +164,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 16 if not env_mod.USE_FLAX else 4,
+        "eval_batch_size": 20 if not env_mod.USE_FLAX else 4,
         "num_beams": 1,
         "num_return_sequences": 1,
         "top_k": 50,

@@ -282,6 +282,22 @@ def _resolve_pretraining_seed(training_cfg: dict[str, Any]) -> int | None:
     return None
 
 
+def _normalize_power_sampling_config(model_settings: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not isinstance(model_settings, dict):
+        return None
+    training_block = model_settings.get("training")
+    if not isinstance(training_block, dict):
+        return None
+    cfg = training_block.get("power_sampling")
+    if cfg is None:
+        return None
+    if isinstance(cfg, dict):
+        return dict(cfg)
+    if _truthy(cfg):
+        return {"enabled": True}
+    return None
+
+
 def _resolve_pretrained_output_dir(base_dir: Path, model_basename: str, training_cfg: dict[str, Any]) -> Path:
     flat_flag = training_cfg.get("pretraining_flat_dir")
     if flat_flag is None:
@@ -1888,6 +1904,7 @@ class ModelContext:
     scaling_enabled_for_model: bool
     prompt_general_prefix: str
     prompt_refine_prefix: str
+    power_sampling_cfg: dict[str, Any] | None
 
 
 @dataclass
@@ -2276,6 +2293,7 @@ def _make_ttt_and_infer_datasets(
         mc.model_path,
         airv_enabled_for_model=airv_enabled_for_run,
         enable_token_filtering=enable_tf,
+        power_sampling_cfg=mc.power_sampling_cfg,
     )
     return ttt_items, inf_data, ds_stats
 
@@ -3333,6 +3351,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         ),
         prompt_general_prefix=prompt_general_prefix,
         prompt_refine_prefix=prompt_refine_prefix,
+        power_sampling_cfg=_normalize_power_sampling_config(current_model_settings),
     )
 
     print(
