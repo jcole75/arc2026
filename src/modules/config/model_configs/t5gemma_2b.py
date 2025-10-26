@@ -18,7 +18,7 @@ MODEL_CONFIG: dict[str, Any] = {
     "general": {
         "model_type": "seq2seq",
         "airv_enabled": True,
-        "ttt_enabled": True,
+        "ttt_enabled": False,
         "max_input_length": 3200,
         "max_target_length": 600,
         "max_generation_length": 600,
@@ -33,6 +33,15 @@ MODEL_CONFIG: dict[str, Any] = {
             "allow_multi_process": False,
         },
         "attn_implementation": "eager",  # Alternative attention kernels disabled
+        "bitsandbytes": {
+            "enabled": True,
+            "load_in_4bit": True,
+            "load_in_8bit": False,
+            "compute_dtype": "bfloat16",
+            "quant_type": "nf4",
+            "use_double_quant": True,
+            "allow_training": False,
+        },
         "tokenizer_dropout": {
             "train": {
                 "enabled": True,
@@ -91,6 +100,14 @@ MODEL_CONFIG: dict[str, Any] = {
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
         "pretraining_examples": env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
         "pretraining_steps": env_mod.PRETRAINING_STEPS_OVERRIDE,
+        "pretraining_objective": "ul2",
+        "pretraining_objective_settings": {
+            "mixture": {
+                "r": {"weight": 0.5, "noise_density": 0.15, "mean_span_length": 3.0},
+                "x": {"weight": 0.25, "noise_density": 0.5, "mean_span_length": 10.0},
+                "s": {"weight": 0.25, "min_prefix_ratio": 0.20, "max_prefix_ratio": 0.80},
+            }
+        },
         "rearc_pretraining": {
             "enabled": False,
             "include": None,
@@ -108,6 +125,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_swp": False,
         "swp_scale": 0.0,
         "swp_step_interval": 1,
+        "swp_apply_at_start": False,
         "refine": {
             "enabled": True,
             "mode": "span_corruption",
@@ -138,7 +156,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 80 if not env_mod.USE_FLAX else 4,
+        "eval_batch_size": 16 if not env_mod.USE_FLAX else 4,
         "num_beams": 1,
         "num_return_sequences": 1,
         "top_k": 50,
@@ -161,7 +179,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "refine": {
             "during": {
                 "enabled": False,
-                                "mode": "span_corruption",
+                "mode": "span_corruption",
                 "iterative_steps": 4,
                 "stop_if_stable_for": 2,
                 "mean_span_len": 1,

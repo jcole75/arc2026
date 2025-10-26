@@ -12,6 +12,7 @@ import math
 import os
 from pathlib import Path
 import random
+import shutil
 import re
 import sys
 import time
@@ -1728,8 +1729,10 @@ class RuntimeContext:
 
 def initialize_environment(start_time: float) -> RuntimeContext:
     """Setup session logging, environment, and run logger."""
-    print("=" * 70 + "\nARC Prize 2025 Solution - MindsAI Team\nAuthors: Jack Cole, Dries Smit\n" + "=" * 70)
     session_logger = initialize_session_logger()
+    session_logger.start_console_capture()
+    banner = "=" * 70 + "\nARC Prize 2025 Solution - MindsAI Team\nAuthors: Jack Cole, Dries Smit\n" + "=" * 70
+    print(banner)
     session_logger.log_custom_event("session_start", "Starting ARC Prize 2025 solution execution")
     _, is_kaggle = setup_kaggle_environment()
     if is_kaggle:
@@ -1742,6 +1745,7 @@ def initialize_environment(start_time: float) -> RuntimeContext:
     run_logger = RunLogger()
     print(f"🎯 Starting: {config.RUN_TITLE} | 🆔 Run ID: {run_logger.run_id}")
     session_logger.log_custom_event("run_id", f"Run ID: {run_logger.run_id}")
+    run_logger.register_session_artifacts(session_logger.get_artifact_manifest())
     _run_logging.current_run_logger = run_logger
     config.current_run_logger = run_logger
     _apply_persistent_overrides(is_kaggle)
@@ -1824,6 +1828,10 @@ def prepare_scaling(runtime: RuntimeContext) -> None:
     runtime.repo_state = collect_repo_state()
     runtime.device_summary = collect_device_summary(torch)
     runtime.scaling_collector = None
+    try:
+        runtime.run_logger.record_repo_state(runtime.repo_state)
+    except Exception as exc:
+        print(f"⚠️ Failed to snapshot git state: {exc}")
     print(f"🔍 Debug: SCALING_ENABLED={config.SCALING_ENABLED} (type: {type(config.SCALING_ENABLED)})")
     print(f"🔍 Debug: SCALING_ENABLED env var='{os.environ.get('SCALING_ENABLED', 'NOT_SET')}'")
     if config.SCALING_ENABLED:
@@ -2090,9 +2098,18 @@ def _build_train_args(
             "learning_rate", "weight_decay", "num_train_epochs", "gradient_accumulation_steps",
             "logging_steps", "dataloader_num_workers", "trainable_layer_patterns", "label_smoothing",
             "loss_variant", "focal_gamma", "focal_alpha", "eos_weight", "position_weight_scheme",
-            "position_weight_max", "per_device_eval_batch_size",
+            "position_weight_max", "per_device_eval_batch_size", "pretraining_objective",
+            "pretraining_objective_settings",
         ] if mc.get(k, "training") is not None
     }
+    settings_blob = args.get("pretraining_objective_settings")
+    if isinstance(settings_blob, dict):
+        try:
+            args["pretraining_objective_settings"] = json.dumps(settings_blob)
+        except Exception:
+            args.pop("pretraining_objective_settings", None)
+    elif settings_blob is not None:
+        args["pretraining_objective_settings"] = str(settings_blob)
     for key in ["max_input_length", "max_target_length", "max_length"]:
         value = mc.get(key, "general")
         if value is not None:
@@ -2116,6 +2133,7 @@ def _build_train_args(
     })
 
     args["use_swp"] = bool(mc.get("use_swp", "training", False))
+    args["swp_apply_at_start"] = bool(mc.get("swp_apply_at_start", "training", False))
     swp_scale_raw = mc.get("swp_scale", "training", 0.0)
     try:
         args["swp_scale"] = float(swp_scale_raw if swp_scale_raw is not None else 0.0)
@@ -2275,6 +2293,479 @@ def _maybe_apply_refine_training_to_ttt(ttt_items: list, model_path_for_config: 
     return apply_refine_training(ttt_items, model_path_for_config)
 
 
+def _resolve_mini_lr_grid_config(mc: ModelContext) -> dict[str, Any] | None:
+    training_cfg = mc.settings.get("training") if isinstance(mc.settings, dict) else {}
+    if not isinstance(training_cfg, dict):
+        return None
+    raw_cfg = training_cfg.get("mini_lr_grid")
+    if raw_cfg is None:
+        return None
+    if isinstance(raw_cfg, dict):
+        cfg = dict(raw_cfg)
+        enabled = cfg.pop("enabled", True)
+        if not _truthy(enabled):
+            return None
+        cfg["enabled"] = True
+        return cfg
+    if isinstance(raw_cfg, (list, tuple)):
+        values = [val for val in raw_cfg if val is not None]
+        if not values:
+            return None
+        return {"enabled": True, "values": list(values)}
+    if _truthy(raw_cfg):
+        return {"enabled": True}
+    return None
+
+
+def _coerce_float_value(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            return float(value)
+        except Exception:
+            return None
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if not text:
+            return None
+        if text in {"none", "nan", "null"}:
+            return None
+        if text in {"inf", "infinity"}:
+            return float("inf")
+        try:
+            return float(text)
+        except Exception:
+            return None
+    return None
+
+
+def _coerce_int_value(value: Any) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return 1 if value else 0
+    if isinstance(value, (int, float)):
+        try:
+            return int(value)
+        except Exception:
+            return None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        lowered = text.lower()
+        if lowered in {"none", "nan", "null"}:
+            return None
+        try:
+            return int(float(text))
+        except Exception:
+            return None
+    return None
+
+
+def _limit_lr_grid_dataset(train_ds, limit: int | None):
+    if limit is None or limit <= 0:
+        return train_ds
+    try:
+        length = len(train_ds)  # type: ignore[arg-type]
+    except Exception:
+        length = None
+    if length is not None and length <= limit:
+        return train_ds
+    try:
+        from datasets import Dataset, DatasetDict  # type: ignore
+    except Exception:  # pragma: no cover - datasets optional
+        Dataset = DatasetDict = None  # type: ignore
+    try:
+        if Dataset is not None and isinstance(train_ds, Dataset):
+            return train_ds.select(range(limit))
+        if DatasetDict is not None and isinstance(train_ds, DatasetDict):
+            return train_ds.select(range(limit))
+    except Exception:
+        pass
+    if isinstance(train_ds, list):
+        return train_ds[:limit]
+    if isinstance(train_ds, tuple):
+        return train_ds[:limit]
+    if hasattr(train_ds, 'select'):
+        try:
+            return train_ds.select(range(limit))
+        except Exception:
+            return train_ds
+    return train_ds
+
+
+
+def _normalize_learning_rate_candidate(raw: Any, base_lr: float) -> float | None:
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        text = raw.strip().lower()
+        if not text:
+            return None
+        if text in {"base", "default"}:
+            return base_lr
+        if text.endswith("x"):
+            try:
+                multiplier = float(text[:-1])
+            except Exception:
+                multiplier = None
+            if multiplier is not None and multiplier > 0:
+                return base_lr * multiplier
+    value = _coerce_float_value(raw)
+    if value is not None and value > 0:
+        return float(value)
+    return None
+
+
+def _resolve_lr_grid_candidates(base_lr: float, grid_cfg: dict[str, Any]) -> list[float]:
+    include_base = grid_cfg.get("include_base", True)
+    max_trials = _coerce_int_value(grid_cfg.get("max_trials") or grid_cfg.get("limit"))
+    candidates: list[float] = []
+
+    values = grid_cfg.get("values")
+    if isinstance(values, (list, tuple)):
+        for raw in values:
+            candidate = _normalize_learning_rate_candidate(raw, base_lr)
+            if candidate is not None:
+                candidates.append(candidate)
+
+    multipliers = grid_cfg.get("multipliers")
+    if isinstance(multipliers, (list, tuple)):
+        for raw in multipliers:
+            mult = _coerce_float_value(raw)
+            if mult is not None and mult > 0:
+                candidates.append(base_lr * mult)
+
+    if not candidates:
+        num_trials = _coerce_int_value(
+            grid_cfg.get("num_trials")
+            or grid_cfg.get("num_steps")
+            or grid_cfg.get("steps")
+            or grid_cfg.get("k")
+        )
+        if num_trials and num_trials > 0:
+            min_lr = _normalize_learning_rate_candidate(
+                grid_cfg.get("min_lr") or grid_cfg.get("min"), base_lr
+            )
+            max_lr = _normalize_learning_rate_candidate(
+                grid_cfg.get("max_lr") or grid_cfg.get("max"), base_lr
+            )
+            spacing = str(grid_cfg.get("spacing") or grid_cfg.get("mode") or "log").strip().lower()
+            if min_lr is None and max_lr is None:
+                spread = _coerce_float_value(
+                    grid_cfg.get("spread")
+                    or grid_cfg.get("ratio")
+                    or grid_cfg.get("step_factor")
+                    or grid_cfg.get("range_multiplier")
+                )
+                if spread is None or spread <= 1.0:
+                    spread = 3.0
+                min_lr = base_lr / spread
+                max_lr = base_lr * spread
+            if min_lr is None:
+                min_lr = max(base_lr * 0.5, 1e-7)
+            if max_lr is None:
+                max_lr = max(base_lr * 1.5, min_lr * 1.1)
+            if num_trials == 1:
+                candidates = [base_lr if include_base else float(max(min_lr, min(max_lr, base_lr)))]
+            else:
+                min_lr = max(min_lr, 1e-9)
+                max_lr = max(max_lr, min_lr * 1.01)
+                if spacing == "linear":
+                    candidates = [float(v) for v in np.linspace(min_lr, max_lr, num_trials)]
+                else:
+                    candidates = [float(v) for v in np.geomspace(min_lr, max_lr, num_trials)]
+
+    if include_base and base_lr > 0:
+        candidates.append(base_lr)
+
+    normalized: list[float] = []
+    seen: set[str] = set()
+    for value in candidates:
+        if not value or value <= 0:
+            continue
+        key = f"{value:.12g}"
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append(float(value))
+
+    if max_trials and max_trials > 0:
+        normalized = normalized[: max_trials]
+
+    return normalized
+
+
+def _resolve_lr_grid_metric_keys(grid_cfg: dict[str, Any]) -> list[str]:
+    metric_raw = grid_cfg.get("metric") or grid_cfg.get("metrics")
+    if isinstance(metric_raw, str):
+        keys = [metric_raw]
+    elif isinstance(metric_raw, (list, tuple)):
+        keys = [str(m) for m in metric_raw if m is not None]
+    else:
+        keys = []
+    default_keys = [
+        "loss_train_min",
+        "loss_eval_min",
+        "loss_train_final",
+        "train_loss",
+    ]
+    for key in default_keys:
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
+def _extract_metric_value(metrics: dict[str, Any] | None, metric_keys: list[str]) -> float | None:
+    if not metrics or not isinstance(metrics, dict):
+        return None
+
+    def _get_nested_value(blob: dict[str, Any], dotted_key: str) -> Any:
+        current: Any = blob
+        for part in dotted_key.split("."):
+            if not isinstance(current, dict):
+                return None
+            if part not in current:
+                return None
+            current = current[part]
+        return current
+
+    for key in metric_keys:
+        candidate = metrics.get(key) if "." not in key else _get_nested_value(metrics, key)
+        if candidate is None:
+            continue
+        if isinstance(candidate, (int, float)):
+            return float(candidate)
+        if isinstance(candidate, str):
+            try:
+                return float(candidate.strip())
+            except Exception:
+                continue
+    return None
+
+
+def _copy_best_reload_path(src: Path, dest: Path) -> None:
+    if dest.exists():
+        cleanup_directories([str(dest)])
+    shutil.copytree(src, dest, dirs_exist_ok=True)
+
+
+def _run_ttt_mini_lr_grid(
+    mc: ModelContext,
+    train_ds,
+    base_args: dict[str, Any],
+    base_lr: float,
+    grid_cfg: dict[str, Any],
+    candidates: list[float],
+) -> tuple[bool, dict[str, Any] | None] | None:
+    total = len(candidates)
+    if total == 0:
+        return None
+    max_steps_raw = grid_cfg.get("max_steps") or grid_cfg.get("train_steps") or grid_cfg.get("steps")
+    max_steps_override = _coerce_int_value(max_steps_raw) if max_steps_raw is not None else None
+    # Skip grid search if only the base learning rate is present
+    if total == 1 and abs(candidates[0] - base_lr) <= max(1e-9, base_lr * 1e-6):
+        return None
+
+    metric_keys = _resolve_lr_grid_metric_keys(grid_cfg)
+    if max_steps_override is not None and max_steps_override > 0:
+        print(f"⚙️  Mini LR grid limiting each trial to {max_steps_override} training step(s)")
+    base_reload_path = Path(config.RELOAD_PATH)
+    trial_records: list[dict[str, Any]] = []
+    best_info: dict[str, Any] | None = None
+    interpolation_summary: dict[str, Any] | None = None
+
+    def _run_single_trial(lr_candidate: float, dir_suffix: str, origin: str) -> dict[str, Any]:
+        nonlocal best_info
+        trial_dir = base_reload_path.parent / dir_suffix
+        if trial_dir.exists():
+            cleanup_directories([str(trial_dir)])
+        trial_args = dict(base_args)
+        trial_args["learning_rate"] = lr_candidate
+        if max_steps_override is not None and max_steps_override > 0:
+            trial_args["max_steps"] = max_steps_override
+        trial_args["save_strategy"] = "no"
+        trial_args["save_total_limit"] = 1
+        trial_args["save_optimizer"] = False
+
+        metrics = None
+        metric_value = None
+        status = "success"
+        error_text = None
+        try:
+            metrics = train_distributed(mc.model_path, train_ds, str(trial_dir), trial_args)
+            metric_value = _extract_metric_value(metrics, metric_keys)
+            if metric_value is not None:
+                print(f"     ↳ metric[{metric_keys[0]}]={metric_value:.6g}")
+            else:
+                print("     ↳ metric unavailable; using fallback ordering")
+        except Exception as exc:  # noqa: PERF203 - propagate detailed failure
+            status = "failed"
+            error_text = str(exc)
+            print(f"     ↳ Trial failed: {error_text}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+        finally:
+            _safe_gpu_clear()
+
+        record = {
+            "learning_rate": lr_candidate,
+            "metric": metric_value,
+            "status": status,
+            "path": str(trial_dir),
+            "origin": origin,
+        }
+        if error_text:
+            record["error"] = error_text
+        trial_records.append(record)
+
+        keep_dir = False
+        if status == "success":
+            score = metric_value if metric_value is not None else float("inf")
+            if best_info is None or score < best_info["score"]:
+                previous_best_path = Path(best_info["path"]) if best_info else None
+                best_info = {
+                    "score": score,
+                    "learning_rate": lr_candidate,
+                    "metric_value": metric_value,
+                    "metrics": metrics,
+                    "path": str(trial_dir),
+                    "origin": origin,
+                }
+                keep_dir = True
+                if previous_best_path and previous_best_path.exists():
+                    cleanup_directories([str(previous_best_path)])
+        if not keep_dir and trial_dir.exists():
+            cleanup_directories([str(trial_dir)])
+        return record
+
+    print(f"⚙️  Mini LR grid search evaluating {total} learning rate(s)...")
+    for idx, lr_candidate in enumerate(candidates, start=1):
+        lr_display = f"{lr_candidate:.6g}"
+        print(f"   • Trial {idx}/{total}: learning_rate={lr_display}")
+        _run_single_trial(lr_candidate, f"{base_reload_path.name}__mini_lr_trial{idx}", "grid")
+
+    successful_trials = [
+        entry
+        for entry in trial_records
+        if entry["status"] == "success" and isinstance(entry.get("metric"), (int, float))
+    ]
+
+    interpolation_mode = str(grid_cfg.get("interpolation") or "none").strip().lower()
+    if interpolation_mode == "quadratic":
+        if len(successful_trials) < 3:
+            print("⚠️  Mini LR interpolation skipped (need ≥ 3 successful trials).", file=sys.stderr)
+        else:
+            try:
+                xs = np.log10([float(entry["learning_rate"]) for entry in successful_trials])
+                ys = [float(entry["metric"]) for entry in successful_trials]
+                coeffs = np.polyfit(xs, ys, deg=2)
+            except Exception as exc:
+                print(f"⚠️  Mini LR interpolation failed (polyfit error: {exc})", file=sys.stderr)
+            else:
+                a, b, c = coeffs
+                if a <= 0:
+                    print("⚠️  Mini LR interpolation skipped (non-convex fit).", file=sys.stderr)
+                else:
+                    x_star = -b / (2 * a)
+                    raw_lr_star = float(10 ** x_star)
+                    min_lr = min(entry["learning_rate"] for entry in successful_trials)
+                    max_lr = max(entry["learning_rate"] for entry in successful_trials)
+                    lr_star = max(min_lr, min(max_lr, raw_lr_star))
+                    nearest = min(successful_trials, key=lambda entry: abs(entry["learning_rate"] - lr_star))
+                    rel_diff = abs(lr_star - nearest["learning_rate"]) / max(lr_star, 1e-12)
+                    min_rel = grid_cfg.get("interpolation_min_rel_distance")
+                    if min_rel is None:
+                        min_rel = grid_cfg.get("interpolation_min_rel_dist")
+                    if min_rel is None:
+                        min_rel = grid_cfg.get("interpolation_min_rel")
+                    min_rel = float(min_rel) if min_rel is not None else 0.05
+                    interpolation_summary = {
+                        "mode": "quadratic",
+                        "coefficients": [float(a), float(b), float(c)],
+                        "predicted_learning_rate": lr_star,
+                        "predicted_raw_learning_rate": raw_lr_star,
+                        "nearest_sample_learning_rate": nearest["learning_rate"],
+                        "nearest_sample_metric": nearest.get("metric"),
+                        "relative_distance_to_nearest": rel_diff,
+                        "min_relative_distance_required": min_rel,
+                    }
+                    verify_flag = grid_cfg.get("interpolation_verify")
+                    verify_interp = True if verify_flag is None else _truthy(verify_flag)
+                    interpolation_summary["verification_enabled"] = bool(verify_interp)
+                    if rel_diff < min_rel:
+                        interpolation_summary["status"] = "skipped_near_sample"
+                        print(
+                            "ℹ️  Mini LR interpolation suggestion is within the configured proximity of an observed trial; "
+                            "skipping verification run."
+                        )
+                    elif not verify_interp:
+                        interpolation_summary["status"] = "predicted"
+                        print(
+                            f"ℹ️  Mini LR interpolation suggests learning_rate={lr_star:.6g} "
+                            "(verification disabled)."
+                        )
+                    else:
+                        print(
+                            f"   • Interpolation trial: learning_rate={lr_star:.6g} "
+                            f"(raw prediction {raw_lr_star:.6g})"
+                        )
+                        interp_record = _run_single_trial(
+                            lr_star, f"{base_reload_path.name}__mini_lr_interp", "interpolation"
+                        )
+                        interp_status = "verification_success" if interp_record["status"] == "success" else "verification_failed"
+                        interpolation_summary.update(
+                            {
+                                "status": interp_status,
+                                "verification_status": interp_record["status"],
+                                "verification_metric": interp_record.get("metric"),
+                                "verification_learning_rate": interp_record["learning_rate"],
+                            }
+                        )
+
+    if best_info is None:
+        print("⚠️  Mini LR grid search failed for all trials; falling back to standard training.", file=sys.stderr)
+        return None
+
+    summary = (
+        f"✅ Mini LR grid best learning_rate={best_info['learning_rate']:.6g}"
+        + (
+            f" (metric={best_info['metric_value']:.6g})"
+            if best_info["metric_value"] is not None
+            else " (metric unavailable)"
+        )
+    )
+    print(summary)
+
+    best_path = Path(best_info["path"])
+    _copy_best_reload_path(best_path, Path(config.RELOAD_PATH))
+    best_metrics = dict(best_info.get("metrics") or {})
+    trials_for_report: list[dict[str, Any]] = []
+    for entry in trial_records:
+        report_entry = {
+            "learning_rate": entry["learning_rate"],
+            "status": entry["status"],
+            "origin": entry.get("origin"),
+        }
+        if entry.get("metric") is not None:
+            report_entry["metric"] = entry["metric"]
+        if entry.get("error"):
+            report_entry["error"] = entry["error"]
+        trials_for_report.append(report_entry)
+
+    best_metrics["mini_lr_grid"] = {
+        "metric_keys": metric_keys,
+        "best_learning_rate": best_info["learning_rate"],
+        "best_metric": best_info["metric_value"],
+        "trials": trials_for_report,
+    }
+    if interpolation_summary:
+        best_metrics["mini_lr_grid"]["interpolation"] = interpolation_summary
+    return True, best_metrics, best_info, trial_records
+
+
+
 def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> tuple[bool, dict[str, Any] | None]:
     if not train_ds:
         print("TTT dataset empty. Skipping fine-tuning.", file=sys.stderr)
@@ -2299,6 +2790,99 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
     # Add tracking
     if hasattr(run_logger, "run_id"):
         args["run_id"] = run_logger.run_id
+
+    raw_grid_cfg = mc.settings.get("training", {}).get("mini_lr_grid") if isinstance(mc.settings, dict) else None
+    grid_cfg = _resolve_mini_lr_grid_config(mc)
+    base_lr_value = _coerce_float_value(args.get("learning_rate"))
+    if grid_cfg:
+        if base_lr_value is None:
+            print("⚠️  Mini LR grid requested but base learning rate is missing; skipping sweep.", file=sys.stderr)
+        else:
+            candidates = _resolve_lr_grid_candidates(base_lr_value, grid_cfg)
+            if not candidates:
+                print(
+                    "⚠️  Mini LR grid produced no candidate learning rates; falling back to standard TTFT.",
+                    file=sys.stderr,
+                )
+            else:
+                subset_limit = _coerce_int_value(
+                    grid_cfg.get("ttt_items")
+                    or grid_cfg.get("limit_examples")
+                    or grid_cfg.get("max_examples")
+                    or grid_cfg.get("sample_size")
+                )
+                grid_train_ds = _limit_lr_grid_dataset(train_ds, subset_limit)
+                if subset_limit and subset_limit > 0:
+                    try:
+                        actual_len = len(grid_train_ds)  # type: ignore[arg-type]
+                    except Exception:
+                        actual_len = None
+                    msg_subset = f"⚙️  Mini LR grid limiting TTFT dataset to {subset_limit} example(s)"
+                    if actual_len is not None and actual_len != subset_limit:
+                        msg_subset += f" (actual: {actual_len})"
+                    print(msg_subset)
+
+                grid_result = _run_ttt_mini_lr_grid(mc, grid_train_ds, args, base_lr_value, grid_cfg, candidates)
+                if grid_result is not None:
+                    success, metrics, best_info, trial_records = grid_result
+                    best_lr = None
+                    mini_metrics = metrics.get("mini_lr_grid") if isinstance(metrics, dict) else None
+                    if isinstance(mini_metrics, dict):
+                        best_lr = mini_metrics.get("best_learning_rate")
+                    finalize_setting = grid_cfg.get("finalize_full_run")
+                    finalize_full_run = True if finalize_setting is None else _truthy(finalize_setting)
+                    best_path = Path(best_info["path"])
+                    if success and finalize_full_run and best_lr:
+                        print(
+                            f"🔁 Re-running TTFT on full dataset with best learning rate {best_lr:.6g} "
+                            "(mini LR grid finalize)."
+                        )
+                        final_args = dict(args)
+                        final_args["learning_rate"] = best_lr
+                        final_args["save_strategy"] = args.get("save_strategy", "steps")
+                        final_args["save_optimizer"] = args.get("save_optimizer", True)
+                        if "save_total_limit" in args:
+                            final_args["save_total_limit"] = args["save_total_limit"]
+                        if args.get("max_steps") and args["max_steps"] > 0:
+                            final_args["max_steps"] = args["max_steps"]
+                        else:
+                            final_args["max_steps"] = -1
+                        final_metrics = None
+                        try:
+                            final_metrics = train_distributed(mc.model_path, train_ds, config.RELOAD_PATH, final_args)
+                            print("TTT (final) successful. Using:", config.RELOAD_PATH)
+                            if isinstance(mini_metrics, dict):
+                                mini_metrics["finalize_full_run"] = {
+                                    "learning_rate": best_lr,
+                                    "metrics": final_metrics,
+                                }
+                            if isinstance(metrics, dict):
+                                if final_metrics:
+                                    metrics["final_ttt_metrics"] = final_metrics
+                            elif final_metrics:
+                                metrics = final_metrics
+                        except Exception as exc:
+                            print(
+                                f"⚠️  Final TTFT run with best learning rate failed: {exc}. "
+                                "Continuing with best mini-grid weights.",
+                                file=sys.stderr,
+                            )
+                            traceback.print_exc(file=sys.stderr)
+                        finally:
+                            if best_path.exists():
+                                cleanup_directories([str(best_path)])
+                    else:
+                        if best_path.exists():
+                            cleanup_directories([str(best_path)])
+                    if success:
+                        print("TTT successful. Using:", config.RELOAD_PATH)
+                    else:
+                        print("TTT mini grid search failed to produce a model.", file=sys.stderr)
+                    _safe_gpu_clear()
+                    return success, metrics
+    elif raw_grid_cfg:
+        print("⚠️  Mini LR grid configured but disabled; skipping sweep.", file=sys.stderr)
+
     try:
         metrics = train_distributed(mc.model_path, train_ds, config.RELOAD_PATH, args)
         print("TTT successful. Using:", config.RELOAD_PATH)
@@ -2583,6 +3167,34 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
     if hasattr(runtime.run_logger, "run_id"):
         args["run_id"] = runtime.run_logger.run_id
     args["pretraining_records"] = dataset_len
+    objective_name = args.get("pretraining_objective")
+    if objective_name:
+        print(f"  • Objective: {str(objective_name).upper()}")
+        settings_blob = args.get("pretraining_objective_settings")
+        if settings_blob:
+            try:
+                settings_dict = json.loads(settings_blob) if isinstance(settings_blob, str) else settings_blob
+            except Exception:
+                settings_dict = None
+            if isinstance(settings_dict, dict):
+                mix_cfg = settings_dict.get("mixture") if "mixture" in settings_dict else settings_dict
+                if isinstance(mix_cfg, dict):
+                    mix_parts: list[str] = []
+                    for key, cfg in mix_cfg.items():
+                        name = str(key).upper()
+                        weight = cfg.get("weight")
+                        if name in {"R", "X"}:
+                            mix_parts.append(
+                                f"{name}:{weight} (noise={cfg.get('noise_density')}, span={cfg.get('mean_span_length')})"
+                            )
+                        elif name == "S":
+                            mix_parts.append(
+                                f"{name}:{weight} (prefix=[{cfg.get('min_prefix_ratio')}, {cfg.get('max_prefix_ratio')}])"
+                            )
+                        else:
+                            mix_parts.append(f"{name}:{weight}")
+                    if mix_parts:
+                        print(f"  • Objective mix: {', '.join(mix_parts)}")
 
     steps_applied = _apply_pretraining_step_budget(args, dataset_len, explicit_steps)
     save_default = mc.get("save_steps", "training", None)
@@ -3669,6 +4281,8 @@ def _finalize_run_artifacts(runtime: RuntimeContext) -> None:
     run_logger = runtime.run_logger
     session_logger = runtime.session_logger
 
+    if session_logger is not None:
+        run_logger.register_session_artifacts(session_logger.get_artifact_manifest())
     run_logger.finalize_run("completed")
     try:
         export_scaling_artifacts(run_logger.run_id)
@@ -3690,7 +4304,14 @@ def _finalize_run_artifacts(runtime: RuntimeContext) -> None:
             f" Or use: make serve PORT={port}"
         )
     session_logger.log_custom_event("session_end", "Finalizing session and creating archive")
-    zip_path = finalize_session_logger()
+    zip_path: str | None = None
+    try:
+        zip_path = finalize_session_logger()
+    finally:
+        if session_logger is not None:
+            session_logger.stop_console_capture()
+    if zip_path:
+        run_logger.register_session_artifacts({"session_archive": zip_path})
     print(f"\n📦 Session archive created: {zip_path}" if zip_path else "\n⚠️ Failed to create session archive")
     print("=" * 70)
 

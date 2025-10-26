@@ -91,6 +91,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -156,6 +157,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -228,6 +230,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -298,6 +301,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -369,6 +373,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -441,6 +446,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -506,6 +512,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
             'min_ttt_augmentations': 4 if TEST_MODE else 90,
             'max_ttt_augmentations': 4 if TEST_MODE else 100,
         },
@@ -567,6 +574,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -631,6 +639,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 2000,
@@ -697,6 +706,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 5000,
@@ -769,6 +779,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -841,6 +852,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -912,6 +924,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': TEST_MODE_INFERENCE_ITEMS if TEST_MODE else 20000,
@@ -960,6 +973,7 @@ MODEL_SETTINGS = {
             'use_swp': False,
             'swp_scale': 0.0,
             'swp_step_interval': 1,
+            'swp_apply_at_start': False,
         },
         'inference': {
             'target_total_inference_items': 10,

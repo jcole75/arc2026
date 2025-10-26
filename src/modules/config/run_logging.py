@@ -9,6 +9,18 @@ from typing import Any
 
 from . import env as env_mod
 
+try:
+    from ..git_utils import create_changes_archive
+except ImportError:
+    import sys
+    from pathlib import Path
+
+    _THIS_FILE = Path(__file__).resolve()
+    _MODULE_ROOT = _THIS_FILE.parents[1]
+    if str(_MODULE_ROOT) not in sys.path:
+        sys.path.insert(0, str(_MODULE_ROOT))
+    from git_utils import create_changes_archive  # type: ignore  # noqa: F401
+
 
 def _run_logs_dir() -> str:
     def _contains_unresolved_template(value: str) -> bool:
@@ -87,6 +99,8 @@ class RunLogger:
         self.logs_dir = _run_logs_dir()
         self.file = Path(self.logs_dir) / f"{self.run_id}.json"
         self.run_log_file = str(self.file)
+        self.artifacts_dir = Path(self.logs_dir) / self.run_id
+        self.artifacts_dir.mkdir(parents=True, exist_ok=True)
         self.start_time = time.time()
         self.data: dict[str, Any] = {
             "run_id": self.run_id,
@@ -111,6 +125,9 @@ class RunLogger:
             "task_stats": {},
             "overall_stats": {},
             "scoring_results": {},
+            "session": {},
+            "repo_state": {},
+            "artifacts": {},
             "end_time": None,
             "end_time_formatted": None,
             "total_duration": None,
@@ -124,6 +141,136 @@ class RunLogger:
                 json.dump(self.data, f, indent=2, default=str)
         except Exception as e:
             print(f"Warning: Failed to save run log: {e}")
+
+    def _normalize_path(self, value: Any) -> str:
+        try:
+            return str(Path(value))
+        except Exception:
+            return str(value)
+
+    def _update_artifacts(self, updates: dict[str, Any]) -> bool:
+        if not updates:
+            return False
+        store = self.data.setdefault("artifacts", {})
+        changed = False
+        for key, value in updates.items():
+            if value is None:
+                continue
+            normalized = self._normalize_path(value)
+            if store.get(key) != normalized:
+                store[key] = normalized
+                changed = True
+        return changed
+
+    def register_session_artifacts(self, artifacts: dict[str, Any]) -> None:
+        if not artifacts:
+            return
+        session_store = self.data.setdefault("session", {})
+        artifact_updates: dict[str, Any] = {}
+        changed = False
+        for key, value in artifacts.items():
+            if value is None:
+                continue
+            normalized = self._normalize_path(value)
+            if session_store.get(key) != normalized:
+                session_store[key] = normalized
+                changed = True
+            artifact_updates[key] = normalized
+        if self._update_artifacts(artifact_updates) or changed:
+            self._save()
+
+    def record_repo_state(self, repo_state: dict[str, Any]) -> None:
+        if not repo_state:
+            return
+        snapshot_dir = self.artifacts_dir / "git_snapshot"
+        snapshot_dir.mkdir(parents=True, exist_ok=True)
+
+        repo_store = self.data.setdefault("repo_state", {})
+        artifact_updates: dict[str, Any] = {}
+        changed = False
+        repo_store["captured_at"] = time.time()
+
+        for key in ("commit_sha", "short_sha", "git_branch", "git_dirty"):
+            value = repo_state.get(key)
+            if value is None:
+                continue
+            if repo_store.get(key) != value:
+                repo_store[key] = value
+                changed = True
+
+        for list_key in ("modified_files", "untracked_files", "staged_files"):
+            value = repo_state.get(list_key)
+            if value is None:
+                continue
+            if repo_store.get(list_key) != value:
+                repo_store[list_key] = list(value)
+                changed = True
+
+        status_text = repo_state.get("status_summary") or repo_state.get("status_porcelain")
+        if status_text:
+            status_path = snapshot_dir / "git_status.txt"
+            status_path.write_text(status_text)
+            repo_store["status_path"] = str(status_path)
+            repo_store["status_preview"] = status_text.strip()
+            artifact_updates["git_status"] = status_path
+
+        diff_head = repo_state.get("diff_head")
+        if diff_head:
+            worktree_patch = snapshot_dir / "diff_worktree.patch"
+            worktree_patch.write_text(diff_head)
+            repo_store["diff_head_path"] = str(worktree_patch)
+            artifact_updates["git_diff_worktree"] = worktree_patch
+
+        diff_cached = repo_state.get("diff_cached")
+        if diff_cached:
+            index_patch = snapshot_dir / "diff_index.patch"
+            index_patch.write_text(diff_cached)
+            repo_store["diff_cached_path"] = str(index_patch)
+            artifact_updates["git_diff_index"] = index_patch
+
+        modified_files = repo_state.get("modified_files") or []
+        untracked_files = repo_state.get("untracked_files") or []
+        if modified_files or untracked_files:
+            archive_path = snapshot_dir / "uncommitted_changes.tar.gz"
+            if create_changes_archive(archive_path, list(dict.fromkeys(modified_files)), list(dict.fromkeys(untracked_files))):
+                repo_store["uncommitted_archive_path"] = str(archive_path)
+                artifact_updates["git_changes_archive"] = archive_path
+        else:
+            archive_path = snapshot_dir / "uncommitted_changes.tar.gz"
+            if archive_path.exists():
+                archive_path.unlink()
+
+        instructions_lines = [
+            f"Run ID: {self.run_id}",
+            f"Commit: {repo_store.get('commit_sha', 'unknown')}",
+            f"Branch: {repo_store.get('git_branch', 'unknown')}",
+            "",
+            "Restore working tree snapshot:",
+            f"  git checkout {repo_store.get('commit_sha', '<commit>')}",
+        ]
+        archive_ref = repo_store.get("uncommitted_archive_path")
+        if archive_ref:
+            archive_name = Path(archive_ref).name
+            instructions_lines.append(f"  tar -xzf {archive_name} -C <repo_root>")
+        db_patch = repo_store.get("diff_head_path")
+        if db_patch:
+            patch_name = Path(db_patch).name
+            instructions_lines.append(f"  git apply {patch_name}")
+        instructions_lines.extend(
+            [
+                "",
+                "Notes:",
+                "  - Archive and patch files are stored alongside this log under run_logs.",
+                "  - Paths recorded reflect the repository root at runtime.",
+            ]
+        )
+        instructions_path = snapshot_dir / "RESTORE_INSTRUCTIONS.txt"
+        instructions_path.write_text("\n".join(instructions_lines))
+        repo_store["instructions_path"] = str(instructions_path)
+        artifact_updates["git_restore_instructions"] = instructions_path
+
+        if self._update_artifacts(artifact_updates) or changed:
+            self._save()
 
     def log_model_start(self, model_path: str, model_settings: dict[str, Any]) -> int:
         self.data["models"].append(

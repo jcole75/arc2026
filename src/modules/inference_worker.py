@@ -44,6 +44,7 @@ try:
     from .generation.graph_logits_processor import GraphConstrainedLogitsProcessor
     from .decode_graph import build_arc_decode_graph
     from .transformations import mix_augms
+    from .quantization_utils import build_bitsandbytes_kwargs
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import config
@@ -53,6 +54,7 @@ except Exception:
     from generation.graph_logits_processor import GraphConstrainedLogitsProcessor
     from decode_graph import build_arc_decode_graph
     from transformations import mix_augms
+    from quantization_utils import build_bitsandbytes_kwargs
 
 try:
     from .terminal_vis import draw_grid_terminal  # type: ignore
@@ -462,6 +464,9 @@ class _ModelLoader:
         self.prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
         self.prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or self.prompt_general_prefix)
         self._prompt_tokens_added = False
+        self._quantization_info: dict[str, Any] | None = None
+        bb_cfg = self.general_settings.get("bitsandbytes") if isinstance(self.general_settings, dict) else None
+        self._quantization_requested = bool(isinstance(bb_cfg, dict) and bb_cfg.get("enabled"))
 
     def load(self):
         load_path = self._resolve_load_path()
@@ -469,6 +474,13 @@ class _ModelLoader:
         model_kwargs = self._build_model_kwargs(load_path)
         model = self._create_model(load_path, model_kwargs, tokenizer)
         self._resize_token_embeddings_if_needed(model, tokenizer)
+        if self._quantization_requested and self._quantization_info and not self._quantization_info.get("enabled"):
+            message = self._quantization_info.get("message")
+            if message:
+                print(
+                    f"[Quantization] {message}. Falling back to standard precision for {self.model_path}.",
+                    flush=True,
+                )
         model = self._finalize_model(model_kwargs, model)
         return model, tokenizer, self.device
 
@@ -505,11 +517,27 @@ class _ModelLoader:
 
     def _build_model_kwargs(self, load_path: str) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"trust_remote_code": True}
-        # Explicitly prevent device_map to ensure model stays on single device
+        quant_cfg = self.general_settings.get("bitsandbytes")
+        quant_kwargs, quant_info = build_bitsandbytes_kwargs(
+            quant_cfg,
+            rank=self.rank,
+            for_training=False,
+        )
+        self._quantization_info = quant_info
+        if quant_info.get("enabled"):
+            kwargs.update(quant_kwargs)
+            mode = "4bit" if quant_cfg and quant_cfg.get("load_in_4bit") else "8bit"
+            print(
+                f"[Quantization] Loading {self.model_path} with bitsandbytes ({mode}).",
+                flush=True,
+            )
+        # Explicitly prevent device_map to ensure model stays on single device unless quantization overrode it
         # This prevents accelerate from automatically distributing the model across GPUs
-        kwargs["device_map"] = None
+        if "device_map" not in kwargs:
+            kwargs["device_map"] = None
         # Also disable low_cpu_mem_usage when device_map is None to ensure standard loading
-        kwargs["low_cpu_mem_usage"] = False
+        if "low_cpu_mem_usage" not in kwargs:
+            kwargs["low_cpu_mem_usage"] = False
         self._maybe_enable_flax_bridge(load_path, kwargs)
         config = self._safe_load_config(load_path)
         if config is not None:

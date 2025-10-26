@@ -84,6 +84,14 @@ MODEL_CONFIG: dict[str, Any] = {
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
         "pretraining_examples": env_mod.PRETRAINING_EXAMPLES_OVERRIDE,
         "pretraining_steps": env_mod.PRETRAINING_STEPS_OVERRIDE,
+        "pretraining_objective": "ul2",
+        "pretraining_objective_settings": {
+            "mixture": {
+                "r": {"weight": 0.5, "noise_density": 0.15, "mean_span_length": 3.0},
+                "x": {"weight": 0.25, "noise_density": 0.5, "mean_span_length": 10.0},
+                "s": {"weight": 0.25, "min_prefix_ratio": 0.20, "max_prefix_ratio": 0.80},
+            }
+        },
         "rearc_pretraining": {
             "enabled": False,
             "include": None,
@@ -103,6 +111,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_swp": False,
         "swp_scale": 0.0,
         "swp_step_interval": 1,
+        "swp_apply_at_start": False,
         "refine": {
             "enabled": False,
             "train_prob": 0.20,

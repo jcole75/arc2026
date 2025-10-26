@@ -172,6 +172,7 @@ class ModelArguments:
     use_swp: bool = False
     swp_scale: float = 0.0
     swp_step_interval: int = 1
+    swp_apply_at_start: bool = False
     model_type: str = "seq2seq"
     is_causal_lm: bool = False
     pass
@@ -270,11 +271,44 @@ def train_step(
     use_swp=False,
     swp_scale=0.0,
     swp_step_interval=1,
+    swp_apply_at_start=False,
+    base_learning_rate=0.0,
     axis_name=None,
 ):
     # Split the key from the state to get a new state key and keys for stochastic ops.
     step_rng, new_dropout_rng = jax.random.split(state.dropout_rng)
     dropout_rng, grad_noise_rng, swp_rng = jax.random.split(step_rng, 3)
+
+    def _apply_swp_noise(params, rng, swp_std):
+        flat = traverse_util.flatten_dict(params, keep_empty_nodes=True)
+        if not flat:
+            return params
+        flat_items = list(flat.items())
+        noise_keys = jax.random.split(rng, len(flat_items))
+        updated = {}
+        for idx, (path, value) in enumerate(flat_items):
+            if not jnp.issubdtype(value.dtype, jnp.floating):
+                updated[path] = value
+                continue
+            path_tokens = [str(part).lower() for part in path]
+            if any("embed" in token for token in path_tokens):
+                updated[path] = value
+                continue
+            noise = swp_std * jax.random.normal(noise_keys[idx], value.shape, dtype=value.dtype)
+            updated[path] = value + noise
+        return traverse_util.unflatten_dict(updated)
+
+    if bool(use_swp) and swp_scale > 0.0 and bool(swp_apply_at_start):
+        init_rng, swp_rng = jax.random.split(swp_rng)
+        base_lr = jnp.asarray(base_learning_rate, dtype=jnp.float32)
+        init_std = jnp.asarray(swp_scale, dtype=base_lr.dtype) * base_lr
+
+        def _apply_initial(params):
+            return _apply_swp_noise(params, init_rng, init_std)
+
+        state = state.replace(
+            params=jax.lax.cond(jnp.equal(state.step, 0), _apply_initial, lambda p: p, state.params)
+        )
 
     def compute_loss(params):
         labels = batch["labels"]
@@ -309,26 +343,10 @@ def train_step(
         should_apply = jnp.equal(step_mod, 0)
         swp_std = jnp.asarray(swp_scale, dtype=current_lr.dtype) * current_lr
 
-        def _apply_swp(params):
-            flat = traverse_util.flatten_dict(params, keep_empty_nodes=True)
-            if not flat:
-                return params
-            flat_items = list(flat.items())
-            noise_keys = jax.random.split(swp_rng, len(flat_items))
-            updated = {}
-            for idx, (path, value) in enumerate(flat_items):
-                if not jnp.issubdtype(value.dtype, jnp.floating):
-                    updated[path] = value
-                    continue
-                path_tokens = [str(part).lower() for part in path]
-                if any("embed" in token for token in path_tokens):
-                    updated[path] = value
-                    continue
-                noise = swp_std * jax.random.normal(noise_keys[idx], value.shape, dtype=value.dtype)
-                updated[path] = value + noise
-            return traverse_util.unflatten_dict(updated)
+        def _apply_step(params):
+            return _apply_swp_noise(params, swp_rng, swp_std)
 
-        new_params = jax.lax.cond(should_apply, _apply_swp, lambda p: p, new_state.params)
+        new_params = jax.lax.cond(should_apply, _apply_step, lambda p: p, new_state.params)
         new_state = new_state.replace(params=new_params)
 
     metrics = {
@@ -479,6 +497,8 @@ def main():
                 use_swp=model_args.use_swp,
                 swp_scale=model_args.swp_scale,
                 swp_step_interval=model_args.swp_step_interval,
+                swp_apply_at_start=model_args.swp_apply_at_start,
+                base_learning_rate=training_args.learning_rate,
                 axis_name="batch",
             ),
             axis_name="batch",
@@ -496,6 +516,8 @@ def main():
                 use_swp=model_args.use_swp,
                 swp_scale=model_args.swp_scale,
                 swp_step_interval=model_args.swp_step_interval,
+                swp_apply_at_start=model_args.swp_apply_at_start,
+                base_learning_rate=training_args.learning_rate,
                 axis_name=None,
             )
         )

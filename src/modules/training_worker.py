@@ -13,6 +13,7 @@ import inspect
 import json
 import logging
 import os
+import random
 import signal
 import sys
 import time
@@ -31,6 +32,10 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 
 import statistics  # noqa: E402
 
+try:
+    import numpy as np  # noqa: E402
+except Exception:  # pragma: no cover - optional numpy dependency
+    np = None  # type: ignore
 import torch  # noqa: E402
 import torch.nn as nn  # noqa: E402
 from torch.optim import AdamW  # noqa: E402
@@ -54,6 +59,11 @@ from transformers.modeling_flax_pytorch_utils import (  # noqa: E402
 from transformers.optimization import Adafactor  # noqa: E402
 from transformers.trainer_callback import TrainerCallback  # noqa: E402
 
+try:  # noqa: E402 - optional dependency for quantized fine-tuning
+    import bitsandbytes as bnb  # type: ignore
+except Exception:  # pragma: no cover - optional
+    bnb = None  # type: ignore
+
 
 _TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(Trainer.__init__).parameters
 _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(Seq2SeqTrainer.__init__).parameters
@@ -63,6 +73,7 @@ try:
     from . import config
     from .config import env as config_env
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
+    from .quantization_utils import build_bitsandbytes_kwargs
 except Exception:
     from pathlib import Path
 
@@ -70,6 +81,7 @@ except Exception:
     import config
     from config import env as config_env
     from refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
+    from quantization_utils import build_bitsandbytes_kwargs
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -117,6 +129,22 @@ def _env_int(k: str, d: int | None = None) -> int | None:
     except Exception:
         logger.warning("Invalid int for %s: %s", k, v)
         return d
+
+
+def _cli_bool(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if not text:
+        return False
+    return text not in {"0", "false", "no", "off"}
+
+
+def _local_rank(default: int = 0) -> int:
+    try:
+        return int(os.environ.get("LOCAL_RANK", default))
+    except Exception:
+        return default
 
 
 # ---------- Muon helpers ----------
@@ -171,6 +199,25 @@ def _mk_adamw(trainer, dec, nodec):
                 "weight_decay": trainer.args.weight_decay,
             }
         ]
+
+    use_bnb = bool(getattr(trainer.args, "bitsandbytes_is_4bit", False) or getattr(trainer.args, "bitsandbytes_is_8bit", False))
+    if use_bnb and bnb is not None:
+        try:
+            if getattr(trainer.args, "bitsandbytes_is_4bit", False):
+                OptimCls = getattr(bnb.optim, "PagedAdamW32bit")
+            else:
+                OptimCls = getattr(bnb.optim, "AdamW8bit")
+        except AttributeError:
+            OptimCls = None
+        if OptimCls is not None:
+            return OptimCls(
+                groups,
+                lr=trainer.args.learning_rate,
+                betas=(0.9, 0.999),
+                eps=trainer.args.adam_epsilon,
+                weight_decay=trainer.args.weight_decay,
+            )
+
     return AdamW(
         groups,
         lr=trainer.args.learning_rate,
@@ -523,7 +570,7 @@ class TokenLoggingMixin:
 class StochasticWeightPerturbationMixin:
     """Inject small random noise into weights after optimizer steps."""
 
-    def _init_swp(self, enabled=False, scale=0.0, step_interval=1) -> None:
+    def _init_swp(self, enabled=False, scale=0.0, step_interval=1, apply_at_start=False) -> None:
         self.swp_enabled = bool(enabled)
         self.swp_scale = float(scale)
         try:
@@ -531,8 +578,12 @@ class StochasticWeightPerturbationMixin:
         except Exception:
             interval = 0
         self.swp_step_interval = max(interval, 0)
+        self.swp_apply_at_start = bool(apply_at_start)
         self._swp_last_applied_step = -1
         self._swp_excluded_param_ids: set[int] | None = None
+        self._swp_applied_at_start = False
+        if self.swp_enabled and self.swp_apply_at_start:
+            self._maybe_apply_initial_swp()
 
     def _swp_current_lr(self) -> float:
         opt = getattr(self, "optimizer", None)
@@ -560,9 +611,41 @@ class StochasticWeightPerturbationMixin:
         self._swp_excluded_param_ids = excluded
         return excluded
 
+    def _apply_swp_noise(self, noise_std: float) -> bool:
+        if noise_std <= 0.0:
+            return False
+        model = getattr(self, "model", None)
+        if model is None:
+            return False
+        excluded_ids = self._swp_embedding_param_ids()
+        applied = False
+        with torch.no_grad():
+            for param in model.parameters():
+                if not param.requires_grad:
+                    continue
+                if id(param) in excluded_ids:
+                    continue
+                if not param.is_floating_point():
+                    continue
+                param.add_(torch.randn_like(param) * noise_std)
+                applied = True
+        return applied
+
+    def _maybe_apply_initial_swp(self) -> None:
+        if self._swp_applied_at_start:
+            return
+        if getattr(self, "swp_scale", 0.0) <= 0.0:
+            return
+        lr = self._swp_current_lr()
+        noise_std = float(self.swp_scale) * float(lr)
+        if self._apply_swp_noise(noise_std):
+            self._swp_applied_at_start = True
+
     def _maybe_apply_swp(self) -> None:
         if not getattr(self, "swp_enabled", False):
             return
+        if getattr(self, "swp_apply_at_start", False):
+            self._maybe_apply_initial_swp()
         if getattr(self, "swp_scale", 0.0) <= 0.0:
             return
         interval = getattr(self, "swp_step_interval", 0)
@@ -582,22 +665,8 @@ class StochasticWeightPerturbationMixin:
         noise_std = float(self.swp_scale) * float(lr)
         if noise_std <= 0.0:
             return
-        model = getattr(self, "model", None)
-        if model is None:
-            return
-        excluded_ids = self._swp_embedding_param_ids()
-        device_noise = noise_std
-        rng = torch.randn_like
-        with torch.no_grad():
-            for param in model.parameters():
-                if not param.requires_grad:
-                    continue
-                if id(param) in excluded_ids:
-                    continue
-                if not param.is_floating_point():
-                    continue
-                param.add_(rng(param) * device_noise)
-        self._swp_last_applied_step = step
+        if self._apply_swp_noise(noise_std):
+            self._swp_last_applied_step = step
 
 
 class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixin, Seq2SeqTrainer):
@@ -610,6 +679,7 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
         use_swp=False,
         swp_scale=0.0,
         swp_step_interval=1,
+        swp_apply_at_start=False,
         loss_variant="standard",
         focal_gamma=2.0,
         focal_alpha: float | None = 0.25,
@@ -623,7 +693,7 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
         **kw,
     ):
         super().__init__(**kw)
-        self._init_swp(use_swp, swp_scale, swp_step_interval)
+        self._init_swp(use_swp, swp_scale, swp_step_interval, swp_apply_at_start)
         self.label_smoothing = float(label_smoothing)
         self.max_grad_norm = float(max_grad_norm)
         self.add_gradient_noise = bool(add_gradient_noise)
@@ -686,9 +756,19 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
 
     def compute_loss(self, model, inputs, return_outputs=False, *a, **k):
         keep = {k: v for k, v in inputs.items() if k in {"input_ids", "attention_mask", "labels", "decoder_input_ids"}}
+        labels = keep.get("labels")
+        if "decoder_input_ids" not in keep and labels is not None:
+            base_model = getattr(model, "module", model)
+            prepare_ids = getattr(base_model, "prepare_decoder_input_ids_from_labels", None)
+            if callable(prepare_ids):
+                with torch.no_grad():
+                    keep["decoder_input_ids"] = prepare_ids(labels=labels)
+            else:
+                shift = getattr(base_model, "_shift_right", None)
+                if callable(shift):
+                    keep["decoder_input_ids"] = shift(labels)
         out = model(**{k: v for k, v in keep.items() if k != "labels"})
         logits = out.logits
-        labels = keep.get("labels")
         if labels is None:
             return super().compute_loss(model, keep, return_outputs, *a, **k)
         preds = logits.argmax(dim=-1)
@@ -922,9 +1002,18 @@ def _apply_lora_if_enabled(model, args):
     if not getattr(args, "use_lora", False):
         return model
     try:
-        from peft import LoraConfig, TaskType, get_peft_model  # type: ignore
+        from peft import LoraConfig, TaskType, get_peft_model, prepare_model_for_kbit_training  # type: ignore
     except ImportError as exc:
         raise ImportError("LoRA requested but the 'peft' package is not installed. Install via `pip install peft`.") from exc
+
+    if getattr(args, "bitsandbytes_is_4bit", False):
+        gc_flag = bool(getattr(args, "use_gradient_checkpointing", False))
+        gc_kwargs = {"use_reentrant": False} if gc_flag else None
+        model = prepare_model_for_kbit_training(
+            model,
+            use_gradient_checkpointing=gc_flag,
+            gradient_checkpointing_kwargs=gc_kwargs,
+        )
 
     target_modules = _normalize_lora_list(getattr(args, "lora_target_modules", None))
     modules_to_save = _normalize_lora_list(getattr(args, "lora_modules_to_save", None))
@@ -1088,6 +1177,26 @@ def _load_model_and_tokenizer(args, model_id: str):
         model_kwargs["device_map"] = general_settings["device_map"]
         device_map_used = True
         print(f"Using device_map from config: {model_kwargs['device_map']}", flush=True)
+
+    quant_cfg = general_settings.get("bitsandbytes")
+    quant_kwargs, quant_info = build_bitsandbytes_kwargs(
+        quant_cfg,
+        rank=_local_rank(),
+        for_training=True,
+    )
+    args.bitsandbytes_config = quant_cfg if quant_info.get("enabled") else None
+    args.bitsandbytes_is_4bit = bool(
+        quant_info.get("enabled") and quant_cfg and quant_cfg.get("load_in_4bit") and not quant_cfg.get("load_in_8bit")
+    )
+    args.bitsandbytes_is_8bit = bool(
+        quant_info.get("enabled") and quant_cfg and quant_cfg.get("load_in_8bit") and not quant_cfg.get("load_in_4bit")
+    )
+    if quant_info.get("enabled"):
+        model_kwargs.update(quant_kwargs)
+        mode = "4bit" if quant_cfg and quant_cfg.get("load_in_4bit") else "8bit"
+        print(f"[Quantization] Training load for {model_id} using bitsandbytes ({mode}).", flush=True)
+    elif quant_cfg and quant_cfg.get("enabled") and quant_info.get("message"):
+        print(f"[Quantization] {quant_info['message']}. Training will proceed without quantization.", flush=True)
 
     # Autoconfig to detect enc/dec vs causal
     base_cfg = None
@@ -1642,6 +1751,32 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
     return fn
 
 
+def _prep_ul2(args, tokenizer):
+    def fn(ex):
+        prompts = ex.get("prompt", [])
+        answers = ex.get("correct_answer", [])
+        combined: list[str] = []
+        for idx, prompt in enumerate(prompts):
+            answer = answers[idx] if idx < len(answers) else None
+            pieces: list[str] = []
+            if isinstance(prompt, str) and prompt.strip():
+                pieces.append(prompt.strip())
+            if isinstance(answer, str) and answer.strip():
+                pieces.append(answer.strip())
+            text = " ".join(pieces).strip()
+            if not text:
+                if isinstance(prompt, str) and prompt.strip():
+                    text = prompt.strip()
+                elif isinstance(answer, str) and answer.strip():
+                    text = str(answer).strip()
+                else:
+                    text = ""
+            combined.append(text)
+        return {"text": combined}
+
+    return fn
+
+
 def _prep_coda(args, tokenizer):
     def fn(ex):
         prompts, targets = ex["prompt"], ex["correct_answer"]
@@ -1691,6 +1826,388 @@ def _prep_causal(args, tokenizer):
         return model_in
 
     return fn
+
+
+# ---------- UL2 helpers ----------
+UL2_OBJECTIVE_ID_MAP: dict[str, int] = {"r": 0, "x": 1, "s": 2}
+_DEFAULT_UL2_COMPONENTS = {
+    "r": {"weight": 0.5, "noise_density": 0.15, "mean_span_length": 3.0},
+    "x": {"weight": 0.25, "noise_density": 0.5, "mean_span_length": 10.0},
+    "s": {"weight": 0.25, "min_prefix_ratio": 0.25, "max_prefix_ratio": 0.75},
+}
+
+
+def _random_segmentation(length: int, num_segments: int, rng: random.Random) -> list[int]:
+    """Partition `length` items into at most `num_segments` segments (allow zero-length)."""
+    num_segments = max(1, int(num_segments or 1))
+    if length <= 0:
+        return [0] * num_segments
+    num_segments = max(1, num_segments)
+    # When more segments than tokens, allow zero-length segments by padding later.
+    sample_segments = min(num_segments - 1, max(0, length - 1))
+    if sample_segments > 0:
+        cut_points = sorted(rng.sample(range(1, length), sample_segments))
+    else:
+        cut_points = []
+    segments: list[int] = []
+    prev = 0
+    for cp in cut_points:
+        segments.append(cp - prev)
+        prev = cp
+    segments.append(length - prev)
+    # pad with zero-length segments if required
+    while len(segments) < num_segments:
+        segments.append(0)
+    return segments
+
+
+def _random_spans_noise_mask(
+    length: int,
+    noise_density: float,
+    mean_span_length: float,
+    rng: random.Random,
+) -> list[int]:
+    """Produce a mask of 0/1 values denoting noise positions for span corruption."""
+    if length <= 0:
+        return []
+    if length == 1:
+        return [0]
+    noise_density = float(max(0.0, min(noise_density, 1.0)))
+    mean_span_length = max(1.0, float(mean_span_length or 1.0))
+    num_noise_tokens = int(round(length * noise_density))
+    num_noise_tokens = min(max(num_noise_tokens, 1), length - 1)
+    num_noise_spans = int(round(num_noise_tokens / mean_span_length))
+    num_noise_spans = max(1, num_noise_spans)
+    noise_span_lengths = _random_segmentation(num_noise_tokens, num_noise_spans, rng)
+    num_non_noise_tokens = length - num_noise_tokens
+    non_noise_spans = len(noise_span_lengths) + 1
+    non_noise_span_lengths = _random_segmentation(num_non_noise_tokens, non_noise_spans, rng)
+
+    mask: list[int] = []
+    total_segments = max(len(noise_span_lengths), len(non_noise_span_lengths) - 1)
+    for idx in range(total_segments):
+        non_noise_len = non_noise_span_lengths[idx] if idx < len(non_noise_span_lengths) - 1 else 0
+        if non_noise_len:
+            mask.extend([0] * non_noise_len)
+        noise_len = noise_span_lengths[idx] if idx < len(noise_span_lengths) else 0
+        if noise_len:
+            mask.extend([1] * noise_len)
+    if non_noise_span_lengths:
+        mask.extend([0] * non_noise_span_lengths[-1])
+    if len(mask) < length:
+        mask.extend([0] * (length - len(mask)))
+    elif len(mask) > length:
+        mask = mask[:length]
+    return mask
+
+
+def _normalize_ul2_mixture(settings: dict[str, Any] | None) -> list[dict[str, Any]]:
+    base = copy.deepcopy(_DEFAULT_UL2_COMPONENTS)
+    if isinstance(settings, dict):
+        mixture = settings.get("mixture")
+        if isinstance(mixture, dict):
+            settings = mixture
+        for key, override in settings.items():
+            k = str(key).lower()
+            if k in base and isinstance(override, dict):
+                for ok, ov in override.items():
+                    if ov is not None:
+                        base[k][ok] = ov
+    components: list[dict[str, Any]] = []
+    total_weight = 0.0
+    for name, cfg in base.items():
+        try:
+            weight = float(cfg.get("weight", 0.0))
+        except Exception:
+            weight = 0.0
+        if weight <= 0:
+            continue
+        comp = dict(cfg)
+        comp["name"] = name
+        components.append(comp)
+        total_weight += weight
+    if not components or total_weight <= 0:
+        components = [
+            {**dict(v), "name": k, "weight": float(dict(v).get("weight", 0.0))}
+            for k, v in _DEFAULT_UL2_COMPONENTS.items()
+        ]
+        total_weight = sum(c["weight"] for c in components)
+    total_weight = total_weight or 1.0
+    for comp in components:
+        comp["weight"] = float(comp.get("weight", 0.0)) / total_weight
+    return components
+
+
+class DataCollatorForUL2Objective:
+    """Mixture-of-denoisers collator implementing an UL2-style objective."""
+
+    def __init__(
+        self,
+        tokenizer,
+        *,
+        pad_to_multiple_of: int | None = None,
+        return_tensors: str = "pt",
+        max_length: int | None = None,
+        settings: dict[str, Any] | None = None,
+        seed: int | None = None,
+    ) -> None:
+        self.tokenizer = tokenizer
+        self.pad_to_multiple_of = pad_to_multiple_of
+        self.return_tensors = return_tensors
+        self.max_length = max_length
+        self.settings = settings or {}
+        self.mixture = _normalize_ul2_mixture(self.settings if isinstance(self.settings, dict) else None)
+        rng_seed = seed if seed is not None else int(time.time() * 1000) & 0xFFFFFFFF
+        self.rng = random.Random(rng_seed)
+        self.pad_token_id = getattr(tokenizer, "pad_token_id", None)
+        self.eos_token_id = getattr(tokenizer, "eos_token_id", None)
+        self.unk_token_id = getattr(tokenizer, "unk_token_id", None)
+        self.sentinel_ids = self._collect_sentinel_ids(limit=int(self.settings.get("max_sentinels", 100) or 100))
+        self._objective_counts: dict[str, int] = {comp["name"]: 0 for comp in self.mixture}
+        self._total_examples = 0
+
+    def _collect_sentinel_ids(self, limit: int = 100) -> list[int]:
+        sentinel_tokens: list[str] = []
+        specials = getattr(self.tokenizer, "additional_special_tokens", []) or []
+        for tok in specials:
+            if isinstance(tok, str) and tok.startswith("<extra_id_"):
+                sentinel_tokens.append(tok)
+        if not sentinel_tokens:
+            for idx in range(limit):
+                tok = f"<extra_id_{idx}>"
+                tok_id = self.tokenizer.convert_tokens_to_ids(tok)
+                if tok_id is None:
+                    continue
+                if self.unk_token_id is not None and tok_id == self.unk_token_id:
+                    continue
+                sentinel_tokens.append(tok)
+        sentinel_ids: list[int] = []
+        for tok in sentinel_tokens:
+            tok_id = self.tokenizer.convert_tokens_to_ids(tok)
+            if tok_id is None:
+                continue
+            if tok_id not in sentinel_ids:
+                sentinel_ids.append(int(tok_id))
+            if len(sentinel_ids) >= limit:
+                break
+        if not sentinel_ids:
+            fallback = self.pad_token_id
+            if fallback is None:
+                fallback = self.unk_token_id if self.unk_token_id is not None else 0
+            sentinel_ids = [int(fallback)]
+        return sentinel_ids
+
+    def _sample_objective(self) -> tuple[str, dict[str, Any]]:
+        roll = self.rng.random()
+        cumulative = 0.0
+        for comp in self.mixture:
+            cumulative += float(comp.get("weight", 0.0))
+            if roll <= cumulative:
+                return comp["name"], comp
+        return self.mixture[-1]["name"], self.mixture[-1]
+
+    def _ensure_length_limit(self, token_ids: list[int]) -> list[int]:
+        if self.max_length is None or self.max_length <= 0:
+            return token_ids
+        if len(token_ids) <= self.max_length:
+            return token_ids
+        return token_ids[: self.max_length]
+
+    def _apply_span_corruption(
+        self,
+        token_ids: list[int],
+        noise_density: float,
+        mean_span_length: float,
+    ) -> tuple[list[int], list[int]]:
+        mask = _random_spans_noise_mask(len(token_ids), noise_density, mean_span_length, self.rng)
+        inputs: list[int] = []
+        labels: list[int] = []
+        sentinel_idx = 0
+        idx = 0
+        while idx < len(token_ids):
+            if mask[idx]:
+                sentinel_id = self.sentinel_ids[min(sentinel_idx, len(self.sentinel_ids) - 1)]
+                sentinel_idx += 1
+                inputs.append(sentinel_id)
+                labels.append(sentinel_id)
+                while idx < len(token_ids) and mask[idx]:
+                    labels.append(token_ids[idx])
+                    idx += 1
+            else:
+                inputs.append(token_ids[idx])
+                idx += 1
+        if self.eos_token_id is not None and (not labels or labels[-1] != self.eos_token_id):
+            labels.append(self.eos_token_id)
+        return inputs, labels
+
+    def _apply_prefix_lm(self, token_ids: list[int], params: dict[str, Any]) -> tuple[list[int], list[int]]:
+        if len(token_ids) <= 1:
+            fallback_inputs = token_ids[:]
+            fallback_labels = token_ids[:]
+            if self.eos_token_id is not None and fallback_labels[-1] != self.eos_token_id:
+                fallback_labels.append(self.eos_token_id)
+            return fallback_inputs, fallback_labels
+        min_ratio = float(params.get("min_prefix_ratio", 0.25) or 0.25)
+        max_ratio = float(params.get("max_prefix_ratio", 0.75) or 0.75)
+        min_ratio = max(0.05, min(min_ratio, 0.95))
+        max_ratio = max(min_ratio + 1e-3, min(max_ratio, 0.98))
+        ratio = self.rng.uniform(min_ratio, max_ratio)
+        prefix_len = int(round(len(token_ids) * ratio))
+        prefix_len = max(1, min(prefix_len, len(token_ids) - 1))
+        sentinel_id = self.sentinel_ids[0]
+        inputs = token_ids[:prefix_len] + [sentinel_id]
+        suffix = token_ids[prefix_len:]
+        labels = [sentinel_id] + suffix
+        if self.eos_token_id is not None and labels[-1] != self.eos_token_id:
+            labels.append(self.eos_token_id)
+        return inputs, labels
+
+    def _pad_labels(self, sequences: list[list[int]]) -> list[list[int]]:
+        if not sequences:
+            return sequences
+        max_len = max(len(seq) for seq in sequences)
+        if self.pad_to_multiple_of and self.pad_to_multiple_of > 0:
+            multiple = self.pad_to_multiple_of
+            if max_len % multiple != 0:
+                max_len = ((max_len // multiple) + 1) * multiple
+        padded: list[list[int]] = []
+        for seq in sequences:
+            pad_len = max_len - len(seq)
+            if pad_len > 0:
+                padded.append(seq + [-100] * pad_len)
+            else:
+                padded.append(seq)
+        return padded
+
+    def mixture_summary(self) -> str:
+        parts = []
+        for comp in self.mixture:
+            name = comp.get("name", "?").upper()
+            weight = comp.get("weight", 0.0)
+            if name in {"R", "X"}:
+                parts.append(
+                    f"{name}:{weight:.2f} (noise={comp.get('noise_density', '?')}, span={comp.get('mean_span_length', '?')})"
+                )
+            else:
+                parts.append(
+                    f"{name}:{weight:.2f} (prefix=[{comp.get('min_prefix_ratio', '?')}, {comp.get('max_prefix_ratio', '?')}])"
+                )
+        return "; ".join(parts)
+
+    def objective_statistics(self) -> dict[str, Any]:
+        if self._total_examples <= 0:
+            return {name.upper(): 0.0 for name in self._objective_counts}
+        return {
+            name.upper(): self._objective_counts.get(name, 0) / float(self._total_examples)
+            for name in self._objective_counts
+        }
+
+    def _extract_text(self, feature: dict[str, Any]) -> str | None:
+        text = feature.get("text")
+        if isinstance(text, str) and text.strip():
+            return text.strip()
+        prompt = feature.get("prompt")
+        answer = feature.get("correct_answer")
+        pieces: list[str] = []
+        if isinstance(prompt, str) and prompt.strip():
+            pieces.append(prompt.strip())
+        if isinstance(answer, str) and answer.strip():
+            pieces.append(answer.strip())
+        combined = " ".join(pieces).strip()
+        return combined or None
+
+    def __call__(self, features: list[dict[str, Any]]) -> dict[str, Any]:
+        input_sequences: list[list[int]] = []
+        label_sequences: list[list[int]] = []
+        objective_ids: list[int] = []
+        for feature in features:
+            text = self._extract_text(feature)
+            if not text:
+                continue
+            tokenized = self.tokenizer(
+                text,
+                add_special_tokens=False,
+                truncation=True,
+                max_length=self.max_length,
+                padding=False,
+            )
+            token_ids = list((tokenized or {}).get("input_ids") or [])
+            if not token_ids:
+                continue
+            token_ids = self._ensure_length_limit(token_ids)
+            objective_name, params = self._sample_objective()
+            name_lc = objective_name.lower()
+            if name_lc in {"r", "x"}:
+                inputs, labels = self._apply_span_corruption(
+                    token_ids,
+                    params.get("noise_density", 0.15),
+                    params.get("mean_span_length", 3.0),
+                )
+            elif name_lc == "s":
+                inputs, labels = self._apply_prefix_lm(token_ids, params)
+            else:
+                inputs = token_ids[:]
+                labels = token_ids[:]
+                if self.eos_token_id is not None and labels[-1] != self.eos_token_id:
+                    labels.append(self.eos_token_id)
+            if not inputs or not labels:
+                continue
+            inputs = self._ensure_length_limit(inputs)
+            input_sequences.append(inputs)
+            label_sequences.append(labels)
+            objective_id = UL2_OBJECTIVE_ID_MAP.get(name_lc, -1)
+            objective_ids.append(objective_id)
+            self._objective_counts[name_lc] = self._objective_counts.get(name_lc, 0) + 1
+            self._total_examples += 1
+
+        if not input_sequences:
+            pad_id = self.pad_token_id if self.pad_token_id is not None else 0
+            input_sequences = [[pad_id]]
+            label_sequences = [[-100]]
+            objective_ids = [-1]
+
+        batch = self.tokenizer.pad(
+            {"input_ids": input_sequences},
+            padding=True,
+            pad_to_multiple_of=self.pad_to_multiple_of,
+            max_length=self.max_length,
+            return_tensors=self.return_tensors,
+        )
+        if self.return_tensors == "pt":
+            max_len = max(len(seq) for seq in label_sequences) if label_sequences else 0
+            if self.pad_to_multiple_of and self.pad_to_multiple_of > 0 and max_len > 0:
+                multiple = self.pad_to_multiple_of
+                if max_len % multiple != 0:
+                    max_len = ((max_len // multiple) + 1) * multiple
+            labels_tensor = torch.full((len(label_sequences), max_len), -100, dtype=torch.long)
+            for idx, seq in enumerate(label_sequences):
+                clipped = seq[:max_len]
+                if clipped:
+                    labels_tensor[idx, : len(clipped)] = torch.tensor(clipped, dtype=torch.long)
+            objectives_tensor = torch.tensor(objective_ids, dtype=torch.int64)
+            is_refine = torch.zeros(labels_tensor.size(0), dtype=torch.float32)
+        elif self.return_tensors == "np":
+            if np is None:
+                raise ImportError("numpy is required for return_tensors='np' in UL2 collator.")
+            max_len = max(len(seq) for seq in label_sequences) if label_sequences else 0
+            if self.pad_to_multiple_of and self.pad_to_multiple_of > 0 and max_len > 0:
+                multiple = self.pad_to_multiple_of
+                if max_len % multiple != 0:
+                    max_len = ((max_len // multiple) + 1) * multiple
+            labels_tensor = np.full((len(label_sequences), max_len), -100, dtype=np.int64)
+            for idx, seq in enumerate(label_sequences):
+                clipped = seq[:max_len]
+                if clipped:
+                    labels_tensor[idx, : len(clipped)] = np.asarray(clipped, dtype=np.int64)
+            objectives_tensor = np.asarray(objective_ids, dtype=np.int64)
+            is_refine = np.zeros(len(label_sequences), dtype=np.float32)
+        else:
+            raise ValueError(f"Unsupported return_tensors value: {self.return_tensors!r}")
+
+        batch["labels"] = labels_tensor
+        batch["is_refine"] = is_refine
+        batch["ul2_objective_id"] = objectives_tensor
+        return batch
 
 
 # ---------- collator for causal LM ----------
@@ -1943,8 +2460,32 @@ class CSVLoggingCallback(TrainerCallback):
         ts = time.strftime("%Y%m%d_%H%M%S")
         safe = model_name.replace("/", "_")
         self.step_log_path = os.path.join(out_dir, f"training_steps_{run_id or ts}_{safe}.csv")
+        self.step_jsonl_path = os.path.join(out_dir, f"training_steps_{run_id or ts}_{safe}.jsonl")
         self.overall_path = os.path.join(out_dir, "training_overall.csv")
-        self.meta = {"model_name": model_name, "learning_rate": lr, "context_size": ctx, "run_id": run_id or ts}
+        self.meta = {
+            "model_name": model_name,
+            "config_learning_rate": lr,
+            "context_size": ctx,
+            "run_id": run_id or ts,
+        }
+
+    @staticmethod
+    def _coerce(value: Any) -> Any:
+        if value is None or isinstance(value, (int, float, bool, str)):
+            return value
+        if isinstance(value, (list, tuple)):
+            return [CSVLoggingCallback._coerce(v) for v in value]
+        if isinstance(value, dict):
+            return {k: CSVLoggingCallback._coerce(v) for k, v in value.items()}
+        try:
+            return float(value)
+        except Exception:
+            pass
+        try:
+            return int(value)
+        except Exception:
+            pass
+        return str(value)
 
     def on_log(self, args, state, control, logs=None, **kw):
         if not self.enabled or not logs:
@@ -1969,6 +2510,18 @@ class CSVLoggingCallback(TrainerCallback):
                 w.writerow(row)
         except Exception as e:
             print(f"CSV step log warn: {e}", flush=True)
+
+        payload = {
+            "timestamp": time.time(),
+            "global_step": state.global_step,
+            **self.meta,
+        }
+        payload.update({k: self._coerce(v) for k, v in logs.items()})
+        try:
+            with open(self.step_jsonl_path, "a") as jf:
+                jf.write(json.dumps(payload) + "\n")
+        except Exception as e:
+            print(f"JSON step log warn: {e}", flush=True)
 
 
 # ---------- main ----------
@@ -2015,6 +2568,8 @@ def main():
     p.add_argument("--eval_steps", type=int, default=500)
     p.add_argument("--save_strategy", type=str, default="no", choices=["steps", "epoch", "no"])
     p.add_argument("--max_steps", type=int, default=-1)
+    p.add_argument("--save_total_limit", type=int, default=_env_int("SAVE_TOTAL_LIMIT", 2))
+    p.add_argument("--save_optimizer", type=_cli_bool, default=True)
     p.add_argument("--log_dir", type=str, default=None)
     p.add_argument("--run_id", type=str, default=None)
     p.add_argument("--metrics_output", type=str, default=None)
@@ -2042,6 +2597,11 @@ def main():
         default=1,
         help="Apply SWP every N optimizer steps (>=1).",
     )
+    p.add_argument(
+        "--swp_apply_at_start",
+        action="store_true",
+        help="Apply a single SWP perturbation immediately after model initialization.",
+    )
     p.add_argument("--loss_variant", type=str, default="standard", choices=["standard", "focal"])
     p.add_argument("--focal_gamma", type=float, default=2.0)
     p.add_argument("--focal_alpha", type=float, default=0.25)
@@ -2050,6 +2610,8 @@ def main():
     p.add_argument("--position_weight_max", type=float, default=1.0)
     p.add_argument("--last_top2_score", type=float, default=None)
     p.add_argument("--pretraining", action="store_true")
+    p.add_argument("--pretraining_objective", type=str, default="standard")
+    p.add_argument("--pretraining_objective_settings", type=str, default=None)
     p.add_argument("--use_lora", action="store_true")
     p.add_argument("--lora_r", type=int, default=8)
     p.add_argument("--lora_alpha", type=float, default=16.0)
@@ -2067,6 +2629,20 @@ def main():
     args = p.parse_args()
     if not hasattr(args, "is_coda_model"):
         args.is_coda_model = False
+
+    if isinstance(args.pretraining_objective, str):
+        args.pretraining_objective = args.pretraining_objective.strip().lower() or "standard"
+    else:
+        args.pretraining_objective = "standard"
+    if args.pretraining_objective_settings not in (None, ""):
+        try:
+            parsed = json.loads(args.pretraining_objective_settings)
+            args.pretraining_objective_settings = parsed if isinstance(parsed, dict) else {}
+        except Exception as exc:
+            print(f"[UL2] Warning: could not parse objective settings JSON: {exc}", flush=True)
+            args.pretraining_objective_settings = {}
+    else:
+        args.pretraining_objective_settings = {}
 
     if args.save_steps is not None:
         try:
@@ -2089,6 +2665,8 @@ def main():
             f"pos_max={args.position_weight_max}",
             flush=True,
         )
+        if args.pretraining and args.pretraining_objective not in {"", "standard"}:
+            print(f"[Pretraining] Objective={args.pretraining_objective}", flush=True)
         print(f"Loading model from {args.model_path}...", flush=True)
 
         model, tokenizer, label_tokenizer = _load_model_and_tokenizer(args, args.model_path)
@@ -2145,10 +2723,15 @@ def main():
             except Exception:
                 print(f"📈 Previous ensemble top-2 score: {args.last_top2_score}", flush=True)
 
+        ul2_objective = str(getattr(args, "pretraining_objective", "standard") or "standard").lower()
+        ul2_active = (ul2_objective == "ul2") and not getattr(args, "is_coda_model", False) and not args.is_causal_lm
+
         if getattr(args, "is_coda_model", False):
             preprocess = _prep_coda(args, tokenizer)
         elif args.is_causal_lm:
             preprocess = _prep_causal(args, tokenizer)
+        elif ul2_active:
+            preprocess = _prep_ul2(args, tokenizer)
         else:
             preprocess = _prep_seq2seq(args, tokenizer, label_tokenizer)
         rm_cols = [c for c in ("prompt", "correct_answer") if c in train_ds.column_names]
@@ -2165,6 +2748,22 @@ def main():
             collator = DataCollatorForCoDA(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
         elif args.is_causal_lm:
             collator = DataCollatorForCausalLM(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
+        elif ul2_active:
+            settings = args.pretraining_objective_settings if isinstance(args.pretraining_objective_settings, dict) else {}
+            collator = DataCollatorForUL2Objective(
+                tokenizer=tokenizer,
+                pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None,
+                return_tensors="pt",
+                max_length=getattr(args, "max_input_length", None),
+                settings=settings,
+                seed=getattr(args, "seed", None),
+            )
+            try:
+                summary = collator.mixture_summary()
+                if summary:
+                    print(f"[UL2] Objective mixture: {summary}", flush=True)
+            except Exception:
+                pass
         else:
             collator = DataCollatorForSeq2Seq(
                 tokenizer=tokenizer,
@@ -2196,7 +2795,8 @@ def main():
             eval_steps=(args.eval_steps if args.eval_strategy == "steps" else None),
             save_strategy=args.save_strategy,
             save_steps=(args.save_steps if args.save_strategy == "steps" else None),
-            save_total_limit=(2 if args.save_strategy != "no" else 0),
+            save_total_limit=args.save_total_limit,
+            save_safetensors=True,
             load_best_model_at_end=(args.eval_strategy != "no" and args.save_strategy != "no"),
             metric_for_best_model="eval_loss",
             greater_is_better=False,
@@ -2213,6 +2813,9 @@ def main():
 
         TArgsCls = TrainingArguments if args.is_causal_lm else Seq2SeqTrainingArguments
         training_args = TArgsCls(**targs)
+        setattr(training_args, "save_optimizer", bool(getattr(args, "save_optimizer", True)))
+        setattr(training_args, "bitsandbytes_is_4bit", bool(getattr(args, "bitsandbytes_is_4bit", False)))
+        setattr(training_args, "bitsandbytes_is_8bit", bool(getattr(args, "bitsandbytes_is_8bit", False)))
 
         # Build trainer (causal variant reuses CE/focal logic via small subclass)
         if args.is_causal_lm:
@@ -2221,7 +2824,7 @@ def main():
                 def __init__(self, *, coda_settings=None, **kw):
                     self.coda_settings = coda_settings or {}
                     super().__init__(**kw)
-                    self._init_swp(args.use_swp, args.swp_scale, args.swp_step_interval)
+                    self._init_swp(args.use_swp, args.swp_scale, args.swp_step_interval, args.swp_apply_at_start)
                     self.max_grad_norm = args.max_grad_norm
                     self.add_gradient_noise = args.add_gradient_noise
                     self.gradient_noise_scale = args.gradient_noise_scale
@@ -2382,6 +2985,7 @@ def main():
                 use_swp=args.use_swp,
                 swp_scale=args.swp_scale,
                 swp_step_interval=args.swp_step_interval,
+                swp_apply_at_start=args.swp_apply_at_start,
                 loss_variant=args.loss_variant,
                 focal_gamma=args.focal_gamma,
                 focal_alpha=(None if args.focal_alpha is None else args.focal_alpha),

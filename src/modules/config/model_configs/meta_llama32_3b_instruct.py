@@ -91,6 +91,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_swp": False,
         "swp_scale": 0.0,
         "swp_step_interval": 1,
+        "swp_apply_at_start": False,
         "refine": {
             "enabled": True,
             "mode": "uncertainty_guided",

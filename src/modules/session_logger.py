@@ -3,11 +3,13 @@ Session logger for ARC Prize 2025 solution
 Tracks execution metrics, git state, and creates comprehensive session logs
 """
 
+from contextlib import suppress
 from datetime import datetime
 import json
 import logging
 import os
 from pathlib import Path
+import sys
 import time
 from typing import Any
 import zipfile
@@ -42,6 +44,40 @@ def _find_real_task_dir() -> Path | None:
     return None
 
 
+class _TeeStream:
+    """Mirror writes to the original stream and a log file."""
+
+    def __init__(self, primary_stream, log_file):
+        self._primary = primary_stream
+        self._log_file = log_file
+
+    def write(self, data):
+        text = data if isinstance(data, str) else str(data)
+        try:
+            self._primary.write(text)
+        except Exception:
+            pass
+        try:
+            self._log_file.write(text)
+        except Exception:
+            pass
+        return len(text)
+
+    def flush(self):
+        for stream in (self._primary, self._log_file):
+            with suppress(Exception):
+                stream.flush()
+
+    def isatty(self):
+        return getattr(self._primary, "isatty", lambda: False)()
+
+    def fileno(self):
+        return getattr(self._primary, "fileno", lambda: -1)()
+
+    def __getattr__(self, name):
+        return getattr(self._primary, name)
+
+
 class SessionLogger:
     """
     Comprehensive session logger that tracks:
@@ -53,6 +89,15 @@ class SessionLogger:
     def __init__(self, session_name: str | None = None):
         self.session_name = session_name or f"arc_session_{int(time.time())}"
         self.start_time = time.time()
+        self.session_log_path: Path | None = None
+        self.session_json_path: Path | None = None
+        self.console_log_path: Path | None = None
+        self._console_capture_active = False
+        self._console_file_handle = None
+        self._orig_stdout = None
+        self._orig_stderr = None
+        self._stdout_tee: _TeeStream | None = None
+        self._stderr_tee: _TeeStream | None = None
         self.session_data = {
             "session_name": self.session_name,
             "start_time": datetime.now().isoformat(),
@@ -95,12 +140,84 @@ class SessionLogger:
             else:
                 self.logs_dir = Path("session_logs")
         self.logs_dir.mkdir(parents=True, exist_ok=True)
+        self.session_log_path = self.logs_dir / f"{self.session_name}.log"
+        self.session_json_path = self.logs_dir / f"{self.session_name}.json"
 
         # Set up session-specific logger
         self.logger = self._setup_session_logger()
 
         # Initialize session
         self._initialize_session()
+
+    def start_console_capture(self, capture_stdout: bool = True, capture_stderr: bool = True) -> Path | None:
+        """Mirror stdout/stderr into a session-scoped console log."""
+        if self._console_capture_active:
+            return self.console_log_path
+
+        console_path = self.logs_dir / f"{self.session_name}_console.log"
+        self.console_log_path = console_path
+        try:
+            console_file = open(console_path, "a", buffering=1)
+        except Exception as exc:
+            self.logger.error(f"Failed to open console log file: {exc}")
+            return None
+
+        self._console_file_handle = console_file
+        if capture_stdout:
+            self._orig_stdout = sys.stdout
+            self._stdout_tee = _TeeStream(sys.stdout, console_file)
+            sys.stdout = self._stdout_tee
+        if capture_stderr:
+            self._orig_stderr = sys.stderr
+            self._stderr_tee = _TeeStream(sys.stderr, console_file)
+            sys.stderr = self._stderr_tee
+
+        self._console_capture_active = True
+        artifacts = self.session_data.setdefault("artifacts", {})
+        artifacts["console_log"] = str(console_path)
+        artifacts["session_log"] = str(self.session_log_path) if self.session_log_path else None
+        artifacts["session_json"] = str(self.session_json_path) if self.session_json_path else None
+        self._save_session_data()
+        return console_path
+
+    def stop_console_capture(self) -> None:
+        """Restore stdout/stderr if console capture is active."""
+        if not self._console_capture_active:
+            return
+
+        for tee, original in ((self._stdout_tee, self._orig_stdout), (self._stderr_tee, self._orig_stderr)):
+            if original is not None:
+                if tee is self._stdout_tee:
+                    sys.stdout = original
+                else:
+                    sys.stderr = original
+        self._orig_stdout = None
+        self._orig_stderr = None
+
+        for tee in (self._stdout_tee, self._stderr_tee):
+            if tee is not None:
+                with suppress(Exception):
+                    tee.flush()
+        self._stdout_tee = None
+        self._stderr_tee = None
+
+        if self._console_file_handle is not None:
+            with suppress(Exception):
+                self._console_file_handle.flush()
+                self._console_file_handle.close()
+        self._console_file_handle = None
+        self._console_capture_active = False
+
+    def get_artifact_manifest(self) -> dict[str, Any]:
+        """Return paths to session artifacts for downstream logging."""
+        artifacts = self.session_data.setdefault("artifacts", {})
+        if self.session_log_path:
+            artifacts.setdefault("session_log", str(self.session_log_path))
+        if self.session_json_path:
+            artifacts.setdefault("session_json", str(self.session_json_path))
+        if self.console_log_path:
+            artifacts.setdefault("console_log", str(self.console_log_path))
+        return dict(artifacts)
 
     def _setup_session_logger(self) -> logging.Logger:
         """Set up a dedicated logger for this session."""
@@ -111,8 +228,9 @@ class SessionLogger:
         logger.handlers.clear()
 
         # Create session log file
-        session_log_file = self.logs_dir / f"{self.session_name}.log"
-        file_handler = logging.FileHandler(session_log_file)
+        log_path = self.session_log_path or (self.logs_dir / f"{self.session_name}.log")
+        self.session_log_path = log_path
+        file_handler = logging.FileHandler(log_path)
         file_handler.setLevel(logging.INFO)
 
         # Create formatter
@@ -157,6 +275,12 @@ class SessionLogger:
 
         # Log environment info
         self.logger.info(f"Working directory: {self.session_data['environment']['working_directory']}")
+
+        artifacts = self.session_data.setdefault("artifacts", {})
+        if self.session_log_path:
+            artifacts["session_log"] = str(self.session_log_path)
+        if self.session_json_path:
+            artifacts["session_json"] = str(self.session_json_path)
 
         # Save initial session data
         self._save_session_data()
@@ -266,9 +390,10 @@ class SessionLogger:
 
     def _save_session_data(self):
         """Save current session data to JSON file."""
-        session_json_file = self.logs_dir / f"{self.session_name}.json"
         try:
-            with open(session_json_file, "w") as json_file:
+            if self.session_json_path is None:
+                self.session_json_path = self.logs_dir / f"{self.session_name}.json"
+            with open(self.session_json_path, "w") as json_file:
                 json.dump(self.session_data, json_file, indent=2)
         except Exception as exc:
             self.logger.error(f"Failed to save session data: {exc}")
@@ -301,6 +426,9 @@ class SessionLogger:
     def _create_session_zip(self) -> str | None:
         """Create a comprehensive zip file with all session information."""
         try:
+            if self._console_file_handle is not None:
+                with suppress(Exception):
+                    self._console_file_handle.flush()
             # Generate zip filename with key metrics
             models_str = "_".join(
                 [m["name"].replace("/", "_") for m in self.session_data["models_used"][:3]]
@@ -328,14 +456,16 @@ class SessionLogger:
 
             with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
                 # Add session log file
-                session_log_file = self.logs_dir / f"{self.session_name}.log"
-                if session_log_file.exists():
-                    zipf.write(session_log_file, f"logs/{self.session_name}.log")
+                if self.session_log_path and self.session_log_path.exists():
+                    zipf.write(self.session_log_path, f"logs/{self.session_log_path.name}")
+
+                # Add console capture if available
+                if self.console_log_path and self.console_log_path.exists():
+                    zipf.write(self.console_log_path, f"logs/{self.console_log_path.name}")
 
                 # Add session data JSON
-                session_json_file = self.logs_dir / f"{self.session_name}.json"
-                if session_json_file.exists():
-                    zipf.write(session_json_file, "session_data.json")
+                if self.session_json_path and self.session_json_path.exists():
+                    zipf.write(self.session_json_path, "session_data.json")
 
                 # Add git commit info as separate file
                 git_info_content = json.dumps(self.session_data["git_info"], indent=2)
@@ -358,6 +488,9 @@ class SessionLogger:
                 zipf.writestr("session_summary.txt", summary_content)
 
             self.logger.info(f"Session archive created: {zip_path}")
+            artifacts = self.session_data.setdefault("artifacts", {})
+            artifacts["session_archive"] = str(zip_path)
+            self._save_session_data()
             return str(zip_path)
 
         except Exception as e:

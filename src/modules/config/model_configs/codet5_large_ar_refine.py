@@ -84,6 +84,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_swp": [True, False],
         "swp_scale": 0.01,
         "swp_step_interval": 1,
+        "swp_apply_at_start": False,
         "refine": {
             "enabled": True,
             "mode": "span_corruption",

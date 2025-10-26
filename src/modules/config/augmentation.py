@@ -2,24 +2,24 @@ from __future__ import annotations
 
 from typing import Any
 
-AUGMENTATION_CONFIG: dict[str, Any] = {
-    # "duplicate": {
-    #     "enabled": True,
-    #     "reversible": False,
-    #     "use_for_ttt": True,
-    #     "use_for_inference": True,
-    #     "weight": 1.0,
-    #     "description": "Duplicate the item",
-    # },
-    # "color": {
-    #     "enabled": [True, False],
-    #     "reversible": True,
-    #     "use_for_ttt": True,
-    #     "use_for_inference": True,
-    #     "weight": 1.0,
-    #     "description": "Combined geometric + color augmentation",
-    # },    
-}
+# AUGMENTATION_CONFIG: dict[str, Any] = {
+#     # "duplicate": {
+#     #     "enabled": True,
+#     #     "reversible": False,
+#     #     "use_for_ttt": True,
+#     #     "use_for_inference": True,
+#     #     "weight": 1.0,
+#     #     "description": "Duplicate the item",
+#     # },
+#     # "color": {
+#     #     "enabled": [True, False],
+#     #     "reversible": True,
+#     #     "use_for_ttt": True,
+#     #     "use_for_inference": True,
+#     #     "weight": 1.0,
+#     #     "description": "Combined geometric + color augmentation",
+#     # },    
+# }
 
 
 AUGMENTATION_CONFIG: dict[str, Any] = {

@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from src.modules.training_worker import (
     EnhancedSeq2SeqTrainer,
+    DataCollatorForUL2Objective,
     _normalize_muon_exclusions,
     setup_timeout,
     timeout_handler,
@@ -93,6 +94,7 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
             overrides.get("use_swp", False),
             overrides.get("swp_scale", 0.0),
             overrides.get("swp_step_interval", 1),
+            overrides.get("swp_apply_at_start", False),
         )
         trainer.train_dataset = None
         trainer.eval_dataset = None
@@ -170,6 +172,31 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         self.assertTrue(torch.allclose(bias_param, expected_bias))
         self.assertEqual(trainer._swp_last_applied_step, trainer.state.global_step)
 
+    def test_swp_initial_perturb_applies_once_when_enabled(self):
+        """Initial SWP perturbation runs immediately when configured."""
+        embed_param, weight_param, bias_param = self.mock_model.parameters.return_value
+        embed_before = embed_param.detach().clone()
+        weight_before = weight_param.detach().clone()
+        bias_before = bias_param.detach().clone()
+
+        with patch("src.modules.training_worker.torch.randn_like", side_effect=lambda x: torch.ones_like(x)):
+            trainer = self._make_trainer(
+                use_swp=True,
+                swp_scale=0.25,
+                swp_step_interval=5,
+                swp_apply_at_start=True,
+            )
+
+        expected_delta = trainer.swp_scale * trainer.args.learning_rate
+        expected_weight = weight_before + torch.full_like(weight_before, expected_delta)
+        expected_bias = bias_before + torch.full_like(bias_before, expected_delta)
+
+        self.assertTrue(torch.allclose(embed_param, embed_before))
+        self.assertTrue(torch.allclose(weight_param, expected_weight))
+        self.assertTrue(torch.allclose(bias_param, expected_bias))
+        self.assertTrue(trainer._swp_applied_at_start)
+        self.assertEqual(trainer._swp_last_applied_step, -1)
+
     def test_optimizer_creation(self):
         """Test that optimizer is created with correct parameters."""
         trainer = self._make_trainer()
@@ -231,6 +258,82 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
 
         scheduler = trainer.create_scheduler(1000, real_optimizer)
         self.assertIsNotNone(scheduler)
+
+
+class _UL2StubTokenizer:
+    def __init__(self):
+        self.pad_token_id = 0
+        self.eos_token_id = 1
+        self.unk_token_id = 2
+        self.additional_special_tokens = [f"<extra_id_{i}>" for i in range(8)]
+        base = 100
+        self._sentinel_map = {tok: base - idx for idx, tok in enumerate(self.additional_special_tokens)}
+
+    def convert_tokens_to_ids(self, token):
+        if token in self._sentinel_map:
+            return self._sentinel_map[token]
+        if token == "<pad>":
+            return self.pad_token_id
+        return self.unk_token_id
+
+    def __call__(self, text, add_special_tokens=False, truncation=True, max_length=None, padding=False):
+        if isinstance(text, str):
+            texts = [text]
+        else:
+            texts = list(text)
+        input_ids: list[list[int]] = []
+        for t in texts:
+            tokens = [tok for tok in str(t).strip().split() if tok]
+            ids = [5 + (hash(tok) % 50) for tok in tokens]
+            if max_length:
+                ids = ids[:max_length]
+            input_ids.append(ids)
+        if len(input_ids) == 1:
+            return {"input_ids": input_ids[0]}
+        return {"input_ids": input_ids}
+
+    def pad(self, inputs, padding=True, pad_to_multiple_of=None, max_length=None, return_tensors="pt"):
+        seqs = inputs.get("input_ids", [])
+        if not seqs:
+            seqs = [[self.pad_token_id]]
+        max_len = max(len(seq) for seq in seqs)
+        if max_length:
+            max_len = min(max_len, max_length)
+        if pad_to_multiple_of:
+            if max_len % pad_to_multiple_of != 0:
+                max_len = ((max_len // pad_to_multiple_of) + 1) * pad_to_multiple_of
+        padded = []
+        masks = []
+        for seq in seqs:
+            seq = seq[:max_len]
+            pad_len = max_len - len(seq)
+            padded.append(seq + [self.pad_token_id] * pad_len)
+            masks.append([1] * len(seq) + [0] * pad_len)
+        if return_tensors == "pt":
+            return {
+                "input_ids": torch.tensor(padded, dtype=torch.long),
+                "attention_mask": torch.tensor(masks, dtype=torch.long),
+            }
+        raise ValueError("Stub tokenizer supports only PyTorch tensors.")
+
+
+class TestUL2DataCollator(unittest.TestCase):
+    def test_ul2_collator_generates_labels(self):
+        tokenizer = _UL2StubTokenizer()
+        collator = DataCollatorForUL2Objective(tokenizer, max_length=16, seed=123)
+        batch = collator([
+            {"text": "one two three four five six seven"},
+            {"prompt": "alpha beta gamma", "correct_answer": "delta epsilon"},
+        ])
+        self.assertIn("input_ids", batch)
+        self.assertIn("labels", batch)
+        self.assertIn("ul2_objective_id", batch)
+        self.assertEqual(batch["input_ids"].shape[0], 2)
+        labels = batch["labels"]
+        if isinstance(labels, torch.Tensor):
+            self.assertTrue((labels != -100).any())
+        else:
+            self.assertTrue((labels != -100).any())
 
 
 class TestPreprocessingFunction(unittest.TestCase):

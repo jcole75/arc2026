@@ -35,6 +35,7 @@ from .scaling_logging import (
 )
 from .scoring import get_solutions_path, score_if_solutions_available
 from .submission_handler import make_submission
+from .git_utils import get_uncommitted_changes
 
 
 TOKENIZER_CACHE: dict[str, Any] = {}
@@ -96,21 +97,54 @@ def export_scaling_artifacts(run_id: str) -> None:
     stage_scaling_logs(source, run_id, force=True)
 
 
-def collect_repo_state() -> dict[str, str | None]:
-    info: dict[str, str | None] = {"commit_sha": None, "git_branch": None, "git_dirty": None}
+def collect_repo_state() -> dict[str, Any]:
+    info: dict[str, Any] = {
+        "commit_sha": None,
+        "short_sha": None,
+        "git_branch": None,
+        "git_dirty": None,
+        "status_porcelain": None,
+        "status_summary": None,
+        "modified_files": [],
+        "untracked_files": [],
+        "staged_files": [],
+        "diff_head": None,
+        "diff_cached": None,
+    }
+
     with suppress(Exception):
-        info["commit_sha"] = (
-            subprocess.check_output(["git", "rev-parse", "HEAD"], stderr=subprocess.DEVNULL).decode().strip()
+        commit_sha = (
+            subprocess.check_output(["git", "rev-parse", "HEAD"], stderr=subprocess.DEVNULL, text=True)
+            .strip()
         )
+        info["commit_sha"] = commit_sha
+        info["short_sha"] = commit_sha[:8]
     with suppress(Exception):
         info["git_branch"] = (
-            subprocess.check_output(["git", "rev-parse", "--abbrev-ref", "HEAD"], stderr=subprocess.DEVNULL)
-            .decode()
+            subprocess.check_output(["git", "rev-parse", "--abbrev-ref", "HEAD"], stderr=subprocess.DEVNULL, text=True)
             .strip()
         )
     with suppress(Exception):
-        status = subprocess.check_output(["git", "status", "--porcelain"], stderr=subprocess.DEVNULL).decode()
+        status = subprocess.check_output(["git", "status", "--porcelain"], stderr=subprocess.DEVNULL, text=True)
+        info["status_porcelain"] = status
         info["git_dirty"] = bool(status.strip())
+    with suppress(Exception):
+        summary = subprocess.check_output(["git", "status", "-sb"], stderr=subprocess.DEVNULL, text=True)
+        info["status_summary"] = summary
+    with suppress(Exception):
+        staged = subprocess.check_output(["git", "diff", "--name-only", "--cached"], stderr=subprocess.DEVNULL, text=True)
+        info["staged_files"] = [line.strip() for line in staged.splitlines() if line.strip()]
+    with suppress(Exception):
+        modified, untracked = get_uncommitted_changes()
+        info["modified_files"] = modified
+        info["untracked_files"] = untracked
+        info["git_dirty"] = info.get("git_dirty") or bool(modified or untracked)
+    with suppress(Exception):
+        diff_head = subprocess.check_output(["git", "diff", "HEAD"], stderr=subprocess.DEVNULL, text=True)
+        info["diff_head"] = diff_head
+    with suppress(Exception):
+        diff_cached = subprocess.check_output(["git", "diff", "--cached", "HEAD"], stderr=subprocess.DEVNULL, text=True)
+        info["diff_cached"] = diff_cached
     return info
 
 

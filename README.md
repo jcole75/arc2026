@@ -142,6 +142,28 @@ python -m src.main_implicit_grid_search
 - Provide `RUN_TITLE="My Sweep {combo_id}"` (or `--run-title`) to customize `config.RUN_TITLE`
   per run; placeholders include `{combo_id}`, `{repeat_index}`, `{repeat_number}`, `{repeat_count}`, and `{run_index}`.
 
+#### Mini LR Grid Search (make run)
+- Enable a lightweight learning-rate sweep during the standard pipeline by adding a `training.mini_lr_grid` block to a model config.
+- Each candidate LR is fine-tuned sequentially; the run with the lowest loss (default key: `loss_train_min`) is copied into `RELOAD_PATH` for downstream inference.
+- Example snippet:
+  ```python
+  "training": {
+      "learning_rate": 5e-5,
+      "mini_lr_grid": {
+          "enabled": True,
+          "values": [3e-5, 5e-5, 7e-5],
+          "metric": "loss_train_min",
+          "max_trials": 3
+      }
+  }
+```
+- Optional knobs:
+  - `ttt_items`: limit how many TTFT examples each trial sees (useful in TEST_MODE).
+  - `max_steps`: cap per-trial training steps regardless of dataset size.
+  - `interpolation`: set to `"quadratic"` to fit loss vs. log(LR) and propose a refined candidate.
+- You can also describe ranges with `min`/`max` + `num_trials`, or supply multiplicative factors via `multipliers`; the orchestrator ensures each trial uses an isolated reload directory before promoting the best weights.
+
+
 #### Code Quality
 
 - `make lint`: runs `ruff check --preview` and validates function/module length limits via `tools/lint_length_limits.py`.

@@ -262,6 +262,45 @@ Customize the underlying pipeline `RUN_TITLE` with the `RUN_TITLE` variable or t
 make implicit-grid REPEAT=3 RUN_TITLE="LoRA Sweep {combo_id} (repeat {repeat_number})"
 ```
 
+## Mini LR Grid Search Inside `make run`
+
+Once you are happy with a shortlist of learning rates, you can let the main pipeline
+(`make run`) try them automatically before inference. Add a `training.mini_lr_grid`
+block to the target model config:
+
+```python
+"training": {
+    "learning_rate": 5e-5,
+    "mini_lr_grid": {
+        "enabled": True,
+        "values": [3e-5, 5e-5, 7e-5],
+        "metric": ["loss_train_min", "loss_train_final"],
+        "max_trials": 3
+    }
+}
+```
+
+Key fields:
+- `values`: explicit list of candidate rates (accepts strings like `'base'` or `'0.8x'`).
+- `multipliers`: optional scale factors applied to the base LR; can be combined with `values`.
+- `num_trials`/`min`/`max`: generate evenly spaced candidates when you prefer ranges
+  (log spacing by default, set `spacing="linear"` for arithmetic spacing).
+- `metric`/`metrics`: priority-ordered list of keys from `training_metrics.json` – the
+  orchestrator picks the lowest non-null value, defaulting to `loss_train_min`.
+- `max_trials`: limit how many candidates run (useful when `values` is large).
+
+For each candidate the pipeline fine-tunes into an isolated reload directory, captures
+training metrics, and keeps the checkpoint with the best metric. The winning weights are
+copied into `RELOAD_PATH`, so subsequent inference sees the chosen learning rate without
+additional changes. All temporary directories are cleaned up automatically.
+Optional extras within `mini_lr_grid`:
+- `ttt_items` / `limit_examples` / `max_examples`: cap how many TTFT rows each trial consumes (handy when `TEST_MODE_TTT_ITEMS` is large).
+- `max_steps` / `steps`: stop each trial after a fixed number of optimizer steps regardless of dataset size.
+- `interpolation`: set to `"quadratic"` to fit a parabola in log(LR) space and request a refined candidate (defaults to off).
+- `interpolation_verify`: run an additional confirmation trial at the interpolated LR (defaults to on); combine with `interpolation_min_rel_distance` to skip refinements that are already near sampled values.
+
+
+
 ## Limitations
 
 1. **Single Model**: Currently supports one model with list parameters per run
