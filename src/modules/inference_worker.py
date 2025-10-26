@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 import copy
 import glob
 import logging
+import math
 import os
 import re
 import signal
@@ -63,6 +64,8 @@ except Exception:  # pragma: no cover - optional import
         draw_grid_terminal = None
 
 logger = logging.getLogger(__name__)
+
+MAX_SIGNAL_SECONDS = (1 << 31) - 1
 
 # Track models that have encountered mixed-precision failures so we can auto-disable
 # MP for the remainder of the worker lifetime.
@@ -253,9 +256,37 @@ def timeout_handler(*_):
     sys.exit(1)
 
 
-def setup_timeout(seconds: int):
+def setup_timeout(seconds: int | float | None):
     signal.signal(signal.SIGALRM, timeout_handler)
-    signal.alarm(int(seconds))
+
+    if seconds in (None, "", False):
+        signal.alarm(0)
+        return
+
+    try:
+        requested = float(seconds)
+    except (TypeError, ValueError):
+        logger.warning("Invalid timeout value %r; disabling alarm.", seconds)
+        signal.alarm(0)
+        return
+
+    if not math.isfinite(requested) or requested <= 0:
+        signal.alarm(0)
+        return
+
+    capped = min(requested, float(MAX_SIGNAL_SECONDS))
+    if capped != requested:
+        logger.warning(
+            "Requested timeout %.0f exceeds max %d; capping to supported range.",
+            requested,
+            MAX_SIGNAL_SECONDS,
+        )
+
+    seconds_int = int(capped)
+    if seconds_int <= 0:
+        seconds_int = 1
+
+    signal.alarm(seconds_int)
 
 
 def _maybe_autocast(enabled: bool):

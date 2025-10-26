@@ -12,6 +12,7 @@ import glob
 import inspect
 import json
 import logging
+import math
 import os
 import signal
 import sys
@@ -73,6 +74,8 @@ except Exception:
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
+
+MAX_SIGNAL_SECONDS = (1 << 31) - 1
 
 # ---------- env helpers ----------
 _ENV: dict[str, Any] = {}
@@ -825,6 +828,65 @@ def _retie_embeddings(m):
         print(f"Retie embeddings warn: {e}", flush=True)
 
 
+_MODEL_FILE_PATTERNS = (
+    "pytorch_model.bin",
+    "pytorch_model-*.bin",
+    "pytorch_model-*-of-*.bin",
+    "pytorch_model.safetensors",
+    "pytorch_model-*.safetensors",
+    "model.safetensors",
+    "model-*.safetensors",
+    "model.bin",
+    "flax_model.msgpack",
+)
+
+_TOKENIZER_FILE_CANDIDATES = (
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "tokenizer.model",
+    "spiece.model",
+    "vocab.json",
+)
+
+
+def _directory_has_model_weights(directory: str | None) -> bool:
+    if not directory or not os.path.isdir(directory):
+        return False
+    return any(glob.glob(os.path.join(directory, pattern)) for pattern in _MODEL_FILE_PATTERNS)
+
+
+def _directory_has_tokenizer(directory: str | None) -> bool:
+    if not directory or not os.path.isdir(directory):
+        return False
+    return any(os.path.exists(os.path.join(directory, candidate)) for candidate in _TOKENIZER_FILE_CANDIDATES)
+
+
+def _resolve_peft_adapter_source(path: str) -> tuple[str | None, dict[str, Any] | None]:
+    if not path or not os.path.isdir(path):
+        return None, None
+    adapter_cfg_path = os.path.join(path, "adapter_config.json")
+    if not os.path.isfile(adapter_cfg_path):
+        return None, None
+    if _directory_has_model_weights(path):
+        return None, None
+    has_adapter_weights = any(
+        os.path.exists(os.path.join(path, candidate)) for candidate in ("adapter_model.bin", "adapter_model.safetensors")
+    )
+    if not has_adapter_weights:
+        return None, None
+    try:
+        with open(adapter_cfg_path, "r") as f:
+            adapter_cfg = json.load(f)
+    except Exception as exc:
+        print(f"Adapter config read warn ({path}): {exc}", flush=True)
+        return None, None
+    base_model = adapter_cfg.get("base_model_name_or_path")
+    if not base_model or not str(base_model).strip():
+        print(f"Adapter config missing base_model_name_or_path at {adapter_cfg_path}", flush=True)
+        return None, None
+    return str(base_model).strip(), adapter_cfg
+
+
 def _should_from_flax(path: str) -> bool:
     if not os.path.isdir(path):
         return False
@@ -919,6 +981,8 @@ def _parse_lora_rank_pattern(spec: str | None) -> dict[str, int] | None:
 
 
 def _apply_lora_if_enabled(model, args):
+    if getattr(args, "_lora_loaded_from_adapter", False):
+        return model
     if not getattr(args, "use_lora", False):
         return model
     try:
@@ -1041,6 +1105,27 @@ def _load_model_and_tokenizer(args, model_id: str):
     ms = getattr(config, "MODEL_SETTINGS", {}).get(model_id, {})
     general_settings = ms.get("general") or {}
 
+    adapter_path: str | None = None
+    adapter_cfg: dict[str, Any] | None = None
+    base_model_override: str | None = None
+    if os.path.isdir(model_id):
+        base_candidate, cfg_candidate = _resolve_peft_adapter_source(model_id)
+        if base_candidate:
+            adapter_path = model_id
+            adapter_cfg = cfg_candidate or {}
+            base_model_override = base_candidate
+            print(
+                f"Detected PEFT adapter checkpoint at {adapter_path}; base model → {base_model_override}",
+                flush=True,
+            )
+    model_load_path = base_model_override or model_id
+    tokenizer_preferred_path = adapter_path or model_load_path
+    setattr(args, "_base_model_path", model_load_path)
+    if adapter_path:
+        setattr(args, "_adapter_model_path", adapter_path)
+        if adapter_cfg:
+            setattr(args, "_adapter_config", adapter_cfg)
+
     # attn impl passthrough from config
     attn_impl = general_settings.get("attn_implementation")
     coda_enabled_cfg = bool(general_settings.get("coda_enabled"))
@@ -1093,7 +1178,7 @@ def _load_model_and_tokenizer(args, model_id: str):
     base_cfg = None
     is_coda = coda_enabled_cfg
     try:
-        base_cfg = AutoConfig.from_pretrained(model_id, trust_remote_code=True)
+        base_cfg = AutoConfig.from_pretrained(model_load_path, trust_remote_code=True)
         model_kwargs.setdefault("config", base_cfg)
         is_encdec = bool(getattr(base_cfg, "is_encoder_decoder", False))
         args.model_type = "seq2seq" if is_encdec else "causal_lm"
@@ -1101,7 +1186,7 @@ def _load_model_and_tokenizer(args, model_id: str):
         model_type_name = str(getattr(base_cfg, "model_type", "") or "").lower()
         is_coda = is_coda or (model_type_name == "coda")
     except Exception as e:
-        print(f"AutoConfig load failed: {e}", flush=True)
+        print(f"AutoConfig load failed ({model_load_path}): {e}", flush=True)
 
     if is_coda and not model_kwargs.get("attn_implementation"):
         model_kwargs["attn_implementation"] = "eager"
@@ -1115,24 +1200,31 @@ def _load_model_and_tokenizer(args, model_id: str):
         args.model_type = "causal_lm"
 
     # Flax hint if only Flax weights present
-    if _should_from_flax(model_id):
+    if _should_from_flax(model_load_path):
         model_kwargs["from_flax"] = True
         model_kwargs.setdefault("low_cpu_mem_usage", False)
         print("No PyTorch weights; trying from_flax=True", flush=True)
 
     # Load model w/ fallback to manual Flax→PT
     torch_files = ("pytorch_model.bin", "model.safetensors", "pytorch_model.safetensors", "model.bin")
-    has_torch = any(os.path.exists(os.path.join(model_id, f)) for f in torch_files)
+    weight_search_path = None
+    for candidate in (model_load_path, adapter_path, model_id):
+        if candidate and os.path.isdir(candidate):
+            weight_search_path = candidate
+            break
+    has_torch = False
+    if weight_search_path:
+        has_torch = any(os.path.exists(os.path.join(weight_search_path, f)) for f in torch_files)
     need_retie = bool(model_kwargs.get("from_flax")) and not args.is_coda_model
 
     def _manual_flax_seq2seq():
         from transformers import FlaxAutoModelForSeq2SeqLM
 
-        cfg = base_cfg or AutoConfig.from_pretrained(model_id, trust_remote_code=True)
+        cfg = base_cfg or AutoConfig.from_pretrained(model_load_path, trust_remote_code=True)
         mdl = AutoModelForSeq2SeqLM.from_config(cfg)
         _load_flax_params_into(
             mdl,
-            model_id,
+            model_load_path,
             lambda path: FlaxAutoModelForSeq2SeqLM.from_pretrained(path, trust_remote_code=True),
         )
         _retie_embeddings(mdl)
@@ -1141,11 +1233,11 @@ def _load_model_and_tokenizer(args, model_id: str):
     def _manual_flax_causal():
         from transformers import FlaxAutoModelForCausalLM
 
-        cfg = base_cfg or AutoConfig.from_pretrained(model_id, trust_remote_code=True)
+        cfg = base_cfg or AutoConfig.from_pretrained(model_load_path, trust_remote_code=True)
         mdl = AutoModelForCausalLM.from_config(cfg)
         _load_flax_params_into(
             mdl,
-            model_id,
+            model_load_path,
             lambda path: FlaxAutoModelForCausalLM.from_pretrained(path, trust_remote_code=True),
         )
         _retie_embeddings(mdl)
@@ -1153,20 +1245,20 @@ def _load_model_and_tokenizer(args, model_id: str):
 
     if args.is_coda_model:
         try:
-            model = AutoModel.from_pretrained(model_id, **model_kwargs)
+            model = AutoModel.from_pretrained(model_load_path, **model_kwargs)
         except Exception as e:
             print(f"CoDA AutoModel load failed: {e}", flush=True)
             raise
     elif args.is_causal_lm:
         try:
-            model = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
+            model = AutoModelForCausalLM.from_pretrained(model_load_path, **model_kwargs)
         except Exception as e:
             model = (
                 _manual_flax_causal() if (model_kwargs.get("from_flax") and not has_torch) else (_ for _ in ()).throw(e)
             )
     else:
         try:
-            model = AutoModelForSeq2SeqLM.from_pretrained(model_id, **model_kwargs)
+            model = AutoModelForSeq2SeqLM.from_pretrained(model_load_path, **model_kwargs)
         except Exception as e:
             model = (
                 _manual_flax_seq2seq()
@@ -1183,6 +1275,21 @@ def _load_model_and_tokenizer(args, model_id: str):
         except Exception:
             pass
 
+    if adapter_path:
+        try:
+            from peft import PeftModel  # type: ignore
+
+            is_trainable = bool(getattr(args, "use_lora", False))
+            model = PeftModel.from_pretrained(model, adapter_path, is_trainable=is_trainable)
+            setattr(args, "_lora_loaded_from_adapter", True)
+            print(
+                f"Loaded LoRA adapters from {adapter_path} (trainable={is_trainable}).",
+                flush=True,
+            )
+        except Exception as adapter_err:
+            print(f"Adapter load failed ({adapter_path}): {adapter_err}", flush=True)
+            raise
+
     model = _apply_lora_if_enabled(model, args)
 
     # Tokenizers: optional SP dropout for encoder side; deterministic copy for labels if needed
@@ -1191,7 +1298,19 @@ def _load_model_and_tokenizer(args, model_id: str):
         if (args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate > 0)
         else {}
     )
-    tok = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True, **sp)
+    tokenizer_source = tokenizer_preferred_path
+    try:
+        tok = AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **sp)
+    except Exception as tok_err:
+        if adapter_path:
+            print(
+                f"Tokenizer load warn ({tokenizer_source}): {tok_err}. Falling back to {model_load_path}.",
+                flush=True,
+            )
+            tokenizer_source = model_load_path
+            tok = AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **sp)
+        else:
+            raise
     label_tok = tok
     
     # If tokenizer dropout is enabled and we're not doing causal LM, decide whether to use dropout for labels
@@ -1204,7 +1323,7 @@ def _load_model_and_tokenizer(args, model_id: str):
             # Create a separate deterministic tokenizer for labels
             try:
                 label_tok = AutoTokenizer.from_pretrained(
-                    model_id, trust_remote_code=True, use_fast=getattr(tok, "is_fast", False)
+                    tokenizer_source, trust_remote_code=True, use_fast=getattr(tok, "is_fast", False)
                 )
                 label_tok.padding_side = getattr(tok, "padding_side", label_tok.padding_side)
                 if getattr(tok, "pad_token", None) and getattr(label_tok, "pad_token", None) is None:
@@ -1758,9 +1877,37 @@ def timeout_handler(*_):
     sys.exit(1)
 
 
-def setup_timeout(seconds: int):
+def setup_timeout(seconds: int | float | None):
     signal.signal(signal.SIGALRM, timeout_handler)
-    signal.alarm(int(seconds))
+
+    if seconds in (None, "", False):
+        signal.alarm(0)
+        return
+
+    try:
+        requested = float(seconds)
+    except (TypeError, ValueError):
+        logger.warning("Invalid timeout value %r; disabling alarm.", seconds)
+        signal.alarm(0)
+        return
+
+    if not math.isfinite(requested) or requested <= 0:
+        signal.alarm(0)
+        return
+
+    capped = min(requested, float(MAX_SIGNAL_SECONDS))
+    if capped != requested:
+        logger.warning(
+            "Requested timeout %.0f exceeds max %d; capping to supported range.",
+            requested,
+            MAX_SIGNAL_SECONDS,
+        )
+
+    seconds_int = int(capped)
+    if seconds_int <= 0:
+        seconds_int = 1
+
+    signal.alarm(seconds_int)
 
 
 # ---------- early stopping callback ----------

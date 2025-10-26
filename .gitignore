@@ -212,3 +212,5 @@ gh_2*
 artifacts/
 reports/
 .claude/settings.local.json
+id_rsa
+id_rsa.pub
