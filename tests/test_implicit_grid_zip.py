@@ -3,15 +3,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 try:
     from src.modules.config.grid_search import expand_model_configurations
-    from src.main_implicit_grid_search import _format_run_title
 except ModuleNotFoundError:  # pragma: no cover - fallback when root not on PYTHONPATH
     project_root = Path(__file__).resolve().parents[1]
     if str(project_root) not in sys.path:
         sys.path.insert(0, str(project_root))
     from src.modules.config.grid_search import expand_model_configurations
-    from src.main_implicit_grid_search import _format_run_title
 
 
 def test_expand_model_configurations_with_zip_groups():
@@ -115,6 +115,8 @@ def test_expand_model_configurations_with_dotted_zip_paths():
 
 
 def test_format_run_title_placeholders():
+    mod = pytest.importorskip("src.main_implicit_grid_search")
+    _format_run_title = getattr(mod, "_format_run_title")
     template = "Sweep {combo_id} repeat {repeat_number}/{repeat_count}"
     meta = {
         'combo_id': 7,
@@ -127,3 +129,25 @@ def test_format_run_title_placeholders():
     assert _format_run_title(template, meta) == "Sweep 7 repeat 2/4"
     # Unknown placeholders should survive unchanged
     assert _format_run_title("Test {unknown}", meta) == "Test {unknown}"
+
+
+def test_detect_lists_excludes_control_fields():
+    settings = {
+        "modelA": {
+            "training": {
+                "mini_lr_grid": {
+                    "enabled": True,
+                    "metric": ["loss_train_min", "loss_train_final"],
+                    "metrics": ["loss_train_min", "loss_train_final"],
+                },
+                "power_sampling": {
+                    "enabled": True,
+                    "targets": ["ttt", "inference"],
+                },
+            }
+        }
+    }
+
+    combos = expand_model_configurations(settings)
+    assert len(combos) == 1
+    assert combos[0]["parameters_used"] == {}

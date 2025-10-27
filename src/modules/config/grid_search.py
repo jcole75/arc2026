@@ -15,6 +15,9 @@ def detect_list_parameters(model_settings: dict[str, Any]) -> dict[str, dict[str
         "scaling.phase_order",
         "training.lora.target_modules",
         "training.lora.modules_to_save",
+        "training.mini_lr_grid.metric",
+        "training.mini_lr_grid.metrics",
+        "training.power_sampling.targets",
     }
 
     def _collect_lists(section_name: str, node: dict[str, Any], prefix: list[str], sink: dict[str, list[Any]]):
