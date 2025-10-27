@@ -44,6 +44,13 @@ try:
     from .span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from .generation.graph_logits_processor import GraphConstrainedLogitsProcessor
     from .decode_graph import build_arc_decode_graph
+    from .generation.graph_nn_processor import GraphNNSequenceValidator
+    from .decode_graph import build_arc_decode_graph
+    from .graph_decode_nn import (
+        build_metadata_vector,
+        compute_prompt_vectors_from_model,
+        load_graph_nn_decoder,
+    )
     from .transformations import mix_augms
     from .quantization_utils import build_bitsandbytes_kwargs
 except Exception:
@@ -53,7 +60,13 @@ except Exception:
     from refine_utils import ensure_general_prompt_prefix
     from span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from generation.graph_logits_processor import GraphConstrainedLogitsProcessor
+    from generation.graph_nn_processor import GraphNNSequenceValidator
     from decode_graph import build_arc_decode_graph
+    from graph_decode_nn import (
+        build_metadata_vector,
+        compute_prompt_vectors_from_model,
+        load_graph_nn_decoder,
+    )
     from transformations import mix_augms
     from quantization_utils import build_bitsandbytes_kwargs
 
@@ -66,6 +79,8 @@ except Exception:  # pragma: no cover - optional import
         draw_grid_terminal = None
 
 logger = logging.getLogger(__name__)
+
+_GRAPH_NN_HELPERS: dict[str, Any] = {}
 
 MAX_SIGNAL_SECONDS = (1 << 31) - 1
 
@@ -131,8 +146,36 @@ class GenerationConfig:
     diffusion_alg_temp: float | None = None
     coda_quality_profile: str | None = None
     coda_quality_presets: dict | None = None
-    use_graph_decode: bool = False
-    graph_decode_enforce_header: bool = True
+    use_rule_graph: bool = False
+    rule_graph_enforce_header: bool = True
+    use_neural_graph: bool = False
+    graph_nn_checkpoint: str | None = None
+    graph_nn_min_confidence: float = 0.5
+    graph_nn_apply_after: int = 0
+
+    @property
+    def use_graph_decode(self) -> bool:  # backwards compatibility
+        return self.use_rule_graph
+
+    @use_graph_decode.setter
+    def use_graph_decode(self, value: bool) -> None:
+        self.use_rule_graph = bool(value)
+
+    @property
+    def graph_decode_enforce_header(self) -> bool:
+        return self.rule_graph_enforce_header
+
+    @graph_decode_enforce_header.setter
+    def graph_decode_enforce_header(self, value: bool) -> None:
+        self.rule_graph_enforce_header = bool(value)
+
+    @property
+    def use_graph_nn_decode(self) -> bool:
+        return self.use_neural_graph
+
+    @use_graph_nn_decode.setter
+    def use_graph_nn_decode(self, value: bool) -> None:
+        self.use_neural_graph = bool(value)
 
 
 @dataclass
@@ -309,6 +352,37 @@ def _build_graph_processor(tokenizer, cfg: GenerationConfig):
         graph=graph,
         tokenizer=tokenizer,
         eos_token_id=getattr(tokenizer, "eos_token_id", None),
+    )
+
+
+def _get_graph_nn_helper(cfg: GenerationConfig):
+    if not cfg.use_neural_graph:
+        return None
+    checkpoint = cfg.graph_nn_checkpoint
+    if not checkpoint:
+        logger.debug("Graph NN decode requested but no checkpoint resolved.")
+        return None
+    helper = _GRAPH_NN_HELPERS.get(checkpoint)
+    if helper is None:
+        helper = load_graph_nn_decoder(checkpoint)
+        if helper is None:
+            logger.warning("Graph NN decode disabled; failed to load checkpoint at %s", checkpoint)
+            return None
+        _GRAPH_NN_HELPERS[checkpoint] = helper
+    return helper
+
+
+def _build_graph_nn_processor(tokenizer, cfg: GenerationConfig, helper, prompt_vectors=None, metadata_vectors=None):
+    if helper is None:
+        return None
+    return GraphNNSequenceValidator(
+        helper=helper,
+        tokenizer=tokenizer,
+        min_confidence=cfg.graph_nn_min_confidence,
+        apply_after=cfg.graph_nn_apply_after,
+        eos_token_id=getattr(tokenizer, "eos_token_id", None),
+        prompt_vectors=prompt_vectors,
+        metadata_vectors=metadata_vectors,
     )
 
 
@@ -823,13 +897,21 @@ def multipredict_coda(
     prompts_for_batch,
     *,
     generation: GenerationConfig | None = None,
+    payloads_for_batch: list[dict[str, Any]] | None = None,
 ):
     if not prompts_for_batch:
         return []
     cfg = generation or GenerationConfig()
     if not hasattr(model, "diffusion_generate"):
         logger.warning("CoDA generation requested but model lacks diffusion_generate; falling back to causal LM path.")
-        return multipredict_causal_lm(model, tokenizer, device, prompts_for_batch, generation=cfg)
+        return multipredict_causal_lm(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=cfg,
+            payloads_for_batch=payloads_for_batch,
+        )
     max_prompt_length = cfg.max_input_length or cfg.max_length or 4096
     try:
         tokenized = tokenizer(
@@ -905,6 +987,7 @@ def multipredict_causal_lm(
     prompts_for_batch,
     *,
     generation: GenerationConfig | None = None,
+    payloads_for_batch: list[dict[str, Any]] | None = None,
 ):
     if not prompts_for_batch:
         return []
@@ -946,11 +1029,40 @@ def multipredict_causal_lm(
         if cfg.top_p and 0.0 < cfg.top_p < 1.0:
             gen_kwargs["top_p"] = float(cfg.top_p)
 
-    if cfg.use_graph_decode:
-        processor = _build_graph_processor(tokenizer, cfg)
-        processors = list(gen_kwargs.get("logits_processor", []))
-        processors.append(processor)
-        gen_kwargs["logits_processor"] = processors
+    logits_processors = list(gen_kwargs.get("logits_processor", []))
+    if cfg.use_rule_graph:
+        graph_processor = _build_graph_processor(tokenizer, cfg)
+        logits_processors.append(graph_processor)
+
+    helper = _get_graph_nn_helper(cfg)
+    if helper is not None:
+        prompt_vectors = compute_prompt_vectors_from_model(
+            model,
+            tokenizer,
+            prompts_for_batch,
+            device=device,
+            max_length=cfg.max_input_length,
+        )
+        metadata_vectors = [
+            build_metadata_vector(
+                (payloads_for_batch[i].get("base_key") if payloads_for_batch and i < len(payloads_for_batch) else ""),
+                (payloads_for_batch[i].get("decoder") if payloads_for_batch and i < len(payloads_for_batch) else {}),
+                prompts_for_batch[i],
+            )
+            for i in range(len(prompts_for_batch))
+        ]
+        nn_processor = _build_graph_nn_processor(
+            tokenizer,
+            cfg,
+            helper,
+            prompt_vectors=prompt_vectors,
+            metadata_vectors=metadata_vectors,
+        )
+        if nn_processor is not None:
+            logits_processors.append(nn_processor)
+
+    if logits_processors:
+        gen_kwargs["logits_processor"] = logits_processors
 
     with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
         sequences = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
@@ -970,14 +1082,29 @@ def multipredict(
     prompts_for_batch,
     *,
     generation: GenerationConfig | None = None,
+    payloads_for_batch: list[dict[str, Any]] | None = None,
 ):
     if not prompts_for_batch:
         return []
     cfg = generation or GenerationConfig()
     if cfg.generation_mode == "diffusion":
-        return multipredict_coda(model, tokenizer, device, prompts_for_batch, generation=cfg)
+        return multipredict_coda(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=cfg,
+            payloads_for_batch=payloads_for_batch,
+        )
     if cfg.is_causal_lm or cfg.model_type == "causal_lm":
-        return multipredict_causal_lm(model, tokenizer, device, prompts_for_batch, generation=cfg)
+        return multipredict_causal_lm(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=cfg,
+            payloads_for_batch=payloads_for_batch,
+        )
 
     try:
         tokenized = tokenizer(
@@ -1025,6 +1152,35 @@ def multipredict(
         processors = list(gen_kwargs.get("logits_processor", []))
         processors.append(processor)
         gen_kwargs["logits_processor"] = processors
+    if cfg.use_neural_graph:
+        helper = _get_graph_nn_helper(cfg)
+        if helper is not None:
+            prompt_vectors = compute_prompt_vectors_from_model(
+                model,
+                tokenizer,
+                prompts_for_batch,
+                device=device,
+                max_length=max_length,
+            )
+            metadata_vectors = [
+                build_metadata_vector(
+                    (payloads_for_batch[i].get("base_key") if payloads_for_batch and i < len(payloads_for_batch) else ""),
+                    (payloads_for_batch[i].get("decoder") if payloads_for_batch and i < len(payloads_for_batch) else {}),
+                    prompts_for_batch[i],
+                )
+                for i in range(len(prompts_for_batch))
+            ]
+            nn_processor = _build_graph_nn_processor(
+                tokenizer,
+                cfg,
+                helper,
+                prompt_vectors=prompt_vectors,
+                metadata_vectors=metadata_vectors,
+            )
+            if nn_processor is not None:
+                processors = list(gen_kwargs.get("logits_processor", []))
+                processors.append(nn_processor)
+                gen_kwargs["logits_processor"] = processors
 
     with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
         sequences = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
@@ -1043,6 +1199,7 @@ def multipredict_adaptive(
     *,
     generation: GenerationConfig,
     adaptive: AdaptiveConfig | None = None,
+    payloads_for_batch: list[dict[str, Any]] | None = None,
 ):
     if not prompts_for_batch:
         return []
@@ -1066,8 +1223,20 @@ def multipredict_adaptive(
     while index < total:
         size = min(cur_bs, total - index)
         subset = prompts_for_batch[index : index + size]
+        payload_subset = (
+            payloads_for_batch[index : index + size]
+            if payloads_for_batch is not None
+            else None
+        )
         try:
-            result = multipredict(model, tokenizer, device, subset, generation=current_generation)
+            result = multipredict(
+                model,
+                tokenizer,
+                device,
+                subset,
+                generation=current_generation,
+                payloads_for_batch=payload_subset,
+            )
             outputs.extend(result)
             index += size
             retries = 0
@@ -1255,10 +1424,40 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         coda_quality_presets=presets_copy,
     )
 
-    graph_settings = worker_settings.get("graph_decode") or {}
-    if isinstance(graph_settings, dict):
-        generation.use_graph_decode = bool(graph_settings.get("enabled", False))
-        generation.graph_decode_enforce_header = bool(graph_settings.get("enforce_header", generation.graph_decode_enforce_header))
+    constraints_block = worker_settings.get("graph_constraints") or {}
+    rule_settings = constraints_block.get("rule") if isinstance(constraints_block, dict) else None
+    if not isinstance(rule_settings, dict):
+        rule_settings = worker_settings.get("graph_decode") or {}
+    if isinstance(rule_settings, dict):
+        generation.use_rule_graph = bool(rule_settings.get("enabled", False))
+        generation.rule_graph_enforce_header = bool(rule_settings.get("enforce_header", generation.rule_graph_enforce_header))
+
+    neural_settings = constraints_block.get("neural") if isinstance(constraints_block, dict) else None
+    if not isinstance(neural_settings, dict):
+        neural_settings = worker_settings.get("graph_nn_decode") or {}
+    if isinstance(neural_settings, dict):
+        checkpoint = neural_settings.get("checkpoint_path")
+        enabled_flag = bool(neural_settings.get("enabled", False))
+        if enabled_flag and checkpoint and isinstance(checkpoint, str) and os.path.exists(checkpoint):
+            generation.use_neural_graph = True
+            generation.graph_nn_checkpoint = checkpoint
+            try:
+                generation.graph_nn_min_confidence = float(
+                    neural_settings.get("min_confidence", generation.graph_nn_min_confidence)
+                )
+            except (TypeError, ValueError):
+                pass
+            try:
+                generation.graph_nn_apply_after = int(
+                    neural_settings.get("apply_after_length", generation.graph_nn_apply_after)
+                )
+            except (TypeError, ValueError):
+                pass
+        else:
+            if enabled_flag and checkpoint and not os.path.exists(str(checkpoint)):
+                logger.warning("Graph NN decode requested but checkpoint missing: %s", checkpoint)
+            generation.use_neural_graph = False
+            generation.graph_nn_checkpoint = None
 
     if generation.generation_mode == "diffusion":
         presets = generation.coda_quality_presets or {}
@@ -1615,6 +1814,7 @@ def _execute_inference_batches(
             prompts,
             generation=generation_cfg,
             adaptive=adaptive_cfg,
+            payloads_for_batch=payloads,
         )
         baseline_batch = [row[:] for row in texts_batch]
         refine_inputs = _prepare_refine_inputs(refine_context, baseline_batch, texts_batch)

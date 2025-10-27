@@ -29,6 +29,7 @@ from .config import run_logging as _run_logging
 from .data_loader import load_data
 from .dataset_generator import make_datasets, prep_ttt_dataset
 from .distributed_executor import predict_distributed, train_distributed
+from .graph_decode_nn import train_graph_nn_decoder
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid
 from .pretraining_loader import PretrainingLoadError, load_pretraining_records
@@ -117,6 +118,130 @@ def _safe_gpu_clear() -> None:
     gc.collect()
     if torch and torch.cuda.is_available():
         torch.cuda.empty_cache()
+
+
+def _print_mini_lr_trial_table(trial_records: list[dict[str, Any]], metric_keys: list[str]) -> None:
+    if not trial_records:
+        return
+    headers = ["trial", "learning_rate", "metric", "status", "origin"]
+    rows: list[dict[str, str]] = []
+    metric_name = metric_keys[0] if metric_keys else "metric"
+    for record in trial_records:
+        lr_display = f"{record['learning_rate']:.6g}"
+        metric_value = record.get("metric")
+        metric_display = f"{metric_value:.6g}" if isinstance(metric_value, (int, float)) else "-"
+        rows.append(
+            {
+                "trial": str(record.get("sequence", "?")),
+                "learning_rate": lr_display,
+                "metric": metric_display,
+                "status": record.get("status", "-"),
+                "origin": record.get("origin", "-") or "-",
+            }
+        )
+    widths = {header: len(header) for header in headers}
+    for row in rows:
+        for header in headers:
+            widths[header] = max(widths[header], len(row[header]))
+    print("📊 Mini LR trial records:")
+    header_line = "   " + "  ".join(header.ljust(widths[header]) for header in headers)
+    print(header_line)
+    print("   " + "  ".join("-" * widths[header] for header in headers))
+    for row in rows:
+        print("   " + "  ".join(row[header].ljust(widths[header]) for header in headers))
+    print(f"   metric column uses: {metric_name}")
+
+
+def _maybe_generate_mini_lr_chart(
+    trial_records: list[dict[str, Any]],
+    best_info: dict[str, Any] | None,
+    interpolation_summary: dict[str, Any] | None,
+    metric_keys: list[str],
+) -> Path | None:
+    successful = [
+        record
+        for record in trial_records
+        if record.get("status") == "success" and isinstance(record.get("metric"), (int, float))
+    ]
+    if not successful:
+        return None
+    try:
+        import matplotlib.pyplot as plt  # type: ignore
+    except Exception as exc:
+        print(f"⚠️  Mini LR chart skipped (matplotlib unavailable: {exc})", file=sys.stderr)
+        return None
+    metric_name = metric_keys[0] if metric_keys else "metric"
+    lrs = np.array([float(entry["learning_rate"]) for entry in successful], dtype=float)
+    metrics = np.array([float(entry["metric"]) for entry in successful], dtype=float)
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    ax.scatter(lrs, metrics, color="#1f77b4", label="Trials", zorder=3)
+    ax.set_xscale("log")
+    ax.set_xlabel("Learning rate (log scale)")
+    ax.set_ylabel(metric_name)
+    ax.set_title("Mini LR Grid Search")
+    best_lr = float(best_info["learning_rate"]) if best_info and best_info.get("learning_rate") else None
+    best_metric = (
+        float(best_info["metric_value"]) if best_info and best_info.get("metric_value") is not None else None
+    )
+    if best_lr and best_metric is not None:
+        ax.scatter([best_lr], [best_metric], color="#d62728", marker="*", s=160, label="Selected LR", zorder=5)
+    elif best_lr:
+        ax.axvline(best_lr, color="#d62728", linestyle="--", linewidth=1.2, label="Selected LR", zorder=4)
+    if interpolation_summary and interpolation_summary.get("coefficients"):
+        coeffs = interpolation_summary["coefficients"]
+        try:
+            a, b, c = (float(coeffs[0]), float(coeffs[1]), float(coeffs[2]))
+        except Exception:
+            a = b = c = None
+        if a is not None:
+            lr_min = float(np.min(lrs))
+            lr_max = float(np.max(lrs))
+            lr_space = np.logspace(np.log10(lr_min), np.log10(lr_max), num=200)
+            log_lr = np.log10(lr_space)
+            curve = a * log_lr**2 + b * log_lr + c
+            ax.plot(lr_space, curve, color="#ff7f0e", linewidth=1.5, label="Quadratic fit", zorder=2)
+            predicted_lr = interpolation_summary.get("verification_learning_rate") or interpolation_summary.get(
+                "predicted_learning_rate"
+            )
+            predicted_metric = interpolation_summary.get("verification_metric")
+            if (
+                predicted_metric is None
+                and predicted_lr
+                and best_lr
+                and abs(predicted_lr - best_lr) / max(predicted_lr, 1e-12) < 1e-6
+                and best_metric is not None
+            ):
+                predicted_metric = best_metric
+            if predicted_lr and predicted_metric is not None:
+                ax.scatter(
+                    [predicted_lr],
+                    [predicted_metric],
+                    color="#2ca02c",
+                    marker="P",
+                    s=120,
+                    label="Interpolation verification",
+                    zorder=6,
+                )
+            elif predicted_lr:
+                ax.axvline(
+                    predicted_lr,
+                    color="#2ca02c",
+                    linestyle=":",
+                    linewidth=1.2,
+                    label="Interpolation prediction",
+                    zorder=4,
+                )
+    ax.grid(True, which="both", linestyle="--", linewidth=0.6, alpha=0.5)
+    ax.legend(loc="best")
+    out_dir = Path("artifacts") / "mini_lr_grid"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    timestamp = time.strftime("%Y%m%d_%H%M%S")
+    metric_safe = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in metric_name)
+    figure_path = out_dir / f"mini_lr_grid_{metric_safe}_{timestamp}.png"
+    fig.tight_layout()
+    fig.savefig(figure_path, dpi=160)
+    plt.close(fig)
+    return figure_path
 
 
 def _directory_has_model_weights(directory: str | None) -> bool:
@@ -1145,9 +1270,32 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
             "prune_factor": config.PRUNE_FACTOR if airv_enabled else 0.0,
         }
     )
-    graph_settings = _get_setting(model_settings, model_path, "graph_decode", "inference")
-    if isinstance(graph_settings, dict):
-        base_settings["graph_decode"] = graph_settings
+    graph_constraints = _get_setting(model_settings, model_path, "graph_constraints", "inference")
+    if isinstance(graph_constraints, dict):
+        rule_cfg = graph_constraints.get("rule")
+        neural_cfg = graph_constraints.get("neural")
+        base_settings["graph_constraints"] = {}
+        if isinstance(rule_cfg, dict):
+            base_settings["graph_constraints"]["rule"] = dict(rule_cfg)
+            base_settings["graph_decode"] = dict(rule_cfg)  # compatibility
+        if isinstance(neural_cfg, dict):
+            base_settings["graph_constraints"]["neural"] = dict(neural_cfg)
+            base_settings["graph_nn_decode"] = dict(neural_cfg)  # compatibility
+    else:
+        graph_settings = _get_setting(model_settings, model_path, "graph_decode", "inference")
+        if isinstance(graph_settings, dict):
+            base_settings.setdefault("graph_constraints", {})["rule"] = graph_settings
+            base_settings["graph_decode"] = graph_settings
+        graph_nn_general = _get_setting(model_settings, model_path, "graph_nn_decode", "general")
+        graph_nn_inference = _get_setting(model_settings, model_path, "graph_nn_decode", "inference")
+        merged_graph_nn: dict[str, Any] = {}
+        if isinstance(graph_nn_general, dict):
+            merged_graph_nn.update(graph_nn_general)
+        if isinstance(graph_nn_inference, dict):
+            merged_graph_nn.update(graph_nn_inference)
+        if merged_graph_nn:
+            base_settings.setdefault("graph_constraints", {})["neural"] = merged_graph_nn
+            base_settings["graph_nn_decode"] = merged_graph_nn
     return base_settings
 
 
@@ -2636,6 +2784,7 @@ def _run_ttt_mini_lr_grid(
         }
         if error_text:
             record["error"] = error_text
+        record["sequence"] = len(trial_records) + 1
         trial_records.append(record)
 
         keep_dir = False
@@ -2755,6 +2904,10 @@ def _run_ttt_mini_lr_grid(
         )
     )
     print(summary)
+    _print_mini_lr_trial_table(trial_records, metric_keys)
+    chart_path = _maybe_generate_mini_lr_chart(trial_records, best_info, interpolation_summary, metric_keys)
+    if chart_path:
+        print(f"📈 Mini LR chart saved to: {chart_path}")
 
     best_path = Path(best_info["path"])
     _copy_best_reload_path(best_path, Path(config.RELOAD_PATH))
@@ -2782,6 +2935,81 @@ def _run_ttt_mini_lr_grid(
         best_metrics["mini_lr_grid"]["interpolation"] = interpolation_summary
     return True, best_metrics, best_info, trial_records
 
+
+def _merge_graph_nn_settings(mc: ModelContext) -> dict[str, Any]:
+    merged: dict[str, Any] = {}
+    for section in ("general", "training"):
+        try:
+            constraints = mc.get("graph_constraints", section, None)
+        except Exception:
+            constraints = None
+        if isinstance(constraints, dict):
+            neural_cfg = constraints.get("neural")
+            if isinstance(neural_cfg, dict):
+                merged.update(neural_cfg)
+                continue
+        try:
+            legacy = mc.get("graph_nn_decode", section, None)
+        except Exception:
+            legacy = None
+        if isinstance(legacy, dict):
+            merged.update(legacy)
+    return merged
+
+
+def _finalize_ttt_with_graph_nn(mc: ModelContext, train_ds, metrics: dict[str, Any] | None) -> dict[str, Any] | None:
+    graph_cfg = _merge_graph_nn_settings(mc)
+    if not graph_cfg or not graph_cfg.get("enabled"):
+        return metrics
+    if not graph_cfg.get("train_during_ttt", True):
+        return metrics
+
+    summary = train_graph_nn_decoder(train_ds, graph_cfg, config.RELOAD_PATH, model_path=config.RELOAD_PATH)
+    inference_block = mc.settings.setdefault("inference", {}) if isinstance(mc.settings, dict) else {}
+    general_block = mc.settings.setdefault("general", {}) if isinstance(mc.settings, dict) else {}
+
+    if summary.get("success"):
+        checkpoint = summary.get("checkpoint_path")
+        if checkpoint:
+            print(
+                "✅ Graph NN decoder trained: "
+                f"{summary.get('total_samples', 'n/a')} samples, checkpoint={checkpoint}"
+            )
+            graph_nn_inference = {k: v for k, v in graph_cfg.items() if k != "ttt"}
+            graph_nn_inference["enabled"] = True
+            graph_nn_inference["checkpoint_path"] = checkpoint
+            inference_block.setdefault("graph_constraints", {})["neural"] = graph_nn_inference
+            inference_block["graph_nn_decode"] = graph_nn_inference  # legacy alias
+
+            graph_nn_general = dict(graph_cfg)
+            graph_nn_general["enabled"] = True
+            general_block.setdefault("graph_constraints", {})["neural"] = graph_nn_general
+            general_block["graph_nn_decode"] = graph_nn_general  # legacy alias
+
+            if isinstance(metrics, dict):
+                metrics.setdefault("graph_nn_decode", {}).update(
+                    {
+                        "checkpoint_path": checkpoint,
+                        "positive_examples": summary.get("positive_examples"),
+                        "total_samples": summary.get("total_samples"),
+                        "steps": summary.get("steps"),
+                        "feature_source": summary.get("feature_source"),
+                    }
+                )
+    else:
+        reason = summary.get("reason", "unspecified reason")
+        print(f"⚠️ Graph NN decoder training skipped: {reason}")
+        graph_nn_inference = dict((inference_block.get("graph_constraints") or {}).get("neural") or inference_block.get("graph_nn_decode") or {})
+        graph_nn_inference["enabled"] = False
+        graph_nn_inference.pop("checkpoint_path", None)
+        inference_block.setdefault("graph_constraints", {})["neural"] = graph_nn_inference
+        inference_block["graph_nn_decode"] = graph_nn_inference
+        graph_nn_general = dict((general_block.get("graph_constraints") or {}).get("neural") or general_block.get("graph_nn_decode") or {})
+        graph_nn_general["enabled"] = False
+        general_block.setdefault("graph_constraints", {})["neural"] = graph_nn_general
+        general_block["graph_nn_decode"] = graph_nn_general
+
+    return metrics
 
 
 def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> tuple[bool, dict[str, Any] | None]:
@@ -2894,6 +3122,7 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
                             cleanup_directories([str(best_path)])
                     if success:
                         print("TTT successful. Using:", config.RELOAD_PATH)
+                        metrics = _finalize_ttt_with_graph_nn(mc, train_ds, metrics)
                     else:
                         print("TTT mini grid search failed to produce a model.", file=sys.stderr)
                     _safe_gpu_clear()
@@ -2904,6 +3133,7 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
     try:
         metrics = train_distributed(mc.model_path, train_ds, config.RELOAD_PATH, args)
         print("TTT successful. Using:", config.RELOAD_PATH)
+        metrics = _finalize_ttt_with_graph_nn(mc, train_ds, metrics)
         return True, metrics
     except Exception as e:
         msg = f"TTT failed for {mc.model_basename}: {e}"

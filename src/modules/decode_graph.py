@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 import string
 from typing import Optional, Sequence, Set
@@ -20,7 +20,7 @@ class Stage(Enum):
 
 
 HEADER_DIGITS = set(string.digits)
-DEFAULT_SYMBOLS = set(string.digits + string.ascii_lowercase + string.ascii_uppercase)
+DEFAULT_SYMBOLS = set(string.digits)
 
 
 @dataclass
@@ -36,6 +36,9 @@ class DecodeState:
     row_index: int = 0
     col_index: int = 0
     complete_rows: int = 0
+    palette_sequence: list[str] = field(default_factory=list)
+    encountered_order: list[str] = field(default_factory=list)
+    encountered_set: Set[str] = field(default_factory=set)
 
     def copy(self) -> "DecodeState":
         return DecodeState(
@@ -50,6 +53,9 @@ class DecodeState:
             row_index=self.row_index,
             col_index=self.col_index,
             complete_rows=self.complete_rows,
+            palette_sequence=list(self.palette_sequence),
+            encountered_order=list(self.encountered_order),
+            encountered_set=set(self.encountered_set),
         )
 
 
@@ -61,11 +67,15 @@ class ArcDecodeGraph:
         allow_trailing_period: bool = True,
         enforce_header_consistency: bool = True,
     ) -> None:
+        char_pool: Set[str] = set(DEFAULT_SYMBOLS)
         if symbol_candidates:
-            candidates = {c for c in symbol_candidates if isinstance(c, str) and c}
-            self.symbol_candidates: Set[str] = {c[0] for c in candidates}
-        else:
-            self.symbol_candidates = set(DEFAULT_SYMBOLS)
+            for candidate in symbol_candidates:
+                if not isinstance(candidate, str):
+                    continue
+                for ch in candidate:
+                    if ch.isdigit() or ch.isalpha():
+                        char_pool.add(ch)
+        self.symbol_candidates = char_pool
         self.allow_trailing_period = allow_trailing_period
         self.enforce_header_consistency = enforce_header_consistency
 
@@ -85,7 +95,7 @@ class ArcDecodeGraph:
                 allowed.add(" ")
             return allowed
         if stage == Stage.ROW_CONTENT:
-            palette = set(state.palette_str) if state.palette_str else self.symbol_candidates
+            palette = set(state.palette_sequence) if state.palette_sequence else self.symbol_candidates
             return palette
         if stage == Stage.ROW_SEPARATOR:
             return {" "}
@@ -94,7 +104,9 @@ class ArcDecodeGraph:
         return set()
 
     def is_terminal(self, state: DecodeState) -> bool:
-        return state.stage in {Stage.END_READY, Stage.DONE}
+        if state.stage not in {Stage.END_READY, Stage.DONE}:
+            return False
+        return len(state.encountered_order) == len(state.palette_sequence)
 
     def advance(self, state: DecodeState, char: str) -> Optional[DecodeState]:
         if len(char) != 1:
@@ -138,20 +150,37 @@ class ArcDecodeGraph:
             if char == " ":
                 if not state.palette_str:
                     return None
+                if not nxt.palette_sequence:
+                    nxt.palette_sequence = list(nxt.palette_str)
                 nxt.stage = Stage.ROW_CONTENT
                 nxt.row_index = 0
                 nxt.col_index = 0
+                nxt.encountered_order = []
+                nxt.encountered_set = set()
             else:
+                if char in nxt.palette_sequence:
+                    return None
                 nxt.palette_str += char
+                nxt.palette_sequence.append(char)
             return nxt
 
         if stage == Stage.ROW_CONTENT:
+            if char not in nxt.palette_sequence:
+                return None
+            if char not in nxt.encountered_set:
+                expected_index = len(nxt.encountered_order)
+                if expected_index >= len(nxt.palette_sequence) or char != nxt.palette_sequence[expected_index]:
+                    return None
+                nxt.encountered_order.append(char)
+                nxt.encountered_set.add(char)
             nxt.col_index += 1
             if nxt.expected_cols is not None and nxt.col_index > nxt.expected_cols:
                 return None
             if nxt.expected_cols is not None and nxt.col_index == nxt.expected_cols:
                 nxt.complete_rows += 1
                 if nxt.expected_rows is not None and nxt.complete_rows == nxt.expected_rows:
+                    if len(nxt.encountered_order) != len(nxt.palette_sequence):
+                        return None
                     nxt.stage = Stage.END_READY if self.allow_trailing_period else Stage.DONE
                 else:
                     nxt.stage = Stage.ROW_SEPARATOR
@@ -207,4 +236,3 @@ def build_arc_decode_graph(
         allow_trailing_period=allow_trailing_period,
         enforce_header_consistency=enforce_header_consistency,
     )
-

@@ -19,7 +19,7 @@ class DummyTokenizer:
         self.mapping = mapping
         self.eos_token_id = eos_token_id
 
-    def decode(self, ids, skip_special_tokens: bool = True) -> str:  # noqa: D401
+    def decode(self, ids, skip_special_tokens: bool = True, **_: object) -> str:  # noqa: D401
         if isinstance(ids, torch.Tensor):
             ids_iter = ids.tolist()
         else:
@@ -60,3 +60,20 @@ def test_processor_marks_invalid_sequence():
     assert torch.all(updated[0, 1:] == torch.finfo(scores.dtype).min)  # non-eos forced to -inf
     assert updated[0, 0] == 0.0
 
+
+def test_processor_rejects_palette_out_of_order_usage():
+    processor = _build_dummy_processor(eos_token_id=0)
+    # Encodes "5 2 2 01 10 01" (first grid usage is "1" before "0")
+    ids = torch.tensor([[1, 2, 3, 2, 3, 2, 4, 5, 2, 5, 4, 2, 4, 5]])
+    scores = torch.zeros(ids.size(0), 6, dtype=torch.float32)
+    processor(ids, scores)
+    assert processor.sequence_states[0].failed
+
+
+def test_processor_rejects_unused_palette_symbol():
+    processor = _build_dummy_processor(eos_token_id=0)
+    # Encodes "5 2 2 01 00 00" (palette declares "1" but grid never uses it)
+    ids = torch.tensor([[1, 2, 3, 2, 3, 2, 4, 5, 2, 4, 4, 2, 4, 4]])
+    scores = torch.zeros(ids.size(0), 6, dtype=torch.float32)
+    processor(ids, scores)
+    assert processor.sequence_states[0].failed

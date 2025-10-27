@@ -643,8 +643,11 @@ def prep_ttt_dataset(ttt_items: list[dict], test_size: float):
         dataset_dict = {
             "prompt": [item["prompt"] for item in ttt_items],
             "correct_answer": [item["target"] for item in ttt_items],
-            # Note: task_key and augmentation excluded to avoid tensor conversion issues during training
         }
+        if any("task_key" in item for item in ttt_items):
+            dataset_dict["task_key"] = [item.get("task_key", "") for item in ttt_items]
+        if any("augmentation" in item for item in ttt_items):
+            dataset_dict["augmentation"] = [item.get("augmentation") for item in ttt_items]
     else:
         # Legacy tuple format
         dataset_dict = {"prompt": [item[0] for item in ttt_items], "correct_answer": [item[1] for item in ttt_items]}

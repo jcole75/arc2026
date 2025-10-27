@@ -23,9 +23,26 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_target_length": 800,
         "max_generation_length": 800,
         "enable_token_filtering": True,  # Enable token filtering completely for this model
-        "graph_decode": {
-            "enabled": False,
-            "enforce_header": True,
+        "graph_constraints": {
+            "rule": {
+                "enabled": False,
+                "enforce_header": True,
+            },
+            "neural": {
+                "enabled": False,
+                "train_during_ttt": True,
+                "min_confidence": 0.55,
+                "apply_after_length": 48,
+                "checkpoint_name": "graph_nn_decoder.pt",
+                "ttt": {
+                    "max_epochs": 2,
+                    "learning_rate": 5e-4,
+                    "batch_size": 64,
+                    "min_examples": 256,
+                    "max_examples": 4096,
+                    "negatives_per_positive": 2,
+                },
+            },
         },
         "tokenizer_dropout": {
             "train": {
@@ -106,7 +123,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "enabled": False,
+            "enabled": [True, False],
             "targets": ["ttt", "inference"],
             "power": 1.15,
             "burn_in": 64,
@@ -115,10 +132,10 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.00001,
-        "use_swp": [True, False],
+        "use_swp": False,
         "swp_scale": 0.1,
         "swp_step_interval": 30,
-        "swp_apply_at_start": [True, False],
+        "swp_apply_at_start": True,
         # "use_swp": [True, False],
         # "swp_scale": [0.1, 0.5, 1.0],
         # "swp_step_interval": [1,5, 10],
@@ -147,7 +164,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 20,
+        "eval_batch_size": 25,
         "num_beams": 4,
         "num_return_sequences": 4,
         "top_k": 50,
