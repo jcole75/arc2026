@@ -3040,6 +3040,10 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
     raw_grid_cfg = mc.settings.get("training", {}).get("mini_lr_grid") if isinstance(mc.settings, dict) else None
     grid_cfg = _resolve_mini_lr_grid_config(mc)
     base_lr_value = _coerce_float_value(args.get("learning_rate"))
+
+    allowed_columns = {"prompt", "correct_answer"}
+    extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
+    train_ds_core = train_ds.remove_columns(extra_columns) if extra_columns else train_ds
     if grid_cfg:
         if base_lr_value is None:
             print("⚠️  Mini LR grid requested but base learning rate is missing; skipping sweep.", file=sys.stderr)
@@ -3057,7 +3061,7 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
                     or grid_cfg.get("max_examples")
                     or grid_cfg.get("sample_size")
                 )
-                grid_train_ds = _limit_lr_grid_dataset(train_ds, subset_limit)
+                grid_train_ds = _limit_lr_grid_dataset(train_ds_core, subset_limit)
                 if subset_limit and subset_limit > 0:
                     try:
                         actual_len = len(grid_train_ds)  # type: ignore[arg-type]
@@ -3095,7 +3099,7 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
                             final_args["max_steps"] = -1
                         final_metrics = None
                         try:
-                            final_metrics = train_distributed(mc.model_path, train_ds, config.RELOAD_PATH, final_args)
+                            final_metrics = train_distributed(mc.model_path, train_ds_core, config.RELOAD_PATH, final_args)
                             print("TTT (final) successful. Using:", config.RELOAD_PATH)
                             if isinstance(mini_metrics, dict):
                                 mini_metrics["finalize_full_run"] = {
@@ -3131,7 +3135,7 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
         print("⚠️  Mini LR grid configured but disabled; skipping sweep.", file=sys.stderr)
 
     try:
-        metrics = train_distributed(mc.model_path, train_ds, config.RELOAD_PATH, args)
+        metrics = train_distributed(mc.model_path, train_ds_core, config.RELOAD_PATH, args)
         print("TTT successful. Using:", config.RELOAD_PATH)
         metrics = _finalize_ttt_with_graph_nn(mc, train_ds, metrics)
         return True, metrics
