@@ -16,6 +16,11 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 try:
+    from tqdm.auto import tqdm
+except Exception:  # pragma: no cover - optional dependency
+    tqdm = None
+
+try:
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 except Exception:  # pragma: no cover - transformers optional in tests
     AutoModelForSeq2SeqLM = None  # type: ignore[assignment]
@@ -162,8 +167,12 @@ def _compute_prompt_vectors_with_model(
 
     vectors: list[list[float]] = []
     bs = max(1, batch_size)
+    iterator = range(0, len(prompts), bs)
+    if tqdm is not None:
+        total_batches = math.ceil(len(prompts) / bs)
+        iterator = tqdm(iterator, desc="GraphNN Prompt Embedding", leave=False, total=total_batches)
     with torch.no_grad():
-        for start in range(0, len(prompts), bs):
+        for start in iterator:
             chunk = prompts[start : start + bs]
             tokenized = tokenizer(
                 chunk,
@@ -196,6 +205,8 @@ def _compute_prompt_vectors_with_model(
             denom = mask.sum(dim=1).clamp_min(1.0)
             pooled = pooled / denom
             vectors.extend(pooled.cpu().tolist())
+    if tqdm is not None and hasattr(iterator, "close"):
+        iterator.close()
     return vectors, "encoder"
 
 
@@ -477,7 +488,10 @@ def train_graph_nn_decoder(
         print("ℹ️ Graph NN decoder using fallback prompt embeddings (hash pooling).")
     else:
         device_label = "cpu" if embed_device.type == "cpu" else "cuda"
-        print(f"ℹ️ Graph NN decoder prompt embeddings sourced from {feature_source} encoder on {device_label} with batch_size={embed_batch_size}.")
+        print(
+            "ℹ️ Graph NN decoder prompt embeddings sourced from %s encoder on %s with batch_size=%d."
+            % (feature_source, device_label, embed_batch_size)
+        )
 
     metadata_vectors = [
         build_metadata_vector(task_key, augmentation, prompt)
@@ -527,12 +541,19 @@ def train_graph_nn_decoder(
 
     history: list[dict[str, float]] = []
     total_steps = 0
-    for epoch in range(max(1, settings.max_epochs)):
+    total_epochs = max(1, settings.max_epochs)
+    epoch_iter = range(total_epochs)
+    if tqdm is not None:
+        epoch_iter = tqdm(epoch_iter, desc="GraphNN Epoch", leave=False)
+    for epoch_index in epoch_iter:
         model.train()
         epoch_loss = 0.0
         epoch_correct = 0
         epoch_total = 0
-        for tokens, mask, prompt_vecs, metadata_vecs, labels in dataloader:
+        batch_iter = dataloader
+        if tqdm is not None:
+            batch_iter = tqdm(dataloader, desc=f"GraphNN Train e{epoch_index + 1}", leave=False)
+        for tokens, mask, prompt_vecs, metadata_vecs, labels in batch_iter:
             tokens = tokens.to(device)
             mask = mask.to(device)
             prompt_vecs = prompt_vecs.to(device)
@@ -554,9 +575,19 @@ def train_graph_nn_decoder(
             epoch_loss += loss.item() * labels.numel()
             total_steps += 1
 
+        if tqdm is not None and hasattr(batch_iter, "close"):
+            batch_iter.close()
+
         avg_loss = epoch_loss / max(1, epoch_total)
         accuracy = epoch_correct / max(1, epoch_total)
-        history.append({"epoch": epoch + 1, "loss": avg_loss, "accuracy": accuracy})
+        history.append({"epoch": epoch_index + 1, "loss": avg_loss, "accuracy": accuracy})
+        msg = (
+            f"ℹ️ Graph NN decoder epoch {epoch_index + 1}/{total_epochs}: "
+            f"loss={avg_loss:.4f}, accuracy={accuracy:.2%}"
+        )
+        print(msg)
+        if tqdm is not None and hasattr(epoch_iter, "set_postfix"):
+            epoch_iter.set_postfix({"loss": f"{avg_loss:.4f}", "acc": f"{accuracy:.2%}"})
 
     model.eval()
     checkpoint_path = os.path.join(output_dir, settings.checkpoint_name)
