@@ -1267,6 +1267,7 @@ def multipredict_adaptive(
                 index=index,
                 retries=retries,
                 max_retries=max_retries,
+                subset_prompts=subset,
             )
             if handled:
                 continue
@@ -1320,6 +1321,7 @@ def _handle_non_oom_generation_error(
     index: int,
     retries: int,
     max_retries: int,
+    subset_prompts: list[str] | None = None,
 ):
     model_identifier = id(model)
     if current_generation.use_mixed_precision and not mp_fallback_used:
@@ -1353,6 +1355,16 @@ def _handle_non_oom_generation_error(
         getattr(model, "name_or_path", model.__class__.__name__),
         exc,
         exc_info=True,
+    )
+    if subset_prompts:
+        logger.debug("Failed prompts sample: %s", subset_prompts[:min(3, len(subset_prompts))])
+    logger.debug(
+        "Generation failure config: use_rule_graph=%s use_neural_graph=%s checkpoint=%s min_conf=%.3f apply_after=%d",
+        current_generation.use_rule_graph,
+        current_generation.use_neural_graph,
+        current_generation.graph_nn_checkpoint,
+        current_generation.graph_nn_min_confidence,
+        current_generation.graph_nn_apply_after,
     )
     outputs.extend([["ERROR_GENERATING"] * nrs for _ in range(size)])
     index += size
