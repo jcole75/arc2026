@@ -1121,6 +1121,8 @@ def multipredict(
         empty = [""] * int(cfg.num_return_sequences)
         return [empty for _ in prompts_for_batch]
 
+    max_prompt_length = cfg.max_input_length
+
     gen_kwargs = {
         "max_new_tokens": cfg.max_generation_length,
         "num_beams": int(cfg.num_beams),
@@ -1160,7 +1162,7 @@ def multipredict(
                 tokenizer,
                 prompts_for_batch,
                 device=device,
-                max_length=max_length,
+                max_length=max_prompt_length,
             )
             metadata_vectors = [
                 build_metadata_vector(
