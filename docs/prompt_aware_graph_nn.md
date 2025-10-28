@@ -35,5 +35,6 @@
 - ✅ Implemented prompt-aware graph NN training that loads encoder features, fuses metadata, and saves prompt/metadata dimensions.
 - ✅ Wired `_finalize_ttt_with_graph_nn` to train during TTFT and push checkpoints/thresholds into inference settings via `graph_constraints.neural`.
 - ✅ Updated inference worker to compute prompt embeddings on the fly, build metadata vectors, and feed them into a prompt-aware logits processor.
+- ✅ Added `prompt_embed_batch_size` and `prompt_embed_device` knobs so prompt embedding extraction can be throttled or redirected to CPU when GPU memory is limited.
 - ✅ Extended tests covering deterministic graph constraints and neural scaffold smoke paths.
 - ⏳ Future work: richer cross-attention fusion, structured telemetry, causal LM support.

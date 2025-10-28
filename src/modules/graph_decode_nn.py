@@ -456,18 +456,28 @@ def train_graph_nn_decoder(
         paired = rng.sample(paired, settings.max_examples)
 
     prompts_sampled = [p for p, *_ in paired]
+    embed_batch_size = int(graph_nn_cfg.get("prompt_embed_batch_size", max(1, settings.batch_size // 2)))
+    embed_device_cfg = str(graph_nn_cfg.get("prompt_embed_device", "") or "").strip().lower()
+    if embed_device_cfg == "cpu":
+        embed_device = torch.device("cpu")
+    elif embed_device_cfg == "cuda" and torch.cuda.is_available():
+        embed_device = torch.device("cuda")
+    else:
+        embed_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
     prompt_vectors, feature_source = _compute_prompt_vectors_with_model(
         prompts_sampled,
         model_path,
-        batch_size=max(1, settings.batch_size // 2),
-        device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
+        batch_size=embed_batch_size,
+        device=embed_device,
     )
     if not prompt_vectors:
         return {"success": False, "reason": "prompt_embedding_failure"}
     if feature_source == "fallback":
         print("ℹ️ Graph NN decoder using fallback prompt embeddings (hash pooling).")
     else:
-        print(f"ℹ️ Graph NN decoder prompt embeddings sourced from {feature_source} encoder.")
+        device_label = "cpu" if embed_device.type == "cpu" else "cuda"
+        print(f"ℹ️ Graph NN decoder prompt embeddings sourced from {feature_source} encoder on {device_label} with batch_size={embed_batch_size}.")
 
     metadata_vectors = [
         build_metadata_vector(task_key, augmentation, prompt)

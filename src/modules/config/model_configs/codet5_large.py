@@ -29,11 +29,13 @@ MODEL_CONFIG: dict[str, Any] = {
                 "enforce_header": True,
             },
             "neural": {
-                "enabled": True,
+                "enabled": False,
                 "train_during_ttt": True,
                 "min_confidence": 0.55,
                 "apply_after_length": 48,
                 "checkpoint_name": "graph_nn_decoder.pt",
+                "prompt_embed_batch_size": 16,
+                "prompt_embed_device": "cuda",
                 "ttt": {
                     "max_epochs": 2,
                     "learning_rate": 5e-4,
@@ -63,13 +65,13 @@ MODEL_CONFIG: dict[str, Any] = {
         "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
         "mini_lr_grid": {
             "enabled": True,
-            "num_trials": 4,
+            "num_trials": 5,
             "min": 2e-6,
             "max": 5e-4,
             "spacing": "log",
             "metric": ["loss_train_min", "loss_train_final"],
             "ttt_items": 120,
-            "max_steps": 6,
+            "max_steps": 10,
             "interpolation": "quadratic", # None
             "interpolation_verify": True,
             "interpolation_min_rel_distance": 0.05,

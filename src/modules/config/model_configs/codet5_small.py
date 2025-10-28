@@ -25,20 +25,22 @@ MODEL_CONFIG: dict[str, Any] = {
         "enable_token_filtering": True,  # Enable token filtering completely for this model
         "graph_constraints": {
             "rule": {
-                "enabled": False,
+                "enabled": True,
                 "enforce_header": True,
             },
             "neural": {
-                "enabled": False,
+                "enabled": [True, False],
                 "train_during_ttt": True,
                 "min_confidence": 0.55,
-                "apply_after_length": 48,
-                "checkpoint_name": "graph_nn_decoder.pt",
-                "ttt": {
-                    "max_epochs": 2,
-                    "learning_rate": 5e-4,
-                    "batch_size": 64,
-                    "min_examples": 256,
+            "apply_after_length": 48,
+            "checkpoint_name": "graph_nn_decoder.pt",
+            "prompt_embed_batch_size": 16,
+            "prompt_embed_device": "cuda",
+            "ttt": {
+                "max_epochs": 2,
+                "learning_rate": 5e-4,
+                "batch_size": 64,
+                "min_examples": 256,
                     "max_examples": 4096,
                     "negatives_per_positive": 2,
                 },
@@ -123,7 +125,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "enabled": [True, False],
+            "enabled": False,
             "targets": ["ttt", "inference"],
             "power": 1.15,
             "burn_in": 64,
