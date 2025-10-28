@@ -68,8 +68,8 @@ MODEL_CONFIG: dict[str, Any] = {
             "max": 5e-4,
             "spacing": "log",
             "metric": ["loss_train_min", "loss_train_final"],
-            "ttt_items": 50,
-            "max_steps": 3,
+            "ttt_items": 120,
+            "max_steps": 6,
             "interpolation": "quadratic", # None
             "interpolation_verify": True,
             "interpolation_min_rel_distance": 0.05,

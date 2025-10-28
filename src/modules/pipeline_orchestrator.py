@@ -129,7 +129,21 @@ def _print_mini_lr_trial_table(trial_records: list[dict[str, Any]], metric_keys:
     for record in trial_records:
         lr_display = f"{record['learning_rate']:.6g}"
         metric_value = record.get("metric")
-        metric_display = f"{metric_value:.6g}" if isinstance(metric_value, (int, float)) else "-"
+        metric_source = record.get("metric_source")
+        metric_details = record.get("metric_details")
+        if not isinstance(metric_value, (int, float)) and isinstance(metric_details, dict):
+            for key in metric_keys:
+                if key in metric_details:
+                    metric_value = metric_details[key]
+                    if not metric_source:
+                        metric_source = key
+                    break
+        if isinstance(metric_value, (int, float)):
+            metric_display = f"{metric_value:.6g}"
+            if metric_source and metric_keys and metric_source != metric_keys[0]:
+                metric_display += f" ({metric_source})"
+        else:
+            metric_display = "-"
         rows.append(
             {
                 "trial": str(record.get("sequence", "?")),
@@ -149,6 +163,32 @@ def _print_mini_lr_trial_table(trial_records: list[dict[str, Any]], metric_keys:
     print("   " + "  ".join("-" * widths[header] for header in headers))
     for row in rows:
         print("   " + "  ".join(row[header].ljust(widths[header]) for header in headers))
+    for record in trial_records:
+        extra_parts: list[str] = []
+        details = record.get("metric_details")
+        if isinstance(details, dict) and details:
+            detail_bits: list[str] = []
+            seen_keys: set[str] = set()
+            for key in metric_keys:
+                if key in details and key not in seen_keys:
+                    detail_bits.append(f"{key}={details[key]:.6g}")
+                    seen_keys.add(key)
+            for key, value in details.items():
+                if key in seen_keys:
+                    continue
+                if isinstance(value, (int, float)):
+                    detail_bits.append(f"{key}={value:.6g}")
+            if detail_bits:
+                extra_parts.append("metrics: " + ", ".join(detail_bits))
+        if not isinstance(record.get("metric"), (int, float)):
+            available = record.get("metric_keys_available")
+            if isinstance(available, list) and available:
+                preview = ", ".join(str(item) for item in available[:8])
+                if len(available) > 8:
+                    preview += ", …"
+                extra_parts.append(f"available keys: {preview}")
+        for part in extra_parts:
+            print(f"   ↳ trial {record.get('sequence', '?')}: {part}")
     print(f"   metric column uses: {metric_name}")
 
 
@@ -2684,8 +2724,8 @@ def _resolve_lr_grid_metric_keys(grid_cfg: dict[str, Any]) -> list[str]:
     return keys
 
 
-def _extract_metric_value(metrics: dict[str, Any] | None, metric_keys: list[str]) -> float | None:
-    if not metrics or not isinstance(metrics, dict):
+def _resolve_metric_candidate(metrics: dict[str, Any], key: str) -> float | None:
+    if not isinstance(metrics, dict):
         return None
 
     def _get_nested_value(blob: dict[str, Any], dotted_key: str) -> Any:
@@ -2698,17 +2738,29 @@ def _extract_metric_value(metrics: dict[str, Any] | None, metric_keys: list[str]
             current = current[part]
         return current
 
+    candidate = metrics.get(key) if "." not in key else _get_nested_value(metrics, key)
+    if candidate is None:
+        return None
+    if isinstance(candidate, (int, float)):
+        return float(candidate)
+    if isinstance(candidate, str):
+        stripped = candidate.strip()
+        if not stripped:
+            return None
+        try:
+            return float(stripped)
+        except Exception:
+            return None
+    return None
+
+
+def _extract_metric_value(metrics: dict[str, Any] | None, metric_keys: list[str]) -> float | None:
+    if not metrics or not isinstance(metrics, dict):
+        return None
     for key in metric_keys:
-        candidate = metrics.get(key) if "." not in key else _get_nested_value(metrics, key)
-        if candidate is None:
-            continue
-        if isinstance(candidate, (int, float)):
-            return float(candidate)
-        if isinstance(candidate, str):
-            try:
-                return float(candidate.strip())
-            except Exception:
-                continue
+        candidate = _resolve_metric_candidate(metrics, key)
+        if candidate is not None:
+            return candidate
     return None
 
 
@@ -2758,15 +2810,37 @@ def _run_ttt_mini_lr_grid(
 
         metrics = None
         metric_value = None
+        metric_source: str | None = None
+        metric_details: dict[str, float] = {}
+        available_metric_keys: list[str] = []
         status = "success"
         error_text = None
         try:
             metrics = train_distributed(mc.model_path, train_ds, str(trial_dir), trial_args)
-            metric_value = _extract_metric_value(metrics, metric_keys)
+            if isinstance(metrics, dict):
+                try:
+                    available_metric_keys = sorted(str(k) for k in metrics.keys())
+                except Exception:
+                    available_metric_keys = [str(k) for k in metrics.keys()]
+                for key in metric_keys:
+                    candidate_val = _resolve_metric_candidate(metrics, key)
+                    if candidate_val is None:
+                        continue
+                    metric_details[key] = candidate_val
+                    if metric_value is None:
+                        metric_value = candidate_val
+                        metric_source = key
             if metric_value is not None:
-                print(f"     ↳ metric[{metric_keys[0]}]={metric_value:.6g}")
+                source_name = metric_source or metric_keys[0]
+                print(f"     ↳ metric[{source_name}]={metric_value:.6g}")
             else:
-                print("     ↳ metric unavailable; using fallback ordering")
+                message = "     ↳ metric unavailable; using fallback ordering"
+                if available_metric_keys:
+                    preview = ", ".join(available_metric_keys[:8])
+                    if len(available_metric_keys) > 8:
+                        preview += ", …"
+                    message += f" (available keys: {preview})"
+                print(message)
         except Exception as exc:  # noqa: PERF203 - propagate detailed failure
             status = "failed"
             error_text = str(exc)
@@ -2784,6 +2858,12 @@ def _run_ttt_mini_lr_grid(
         }
         if error_text:
             record["error"] = error_text
+        if metric_source:
+            record["metric_source"] = metric_source
+        if metric_details:
+            record["metric_details"] = dict(metric_details)
+        if available_metric_keys:
+            record["metric_keys_available"] = available_metric_keys[:12]
         record["sequence"] = len(trial_records) + 1
         trial_records.append(record)
 
@@ -2921,6 +3001,12 @@ def _run_ttt_mini_lr_grid(
         }
         if entry.get("metric") is not None:
             report_entry["metric"] = entry["metric"]
+        if entry.get("metric_source"):
+            report_entry["metric_source"] = entry["metric_source"]
+        if entry.get("metric_details"):
+            report_entry["metric_details"] = entry["metric_details"]
+        if entry.get("metric_keys_available"):
+            report_entry["metric_keys_available"] = entry["metric_keys_available"]
         if entry.get("error"):
             report_entry["error"] = entry["error"]
         trials_for_report.append(report_entry)
@@ -2964,6 +3050,11 @@ def _finalize_ttt_with_graph_nn(mc: ModelContext, train_ds, metrics: dict[str, A
     if not graph_cfg.get("train_during_ttt", True):
         return metrics
 
+    try:
+        dataset_size = len(train_ds)  # type: ignore[arg-type]
+    except Exception:
+        dataset_size = "unknown"
+    print(f"🔧 Graph NN decoder: training {(graph_cfg.get('checkpoint_name') or 'graph_nn_decoder.pt')} on {dataset_size} example(s)…")
     summary = train_graph_nn_decoder(train_ds, graph_cfg, config.RELOAD_PATH, model_path=config.RELOAD_PATH)
     inference_block = mc.settings.setdefault("inference", {}) if isinstance(mc.settings, dict) else {}
     general_block = mc.settings.setdefault("general", {}) if isinstance(mc.settings, dict) else {}
@@ -2971,9 +3062,11 @@ def _finalize_ttt_with_graph_nn(mc: ModelContext, train_ds, metrics: dict[str, A
     if summary.get("success"):
         checkpoint = summary.get("checkpoint_path")
         if checkpoint:
+            feature_source = summary.get("feature_source") or "fallback"
             print(
                 "✅ Graph NN decoder trained: "
-                f"{summary.get('total_samples', 'n/a')} samples, checkpoint={checkpoint}"
+                f"{summary.get('total_samples', 'n/a')} samples (positives={summary.get('positive_examples', 'n/a')}), "
+                f"checkpoint={checkpoint}, prompt_features={feature_source}"
             )
             graph_nn_inference = {k: v for k, v in graph_cfg.items() if k != "ttt"}
             graph_nn_inference["enabled"] = True

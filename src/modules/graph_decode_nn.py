@@ -464,6 +464,10 @@ def train_graph_nn_decoder(
     )
     if not prompt_vectors:
         return {"success": False, "reason": "prompt_embedding_failure"}
+    if feature_source == "fallback":
+        print("ℹ️ Graph NN decoder using fallback prompt embeddings (hash pooling).")
+    else:
+        print(f"ℹ️ Graph NN decoder prompt embeddings sourced from {feature_source} encoder.")
 
     metadata_vectors = [
         build_metadata_vector(task_key, augmentation, prompt)
