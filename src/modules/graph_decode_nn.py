@@ -53,7 +53,10 @@ def sanitize_text(text: str) -> str:
 
 
 def encode_text(text: str) -> list[int]:
-    sanitized = sanitize_text(text)
+    return encode_sanitized_text(sanitize_text(text))
+
+
+def encode_sanitized_text(sanitized: str) -> list[int]:
     return [CHAR_TO_INDEX[ch] for ch in sanitized]
 
 
@@ -99,16 +102,20 @@ def _drop_palette_entry(text: str, rng: random.Random) -> str:
 NEGATIVE_MUTATIONS = (_mutate_digits_sequence, _swap_row_lengths, _drop_palette_entry)
 
 
-def generate_negative_example(text: str, rng: random.Random) -> str:
-    sanitized = sanitize_text(text)
+def generate_negative_from_sanitized(sanitized: str, rng: random.Random) -> str:
     if not sanitized:
         return sanitized
     for _ in range(5):
-        candidate = sanitize_text(rng.choice(NEGATIVE_MUTATIONS)(sanitized, rng))
+        candidate = rng.choice(NEGATIVE_MUTATIONS)(sanitized, rng)
         if candidate and candidate != sanitized:
             return candidate
     reversed_text = sanitized[::-1]
     return reversed_text if reversed_text != sanitized else sanitized
+
+
+def generate_negative_example(text: str, rng: random.Random) -> str:
+    sanitized = sanitize_text(text)
+    return generate_negative_from_sanitized(sanitized, rng)
 
 
 def _hash_to_unit(value: str) -> float:
@@ -427,20 +434,44 @@ def build_training_samples(
     settings: GraphNNTrainingSettings,
     *,
     rng: random.Random,
+    progress_interval: int = 0,
 ) -> tuple[list[tuple[list[int], list[float], list[float], int]], int]:
     samples: list[tuple[list[int], list[float], list[float], int]] = []
     positives = 0
-    for target_text, prompt_text, prompt_vec, meta_vec in paired_data:
-        encoded = encode_text(target_text)
-        if len(encoded) < 2:
+    total_items = len(paired_data)
+    start_time = time.time()
+    for idx, (target_text, _prompt_text, prompt_vec, meta_vec) in enumerate(paired_data, start=1):
+        sanitized = sanitize_text(target_text)
+        if len(sanitized) < 2:
             continue
+        encoded = encode_sanitized_text(sanitized)
         positives += 1
         samples.append((encoded, prompt_vec, meta_vec, 1))
         for _ in range(max(0, settings.negatives_per_positive)):
-            negative = generate_negative_example(target_text, rng)
-            neg_encoded = encode_text(negative)
+            negative = generate_negative_from_sanitized(sanitized, rng)
+            if not negative:
+                continue
+            try:
+                neg_encoded = encode_sanitized_text(negative)
+            except KeyError:
+                neg_encoded = encode_text(negative)
             if neg_encoded:
                 samples.append((neg_encoded, prompt_vec, meta_vec, 0))
+        if progress_interval > 0 and (
+            positives == 1
+            or positives % progress_interval == 0
+            or idx == total_items
+            or (total_items > 0 and idx % (progress_interval * 10) == 0)
+        ):
+            elapsed = time.time() - start_time
+            print(
+                "ℹ️ Graph NN decoder sample build progress: "
+                f"{positives} positives processed "
+                f"({idx}/{total_items} source rows), "
+                f"{len(samples)} total samples assembled, "
+                f"elapsed={elapsed:.1f}s",
+                flush=True,
+            )
     return samples, positives
 
 
@@ -496,10 +527,34 @@ def train_graph_nn_decoder(
             flush=True,
         )
 
-    metadata_vectors = [
-        build_metadata_vector(task_key, augmentation, prompt)
-        for prompt, _, task_key, augmentation in paired
-    ]
+    print(
+        f"ℹ️ Graph NN decoder: building metadata vectors for {len(paired)} paired item(s)…",
+        flush=True,
+    )
+    metadata_vectors: list[list[float]] = []
+    meta_progress_interval = 0
+    if settings.progress_log_interval > 0 and paired:
+        meta_progress_interval = max(
+            1,
+            min(len(paired), settings.progress_log_interval * 4),
+        )
+    meta_start = time.time()
+    for idx, (prompt, _, task_key, augmentation) in enumerate(paired, start=1):
+        metadata_vectors.append(build_metadata_vector(task_key, augmentation, prompt))
+        if meta_progress_interval > 0 and (
+            idx == 1 or idx % meta_progress_interval == 0 or idx == len(paired)
+        ):
+            elapsed = time.time() - meta_start
+            print(
+                "ℹ️ Graph NN decoder metadata progress: "
+                f"{idx}/{len(paired)} built, elapsed={elapsed:.1f}s",
+                flush=True,
+            )
+    meta_elapsed = time.time() - meta_start
+    print(
+        f"ℹ️ Graph NN decoder: metadata vectors ready (elapsed={meta_elapsed:.1f}s).",
+        flush=True,
+    )
 
     prompt_dim = len(prompt_vectors[0])
     metadata_dim = len(metadata_vectors[0]) if metadata_vectors else 0
@@ -508,7 +563,27 @@ def train_graph_nn_decoder(
         (answer, prompt, prompt_vec, meta_vec)
         for (prompt, answer, _, _), prompt_vec, meta_vec in zip(paired, prompt_vectors, metadata_vectors, strict=False)
     ]
-    samples, positives = build_training_samples(data_for_samples, settings, rng=rng)
+    sample_progress_interval = 0
+    if settings.progress_log_interval > 0 and data_for_samples:
+        sample_progress_interval = max(
+            1,
+            min(len(data_for_samples), settings.progress_log_interval * 4),
+        )
+    print(
+        f"ℹ️ Graph NN decoder: assembling training samples (negatives_per_positive={settings.negatives_per_positive})…",
+        flush=True,
+    )
+    samples, positives = build_training_samples(
+        data_for_samples,
+        settings,
+        rng=rng,
+        progress_interval=sample_progress_interval,
+    )
+    print(
+        "ℹ️ Graph NN decoder: sample assembly complete "
+        f"({positives} positives => {len(samples)} total samples).",
+        flush=True,
+    )
     if positives < settings.min_examples:
         return {
             "success": False,
