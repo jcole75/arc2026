@@ -4,6 +4,7 @@ Script to create/update Kaggle dataset with solution code files
 Excludes the notebook file and uploads everything else
 """
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -21,6 +22,18 @@ def setup_kaggle_credentials():
     # Copy credentials file
     creds_source = Path(__file__).parent.parent / "kaggle_credentials.json"
     creds_dest = kaggle_dir / "kaggle.json"
+
+    if creds_dest.exists():
+        print(f"✓ Found existing Kaggle credentials at {creds_dest}")
+        return True
+
+    env_username = os.getenv("KAGGLE_USERNAME")
+    env_key = os.getenv("KAGGLE_KEY")
+    if env_username and env_key:
+        creds_dest.write_text(json.dumps({"username": env_username, "key": env_key}))
+        os.chmod(creds_dest, 0o600)  # Set proper permissions
+        print(f"✓ Kaggle credentials written from environment variables to {creds_dest}")
+        return True
 
     if creds_source.exists():
         shutil.copy2(creds_source, creds_dest)
