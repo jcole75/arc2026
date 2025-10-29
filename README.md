@@ -3,9 +3,9 @@
 **Team Members:** Jack Cole, Dries Smit, Isaiah Pressman, Mohamed Osman, Michael Hodel
 
 Contributions:
-Jack Cole contributed all of the code for this solution (some data pipeline and augmentation remnants of Michael Hodel are present).  The pretraining dataset compilation known as RE-ARC-2 was contributed by Dries Smit. Michael Hodel's past work on RE-ARC Train and Eval were an invaluable contribution to the training data.  The quality of this training data and hours of work by Michael in previous years can't be overstated.  Michael also refactored our entire solution last year into a much more efficient and concise version.  Parts of this code contributed to our SoTA score of 58 on ARC-AGI-1 (official was 56, but a run finished after the close). Dries Smit and Isaiah Pressman worked on ideas in the refinement domain.  Some Dries' ideas were incorporated into the pretraining formula for strengthening the base model. Mohamed contributed in the idea space in previous years and in communicating the ideas this year.
+Jack Cole contributed all of the code for this solution (some data pipeline and augmentation remnants of Michael Hodel are present).  The pretraining dataset compilation known as RE-ARC-2 was contributed by Dries Smit. Michael Hodel's past work on RE-ARC Train and Eval were an invaluable contribution to the training data.  The quality of this training data and hours of work by Michael in previous years can't be overstated.  Michael also refactored our entire solution in 2024 into a much more efficient and concise version.  Parts of this code contributed to our SoTA score of 58 on ARC-AGI-1 (official was 56, but a run finished after the close). Dries Smit and Isaiah Pressman worked on ideas in the refinement domain.  Some Dries' ideas were incorporated into the pretraining formula for strengthening the base model and percentage of a refinement style task is used during TTT with one of the model checkpoints. Mohamed contributed in the idea space in previous years and in communicating the ideas this year.
 
-I would also like to thank Matteo Battelic for his contribution of previous ideas (2022/2023). Although it didn't work as originally conceived and used in the field, his suggestion of Test-Time Augmentation contributed to the development of AIRV.  This was the form that I developed that did work powerfully.  Mohamed Osman and I developed TTFT contemporaneously.  His single-item idea did not prove useful, by my pretraining and group-wise TTFT ended up being the right formula.  Our discussions and sharing of ideas was very fruitful. His willingness to contribute thoughts and ideas as well as his ability to communicate about our work has been invaluable.  Phung Cheng Fei contributed to the project in 2022/2023. He brought a lot of enthusiasm, curiosity, and brought a lot of pertinent thoughts and literature to the team.  He contributed to the original TPU training code.
+I would also like to thank Matteo Battelic for his contribution of previous ideas (2022/2023). Although it didn't work as originally conceived and used in the field, his suggestion of Test-Time Augmentation contributed to the development of AIRV.  This was the form of TTA that I developed that did work powerfully.  Mohamed Osman and I developed TTFT contemporaneously.  His single-item idea did not prove useful, but my pretraining and group-wise TTFT ended up being the right formula.  Our discussions and sharing of ideas was very fruitful. His willingness to contribute thoughts and ideas as well as his ability to communicate about our work has been invaluable.  Phung Cheng Fei contributed to the project in 2022/2023. He brought a lot of enthusiasm, curiosity, and brought a lot of pertinent thoughts and literature to the team.  He contributed to the original TPU training code.
 
 
 
@@ -143,7 +143,11 @@ python -m src.main_implicit_grid_search
   per run; placeholders include `{combo_id}`, `{repeat_index}`, `{repeat_number}`, `{repeat_count}`, and `{run_index}`.
 
 #### Mini LR Grid Search (make run)
-- Enable a lightweight learning-rate sweep during the standard pipeline by adding a `training.mini_lr_grid` block to a model config.
+Mini LR Grid Search bolts a short, sequential learning-rate sweep onto the normal training flow. Each candidate LR reuses the configured TTFT slice, reports its metrics, and the best-performing checkpoint is automatically promoted for the rest of the pipeline. The plot below shows a sample sweep where the red star marks the LR chosen for inference.
+
+![Mini LR Grid Search results](docs/images/mini_lr_grid_loss_train_min_20251029_092310.png "Mini LR Grid Search results")
+
+- Enable the sweep by adding a `training.mini_lr_grid` block to a model config.
 - Each candidate LR is fine-tuned sequentially; the run with the lowest loss (default key: `loss_train_min`) is copied into `RELOAD_PATH` for downstream inference.
 - Example snippet:
   ```python
