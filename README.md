@@ -2,29 +2,22 @@
 
 **Team Members:** Jack Cole, Dries Smit, Isaiah Pressman, Mohamed Osman, Michael Hodel
 
-Contributions:
-Jack Cole contributed all of the code for this solution (some data pipeline and augmentation remnants of Michael Hodel are present).  The pretraining dataset compilation known as RE-ARC-2 was contributed by Dries Smit. Michael Hodel's past work on RE-ARC Train and Eval were an invaluable contribution to the training data.  The quality of this training data and hours of work by Michael in previous years can't be overstated.  Michael also refactored our entire solution in 2024 into a much more efficient and concise version.  Parts of this code contributed to our SoTA score of 58 on ARC-AGI-1 (official was 56, but a run finished after the close). Dries Smit and Isaiah Pressman worked on ideas in the refinement domain.  Some Dries' ideas were incorporated into the pretraining formula for strengthening the base model and percentage of a refinement style task is used during TTT with one of the model checkpoints. Mohamed contributed in the idea space in previous years and in communicating the ideas this year.
-
-I would also like to thank Matteo Battelic for his contribution of previous ideas (2022/2023). Although it didn't work as originally conceived and used in the field, his suggestion of Test-Time Augmentation contributed to the development of AIRV.  This was the form of TTA that I developed that did work powerfully.  Mohamed Osman and I developed TTFT contemporaneously.  His single-item idea did not prove useful, but my pretraining and group-wise TTFT ended up being the right formula.  Our discussions and sharing of ideas was very fruitful. His willingness to contribute thoughts and ideas as well as his ability to communicate about our work has been invaluable.  Phung Cheng Fei contributed to the project in 2022/2023. He brought a lot of enthusiasm, curiosity, and brought a lot of pertinent thoughts and literature to the team.  He contributed to the original TPU training code.
-
-
-
-MindsAI official 2025 solution to ARC Prize 2025 (ARC-AGI-2). This repo contains the current solution with a modular architecture for easy iteration and maintenance.
+MindsAI official 2025 solution to ARC Prize 2025 (ARC-AGI-2). This repo contains the solution code and is a research project containing many features to facilitate the scientific study of components.
 
 ## About
 
-This repository contains our team's solution for the ARC Prize 2025 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure artificial general intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning.
+This repository contains our team's solution for the ARC Prize 2025 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure fluid intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning.
 
 ## Architecture
 
-Our solution uses a sophisticated approach combining multiple advanced techniques:
+Our solution uses multiple techniques:
 
-- **Test-Time Training (TTT)**: Fine-tuning language models on generated synthetic examples
-- **Distributed Processing**: Multi-GPU training and inference using PyTorch and Accelerate
-- **Ensemble Methods**: Multiple model runs with confidence-based filtering
-- **Grid Transformations**: Systematic data augmentation for pattern recognition
-- **Augmentation Framework**: Advanced data augmentation with combine strategies
-- **TPU Support**: Flax/JAX implementation for TPU training and inference
+- **Test-Time Training (TTT)**: Fine tuning the model on augmented versions of the original tasks.
+- **Distributed Processing**: Multi-GPU training and inference using PyTorch and Accelerate.
+- **Ensemble Methods**: Multiple model runs with confidence-based filtering (supports Ensemble and Self-Ensemble).
+- **Grid Transformations**: Primary augmentations are geometric (rotations and flips) and color permutations.
+- **Augmentation Framework**: Primary augmentations are geometric (rotations and flips) and color permutations. New augmentations for this year include mixup and combine strategies.
+- **TPU Support**: Flax/JAX implementation for TPU training and inference.
 - **Span-Corruption Refinement (SCR)**: Unified denoising refiner shared between
   training, inference, and after-vote enhancement. When `debug` is set in the model
   config you’ll see `[Refine SCR] step …` logs as each refinement round completes. The
@@ -32,11 +25,11 @@ Our solution uses a sophisticated approach combining multiple advanced technique
   voting sees the refined version. A separate after-vote pass can optionally replace
   the winning grids (`replace_original=true`) or append the refined result. With
   `preview_show_terminal_grid=true` the preview shows baseline vs refined grids and
-  the pixel delta for quick inspection.
+  the pixel delta for quick inspection.  Refinement method seem to only help during TTT (no boost with inference).
 
 ### Core Files
 - `src/main.py` - Main entry point that orchestrates the entire pipeline
-- `tufa-2025-v4.ipynb` - Primary notebook with configuration overrides (current path: `/home/jcole75/arc2025solution/tufa-2025-v4.ipynb`)
+- `mindsai-tufa-2025.ipynb` - Primary notebook with configuration overrides (current path: `tufa-2025-v4.ipynb`)
 - `requirements.txt` - Python dependencies
 
 ### Modules Directory (`src/modules/`)
@@ -451,8 +444,11 @@ The solution includes comprehensive testing infrastructure:
 
 #### Quick Testing
 - Set `TEST_MODE = True` in `src/modules/config/env.py` for rapid iteration
+- You can also run: make run-test
 - Adjust `TEST_MODE_NUM_TASKS` (default: 3) for smaller test runs
-- Use local environment for faster testing with dummy models
+- Run for selected tasks: TEST_MODE_TASK_IDS=task_82,task_94
+- Set augmented items for TTT: TEST_MODE_TTT_ITEMS=2000
+- Set augmented items for AIRV: TEST_MODE_INFERENCE_ITEMS=100
 
 ### Debugging
 
@@ -467,17 +463,7 @@ The solution includes comprehensive testing infrastructure:
 - HTML reports for augmentation and pipeline analysis
 - Visualization tools in `src/modules/visuals.py`
 
-#### Common Issues
-- **Environment Detection**: Verify `/kaggle` directory detection works correctly
-- **Distributed Workers**: Check worker scripts can find required files
-- **Memory Usage**: Monitor GPU memory usage during training/inference
-- **Model Compatibility**: Ensure models work with T5/sequence-to-sequence format
+Contributions:
+Jack Cole contributed all of the code for this solution (some data pipeline and augmentation remnants of Michael Hodel are present).  The pretraining dataset compilation known as RE-ARC-2 was contributed by Dries Smit. Michael Hodel's past work on RE-ARC Train and Eval were an invaluable contribution to the training data.  The quality of this training data and hours of work by Michael in previous years can't be overstated.  Michael also refactored our entire solution in 2024 into a much more efficient and concise version.  Parts of this code contributed to our SoTA score of 58 on ARC-AGI-1 (official was 56, but a run finished after the close). Dries Smit and Isaiah Pressman worked on ideas in the refinement domain.  Some Dries' ideas were incorporated into the pretraining formula for strengthening the base model and percentage of a refinement style task is used during TTT with one of the model checkpoints. Mohamed contributed in the idea space in previous years and in communicating the ideas this year.
 
-### Key Development Practices
-
-1. **Test locally first** with `TEST_MODE = True`
-2. **Check environment detection** works correctly
-3. **Verify distributed workers** can find required files
-4. **Update documentation** when changing structure
-5. **Test configuration overrides** work from notebook
-6. **Keep notebook synchronized** with config changes
+I would also like to thank Matteo Battelic for his contribution of previous ideas (2022/2023). Although it didn't work as originally conceived and used in the field, his suggestion of Test-Time Augmentation contributed to the development of AIRV.  This was the form of TTA that I developed that did work powerfully.  Mohamed Osman and I developed TTFT contemporaneously.  His single-item idea did not prove useful, but my pretraining and group-wise TTFT ended up being the right formula.  Long-term, his single item idea still has merit for exploring the limits of what can be learned without pretraining. Our discussions and sharing of ideas was very fruitful. His willingness to contribute thoughts and ideas as well as his ability to communicate about our work has been invaluable.  Phung Cheng Fei contributed to the project in 2022/2023. He brought a lot of enthusiasm, curiosity, and brought a lot of pertinent thoughts and literature to the team.  He contributed to the original TPU training code.
