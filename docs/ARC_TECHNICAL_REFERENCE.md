@@ -257,13 +257,6 @@ Each encoding transformation has a corresponding decoding transformation:
 - **Color**: Symbol permutation for color-invariant reasoning
 - **Order**: Training example permutation for robustness
 - **Decoding**: Reverse all transformations for final prediction
-- **Logits Constraints (optional)**: Enabling `graph_decode` applies a generation-time graph that filters invalid header/row token sequences before they are decoded to grids. The graph consumes the header tokens to infer expected grid shape (total cells, height, width) and restricts subsequent logits so beams cannot emit contradictory row lengths or out-of-palette symbols. A configuration block under `inference.graph_decode` (per model) toggles the behaviour and controls whether header consistency is enforced.
-
-#### Graph-Constrained Generation Details
-- **State Machine**: `src/modules/decode_graph.py` implements a streaming finite-state machine that walks through the ARC header (`total height width palette`) and row body. Each call updates the state with the decoded text so far and derives the set of allowed next characters.
-- **Logits Processor**: `GraphConstrainedLogitsProcessor` (attached when `graph_decode.enabled=true`) decodes each beam prefix using the tokenizer, advances the graph state, and masks logits that would lead to an impossible character. If a beam violates the constraints it is forced to terminate via EOS.
-- **Fallback Behaviour**: When the config flag is off, generation follows the previous search behaviour. The processor only affects inference-time decoding and leaves prompts, post-processing, and TTT data untouched.
-
 ### Ensemble Approach
 - **Multi-Model**: Different architectures (LT5, CodeT5)
 - **Self-Ensemble**: Multiple runs per model

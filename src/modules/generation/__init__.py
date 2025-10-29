@@ -1,9 +1,3 @@
-"""Generation helpers package."""
+"""Generation helpers package (graph decoding removed)."""
 
-from .graph_logits_processor import GraphConstrainedLogitsProcessor, SequenceGraphState
-
-__all__ = [
-    "GraphConstrainedLogitsProcessor",
-    "SequenceGraphState",
-]
-
+__all__: list[str] = []

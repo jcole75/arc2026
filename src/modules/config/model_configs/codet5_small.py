@@ -23,29 +23,6 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_target_length": 800,
         "max_generation_length": 800,
         "enable_token_filtering": True,  # Enable token filtering completely for this model
-        "graph_constraints": {
-            "rule": {
-                "enabled": True,
-                "enforce_header": True,
-            },
-            "neural": {
-                "enabled": [True, False],
-                "train_during_ttt": True,
-                "min_confidence": 0.55,
-                "apply_after_length": 48,
-                "checkpoint_name": "graph_nn_decoder.pt",
-                "prompt_embed_batch_size": 150,
-                "prompt_embed_device": "cuda",
-                "ttt": {
-                    "max_epochs": 2,
-                    "learning_rate": 5e-4,
-                    "batch_size": 200,
-                    "min_examples": 256,
-                    "max_examples": 1000,
-                    "negatives_per_positive": 2,
-                },
-            },
-        },
         "tokenizer_dropout": {
             "train": {
                 "enabled": True,

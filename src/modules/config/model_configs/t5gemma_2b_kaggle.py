@@ -23,10 +23,6 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_target_length": 400,
         "max_generation_length": 400,
         "enable_token_filtering": True,
-        "graph_decode": {
-            "enabled": False,
-            "enforce_header": True,
-        },                
         "model_parallel": {
             "enabled": False,
             "device_map": "auto",
