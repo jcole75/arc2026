@@ -106,7 +106,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "enabled": False,
+            "enabled": True,
             "targets": ["ttt", "inference"],
             "power": 1.15,
             "burn_in": 64,
@@ -115,7 +115,7 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
-        "use_swp": False,
+        "use_swp": True,
         "swp_scale": 0.1,
         "swp_step_interval": 1,
         "swp_apply_at_start": True,
