@@ -225,6 +225,7 @@ class GraphNNTrainingSettings:
     checkpoint_name: str = "graph_nn_decoder.pt"
     clip_grad_norm: float = 1.0
     seed: int | None = None
+    progress_log_interval: int = 25
 
     @classmethod
     def from_config(cls, cfg: dict[str, Any]) -> "GraphNNTrainingSettings":
@@ -243,6 +244,7 @@ class GraphNNTrainingSettings:
             checkpoint_name=str(cfg.get("checkpoint_name", "graph_nn_decoder.pt") or "graph_nn_decoder.pt"),
             clip_grad_norm=float(cfg.get("clip_grad_norm", 1.0)),
             seed=int(cfg["seed"]) if cfg.get("seed") is not None else None,
+            progress_log_interval=int(cfg.get("progress_log_interval", 25)),
         )
 
 
@@ -485,12 +487,13 @@ def train_graph_nn_decoder(
     if not prompt_vectors:
         return {"success": False, "reason": "prompt_embedding_failure"}
     if feature_source == "fallback":
-        print("ℹ️ Graph NN decoder using fallback prompt embeddings (hash pooling).")
+        print("ℹ️ Graph NN decoder using fallback prompt embeddings (hash pooling).", flush=True)
     else:
         device_label = "cpu" if embed_device.type == "cpu" else "cuda"
         print(
             "ℹ️ Graph NN decoder prompt embeddings sourced from %s encoder on %s with batch_size=%d."
-            % (feature_source, device_label, embed_batch_size)
+            % (feature_source, device_label, embed_batch_size),
+            flush=True,
         )
 
     metadata_vectors = [
@@ -542,6 +545,9 @@ def train_graph_nn_decoder(
     history: list[dict[str, float]] = []
     total_steps = 0
     total_epochs = max(1, settings.max_epochs)
+    total_batches = max(1, math.ceil(len(dataset) / max(1, settings.batch_size)))
+    train_start = time.time()
+    global_batches = total_batches * total_epochs
     epoch_iter = range(total_epochs)
     if tqdm is not None:
         epoch_iter = tqdm(epoch_iter, desc="GraphNN Epoch", leave=False)
@@ -553,7 +559,8 @@ def train_graph_nn_decoder(
         batch_iter = dataloader
         if tqdm is not None:
             batch_iter = tqdm(dataloader, desc=f"GraphNN Train e{epoch_index + 1}", leave=False)
-        for tokens, mask, prompt_vecs, metadata_vecs, labels in batch_iter:
+        epoch_start = time.time()
+        for batch_index, (tokens, mask, prompt_vecs, metadata_vecs, labels) in enumerate(batch_iter, start=1):
             tokens = tokens.to(device)
             mask = mask.to(device)
             prompt_vecs = prompt_vecs.to(device)
@@ -575,6 +582,25 @@ def train_graph_nn_decoder(
             epoch_loss += loss.item() * labels.numel()
             total_steps += 1
 
+            if settings.progress_log_interval > 0 and (
+                batch_index == 1
+                or batch_index % settings.progress_log_interval == 0
+                or batch_index == total_batches
+            ):
+                avg_loss_so_far = epoch_loss / max(1, epoch_total)
+                acc_so_far = epoch_correct / max(1, epoch_total)
+                overall_step = epoch_index * total_batches + batch_index
+                elapsed = time.time() - epoch_start
+                print(
+                    "ℹ️ Graph NN decoder progress: "
+                    f"epoch {epoch_index + 1}/{total_epochs}, "
+                    f"batch {batch_index}/{total_batches} "
+                    f"({overall_step}/{global_batches}), "
+                    f"loss={avg_loss_so_far:.4f}, acc={acc_so_far:.2%}, "
+                    f"elapsed={elapsed:.1f}s",
+                    flush=True,
+                )
+
         if tqdm is not None and hasattr(batch_iter, "close"):
             batch_iter.close()
 
@@ -585,7 +611,7 @@ def train_graph_nn_decoder(
             f"ℹ️ Graph NN decoder epoch {epoch_index + 1}/{total_epochs}: "
             f"loss={avg_loss:.4f}, accuracy={accuracy:.2%}"
         )
-        print(msg)
+        print(msg, flush=True)
         if tqdm is not None and hasattr(epoch_iter, "set_postfix"):
             epoch_iter.set_postfix({"loss": f"{avg_loss:.4f}", "acc": f"{accuracy:.2%}"})
 
@@ -607,6 +633,13 @@ def train_graph_nn_decoder(
             },
         },
         checkpoint_path,
+    )
+
+    total_elapsed = time.time() - train_start
+    print(
+        f"ℹ️ Graph NN decoder training finished in {total_elapsed:.1f}s "
+        f"over {total_epochs} epoch(s) and {global_batches} batch(es).",
+        flush=True,
     )
 
     return {

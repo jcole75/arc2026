@@ -3054,7 +3054,10 @@ def _finalize_ttt_with_graph_nn(mc: ModelContext, train_ds, metrics: dict[str, A
         dataset_size = len(train_ds)  # type: ignore[arg-type]
     except Exception:
         dataset_size = "unknown"
-    print(f"🔧 Graph NN decoder: training {(graph_cfg.get('checkpoint_name') or 'graph_nn_decoder.pt')} on {dataset_size} example(s)…")
+    print(
+        f"🔧 Graph NN decoder: training {(graph_cfg.get('checkpoint_name') or 'graph_nn_decoder.pt')} on {dataset_size} example(s)…",
+        flush=True,
+    )
     summary = train_graph_nn_decoder(train_ds, graph_cfg, config.RELOAD_PATH, model_path=config.RELOAD_PATH)
     inference_block = mc.settings.setdefault("inference", {}) if isinstance(mc.settings, dict) else {}
     general_block = mc.settings.setdefault("general", {}) if isinstance(mc.settings, dict) else {}
@@ -3066,7 +3069,8 @@ def _finalize_ttt_with_graph_nn(mc: ModelContext, train_ds, metrics: dict[str, A
             print(
                 "✅ Graph NN decoder trained: "
                 f"{summary.get('total_samples', 'n/a')} samples (positives={summary.get('positive_examples', 'n/a')}), "
-                f"checkpoint={checkpoint}, prompt_features={feature_source}"
+                f"checkpoint={checkpoint}, prompt_features={feature_source}",
+                flush=True,
             )
             graph_nn_inference = {k: v for k, v in graph_cfg.items() if k != "ttt"}
             graph_nn_inference["enabled"] = True
@@ -3091,7 +3095,7 @@ def _finalize_ttt_with_graph_nn(mc: ModelContext, train_ds, metrics: dict[str, A
                 )
     else:
         reason = summary.get("reason", "unspecified reason")
-        print(f"⚠️ Graph NN decoder training skipped: {reason}")
+        print(f"⚠️ Graph NN decoder training skipped: {reason}", flush=True)
         graph_nn_inference = dict((inference_block.get("graph_constraints") or {}).get("neural") or inference_block.get("graph_nn_decode") or {})
         graph_nn_inference["enabled"] = False
         graph_nn_inference.pop("checkpoint_path", None)

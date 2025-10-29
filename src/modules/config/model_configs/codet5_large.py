@@ -65,7 +65,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
         "mini_lr_grid": {
             "enabled": True,
-            "num_trials": 5,
+            "num_trials": 4,
             "min": 2e-6,
             "max": 5e-4,
             "spacing": "log",
@@ -115,7 +115,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "enabled": False,
+            "enabled": True,
             "targets": ["ttt", "inference"],
             "power": 1.15,
             "burn_in": 64,
@@ -124,7 +124,7 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
-        "use_swp": True,
+        "use_swp": False,
         "swp_scale": 0.1,
         "swp_step_interval": 1,
         "swp_apply_at_start": True,
