@@ -77,14 +77,28 @@ try:
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
     from .quantization_utils import build_bitsandbytes_kwargs
 except Exception:
+    from importlib import import_module
     from pathlib import Path
 
-    sys.path.insert(0, str(Path(__file__).parent))
-    import config
-    from config import env as config_env
-    from dream_utils import DreamDataCollator, build_dream_training_features, compute_dream_loss
-    from refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
-    from quantization_utils import build_bitsandbytes_kwargs
+    module_dir = Path(__file__).resolve().parent
+    package_root = module_dir.parent
+    if str(package_root) not in sys.path:
+        sys.path.insert(0, str(package_root))
+    package_name = module_dir.name
+
+    config = import_module(f"{package_name}.config")
+    config_env = config.env
+
+    _dream_utils = import_module(f"{package_name}.dream_utils")
+    DreamDataCollator = _dream_utils.DreamDataCollator
+    build_dream_training_features = _dream_utils.build_dream_training_features
+    compute_dream_loss = _dream_utils.compute_dream_loss
+
+    _refine_utils = import_module(f"{package_name}.refine_utils")
+    compute_refine_flags = _refine_utils.compute_refine_flags
+    prepare_causal_prompt_with_target = _refine_utils.prepare_causal_prompt_with_target
+
+    build_bitsandbytes_kwargs = import_module(f"{package_name}.quantization_utils").build_bitsandbytes_kwargs
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
