@@ -1380,6 +1380,9 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
     coda_enabled = _get_setting(model_settings, model_path, "coda_enabled", "general")
     if coda_enabled is not None:
         base_settings["coda_enabled"] = coda_enabled
+    dream_enabled = _get_setting(model_settings, model_path, "dream_enabled", "general")
+    if dream_enabled is not None:
+        base_settings["dream_enabled"] = dream_enabled
 
     base_settings.update(
         {

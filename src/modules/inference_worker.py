@@ -598,7 +598,10 @@ class _ModelLoader:
             model = self._load_causal_model(load_path, model_kwargs)
             if tokenizer.pad_token is None:
                 tokenizer.pad_token = tokenizer.eos_token
-            tokenizer.padding_side = "right" if self.general_settings.get("coda_enabled") else "left"
+            diffusion_enabled = bool(
+                self.general_settings.get("coda_enabled") or self.general_settings.get("dream_enabled")
+            )
+            tokenizer.padding_side = "right" if diffusion_enabled else "left"
             return model
         return self._load_seq2seq_model(load_path, model_kwargs)
 
@@ -1485,13 +1488,18 @@ def _update_worker_model_flags(model, worker_settings: dict[str, Any]) -> None:
     worker_settings["model_type"] = "seq2seq" if is_encoder_decoder else "causal_lm"
     worker_settings["is_causal_lm"] = not is_encoder_decoder
     coda_flag = bool(worker_settings.get("coda_enabled"))
+    dream_flag = bool(worker_settings.get("dream_enabled"))
+    model_type_name = str(getattr(cfg, "model_type", "") or "").lower()
     if not coda_flag:
-        model_type_name = str(getattr(cfg, "model_type", "") or "").lower()
         coda_flag = model_type_name == "coda"
+    if not dream_flag:
+        dream_flag = model_type_name == "dream"
     worker_settings["is_coda_model"] = coda_flag
-    if coda_flag and worker_settings.get("generation_mode") is None:
+    worker_settings["is_dream_model"] = dream_flag
+    diffusion_active = coda_flag or dream_flag or str(worker_settings.get("generation_mode", "")).lower() == "diffusion"
+    if diffusion_active and worker_settings.get("generation_mode") is None:
         worker_settings["generation_mode"] = "diffusion"
-    if coda_flag:
+    if diffusion_active:
         worker_settings["is_causal_lm"] = True
 
 

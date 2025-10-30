@@ -73,6 +73,7 @@ _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(S
 try:
     from . import config
     from .config import env as config_env
+    from .dream_utils import DreamDataCollator, build_dream_training_features, compute_dream_loss
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
     from .quantization_utils import build_bitsandbytes_kwargs
 except Exception:
@@ -81,6 +82,7 @@ except Exception:
     sys.path.insert(0, str(Path(__file__).parent))
     import config
     from config import env as config_env
+    from dream_utils import DreamDataCollator, build_dream_training_features, compute_dream_loss
     from refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
     from quantization_utils import build_bitsandbytes_kwargs
 
@@ -1218,6 +1220,7 @@ def _load_model_and_tokenizer(args, model_id: str):
     # attn impl passthrough from config
     attn_impl = general_settings.get("attn_implementation")
     coda_enabled_cfg = bool(general_settings.get("coda_enabled"))
+    dream_enabled_cfg = bool(general_settings.get("dream_enabled"))
 
     prompt_settings = general_settings.get("prompt_settings") or {}
     prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
@@ -1286,6 +1289,7 @@ def _load_model_and_tokenizer(args, model_id: str):
     # Autoconfig to detect enc/dec vs causal
     base_cfg = None
     is_coda = coda_enabled_cfg
+    is_dream = dream_enabled_cfg
     try:
         base_cfg = AutoConfig.from_pretrained(model_load_path, trust_remote_code=True)
         model_kwargs.setdefault("config", base_cfg)
@@ -1294,6 +1298,7 @@ def _load_model_and_tokenizer(args, model_id: str):
         args.is_causal_lm = not is_encdec
         model_type_name = str(getattr(base_cfg, "model_type", "") or "").lower()
         is_coda = is_coda or (model_type_name == "coda")
+        is_dream = is_dream or (model_type_name == "dream")
     except Exception as e:
         print(f"AutoConfig load failed ({model_load_path}): {e}", flush=True)
 
@@ -1305,6 +1310,10 @@ def _load_model_and_tokenizer(args, model_id: str):
 
     args.is_coda_model = bool(is_coda)
     if args.is_coda_model:
+        args.is_causal_lm = True
+        args.model_type = "causal_lm"
+    args.is_dream_model = bool(is_dream and not args.is_coda_model)
+    if args.is_dream_model:
         args.is_causal_lm = True
         args.model_type = "causal_lm"
 
@@ -1472,6 +1481,9 @@ def _load_model_and_tokenizer(args, model_id: str):
     if getattr(args, "is_coda_model", False):
         tok.padding_side = "right"
         print("padding_side='right' for CoDA diffusion LM", flush=True)
+    elif getattr(args, "is_dream_model", False):
+        tok.padding_side = "right"
+        print("padding_side='right' for Dream diffusion LM", flush=True)
     elif args.is_causal_lm:
         tok.padding_side = "left"
         print("padding_side='left' for decoder-only", flush=True)
@@ -1920,6 +1932,19 @@ def _prep_coda(args, tokenizer):
             src_masks.append(mask)
         tokenized["src_mask"] = src_masks
         return tokenized
+
+    return fn
+
+
+def _prep_dream(args, tokenizer):
+    def fn(ex):
+        prompts, targets = ex["prompt"], ex["correct_answer"]
+        return build_dream_training_features(
+            prompts,
+            targets,
+            tokenizer,
+            max_length=args.max_length,
+        )
 
     return fn
 
@@ -2776,6 +2801,8 @@ def main():
     args = p.parse_args()
     if not hasattr(args, "is_coda_model"):
         args.is_coda_model = False
+    if not hasattr(args, "is_dream_model"):
+        args.is_dream_model = False
 
     if isinstance(args.pretraining_objective, str):
         args.pretraining_objective = args.pretraining_objective.strip().lower() or "standard"
@@ -2829,6 +2856,8 @@ def main():
                 print("[Pretraining] Early stopping disabled for pretraining run.", flush=True)
             early_stop_cfg = {}
         coda_train_cfg = training_block.get("coda") or {}
+        dream_train_cfg = training_block.get("dream") or {}
+        args.dream_train_config = dream_train_cfg
 
         # gradient checkpointing (non-reentrant for DDP)
         if args.use_gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):
@@ -2875,6 +2904,8 @@ def main():
 
         if getattr(args, "is_coda_model", False):
             preprocess = _prep_coda(args, tokenizer)
+        elif getattr(args, "is_dream_model", False):
+            preprocess = _prep_dream(args, tokenizer)
         elif args.is_causal_lm:
             preprocess = _prep_causal(args, tokenizer)
         elif ul2_active:
@@ -2893,6 +2924,8 @@ def main():
         fp16_ok = args.use_mixed_precision and not bf16_ok
         if getattr(args, "is_coda_model", False):
             collator = DataCollatorForCoDA(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
+        elif getattr(args, "is_dream_model", False):
+            collator = DreamDataCollator(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
         elif args.is_causal_lm:
             collator = DataCollatorForCausalLM(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
         elif ul2_active:
@@ -2968,8 +3001,9 @@ def main():
         if args.is_causal_lm:
 
             class EnhancedCausalLMTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixin, Trainer):
-                def __init__(self, *, coda_settings=None, **kw):
+                def __init__(self, *, coda_settings=None, dream_settings=None, **kw):
                     self.coda_settings = coda_settings or {}
+                    self.dream_settings = dream_settings or {}
                     super().__init__(**kw)
                     self._init_swp(args.use_swp, args.swp_scale, args.swp_step_interval, args.swp_apply_at_start)
                     self.max_grad_norm = args.max_grad_norm
@@ -3011,6 +3045,22 @@ def main():
 
                 def compute_loss(self, model, inputs, return_outputs=False):
                     inputs = self._prepare_inputs(inputs)
+                    if getattr(args, "is_dream_model", False):
+                        tok_for_loss = getattr(self, "processing_class", None)
+                        if tok_for_loss is None:
+                            tok_for_loss = getattr(self, "_tokenizer", None)
+                        if tok_for_loss is None:
+                            tok_for_loss = self.__dict__.get("tokenizer")
+                        if tok_for_loss is None:
+                            raise ValueError("Dream diffusion loss requires an active tokenizer reference.")
+                        result = compute_dream_loss(
+                            model,
+                            inputs,
+                            tokenizer=tok_for_loss,
+                            settings=self.dream_settings,
+                            return_outputs=return_outputs,
+                        )
+                        return result
                     model_inputs = {k: v for k, v in inputs.items() if k != "labels"}
                     if args.is_coda_model:
                         model_inputs.setdefault("training_mode", self.coda_training_mode)
@@ -3115,6 +3165,7 @@ def main():
                 data_collator=collator,
                 processing_class=tokenizer if _TRAINER_SUPPORTS_PROCESSING else None,
                 coda_settings=coda_train_cfg if getattr(args, "is_coda_model", False) else None,
+                dream_settings=args.dream_train_config if getattr(args, "is_dream_model", False) else None,
             )
             if getattr(trainer, "processing_class", None) is None:
                 trainer.processing_class = tokenizer
