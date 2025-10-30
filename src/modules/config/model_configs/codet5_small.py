@@ -48,7 +48,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_fp16": False,
         "train_batch_size": 4 if not env_mod.USE_FLAX else 12, # 5 for lora 3 for full fine-tuning
         "mini_lr_grid": {
-            "enabled": [True, False],
+            "enabled": True,
             "metric": ["loss_train_min", "loss_train_final"],
             "num_trials": 5,
             "min": 2e-6,
@@ -102,9 +102,10 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "enabled": False,
+            "_grid_zip_groups": [["enabled", "power"]],
+            "enabled": [True, True, True],
             "targets": ["ttt", "inference"],
-            "power": 1.15,
+            "power": [1.0, 1.05, 1.1],
             "burn_in": 64,
             "seed": None,
             "min_weight": 1e-3,

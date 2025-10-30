@@ -195,6 +195,7 @@ def _maybe_generate_mini_lr_chart(
     trial_records: list[dict[str, Any]],
     best_info: dict[str, Any] | None,
     interpolation_summary: dict[str, Any] | None,
+    loess_summary: dict[str, Any] | None,
     metric_keys: list[str],
 ) -> Path | None:
     successful = [
@@ -212,8 +213,19 @@ def _maybe_generate_mini_lr_chart(
     metric_name = metric_keys[0] if metric_keys else "metric"
     lrs = np.array([float(entry["learning_rate"]) for entry in successful], dtype=float)
     metrics = np.array([float(entry["metric"]) for entry in successful], dtype=float)
+    log_lrs = np.log10(lrs)
+    jitter_log_lrs = np.array(log_lrs, copy=True)
+    jitter_step = 0.012
+    rounded = np.round(log_lrs, decimals=12)
+    for unique_value in np.unique(rounded):
+        idxs = np.flatnonzero(rounded == unique_value)
+        if len(idxs) <= 1:
+            continue
+        offsets = jitter_step * (np.arange(len(idxs)) - (len(idxs) - 1) / 2.0)
+        jitter_log_lrs[idxs] += offsets
+    jittered_lrs = np.power(10.0, jitter_log_lrs)
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.scatter(lrs, metrics, color="#1f77b4", label="Trials", zorder=3)
+    ax.scatter(jittered_lrs, metrics, color="#1f77b4", label="Trials", zorder=3)
     ax.set_xscale("log")
     ax.set_xlabel("Learning rate (log scale)")
     ax.set_ylabel(metric_name)
@@ -224,6 +236,14 @@ def _maybe_generate_mini_lr_chart(
     )
     if best_lr and best_metric is not None:
         ax.scatter([best_lr], [best_metric], color="#d62728", marker="*", s=160, label="Selected LR", zorder=5)
+        ax.annotate(
+            f"{best_lr:.2e}",
+            xy=(best_lr, best_metric),
+            xytext=(6, 6),
+            textcoords="offset points",
+            fontsize=9,
+            color="#d62728",
+        )
     elif best_lr:
         ax.axvline(best_lr, color="#d62728", linestyle="--", linewidth=1.2, label="Selected LR", zorder=4)
     if interpolation_summary and interpolation_summary.get("coefficients"):
@@ -235,14 +255,33 @@ def _maybe_generate_mini_lr_chart(
         if a is not None:
             lr_min = float(np.min(lrs))
             lr_max = float(np.max(lrs))
-            lr_space = np.logspace(np.log10(lr_min), np.log10(lr_max), num=200)
-            log_lr = np.log10(lr_space)
-            curve = a * log_lr**2 + b * log_lr + c
+            log_lr_space = np.linspace(np.log10(lr_min), np.log10(lr_max), num=200)
+            lr_space = np.power(10.0, log_lr_space)
+            curve = a * log_lr_space**2 + b * log_lr_space + c
             ax.plot(lr_space, curve, color="#ff7f0e", linewidth=1.5, label="Quadratic fit", zorder=2)
+            cov = interpolation_summary.get("coefficient_covariance")
+            if cov is not None:
+                try:
+                    cov_matrix = np.asarray(cov, dtype=float).reshape(3, 3)
+                    design = np.stack((log_lr_space**2, log_lr_space, np.ones_like(log_lr_space)), axis=1)
+                    variances = np.einsum("ij,jk,ik->i", design, cov_matrix, design)
+                    std = np.sqrt(np.clip(variances, a_min=0.0, a_max=None))
+                    ax.fill_between(
+                        lr_space,
+                        curve - 2 * std,
+                        curve + 2 * std,
+                        color="#ff7f0e",
+                        alpha=0.16,
+                        linewidth=0,
+                        label="Quadratic fit ±2σ",
+                        zorder=1.5,
+                    )
+                except Exception:
+                    pass
             predicted_lr = interpolation_summary.get("verification_learning_rate") or interpolation_summary.get(
                 "predicted_learning_rate"
             )
-            predicted_metric = interpolation_summary.get("verification_metric")
+            predicted_metric = interpolation_summary.get("verification_metric") or interpolation_summary.get("predicted_metric")
             if (
                 predicted_metric is None
                 and predicted_lr
@@ -270,6 +309,46 @@ def _maybe_generate_mini_lr_chart(
                     label="Interpolation prediction",
                     zorder=4,
                 )
+            if predicted_lr and predicted_metric is not None:
+                ax.annotate(
+                    f"{predicted_lr:.2e}",
+                    xy=(predicted_lr, predicted_metric),
+                    xytext=(-12, 10),
+                    textcoords="offset points",
+                    fontsize=8,
+                    color="#2ca02c",
+                    ha="right",
+                )
+    if loess_summary and loess_summary.get("log10_lrs") and loess_summary.get("metrics"):
+        try:
+            loess_log = np.asarray(loess_summary["log10_lrs"], dtype=float)
+            loess_metrics = np.asarray(loess_summary["metrics"], dtype=float)
+            loess_lrs = np.power(10.0, loess_log)
+            ax.plot(loess_lrs, loess_metrics, color="#9467bd", linewidth=1.4, label="LOWESS fit", zorder=2.2)
+            loess_lr_star = float(loess_summary.get("predicted_learning_rate") or np.nan)
+            loess_metric_star = float(loess_summary.get("predicted_metric") or np.nan)
+            if np.isfinite(loess_lr_star) and np.isfinite(loess_metric_star):
+                ax.scatter(
+                    [loess_lr_star],
+                    [loess_metric_star],
+                    color="#9467bd",
+                    marker="X",
+                    s=90,
+                    label="LOWESS min",
+                    zorder=5.5,
+                )
+                ax.annotate(
+                    f"{loess_lr_star:.2e}",
+                    xy=(loess_lr_star, loess_metric_star),
+                    xytext=(-6, -6),
+                    textcoords="offset points",
+                    fontsize=8,
+                    color="#9467bd",
+                    ha="right",
+                    va="top",
+                )
+        except Exception:
+            pass
     ax.grid(True, which="both", linestyle="--", linewidth=0.6, alpha=0.5)
     ax.legend(loc="best")
     out_dir = Path("artifacts") / "mini_lr_grid"
@@ -2767,6 +2846,7 @@ def _run_ttt_mini_lr_grid(
     trial_records: list[dict[str, Any]] = []
     best_info: dict[str, Any] | None = None
     interpolation_summary: dict[str, Any] | None = None
+    loess_summary: dict[str, Any] | None = None
 
     def _run_single_trial(lr_candidate: float, dir_suffix: str, origin: str) -> dict[str, Any]:
         nonlocal best_info
@@ -2873,6 +2953,32 @@ def _run_ttt_mini_lr_grid(
     ]
 
     interpolation_mode = str(grid_cfg.get("interpolation") or "none").strip().lower()
+    try:
+        from statsmodels.nonparametric.smoothers_lowess import lowess  # type: ignore
+    except Exception:
+        lowess = None  # type: ignore[assignment]
+    if lowess and len(successful_trials) >= 3:
+        xs_lowess = np.log10([float(entry["learning_rate"]) for entry in successful_trials])
+        ys_lowess = np.array([float(entry["metric"]) for entry in successful_trials], dtype=float)
+        frac = 0.6 if len(successful_trials) >= 5 else 0.75
+        try:
+            smoothed = lowess(ys_lowess, xs_lowess, frac=frac, return_sorted=True)
+        except Exception as exc:
+            print(f"⚠️  Mini LR LOWESS smoothing failed ({exc}).", file=sys.stderr)
+        else:
+            if smoothed is not None and len(smoothed):
+                smooth_x = np.array(smoothed[:, 0], dtype=float)
+                smooth_y = np.array(smoothed[:, 1], dtype=float)
+                min_idx = int(np.argmin(smooth_y))
+                loess_summary = {
+                    "mode": "lowess",
+                    "frac": float(frac),
+                    "log10_lrs": smooth_x.tolist(),
+                    "metrics": smooth_y.tolist(),
+                    "predicted_log10_learning_rate": float(smooth_x[min_idx]),
+                    "predicted_learning_rate": float(10 ** smooth_x[min_idx]),
+                    "predicted_metric": float(smooth_y[min_idx]),
+                }
     if interpolation_mode == "quadratic":
         if len(successful_trials) < 3:
             print("⚠️  Mini LR interpolation skipped (need ≥ 3 successful trials).", file=sys.stderr)
@@ -2880,7 +2986,11 @@ def _run_ttt_mini_lr_grid(
             try:
                 xs = np.log10([float(entry["learning_rate"]) for entry in successful_trials])
                 ys = [float(entry["metric"]) for entry in successful_trials]
-                coeffs = np.polyfit(xs, ys, deg=2)
+                try:
+                    coeffs, cov = np.polyfit(xs, ys, deg=2, cov=True)  # type: ignore[misc]
+                except TypeError:
+                    coeffs = np.polyfit(xs, ys, deg=2)
+                    cov = None
             except Exception as exc:
                 print(f"⚠️  Mini LR interpolation failed (polyfit error: {exc})", file=sys.stderr)
             else:
@@ -2889,6 +2999,7 @@ def _run_ttt_mini_lr_grid(
                     print("⚠️  Mini LR interpolation skipped (non-convex fit).", file=sys.stderr)
                 else:
                     x_star = -b / (2 * a)
+                    metric_star = float(a * x_star**2 + b * x_star + c)
                     raw_lr_star = float(10 ** x_star)
                     min_lr = min(entry["learning_rate"] for entry in successful_trials)
                     max_lr = max(entry["learning_rate"] for entry in successful_trials)
@@ -2906,11 +3017,15 @@ def _run_ttt_mini_lr_grid(
                         "coefficients": [float(a), float(b), float(c)],
                         "predicted_learning_rate": lr_star,
                         "predicted_raw_learning_rate": raw_lr_star,
+                        "predicted_log10_learning_rate": float(x_star),
+                        "predicted_metric": metric_star,
                         "nearest_sample_learning_rate": nearest["learning_rate"],
                         "nearest_sample_metric": nearest.get("metric"),
                         "relative_distance_to_nearest": rel_diff,
                         "min_relative_distance_required": min_rel,
                     }
+                    if cov is not None:
+                        interpolation_summary["coefficient_covariance"] = np.asarray(cov, dtype=float).tolist()
                     verify_flag = grid_cfg.get("interpolation_verify")
                     verify_interp = True if verify_flag is None else _truthy(verify_flag)
                     interpolation_summary["verification_enabled"] = bool(verify_interp)
@@ -2958,7 +3073,13 @@ def _run_ttt_mini_lr_grid(
     )
     print(summary)
     _print_mini_lr_trial_table(trial_records, metric_keys)
-    chart_path = _maybe_generate_mini_lr_chart(trial_records, best_info, interpolation_summary, metric_keys)
+    chart_path = _maybe_generate_mini_lr_chart(
+        trial_records,
+        best_info,
+        interpolation_summary,
+        loess_summary,
+        metric_keys,
+    )
     if chart_path:
         print(f"📈 Mini LR chart saved to: {chart_path}")
 
@@ -2992,6 +3113,8 @@ def _run_ttt_mini_lr_grid(
     }
     if interpolation_summary:
         best_metrics["mini_lr_grid"]["interpolation"] = interpolation_summary
+    if loess_summary:
+        best_metrics["mini_lr_grid"]["loess"] = loess_summary
     return True, best_metrics, best_info, trial_records
 
 

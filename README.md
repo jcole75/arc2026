@@ -199,6 +199,46 @@ enabled you’ll see `[Refine SCR] step …` progress for each iteration.
 - `src/modules/config/` - Configuration package and environment detection
 - `tufa-2025-v4.ipynb` - Notebook-specific configuration overrides
 
+## Data Formatting
+
+- ARC tasks ship as JSON where each `task_id` contains `train` pairs and `test` inputs; every grid is a rectangular list of lists with integers `0-9`. Dimensions follow the original 1×1–30×30 spec, though the evaluator accepts up to 50×50.
+- Example task payload:
+  ```json
+  {
+    "task_id": {
+      "train": [
+        {"input": [[0,0],[1,1]], "output": [[1,1],[1,1]]}
+      ],
+      "test": [
+        {"input": [[0,0,0],[0,1,0],[0,0,0]]}
+      ]
+    }
+  }
+  ```
+- Submissions must return exactly two attempts per test case:
+  ```json
+  {
+    "challenge_id": [
+      {
+        "attempt_1": [[int,...],[...]],
+        "attempt_2": [[int,...],[...]]
+      }
+    ]
+  }
+  ```
+- Invalid grids (non-rectangular shapes or values outside `0-9`) are rejected by the pipeline; the final safeguard falls back to `[[0]]` to keep the submission valid.
+- See `docs/ARC_TECHNICAL_REFERENCE.md` for the exhaustive schema, validator expectations, and refinement-specific formatting notes.
+- Model prompts (`prompt` column during training/TTT/inference) are serialized text strings: `solve: train input1 <train_input> output1 <prefix><train_output>. … test tinput1 <test_input> toutput1 `. Each grid token `<train_input>` / `<train_output>` / `<test_input>` is produced by `grid_to_string`, so rows are concatenated digits separated by spaces. Multiple train examples increment the index (`input2`, `output2`, etc.).
+- Prompt example:
+  ```text
+  solve: train input1 000 010 000 output1 11 3 3 10 111 101 111. input2 00 02 output2 5 2 2 20 22 20. test tinput1 0000 0300 0000 0000 toutput1 
+  ```
+- Model targets (`correct_answer` column and expected decoder output before post-processing) follow `output_prefix` semantics: ` {total_chars} {height} {width} {symbols} {row_strings}.` Here `total_chars = height*width + (height - 1)` and `symbols` is the deduplicated sequence of colors as they are first encountered when scanning the board row-major; that rule applies to every output grid we emit (training outputs inside the prompt and the predicted test toutput). Example target string for a 3×3 donut:
+  ```text
+   11 3 3 10 111 101 111.
+  ```
+- During inference we strip the period, parse the same metadata, and map it back into a grid via `output_to_grid`; downstream voting and submission writers expect this exact layout.
+
 #### Configurable Settings
 - Model paths and settings (environment-aware)
 - Training hyperparameters and mixed precision
@@ -441,6 +481,22 @@ The solution includes comprehensive testing infrastructure:
 - **Training Testing**: `src/tests/test_training_worker.py` - Test training workflows
 - **Implicit Grid Search**: Run `make implicit-grid` or `python -m src.main_implicit_grid_search` and review reports
 - **Integration Testing**: Various test files for end-to-end validation
+
+### Implicit Grid Experiments
+- Add lists to the relevant config values to define the experiment space. Example (`src/modules/config/model_configs/codet5_small.py`):
+
+  ```python
+  "power_sampling": {
+      "_grid_zip_groups": [["enabled", "power"]],
+      "enabled": [False, True, True],
+      "power": [1.15, 1.2, 1.3],
+      # other scalar keys stay untouched
+  }
+  ```
+
+- Launch the sweep with meaningful run metadata. For instance, `make implicit-grid REPEAT=2 TITLE="Auto Grid LR vs. manual LR"` will test each combination twice and label the report so you can compare the automated learning-rate grid against the manually tuned baseline.
+- Use repeats when you need statistical confidence. The runner stores per-combination metrics (mean, std, best/worst) in the HTML/JSON reports, so you can check if improvements hold across runs before claiming a win in a hypothesis test.
+- The generated `reports/implicit_grid_*` outputs let you rank variants, inspect logs, and decide which configuration to promote into `MODEL_CONFIG` defaults or carry forward into a focused training run.
 
 #### Quick Testing
 - Set `TEST_MODE = True` in `src/modules/config/env.py` for rapid iteration
