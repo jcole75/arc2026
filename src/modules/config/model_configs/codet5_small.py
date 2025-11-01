@@ -24,14 +24,16 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_generation_length": 800,
         "enable_token_filtering": True,  # Enable token filtering completely for this model
         "tokenizer_dropout": {
+            # Pair train/inference rates for implicit grid sweep
+            "_grid_zip_groups": [["train.rate", "inference.rate"]],
             "train": {
                 "enabled": True,
-                "rate": 0.2,
+                "rate": [0.0, 0.1, 0.2],
                 "apply_to_labels": False,  # If True, labels are tokenized with same dropout as inputs
             },
             "inference": {
                 "enabled": True,
-                "rate": 0.1,
+                "rate": [0.0, 0.05, 0.1],
             },
         },
     },
@@ -102,13 +104,12 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "_grid_zip_groups": [["enabled", "power"]],
-            "enabled": [True, True, True],
+            "enabled": True, #True, True, True]
             "targets": ["ttt", "inference"],
-            "power": [1.0, 1.05, 1.1],
-            "burn_in": 64,
+            "power": 1.1,
+            "burn_in": 32,
             "seed": None,
-            "min_weight": 1e-3,
+            "min_weight": 1e-4, # [1e-2, 1e-3, 1e-4]
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.00001,

@@ -82,10 +82,14 @@ Our solution uses multiple techniques:
 ```bash
 git clone https://github.com/tufalabs/arc2025solution.git
 cd arc2025solution
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 # For our internal CUDA cluster:
 # pip install -r requirements.cluster.txt
 ```
+
+On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. Reactivate the environment with the same command whenever you start a new shell.
 
 ### Usage
 
