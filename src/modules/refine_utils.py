@@ -17,6 +17,22 @@ FINAL_KEYWORD = "final:"
 DEFAULT_CAUSAL_OUTPUT_LABEL = "Output:"
 
 
+_OUTPUT_LABEL_OVERRIDE: str | None = None
+
+
+def set_default_output_label(label: str | None) -> None:
+    """Override the default causal output label used for prompt construction."""
+    global _OUTPUT_LABEL_OVERRIDE
+    if label is None:
+        _OUTPUT_LABEL_OVERRIDE = None
+    else:
+        _OUTPUT_LABEL_OVERRIDE = str(label)
+
+
+def _current_output_label() -> str:
+    return DEFAULT_CAUSAL_OUTPUT_LABEL if _OUTPUT_LABEL_OVERRIDE is None else _OUTPUT_LABEL_OVERRIDE
+
+
 def _normalize_prefix(prefix: str | None) -> str:
     return str(prefix or "")
 
@@ -80,7 +96,7 @@ def prepare_causal_prompt_with_target(
     prompt: str,
     target: str,
     *,
-    output_label: str = DEFAULT_CAUSAL_OUTPUT_LABEL,
+    output_label: str | None = None,
 ) -> tuple[str, str, bool]:
     """Prepare combined prompt/target pair for causal LM fine-tuning.
 
@@ -93,14 +109,23 @@ def prepare_causal_prompt_with_target(
     target_text = target if isinstance(target, str) else ("" if target is None else str(target))
 
     is_refine = looks_like_refine_prompt(prompt_text)
+    label = output_label if output_label is not None else _current_output_label()
+
     if is_refine:
         prompt_with_template = prompt_text.rstrip()
         if not prompt_with_template.endswith(" "):
             prompt_with_template += " "
         combined_text = f"{prompt_with_template}{target_text}"
     else:
-        prompt_with_template = f"{prompt_text} {output_label}"
-        combined_text = f"{prompt_with_template} {target_text}"
+        prompt_with_template = f"{prompt_text} {label}".rstrip()
+        if not label or not label.strip():
+            needs_newline = not prompt_with_template.endswith("\n")
+            if needs_newline:
+                prompt_with_template = f"{prompt_with_template}\n"
+            separator = ""
+        else:
+            separator = "" if label.endswith("\n") else " "
+        combined_text = f"{prompt_with_template}{separator}{target_text}" if target_text else prompt_with_template
 
     return combined_text, prompt_with_template, is_refine
 
@@ -118,4 +143,5 @@ __all__ = [
     "ensure_refine_prompt_prefix",
     "looks_like_refine_prompt",
     "prepare_causal_prompt_with_target",
+    "set_default_output_label",
 ]

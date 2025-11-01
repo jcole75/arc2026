@@ -128,6 +128,16 @@ def grid_to_string(grid: list[list[int]]) -> str:
         return ""
 
 
+def _grid_rows_to_strings(grid: list[list[int]]) -> list[str]:
+    """Return each row as a compact string (without spaces between cells)."""
+    if not is_grid(grid):
+        return []
+    try:
+        return ["".join(_encode_symbol(cell) for cell in row) for row in grid]
+    except Exception:
+        return []
+
+
 def format_grid_display(grid: list[list[int]]) -> str:
     """Formats grid for human-readable display with newlines and visual separation."""
     if not is_grid(grid):
@@ -156,8 +166,48 @@ def output_prefix(grid):
     return f"{totsiz} {h} {w} {outputnums} "
 
 
-def makeprompt(task: dict) -> str:
+def makeprompt(task: dict, style: str = "legacy") -> str:
     """Generates prompt string for a task."""
+    if str(style or "").lower() == "arc_diffusion":
+        try:
+            train_examples = task.get("train", [])
+            if not isinstance(train_examples, list):
+                train_examples = []
+            valid_examples = [
+                ex
+                for ex in train_examples
+                if isinstance(ex, dict) and is_grid(ex.get("input")) and is_grid(ex.get("output"))
+            ]
+            if not valid_examples:
+                return "[no_valid_train_examples]"
+
+            lines: list[str] = ["# Train Examples"]
+            for idx, example in enumerate(valid_examples, start=1):
+                lines.append(f"## Example {idx}")
+                lines.append("Input:")
+                lines.extend(_grid_rows_to_strings(example["input"]))
+                lines.append("")
+                lines.append("Output:")
+                lines.extend(_grid_rows_to_strings(example["output"]))
+                lines.append("")
+
+            test_examples = task.get("test", [])
+            if not (isinstance(test_examples, list) and test_examples):
+                return "[no_test_data]"
+            test_example = test_examples[0]
+            if not isinstance(test_example, dict) or not is_grid(test_example.get("input")):
+                return "[missing_input]"
+
+            lines.append("# Test Input")
+            lines.extend(_grid_rows_to_strings(test_example["input"]))
+
+            # Remove potential trailing blank lines while preserving intentional spacing
+            while lines and lines[-1] == "":
+                lines.pop()
+            return "\n".join(lines).strip()
+        except Exception:
+            return "[prompt_error]"
+
     try:
         prompt = "solve: train"
         train_examples = task.get("train", [])
@@ -204,17 +254,29 @@ def output_to_string(output: str) -> str:
     # First decode any letter symbols back to digits for robust parsing
     output = decode_symbols_in_text(output)
 
-    # remove anything non-numeric, non-literal-space, or non-period
-    cleaned_output = re.sub(r"[^0-9 .]", "", output)
+    # Normalize newlines for downstream parsing
+    normalized_output = str(output).replace("\r\n", "\n").replace("\r", "\n")
+
+    # remove anything non-numeric, non-literal-space, newline, or non-period
+    cleaned_output = re.sub(r"[^0-9 .\n]", "", normalized_output)
     # take the part of the string before the period
-    output_parts = cleaned_output.replace("\\n", " ").strip().split(".")[0].strip().split(" ")
+    cleaned_for_primary = cleaned_output.replace("\\n", " ").replace("\n", " ")
+    output_parts = cleaned_for_primary.strip().split(".")[0].strip().split(" ")
     valid_parts = [part for part in output_parts if part]
 
     # Skip first 4 parts (size, height, width, symbols)
     grid_parts = valid_parts[4:] if len(valid_parts) > 4 else []
     result = " ".join(grid_parts)
+    if result:
+        return result
 
-    return result
+    # Fallback: parse newline-delimited digit rows (Dream diffusion style)
+    digit_lines: list[str] = []
+    for line in normalized_output.splitlines():
+        digits = re.findall(r"[0-9]", line)
+        if digits:
+            digit_lines.append("".join(digits))
+    return " ".join(digit_lines)
 
 
 def output_to_grid(output: str) -> list[list[int]] | None:

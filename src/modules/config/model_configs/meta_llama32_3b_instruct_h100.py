@@ -11,7 +11,7 @@ from ..model_common import (
 )
 
 
-MODEL_PATH = "/home/ubuntu/jack-arc/outputs/arc-llama3.2-3b/checkpoint-3500"
+MODEL_PATH =  "/home/ubuntu/jack-arc/outputs/arc-llama3.2-3b-full-sft/checkpoint-91500" #"model_fine_tuned"
 DEFAULT_ACTIVE = False
 
 MODEL_CONFIG: dict[str, Any] = {
@@ -26,6 +26,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "device_map": "auto",
             "allow_multi_process": False,
         },
+        # "attn_implementation": "flash_attention_2",  # Alternative attention kernels disabled
         "prompt_settings": {
             "general_prefix": "",
             "refine_prefix": "",
@@ -39,9 +40,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 1e-5,
+        "learning_rate": 3e-5,
         "mini_lr_grid": {
-            "enabled": True,
+            "enabled": False,
             "num_trials": 4,
             "min": 2e-6,
             "max": 1e-3,
@@ -60,7 +61,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 10 if not env_mod.USE_FLAX else 3,
+        "train_batch_size": 8 if not env_mod.USE_FLAX else 3, # 10 when not using gpu for tokenizing
         # Added optional fine-tuning control (present in small model as trainable_layer_patterns)
         "trainable_layer_patterns": None,
         "lora": {
@@ -100,6 +101,14 @@ MODEL_CONFIG: dict[str, Any] = {
             "augment": True,
             "seed": None,
         },
+        "power_sampling": {
+            "enabled": False,
+            "targets": ["ttt", "inference"],
+            "power": 1.15,
+            "burn_in": 64,
+            "seed": None,
+            "min_weight": 1e-3,
+        },        
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
         "use_swp": False,
@@ -132,9 +141,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 60 if not env_mod.USE_FLAX else 4,
-        "num_beams": 1,
-        "num_return_sequences": 1,
+        "eval_batch_size": 40 if not env_mod.USE_FLAX else 4,
+        "num_beams": 4,
+        "num_return_sequences": 4,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
@@ -142,7 +151,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
         "use_mixed_precision_inference": True,
-        "preview_interval_batches": 5,
+        "preview_interval_batches": 1,
         "preview_max_samples": 1,
         "preview_show_terminal_grid": True,
         "preview_snippet_chars": 160,

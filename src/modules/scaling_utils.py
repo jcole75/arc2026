@@ -255,11 +255,16 @@ def _estimate_inference_token_stats(
     total_chars = 0
     total_tokens = 0
     general_prefix, refine_prefix = _get_prompt_prefixes(model_path)
+    prompt_format = str(
+        getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}).get("general", {}).get("prompt_format")
+        or "legacy"
+    ).lower()
     for entry in inf_payload.values():
         for task in entry.get("tasks", []):
             try:
-                prompt_raw = makeprompt(task)
-                prompt = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip() + " "
+                prompt_raw = makeprompt(task, style=prompt_format)
+                prompt_prefixed = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip()
+                prompt = prompt_prefixed if prompt_format == "arc_diffusion" else f"{prompt_prefixed} "
             except Exception:
                 prompt = ""
             total_prompts += 1

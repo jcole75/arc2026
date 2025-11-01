@@ -563,14 +563,18 @@ def predict_distributed_flax(
 
     try:
         data = []
-        general_prefix, _ = _get_prompt_prefixes(model_path)
+        general_prefix, refine_prefix = _get_prompt_prefixes(model_path)
+        prompt_format = str(
+            getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}).get("general", {}).get("prompt_format") or "legacy"
+        ).lower()
         for key in keys:
             if key in infer_data:
                 tasks = infer_data[key].get("tasks", [])
                 decs = infer_data[key].get("decs", [])
                 for i, task in enumerate(tasks):
-                    prompt_raw = makeprompt(task)
-                    prompt = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip() + " "
+                    prompt_raw = makeprompt(task, style=prompt_format)
+                    prompt_prefixed = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip()
+                    prompt = prompt_prefixed if prompt_format == "arc_diffusion" else f"{prompt_prefixed} "
                     dec = str(decs[i] if i < len(decs) else {})
                     data.append({"prompt": prompt, "task_key": key, "decoder": dec})
         if not data:
