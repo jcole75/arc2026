@@ -20,6 +20,7 @@ import sys
 import time
 import traceback
 from typing import Any
+import types
 import warnings
 
 
@@ -74,7 +75,7 @@ try:
     from . import config
     from .config import env as config_env
     from .dream_utils import DreamDataCollator, build_dream_training_features, compute_dream_loss
-    from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target
+    from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target, set_default_output_label
     from .quantization_utils import build_bitsandbytes_kwargs
 except Exception:
     from importlib import import_module
@@ -97,6 +98,7 @@ except Exception:
     _refine_utils = import_module(f"{package_name}.refine_utils")
     compute_refine_flags = _refine_utils.compute_refine_flags
     prepare_causal_prompt_with_target = _refine_utils.prepare_causal_prompt_with_target
+    set_default_output_label = _refine_utils.set_default_output_label
 
     build_bitsandbytes_kwargs = import_module(f"{package_name}.quantization_utils").build_bitsandbytes_kwargs
 
@@ -203,6 +205,50 @@ def _split_param_groups(
             continue
         (dec if n in decay_names else nodec).append(p)
     return muon, dec, nodec
+
+
+def _ensure_generation_config_compat(model) -> None:
+    """Ensure generation configs tolerate HF strict validation during save."""
+
+    def _patch_config(gen_cfg) -> None:
+        if gen_cfg is None:
+            return
+        cls = gen_cfg.__class__
+        if getattr(cls, "_arc_validates_strict", False):
+            return
+        validate = getattr(cls, "validate", None)
+        if not callable(validate):
+            return
+        try:
+            sig = inspect.signature(validate)
+        except Exception:
+            return
+        if "strict" in sig.parameters:
+            return
+
+        original_validate = validate
+
+        def _wrapped(self, *args, **kwargs):
+            kwargs.pop("strict", None)
+            return original_validate(self, *args, **kwargs)
+
+        cls.validate = _wrapped
+        cls._arc_validates_strict = True
+
+    visited: set[int] = set()
+
+    def _visit(obj) -> None:
+        if obj is None:
+            return
+        ident = id(obj)
+        if ident in visited:
+            return
+        visited.add(ident)
+        _patch_config(getattr(obj, "generation_config", None))
+        for attr in ("base_model", "model"):
+            _visit(getattr(obj, attr, None))
+
+    _visit(model)
 
 
 def _mk_adamw(trainer, dec, nodec):
@@ -1165,6 +1211,25 @@ def _apply_lora_if_enabled(model, args):
 
     lora_config = _apply_with_config(lora_kwargs)
 
+    if not hasattr(model, "prepare_inputs_for_generation"):
+        def _dream_prepare_inputs_for_generation(self, input_ids, past_key_values=None, attention_mask=None, **kwargs):
+            prepared = {"input_ids": input_ids}
+            if past_key_values is not None:
+                prepared["past_key_values"] = past_key_values
+            if attention_mask is not None:
+                attn = attention_mask
+                if isinstance(attn, torch.Tensor) and attn.dim() == 2:
+                    attn_bool = attn.to(torch.bool)
+                    attn = torch.logical_and(
+                        attn_bool.unsqueeze(1).unsqueeze(-2),
+                        attn_bool.unsqueeze(1).unsqueeze(-1),
+                    )
+                prepared["attention_mask"] = attn
+            prepared.update(kwargs)
+            return prepared
+
+        model.prepare_inputs_for_generation = types.MethodType(_dream_prepare_inputs_for_generation, model)
+
     try:
         model = get_peft_model(model, lora_config)
     except ValueError as err:
@@ -1239,6 +1304,9 @@ def _load_model_and_tokenizer(args, model_id: str):
     prompt_settings = general_settings.get("prompt_settings") or {}
     prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
     prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or prompt_general_prefix)
+    prompt_style = str(general_settings.get("prompt_format") or "legacy").lower()
+    set_default_output_label(general_settings.get("output_label"))
+    setattr(args, "prompt_style", prompt_style)
     prompt_special_tokens: list[str] = []
     for prefix in (prompt_general_prefix, prompt_refine_prefix):
         trimmed = str(prefix or "").strip()
@@ -1382,9 +1450,15 @@ def _load_model_and_tokenizer(args, model_id: str):
             print(f"CoDA AutoModel load failed: {e}", flush=True)
             raise
     elif args.is_causal_lm:
+        load_as_automodel = getattr(args, "is_dream_model", False)
         try:
-            model = AutoModelForCausalLM.from_pretrained(model_load_path, **model_kwargs)
+            if load_as_automodel:
+                model = AutoModel.from_pretrained(model_load_path, **model_kwargs)
+            else:
+                model = AutoModelForCausalLM.from_pretrained(model_load_path, **model_kwargs)
         except Exception as e:
+            if load_as_automodel:
+                raise
             model = (
                 _manual_flax_causal() if (model_kwargs.get("from_flax") and not has_torch) else (_ for _ in ()).throw(e)
             )
@@ -1423,6 +1497,8 @@ def _load_model_and_tokenizer(args, model_id: str):
             raise
 
     model = _apply_lora_if_enabled(model, args)
+
+    _ensure_generation_config_compat(model)
 
     # Tokenizers: optional SP dropout for encoder side; deterministic copy for labels if needed
     sp = (
@@ -3403,6 +3479,7 @@ def main():
                     merged_model = trainer.model.merge_and_unload()
                     trainer.model = merged_model
                     model = merged_model
+                    _ensure_generation_config_compat(trainer.model)
             except Exception as merge_err:
                 print(f"LoRA merge warn: {merge_err}", flush=True)
         trainer.save_model()

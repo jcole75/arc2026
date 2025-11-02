@@ -1135,6 +1135,9 @@ def refine_after_vote_enhancement(
     model.eval()
 
     prompt_general_prefix, prompt_refine_prefix = _get_prompt_prefixes_for_model(refine_model_path)
+    prompt_format = str(
+        getattr(config, "MODEL_SETTINGS", {}).get(refine_model_path, {}).get("general", {}).get("prompt_format") or "legacy"
+    ).lower()
 
     default_settings = SpanCorruptionRefineSettings(steps=steps, top_k=max(1, int(top_k)))
     min_mask = _coerce_pct(rfv_settings.get("mask_frac_start"), default_settings.min_mask_pct)
@@ -1193,8 +1196,9 @@ def refine_after_vote_enhancement(
         task = all_task_data.get(task_key)
         if not task:
             continue
-        prompt_raw = makeprompt(task)
-        prompt = ensure_general_prompt_prefix(prompt_raw, prompt_general_prefix, prompt_refine_prefix).rstrip() + " "
+        prompt_raw = makeprompt(task, style=prompt_format)
+        prompt_prefixed = ensure_general_prompt_prefix(prompt_raw, prompt_general_prefix, prompt_refine_prefix).rstrip()
+        prompt = prompt_prefixed if prompt_format == "arc_diffusion" else f"{prompt_prefixed} "
         uniques: list[list[int]] = []
         for grid in predictions:
             if is_grid(grid) and grid not in uniques:
@@ -1335,8 +1339,11 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
     settings.update(_collect_preview_settings(model_settings, model_path))
     settings.update(_collect_refine_settings(model_settings))
     general_prefix, refine_prefix = _get_prompt_prefixes_for_model(model_path)
+    general_settings = model_settings.get("general", {}) if isinstance(model_settings, dict) else {}
+    prompt_format = str((general_settings or {}).get("prompt_format") or "legacy")
     settings["prompt_general_prefix"] = general_prefix
     settings["prompt_refine_prefix"] = refine_prefix
+    settings["prompt_format"] = prompt_format
 
     solutions_path = get_solutions_path(config.DATA_PATH)
     if solutions_path:
@@ -2147,6 +2154,7 @@ class ModelContext:
     scaling_enabled_for_model: bool
     prompt_general_prefix: str
     prompt_refine_prefix: str
+    prompt_format: str
     power_sampling_cfg: dict[str, Any] | None
 
 
@@ -3707,6 +3715,8 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
 
     prompt_general_prefix, prompt_refine_prefix = _get_prompt_prefixes_for_model(model_path_current)
 
+    prompt_format = str(setting_getter("prompt_format", "general", "legacy") or "legacy").lower()
+
     mc = ModelContext(
         model_idx=model_idx,
         model_path=model_path_current,
@@ -3731,6 +3741,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         ),
         prompt_general_prefix=prompt_general_prefix,
         prompt_refine_prefix=prompt_refine_prefix,
+        prompt_format=prompt_format,
         power_sampling_cfg=_normalize_power_sampling_config(current_model_settings),
     )
 

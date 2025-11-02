@@ -88,6 +88,7 @@ def make_datasets(
 
     prompt_general_prefix = ""
     prompt_refine_prefix = ""
+    prompt_style = "legacy"
     if model_path:
         try:
             model_settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
@@ -95,13 +96,18 @@ def make_datasets(
             prompt_settings = general_settings.get("prompt_settings") or {}
             prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
             prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or prompt_general_prefix)
+            prompt_style = str(general_settings.get("prompt_format") or "legacy").lower()
         except Exception:
             prompt_general_prefix = ""
             prompt_refine_prefix = ""
+            prompt_style = "legacy"
 
     def _format_prompt(raw: str) -> str:
         prefixed = ensure_general_prompt_prefix(raw, prompt_general_prefix, prompt_refine_prefix)
-        return prefixed.rstrip() + " "
+        formatted = prefixed.rstrip()
+        if prompt_style == "arc_diffusion":
+            return formatted
+        return formatted + " "
 
     if enable_token_filtering and model_path and not model_path.startswith("local-dummy"):
         try:
@@ -251,7 +257,7 @@ def make_datasets(
                             "test": [{"input": held_out_example["input"]}],
                         }
 
-                        prompt_str = makeprompt(prompt_gen_task_dict)
+                        prompt_str = makeprompt(prompt_gen_task_dict, style=prompt_style)
 
                         # Skip TTT items with invalid prompts
                         if (
@@ -266,12 +272,20 @@ def make_datasets(
                             )
                             continue
 
-                        target_str = (
-                            " "
-                            + output_prefix(held_out_example["output"])
-                            + grid_to_string(held_out_example["output"])
-                            + "."
-                        )
+                        if prompt_style == "arc_diffusion":
+                            rows = [
+                                row
+                                for row in grid_to_string(held_out_example["output"]).split(" ")
+                                if row
+                            ]
+                            target_str = "\n".join(rows)
+                        else:
+                            target_str = (
+                                " "
+                                + output_prefix(held_out_example["output"])
+                                + grid_to_string(held_out_example["output"])
+                                + "."
+                            )
 
                         # Ensure prompt ends with space and answer starts with space
                         prompt_formatted = _format_prompt(prompt_str)  # Remove trailing whitespace, add single space
@@ -349,7 +363,7 @@ def make_datasets(
                     continue
 
                 # Create the prompt string for filtering
-                prompt_str_for_filtering = _format_prompt(makeprompt(original_task))
+                prompt_str_for_filtering = _format_prompt(makeprompt(original_task, style=prompt_style))
                 inference_total_generated += 1  # Count before filtering
 
                 # Token length filtering (only if token filtering is enabled and early filtering is True)
@@ -453,7 +467,7 @@ def make_datasets(
                         for aug_idx_loop, (aug, dec) in enumerate(
                             zip(augmented_task_dicts_list, decoder_descs_list, strict=False)
                         ):
-                            pr = _format_prompt(makeprompt(aug))
+                            pr = _format_prompt(makeprompt(aug, style=prompt_style))
                             inference_total_generated += 1
 
                             if (
@@ -590,7 +604,7 @@ def make_datasets(
         for task_key, data in inference_data_dict.items():
             for i, (aug_task, decoder) in enumerate(zip(data.get("tasks", []), data.get("decs", []), strict=False)):
                 try:
-                    prompt = _format_prompt(makeprompt(aug_task))
+                    prompt = _format_prompt(makeprompt(aug_task, style=prompt_style))
                     inference_debug_data.append(
                         {"key": f"{task_key}_aug_{i}", "prompt": prompt, "decoder": str(decoder)}
                     )

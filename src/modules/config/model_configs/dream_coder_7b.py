@@ -11,7 +11,7 @@ from ..model_common import (
 )
 
 
-MODEL_PATH = "Dream-org/Dream-Coder-v0-Instruct-7B"
+MODEL_PATH = "/home/ubuntu/jack-arc/isaiah_diffusion" #"Dream-org/Dream-Coder-v0-Instruct-7B"
 DEFAULT_ACTIVE = False
 
 MODEL_CONFIG: dict[str, Any] = {
@@ -20,11 +20,17 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "causal_lm",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_length": 4096,
+        "max_length": 2800,
+        "prompt_format": "arc_diffusion",
+        "output_label": "",
         "enable_token_filtering": False,
         "tokenizer_dropout": {
             "train": {"enabled": False, "rate": 0.0, "apply_to_labels": False},
             "inference": {"enabled": False, "rate": 0.0},
+        },
+        "bitsandbytes": {
+            "enabled": False,
+            "allow_training": False,
         },
         "notes": [
             "Dream diffusion LM (Dream-Coder 7B Instruct).",
@@ -47,8 +53,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "trainable_layer_patterns": None,
         "lora": {
             "enabled": True,
-            "r": 16,
-            "alpha": 32,
+            "r": 8,
+            "alpha": 16,
             "dropout": 0.05,
             "bias": "none",
             "task_type": "causal_lm",
@@ -100,12 +106,12 @@ MODEL_CONFIG: dict[str, Any] = {
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
         "use_mixed_precision_inference": True,
-        "preview_interval_batches": 5,
+        "preview_interval_batches": 1,
         "preview_max_samples": 1,
         "preview_show_terminal_grid": True,
         "preview_snippet_chars": 160,
         "generation_mode": "diffusion",
-        "diffusion_steps": 128,
+        "diffusion_steps": 5,
         "diffusion_eps": 1e-3,
         "diffusion_alg": "origin",
         "diffusion_alg_temp": None,

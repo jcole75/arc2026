@@ -71,6 +71,21 @@ MAX_SIGNAL_SECONDS = (1 << 31) - 1
 # MP for the remainder of the worker lifetime.
 _MP_DISABLED_MODELS: set[int] = set()
 
+
+_SPECIAL_TOKEN_PATTERN = re.compile(r"<\|[^>]+?\|>")
+
+
+def _sanitize_model_text(text: str | None) -> str:
+    if not text:
+        return ""
+    cleaned = _SPECIAL_TOKEN_PATTERN.sub(" ", str(text))
+    cleaned = re.sub(r"<im_(start|end)>", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+\n", "\n", cleaned)
+    cleaned = re.sub(r"\n\s+", "\n", cleaned)
+    cleaned = re.sub(r"[\t\r]", " ", cleaned)
+    cleaned = re.sub(r" {2,}", " ", cleaned)
+    return cleaned.strip()
+
 # =============================== OOM utils ===============================
 OOM_KEYWORDS = (
     "out of memory",
@@ -163,7 +178,9 @@ class PreviewController:
         batch_total = len(texts_batch)
         self.batches += 1
         self.total += batch_total
-        self.non_empty += sum(1 for seqs in texts_batch if seqs and seqs[0] and seqs[0].strip())
+        self.non_empty += sum(
+            1 for seqs in texts_batch if seqs and _sanitize_model_text(seqs[0])
+        )
         if not self.interval or self.batches % self.interval or not payloads:
             return
         pct = (self.non_empty / self.total) * 100.0 if self.total else 0.0
@@ -381,11 +398,13 @@ def _emit_preview_sample(
     include_prompt = _truthy(worker_settings.get("preview_include_prompt_snippet", False))
     show_grid = _truthy(worker_settings.get("preview_show_terminal_grid", False))
 
-    sanitized = (raw_text or "").replace("\n", " ").strip()
-    summary = textwrap.shorten(sanitized, width=snippet_width, placeholder="…") if sanitized else "<empty>"
+    cleaned_text = _sanitize_model_text(raw_text)
+    summary_source = cleaned_text.replace("\n", " ")
+    summary = textwrap.shorten(summary_source, width=snippet_width, placeholder="…") if summary_source else "<empty>"
     print(f"  • {label}: {summary}")
 
-    expected_line = str(expected_text).replace("\n", " ").strip() if expected_text else ""
+    cleaned_expected = _sanitize_model_text(expected_text)
+    expected_line = cleaned_expected.replace("\n", " ") if cleaned_expected else ""
     if expected_line:
         target_preview = textwrap.shorten(expected_line, width=snippet_width, placeholder="…")
         print(f"    Target: {target_preview}")
@@ -403,15 +422,18 @@ def _emit_preview_sample(
         if not draw_grid_terminal:
             print("    [Preview] Terminal visualization unavailable in this environment.")
         else:
-            baseline_grid = output_to_grid(baseline_text) if baseline_text else None
-            refined_grid = output_to_grid(raw_text) if raw_text else None
+            baseline_clean = _sanitize_model_text(baseline_text)
+            refined_clean = cleaned_text
+
+            baseline_grid = output_to_grid(baseline_clean) if baseline_clean else None
+            refined_grid = output_to_grid(refined_clean) if refined_clean else None
 
             if baseline_grid is not None:
                 rendered_base = draw_grid_terminal(baseline_grid, title=f"Baseline grid ({label})")
                 print(_indent_lines(rendered_base))
             elif baseline_text:
                 print("    [Preview] Baseline grid unavailable (output_to_grid failed).")
-                print(f"    Baseline text: {repr(baseline_text)}")
+                print(f"    Baseline text: {repr(baseline_clean or baseline_text)}")
 
             if refine_prompt and refined_grid is not None:
                 rendered_refined = draw_grid_terminal(refined_grid, title=f"Refined grid ({label})")
@@ -422,7 +444,7 @@ def _emit_preview_sample(
                         print(f"    Δ pixels baseline→refined: {diff}")
             elif refine_prompt and raw_text:
                 print("    [Preview] Refined grid unavailable (output_to_grid failed).")
-                print(f"    Refined text: {repr(raw_text)}")
+                print(f"    Refined text: {repr(refined_clean or raw_text)}")
 
             if expected_grid:
                 rendered_target = draw_grid_terminal(expected_grid, title=f"Target grid ({label})")
@@ -479,6 +501,7 @@ class _ModelLoader:
         prompt_settings = self.general_settings.get("prompt_settings") or {}
         self.prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
         self.prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or self.prompt_general_prefix)
+        self.prompt_format = str(self.general_settings.get("prompt_format") or "legacy").lower()
         self._prompt_tokens_added = False
         self._quantization_info: dict[str, Any] | None = None
         bb_cfg = self.general_settings.get("bitsandbytes") if isinstance(self.general_settings, dict) else None
@@ -616,6 +639,21 @@ class _ModelLoader:
             pass
 
     def _load_causal_model(self, load_path: str, model_kwargs: dict[str, Any]):
+        config = model_kwargs.get("config")
+        config_class_name = getattr(config, "__class__", None).__name__ if config else ""
+        model_type_name = str(getattr(config, "model_type", "") or "").lower()
+        is_coda = bool(config) and ("coda" in model_type_name or "coda" in config_class_name.lower())
+        is_dream = bool(config) and ("dream" in model_type_name or "dream" in config_class_name.lower())
+        if is_coda or is_dream:
+            from transformers import AutoModel
+
+            model_kwargs_with_trust = {**model_kwargs, "trust_remote_code": True}
+            try:
+                return AutoModel.from_pretrained(load_path, **model_kwargs_with_trust)
+            except Exception as base_exc:
+                if is_dream:
+                    raise
+                logger.info("AutoModel load failed for %s; falling back to causal loader. Error: %s", load_path, base_exc)
         try:
             return AutoModelForCausalLM.from_pretrained(load_path, **model_kwargs)
         except Exception as exc:
@@ -624,12 +662,10 @@ class _ModelLoader:
                 load_path,
                 exc,
             )
-            config = model_kwargs.get("config")
             # Check if this is a CoDA model - needs AutoModel instead of AutoModelForCausalLM
-            config_class_name = getattr(config, "__class__", None).__name__ if config else ""
-            if "CoDA" in config_class_name or "coda" in config_class_name.lower():
-                # CoDA models need AutoModel.from_pretrained with trust_remote_code
+            if config and ("CoDA" in config_class_name or "coda" in config_class_name.lower()):
                 from transformers import AutoModel
+
                 model_kwargs_with_trust = {**model_kwargs, "trust_remote_code": True}
                 try:
                     return AutoModel.from_pretrained(load_path, **model_kwargs_with_trust)
@@ -1508,7 +1544,7 @@ def _extract_infer_data(data_subsets_for_spawn, rank: int) -> dict:
     return infer_data if isinstance(infer_data, dict) else {}
 
 
-def _extract_expected_output(task: dict) -> tuple[str | None, list[list[int]] | None]:
+def _extract_expected_output(task: dict, prompt_style: str = "legacy") -> tuple[str | None, list[list[int]] | None]:
     """
     Extract the reference output (if available) from a task.
     Returns a tuple of (textual_representation, grid).
@@ -1522,7 +1558,11 @@ def _extract_expected_output(task: dict) -> tuple[str | None, list[list[int]] | 
                 continue
             target = example["output"]
             if is_grid(target):
-                text_repr = f"{output_prefix(target)}{grid_to_string(target)}"
+                if prompt_style == "arc_diffusion":
+                    rows = [row for row in grid_to_string(target).split(" ") if row]
+                    text_repr = "\n".join(rows) if rows else None
+                else:
+                    text_repr = f"{output_prefix(target)}{grid_to_string(target)}"
                 return text_repr, target
             if isinstance(target, str):
                 cleaned = target.strip()
@@ -1545,6 +1585,7 @@ def _collect_inference_payloads(
     prompts_global: list[str] = []
     general_prefix = str(worker_settings.get("prompt_general_prefix") or "")
     refine_prefix = str(worker_settings.get("prompt_refine_prefix") or general_prefix)
+    prompt_style = str(worker_settings.get("prompt_format") or "legacy").lower()
     items = infer_data.items()
     iterator = tqdm.tqdm(items, desc="Rank 0 Collect", unit="task") if rank == 0 else items
     for task_key, task_data in iterator:
@@ -1563,11 +1604,12 @@ def _collect_inference_payloads(
         if not mixed_tasks:
             continue
         for index, task in enumerate(mixed_tasks):
-            prompt_raw = makeprompt(task)
-            prompt = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip() + " "
+            prompt_raw = makeprompt(task, style=prompt_style)
+            prompt_prefixed = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip()
+            prompt = prompt_prefixed if prompt_style == "arc_diffusion" else f"{prompt_prefixed} "
             if not prompt or "[prompt_error]" in prompt:
                 continue
-            expected_text, expected_grid = _extract_expected_output(task)
+            expected_text, expected_grid = _extract_expected_output(task, prompt_style=prompt_style)
             registry.append(
                 {
                     "base_key": base_key,
