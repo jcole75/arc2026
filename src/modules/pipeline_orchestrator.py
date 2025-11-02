@@ -1990,7 +1990,7 @@ def initialize_environment(start_time: float) -> RuntimeContext:
     """Setup session logging, environment, and run logger."""
     session_logger = initialize_session_logger()
     session_logger.start_console_capture()
-    banner = "=" * 70 + "\nARC Prize 2025 Solution - MindsAI Team\nAuthors: Jack Cole, Dries Smit\n" + "=" * 70
+    banner = "=" * 70 + "\nARC Prize 2025 Solution - MindsAI Team\nAuthors: Jack Cole, Dries Smit, Isaiah Pressman\n" + "=" * 70
     print(banner)
     session_logger.log_custom_event("session_start", "Starting ARC Prize 2025 solution execution")
     _, is_kaggle = setup_kaggle_environment()
@@ -2779,6 +2779,28 @@ def _resolve_lr_grid_metric_keys(grid_cfg: dict[str, Any]) -> list[str]:
     return keys
 
 
+def _resolve_lr_grid_metric_mode(grid_cfg: dict[str, Any]) -> str:
+    mode_raw = (
+        grid_cfg.get("metric_mode")
+        or grid_cfg.get("metric_direction")
+        or grid_cfg.get("metric_goal")
+        or grid_cfg.get("metric_preference")
+    )
+    if isinstance(mode_raw, str):
+        mode = mode_raw.strip().lower()
+        if mode in {"max", "maximize", "higher", "desc", "decreasing"}:
+            return "max"
+        if mode in {"min", "minimize", "lower", "asc", "ascending"}:
+            return "min"
+    maximize_flag = grid_cfg.get("maximize_metric") or grid_cfg.get("metric_maximize") or grid_cfg.get("prefer_higher")
+    try:
+        if maximize_flag is not None and bool(maximize_flag):
+            return "max"
+    except Exception:
+        pass
+    return "min"
+
+
 def _resolve_metric_candidate(metrics: dict[str, Any], key: str) -> float | None:
     if not isinstance(metrics, dict):
         return None
@@ -2843,6 +2865,19 @@ def _run_ttt_mini_lr_grid(
         return None
 
     metric_keys = _resolve_lr_grid_metric_keys(grid_cfg)
+    metric_mode = _resolve_lr_grid_metric_mode(grid_cfg)
+    def _score_for_metric(value: Any) -> float:
+        if value is None:
+            return float("inf")
+        try:
+            numeric = float(value)
+        except Exception:
+            return float("inf")
+        if math.isnan(numeric):
+            return float("inf")
+        return -numeric if metric_mode == "max" else numeric
+    mode_label = "maximize" if metric_mode == "max" else "minimize"
+    print(f"⚙️  Mini LR grid will {mode_label} metric '{metric_keys[0]}' (fallback order preserved).")
     if max_steps_override is not None and max_steps_override > 0:
         print(f"⚙️  Mini LR grid limiting each trial to {max_steps_override} training step(s)")
     base_reload_path = Path(config.RELOAD_PATH)
@@ -2925,7 +2960,7 @@ def _run_ttt_mini_lr_grid(
 
         keep_dir = False
         if status == "success":
-            score = metric_value if metric_value is not None else float("inf")
+            score = _score_for_metric(metric_value)
             if best_info is None or score < best_info["score"]:
                 previous_best_path = Path(best_info["path"]) if best_info else None
                 best_info = {
@@ -2935,6 +2970,7 @@ def _run_ttt_mini_lr_grid(
                     "metrics": metrics,
                     "path": str(trial_dir),
                     "origin": origin,
+                    "metric_mode": metric_mode,
                 }
                 keep_dir = True
                 if previous_best_path and previous_best_path.exists():
@@ -2972,15 +3008,18 @@ def _run_ttt_mini_lr_grid(
             if smoothed is not None and len(smoothed):
                 smooth_x = np.array(smoothed[:, 0], dtype=float)
                 smooth_y = np.array(smoothed[:, 1], dtype=float)
-                min_idx = int(np.argmin(smooth_y))
+                if metric_mode == "max":
+                    best_idx = int(np.argmax(smooth_y))
+                else:
+                    best_idx = int(np.argmin(smooth_y))
                 loess_summary = {
                     "mode": "lowess",
                     "frac": float(frac),
                     "log10_lrs": smooth_x.tolist(),
                     "metrics": smooth_y.tolist(),
-                    "predicted_log10_learning_rate": float(smooth_x[min_idx]),
-                    "predicted_learning_rate": float(10 ** smooth_x[min_idx]),
-                    "predicted_metric": float(smooth_y[min_idx]),
+                    "predicted_log10_learning_rate": float(smooth_x[best_idx]),
+                    "predicted_learning_rate": float(10 ** smooth_x[best_idx]),
+                    "predicted_metric": float(smooth_y[best_idx]),
                 }
     if interpolation_mode == "quadratic":
         if len(successful_trials) < 3:
@@ -2998,8 +3037,9 @@ def _run_ttt_mini_lr_grid(
                 print(f"⚠️  Mini LR interpolation failed (polyfit error: {exc})", file=sys.stderr)
             else:
                 a, b, c = coeffs
-                if a <= 0:
-                    print("⚠️  Mini LR interpolation skipped (non-convex fit).", file=sys.stderr)
+                if (metric_mode == "min" and a <= 0) or (metric_mode == "max" and a >= 0):
+                    shape_desc = "non-convex" if metric_mode == "min" else "non-concave"
+                    print(f"⚠️  Mini LR interpolation skipped ({shape_desc} fit).", file=sys.stderr)
                 else:
                     x_star = -b / (2 * a)
                     metric_star = float(a * x_star**2 + b * x_star + c)
@@ -3066,14 +3106,12 @@ def _run_ttt_mini_lr_grid(
         print("⚠️  Mini LR grid search failed for all trials; falling back to standard training.", file=sys.stderr)
         return None
 
-    summary = (
-        f"✅ Mini LR grid best learning_rate={best_info['learning_rate']:.6g}"
-        + (
-            f" (metric={best_info['metric_value']:.6g})"
-            if best_info["metric_value"] is not None
-            else " (metric unavailable)"
-        )
-    )
+    summary = f"✅ Mini LR grid best learning_rate={best_info['learning_rate']:.6g}"
+    if best_info["metric_value"] is not None:
+        trend_label = "max" if metric_mode == "max" else "min"
+        summary += f" (metric={best_info['metric_value']:.6g}, mode={trend_label})"
+    else:
+        summary += " (metric unavailable)"
     print(summary)
     _print_mini_lr_trial_table(trial_records, metric_keys)
     chart_path = _maybe_generate_mini_lr_chart(
@@ -3112,6 +3150,7 @@ def _run_ttt_mini_lr_grid(
         "metric_keys": metric_keys,
         "best_learning_rate": best_info["learning_rate"],
         "best_metric": best_info["metric_value"],
+        "metric_mode": metric_mode,
         "trials": trials_for_report,
     }
     if interpolation_summary:

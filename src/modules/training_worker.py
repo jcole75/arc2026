@@ -1647,6 +1647,10 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
     eval_loss_pairs = []
     grad_clip_hits = 0
     grad_clip_den = 0
+    accuracy_history: list[float] = []
+    accuracy_steps: list[int | None] = []
+    base_accuracy_history: list[float] = []
+    refine_accuracy_history: list[float] = []
     try:
         max_grad_norm = float(args.max_grad_norm) if getattr(args, "max_grad_norm", None) else None
     except Exception:
@@ -1682,6 +1686,35 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
                         eval_loss_pairs.append((int(step_val), eval_val))
                 except Exception:
                     pass
+            if "accuracy_pct" in entry:
+                try:
+                    acc_val = float(entry["accuracy_pct"])
+                except Exception:
+                    pass
+                else:
+                    accuracy_history.append(acc_val)
+                    step_val = entry.get("step")
+                    if step_val is not None:
+                        try:
+                            accuracy_steps.append(int(step_val))
+                        except Exception:
+                            accuracy_steps.append(None)
+                    else:
+                        accuracy_steps.append(None)
+            if "base_accuracy_pct" in entry:
+                try:
+                    base_acc = float(entry["base_accuracy_pct"])
+                except Exception:
+                    pass
+                else:
+                    base_accuracy_history.append(base_acc)
+            if "refine_accuracy_pct" in entry:
+                try:
+                    refine_acc = float(entry["refine_accuracy_pct"])
+                except Exception:
+                    pass
+                else:
+                    refine_accuracy_history.append(refine_acc)
     except Exception:
         loss_history = []
         grad_norms = []
@@ -1689,12 +1722,30 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         eval_loss_pairs = []
         grad_clip_hits = 0
         grad_clip_den = 0
+        accuracy_history = []
+        accuracy_steps = []
+        base_accuracy_history = []
+        refine_accuracy_history = []
 
     loss_train_min = min(loss_history) if loss_history else None
     loss_train_first = loss_history[0] if loss_history else None
     loss_train_final = _safe_float(metrics.get("train_loss"))
     if loss_train_final is None and loss_history:
         loss_train_final = loss_history[-1]
+
+    accuracy_pct_max = max(accuracy_history) if accuracy_history else None
+    accuracy_pct_final = accuracy_history[-1] if accuracy_history else None
+    accuracy_pct_max_step: int | None = None
+    if accuracy_history and accuracy_steps:
+        try:
+            best_idx = max(range(len(accuracy_history)), key=lambda idx: accuracy_history[idx])
+            step_value = accuracy_steps[best_idx]
+            if step_value is not None:
+                accuracy_pct_max_step = int(step_value)
+        except Exception:
+            accuracy_pct_max_step = None
+    base_accuracy_pct_max = max(base_accuracy_history) if base_accuracy_history else None
+    refine_accuracy_pct_max = max(refine_accuracy_history) if refine_accuracy_history else None
 
     grad_norm_mean = statistics.mean(grad_norms) if grad_norms else None
     grad_norm_std = statistics.stdev(grad_norms) if len(grad_norms) > 1 else None
@@ -1822,6 +1873,11 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         "Emin_estimate": emin_estimate,
         "convergence_factor": convergence_factor,
         "grad_noise_scale": grad_noise_scale,
+        "accuracy_pct_max": accuracy_pct_max,
+        "accuracy_pct_final": accuracy_pct_final,
+        "accuracy_pct_max_step": accuracy_pct_max_step,
+        "base_accuracy_pct_max": base_accuracy_pct_max,
+        "refine_accuracy_pct_max": refine_accuracy_pct_max,
     }
     early_stop_cb = getattr(trainer, "_arc_early_stop_cb", None)
     if early_stop_cb is not None:
