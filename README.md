@@ -140,29 +140,40 @@ python -m src.main_implicit_grid_search
   per run; placeholders include `{combo_id}`, `{repeat_index}`, `{repeat_number}`, `{repeat_count}`, and `{run_index}`.
 
 #### Mini LR Grid Search (make run)
-Mini LR Grid Search bolts a short, sequential learning-rate sweep onto the normal training flow. Each candidate LR reuses the configured TTFT slice, reports its metrics, and the best-performing checkpoint is automatically promoted for the rest of the pipeline. The plot below shows a sample sweep where the red star marks the LR chosen for inference.
+Mini LR Grid Search bolts a short, sequential learning-rate sweep onto the normal training flow. Each candidate LR reuses the configured TTFT slice, reports its metrics, and the best-performing checkpoint is automatically promoted for the rest of the pipeline. The plot below shows a sample sweep where the red star marks the LR chosen for inference when maximizing `accuracy_pct`.
 
-![Mini LR Grid Search results](docs/images/mini_lr_grid_loss_train_min_20251029_092310.png "Mini LR Grid Search results")
+![Mini LR Grid Search results](docs/images/mini_lr_grid_accuracy_pct_max_20251103_002426.png "Mini LR Grid Search results")
 
-- Enable the sweep by adding a `training.mini_lr_grid` block to a model config.
-- Each candidate LR is fine-tuned sequentially; the run with the lowest loss (default key: `loss_train_min`) is copied into `RELOAD_PATH` for downstream inference.
-- Example snippet:
+- Enable the sweep by adding a `training.mini_lr_grid` block to a model config; `codet5_large.py` ships with it activated by default.
+- Each candidate LR is fine-tuned sequentially; we maximize `accuracy_pct_max` (with `loss_train_min` and `loss_train_final` as ordered fallbacks) and copy the best checkpoint into `RELOAD_PATH` for downstream inference.
+- Candidate ranges can be described with `num_trials`, `min`, `max`, and `spacing` (log spacing in this config) or by providing explicit `values` / `multipliers`; the orchestrator expands these into learning-rate trials automatically.
+- Example snippet (from `codet5_large.py`):
   ```python
   "training": {
-      "learning_rate": 5e-5,
+      "learning_rate": 2e-5,
       "mini_lr_grid": {
           "enabled": True,
-          "values": [3e-5, 5e-5, 7e-5],
-          "metric": "loss_train_min",
-          "max_trials": 3
+          "num_trials": 4,
+          "min": 2e-6,
+          "max": 5e-4,
+          "spacing": "log",
+          "metric": ["accuracy_pct_max", "loss_train_min", "loss_train_final"],
+          "metric_mode": "max",
+          "ttt_items": 800,
+          "max_steps": 15,
+          "max_steps_test_mode": 15,
+          "interpolation": "quadratic",
+          "interpolation_verify": True,
+          "interpolation_min_rel_distance": 0.05,
+          "finalize_full_run": True,
       }
   }
 ```
-- Optional knobs:
-  - `ttt_items`: limit how many TTFT examples each trial sees (useful in TEST_MODE).
-  - `max_steps`: cap per-trial training steps regardless of dataset size.
-  - `interpolation`: set to `"quadratic"` to fit loss vs. log(LR) and propose a refined candidate.
-- You can also describe ranges with `min`/`max` + `num_trials`, or supply multiplicative factors via `multipliers`; the orchestrator ensures each trial uses an isolated reload directory before promoting the best weights.
+- Optional knobs in this setup:
+  - `ttt_items` + `max_steps`/`max_steps_test_mode` throttle per-trial compute.
+  - `interpolation` with verification probes a refined LR near the quadratic-fit optimum.
+  - `finalize_full_run` replays TTFT on the full dataset at the selected learning rate.
+- You can also supply `multipliers` alongside or instead of numeric ranges; each trial runs in its own reload directory before the winner is promoted.
 
 
 #### Code Quality
