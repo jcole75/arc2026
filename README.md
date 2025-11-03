@@ -11,13 +11,11 @@
 **Paper:** [Don't throw the baby out with the bathwater: How and why deep learning for ARC](https://arxiv.org/abs/2506.14276)  
 **Citation:** `arXiv:2506.14276 [cs.AI]` (Jack Cole, Mohamed Osman)
 
-
-
 MindsAI official 2025 solution to ARC Prize 2025 (ARC-AGI-2). This repo contains the solution code and is a research project containing many features to facilitate the scientific study of components.
 
 ## About
 
-This repository contains our team's solution for the ARC Prize 2025 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure fluid intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning.
+This repository contains our team's solution for the ARC Prize 2025 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure fluid intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning. We originated innovative techniques for ARC including TTT (aka TTFT) and AIRV (aka augmented inference) and refined over 3 1/2 years. Yu Sun (2020) originated TTT: Sun, Y., Wang, X., Liu, Z., Miller, J., Efros, A. A., & Hardt, M. (2020, July 1). Test-time training with self-supervision for generalization under distribution shifts [Preprint]. arXiv. https://doi.org/10.48550/arXiv.1909.13231
 
 ## Architecture
 
@@ -26,7 +24,6 @@ Our solution uses multiple techniques:
 - **Test-Time Training (TTT)**: Fine tuning the model on augmented versions of the original tasks.
 - **Distributed Processing**: Multi-GPU training and inference using PyTorch and Accelerate.
 - **Ensemble Methods**: Multiple model runs with confidence-based filtering (supports Ensemble and Self-Ensemble).
-- **Grid Transformations**: Primary augmentations are geometric (rotations and flips) and color permutations.
 - **Augmentation Framework**: Primary augmentations are geometric (rotations and flips) and color permutations. New augmentations for this year include mixup and combine strategies.
 - **TPU Support**: Flax/JAX implementation for TPU training and inference.
 - **Span-Corruption Refinement (SCR)**: Unified denoising refiner shared between
