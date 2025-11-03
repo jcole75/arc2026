@@ -57,16 +57,6 @@ Our solution uses multiple techniques:
 - `confidence_filter.py` - Prediction filtering and voting
 - `scoring.py` - Evaluation and scoring utilities
 - `visuals.py` - Visualization and analysis tools
-- `diverse_beam_search.py` - Advanced beam search implementation
-
-### Key Features
-- **Advanced Augmentation**: Multi-strategy data augmentation with combine operations
-- **TPU/GPU Support**: Both PyTorch and Flax/JAX implementations
-- **Distributed Processing**: Multi-GPU training and inference support
-- **Test-Time Training (TTT)**: Dynamic fine-tuning during inference
-- **LoRA Adapters**: Optional PEFT-based adapters controlled per model via `training.lora` for lightweight updates
-- **Confidence Filtering**: Intelligent task filtering based on prediction confidence
-- **Ensemble Methods**: Multiple model runs with sophisticated voting
 
 ## Getting Started
 
@@ -75,8 +65,6 @@ Our solution uses multiple techniques:
 - PyTorch with CUDA support
 - Transformers library
 - Required dependencies (see `requirements.txt`)
-- CUDA cluster extras live in `requirements.cluster.txt` (extends the base list
-  with pinned GPU wheels)
 
 ### Installation
 ```bash
@@ -85,8 +73,6 @@ cd arc2025solution
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-# For our internal CUDA cluster:
-# pip install -r requirements.cluster.txt
 ```
 
 On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. Reactivate the environment with the same command whenever you start a new shell.
@@ -94,7 +80,7 @@ On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. Reactivate 
 ### Usage
 
 #### Kaggle Environment
-The solution automatically detects Kaggle environment and configures accordingly. The `tufa-2025-v4.ipynb` notebook:
+Use the `mindsai-tufa-2025-kaggle.ipynb` notebook:
 1. Copies code from Kaggle dataset
 2. Applies configuration overrides
 3. Executes the main solution pipeline
