@@ -8,6 +8,9 @@
 
 **Interview:** [June 18, 2024 MLST Interview with Tim Scarf - Jack Cole, Mohamed Osman, Michael Hodel](https://www.youtube.com/watch?v=jSAT_RuJ_Cg)
 
+**Paper:** [Don't throw the baby out with the bathwater: How and why deep learning for ARC](https://arxiv.org/abs/2506.14276)  
+**Citation:** `arXiv:2506.14276 [cs.AI]` (Jack Cole, Mohamed Osman)
+
 
 
 MindsAI official 2025 solution to ARC Prize 2025 (ARC-AGI-2). This repo contains the solution code and is a research project containing many features to facilitate the scientific study of components.
