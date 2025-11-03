@@ -1,239 +1,155 @@
-# Configuration Guide - ARC 2025 Solution
+# Configuration Guide
 
-## 🎯 Overview
+This guide explains how configuration is loaded for the ARC 2025 solution and how to override settings in Kaggle notebooks and local development environments.
 
-Your ARC 2025 solution now supports **dual configuration modes** to give you maximum flexibility:
+## Configuration Sources and Precedence
 
-1. **Notebook Configuration** - Configure directly in Kaggle notebook (no re-uploads needed)
-2. **Local Configuration** - Use the `src/modules/config/` package for local development
+The runtime composes configuration from the following sources (highest priority last):
 
-## 🚀 Kaggle Notebook Configuration (Recommended)
+1. Built-in defaults defined in `src/modules/config`.
+2. Values loaded from a project root `.env` file (parsed by `src/modules/config/env.py`).
+3. Operating-system environment variables (including values set in Kaggle notebook cells).
+4. Optional runtime overrides applied through `config.apply_notebook_config(...)`.
 
-### Quick Setup
-Simply edit the `NOTEBOOK_CONFIG` section at the top of your Kaggle notebook:
+Use environment variables whenever practical; editing the Python modules should be reserved for changing the defaults checked into source control.
 
-```python
-NOTEBOOK_CONFIG = {
-    # Test Mode Settings
-    'TEST_MODE': False,  # Change to True for testing
-    'TEST_MODE_NUM_TASKS': 5,
-    'TEST_MODE_TTT_ITEMS': 1000,
-    'TEST_MODE_INFERENCE_ITEMS': 1000,
-    
-    # Model Configuration - UPDATE THESE PATHS
-    'MODEL_PATHS': [
-        '/kaggle/input/your-model-dataset/model1',
-        '/kaggle/input/your-other-model/model2',
-    ],
-    
-    # Global Settings
-    'GLOBAL_TTT_ENABLED': True,
-    'EXPAND_FACTOR': 0,
-    'PRUNE_FACTOR': 0,
-    
-    # Filtering Thresholds
-    'Z_SCORE_THRESHOLD': 1.5,
-    'MIN_VOTES_SINGLE_PRED': 7,   # Production: 7, Test: 2
-    'MIN_VOTES_AMBIGUOUS': 10,    # Production: 10, Test: 2
-}
-```
+## Quick Start Scenarios
 
-### Benefits
-- ✅ **No Re-uploads Needed** - Change settings instantly
-- ✅ **Quick Testing** - Switch test/production mode easily
-- ✅ **Visible Configuration** - Settings are clear in notebook
-- ✅ **Model Path Updates** - Change model inputs without dataset changes
-
-### Configuration Options
-
-#### Test vs Production Mode
-```python
-# For quick testing with small dataset
-'TEST_MODE': True,
-'TEST_MODE_NUM_TASKS': 5,
-
-# For full competition run
-'TEST_MODE': False,
-```
-
-#### Model Configuration
-```python
-'MODEL_PATHS': [
-    '/kaggle/input/lt5-arc',              # Your LT5 model
-    '/kaggle/input/codet5-large',         # Your CodeT5 model
-    '/kaggle/input/your-custom-model',    # Any other models
-],
-```
-
-#### TTT (Test-Time Training) Settings
-```python
-'GLOBAL_TTT_ENABLED': True,    # Enable/disable TTT globally
-'TEST_MODE_TTT_ITEMS': 1000,   # TTT examples in test mode
-```
-
-#### Filtering Settings
-```python
-# Confidence filtering thresholds
-'Z_SCORE_THRESHOLD': 1.5,
-'MIN_VOTES_SINGLE_PRED': 7,    # Min votes to filter single prediction
-'MIN_VOTES_AMBIGUOUS': 10,     # Min votes for ambiguous predictions
-```
-
-## 🏠 Local Development Configuration
-
-### For Local Testing
-Edit `src/modules/config/env.py` (environment flags) and `src/modules/config/models.py` (model paths/settings):
+### Kaggle notebook
 
 ```python
-# Test mode for local development
-TEST_MODE = True
-TEST_MODE_NUM_TASKS = 3
+import os
 
-# In src/modules/config/models.py set local model paths, e.g.
-MODEL_PATHS = ['/path/to/your/local/models/model1']
+# Example overrides; adjust as needed for the run.
+os.environ["TEST_MODE"] = "true"
+os.environ["TEST_MODE_NUM_TASKS"] = "3"
+os.environ["TEST_MODE_TTT_ITEMS"] = "200"
+os.environ["TEST_MODE_INFERENCE_ITEMS"] = "200"
+os.environ["GLOBAL_TTT_ENABLED"] = "true"
 
-# Local data path (create test data)
-DATA_PATH = '/path/to/test_data.json'
+if os.path.exists("/kaggle/input/arc-1-5-json/challenges.json"):
+    os.environ["ARC_DATA_PATH"] = "/kaggle/input/arc-1-5-json/challenges.json"
+
+from src import main
+main.main()
 ```
 
-### Running Locally
-```bash
-# Test imports and basic functionality
-python3 test_local_run.py
+This pattern mirrors the `notebooks/arc2025_simple.ipynb` workflow: set environment variables in one cell, then run `main`.
 
-# Run full solution locally (with proper environment)
-python3 main.py
+### Local development
+
+Create a `.env` file at the project root and start the pipeline with `python -m src.main` (or `make run`). Example `.env`:
+
+```
+TEST_MODE=true
+TEST_MODE_NUM_TASKS=5
+TEST_MODE_TTT_ITEMS=200
+TEST_MODE_INFERENCE_ITEMS=200
+GLOBAL_TTT_ENABLED=true
+ARC_DATA_PATH=/absolute/path/to/challenges.json
+MODEL_PATHS=["/models/codet5-large","/models/qwen3-0_6b"]
 ```
 
-## 🔄 Development Workflow
+Values in `.env` are loaded automatically; anything exported in the shell overrides the file for that run.
 
-### Typical Kaggle Workflow
-1. **Initial Setup**: Upload dataset once with `./update_dataset.sh`
-2. **Configuration**: Edit `NOTEBOOK_CONFIG` in Kaggle notebook
-3. **Testing**: Set `TEST_MODE: True`, run notebook
-4. **Production**: Set `TEST_MODE: False`, update model paths, run
-5. **Code Changes**: Only re-upload dataset when changing Python code
+## Environment Detection and Paths
 
-### Typical Local Workflow  
-1. **Edit Code**: Modify modules in `modules/`
-2. **Configure**: Edit `src/modules/config/` for local settings
-3. **Test**: Run `python3 test_local_run.py` or `python3 main.py`
-4. **Upload**: Use `./update_dataset.sh "description"` when ready
+`config.ENVIRONMENT` resolves to `"kaggle"`, `"local"`, or `"skypilot"` based on environment heuristics. You can force a value by setting `ENVIRONMENT`. Related helpers:
 
-## 📋 Configuration Reference
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `DATA_PATH` | Resolved via `config.get_data_path()` | Prefers `ARC_DATA_PATH`/`DATA_PATH`, falls back to Kaggle dataset if present, then `src/tests/test_data.json`. |
+| `RELOAD_PATH` | `./model_fine_tuned` | Destination for fine-tuned checkpoints. On Kaggle this maps to `/kaggle/working/model_fine_tuned`. |
+| `SUBMISSION_PATH` | `submission.json` | Written in the current working directory (e.g., `/kaggle/working/submission.json`). |
+| `TRAIN_DATA_DISK_PATH` | `train_dataset_prepared` | TTFT dataset cache. |
 
-### All Available Settings
+## Core Environment Flags
 
-| Setting | Description | Default | Notes |
-|---------|-------------|---------|-------|
-| `TEST_MODE` | Enable test mode | `False` | Reduces dataset size |
-| `TEST_MODE_NUM_TASKS` | Tasks in test mode | `5` | Small number for testing |
-| `TEST_MODE_TTT_ITEMS` | TTT items in test | `1000` | Reduced for speed |
-| `TEST_MODE_INFERENCE_ITEMS` | Inference items in test | `1000` | Reduced for speed |
-| `MODEL_PATHS` | List of model paths | `['/kaggle/input/lt5-arc']` | **UPDATE THIS** |
-| `GLOBAL_TTT_ENABLED` | Enable TTT globally | `True` | Test-time training |
-| `EXPAND_FACTOR` | Augmentation expansion | `0` | Advanced setting |
-| `PRUNE_FACTOR` | Augmentation pruning | `0` | Advanced setting |
-| `Z_SCORE_THRESHOLD` | Confidence filtering | `1.5` | Statistical threshold |
-| `MIN_VOTES_SINGLE_PRED` | Single pred filter | `7` (prod), `2` (test) | Consensus threshold |
-| `MIN_VOTES_AMBIGUOUS` | Ambiguous filter | `10` (prod), `2` (test) | Ambiguity threshold |
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `TEST_MODE` | `False` | Enables reduced dataset processing for quick checks. |
+| `TEST_MODE_NUM_TASKS` | `10` | Number of evaluation tasks to load when `TEST_MODE` is true. |
+| `TEST_MODE_TASK_IDS` | _empty_ | Optional comma-separated list (or JSON list) of specific task IDs to run. |
+| `TEST_MODE_TTT_ITEMS` | `200` | Maximum TTFT samples per model in test mode. |
+| `TEST_MODE_INFERENCE_ITEMS` | `200` | Maximum inference samples per model in test mode. |
+| `GLOBAL_TTT_ENABLED` | `True` | Master toggle for test-time training. |
+| `GLOBAL_TTT_SAMPLES` | `42000` | TTFT sample budget when not in test mode. |
+| `GLOBAL_INF_SAMPLES` | `20000` | Inference sample budget when not in test mode. |
+| `EXPAND_FACTOR` | `0` | Optional augmentation expansion multiplier; leave at zero unless experimenting. |
+| `PRUNE_FACTOR` | `0` | Optional augmentation pruning multiplier; leave at zero unless experimenting. |
+| `SCALING_ENABLED` | `False` | Turns on the multi-phase scaling harness. |
+| `SCALING_PHASES` | _empty_ | Comma-separated list of scaling phases to run when scaling is enabled. |
+| `PRESERVE_FINETUNED_MODEL` | `False` | If true, skips cleanup of fine-tuned checkpoints. |
+| `SAVE_STEPS` | `None` | Overrides the trainer `save_steps` interval when provided. |
+| `SE` | `1` | Self-ensemble count forwarded to model configs. |
+| `GROUP_SIZE` | `None` | TTFT grouping override; when unset the config determines the grouping. |
+| `USE_TPU` | `False` | Forces TPU/Flax execution. |
+| `USE_FLAX_GPU` | `False` | Enables Flax on GPU; implies `USE_FLAX`. |
+| `USE_FLAX` | Derived | Auto-enabled when TPU or Flax GPU modes are active. |
+| `TOTAL_TIME` | `999*60*60` seconds | Maximum wall-clock budget; override via `TOTAL_TIME_HOURS` or `TOTAL_TIME_MINUTES`. |
+| `BUFFER_TIME` | `15*60` seconds | Cool-down period reserved at the end of a run. |
+| `DEBUG_MODE` / `VERBOSE_LOGGING` | `False` | Enable additional stdout logging. |
 
-### Pretraining Inputs (opt-in)
-- Enable RE-ARC synthesis with `training.rearc_pretraining.enabled` or `RE_ARC_PRETRAIN=1`; the helper honours include/exclude lists and limits from the model config or environment.
-- Provide a directory of prompt/answer files via `training.pretrain_dir` (defaults to the `PRETRAINING_DATA_DIR` environment variable when unset). Random sampling spans `.csv`, `.csv.gz`, `.json`, `.jsonl`, and `.ndjson` files.
-- Provide a single CSV/JSON file via `training.pretrain_file` (visualization tooling also checks `PRETRAINING_DATA_FILE`).
-- Set `training.pretraining_examples` (or `PRETRAINING_EXAMPLES`) to target an exact number of rows; the orchestrator derives the step budget automatically based on the effective global batch size. Use `unlimited` (or `-1`) to keep sampling without a hard cap.
-- When `training.rearc_pretraining.enabled` is set, the loader keeps sampling (and, if needed, repeats records) until the requested example count is met—no more juggling RE-ARC `limit`/`record_limit`/`epochs` knobs.
-- Legacy knobs `training.pretraining_record_limit` / `PRETRAINING_RECORD_LIMIT` continue to work and take effect when `pretraining_examples` is not provided.
-- Optionally set `training.pretraining_steps` / `PRETRAINING_STEPS` when you need to hard-cap the Hugging Face trainer even if more data is available. Set it to `unlimited` (or `-1`) to remove the cap so training runs until you manually stop it.
-- Reset learning-rate schedules with `training.lr_reset_examples` (global), `LR_RESET_EXAMPLES`, or `PRETRAINING_LR_RESET_EXAMPLES` when you want warm restarts based on processed examples.
-- Toggle `general.enable_token_filtering` to allow/disallow max-length screening for both pretraining and TTT/inference datasets.
-- If you ingest CSV files with large serialized grids, raise Python's CSV field limit via `PRETRAINING_CSV_FIELD_LIMIT` to avoid `_csv.Error: field larger than field limit`. The loader reports the actual per-file record counts (first few entries) during the pretraining phase to aid troubleshooting.
-- Fix the random order via `training.pretraining_seed` or `PRETRAINING_SEED`.
-- Add `training.pretraining_flat_dir: True` (or `PRETRAINING_FLAT_DIR=1`) to write checkpoints directly into `ARC_PRETRAINED_DIR` instead of creating a model-named subdirectory.
-- When any source is configured, the pipeline automatically runs pretraining ahead of TTT/inference and loads the resulting checkpoint (default location `${ARC_PRETRAINED_DIR}/<model_basename>`, or `ARC_PRETRAINED_DIR` itself when the flat flag is set).
+All values accept JSON literals (e.g., `true`, `false`, lists) or plain strings; boolean helpers recognise common aliases such as `1`, `yes`, and `on`.
 
-### LoRA Adapters (optional)
-- Every standalone model config under `src/modules/config/model_configs/` now ships with a `training.lora` section describing the suggested rank, scaling, dropout, and target modules for that architecture. The block is disabled by default.
-- Toggle adapters by setting `training.lora.enabled: True` (directly in the config, through `MODEL_CONFIG_OVERRIDES`, or from the Kaggle notebook overrides). The orchestrator automatically threads the flags through pretraining, TTFT, and main training runs—no additional wiring is required.
-- Extra keys map to `peft.LoraConfig` (`r`, `alpha`, `dropout`, `bias`, `task_type`, `target_modules`, `modules_to_save`, `rank_pattern`, `layers_to_transform`, `use_dora`, etc.). Unsupported values raise a `ValueError` before launch so mistakes surface early.
-- The training worker wraps the model with PEFT, reports the fraction of trainable parameters, and, before saving, calls `merge_and_unload()` so the generated checkpoint is a plain Hugging Face model. Inference, AIRV, and ensemble code paths therefore continue to load the merged weights without needing PEFT at runtime.
-- Dependencies: `peft` is now part of both `requirements.txt` and `requirements.cluster.txt`; install the refreshed environment before enabling LoRA.
-- Each LoRA run logs a breakdown of adapter vs preserved-module trainable parameters so tweaking `r` or `modules_to_save` has an immediate, visible effect in the console.
+## Model Selection and Overrides
 
-### Prompt Prefixes (optional)
-- Seq2seq models that expect UL2-style sentinels (e.g., T5 Gemma) can declare `general.prompt_settings` under their config. Set `general_prefix` for standard prompts and `refine_prefix` for refinement prompts. Both training and inference automatically prepend the right marker (`<S>`, `<X>`, etc.).
-- Prompts generated for pretraining, TTFT, inference, and after-vote refinement all receive the configured prefix. Refinement conversions (`training.refine`) swap the general prefix for the refine prefix so draft prompts start with the correct token.
-- Tokenizers automatically register any new bracketed tokens (e.g., `<S>`) and resize the model embeddings when needed, so no manual vocabulary edits are required.
+Model metadata lives in `src/modules/config/model_configs/`. By default the following modules are loaded:
 
-### Model Parallelism (optional)
-- Large backbones (Gemma, LLaMA, etc.) now expose a `general.model_parallel` block. Set `enabled: True` and provide any Hugging Face `from_pretrained` kwargs you need (e.g. `device_map: "auto"`, `max_memory`, `offload_folder`, …).
-- The loader automatically skips those hints when `WORLD_SIZE > 1` (multi-process Accelerate launches) to avoid clashes with data-parallel sharding. To force model-parallel loading even in a multi-process job, add `allow_multi_process: True`.
-- Leave `enabled` at `False` for standard data-parallel runs—the pipeline will continue to replicate models per process the way it always has.
+```
+codet5_small.py
+qwen3_06b.py
+codet5_large.py
+codet5_large_v2.py
+codet5_large_v3.py
+coda_instruct_b200.py
+coda_instruct_kaggle.py
+dream_coder_7b.py
+```
 
-### Automatic Settings
-These are set automatically based on environment:
+Each module exposes one or more model entries, and entries marked with `DEFAULT_ACTIVE = True` become part of `config.MODEL_PATHS`. Key override options:
 
-| Setting | Kaggle | Local |
-|---------|--------|-------|
-| `DATA_PATH` | ARC competition data | `test_data.json` |
-| `RELOAD_PATH` | `/kaggle/working/model_fine_tuned` | Local path |
-| `SUBMISSION_PATH` | `/kaggle/working/submission.json` | Local path |
+- Set `MODEL_CONFIG_MODULES` to a comma-separated list (or JSON list) of modules to load. Leading dots treat names as relative to `model_configs`. Example: `MODEL_CONFIG_MODULES="codet5_large,qwen3_06b"`.
+- Set `MODEL_PATHS` to an explicit list to bypass module defaults. Provide a JSON list (`["/path/a","/path/b"]`) or comma-separated string.
+- Edit the individual module files to change default hyperparameters or add new models. Each entry populates `config.MODEL_SETTINGS[model_path]`.
 
-## 🔍 How It Works
+When running in a notebook, you can still call `config.apply_notebook_config(model_settings=...)` for ad-hoc overrides, but environment variables and module edits are the recommended mechanisms.
 
-### Configuration Priority
-1. **Kaggle**: Notebook config → overwrites → dataset config
-2. **Local**: Uses `src/modules/config/` directly
+## Augmentation Configuration
 
-### Automatic Detection
-The system automatically detects:
-- **Kaggle Environment**: `/kaggle` directory exists
-- **Local Environment**: No `/kaggle` directory
+Augmentation defaults are defined in `src/modules/config/augmentation.py`. The dictionary `config.AUGMENTATION_CONFIG` can be patched by editing that module or by passing overrides to `config.apply_notebook_config(augmentation_config=...)`. Grid-search helpers in `config.grid_search` detect list-valued augmentation parameters for combinatorial sweeps.
 
-### Configuration Override Process
-1. **Copy**: Dataset files copied to `/kaggle/working/`
-2. **Override**: Notebook config applied via `apply_notebook_config()` into the config package
-3. **Import**: Modules imported with updated config
-4. **Execute**: Solution runs with effective configuration
+## Advanced Settings
 
-## 💡 Tips & Best Practices
+### Pretraining inputs
 
-### For Kaggle Competitions
-- ✅ Set model paths to your actual Kaggle input datasets
-- ✅ Use test mode first to verify everything works
-- ✅ Check effective configuration output in notebook
-- ✅ Monitor GPU/memory usage in logs
+The training block in each model config honours several convenience environment variables:
 
-### For Local Development
-- ✅ Use smaller test datasets for faster iteration
-- ✅ Test with `test_local_run.py` before full runs
-- ✅ Keep `src/modules/config/` in version control
-- ✅ Use virtual environments for dependencies
+- `PRETRAINING_DATA_DIR` / `training.pretrain_dir` – directory containing prompt/answer files (`.csv`, `.csv.gz`, `.json`, `.jsonl`, `.ndjson`).
+- `PRETRAINING_DATA_FILE` / `training.pretrain_file` – single file source.
+- `PRETRAINING_EXAMPLES` – target number of pretraining rows; accepts `-1` or tokens such as `unlimited` for open-ended sampling.
+- `PRETRAINING_STEPS` – hard cap on trainer steps; accepts `-1` to disable.
+- `PRETRAINING_CSV_FIELD_LIMIT` – increases Python's CSV field size limit when working with wide records.
+- `PRETRAINING_SEED`, `PRETRAINING_LR_RESET_EXAMPLES`, and related keys map directly onto helper utilities in `env.py` and are forwarded to the orchestrator.
+- `RE_ARC_PRETRAIN=1` enables RE-ARC synthesis via the `training.rearc_pretraining` block; include/exclude lists are respected.
 
-### General
-- ✅ Always verify model paths are correct
-- ✅ Use descriptive update messages when uploading
-- ✅ Test both modes before important submissions
-- ✅ Keep configuration settings well-documented
+### LoRA adapters
 
-## 🆘 Troubleshooting
+Model configs include a `training.lora` block matching `peft.LoraConfig`. Enable adapters by setting `training.lora.enabled` to `True` inside the model file or by overriding the key when applying notebook-config overrides. Dependencies are listed in `requirements.txt` and `requirements.cluster.txt`.
 
-### Common Issues
+### Prompt prefixes
 
-#### "Config not applied"
-- ✓ Check notebook config syntax
-- ✓ Verify `apply_notebook_config()` runs successfully
-- ✓ Look for configuration override messages
+Seq2seq models that require prompt sentinels can declare `general.prompt_settings` with `general_prefix` and `refine_prefix`. Tokenizers auto-register additional special tokens, and the runtime applies prefixes consistently during TTFT, inference, and after-vote refinement.
 
-#### "Model not found"
-- ✓ Verify model paths in `MODEL_PATHS`
-- ✓ Check models are added as Kaggle inputs
-- ✓ Ensure model datasets are public/accessible
+### Model parallelism
 
-#### "Import errors locally"
-- ✓ Install dependencies: `pip install -r requirements.txt`
-- ✓ Check Python path includes `modules/`
-- ✓ Use virtual environment
+Large models can enable the `general.model_parallel` block to pass arguments such as `device_map="auto"`, `max_memory`, or `offload_folder` to `from_pretrained`. The loader skips these hints when `WORLD_SIZE > 1` unless `allow_multi_process` is explicitly set.
 
-You now have a flexible, powerful configuration system that adapts to both Kaggle and local development! 🚀
+## Development Workflow Reminders
+
+1. Edit configuration defaults under `src/modules/config/` when changing shared behaviour.
+2. Use environment variables or `.env` for experiment-specific tweaks.
+3. Run locally with `python -m src.main` (or `make run`). Use `make run-test` or `TEST_MODE=true python -m src.main` for quick checks.
+4. For Kaggle uploads, sync changes with `./update_dataset.sh "message"`; notebooks copy the code from the dataset before executing.
+
+This guide focuses on configuration. See `docs/GRID_SEARCH_GUIDE.md` for sweep tooling, `docs/REFINER.md` for span-corruption refinement settings, and `docs/AUGMENTATION_GUIDE.md` for augmentation details.

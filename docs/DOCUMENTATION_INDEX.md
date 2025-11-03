@@ -39,7 +39,7 @@ This project now includes comprehensive documentation for all aspects of develop
 
 ### 🔧 **I want to change configuration**
 1. Read: `CONFIGURATION_GUIDE.md` - Complete config guide
-2. Quick ref: Notebook `NOTEBOOK_CONFIG` section for Kaggle
+2. Quick ref: `CONFIGURATION_GUIDE.md` → Section "Kaggle notebook"
 3. Quick ref: `src/modules/config/` for local development
 
 ### 🏆 **I want to understand the competition**
@@ -55,7 +55,7 @@ This project now includes comprehensive documentation for all aspects of develop
 ### 📦 **I want to deploy to Kaggle**
 1. Read: `KAGGLE_SETUP_GUIDE.md` - Deployment process
 2. Use: `./update_dataset.sh` for uploads
-3. Configure: Notebook `NOTEBOOK_CONFIG` section
+3. Configure: Set environment variables as in `CONFIGURATION_GUIDE.md` → "Kaggle notebook"
 
 ## 📋 Documentation Quality
 
@@ -71,7 +71,7 @@ This project now includes comprehensive documentation for all aspects of develop
 
 ### Key Features Documented
 - 🔧 **Modular Architecture**: Clean separation of concerns
-- ⚙️ **Dual Configuration**: Notebook + local config systems
+- ⚙️ **Unified Configuration**: Environment-driven setup for notebook and local runs
 - 🚀 **Upload Automation**: Kaggle dataset management
 - 🧪 **Testing Suite**: Multiple validation approaches
 - 🎯 **Competition Strategy**: TTT, augmentation, ensemble
@@ -99,7 +99,7 @@ With this documentation suite, the project is now **completely self-sufficient**
 ## 🔗 Quick Navigation
 
 - **Getting Started**: `INTERACTION_GUIDE.md` → Section "Quick Start for Future Sessions"
-- **Change Settings**: `CONFIGURATION_GUIDE.md` → Section "Kaggle Notebook Configuration"
+- **Change Settings**: `CONFIGURATION_GUIDE.md` → Section "Kaggle notebook"
 - **Upload Changes**: `KAGGLE_SETUP_GUIDE.md` → Section "Ongoing Updates"
 - **Understand Architecture**: `PROJECT_DOCUMENTATION.md` → Section "Project Architecture"
 - **Debug Issues**: `INTERACTION_GUIDE.md` → Section "Common Modification Scenarios"
