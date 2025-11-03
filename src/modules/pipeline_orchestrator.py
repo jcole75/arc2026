@@ -1997,7 +1997,7 @@ def initialize_environment(start_time: float) -> RuntimeContext:
     """Setup session logging, environment, and run logger."""
     session_logger = initialize_session_logger()
     session_logger.start_console_capture()
-    banner = "=" * 70 + "\nARC Prize 2025 Solution - MindsAI Team\nAuthors: Jack Cole, Dries Smit, Isaiah Pressman\n" + "=" * 70
+    banner = "=" * 70 + "\nARC Prize 2025 Solution - MindsAI Team\nAuthor: Jack Cole\n" + "=" * 70
     print(banner)
     session_logger.log_custom_event("session_start", "Starting ARC Prize 2025 solution execution")
     _, is_kaggle = setup_kaggle_environment()
@@ -2575,6 +2575,15 @@ def _resolve_mini_lr_grid_config(mc: ModelContext) -> dict[str, Any] | None:
         if not _truthy(enabled):
             return None
         cfg["enabled"] = True
+        test_override = None
+        for key in ("max_steps_test_mode", "test_mode_max_steps", "max_steps_when_test_mode"):
+            if key in cfg and cfg[key] is not None:
+                test_override = cfg[key]
+                break
+        if config.TEST_MODE and test_override is not None:
+            override_val = _coerce_int_value(test_override)
+            if override_val is not None:
+                cfg["max_steps"] = override_val
         return cfg
     if isinstance(raw_cfg, (list, tuple)):
         values = [val for val in raw_cfg if val is not None]
