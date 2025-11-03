@@ -179,47 +179,38 @@ python -m pytest
 - **Production Mode**: Full dataset, multiple models, production filtering thresholds
 - **Test Mode**: Limited dataset (3 tasks), faster execution for development
 
-## Data Formatting
+## ARC Data Formatting
 
-- ARC tasks ship as JSON where each `task_id` contains `train` pairs and `test` inputs; every grid is a rectangular list of lists with integers `0-9`. Dimensions follow the original 1×1–30×30 spec, though the evaluator accepts up to 50×50.
-- Example task payload:
-  ```json
-  {
-    "task_id": {
-      "train": [
-        {"input": [[0,0],[1,1]], "output": [[1,1],[1,1]]}
-      ],
-      "test": [
-        {"input": [[0,0,0],[0,1,0],[0,0,0]]}
-      ]
-    }
-  }
-  ```
-- Submissions must return exactly two attempts per test case:
-  ```json
-  {
-    "challenge_id": [
-      {
-        "attempt_1": [[int,...],[...]],
-        "attempt_2": [[int,...],[...]]
-      }
+ARC tasks ship as JSON where each task_id contains train pairs and test inputs; every grid is a rectangular list of lists with integers 0-9. Dimensions follow the original 1×1–30×30 spec, though the evaluator accepts up to 50×50.
+
+Example task payload:
+```json
+{
+  "task_id": {
+    "train": [
+      {"input": [[0,0],[1,1]], "output": [[1,1],[1,1]]}
+    ],
+    "test": [
+      {"input": [[0,0,0],[0,1,0],[0,0,0]]}
     ]
   }
-  ```
-- Invalid grids (non-rectangular shapes or values outside `0-9`) are rejected by the pipeline; the final safeguard falls back to `[[0]]` to keep the submission valid.
-- See `docs/ARC_TECHNICAL_REFERENCE.md` for the exhaustive schema, validator expectations, and refinement-specific formatting notes.
-- Model prompts (`prompt` column during training/TTT/inference) are serialized text strings: `solve: train input1 <train_input> output1 <prefix><train_output>. … test tinput1 <test_input> toutput1 `. Each grid token `<train_input>` / `<train_output>` / `<test_input>` is produced by `grid_to_string`, so rows are concatenated digits separated by spaces. Multiple train examples increment the index (`input2`, `output2`, etc.).
-- Prompt example:
-  ```text
-  solve: train input1 000 010 000 output1 11 3 3 10 111 101 111. input2 00 02 output2 5 2 2 20 22 20. test tinput1 0000 0300 0000 0000 toutput1 
-  ```
-- Model targets (`correct_answer` column and expected decoder output before post-processing) follow `output_prefix` semantics: ` {total_chars} {height} {width} {symbols} {row_strings}.` Here `total_chars = height*width + (height - 1)` and `symbols` is the deduplicated sequence of colors as they are first encountered when scanning the board row-major; that rule applies to every output grid we emit (training outputs inside the prompt and the predicted test toutput). Example target string for a 3×3 donut:
-  ```text
-   11 3 3 10 111 101 111.
-  ```
-- During inference we strip the period, parse the same metadata, and map it back into a grid via `output_to_grid`; downstream voting and submission writers expect this exact layout.
+}
+```
+
+Model prompts (prompt column during training/TTT/inference) are serialized text strings: solve: train input1 <train_input> output1 <prefix><train_output>. … test tinput1 <test_input> toutput1 . Each grid token <train_input> / <train_output> / <test_input> is produced by grid_to_string, so rows are concatenated digits separated by spaces. Multiple train examples increment the index (input2, output2, etc.).
+
+Prompt example:
+```
+solve: train input1 000 010 000 output1 11 3 3 10 111 101 111. input2 00 02 output2 5 2 2 20 22 20. test tinput1 0000 0300 0000 0000 toutput1
+```
+
+Model targets (correct_answer column and expected decoder output before post-processing) follow output_prefix semantics: {total_chars} {height} {width} {symbols} {row_strings}. Here total_chars = height*width + (height - 1) and symbols is the deduplicated sequence of colors as they are first encountered when scanning the board row-major; that rule applies to every output grid we emit (training outputs inside the prompt and the predicted test toutput). Example target string for a 3×3 donut:
+```
+ 11 3 3 10 111 101 111.
+```
 
 #### Configurable Settings
+
 - Model paths and settings (environment-aware)
 - Training hyperparameters and mixed precision
 - Optional LoRA adapter knobs (`training.lora`) with defaults in each model config
