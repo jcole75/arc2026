@@ -17,7 +17,7 @@ MindsAI official 2025 solution to ARC Prize 2025 (ARC-AGI-2). This repo contains
 
 This repository contains our team's solution for the ARC Prize 2025 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure fluid intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning. We originated innovative techniques for ARC including TTT (aka TTFT) and AIRV (aka augmented inference) and refined over 3 1/2 years. Yu Sun et. al. (2020) originated TTT: Sun, Y., Wang, X., Liu, Z., Miller, J., Efros, A. A., & Hardt, M. (2020, July 1). Test-time training with self-supervision for generalization under distribution shifts [Preprint]. arXiv. https://doi.org/10.48550/arXiv.1909.13231 Jack Cole first conceived of using TTFT for ARC in 2022 using a retriever-based system ([presentation](https://youtu.be/-3Hb7DOzYxg)). Mohamed Osman contemporaneously worked on the idea without pretraining (ultimately not the method that worked for us, but has gained traction recently with HRM and TRM).
 
-## Architecture
+## Methods
 
 Our solution uses multiple techniques:
 
@@ -27,13 +27,7 @@ Our solution uses multiple techniques:
 - **Augmentation Framework**: Primary augmentations are geometric (rotations and flips) and color permutations. New augmentations for this year include mixup and combine strategies.
 - **TPU Support**: Flax/JAX implementation for TPU training and inference.
 - **Span-Corruption Refinement (SCR)**: Unified denoising refiner shared between
-  training, inference, and after-vote enhancement. When `debug` is set in the model
-  config you’ll see `[Refine SCR] step …` logs as each refinement round completes. The
-  loop replaces the top `k` draft(s) in each prompt’s prediction list so downstream
-  voting sees the refined version. A separate after-vote pass can optionally replace
-  the winning grids (`replace_original=true`) or append the refined result. With
-  `preview_show_terminal_grid=true` the preview shows baseline vs refined grids and
-  the pixel delta for quick inspection.  Refinement method seem to only help during TTT (no boost with inference).
+  training, inference, and after-vote enhancement. Refinement method seem to only help during TTT (no boost with inference).
 
 ### Core Files
 - `src/main.py` - Main entry point that orchestrates the entire pipeline
@@ -162,22 +156,6 @@ Mini LR Grid Search bolts a short, sequential learning-rate sweep onto the norma
           "finalize_full_run": True,
       }
   }
-```
-- Optional knobs in this setup:
-  - `ttt_items` + `max_steps`/`max_steps_test_mode` throttle per-trial compute.
-  - `interpolation` with verification probes a refined LR near the quadratic-fit optimum.
-  - `finalize_full_run` replays TTFT on the full dataset at the selected learning rate.
-- You can also supply `multipliers` alongside or instead of numeric ranges; each trial runs in its own reload directory before the winner is promoted.
-
-
-#### Code Quality
-
-- `make lint`: runs `ruff check --preview` and validates function/module length limits via `tools/lint_length_limits.py`.
-- `make format`: applies `ruff format` and fixes import ordering (`ruff check --select I --fix`).
-- Adjust thresholds under `[tool.arc.lint-lengths]` in `pyproject.toml`; the same file also controls the Ruff rule set.
-- You can call `python tools/lint_length_limits.py` directly to see detailed length violations without running the full lint suite.
-
-> Note: the current codebase predates this configuration, so expect a large backlog of Ruff warnings. Fix them gradually or focus on touched files when opening PRs.
 
 #### Running Tests
 
@@ -197,16 +175,9 @@ pytest tests
 python -m pytest
 ```
 
-To exercise the refinement loop on a small slice, run `make run-test`—with SCR
-enabled you’ll see `[Refine SCR] step …` progress for each iteration.
-
 #### Execution Modes
 - **Production Mode**: Full dataset, multiple models, production filtering thresholds
 - **Test Mode**: Limited dataset (3 tasks), faster execution for development
-
-#### Key Configuration Files
-- `src/modules/config/` - Configuration package and environment detection
-- `tufa-2025-v4.ipynb` - Notebook-specific configuration overrides
 
 ## Data Formatting
 
