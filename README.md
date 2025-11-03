@@ -1,6 +1,14 @@
-# Tufa Labs - ARC Prize 2025 Solution
+# MindsAI, Tufa Labs - ARC Prize 2025 Solution
 
 **Team Members:** Jack Cole, Dries Smit, Isaiah Pressman, Mohamed Osman, Michael Hodel
+
+**Presentation:** [Mizzou ARC Prize 2025 Workshop - ARC Prize 2025 Solution Presentation](docs/presentations/DeepLearning_for_ARC_Presentation.pptx)
+
+**Video:** [Mizzou ARC Prize 2025 Workshop - Presentation Video](https://umsystem.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=8a960555-ee05-4e34-9c84-b37e015fda92&start=1473.457645)
+
+**Interview:** [June 18, 2024 MLST Interview with Tim Scarf - Jack Cole, Mohamed Osman, Michael Hodel](https://www.youtube.com/watch?v=jSAT_RuJ_Cg)
+
+
 
 MindsAI official 2025 solution to ARC Prize 2025 (ARC-AGI-2). This repo contains the solution code and is a research project containing many features to facilitate the scientific study of components.
 
