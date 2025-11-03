@@ -25,15 +25,15 @@ MODEL_CONFIG: dict[str, Any] = {
         "enable_token_filtering": True,  # Enable token filtering completely for this model
         "tokenizer_dropout": {
             # Pair train/inference rates for implicit grid sweep
-            "_grid_zip_groups": [["train.rate", "inference.rate"]],
+            # "_grid_zip_groups": [["train.rate", "inference.rate"]],
             "train": {
                 "enabled": True,
-                "rate": [0.0, 0.1, 0.2],
+                "rate": 0.1,
                 "apply_to_labels": False,  # If True, labels are tokenized with same dropout as inputs
             },
             "inference": {
                 "enabled": True,
-                "rate": [0.0, 0.05, 0.1],
+                "rate": 0.05,
             },
         },
     },
@@ -49,6 +49,17 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_bf16": True,
         "use_fp16": False,
         "train_batch_size": 4 if not env_mod.USE_FLAX else 12, # 5 for lora 3 for full fine-tuning
+        "_grid_zip_groups": [
+            [
+                "loss_variant",
+                "label_smoothing",
+                "focal_gamma",
+                "focal_alpha",
+                "eos_weight",
+                "position_weight_scheme",
+                "position_weight_max",
+            ]
+        ],
         "mini_lr_grid": {
             "enabled": True,
             "metric": ["loss_train_min", "loss_train_final"],
@@ -80,14 +91,15 @@ MODEL_CONFIG: dict[str, Any] = {
         "dataloader_num_workers": 0,
         "use_torch_compile": False,
         # Loss settings: keep defaults; enable variants via model config or env
-        "label_smoothing": 0.0,
+        # Align the following lists to define loss-function combinations for implicit grid sweeps.
+        "label_smoothing": [0.0, 0.1, 0.0, 0.0],
         # Use a single value here to satisfy training_worker argparse choices
-        "loss_variant": "standard",  # 'standard' | 'focal'
-        "focal_gamma": 2.0,
-        "focal_alpha": 0.25,
-        "eos_weight": 1.0,
-        "position_weight_scheme": "none",  # 'none' | 'linear' | 'exp'
-        "position_weight_max": 1.0,
+        "loss_variant": ["standard", "standard", "focal", "focal"],  # 'standard' | 'focal'
+        "focal_gamma": [2.0, 2.0, 1.5, 2.5],
+        "focal_alpha": [0.25, 0.25, 0.5, 0.2],
+        "eos_weight": [1.0, 1.1, 1.2, 1.0],
+        "position_weight_scheme": ["none", "linear", "none", "exp"],  # 'none' | 'linear' | 'exp'
+        "position_weight_max": [1.0, 1.1, 1.0, 1.4],
         # Pretraining controls:
         # - Use single file or a directory (directory takes precedence if set)
         # - Optionally cap steps via pretraining_steps (HF max_steps)
