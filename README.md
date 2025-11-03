@@ -68,7 +68,7 @@ Our solution uses multiple techniques:
 
 ### Installation
 ```bash
-git clone https://github.com/tufalabs/arc2025solution.git
+git clone https://github.com/jcole75/arc2025solution.git
 cd arc2025solution
 python3 -m venv .venv
 source .venv/bin/activate
