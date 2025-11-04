@@ -111,7 +111,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
         "use_swp": True,
-        "swp_scale": 0.05,
+        "swp_scale": 0.1,
         "swp_step_interval": 1,
         "swp_apply_at_start": True,
         "refine": {
