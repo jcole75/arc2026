@@ -48,7 +48,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": False,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 4 if not env_mod.USE_FLAX else 12, # 5 for lora 3 for full fine-tuning
+        "train_batch_size": 4 if not env_mod.USE_FLAX else 12,  # 5 for lora 3 for full fine-tuning
         "_grid_zip_groups": [
             [
                 "loss_variant",
@@ -90,16 +90,16 @@ MODEL_CONFIG: dict[str, Any] = {
         "warmup_ratio": 0.1,
         "dataloader_num_workers": 0,
         "use_torch_compile": False,
-        # Loss settings: keep defaults; enable variants via model config or env
+        # Loss settings: focal loss grid search (standard variants removed)
         # Align the following lists to define loss-function combinations for implicit grid sweeps.
-        "label_smoothing": [0.0, 0.1, 0.0, 0.0],
+        "label_smoothing": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         # Use a single value here to satisfy training_worker argparse choices
-        "loss_variant": ["standard", "standard", "focal", "focal"],  # 'standard' | 'focal'
-        "focal_gamma": [2.0, 2.0, 1.5, 2.5],
-        "focal_alpha": [0.25, 0.25, 0.5, 0.2],
-        "eos_weight": [1.0, 1.1, 1.2, 1.0],
-        "position_weight_scheme": ["none", "linear", "none", "exp"],  # 'none' | 'linear' | 'exp'
-        "position_weight_max": [1.0, 1.1, 1.0, 1.4],
+        "loss_variant": ["focal", "focal", "focal", "focal", "focal", "focal"],  # 'standard' | 'focal'
+        "focal_gamma": [1.0, 1.5, 2.0, 2.5, 3.0, 1.5],
+        "focal_alpha": [0.5, 0.5, 0.5, 0.2, 0.2, 0.2],
+        "eos_weight": [1.0, 1.0, 1.0, 1.0, 1.0, 1.2],
+        "position_weight_scheme": ["none", "none", "none", "none", "none", "exp"],  # 'none' | 'linear' | 'exp'
+        "position_weight_max": [1.0, 1.0, 1.0, 1.0, 1.0, 1.4],
         # Pretraining controls:
         # - Use single file or a directory (directory takes precedence if set)
         # - Optionally cap steps via pretraining_steps (HF max_steps)
@@ -116,12 +116,12 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "enabled": True, #True, True, True]
+            "enabled": True,  # True, True, True]
             "targets": ["ttt", "inference"],
             "power": 1.1,
             "burn_in": 32,
             "seed": None,
-            "min_weight": 1e-4, # [1e-2, 1e-3, 1e-4]
+            "min_weight": 1e-4,  # [1e-2, 1e-3, 1e-4]
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.00001,
