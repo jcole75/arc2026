@@ -1,26 +1,37 @@
-Loss Variants for High‑Precision Outputs
+Loss Variants for High-Precision Outputs
 
 Overview
-- Training now supports alternative token‑level losses aimed at improving precise, exact outputs (e.g., grid strings).
-- Variants are available for both seq2seq and causal‑LM models. Prompts are unchanged (makeprompt); only the loss changes.
+- Training now supports alternative token-level losses aimed at improving precise, exact outputs (e.g., grid strings).
+- Variants are available for both seq2seq and causal-LM models. Prompts are unchanged (makeprompt); only the loss changes.
 
 Available Variants
-- standard (default): Cross‑entropy with optional label smoothing (`label_smoothing`).
-- focal: Focal cross‑entropy emphasizing hard tokens.
-  - `focal_gamma` (float, default 2.0)
-  - `focal_alpha` (float, default 0.25; set null/None to disable class weighting)
+- standard (default): Token-wise negative log likelihood with optional label smoothing (`label_smoothing`).
+  - Base loss: `L = -∑_t log p(y_t | y_<t, x)` averaged over non-padding positions; padding is masked before any weighting.
+  - Label smoothing of strength `ε = label_smoothing` redistributes `ε/(V-1)` probability mass to each other vocabulary item, preventing infinite gradients when the model is already confident. At `ε = 0.05` and vocabulary `V`, the correct token keeps 95% probability mass.
+  - Smoothing is applied before any EOS or positional re-weighting so the total contribution of each position remains controlled.
+- focal: Focal cross-entropy emphasizing hard tokens (Lin et al., 2017).
+  - Each token contributes `L_t = -(α_t)(1 - p_t)^γ log(p_t)` with `p_t = p(y_t | y_<t, x)`.
+  - `focal_gamma` (`γ`, default 2.0) controls how aggressively easy tokens are down-weighted; `γ = 0` reduces to standard cross-entropy.
+  - `focal_alpha` (`α_t`, default 0.25) scales the contribution of the gold token before the focal term; set to `None` to disable class weighting and keep the per-token learning rate unchanged.
+  - We compute `(1 - p_t)^γ` and `log(p_t)` using the existing log-softmax for numerical stability in mixed precision.
 
 Optional Weighting (can be combined with either variant)
 - EOS upweighting
-  - `eos_weight` (float >= 1.0). Multiplies loss on EOS tokens; helps terminate exactly.
+  - `eos_weight` (float ≥ 1.0) multiplies the loss on positions whose target is the EOS token. Effective loss becomes `L_t ← eos_weight * L_t`.
+  - Larger weights (> 2) tend to bias the decoder toward shorter sequences; monitor validation perplexity and exact-by-length metrics if you increase it.
 - Positional weighting
-  - `position_weight_scheme`: `none` | `linear` | `exp`
-  - `position_weight_max` (float >= 1.0): max weight applied at the last label token.
-  - Useful when later tokens are more error‑sensitive (e.g., long grid rows).
+  - `position_weight_scheme`: `none` | `linear` | `exp` controls how weights ramp from the first to the last non-padding label.
+  - `position_weight_max` (float ≥ 1.0) is the weight applied at the final supervised token. Linear weights compute `w_t = 1 + (t/T) * (position_weight_max - 1)`; exponential uses `w_t = position_weight_max ** (t/T)`.
+  - These weights apply after label smoothing but before the batch reduction, so the average gradient magnitude increases as the mean weight rises.
+
+Numerical Behavior
+- Losses are reduced by the mean weight over valid tokens. When stacking focal loss and positional/EOS weights, keep the expected multiplier close to 1.0 so learning rate schedules remain calibrated.
+- Mixed-precision training keeps the reweighting in float32 before the final cast. If NaNs appear, drop `focal_gamma`, clip logits before the loss call, or lower `position_weight_max`.
+- Gradient clipping should occur after the loss aggregation; avoid re-scaling the already weighted loss outside the criterion to prevent double counting.
 
 How to Configure
 1) In model config (preferred for repeatability):
-   - Edit `src/modules/config/models.py` under the model’s `training` block. Example (seq2seq):
+   - Edit `src/modules/config/models.py` under the model's `training` block. Example (seq2seq):
      - `'loss_variant': 'focal', 'label_smoothing': 0.05, 'focal_gamma': 2.0, 'focal_alpha': 0.25,
         'eos_weight': 1.5, 'position_weight_scheme': 'linear', 'position_weight_max': 1.5`
 
@@ -29,14 +40,13 @@ How to Configure
    - `apply_notebook_config(notebook_model_settings={ '/kaggle/input/codet5-large': { 'training': { ...settings... }}})`
 
 3) CLI flow (advanced):
-   - These settings are passed to the training worker via `train_distributed(..)`; main propagates any keys present in the model’s `training` block.
+   - These settings are passed to the training worker via `train_distributed(..)`; main propagates any keys present in the model's `training` block.
 
 Tips
 - Start with `standard + label_smoothing=0.05` for stability; add EOS/positional weighting if outputs truncate or drift late.
-- Use `focal` when specific token errors persist (e.g., rare symbol columns); reduce `focal_alpha` if training becomes unstable.
-- Keep `position_weight_max` modest (≤1.5) to avoid over‑fitting the tail of sequences.
+- Use `focal` when specific token errors persist (e.g., rare symbol columns); reduce `focal_alpha` if the loss grows unstable or gradients explode.
+- Keep `position_weight_max` modest (≤ 1.5) to avoid over-fitting the tail of sequences.
 
 Verification
 - Training logs print a single line with active loss settings:
   - `LOSS_SETTINGS: variant=... label_smoothing=... focal_gamma=... focal_alpha=... eos_weight=... pos_scheme=... pos_max=...`
-
