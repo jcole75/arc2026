@@ -474,7 +474,20 @@ arc2025solution/
 - HTML reports for augmentation and pipeline analysis
 - Visualization tools in `src/modules/visuals.py`
 
-Contributions:
+##### Scoring Visualization and HTML Reporting
+The scoring visualization system provides comprehensive HTML reports for analyzing model performance, featuring:
+
+- **Run Leaderboard**: Compare performance across different model runs and configurations
+- **Current Run Summaries**: Detailed metrics and statistics for the latest execution
+- **Visualizations**: Charts and graphs showing accuracy trends, loss curves, and performance breakdowns
+- **Classification of Example Items**: Detailed analysis of individual task predictions with success/failure categorization
+- **Pixel-Level Error Highlighting**: Incorrect pixels are highlighted in red to quickly identify prediction errors
+
+![Scoring Visualization Dashboard](docs/images/Screenshot%20from%202025-11-04%2016-16-44.png "Run Leaderboard and Current Run Summaries")
+
+![Detailed Task Analysis](docs/images/Screenshot%20from%202025-11-04%2016-17-40.png "Example Item Classification with Pixel Error Highlighting")
+
+#### Contributions:
 Jack Cole contributed nearly all of the code for this solution (some data pipeline and augmentation remnants of Michael Hodel are present).  The pretraining dataset compilation known as RE-ARC-2 was contributed by Dries Smit. Michael Hodel's past work on RE-ARC Train and Eval were an invaluable contribution to the training data.  The quality of this training data and hours of work by Michael in previous years can't be overstated.  Michael also refactored our entire solution in 2024 into a much more efficient and concise version.  Parts of this code contributed to our SoTA score of 58 on ARC-AGI-1 (official was 56, but a run finished after the close). Dries Smit and Isaiah Pressman worked on ideas in the refinement domain. Both produced some promising models, but lab priorities shifted limiting their development.  Some Dries' ideas were incorporated into the pretraining formula for strengthening the base model and percentage of a refinement style task is used during TTT with one of the model checkpoints. Mohamed contributed in the idea space in previous years and in communicating the ideas this year.
 
 I would also like to thank Matteo Battelic for his contribution of previous ideas (2022/2023). Although it didn't work as originally conceived and used in the field, his suggestion of Test-Time Augmentation contributed to the development of AIRV.  This was the form of TTA that I developed that did work powerfully.  Mohamed Osman and I developed TTFT contemporaneously starting in 2022.  His single-item idea did not prove useful, but my pretraining and group-wise TTFT ended up being the right formula.  Long-term, his single item idea still has merit for exploring the limits of what can be learned without pretraining. Our discussions and sharing of ideas was very fruitful. His willingness to contribute thoughts and ideas as well as his ability to communicate about our work has been invaluable.  Phung Cheng Fei contributed to the project in 2022/2023. He brought a lot of enthusiasm, curiosity, and brought a lot of pertinent thoughts and literature to the team.  He also contributed to the original TPU training code.
