@@ -487,14 +487,14 @@ The scoring visualization system provides comprehensive HTML reports for analyzi
 
 ![Detailed Task Analysis](docs/images/Screenshot%20from%202025-11-04%2016-17-40.png "Example Item Classification with Pixel Error Highlighting")
 
-#### Contributions:
+## Contributions:
 Jack Cole contributed nearly all of the code for this solution (some data pipeline and augmentation remnants of Michael Hodel are present).  The pretraining dataset compilation known as RE-ARC-2 was contributed by Dries Smit. Michael Hodel's past work on RE-ARC Train and Eval were an important contribution to the training data.  Some utility functions written by Michael from 2024 are included. Dries Smit and Isaiah Pressman worked on ideas in the refinement domain. Both produced some promising models, but lab priorities shifted limiting their development.  Some Dries' ideas were incorporated into the pretraining formula for strengthening the base model and percentage of a refinement style task is used during TTT with one of the model checkpoints. Mohamed contributed in the idea space in previous years and in communicating the ideas this year.
 
-I would also like to thank Matteo Battelic for his contribution of previous ideas (2022/2023). Although it didn't work as originally conceived and used in the field, his suggestion of Test-Time Augmentation contributed to the development of AIRV.  This was the form of TTA that I developed that did work powerfully.  Mohamed Osman and I developed TTFT contemporaneously starting in 2022.  His single-item idea did not prove useful, but my pretraining and group-wise TTFT ended up being the right formula.  Long-term, his single item idea still has merit for exploring the limits of what can be learned without pretraining. Our discussions and sharing of ideas was very fruitful. His willingness to contribute thoughts and ideas as well as his ability to communicate about our work has been invaluable.  Phung Cheng Fei contributed to the project in 2022/2023. He brought a lot of enthusiasm, curiosity, and brought a lot of pertinent thoughts and literature to the team.  He also contributed to the original TPU training code.
+I would also like to thank Matteo Batelic for his contribution of previous ideas (2022/2023). Although it didn't work as originally conceived and used in the field, his suggestion of Test-Time Augmentation contributed to the development of AIRV.  This was the form of TTA that I developed that did work powerfully.  Mohamed Osman and I developed TTFT contemporaneously starting in 2022.  His single-item idea did not prove useful, but my pretraining and group-wise TTFT ended up being the right formula.  Long-term, his single item idea still has merit for exploring the limits of what can be learned without pretraining. Our discussions and sharing of ideas was very fruitful. His willingness to contribute thoughts and ideas as well as his ability to communicate about our work has been invaluable.  Phung Cheng Fei contributed to the project in 2022/2023. He brought a lot of enthusiasm, curiosity, and brought a lot of pertinent thoughts and literature to the team.  He also contributed to the original TPU training code.
 
 ### Acknowledgements
 
-Google TPU Research cloud contributed TPU resources to this project.  It would not
+[Google TPU Research](https://sites.research.google/trc/about/) cloud contributed TPU resources to this project.  It would not
 have been possible to develop this groundbreaking approach without their generosity.
 
-Lambda Labs contributed $12500 in compute credits towards our work.  I am very appreciative of their contribution.
+[Lambda Labs](https://lambda.ai/) contributed $12500 in compute credits towards our work.  I am very appreciative of their contribution.

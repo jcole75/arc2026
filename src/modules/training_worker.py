@@ -748,6 +748,9 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
         loss_variant="standard",
         focal_gamma=2.0,
         focal_alpha: float | None = 0.25,
+        focal_gamma_scaling_enabled=False,
+        focal_gamma_start=2.0,
+        focal_gamma_end=2.0,
         eos_weight=1.0,
         position_weight_scheme="none",
         position_weight_max=1.0,
@@ -766,6 +769,9 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
         self.loss_variant = (loss_variant or "standard").lower()
         self.focal_gamma = float(focal_gamma)
         self.focal_alpha = None if focal_alpha is None else float(focal_alpha)
+        self.focal_gamma_scaling_enabled = bool(focal_gamma_scaling_enabled)
+        self.focal_gamma_start = float(focal_gamma_start)
+        self.focal_gamma_end = float(focal_gamma_end)
         self.eos_weight = float(eos_weight)
         self.position_weight_scheme = (position_weight_scheme or "none").lower()
         self.position_weight_max = float(position_weight_max)
@@ -773,8 +779,17 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
         self.muon_learning_rate = muon_learning_rate
         self.muon_momentum = float(muon_momentum)
         self.muon_exclude_keywords = _normalize_muon_exclusions(muon_exclude_keywords)
+        self.initial_lr = float(self.args.learning_rate)
         self._init_token_logging()
         self._reset_runtime_stats()
+
+    def _get_scaled_focal_gamma(self) -> float:
+        if not self.focal_gamma_scaling_enabled:
+            return self.focal_gamma
+        current_lr = self.optimizer.param_groups[0]['lr'] if self.optimizer else self.initial_lr
+        lr_ratio = current_lr / self.initial_lr
+        # Linear interpolation from start to end as LR decreases
+        return self.focal_gamma_start + (self.focal_gamma_end - self.focal_gamma_start) * lr_ratio
 
     def _reset_runtime_stats(self) -> None:
         self._rt = dict(
@@ -837,11 +852,10 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
         if labels is None:
             return super().compute_loss(model, keep, return_outputs, *a, **k)
         preds = logits.argmax(dim=-1)
-        per_tok = (
-            _token_focal_loss(logits, labels, self.focal_gamma, self.focal_alpha)
-            if self.loss_variant == "focal"
-            else _token_ce_loss(logits, labels, self.label_smoothing)
-        )
+        if self.loss_variant == "focal":
+            per_tok = _token_focal_loss(logits, labels, self._get_scaled_focal_gamma(), self.focal_alpha)
+        else:
+            per_tok = _token_ce_loss(logits, labels, self.label_smoothing)
         proc = getattr(self, "processing_class", None)
         if proc is None:
             proc = getattr(self, "_tokenizer", None)
@@ -2923,6 +2937,9 @@ def main():
     p.add_argument("--loss_variant", type=str, default="standard", choices=["standard", "focal"])
     p.add_argument("--focal_gamma", type=float, default=2.0)
     p.add_argument("--focal_alpha", type=float, default=0.25)
+    p.add_argument("--focal_gamma_scaling_enabled", action="store_true")
+    p.add_argument("--focal_gamma_start", type=float, default=2.0)
+    p.add_argument("--focal_gamma_end", type=float, default=2.0)
     p.add_argument("--eos_weight", type=float, default=1.0)
     p.add_argument("--position_weight_scheme", type=str, default="none", choices=["none", "linear", "exp"])
     p.add_argument("--position_weight_max", type=float, default=1.0)
@@ -2981,6 +2998,8 @@ def main():
             "LOSS_SETTINGS: "
             f"variant={args.loss_variant} label_smoothing={args.label_smoothing} "
             f"focal_gamma={args.focal_gamma} focal_alpha={args.focal_alpha} "
+            f"focal_gamma_scaling_enabled={args.focal_gamma_scaling_enabled} "
+            f"focal_gamma_start={args.focal_gamma_start} focal_gamma_end={args.focal_gamma_end} "
             f"eos_weight={args.eos_weight} pos_scheme={args.position_weight_scheme} "
             f"pos_max={args.position_weight_max}",
             flush=True,
@@ -3159,6 +3178,9 @@ def main():
                     self.label_smoothing = args.label_smoothing
                     self.focal_gamma = args.focal_gamma
                     self.focal_alpha = None if args.focal_alpha is None else args.focal_alpha
+                    self.focal_gamma_scaling_enabled = args.focal_gamma_scaling_enabled
+                    self.focal_gamma_start = args.focal_gamma_start
+                    self.focal_gamma_end = args.focal_gamma_end
                     self.eos_weight = args.eos_weight
                     self.position_weight_scheme = args.position_weight_scheme
                     self.position_weight_max = args.position_weight_max
@@ -3168,7 +3190,16 @@ def main():
                     self.muon_exclude_keywords = _normalize_muon_exclusions(args.muon_exclude_keywords)
                     self.coda_training_mode = self.coda_settings.get("training_mode", "sft")
                     self.coda_masking_schedule = self.coda_settings.get("masking_schedule")
+                    self.initial_lr = float(self.args.learning_rate)
                     self._init_token_logging()
+
+                def _get_scaled_focal_gamma(self) -> float:
+                    if not self.focal_gamma_scaling_enabled:
+                        return self.focal_gamma
+                    current_lr = self.optimizer.param_groups[0]['lr'] if self.optimizer else self.initial_lr
+                    lr_ratio = current_lr / self.initial_lr
+                    # Linear interpolation from start to end as LR decreases
+                    return self.focal_gamma_start + (self.focal_gamma_end - self.focal_gamma_start) * lr_ratio
 
                 def create_optimizer(self):
                     if self.optimizer is not None:
@@ -3234,11 +3265,10 @@ def main():
                     labels = inputs.get("labels")
                     if labels is None:
                         return super().compute_loss(model, inputs, return_outputs)
-                    per = (
-                        _token_focal_loss(logits, labels, self.focal_gamma, self.focal_alpha)
-                        if self.loss_variant == "focal"
-                        else _token_ce_loss(logits, labels, self.label_smoothing)
-                    )
+                    if self.loss_variant == "focal":
+                        per = _token_focal_loss(logits, labels, self._get_scaled_focal_gamma(), self.focal_alpha)
+                    else:
+                        per = _token_ce_loss(logits, labels, self.label_smoothing)
                     proc = getattr(self, "processing_class", None)
                     if proc is None:
                         proc = getattr(self, "_tokenizer", None)
@@ -3333,6 +3363,9 @@ def main():
                 loss_variant=args.loss_variant,
                 focal_gamma=args.focal_gamma,
                 focal_alpha=(None if args.focal_alpha is None else args.focal_alpha),
+                focal_gamma_scaling_enabled=args.focal_gamma_scaling_enabled,
+                focal_gamma_start=args.focal_gamma_start,
+                focal_gamma_end=args.focal_gamma_end,
                 eos_weight=args.eos_weight,
                 position_weight_scheme=args.position_weight_scheme,
                 position_weight_max=args.position_weight_max,

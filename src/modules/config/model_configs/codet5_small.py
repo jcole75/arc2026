@@ -51,13 +51,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "train_batch_size": 4 if not env_mod.USE_FLAX else 12,  # 5 for lora 3 for full fine-tuning
         "_grid_zip_groups": [
             [
-                "loss_variant",
-                "label_smoothing",
-                "focal_gamma",
-                "focal_alpha",
-                "eos_weight",
-                "position_weight_scheme",
-                "position_weight_max",
+                "focal_gamma_start",
+                "focal_gamma_end",
             ]
         ],
         # "mini_lr_grid": {
@@ -92,14 +87,17 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_torch_compile": False,
         # Loss settings: focal loss grid search (standard variants removed)
         # Align the following lists to define loss-function combinations for implicit grid sweeps.
-        "label_smoothing": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "label_smoothing": 0.0,
         # Use a single value here to satisfy training_worker argparse choices
-        "loss_variant": ["focal", "focal", "focal", "focal", "focal", "focal"],  # 'standard' | 'focal'
-        "focal_gamma": [1.0, 1.5, 2.0, 2.5, 3.0, 1.5],
-        "focal_alpha": [0.5, 0.5, 0.5, 0.2, 0.2, 0.2],
-        "eos_weight": [1.0, 1.0, 1.0, 1.0, 1.0, 1.2],
-        "position_weight_scheme": ["none", "none", "none", "none", "none", "exp"],  # 'none' | 'linear' | 'exp'
-        "position_weight_max": [1.0, 1.0, 1.0, 1.0, 1.0, 1.4],
+        "loss_variant": "focal",  # 'standard' | 'focal'
+        "focal_gamma": 1.5,
+        "focal_alpha": 0.2,
+        "eos_weight": 1.2,
+        "position_weight_scheme": "exp",  # 'none' | 'linear' | 'exp'
+        "position_weight_max": 1.0,
+        "focal_gamma_scaling_enabled": True,
+        "focal_gamma_start": [1.0, 1.0],
+        "focal_gamma_end": [20.0, 10.0],
         # Pretraining controls:
         # - Use single file or a directory (directory takes precedence if set)
         # - Optionally cap steps via pretraining_steps (HF max_steps)
