@@ -632,6 +632,76 @@ class TokenLoggingMixin:
         return logs
 
 
+class RefineMetricsMixin:
+    """Add refine/base split metrics (loss + accuracy) to Trainer logs."""
+
+    def _reset_runtime_stats(self) -> None:
+        self._rt = dict(
+            refine_loss_sum=0.0,
+            refine_count=0.0,
+            base_loss_sum=0.0,
+            base_count=0.0,
+            total_examples=0.0,
+            token_correct=0.0,
+            token_total=0.0,
+            refine_token_correct=0.0,
+            refine_token_total=0.0,
+            base_token_correct=0.0,
+            base_token_total=0.0,
+        )
+
+    def _accum(self, inputs: dict, w: torch.Tensor, weighted: torch.Tensor, preds: torch.Tensor, labels: torch.Tensor):
+        rm = inputs.get("is_refine")
+        try:
+            rm = torch.as_tensor(rm, device=w.device, dtype=torch.float32).view(-1)
+        except Exception:
+            return
+        if rm.numel() != w.size(0):
+            return
+        bm = 1.0 - rm
+        per_ex = weighted.detach().sum(1) / w.detach().sum(1).clamp(min=1e-8)
+        self._rt["refine_loss_sum"] += float((per_ex * rm).sum().item())
+        self._rt["base_loss_sum"] += float((per_ex * bm).sum().item())
+        self._rt["refine_count"] += float(rm.sum().item())
+        self._rt["base_count"] += float(bm.sum().item())
+        self._rt["total_examples"] += float(w.size(0))
+
+        valid = labels.ne(-100)
+        correct = preds.eq(labels) & valid
+        token_totals = valid.sum(dim=1).float()
+        correct_totals = correct.sum(dim=1).float()
+
+        self._rt["token_correct"] += float(correct_totals.sum().item())
+        self._rt["token_total"] += float(token_totals.sum().item())
+        self._rt["refine_token_correct"] += float((correct_totals * rm).sum().item())
+        self._rt["refine_token_total"] += float((token_totals * rm).sum().item())
+        self._rt["base_token_correct"] += float((correct_totals * bm).sum().item())
+        self._rt["base_token_total"] += float((token_totals * bm).sum().item())
+
+    def _apply_refine_metrics(self, logs: dict[str, Any]) -> dict[str, Any]:
+        stats = getattr(self, "_rt", None)
+        if not stats or stats.get("total_examples", 0.0) <= 0:
+            return logs
+        rc, bc = stats["refine_count"], stats["base_count"]
+        logs["refine_loss"] = stats["refine_loss_sum"] / max(rc, 1e-8) if rc > 0 else 0.0
+        logs["base_loss"] = stats["base_loss_sum"] / max(bc, 1e-8) if bc > 0 else 0.0
+        logs["refine_frac"] = rc / max(stats["total_examples"], 1e-8)
+        logs["refine_examples"], logs["base_examples"] = round(rc), round(bc)
+        refine_acc_pct = base_acc_pct = None
+        if stats["token_total"] > 0:
+            logs["accuracy_pct"] = 100.0 * (stats["token_correct"] / max(stats["token_total"], 1e-8))
+        if stats["refine_token_total"] > 0:
+            refine_acc_pct = 100.0 * (stats["refine_token_correct"] / max(stats["refine_token_total"], 1e-8))
+            logs["refine_accuracy_pct"] = refine_acc_pct
+        if stats["base_token_total"] > 0:
+            base_acc_pct = 100.0 * (stats["base_token_correct"] / max(stats["base_token_total"], 1e-8))
+            logs["base_accuracy_pct"] = base_acc_pct
+        if refine_acc_pct is not None and base_acc_pct is not None:
+            logs["refine_gain_pp"] = refine_acc_pct - base_acc_pct
+        self._reset_runtime_stats()
+        return logs
+
+
 class StochasticWeightPerturbationMixin:
     """Inject small random noise into weights after optimizer steps."""
 
@@ -734,7 +804,9 @@ class StochasticWeightPerturbationMixin:
             self._swp_last_applied_step = step
 
 
-class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixin, Seq2SeqTrainer):
+class EnhancedSeq2SeqTrainer(
+    StochasticWeightPerturbationMixin, TokenLoggingMixin, RefineMetricsMixin, Seq2SeqTrainer
+):
     def __init__(
         self,
         label_smoothing=0.1,
@@ -790,49 +862,6 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
         lr_ratio = current_lr / self.initial_lr
         # Linear interpolation from start to end as LR decreases
         return self.focal_gamma_start + (self.focal_gamma_end - self.focal_gamma_start) * lr_ratio
-
-    def _reset_runtime_stats(self) -> None:
-        self._rt = dict(
-            refine_loss_sum=0.0,
-            refine_count=0.0,
-            base_loss_sum=0.0,
-            base_count=0.0,
-            total_examples=0.0,
-            token_correct=0.0,
-            token_total=0.0,
-            refine_token_correct=0.0,
-            refine_token_total=0.0,
-            base_token_correct=0.0,
-            base_token_total=0.0,
-        )
-
-    def _accum(self, inputs: dict, w: torch.Tensor, weighted: torch.Tensor, preds: torch.Tensor, labels: torch.Tensor):
-        rm = inputs.get("is_refine")
-        try:
-            rm = torch.as_tensor(rm, device=w.device, dtype=torch.float32).view(-1)
-        except Exception:
-            return
-        if rm.numel() != w.size(0):
-            return
-        bm = 1.0 - rm
-        per_ex = weighted.detach().sum(1) / w.detach().sum(1).clamp(min=1e-8)
-        self._rt["refine_loss_sum"] += float((per_ex * rm).sum().item())
-        self._rt["base_loss_sum"] += float((per_ex * bm).sum().item())
-        self._rt["refine_count"] += float(rm.sum().item())
-        self._rt["base_count"] += float(bm.sum().item())
-        self._rt["total_examples"] += float(w.size(0))
-
-        valid = labels.ne(-100)
-        correct = preds.eq(labels) & valid
-        token_totals = valid.sum(dim=1).float()
-        correct_totals = correct.sum(dim=1).float()
-
-        self._rt["token_correct"] += float(correct_totals.sum().item())
-        self._rt["token_total"] += float(token_totals.sum().item())
-        self._rt["refine_token_correct"] += float((correct_totals * rm).sum().item())
-        self._rt["refine_token_total"] += float((token_totals * rm).sum().item())
-        self._rt["base_token_correct"] += float((correct_totals * bm).sum().item())
-        self._rt["base_token_total"] += float((token_totals * bm).sum().item())
 
     def compute_loss(self, model, inputs, return_outputs=False, *a, **k):
         keep = {k: v for k, v in inputs.items() if k in {"input_ids", "attention_mask", "labels", "decoder_input_ids"}}
@@ -893,25 +922,7 @@ class EnhancedSeq2SeqTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixi
 
     def log(self, logs: dict, *a, **k):  # type: ignore[override]
         L = dict(logs or {})
-        if self._rt["total_examples"] > 0:
-            rc, bc = self._rt["refine_count"], self._rt["base_count"]
-            L["refine_loss"] = self._rt["refine_loss_sum"] / max(rc, 1e-8) if rc > 0 else 0.0
-            L["base_loss"] = self._rt["base_loss_sum"] / max(bc, 1e-8) if bc > 0 else 0.0
-            L["refine_frac"] = rc / max(self._rt["total_examples"], 1e-8)
-            L["refine_examples"], L["base_examples"] = round(rc), round(bc)
-            acc_pct = refine_acc_pct = base_acc_pct = None
-            if self._rt["token_total"] > 0:
-                acc_pct = 100.0 * (self._rt["token_correct"] / max(self._rt["token_total"], 1e-8))
-                L["accuracy_pct"] = acc_pct
-            if self._rt["refine_token_total"] > 0:
-                refine_acc_pct = 100.0 * (self._rt["refine_token_correct"] / max(self._rt["refine_token_total"], 1e-8))
-                L["refine_accuracy_pct"] = refine_acc_pct
-            if self._rt["base_token_total"] > 0:
-                base_acc_pct = 100.0 * (self._rt["base_token_correct"] / max(self._rt["base_token_total"], 1e-8))
-                L["base_accuracy_pct"] = base_acc_pct
-            if refine_acc_pct is not None and base_acc_pct is not None:
-                L["refine_gain_pp"] = refine_acc_pct - base_acc_pct
-            self._reset_runtime_stats()
+        L = self._apply_refine_metrics(L)
         L = self._augment_logs_with_token_metrics(L)
         last_top2 = getattr(self, "last_top2_score", None)
         if last_top2 is not None:
@@ -3165,7 +3176,9 @@ def main():
         # Build trainer (causal variant reuses CE/focal logic via small subclass)
         if args.is_causal_lm:
 
-            class EnhancedCausalLMTrainer(StochasticWeightPerturbationMixin, TokenLoggingMixin, Trainer):
+            class EnhancedCausalLMTrainer(
+                StochasticWeightPerturbationMixin, TokenLoggingMixin, RefineMetricsMixin, Trainer
+            ):
                 def __init__(self, *, coda_settings=None, dream_settings=None, **kw):
                     self.coda_settings = coda_settings or {}
                     self.dream_settings = dream_settings or {}
@@ -3192,6 +3205,7 @@ def main():
                     self.coda_masking_schedule = self.coda_settings.get("masking_schedule")
                     self.initial_lr = float(self.args.learning_rate)
                     self._init_token_logging()
+                    self._reset_runtime_stats()
 
                 def _get_scaled_focal_gamma(self) -> float:
                     if not self.focal_gamma_scaling_enabled:
@@ -3265,6 +3279,7 @@ def main():
                     labels = inputs.get("labels")
                     if labels is None:
                         return super().compute_loss(model, inputs, return_outputs)
+                    preds = logits.argmax(dim=-1)
                     if self.loss_variant == "focal":
                         per = _token_focal_loss(logits, labels, self._get_scaled_focal_gamma(), self.focal_alpha)
                     else:
@@ -3277,7 +3292,11 @@ def main():
                     w = _token_weights(
                         labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max
                     )
-                    loss = (per * w).sum() / torch.clamp(w.sum(), min=1.0)
+                    weighted = per * w
+                    loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
+                    if model.training:
+                        with suppress(Exception):
+                            self._accum(inputs, w, weighted, preds.detach(), labels.detach())
                     if return_outputs:
                         out.loss = loss
                         return (loss, out)
@@ -3326,6 +3345,7 @@ def main():
 
                 def log(self, logs: dict, start_time=None) -> None:  # type: ignore[override]
                     L = dict(logs or {})
+                    L = self._apply_refine_metrics(L)
                     L = self._augment_logs_with_token_metrics(L)
                     last_top2 = getattr(self, "last_top2_score", None)
                     if last_top2 is not None:
