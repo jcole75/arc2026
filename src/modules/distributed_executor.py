@@ -14,6 +14,10 @@ import pandas as pd
 from . import config
 from .config import BUFFER_TIME, START_TIME, TOTAL_TIME, TRAIN_DATA_DISK_PATH
 
+# Set critical environment variables early to prevent SIGBUS on NFS
+os.environ.setdefault("HF_DATASETS_DISABLE_MEMORY_MAPPING", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+
 
 # Conditional imports to avoid JAX initialization conflicts
 if not config.USE_FLAX:
@@ -482,7 +486,16 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
 
     env = os.environ.copy()
     env.update(
-        {"OMP_NUM_THREADS": "1", "NCCL_DEBUG": "INFO", "PYTHONUNBUFFERED": "1", "TORCH_DISTRIBUTED_DEBUG": "DETAIL"}
+        {
+            "OMP_NUM_THREADS": "1",
+            "NCCL_DEBUG": "INFO",
+            "PYTHONUNBUFFERED": "1",
+            "TORCH_DISTRIBUTED_DEBUG": "DETAIL",
+            # Prevent SIGBUS on NFS by disabling memory mapping
+            "HF_DATASETS_DISABLE_MEMORY_MAPPING": "1",
+            # Use copy instead of memory mapping for shared memory
+            "TOKENIZERS_PARALLELISM": "false",
+        }
     )
 
     process = None

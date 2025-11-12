@@ -11,7 +11,7 @@ from ..model_common import (
 )
 
 
-MODEL_PATH =  "/home/ubuntu/jack-arc/outputs/arc-llama3.2-3b-full-sft/checkpoint-91500" #"model_fine_tuned"
+MODEL_PATH =  "/home/ubuntu/jack-arc/outputs/arc-llama3.2-3b-full-sft" #/checkpoint-12500" #/checkpoint-122000 #"model_fine_tuned"
 DEFAULT_ACTIVE = False
 
 MODEL_CONFIG: dict[str, Any] = {
@@ -40,21 +40,21 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 3e-5,
-        "mini_lr_grid": {
-            "enabled": False,
-            "num_trials": 4,
-            "min": 2e-6,
-            "max": 1e-3,
-            "spacing": "log",
-            "metric": ["loss_train_min", "loss_train_final"],
-            "ttt_items": 150,
-            "max_steps": 5,
-            "interpolation": "quadratic",
-            "interpolation_verify": True,
-            "interpolation_min_rel_distance": 0.05,
-            "finalize_full_run": True,
-        },           
+        "learning_rate": 2e-5, #6e-5+ no good 1e-5 decent
+        # "mini_lr_grid": {
+        #     "enabled": True,
+        #     "num_trials": 5,
+        #     "min": 2e-6,
+        #     "max": 1e-3,
+        #     "spacing": "log",
+        #     "metric": ["loss_train_min", "loss_train_final"],
+        #     "ttt_items": 1000,
+        #     "max_steps": 3,
+        #     "interpolation": "quadratic",
+        #     "interpolation_verify": True,
+        #     "interpolation_min_rel_distance": 0.05,
+        #     "finalize_full_run": True,
+        # },           
         "weight_decay": 0.0,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
@@ -66,8 +66,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "trainable_layer_patterns": None,
         "lora": {
             "enabled": True,
-            "r": 16,
-            "alpha": 32,
+            "r": 8,
+            "alpha": 16,
             "dropout": 0.05,
             "bias": "none",
             "task_type": "causal_lm",
@@ -76,18 +76,22 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "encoder_layer_numbers_for_training": "all",
         "decoder_layer_numbers_for_training": "all",
-        "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+        "target_total_ttt_items": [5000, 10000, 15000], #env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         "logging_steps": 10,
         "warmup_ratio": 0.1,
-        "dataloader_num_workers": 5,
+        "dataloader_num_workers": 0,  # Set to 0 to avoid SIGBUS in multi-GPU training
         "use_torch_compile": False,
-        "label_smoothing": 0.1,
-        "loss_variant": "standard",
-        "focal_gamma": 2.0,
-        "focal_alpha": 0.25,
-        "eos_weight": 1.0,
-        "position_weight_scheme": "none",
+        "label_smoothing": 0.0,
+        # Use a single value here to satisfy training_worker argparse choices
+        "loss_variant": "focal",  # 'standard' | 'focal'
+        "focal_gamma": 1.5,
+        "focal_alpha": 0.2,
+        "eos_weight": 1.2,
+        "position_weight_scheme": "exp",  # 'none' | 'linear' | 'exp'
         "position_weight_max": 1.0,
+        "focal_gamma_scaling_enabled": True,
+        "focal_gamma_start": 1.0,
+        "focal_gamma_end": 5.0,
         # Pretraining controls (added for parity)
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),

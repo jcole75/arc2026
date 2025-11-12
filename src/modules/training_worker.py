@@ -3160,7 +3160,7 @@ def main():
             seed=args.seed,
             data_seed=args.seed,
             dataloader_num_workers=args.dataloader_num_workers,
-            dataloader_pin_memory=True,
+            dataloader_pin_memory=False,  # Disabled to prevent SIGBUS on NFS/distributed training
             remove_unused_columns=False,
             prediction_loss_only=True,
         )
