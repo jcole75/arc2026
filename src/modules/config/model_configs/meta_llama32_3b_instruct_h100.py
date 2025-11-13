@@ -145,9 +145,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 40 if not env_mod.USE_FLAX else 4,
-        "num_beams": 4,
-        "num_return_sequences": 4,
+        "eval_batch_size": 60 if not env_mod.USE_FLAX else 4,
+        "num_beams": 1,
+        "num_return_sequences": 1,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
