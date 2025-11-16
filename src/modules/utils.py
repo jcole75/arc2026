@@ -14,6 +14,13 @@ import zipfile
 # Import config to determine which libraries to import
 from . import config
 
+KAGGLE_CODE_DATASET_DEFAULT = "arc2025-solution-public"
+
+
+def get_kaggle_code_dataset_slug() -> str:
+    """Return Kaggle dataset slug (overridable via ARC_KAGGLE_CODE_DATASET)."""
+    return os.getenv("ARC_KAGGLE_CODE_DATASET", KAGGLE_CODE_DATASET_DEFAULT)
+
 
 # Conditional imports based on framework setting
 if not config.USE_FLAX:
@@ -160,11 +167,13 @@ def setup_kaggle_environment() -> tuple[bool, bool]:
 
 def copy_code_from_dataset() -> bool:
     """Copy code files from Kaggle dataset to working directory"""
-    dataset_path = Path("/kaggle/input/arc2025-solution-code")
+    dataset_slug = get_kaggle_code_dataset_slug()
+    dataset_path = Path("/kaggle/input") / dataset_slug
     working_path = Path("/kaggle/working")
 
     if not dataset_path.exists():
-        print("⚠️  Dataset not found. Using local files if available.")
+        print(f"⚠️  Dataset '{dataset_slug}' not found at {dataset_path}. Using local files if available.")
+        print("   Override with ARC_KAGGLE_CODE_DATASET if you mounted a different dataset.")
         return False
 
     print(f"\n📦 Copying code from dataset: {dataset_path}")

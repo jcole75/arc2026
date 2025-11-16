@@ -41,7 +41,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_fp16": False,
         "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
         "mini_lr_grid": {
-            "enabled": True,  # Disable in TEST_MODE if sweep is too slow.
+            "enabled": False,  # Disable in TEST_MODE if sweep is too slow.
             "num_trials": 4,
             "min": 2e-6,
             "max": 5e-4,
@@ -77,10 +77,13 @@ MODEL_CONFIG: dict[str, Any] = {
         "loss_variant": "focal",
         "label_smoothing": 0.0,
         "focal_gamma": 1.5,
-        "focal_alpha": 0.5,
+        "focal_alpha": 0.2,
         "eos_weight": 1.2,
-        "position_weight_scheme": "none",
+        "position_weight_scheme": "exp",  # 'none' | 'linear' | 'exp'
         "position_weight_max": 1.0,
+        "focal_gamma_scaling_enabled": True,
+        "focal_gamma_start": 1,
+        "focal_gamma_end": 10.0, # 1,10 for start end are best
         # "loss_variant": "standard",
         # "focal_gamma": 2.0,
         # "focal_alpha": 0.25,
@@ -101,7 +104,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "enabled": True,
+            "enabled": False,
             "targets": ["ttt", "inference"],
             "power": 1.1,
             "burn_in": 64,
@@ -110,7 +113,7 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.001,
-        "use_swp": True,
+        "use_swp": False,
         "swp_scale": 0.1,
         "swp_step_interval": 1,
         "swp_apply_at_start": True,

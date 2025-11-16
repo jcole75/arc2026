@@ -199,6 +199,31 @@ Example task payload:
 
 Model prompts (prompt column during training/TTT/inference) are serialized text strings: solve: train input1 <train_input> output1 <prefix><train_output>. … test tinput1 <test_input> toutput1 . Each grid token <train_input> / <train_output> / <test_input> is produced by grid_to_string, so rows are concatenated digits separated by spaces. Multiple train examples increment the index (input2, output2, etc.).
 
+## Pretraining with the HuggingFace ARC Mega Dataset
+
+You can now bootstrap pretraining directly from [mindware/arc-agi-mega](https://huggingface.co/datasets/mindware/arc-agi-mega) without manually exporting CSVs. The `training.hf_pretraining` block wires the HuggingFace loader into the orchestrator; a ready-to-run example lives in `src/modules/config/model_configs/codet5_660m_arcmega.py`.
+
+### Quick Start
+
+1. Install the `datasets` package (already listed in `requirements.txt`) and authenticate with HuggingFace if the dataset requires credentials (`huggingface-cli login` or set `HF_TOKEN`).
+2. Enable the config by pointing `MODEL_CONFIG_MODULES` at `model_configs.codet5_660m_arcmega` (or copy the `hf_pretraining` block into another model setting):
+   ```bash
+   export MODEL_CONFIG_MODULES="codet5_660m_arcmega"
+   export PRETRAINING_EXAMPLES=2000000      # how many prompt/answer rows to sample
+   python -m src.main --phase pretrain
+   ```
+3. Adjust `PRETRAINING_EXAMPLES`, `PRETRAINING_STEPS`, or `training.hf_pretraining.record_limit` to control the dataset size. The loader will fail fast if that many rows are not available.
+
+### Configuration Notes
+
+- `arc_source`: choose `"arc_mindsai"` (default) to stream CSV prompts already formatted for Codet5, or `"arc_json"` to reconstruct canonical ARC puzzles and regenerate prompts locally.
+- `non_arc_fraction`: float in `[0,1]` (or percentage string like `"25"`). `0.25` means 25 % of samples come from the `non_arc_mindsai` split.
+- `arc_json.apply_augs`: when `True`, ARC JSON puzzles go through the full MindsAI augmentation framework (mixup/combine included). Reversibility is irrelevant during pretraining, so feel free to crank `variants_per_task` or set `task_pool_size` to expose even more diversity.
+- `streaming`/`shuffle_buffer_size`: control HuggingFace’s streaming iterator. Set `streaming=False` if you want to rely on local caching instead.
+- Directory overrides such as `arc_mindsai.data_dir` and `arc_json.data_dir` default to `data/<split>/<partition>`; change them when mirroring the dataset elsewhere.
+
+With these knobs you can mix ARC JSON reconstructions, ARC prompts, and non-ARC instructions directly from a hosted dataset while keeping all augmentations inside the repo. Let the orchestrator know you want pretraining (`PRETRAINING_EXAMPLES`, `training.pretrain_*` flags, or `--phase pretrain`) and it will automatically invoke the HuggingFace loader before standard TTFT/AIRV training.
+
 Prompt example:
 ```
 solve: train input1 000 010 000 output1 11 3 3 10 111 101 111. input2 00 02 output2 5 2 2 20 22 20. test tinput1 0000 0300 0000 0000 toutput1

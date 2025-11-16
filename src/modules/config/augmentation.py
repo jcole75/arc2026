@@ -3,14 +3,14 @@ from __future__ import annotations
 from typing import Any
 
 # AUGMENTATION_CONFIG: dict[str, Any] = {
-#     # "duplicate": {
-#     #     "enabled": True,
-#     #     "reversible": False,
-#     #     "use_for_ttt": True,
-#     #     "use_for_inference": True,
-#     #     "weight": 1.0,
-#     #     "description": "Duplicate the item",
-#     # },
+#     "duplicate": {
+#         "enabled": True,
+#         "reversible": False,
+#         "use_for_ttt": True,
+#         "use_for_inference": True,
+#         "weight": 1.0,
+#         "description": "Duplicate the item",
+#     },
 #     # "color": {
 #     #     "enabled": [True, False],
 #     #     "reversible": True,
@@ -35,6 +35,22 @@ AUGMENTATION_CONFIG: dict[str, Any] = {
         # Optional: apply another augmentation before this one (e.g., 'color')
         # 'aug_before_with': 'color',
         "description": "Combined geometric + color augmentation",
+    },
+    "geometric": {
+        "enabled": False,
+        "reversible": True,
+        "use_for_ttt": True,
+        "use_for_inference": True,
+        "weight": 0.4,
+        "description": "Pure geometric transforms without color remapping",
+    },
+    "color": {
+        "enabled": False,
+        "reversible": True,
+        "use_for_ttt": True,
+        "use_for_inference": True,
+        "weight": 0.4,
+        "description": "Color permutation augmentation only",
     },
     "mixup": {
         "enabled": True,
@@ -118,3 +134,119 @@ AUGMENTATION_CONFIG: dict[str, Any] = {
         "description": "Combine multiple different tasks side-by-side (reversible)",
     },
 }
+
+
+# GRID_AUGMENTATION_CONDITIONS: list[dict[str, Any]] = [
+#     {
+#         "label": "current_settings_plus_input_output_swap",
+#         "description": "Baseline config (geometric_color + mixup + combine + mixup_combine) with swap enabled.",
+#         "toggles": {
+#             "geometric_color": True,
+#             "geometric": False,
+#             "color": False,
+#             "mixup": True,
+#             "combine": True,
+#             "mixup_combine": True,
+#             "input_output_swap": True,
+#         },
+#     },
+#     {
+#         "label": "geometric_color_only",
+#         "description": "Only the combined geometric+color augmentation is active.",
+#         "toggles": {
+#             "geometric_color": True,
+#         },
+#     },
+#     {
+#         "label": "geometric_only",
+#         "description": "Only pure geometric transforms are active.",
+#         "toggles": {
+#             "geometric": True,
+#         },
+#     },
+#     {
+#         "label": "color_only",
+#         "description": "Only pure color remapping is active.",
+#         "toggles": {
+#             "color": True,
+#         },
+#     },
+#     {
+#         "label": "geometric_color_plus_mixup",
+#         "description": "Combined geometric+color plus mixup overlay.",
+#         "toggles": {
+#             "geometric_color": True,
+#             "mixup": True,
+#         },
+#     },
+#     {
+#         "label": "geometric_color_plus_combine",
+#         "description": "Combined geometric+color plus task combination.",
+#         "toggles": {
+#             "geometric_color": True,
+#             "combine": True,
+#         },
+#     },
+#     {
+#         "label": "geometric_color_plus_mixup_combine",
+#         "description": "Combined geometric+color plus mixup_combine augmentation.",
+#         "toggles": {
+#             "geometric_color": True,
+#             "mixup_combine": True,
+#         },
+#     },
+# ]
+
+
+# def _apply_grid_condition_lists() -> None:
+#     """Convert the boolean toggles above into list-valued implicit grid params."""
+
+#     if not GRID_AUGMENTATION_CONDITIONS:
+#         return
+
+#     toggle_targets = (
+#         "geometric_color",
+#         "geometric",
+#         "color",
+#         "mixup",
+#         "combine",
+#         "mixup_combine",
+#         "input_output_swap",
+#     )
+#     cond_names = [cond["label"] for cond in GRID_AUGMENTATION_CONDITIONS]
+#     cond_desc = [cond["description"] for cond in GRID_AUGMENTATION_CONDITIONS]
+
+#     grid_condition_cfg = AUGMENTATION_CONFIG.setdefault(
+#         "grid_condition",
+#         {
+#             "enabled": [False] * len(GRID_AUGMENTATION_CONDITIONS),
+#             "reversible": False,
+#             "use_for_ttt": False,
+#             "use_for_inference": False,
+#             "weight": 0.0,
+#             "description": "Metadata helper for implicit grid sweeps",
+#         },
+#     )
+#     grid_condition_cfg["enabled"] = [False] * len(GRID_AUGMENTATION_CONDITIONS)
+#     grid_condition_cfg["condition_name"] = cond_names
+#     grid_condition_cfg["condition_description"] = cond_desc
+
+#     for aug_key in toggle_targets:
+#         entry = AUGMENTATION_CONFIG.get(aug_key)
+#         if not isinstance(entry, dict):
+#             continue
+#         entry["enabled"] = [
+#             bool(cond["toggles"].get(aug_key, False)) for cond in GRID_AUGMENTATION_CONDITIONS
+#         ]
+
+#     AUGMENTATION_CONFIG["_grid_zip_groups"] = [
+#         [
+#             *[f"{aug}.enabled" for aug in toggle_targets],
+#             "grid_condition.condition_name",
+#             "grid_condition.condition_description",
+#             "grid_condition.enabled",
+#         ]
+#     ]
+
+
+# _apply_grid_condition_lists()

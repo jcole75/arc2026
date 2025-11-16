@@ -31,9 +31,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 3e-4, #5e-5, # for lora 1e-3,
+        "learning_rate": 3e-5, #5e-5, # for lora 1e-3,
         "mini_lr_grid": {
-            "enabled": True,
+            "enabled": False,
             "num_trials": 5,
             "min": 2e-6,
             "max": 5e-4,
@@ -48,7 +48,7 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "weight_decay": 0.0,
         "num_train_epochs": 1,
-        "gradient_accumulation_steps": 16,
+        "gradient_accumulation_steps": 8,
         "gradient_checkpointing": True,
         "use_bf16": True,
         "use_fp16": False,
@@ -72,13 +72,17 @@ MODEL_CONFIG: dict[str, Any] = {
         "warmup_ratio": 0.0,
         "dataloader_num_workers": 0,
         "use_torch_compile": False,
-        "label_smoothing": 0.1,
-        "loss_variant": "standard",
-        "focal_gamma": 2.0,
-        "focal_alpha": 0.25,
-        "eos_weight": 1.0,
-        "position_weight_scheme": "none",
+        "label_smoothing": 0.0,
+        # Use a single value here to satisfy training_worker argparse choices
+        "loss_variant": "focal",  # 'standard' | 'focal'
+        "focal_gamma": 1.5,
+        "focal_alpha": 0.2,
+        "eos_weight": 1.2,
+        "position_weight_scheme": "exp",  # 'none' | 'linear' | 'exp'
         "position_weight_max": 1.0,
+        "focal_gamma_scaling_enabled": True,
+        "focal_gamma_start": 1,
+        "focal_gamma_end": 10.0, # 1,10 for start end are best
         # Pretraining controls (added for parity)
         "pretrain_file": None,
         "pretrain_dir": os.environ.get("PRETRAINING_DATA_DIR"),
@@ -101,7 +105,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "enabled": True,
+            "enabled": False,
             "targets": ["ttt", "inference"],
             "power": 1.15,
             "burn_in": 64,
@@ -110,12 +114,12 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.1,
-        "use_swp": True,
+        "use_swp": False,
         "swp_scale": 0.05,
         "swp_step_interval": 1,
         "swp_apply_at_start": True,
         "refine": {
-            "enabled": True,
+            "enabled": False,
             "mode": "span_corruption",
             "train_prob": 0.20,  # fraction of TTT rows converted to refine pairs
             "iterative_steps": 1,

@@ -48,9 +48,9 @@ def get_data_path() -> str:
     if os.path.exists(local_repo_path):
         return local_repo_path
 
-    # 4) Final fallback: small test JSON used by unit tests
+    # 4) Final fallback: bundled sample tasks for smoke tests
     project_root = Path(__file__).resolve().parents[3]
-    return str(project_root / "src" / "tests" / "test_data.json")
+    return str(project_root / "data" / "sample_tasks.json")
 
 
 DATA_PATH = get_data_path()

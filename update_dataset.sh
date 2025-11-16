@@ -34,11 +34,11 @@ python3 scripts/upload_to_kaggle.py
 if [ $? -eq 0 ]; then
     echo ""
     echo "✅ Dataset updated successfully!"
-    echo "🔗 View at: https://www.kaggle.com/datasets/jcole75/arc2025-solution-code"
+    echo "🔗 View at: https://www.kaggle.com/datasets/jcole75/arc2025-solution-public"
     echo ""
     echo "💡 To use in notebook:"
-    echo "   1. Add 'arc2025-solution-code' as input dataset"
-    echo "   2. Files will be available at /kaggle/input/arc2025-solution-code/"
+    echo "   1. Add 'arc2025-solution-public' as input dataset"
+    echo "   2. Files will be available at /kaggle/input/arc2025-solution-public/"
 else
     echo "❌ Upload failed"
     exit 1

@@ -43,14 +43,7 @@ _MODEL_CONFIG_PACKAGE = __name__.rsplit(".", 1)[0]
 _MODEL_CONFIG_BASE = f"{_MODEL_CONFIG_PACKAGE}.model_configs"
 
 DEFAULT_MODEL_CONFIG_MODULES: list[str] = [
-    f"{_MODEL_CONFIG_BASE}.codet5_small",
-    f"{_MODEL_CONFIG_BASE}.qwen3_06b",
-    f"{_MODEL_CONFIG_BASE}.codet5_large",
-    f"{_MODEL_CONFIG_BASE}.codet5_large_v2",
-    f"{_MODEL_CONFIG_BASE}.codet5_large_v3",
-    f"{_MODEL_CONFIG_BASE}.coda_instruct_b200",
-    f"{_MODEL_CONFIG_BASE}.coda_instruct_kaggle",
-    f"{_MODEL_CONFIG_BASE}.dream_coder_7b",
+    f"{_MODEL_CONFIG_BASE}.codet5_660m_arcmega",
 ]
 
 _ENV_MODULE_OVERRIDE = False

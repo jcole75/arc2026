@@ -270,34 +270,33 @@ def expand_augmentation_configurations(augmentation_config: dict[str, Any]) -> l
             }
         ]
 
-    keys = list(flat.keys())
-    values = [flat[k] for k in keys]
-    combos = list(itertools.product(*values)) if values else [()]
+    allowed_paths: set[str] = set(flat.keys())
+    base_cfg = copy.deepcopy(augmentation_config)
+    dimensions, _ = _collect_dimensions(base_cfg, [], allowed_paths)
+    if not dimensions:
+        clean_aug = _prune_reserved_keys(copy.deepcopy(base_cfg))
+        return [
+            {
+                "combination_id": 0,
+                "augmentation_config": clean_aug,
+                "parameters_used": {},
+            }
+        ]
 
+    base_pruned = _prune_reserved_keys(copy.deepcopy(base_cfg))
     results: list[dict[str, Any]] = []
-    base = copy.deepcopy(augmentation_config)
-    for idx, combo in enumerate(combos):
-        cfg = copy.deepcopy(base)
+    for idx, choice_tuple in enumerate(itertools.product(*dimensions)):
+        cfg = copy.deepcopy(base_pruned)
         used: dict[str, Any] = {}
-        for k, val in zip(keys, combo, strict=False):
-            parts = k.split(".")
-            aug_name = parts[0]
-            # Ensure aug exists
-            cfg.setdefault(aug_name, {})
-            target = cfg[aug_name]
-            if len(parts) == 2:
-                target[parts[1]] = val
-            elif len(parts) == 3:
-                target.setdefault(parts[1], {})
-                target[parts[1]][parts[2]] = val
-            else:
-                # Unexpected depth; set as best-effort flat
-                target[parts[-1]] = val
-            used[f"aug.{k}"] = val
+        for selection in choice_tuple:
+            for path_str, val in selection.items():
+                path_parts = path_str.split(".")
+                _set_nested(cfg, path_parts, val)
+                used[f"aug.{path_str}"] = val
         results.append(
             {
                 "combination_id": idx,
-                "augmentation_config": _prune_reserved_keys(cfg),
+                "augmentation_config": cfg,
                 "parameters_used": used,
             }
         )

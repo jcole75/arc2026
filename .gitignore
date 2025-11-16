@@ -214,3 +214,4 @@ reports/
 .claude/settings.local.json
 .skyignore
 requirements.cluster.txt
+docs/configurable_features.md

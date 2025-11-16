@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+PROJECT_ROOT = Path(__file__).parent.parent
+METADATA_PATH = PROJECT_ROOT / "dataset-metadata.json"
+
 
 def setup_kaggle_credentials():
     """Setup Kaggle API credentials"""
@@ -20,7 +23,7 @@ def setup_kaggle_credentials():
     kaggle_dir.mkdir(exist_ok=True)
 
     # Copy credentials file
-    creds_source = Path(__file__).parent.parent / "kaggle_credentials.json"
+    creds_source = PROJECT_ROOT / "kaggle_credentials.json"
     creds_dest = kaggle_dir / "kaggle.json"
 
     if creds_dest.exists():
@@ -47,7 +50,7 @@ def setup_kaggle_credentials():
 
 def create_dataset_archive():
     """Create a temporary directory with all files except the notebook"""
-    source_dir = Path(__file__).parent.parent
+    source_dir = PROJECT_ROOT
     temp_dir = tempfile.mkdtemp(prefix="arc2025_dataset_")
     temp_path = Path(temp_dir)
 
@@ -116,7 +119,7 @@ def create_dataset_archive():
 
     # Copy dataset metadata
     # This assumes 'dataset-metadata.json' is in the project root (source_dir)
-    metadata_source = source_dir / "dataset-metadata.json"
+    metadata_source = METADATA_PATH
     metadata_dest = temp_path / "dataset-metadata.json"
     shutil.copy2(metadata_source, metadata_dest)
 
@@ -127,18 +130,33 @@ def create_dataset_archive():
     return temp_path
 
 
-def check_dataset_exists(dataset_id):
-    """Check if dataset already exists"""
+def check_dataset_exists(dataset_id: str) -> bool:
+    """Check if dataset already exists on Kaggle."""
     try:
-        result = subprocess.run(
-            ["kaggle", "datasets", "list", "--user", "jcole75", "--search", "arc2025-solution-code"],
+        subprocess.run(
+            ["kaggle", "datasets", "status", dataset_id],
             capture_output=True,
             text=True,
             check=True,
         )
-        return "arc2025-solution-code" in result.stdout
-    except subprocess.CalledProcessError:
+        return True
+    except subprocess.CalledProcessError as exc:
+        stderr = exc.stderr or ""
+        if "404" in stderr or "Not found" in stderr:
+            return False
+        print(f"⚠️  Unable to confirm dataset '{dataset_id}': {stderr or exc.stdout}")
         return False
+
+
+def load_dataset_metadata() -> dict:
+    """Load dataset metadata JSON for title/id defaults."""
+    if not METADATA_PATH.exists():
+        return {}
+    try:
+        return json.loads(METADATA_PATH.read_text())
+    except json.JSONDecodeError as exc:
+        print(f"⚠️  Failed to parse dataset metadata at {METADATA_PATH}: {exc}")
+        return {}
 
 
 def create_or_update_dataset(temp_path, is_update=False):
@@ -193,25 +211,37 @@ def main():
         print("❌ Kaggle CLI not found. Install with: pip install kaggle")
         return False
 
+    # Determine target dataset id
+    metadata = load_dataset_metadata()
+    metadata_dataset_id = metadata.get("id", "jcole75/arc2025-solution-public")
+    dataset_id = os.getenv("KAGGLE_DATASET_ID", metadata_dataset_id)
+
+    if not dataset_id or "/" not in dataset_id:
+        print(f"❌ Invalid dataset id '{dataset_id}'. Expected format 'owner/slug'.")
+        return False
+
+    dataset_slug = dataset_id.split("/", 1)[-1]
+    print(f"\n🎯 Target dataset: {dataset_id}")
+
     # Create dataset archive
     temp_path = create_dataset_archive()
 
     try:
         # Check if dataset exists
-        dataset_exists = check_dataset_exists("jcole75/arc2025-solution-code")
+        dataset_exists = check_dataset_exists(dataset_id)
 
         if dataset_exists:
-            print("\n📋 Dataset already exists, will update it")
+            print(f"\n📋 Dataset '{dataset_id}' already exists, will update it")
             success = create_or_update_dataset(temp_path, is_update=True)
         else:
-            print("\n📋 Dataset doesn't exist, will create it")
+            print(f"\n📋 Dataset '{dataset_id}' doesn't exist, will create it")
             success = create_or_update_dataset(temp_path, is_update=False)
 
         if success:
             print("\n🎉 SUCCESS!")
-            print("Dataset available at: https://www.kaggle.com/datasets/jcole75/arc2025-solution-code")
+            print(f"Dataset available at: https://www.kaggle.com/datasets/{dataset_id}")
             print("\nTo use in notebook, add this dataset as input and access files at:")
-            print("  /kaggle/input/arc2025-solution-code/")
+            print(f"  /kaggle/input/{dataset_slug}/")
         else:
             print("\n❌ FAILED to upload dataset")
             return False

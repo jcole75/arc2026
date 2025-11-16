@@ -49,12 +49,12 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_bf16": True,
         "use_fp16": False,
         "train_batch_size": 4 if not env_mod.USE_FLAX else 12,  # 5 for lora 3 for full fine-tuning
-        "_grid_zip_groups": [
-            [
-                "focal_gamma_start",
-                "focal_gamma_end",
-            ]
-        ],
+        # "_grid_zip_groups": [
+        #     [
+        #         "focal_gamma_start",
+        #         "focal_gamma_end",
+        #     ]
+        # ],
         # "mini_lr_grid": {
         #     "enabled": True,
         #     "metric": ["loss_train_min", "loss_train_final"],
@@ -96,8 +96,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "position_weight_scheme": "exp",  # 'none' | 'linear' | 'exp'
         "position_weight_max": 1.0,
         "focal_gamma_scaling_enabled": True,
-        "focal_gamma_start": [1.0, 1.0],
-        "focal_gamma_end": [20.0, 10.0],
+        "focal_gamma_start": 1,
+        "focal_gamma_end": 10.0, # 1,10 for start end are best
         # Pretraining controls:
         # - Use single file or a directory (directory takes precedence if set)
         # - Optionally cap steps via pretraining_steps (HF max_steps)
@@ -156,6 +156,8 @@ MODEL_CONFIG: dict[str, Any] = {
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
         "eval_batch_size": 25,
+        # zip groups
+        # "_grid_zip_groups": [["num_beams", "num_return_sequences"]],
         "num_beams": 4,
         "num_return_sequences": 4,
         "top_k": 50,

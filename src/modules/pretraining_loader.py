@@ -21,6 +21,12 @@ try:
 except ImportError:  # pragma: no cover - optional dependency
     build_rearc_pretrain_records = None  # type: ignore
 
+try:
+    from .hf_pretraining import HuggingFacePretrainError, load_hf_pretraining_records
+except ImportError:  # pragma: no cover - optional dependency
+    HuggingFacePretrainError = RuntimeError  # type: ignore
+    load_hf_pretraining_records = None  # type: ignore
+
 
 __all__ = [
     "PretrainingLoadError",
@@ -229,6 +235,27 @@ def load_pretraining_records(
             },
         }
         return sampled, meta
+
+    hf_cfg = training_cfg.get("hf_pretraining")
+    if isinstance(hf_cfg, dict) and _truthy(hf_cfg.get("enabled", True)):
+        if load_hf_pretraining_records is None:
+            raise PretrainingLoadError("HuggingFace pretraining requested but datasets loader is unavailable.")
+        target_records = record_limit or _coerce_int(hf_cfg.get("record_limit")) or None
+        if target_records is None:
+            raise PretrainingLoadError(
+                "HuggingFace pretraining requires PRETRAINING_EXAMPLES or hf_pretraining.record_limit."
+            )
+        try:
+            records, meta = load_hf_pretraining_records(
+                hf_cfg,
+                record_limit=target_records,
+                rng=rng,
+                verbose=verbose,
+            )
+        except HuggingFacePretrainError as exc:
+            raise PretrainingLoadError(str(exc)) from exc
+        record_limit = target_records
+        return records, meta
 
     pretrain_dir = training_cfg.get("pretrain_dir") or _env_lookup("PRETRAINING_DATA_DIR")
     if pretrain_dir:

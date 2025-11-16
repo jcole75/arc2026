@@ -1,0 +1,3 @@
+prompt,correct_answer,is_multimodal
+solve: train input1 0 output1 0. test tinput1 0 toutput1 , false,false
+solve: train input1 1 output1 1. test tinput1 1 toutput1 , false,false

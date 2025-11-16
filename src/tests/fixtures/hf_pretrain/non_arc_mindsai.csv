@@ -1,0 +1,3 @@
+prompt,correct_answer,is_multimodal
+What is 1+1?,2,false
+Say hello,hello,false
