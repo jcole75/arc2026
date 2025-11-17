@@ -198,6 +198,24 @@ eval_arc_1_5_100_easy.csv
 test_reports
 llama*
 mixup_combine_decoder_voting_test
+
+# Private / non-open-source model config variants
+src/modules/config/model_configs/arc_lt5_xl_mod_b200.py
+src/modules/config/model_configs/arc_lt5_xl_mod.py
+src/modules/config/model_configs/coda_instruct_b200.py
+src/modules/config/model_configs/coda_instruct_kaggle.py
+src/modules/config/model_configs/codet5_small_b200_1.py
+src/modules/config/model_configs/codet5_small_b200.py
+src/modules/config/model_configs/codet5_small_h100.py
+src/modules/config/model_configs/dream_coder_7b.py
+src/modules/config/model_configs/meta_llama32_3b_instruct_h100.py
+src/modules/config/model_configs/meta_llama31_8b_instruct.py
+src/modules/config/model_configs/meta_llama32_3b_instruct.py
+src/modules/config/model_configs/modelslib_b200.py
+src/modules/config/model_configs/qwen3_06b.py
+src/modules/config/model_configs/t5gemma_2b_kaggle.py
+src/modules/config/model_configs/t5gemma_2b.py
+src/modules/config/model_configs/t5gemma_9b_2b.py
 model_pretrained/
 train_dataset_prepared_smoke/
 data/pretrain_samples/
