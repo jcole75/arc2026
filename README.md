@@ -264,18 +264,17 @@ MODEL_CONFIG_MODULES=codet5_small,codet5_large
 ```
 
 Names without dots are resolved relative to `modules.config.model_configs`. You can mix in fully qualified
-paths if you maintain custom modules elsewhere. Available per-model configs include:
+paths if you maintain custom modules elsewhere. Available per-model configs in this repo include:
 
+- `codet5_small` - CodeT5 Small model
 - `codet5_660m` - CodeT5 660M model (loads from Hugging Face `mindware/arc-codet5-660m`)
 - `codet5_660m_scr` - CodeT5 660M model with span-corruption refinement (loads from Hugging Face `mindware/arc-codet5-660m-scr`)
-- `codet5_small` - CodeT5 Small model
-- `codet5_large` - CodeT5 Large model
+- `codet5_660m_arcmega` - CodeT5 660M configuration wired for pretraining on the ARC Mega dataset (`mindware/arc-agi-mega`)
+- `codet5_large` - CodeT5 Large base model
+- `codet5_large_v2` - Updated CodeT5 Large configuration variant
 - `codet5_large_v3` - CodeT5 Large v3 model with updated focal loss parameters
-- `t5gemma_2b` - T5 Gemma 2B model
-- `arc_lt5_xl_mod` - ARC LT5 XL modified model
-- `arc_codet5_large_ar_refine` - ARC CodeT5 Large with auto-regressive refinement
-- `meta_llama31_8b_instruct` - Meta Llama 3.1 8B Instruct model
-- `meta_llama32_3b_instruct` - Meta Llama 3.2 3B Instruct model
+- `codet5_large_v3_b200` - CodeT5 Large v3 variant tuned for batch-200 style runs
+- `codet5_large_ar_refine` - ARC CodeT5 Large with auto-regressive refinement
 
 The default configuration in `.env.example` uses `MODEL_CONFIG_MODULES=codet5_660m,codet5_660m_scr` to load the Hugging Face CodeT5 660M models that correspond to the Kaggle competition models.
 
