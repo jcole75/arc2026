@@ -182,6 +182,7 @@ def plot_report(  # noqa: PLR0912, PLR0915
     out_dir: Path,
     include_positions: bool,
     run_significance: bool,
+    drop_top2_le: float | None,
 ) -> list[Path]:
     all_combinations: list[dict[str, Any]] = []
     for path in report_paths:
@@ -202,12 +203,32 @@ def plot_report(  # noqa: PLR0912, PLR0915
     values_by_condition: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     ns_by_condition: dict[str, int] = defaultdict(int)
     condition_param_preview: dict[str, dict[str, Any]] = {}
+    dropped: list[dict[str, Any]] = []
     for combo in all_combinations:
         if combo.get("status") != "success":
             continue
         params = combo.get("parameters_used") or {}
         if not isinstance(params, dict):
             params = {}
+
+        score_blob = combo.get("score")
+        if isinstance(score_blob, dict) and drop_top2_le is not None:
+            try:
+                top2 = score_blob.get("top2_score")
+                if top2 is not None and float(top2) <= float(drop_top2_le):
+                    dropped.append(
+                        {
+                            "run_id": combo.get("run_id"),
+                            "combination_id": combo.get("combination_id"),
+                            "status": combo.get("status"),
+                            "top2_score": float(top2),
+                            "parameters_used": json.dumps(params, sort_keys=True),
+                            "report_sources": ",".join(str(p.name) for p in report_paths),
+                        }
+                    )
+                    continue
+            except Exception:
+                pass
 
         scores = _extract_scores(combo, metric_keys)
         if not scores:
@@ -230,6 +251,8 @@ def plot_report(  # noqa: PLR0912, PLR0915
     stem = report_paths[0].stem if report_paths else "implicit_grid_search_report"
     if len(report_paths) > 1:
         stem = f"{stem}__combined_{len(report_paths)}"
+    if drop_top2_le is not None:
+        stem = f"{stem}__drop_top2_le_{drop_top2_le:g}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     summary_csv = out_dir / f"{stem}_condition_means.csv"
@@ -251,6 +274,18 @@ def plot_report(  # noqa: PLR0912, PLR0915
                 row[key] = "" if mean is None else mean
                 row[f"{key}_std"] = "" if mean is None else std
             writer.writerow(row)
+
+    if dropped:
+        dropped_csv = out_dir / f"{stem}_dropped_rows.csv"
+        with dropped_csv.open("w", newline="") as f:
+            fieldnames = ["run_id", "combination_id", "status", "top2_score", "parameters_used", "report_sources"]
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            for row in sorted(dropped, key=lambda r: (r.get("top2_score", 0.0), str(r.get("run_id") or ""))):
+                writer.writerow(row)
+        written = [summary_csv, dropped_csv]
+    else:
+        written = [summary_csv]
 
     if run_significance and len(conditions_sorted) >= 2:
         # Pairwise permutation tests (mean diff), plus effect sizes.
@@ -294,9 +329,8 @@ def plot_report(  # noqa: PLR0912, PLR0915
                                 "cohen_d": _cohen_d(a, b),
                             }
                         )
-        written = [summary_csv, sig_csv]
-    else:
-        written = [summary_csv]
+        if sig_csv not in written:
+            written.append(sig_csv)
 
     import matplotlib
     matplotlib.use("Agg")
@@ -375,6 +409,12 @@ def main() -> int:
         action="store_true",
         help="Skip statistical significance tests between conditions.",
     )
+    parser.add_argument(
+        "--drop-top2-le",
+        type=float,
+        default=None,
+        help="Drop combinations with top2_score <= this value (useful to remove suspected bad/OOM runs).",
+    )
     args = parser.parse_args()
 
     combinations: list[dict[str, Any]] = []
@@ -391,6 +431,7 @@ def main() -> int:
         out_dir=out_dir,
         include_positions=not args.no_positions,
         run_significance=not args.no_significance,
+        drop_top2_le=args.drop_top2_le,
     )
     print("Wrote:")
     for p in written:
