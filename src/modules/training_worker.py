@@ -40,6 +40,7 @@ except Exception:  # pragma: no cover - optional numpy dependency
     np = None  # type: ignore
 import torch  # noqa: E402
 import torch.nn as nn  # noqa: E402
+import torch.nn.functional as F  # noqa: E402
 from torch.optim import AdamW  # noqa: E402
 from transformers import (  # noqa: E402
     AutoConfig,
@@ -54,10 +55,14 @@ from transformers import (  # noqa: E402
     TrainingArguments,
     get_linear_schedule_with_warmup,
 )
-from transformers.modeling_flax_pytorch_utils import (  # noqa: E402
-    load_flax_checkpoint_in_pytorch_model,
-    load_flax_weights_in_pytorch_model,
-)
+try:  # noqa: E402 - optional (only needed when loading Flax checkpoints)
+    from transformers.modeling_flax_pytorch_utils import (  # type: ignore
+        load_flax_checkpoint_in_pytorch_model,
+        load_flax_weights_in_pytorch_model,
+    )
+except Exception:  # pragma: no cover - optional dependency
+    load_flax_checkpoint_in_pytorch_model = None  # type: ignore[assignment]
+    load_flax_weights_in_pytorch_model = None  # type: ignore[assignment]
 from transformers.optimization import Adafactor  # noqa: E402
 from transformers.trainer_callback import TrainerCallback  # noqa: E402
 
@@ -75,6 +80,17 @@ try:
     from . import config
     from .config import env as config_env
     from .dream_utils import DreamDataCollator, build_dream_training_features, compute_dream_loss
+    from .trm import (
+        TrmModule,
+        TrmDecoderModule,
+        TrmSettings,
+        build_trm_settings_from_config,
+        save_trm,
+        save_trm_decoder,
+        trm_forward_train,
+        trm_decoder_forward_train,
+    )
+    from .losses import GradientHarmonizer
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target, set_default_output_label
     from .quantization_utils import build_bitsandbytes_kwargs
 except Exception:
@@ -101,6 +117,17 @@ except Exception:
     set_default_output_label = _refine_utils.set_default_output_label
 
     build_bitsandbytes_kwargs = import_module(f"{package_name}.quantization_utils").build_bitsandbytes_kwargs
+    GradientHarmonizer = import_module(f"{package_name}.losses").GradientHarmonizer
+
+    _trm = import_module(f"{package_name}.trm")
+    TrmModule = _trm.TrmModule
+    TrmDecoderModule = _trm.TrmDecoderModule
+    TrmSettings = _trm.TrmSettings
+    build_trm_settings_from_config = _trm.build_trm_settings_from_config
+    save_trm = _trm.save_trm
+    save_trm_decoder = _trm.save_trm_decoder
+    trm_forward_train = _trm.trm_forward_train
+    trm_decoder_forward_train = _trm.trm_decoder_forward_train
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -446,6 +473,59 @@ def _token_focal_loss(logits, labels, gamma=2.0, alpha=0.25):
     return out.masked_fill(ign, 0.0)
 
 
+def _token_poly_focal_loss(
+    logits,
+    labels,
+    gamma: float = 2.0,
+    alpha: float | None = 0.25,
+    poly_epsilon: float = 1.0,
+    poly_degree: int = 1,
+    eps: float = 1e-8,
+):
+    """Polynomial (PolyLoss) extension to focal loss.
+
+    PolyLoss improves upon standard cross-entropy by adding polynomial terms that
+    adjust the loss curve. Combined with focal modulation, it provides finer control
+    over the loss landscape.
+
+    Loss: L = focal_loss + ε * Σ_{j=1}^{n} (1 - p_t)^j
+
+    Args:
+        logits: (B, T, V) raw logits
+        labels: (B, T) target token ids (-100 for padding)
+        gamma: focal gamma for focusing
+        alpha: scaling factor (None to disable)
+        poly_epsilon: weight for polynomial terms
+        poly_degree: number of polynomial terms (1 = linear, 2 = quadratic, etc.)
+        eps: numerical stability constant
+    """
+    B, T, V = logits.shape
+    log_probs = torch.nn.functional.log_softmax(logits, dim=-1)
+    labels_clamped = labels.clamp(min=0)
+    valid = labels.ne(-100)
+
+    log_pt = log_probs.view(-1, V).gather(1, labels_clamped.view(-1, 1)).view(B, T)
+    log_pt = log_pt.masked_fill(~valid, 0.0)
+    pt = log_pt.exp().clamp(min=eps, max=1.0)
+
+    # Focal term
+    focal_weight = torch.pow(1.0 - pt, gamma)
+    if alpha is not None:
+        focal_weight = focal_weight * float(alpha)
+    focal_term = -focal_weight * log_pt
+
+    # Polynomial terms: ε * Σ (1 - p_t)^j for j in 1..n
+    poly_term = torch.zeros_like(focal_term)
+    if poly_epsilon > 0 and poly_degree >= 1:
+        one_minus_pt = 1.0 - pt
+        for j in range(1, poly_degree + 1):
+            poly_term = poly_term + torch.pow(one_minus_pt, j)
+        poly_term = poly_epsilon * poly_term
+
+    loss = (focal_term + poly_term).masked_fill(~valid, 0.0)
+    return loss
+
+
 def _token_weights(labels, proc_or_tok, eos_weight=1.0, pos_scheme="none", pos_max=1.0):
     with torch.no_grad():
         dev = labels.device
@@ -654,10 +734,11 @@ class RefineMetricsMixin:
         rm = inputs.get("is_refine")
         try:
             rm = torch.as_tensor(rm, device=w.device, dtype=torch.float32).view(-1)
+            if rm.numel() != w.size(0):
+                raise ValueError("refine mask size mismatch")
         except Exception:
-            return
-        if rm.numel() != w.size(0):
-            return
+            # When refine flags are absent (e.g., refinement disabled), treat all examples as base
+            rm = torch.zeros(w.size(0), device=w.device, dtype=torch.float32)
         bm = 1.0 - rm
         per_ex = weighted.detach().sum(1) / w.detach().sum(1).clamp(min=1e-8)
         self._rt["refine_loss_sum"] += float((per_ex * rm).sum().item())
@@ -693,10 +774,10 @@ class RefineMetricsMixin:
         if stats["refine_token_total"] > 0:
             refine_acc_pct = 100.0 * (stats["refine_token_correct"] / max(stats["refine_token_total"], 1e-8))
             logs["refine_accuracy_pct"] = refine_acc_pct
-        if stats["base_token_total"] > 0:
+        # Only log base-specific accuracy when refine examples exist to avoid duplicate metrics
+        if stats["refine_token_total"] > 0 and stats["base_token_total"] > 0:
             base_acc_pct = 100.0 * (stats["base_token_correct"] / max(stats["base_token_total"], 1e-8))
             logs["base_accuracy_pct"] = base_acc_pct
-        if refine_acc_pct is not None and base_acc_pct is not None:
             logs["refine_gain_pp"] = refine_acc_pct - base_acc_pct
         self._reset_runtime_stats()
         return logs
@@ -823,6 +904,10 @@ class EnhancedSeq2SeqTrainer(
         focal_gamma_scaling_enabled=False,
         focal_gamma_start=2.0,
         focal_gamma_end=2.0,
+        focal_dice_weight=0.0,
+        # PolyLoss parameters (for poly_focal variant)
+        poly_epsilon=0.0,
+        poly_degree=1,
         eos_weight=1.0,
         position_weight_scheme="none",
         position_weight_max=1.0,
@@ -844,6 +929,10 @@ class EnhancedSeq2SeqTrainer(
         self.focal_gamma_scaling_enabled = bool(focal_gamma_scaling_enabled)
         self.focal_gamma_start = float(focal_gamma_start)
         self.focal_gamma_end = float(focal_gamma_end)
+        self.focal_dice_weight = float(focal_dice_weight)
+        # PolyLoss params
+        self.poly_epsilon = float(poly_epsilon)
+        self.poly_degree = int(poly_degree)
         self.eos_weight = float(eos_weight)
         self.position_weight_scheme = (position_weight_scheme or "none").lower()
         self.position_weight_max = float(position_weight_max)
@@ -864,10 +953,53 @@ class EnhancedSeq2SeqTrainer(
         return self.focal_gamma_start + (self.focal_gamma_end - self.focal_gamma_start) * lr_ratio
 
     def compute_loss(self, model, inputs, return_outputs=False, *a, **k):
+        base_model = getattr(model, "module", model)
+
+        # Check for TRM decoder module (new simple GRU decoder)
+        trm_decoder = getattr(base_model, "trm_decoder_module", None)
+        if isinstance(trm_decoder, TrmDecoderModule) and getattr(getattr(trm_decoder, "settings", None), "enabled", False):
+            labels = inputs.get("labels")
+            if labels is None:
+                return super().compute_loss(model, inputs, return_outputs, *a, **k)
+            loss, logits_last = trm_decoder_forward_train(
+                base_model=base_model,
+                trm_decoder=trm_decoder,
+                input_ids=inputs["input_ids"],
+                attention_mask=inputs.get("attention_mask"),
+                labels=labels,
+            )
+            if return_outputs:
+                from transformers.modeling_outputs import Seq2SeqLMOutput
+
+                out = Seq2SeqLMOutput(logits=logits_last)
+                out.loss = loss
+                return (loss, out)
+            return loss
+
+        # Check for original TRM module (attention-based)
+        trm_module = getattr(base_model, "trm_module", None)
+        if isinstance(trm_module, TrmModule) and getattr(getattr(trm_module, "settings", None), "enabled", False):
+            labels = inputs.get("labels")
+            if labels is None:
+                return super().compute_loss(model, inputs, return_outputs, *a, **k)
+            loss, logits_last = trm_forward_train(
+                base_model=base_model,
+                trm=trm_module,
+                input_ids=inputs["input_ids"],
+                attention_mask=inputs.get("attention_mask"),
+                labels=labels,
+            )
+            if return_outputs:
+                from transformers.modeling_outputs import Seq2SeqLMOutput
+
+                out = Seq2SeqLMOutput(logits=logits_last)
+                out.loss = loss
+                return (loss, out)
+            return loss
+
         keep = {k: v for k, v in inputs.items() if k in {"input_ids", "attention_mask", "labels", "decoder_input_ids"}}
         labels = keep.get("labels")
         if "decoder_input_ids" not in keep and labels is not None:
-            base_model = getattr(model, "module", model)
             prepare_ids = getattr(base_model, "prepare_decoder_input_ids_from_labels", None)
             if callable(prepare_ids):
                 with torch.no_grad():
@@ -881,21 +1013,46 @@ class EnhancedSeq2SeqTrainer(
         if labels is None:
             return super().compute_loss(model, keep, return_outputs, *a, **k)
         preds = logits.argmax(dim=-1)
-        if self.loss_variant == "focal":
+
+        # Compute per-token loss based on variant
+        if self.loss_variant == "poly_focal":
+            per_tok = _token_poly_focal_loss(
+                logits,
+                labels,
+                gamma=self._get_scaled_focal_gamma(),
+                alpha=self.focal_alpha,
+                poly_epsilon=self.poly_epsilon,
+                poly_degree=self.poly_degree,
+            )
+        elif self.loss_variant == "focal":
             per_tok = _token_focal_loss(logits, labels, self._get_scaled_focal_gamma(), self.focal_alpha)
         else:
+            # standard CE
             per_tok = _token_ce_loss(logits, labels, self.label_smoothing)
-        proc = getattr(self, "processing_class", None)
-        if proc is None:
-            proc = getattr(self, "_tokenizer", None)
-        if proc is None:
-            proc = self.__dict__.get("tokenizer")
+
+        # Apply token weights (EOS, positional)
+        proc = getattr(self, "processing_class", None) or getattr(self, "_tokenizer", None) or self.__dict__.get("tokenizer")
         w = _token_weights(labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max)
         weighted = per_tok * w
         loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
+
+        # Add Dice term if configured (applies to focal and poly_focal)
+        if self.loss_variant in {"focal", "poly_focal"} and self.focal_dice_weight > 0:
+            log_probs = torch.nn.functional.log_softmax(logits, dim=-1)
+            pt = log_probs.exp().view(-1, logits.size(-1)).gather(
+                1, labels.clamp(min=0).view(-1, 1)
+            ).view_as(labels)
+            pt = pt.masked_fill(labels.eq(-100), 0.0)
+            valid = labels.ne(-100)
+            intersection = pt.sum()
+            union = pt.sum() + valid.sum()
+            dice = 1.0 - (2.0 * intersection + 1.0) / (union + 1.0 + 1e-6)
+            loss = loss + self.focal_dice_weight * dice
+
         if model.training:
             with suppress(Exception):
                 self._accum(inputs, w, weighted, preds.detach(), labels.detach())
+
         if return_outputs:
             out.loss = loss
             return (loss, out)
@@ -1064,6 +1221,10 @@ def _should_from_flax(path: str) -> bool:
 
 def _load_flax_params_into(model, model_id: str, load_fn):
     os.environ.setdefault("ACCELERATE_DISABLE_DEVICE_MAP", "1")
+    if load_flax_checkpoint_in_pytorch_model is None or load_flax_weights_in_pytorch_model is None:
+        raise RuntimeError(
+            "Loading Flax checkpoints requires the optional 'flax' dependency, but it is not installed."
+        )
 
     flax_checkpoint = None
     if os.path.isdir(model_id):
@@ -2143,6 +2304,109 @@ def _prep_causal(args, tokenizer):
     return fn
 
 
+# ---------- DPO (TTRL) helpers ----------
+def _prep_dpo(args, tokenizer, label_tokenizer):
+    """Preprocess (prompt, chosen, rejected) into encoder/decoder features for DPO."""
+
+    def _labels_from_texts(texts: list[str]) -> list[list[int]]:
+        ctx = (
+            label_tokenizer.as_target_tokenizer() if hasattr(label_tokenizer, "as_target_tokenizer") else nullcontext()
+        )
+        with ctx:
+            tokenized = label_tokenizer(
+                texts,
+                max_length=args.max_target_length,
+                truncation=True,
+                padding=False,
+            )["input_ids"]
+        pad_id = label_tokenizer.pad_token_id if label_tokenizer.pad_token_id is not None else tokenizer.pad_token_id
+        return [[(t if (pad_id is None or t != pad_id) else -100) for t in row] for row in tokenized]
+
+    def fn(ex):
+        prompts = ex["prompt"]
+        chosen = ex["chosen"]
+        rejected = ex["rejected"]
+        model_in = tokenizer(prompts, max_length=args.max_input_length, truncation=True, padding=False)
+        model_in["chosen_labels"] = _labels_from_texts(chosen)
+        model_in["rejected_labels"] = _labels_from_texts(rejected)
+        return model_in
+
+    return fn
+
+
+def _sequence_logprob_from_logits(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
+    """Return per-example log p(labels | x) summed over non-ignored tokens."""
+    logp = logits.log_softmax(dim=-1)
+    mask = labels.ne(-100)
+    safe_labels = labels.masked_fill(~mask, 0)
+    token_logp = logp.gather(-1, safe_labels.unsqueeze(-1)).squeeze(-1)
+    token_logp = token_logp * mask.to(token_logp.dtype)
+    return token_logp.sum(dim=-1)
+
+
+class DataCollatorForDPO:
+    def __init__(self, tokenizer, *, pad_to_multiple_of: int | None = None):
+        self.tokenizer = tokenizer
+        self.pad_to_multiple_of = pad_to_multiple_of
+
+    @staticmethod
+    def _pad_labels(seqs: list[list[int]], *, target_len: int, pad_value: int = -100) -> torch.Tensor:
+        target_len = max(0, int(target_len or 0))
+        out = [list(s) + [pad_value] * (target_len - len(s)) for s in seqs]
+        return torch.tensor(out, dtype=torch.long)
+
+    def __call__(self, features: list[dict[str, Any]]) -> dict[str, Any]:
+        inputs = [{"input_ids": f["input_ids"], "attention_mask": f["attention_mask"]} for f in features]
+        batch = self.tokenizer.pad(
+            inputs,
+            padding=True,
+            pad_to_multiple_of=self.pad_to_multiple_of,
+            return_tensors="pt",
+        )
+        chosen_seqs = [f["chosen_labels"] for f in features]
+        rejected_seqs = [f["rejected_labels"] for f in features]
+        max_len = max(
+            max((len(s) for s in chosen_seqs), default=0),
+            max((len(s) for s in rejected_seqs), default=0),
+        )
+        batch["chosen_labels"] = self._pad_labels(chosen_seqs, target_len=max_len)
+        batch["rejected_labels"] = self._pad_labels(rejected_seqs, target_len=max_len)
+        return batch
+
+
+class DPOTrainer(Trainer):
+    def __init__(self, *args, reference_model: torch.nn.Module, beta: float = 0.1, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.reference_model = reference_model
+        self.beta = float(beta)
+
+    def compute_loss(self, model, inputs, return_outputs=False, **kwargs):  # type: ignore[override]
+        chosen_labels = inputs.pop("chosen_labels")
+        rejected_labels = inputs.pop("rejected_labels")
+        input_ids = inputs.get("input_ids")
+        attention_mask = inputs.get("attention_mask")
+        if input_ids is None:
+            raise ValueError("DPO batch missing input_ids")
+
+        input_ids_2 = torch.cat([input_ids, input_ids], dim=0)
+        attention_mask_2 = None if attention_mask is None else torch.cat([attention_mask, attention_mask], dim=0)
+        labels_2 = torch.cat([chosen_labels, rejected_labels], dim=0)
+
+        out_pi = model(input_ids=input_ids_2, attention_mask=attention_mask_2, labels=labels_2)
+        pi_logps = _sequence_logprob_from_logits(out_pi.logits, labels_2)
+        bs = input_ids.shape[0]
+        pi_chosen, pi_rejected = pi_logps[:bs], pi_logps[bs:]
+
+        with torch.no_grad():
+            out_ref = self.reference_model(input_ids=input_ids_2, attention_mask=attention_mask_2, labels=labels_2)
+            ref_logps = _sequence_logprob_from_logits(out_ref.logits, labels_2)
+            ref_chosen, ref_rejected = ref_logps[:bs], ref_logps[bs:]
+
+        advantages = (pi_chosen - pi_rejected) - (ref_chosen - ref_rejected)
+        loss = -F.logsigmoid(self.beta * advantages).mean()
+        return (loss, out_pi) if return_outputs else loss
+
+
 # ---------- UL2 helpers ----------
 UL2_OBJECTIVE_ID_MAP: dict[str, int] = {"r": 0, "x": 1, "s": 2}
 _DEFAULT_UL2_COMPONENTS = {
@@ -2867,6 +3131,78 @@ class CSVLoggingCallback(TrainerCallback):
             print(f"JSON step log warn: {e}", flush=True)
 
 
+class StdoutMetricsCallback(TrainerCallback):
+    """Emit one-line training stats to stdout for log tailing.
+
+    The default HF Trainer progress output is tqdm-based and can be hard to
+    observe when stdout is captured (e.g., when parent processes read line-wise).
+    """
+
+    def __init__(self, model_name: str):
+        self.model_name = model_name
+        self._last_print_step: int | None = None
+
+    @staticmethod
+    def _fmt_float(value: Any, *, digits: int = 6) -> str | None:
+        if value is None:
+            return None
+        try:
+            as_float = float(value)
+        except Exception:
+            return None
+        if math.isnan(as_float) or math.isinf(as_float):
+            return None
+        return f"{as_float:.{digits}g}"
+
+    def on_log(self, args, state, control, logs=None, **kwargs):  # type: ignore[override]
+        if not logs:
+            return
+        if hasattr(state, "is_world_process_zero") and not state.is_world_process_zero:
+            return
+
+        step = int(getattr(state, "global_step", 0) or 0)
+        if self._last_print_step == step:
+            return
+        self._last_print_step = step
+
+        loss = logs.get("loss", logs.get("train_loss"))
+        lr = logs.get("learning_rate")
+        epoch = logs.get("epoch")
+        eval_loss = logs.get("eval_loss")
+        accuracy = logs.get("accuracy_pct")
+        refine_frac = logs.get("refine_frac")
+        refine_loss = logs.get("refine_loss")
+        base_loss = logs.get("base_loss")
+
+        pieces: list[str] = [f"[Train][{self.model_name}] step={step}"]
+        epoch_s = self._fmt_float(epoch, digits=4)
+        if epoch_s is not None:
+            pieces.append(f"epoch={epoch_s}")
+        loss_s = self._fmt_float(loss)
+        if loss_s is not None:
+            pieces.append(f"loss={loss_s}")
+        acc_s = self._fmt_float(accuracy, digits=5)
+        if acc_s is not None:
+            pieces.append(f"acc%={acc_s}")
+        refine_frac_s = self._fmt_float(refine_frac, digits=4)
+        if refine_frac_s is not None:
+            pieces.append(f"refine_frac={refine_frac_s}")
+        refine_loss_s = self._fmt_float(refine_loss)
+        if refine_loss_s is not None:
+            pieces.append(f"refine_loss={refine_loss_s}")
+        base_loss_s = self._fmt_float(base_loss)
+        if base_loss_s is not None:
+            pieces.append(f"base_loss={base_loss_s}")
+        eval_loss_s = self._fmt_float(eval_loss)
+        if eval_loss_s is not None:
+            pieces.append(f"eval_loss={eval_loss_s}")
+        lr_s = self._fmt_float(lr)
+        if lr_s is not None:
+            pieces.append(f"lr={lr_s}")
+
+        print(" ".join(pieces), flush=True)
+
+
 # ---------- main ----------
 def main():
     p = argparse.ArgumentParser()
@@ -2922,6 +3258,12 @@ def main():
     p.add_argument("--add_gradient_noise", action="store_true")
     p.add_argument("--gradient_noise_scale", type=float, default=0.001)
     p.add_argument(
+        "--dpo_beta",
+        type=float,
+        default=0.1,
+        help="DPO beta/temperature (used when dataset has prompt/chosen/rejected columns).",
+    )
+    p.add_argument(
         "--lr_reset_examples",
         type=int,
         default=0,
@@ -2945,12 +3287,21 @@ def main():
         action="store_true",
         help="Apply a single SWP perturbation immediately after model initialization.",
     )
-    p.add_argument("--loss_variant", type=str, default="standard", choices=["standard", "focal"])
+    p.add_argument(
+        "--loss_variant",
+        type=str,
+        default="standard",
+        choices=["standard", "focal", "poly_focal"],
+    )
     p.add_argument("--focal_gamma", type=float, default=2.0)
     p.add_argument("--focal_alpha", type=float, default=0.25)
     p.add_argument("--focal_gamma_scaling_enabled", action="store_true")
     p.add_argument("--focal_gamma_start", type=float, default=2.0)
     p.add_argument("--focal_gamma_end", type=float, default=2.0)
+    p.add_argument("--focal_dice_weight", type=float, default=0.0)
+    # PolyLoss parameters
+    p.add_argument("--poly_epsilon", type=float, default=0.0)
+    p.add_argument("--poly_degree", type=int, default=1)
     p.add_argument("--eos_weight", type=float, default=1.0)
     p.add_argument("--position_weight_scheme", type=str, default="none", choices=["none", "linear", "exp"])
     p.add_argument("--position_weight_max", type=float, default=1.0)
@@ -3011,6 +3362,8 @@ def main():
             f"focal_gamma={args.focal_gamma} focal_alpha={args.focal_alpha} "
             f"focal_gamma_scaling_enabled={args.focal_gamma_scaling_enabled} "
             f"focal_gamma_start={args.focal_gamma_start} focal_gamma_end={args.focal_gamma_end} "
+            f"focal_dice_weight={args.focal_dice_weight} "
+            f"poly_epsilon={args.poly_epsilon} poly_degree={args.poly_degree} "
             f"eos_weight={args.eos_weight} pos_scheme={args.position_weight_scheme} "
             f"pos_max={args.position_weight_max}",
             flush=True,
@@ -3034,6 +3387,15 @@ def main():
         coda_train_cfg = training_block.get("coda") or {}
         dream_train_cfg = training_block.get("dream") or {}
         args.dream_train_config = dream_train_cfg
+        trm_train_settings = build_trm_settings_from_config(model_settings, section="training")
+        if trm_train_settings.enabled:
+            print(
+                f"[TRM][Train] enabled=True N_sup={trm_train_settings.n_sup} n_latent={trm_train_settings.n_latent} "
+                f"heads={trm_train_settings.num_heads} ff_mult={trm_train_settings.ff_mult} "
+                f"dropout={trm_train_settings.dropout} scale={trm_train_settings.update_scale} "
+                f"max_target_length={trm_train_settings.max_target_length}",
+                flush=True,
+            )
 
         # gradient checkpointing (non-reentrant for DDP)
         if args.use_gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):
@@ -3052,6 +3414,14 @@ def main():
             train_ds, eval_ds = ds["train"], ds.get("test", None)
         else:
             train_ds, eval_ds = ds, None
+        dpo_active = (
+            hasattr(train_ds, "column_names")
+            and "prompt" in train_ds.column_names
+            and "chosen" in train_ds.column_names
+            and "rejected" in train_ds.column_names
+        )
+        if dpo_active and args.is_causal_lm:
+            raise ValueError("DPO/TTRL training currently supports only seq2seq models (is_causal_lm=False).")
         if args.eval_strategy != "no" and (eval_ds is None or len(eval_ds) == 0):
             n = max(50, min(int(0.1 * len(train_ds)), 500))
             eval_ds = train_ds.select(range(min(n, len(train_ds))))
@@ -3078,7 +3448,9 @@ def main():
         ul2_objective = str(getattr(args, "pretraining_objective", "standard") or "standard").lower()
         ul2_active = (ul2_objective == "ul2") and not getattr(args, "is_coda_model", False) and not args.is_causal_lm
 
-        if getattr(args, "is_coda_model", False):
+        if dpo_active:
+            preprocess = _prep_dpo(args, tokenizer, label_tokenizer)
+        elif getattr(args, "is_coda_model", False):
             preprocess = _prep_coda(args, tokenizer)
         elif getattr(args, "is_dream_model", False):
             preprocess = _prep_dream(args, tokenizer)
@@ -3088,7 +3460,7 @@ def main():
             preprocess = _prep_ul2(args, tokenizer)
         else:
             preprocess = _prep_seq2seq(args, tokenizer, label_tokenizer)
-        rm_cols = [c for c in ("prompt", "correct_answer") if c in train_ds.column_names]
+        rm_cols = [c for c in ("prompt", "correct_answer", "chosen", "rejected") if c in train_ds.column_names]
         token_train = train_ds.map(preprocess, batched=True, remove_columns=rm_cols, desc="Preprocess Train")
         token_eval = (
             None
@@ -3098,7 +3470,9 @@ def main():
 
         bf16_ok = args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported())
         fp16_ok = args.use_mixed_precision and not bf16_ok
-        if getattr(args, "is_coda_model", False):
+        if dpo_active:
+            collator = DataCollatorForDPO(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
+        elif getattr(args, "is_coda_model", False):
             collator = DataCollatorForCoDA(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
         elif getattr(args, "is_dream_model", False):
             collator = DreamDataCollator(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
@@ -3129,8 +3503,96 @@ def main():
                 return_tensors="pt",
             )
 
+        trm_active_train = (
+            trm_train_settings.enabled
+            and not dpo_active
+            and not args.is_causal_lm
+            and not getattr(args, "is_coda_model", False)
+            and not getattr(args, "is_dream_model", False)
+            and not ul2_active
+        )
+        if trm_active_train:
+            try:
+                max_target_len = int(getattr(args, "max_target_length", 0) or 0)
+            except Exception:
+                max_target_len = 0
+            if max_target_len > 0 and int(trm_train_settings.max_target_length or 0) < max_target_len:
+                print(
+                    f"[TRM][Train] Bumping max_target_length {trm_train_settings.max_target_length} → {max_target_len}",
+                    flush=True,
+                )
+                trm_train_settings.max_target_length = max_target_len
+
+            hidden_size = getattr(getattr(model, "config", None), "d_model", None) or getattr(
+                getattr(model, "config", None), "hidden_size", None
+            )
+            if hidden_size is None:
+                raise ValueError("TRM enabled but could not infer hidden size from model.config (d_model/hidden_size).")
+
+            # Check if we should use the new decoder module (simple GRU) or original attention-based TRM
+            use_decoder_module = getattr(trm_train_settings, "use_decoder_module", False)
+
+            if use_decoder_module:
+                # Use new TRM decoder module (simple GRU with encoder injection)
+                vocab_size = getattr(getattr(model, "config", None), "vocab_size", None)
+                if vocab_size is None:
+                    raise ValueError("TRM decoder enabled but could not infer vocab_size from model.config.")
+                trm_decoder = TrmDecoderModule(
+                    hidden_size=int(hidden_size),
+                    vocab_size=int(vocab_size),
+                    settings=trm_train_settings,
+                )
+                trm_decoder_state_path = os.path.join(str(args.model_path), "trm_decoder_state.pt")
+                if os.path.exists(trm_decoder_state_path):
+                    try:
+                        payload = torch.load(trm_decoder_state_path, map_location="cpu")
+                        state_dict = payload.get("state_dict") if isinstance(payload, dict) else None
+                        if isinstance(state_dict, dict):
+                            trm_decoder.load_state_dict(state_dict, strict=False)
+                            print(f"[TRM][Train] Loaded TRM decoder weights from {trm_decoder_state_path}", flush=True)
+                    except Exception as trm_load_err:
+                        print(f"[TRM][Train] TRM decoder load warn: {trm_load_err}", flush=True)
+                setattr(model, "trm_decoder_module", trm_decoder)
+                print(
+                    f"[TRM][Train] Using TRM decoder module (GRU-based, n_sup={trm_train_settings.n_sup}, "
+                    f"n_latent={trm_train_settings.n_latent})",
+                    flush=True,
+                )
+
+                # Freeze encoder if requested
+                if getattr(trm_train_settings, "freeze_encoder", False):
+                    encoder = getattr(model, "get_encoder", None)
+                    if encoder is not None and callable(encoder):
+                        enc = encoder()
+                        enc.requires_grad_(False)
+                        print("[TRM][Train] Encoder frozen - only TRM decoder will be trained.", flush=True)
+                    else:
+                        print("[TRM][Train] Warning: freeze_encoder=True but could not get encoder.", flush=True)
+            else:
+                # Use original attention-based TRM module
+                trm_module = TrmModule(hidden_size=int(hidden_size), settings=trm_train_settings)
+                trm_state_path = os.path.join(str(args.model_path), "trm_state.pt")
+                if os.path.exists(trm_state_path):
+                    try:
+                        payload = torch.load(trm_state_path, map_location="cpu")
+                        state_dict = payload.get("state_dict") if isinstance(payload, dict) else None
+                        if isinstance(state_dict, dict):
+                            trm_module.load_state_dict(state_dict, strict=False)
+                            print(f"[TRM][Train] Loaded TRM weights from {trm_state_path}", flush=True)
+                    except Exception as trm_load_err:
+                        print(f"[TRM][Train] Load warn: {trm_load_err}", flush=True)
+                setattr(model, "trm_module", trm_module)
+                print("[TRM][Train] Using TRM deep-supervision loss (encoder + TRM; decoder unused).", flush=True)
+
+        reference_model = None
+        if dpo_active:
+            reference_model = copy.deepcopy(model).eval()
+            for p_ in reference_model.parameters():
+                p_.requires_grad = False
+
         # TrainingArguments
         gc_kwargs = {"use_reentrant": False} if args.use_gradient_checkpointing else None
+        disable_tqdm = str(os.environ.get("ARC_DISABLE_TQDM", "")).strip().lower() in ("1", "true", "yes", "on")
         targs = dict(
             output_dir=args.reload_path,
             num_train_epochs=args.num_train_epochs,
@@ -3144,9 +3606,10 @@ def main():
             gradient_checkpointing=args.use_gradient_checkpointing,
             fp16=fp16_ok,
             bf16=bf16_ok,
-            ddp_find_unused_parameters=True if args.use_gradient_checkpointing else None,
+            ddp_find_unused_parameters=True if (args.use_gradient_checkpointing or trm_active_train) else None,
             logging_strategy="steps",
             logging_steps=args.logging_steps,
+            logging_first_step=True,
             eval_strategy=args.eval_strategy,
             eval_steps=(args.eval_steps if args.eval_strategy == "steps" else None),
             save_strategy=args.save_strategy,
@@ -3163,6 +3626,7 @@ def main():
             dataloader_pin_memory=False,  # Disabled to prevent SIGBUS on NFS/distributed training
             remove_unused_columns=False,
             prediction_loss_only=True,
+            disable_tqdm=disable_tqdm,
         )
         if gc_kwargs:
             targs["gradient_checkpointing_kwargs"] = gc_kwargs
@@ -3194,6 +3658,14 @@ def main():
                     self.focal_gamma_scaling_enabled = args.focal_gamma_scaling_enabled
                     self.focal_gamma_start = args.focal_gamma_start
                     self.focal_gamma_end = args.focal_gamma_end
+                    self.focal_dice_weight = args.focal_dice_weight
+                    self.tversky_alpha = args.tversky_alpha
+                    self.tversky_beta = args.tversky_beta
+                    self.tversky_gamma = args.tversky_gamma
+                    self.ghm_bins = args.ghm_bins
+                    self.ghm_momentum = args.ghm_momentum
+                    self.ghm = GradientHarmonizer(bins=self.ghm_bins, momentum=self.ghm_momentum)
+                    self.cb_beta = args.cb_beta
                     self.eos_weight = args.eos_weight
                     self.position_weight_scheme = args.position_weight_scheme
                     self.position_weight_max = args.position_weight_max
@@ -3280,23 +3752,35 @@ def main():
                     if labels is None:
                         return super().compute_loss(model, inputs, return_outputs)
                     preds = logits.argmax(dim=-1)
-                    if self.loss_variant == "focal":
-                        per = _token_focal_loss(logits, labels, self._get_scaled_focal_gamma(), self.focal_alpha)
+                    if self.loss_variant in {"tversky", "focal_tversky"}:
+                        gamma = self.tversky_gamma if self.loss_variant == "focal_tversky" else None
+                        loss = _token_tversky_loss(
+                            logits, labels, alpha=self.tversky_alpha, beta=self.tversky_beta, gamma=gamma
+                        )
+                    elif self.loss_variant == "ghm":
+                        loss = _token_ghm_loss(logits, labels, self.ghm)
+                    elif self.loss_variant == "cb_focal":
+                        loss = _token_cb_focal_loss(
+                            logits, labels, beta=self.cb_beta, gamma=self._get_scaled_focal_gamma()
+                        )
                     else:
-                        per = _token_ce_loss(logits, labels, self.label_smoothing)
-                    proc = getattr(self, "processing_class", None)
-                    if proc is None:
-                        proc = getattr(self, "_tokenizer", None)
-                    if proc is None:
-                        proc = self.__dict__.get("tokenizer")
-                    w = _token_weights(
-                        labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max
-                    )
-                    weighted = per * w
-                    loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
-                    if model.training:
-                        with suppress(Exception):
-                            self._accum(inputs, w, weighted, preds.detach(), labels.detach())
+                        if self.loss_variant == "focal":
+                            per = _token_focal_loss(logits, labels, self._get_scaled_focal_gamma(), self.focal_alpha)
+                        else:
+                            per = _token_ce_loss(logits, labels, self.label_smoothing)
+                        proc = getattr(self, "processing_class", None)
+                        if proc is None:
+                            proc = getattr(self, "_tokenizer", None)
+                        if proc is None:
+                            proc = self.__dict__.get("tokenizer")
+                        w = _token_weights(
+                            labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max
+                        )
+                        weighted = per * w
+                        loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
+                        if model.training:
+                            with suppress(Exception):
+                                self._accum(inputs, w, weighted, preds.detach(), labels.detach())
                     if return_outputs:
                         out.loss = loss
                         return (loss, out)
@@ -3366,37 +3850,56 @@ def main():
             if getattr(trainer, "processing_class", None) is None:
                 trainer.processing_class = tokenizer
         else:
-            trainer = EnhancedSeq2SeqTrainer(
-                model=model,
-                args=training_args,
-                train_dataset=token_train,
-                eval_dataset=token_eval,
-                data_collator=collator,
-                label_smoothing=args.label_smoothing,
-                max_grad_norm=args.max_grad_norm,
-                add_gradient_noise=args.add_gradient_noise,
-                gradient_noise_scale=args.gradient_noise_scale,
-                use_swp=args.use_swp,
-                swp_scale=args.swp_scale,
-                swp_step_interval=args.swp_step_interval,
-                swp_apply_at_start=args.swp_apply_at_start,
-                loss_variant=args.loss_variant,
-                focal_gamma=args.focal_gamma,
-                focal_alpha=(None if args.focal_alpha is None else args.focal_alpha),
-                focal_gamma_scaling_enabled=args.focal_gamma_scaling_enabled,
-                focal_gamma_start=args.focal_gamma_start,
-                focal_gamma_end=args.focal_gamma_end,
-                eos_weight=args.eos_weight,
-                position_weight_scheme=args.position_weight_scheme,
-                position_weight_max=args.position_weight_max,
-                optimizer_choice=args.optimizer,
-                muon_learning_rate=args.muon_learning_rate,
-                muon_momentum=args.muon_momentum,
-                muon_exclude_keywords=args.muon_exclude_keywords,
-                processing_class=tokenizer if _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING else None,
-            )
-            if getattr(trainer, "processing_class", None) is None:
-                trainer.processing_class = tokenizer
+            if dpo_active:
+                if reference_model is None:
+                    raise ValueError("DPO requested but reference model is missing.")
+                trainer = DPOTrainer(
+                    model=model,
+                    args=training_args,
+                    train_dataset=token_train,
+                    eval_dataset=token_eval,
+                    data_collator=collator,
+                    processing_class=tokenizer if _TRAINER_SUPPORTS_PROCESSING else None,
+                    reference_model=reference_model,
+                    beta=float(getattr(args, "dpo_beta", 0.1) or 0.1),
+                )
+                if getattr(trainer, "processing_class", None) is None:
+                    trainer.processing_class = tokenizer
+            else:
+                trainer = EnhancedSeq2SeqTrainer(
+                    model=model,
+                    args=training_args,
+                    train_dataset=token_train,
+                    eval_dataset=token_eval,
+                    data_collator=collator,
+                    label_smoothing=args.label_smoothing,
+                    max_grad_norm=args.max_grad_norm,
+                    add_gradient_noise=args.add_gradient_noise,
+                    gradient_noise_scale=args.gradient_noise_scale,
+                    use_swp=args.use_swp,
+                    swp_scale=args.swp_scale,
+                    swp_step_interval=args.swp_step_interval,
+                    swp_apply_at_start=args.swp_apply_at_start,
+                    loss_variant=args.loss_variant,
+                    focal_gamma=args.focal_gamma,
+                    focal_alpha=(None if args.focal_alpha is None else args.focal_alpha),
+                    focal_gamma_scaling_enabled=args.focal_gamma_scaling_enabled,
+                    focal_gamma_start=args.focal_gamma_start,
+                    focal_gamma_end=args.focal_gamma_end,
+                    focal_dice_weight=args.focal_dice_weight,
+                    poly_epsilon=args.poly_epsilon,
+                    poly_degree=args.poly_degree,
+                    eos_weight=args.eos_weight,
+                    position_weight_scheme=args.position_weight_scheme,
+                    position_weight_max=args.position_weight_max,
+                    optimizer_choice=args.optimizer,
+                    muon_learning_rate=args.muon_learning_rate,
+                    muon_momentum=args.muon_momentum,
+                    muon_exclude_keywords=args.muon_exclude_keywords,
+                    processing_class=tokenizer if _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING else None,
+                )
+                if getattr(trainer, "processing_class", None) is None:
+                    trainer.processing_class = tokenizer
 
         lr_reset_examples = max(0, int(getattr(args, "lr_reset_examples", 0) or 0))
         if lr_reset_examples > 0:
@@ -3419,6 +3922,7 @@ def main():
         )
         if getattr(cb, "enabled", False):
             trainer.add_callback(cb)
+        trainer.add_callback(StdoutMetricsCallback(os.path.basename(args.model_path)))
 
         if isinstance(early_stop_cfg, dict) and early_stop_cfg.get("enabled"):
             configured = False
@@ -3539,6 +4043,24 @@ def main():
         if getattr(trainer, "is_world_process_zero", lambda: True)():
             tokenizer.save_pretrained(args.reload_path)
             print("Tokenizer saved.", flush=True)
+            # Save TRM decoder module if used
+            base_model = getattr(trainer.model, "module", trainer.model)
+            trm_decoder = getattr(base_model, "trm_decoder_module", None)
+            if isinstance(trm_decoder, TrmDecoderModule) and getattr(getattr(trm_decoder, "settings", None), "enabled", False):
+                try:
+                    trm_decoder_path = save_trm_decoder(args.reload_path, trm_decoder=trm_decoder)
+                    print(f"TRM decoder saved to {trm_decoder_path}", flush=True)
+                except Exception as trm_err:
+                    print(f"TRM decoder save warn: {trm_err}", flush=True)
+
+            # Save original TRM module if used
+            trm_module = getattr(base_model, "trm_module", None)
+            if isinstance(trm_module, TrmModule) and getattr(getattr(trm_module, "settings", None), "enabled", False):
+                try:
+                    trm_path = save_trm(args.reload_path, trm=trm_module)
+                    print(f"TRM saved to {trm_path}", flush=True)
+                except Exception as trm_err:
+                    print(f"TRM save warn: {trm_err}", flush=True)
         # cleanup checkpoints if not preserving
         try:
             from . import config as _cfg
