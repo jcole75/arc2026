@@ -233,3 +233,4 @@ reports/
 .skyignore
 requirements.cluster.txt
 docs/configurable_features.md
+arc-prize-2024-solution-by-the-architects.ipynb
