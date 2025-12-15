@@ -66,6 +66,44 @@ AUGMENTATION_CONFIG: dict[str, Any] = {
         "color_shift_increment": 1,
         "description": "Mixup augmentation with aligned overlay",
     },
+    "cutmix": {
+        "enabled": True,
+        "reversible": False,
+        "use_for_ttt": True,
+        "use_for_inference": False,
+        "weight": 0.15,
+        "aug_before_with": "geometric_color",
+        # Fraction of the grid area to cut (min and max bounds)
+        "cut_ratio_min": 0.1,
+        "cut_ratio_max": 0.6,
+        # Optional color shift applied to the cut region before pasting
+        "color_shift_increment": 1,
+        "description": "CutMix augmentation: cut rectangular region from one task and paste onto another",
+    },
+    "inset": {
+        "enabled": True,
+        "reversible": False,
+        "use_for_ttt": True,
+        "use_for_inference": False,
+        "weight": [0.3, 0.2, 0.1],
+        "aug_before_with": "geometric_color",
+        # Minimum inset size as fraction of base grid dimensions
+        "min_inset_fraction": 0.2,
+        # Color shift applied to inset region to differentiate from base
+        "color_shift_increment": 1,
+        "description": "Inset augmentation: non-destructively place task boards into solid color regions",
+    },
+    "color_gradient": {
+        "enabled": False,
+        "reversible": True,
+        "use_for_ttt": True,
+        "use_for_inference": False,
+        "weight": 0.05,
+        "aug_before_with": "geometric_color",
+        # Base increment for gradient (1 = +1 per step, 2 = +2 per step, etc.)
+        "base_increment": 1,
+        "description": "Apply additive color gradients across rows, columns, or diagonals (reversible)",
+    },
     "input_output_swap": {
         "enabled": True,
         "reversible": False,

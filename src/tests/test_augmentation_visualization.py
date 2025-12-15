@@ -176,7 +176,11 @@ def create_detailed_comparison_html(original_task, augmented_task, decoder_info,
 
 
 def generate_augmentation_report(
-    num_tasks=3, num_augs_per_type=2, output_dir="augmentation_visualization", ensure_all_types: bool = False
+    num_tasks=3,
+    num_augs_per_type=2,
+    output_dir="augmentation_visualization",
+    ensure_all_types: bool = False,
+    only_aug_types: list[str] | None = None,
 ):
     """Generate comprehensive augmentation visualization report."""
 
@@ -214,6 +218,14 @@ def generate_augmentation_report(
     ttt_augs = manager.get_augmentations_for_use_case("ttt")
     inf_augs = manager.get_augmentations_for_use_case("inference")
     all_aug_types = list(set([aug.name for aug in ttt_augs + inf_augs]))
+    all_aug_types.sort()
+    wanted_display: set[str] | None = None
+    if only_aug_types:
+        wanted_raw = {a.strip() for a in only_aug_types if a and a.strip()}
+        # Allow chain-labeled displays for pre-augmented types.
+        wanted_display = set(wanted_raw)
+        wanted_display.update({f"{a}_chain" for a in wanted_raw})
+        all_aug_types = [a for a in all_aug_types if a in wanted_raw]
 
     print(f"Testing augmentation types: {all_aug_types}")
 
@@ -247,20 +259,38 @@ def generate_augmentation_report(
 
                 print(f"    Generated {len(augs)} {use_case} augmentations")
 
-                # Group augmentations by type
-                augs_by_type = {}
+                # Group augmentations by type. If decoder is a chain, display by its primary step
+                # so pre-augmented mixup/cutmix/etc show up under their real types.
+                def _effective_type(dec: dict) -> str:
+                    t = dec.get("type", "unknown")
+                    if t == "chain":
+                        seq = dec.get("sequence") or []
+                        if isinstance(seq, list) and seq:
+                            primary = seq[0] if isinstance(seq[0], dict) else {}
+                            pt = primary.get("type")
+                            if pt:
+                                return f"{pt}_chain"
+                    return t
+
+                augs_by_type: dict[str, list[tuple[dict, dict]]] = {}
                 for aug, decoder in zip(augs, decoders, strict=False):
-                    aug_type = decoder.get("type", "unknown")
-                    if aug_type not in augs_by_type:
-                        augs_by_type[aug_type] = []
-                    augs_by_type[aug_type].append((aug, decoder))
+                    aug_type = _effective_type(decoder)
+                    if wanted_display is None or aug_type in wanted_display:
+                        augs_by_type.setdefault(aug_type, []).append((aug, decoder))
 
                 # Ensure at least one example appears for each enabled augmentation type
                 if ensure_all_types:
-                    enabled_objs = manager.get_augmentations_for_use_case(use_case)
+                    if only_aug_types:
+                        enabled_objs = [
+                            manager.augmentations[n]
+                            for n in all_aug_types
+                            if n in manager.augmentations
+                        ]
+                    else:
+                        enabled_objs = manager.get_augmentations_for_use_case(use_case)
                     enabled_names = [a.name for a in enabled_objs]
-                    # Provide task pool for mixup if needed; prefer a broader pool
-                    if "mixup" in enabled_names:
+                    # Provide task pool for mixup-style augs (mixup/cutmix/inset/mixup_combine)
+                    if any(n in {"mixup", "cutmix", "inset", "mixup_combine"} for n in enabled_names):
                         try:
                             if mixup_pool and len(mixup_pool) >= 2:
                                 manager.set_task_pool_for_mixup(mixup_pool)
@@ -276,7 +306,10 @@ def generate_augmentation_report(
                             forced_tasks, forced_decs = a.augment(task, need)
                             if forced_tasks and forced_decs:
                                 pairs = list(zip(forced_tasks, forced_decs, strict=False))[:need]
-                                augs_by_type.setdefault(a.name, []).extend(pairs)
+                                for ft, fd in pairs:
+                                    eff_t = _effective_type(fd)
+                                    if wanted_display is None or eff_t in wanted_display:
+                                        augs_by_type.setdefault(eff_t, []).append((ft, fd))
                         except Exception as e:
                             print(f"      ⚠ Unable to force augmentation for {a.name}: {e}")
 
@@ -311,35 +344,60 @@ def generate_augmentation_report(
                 summary_stats["failed_augmentations"] += 1
 
     # Create final HTML report
-    css_styles = textwrap.dedent(
-        """
-        <style>
-            body {
-                font-family: Arial, sans-serif;
-                margin: 20px;
-                background-color: #f5f5f5;
-            }
-            .header {
-                background-color: #2c3e50;
-                color: white;
-                padding: 20px;
-                border-radius: 10px;
-                margin-bottom: 20px;
-            }
-            .summary {
-                background-color: white;
-                padding: 15px;
-                border-radius: 8px;
-                margin-bottom: 20px;
-                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            }
-            .task-comparison {
-                background-color: white;
-                margin: 20px 0;
-                padding: 20px;
-                border-radius: 8px;
-                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            }
+        css_styles = textwrap.dedent(
+            """
+            <style>
+                :root {
+                    --bg: #0f1115;
+                    --panel: #161a22;
+                    --panel-muted: #111827;
+                    --header: #1f2937;
+                    --text: #e6e6e6;
+                    --text-muted: #b8bcc5;
+                    --border: #2a2f3a;
+                    --link: #7aa2f7;
+                    --th: #232b3a;
+                }
+                @media (prefers-color-scheme: light) {
+                    :root {
+                        --bg: #f5f5f5;
+                        --panel: #ffffff;
+                        --panel-muted: #f8f9fa;
+                        --header: #2c3e50;
+                        --text: #111111;
+                        --text-muted: #666666;
+                        --border: #dddddd;
+                        --link: #007bff;
+                        --th: #e9ecef;
+                    }
+                }
+                body {
+                    font-family: Arial, sans-serif;
+                    margin: 20px;
+                    background-color: var(--bg);
+                    color: var(--text);
+                }
+                .header {
+                    background-color: var(--header);
+                    color: var(--text);
+                    padding: 20px;
+                    border-radius: 10px;
+                    margin-bottom: 20px;
+                }
+                .summary {
+                    background-color: var(--panel);
+                    padding: 15px;
+                    border-radius: 8px;
+                    margin-bottom: 20px;
+                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+                }
+                .task-comparison {
+                    background-color: var(--panel);
+                    margin: 20px 0;
+                    padding: 20px;
+                    border-radius: 8px;
+                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+                }
             .comparison-container {
                 display: flex;
                 gap: 20px;
@@ -349,24 +407,25 @@ def generate_augmentation_report(
                 flex: 1;
                 text-align: center;
             }
-            .task-image {
-                max-width: 100%;
-                height: auto;
-                border: 1px solid #ddd;
-                border-radius: 4px;
-            }
+                .task-image {
+                    max-width: 100%;
+                    height: auto;
+                    border: 1px solid var(--border);
+                    border-radius: 4px;
+                }
             .metadata-container {
                 display: flex;
                 gap: 20px;
                 margin-top: 20px;
             }
-            .decoder-info,
-            .stats-info {
-                flex: 1;
-                background-color: #f8f9fa;
-                padding: 15px;
-                border-radius: 4px;
-            }
+                .decoder-info,
+                .stats-info {
+                    flex: 1;
+                    background-color: var(--panel-muted);
+                    padding: 15px;
+                    border-radius: 4px;
+                    border: 1px solid var(--border);
+                }
             .decoder-info ul {
                 margin: 10px 0;
                 padding-left: 20px;
@@ -375,22 +434,22 @@ def generate_augmentation_report(
                 width: 100%;
                 border-collapse: collapse;
             }
-            .stats-info th,
-            .stats-info td {
-                padding: 8px;
-                text-align: left;
-                border-bottom: 1px solid #ddd;
-            }
-            .stats-info th {
-                background-color: #e9ecef;
-            }
-            .toc {
-                background-color: white;
-                padding: 15px;
-                border-radius: 8px;
-                margin-bottom: 20px;
-                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            }
+                .stats-info th,
+                .stats-info td {
+                    padding: 8px;
+                    text-align: left;
+                    border-bottom: 1px solid var(--border);
+                }
+                .stats-info th {
+                    background-color: var(--th);
+                }
+                .toc {
+                    background-color: var(--panel);
+                    padding: 15px;
+                    border-radius: 8px;
+                    margin-bottom: 20px;
+                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+                }
             .toc ul {
                 list-style-type: none;
                 padding-left: 0;
@@ -398,21 +457,21 @@ def generate_augmentation_report(
             .toc li {
                 margin: 5px 0;
             }
-            .toc a {
-                text-decoration: none;
-                color: #007bff;
-            }
+                .toc a {
+                    text-decoration: none;
+                    color: var(--link);
+                }
             .toc a:hover {
                 text-decoration: underline;
             }
-            h1,
-            h2,
-            h3 {
-                color: #2c3e50;
-            }
-        </style>
-        """
-    )
+                h1,
+                h2,
+                h3 {
+                    color: var(--text);
+                }
+            </style>
+            """
+        )
 
     # Create summary section
     aug_counts = "<br>".join(
@@ -505,30 +564,49 @@ def main():
     """Main function with command line argument parsing."""
     parser = argparse.ArgumentParser(description="Visualize ARC augmentations")
     parser.add_argument("--num-tasks", type=int, default=3, help="Number of tasks to process (default: 3)")
-    parser.add_argument("--num-augs", type=int, default=2, help="Number of augmentations per type to show (default: 2)")
+    parser.add_argument(
+        "--num-augs",
+        type=int,
+        default=2,
+        help="Number of augmentations per type to show (default: 2)",
+    )
     parser.add_argument(
         "--output-dir",
         type=str,
         default="augmentation_visualization",
         help="Output directory (default: augmentation_visualization)",
     )
+    parser.add_argument(
+        "--ensure-all-types",
+        action="store_true",
+        help="Force at least one example per enabled augmentation type (useful for low-weight augs like cutmix).",
+    )
+    parser.add_argument(
+        "--only-augs",
+        type=str,
+        default="",
+        help="Comma-separated augmentation types to visualize (default: all). Example: inset",
+    )
 
     args = parser.parse_args()
 
-    # Generate the report
+    only_list = [s.strip() for s in args.only_augs.split(",") if s.strip()] if args.only_augs else None
     report_path = generate_augmentation_report(
-        num_tasks=args.num_tasks, num_augs_per_type=args.num_augs, output_dir=args.output_dir
+        num_tasks=args.num_tasks,
+        num_augs_per_type=args.num_augs,
+        output_dir=args.output_dir,
+        ensure_all_types=args.ensure_all_types,
+        only_aug_types=only_list,
     )
 
     if report_path:
         print("\n🎉 Augmentation visualization complete!")
         print(f"📁 Open the report: {report_path}")
         print("🌐 You can open this file in any web browser to view the interactive report")
-    else:
-        print("❌ Failed to generate augmentation visualization report")
-        return 1
+        return 0
 
-    return 0
+    print("❌ Failed to generate augmentation visualization report")
+    return 1
 
 
 if __name__ == "__main__":

@@ -528,6 +528,620 @@ class MixupAugmentation(AugmentationBase):
         return grid
 
 
+class CutMixAugmentation(AugmentationBase):
+    """CutMix: Cut a rectangular region from one task and paste onto another."""
+
+    def __init__(self):
+        super().__init__("cutmix", reversible=False)
+        self.other_tasks: list[dict] = []
+        cfg = AUGMENTATION_CONFIG.get("cutmix", {})
+        self.cut_ratio_min: float = float(cfg.get("cut_ratio_min", 0.2))
+        self.cut_ratio_max: float = float(cfg.get("cut_ratio_max", 0.5))
+        try:
+            self.shift_inc: int = int(cfg.get("color_shift_increment", 1))
+        except Exception:
+            self.shift_inc = 1
+
+    def set_task_pool(self, tasks: list[dict]):
+        self.other_tasks = tasks or []
+
+    def _get_cut_box(self, h: int, w: int) -> tuple[int, int, int, int]:
+        """Generate random cut box coordinates based on cut ratio.
+        Returns (r_start, r_end, c_start, c_end).
+        """
+        cut_ratio = uniform(self.cut_ratio_min, self.cut_ratio_max)
+        cut_h = max(1, int(h * (cut_ratio ** 0.5)))
+        cut_w = max(1, int(w * (cut_ratio ** 0.5)))
+        r_start = randint(0, max(0, h - cut_h))
+        c_start = randint(0, max(0, w - cut_w))
+        return r_start, r_start + cut_h, c_start, c_start + cut_w
+
+    def _cutmix(
+        self, g_base: list[list[int]], g_patch: list[list[int]], cut_box: tuple[int, int, int, int]
+    ) -> list[list[int]] | None:
+        """Cut region from g_patch and paste onto g_base at the same location."""
+        try:
+            if not g_base or not g_patch:
+                return None
+            h_base, w_base = len(g_base), len(g_base[0]) if g_base else 0
+            h_patch, w_patch = len(g_patch), len(g_patch[0]) if g_patch else 0
+
+            r_start, r_end, c_start, c_end = cut_box
+            out = [row[:] for row in g_base]
+
+            for r in range(r_start, min(r_end, h_base)):
+                for c in range(c_start, min(c_end, w_base)):
+                    # Get value from patch grid if within bounds, else keep base
+                    if r < h_patch and c < w_patch:
+                        v = g_patch[r][c]
+                        if self.shift_inc:
+                            v = (v + self.shift_inc) % 10
+                        out[r][c] = v
+            return out
+        except Exception as e:
+            debug_print(f"Error in cutmix: {e}")
+            return None
+
+    def augment(self, task: dict, num_variants: int) -> tuple[list[dict], list[dict]]:
+        if not self.valid_task(task) or not self.other_tasks:
+            return [], []
+        augmented, decs = [], []
+        for i in range(num_variants):
+            try:
+                # Select a different task for cutting
+                other = None
+                attempts = 0
+                base_test = (task.get("test") or [{}])[0].get("input")
+                while attempts < 10 and self.other_tasks:
+                    candidate = choice(self.other_tasks)
+                    other_test = (candidate.get("test") or [{}])[0].get("input")
+                    if other_test != base_test:
+                        other = candidate
+                        break
+                    attempts += 1
+                if other is None:
+                    other = choice(self.other_tasks)
+                if not self.valid_task(other):
+                    continue
+
+                # Determine cut box based on test input dimensions
+                test_input = task["test"][0]["input"]
+                h, w = len(test_input), len(test_input[0]) if test_input else 0
+                cut_box = self._get_cut_box(h, w)
+
+                mixed_train = []
+                for j, ex in enumerate(task.get("train", [])):
+                    if not self.valid_example(ex) or j >= len(other.get("train", [])):
+                        continue
+                    oex = other["train"][j]
+                    if not self.valid_example(oex):
+                        continue
+
+                    # Use same relative cut box for training examples
+                    ex_h, ex_w = len(ex["input"]), len(ex["input"][0]) if ex["input"] else 0
+                    ex_cut_box = self._get_cut_box(ex_h, ex_w)
+
+                    mi = self._cutmix(ex["input"], oex["input"], ex_cut_box)
+                    mo = self._cutmix(ex["output"], oex.get("output"), ex_cut_box) if oex.get("output") else None
+                    if mi is not None and mo is not None:
+                        mixed_train.append({"input": mi, "output": mo})
+
+                if not mixed_train:
+                    continue
+                shuffle(mixed_train)
+
+                # Apply cutmix to test input
+                other_test_input = other.get("test", [{}])[0].get("input", test_input)
+                ti = self._cutmix(test_input, other_test_input, cut_box)
+                if not ti:
+                    continue
+
+                augmented.append({"train": mixed_train, "test": [{"input": ti}]})
+                decs.append(
+                    {
+                        "type": "cutmix",
+                        "cut_box": cut_box,
+                        "cut_ratio_min": self.cut_ratio_min,
+                        "cut_ratio_max": self.cut_ratio_max,
+                    }
+                )
+            except Exception as e:
+                debug_print(f"Error in cutmix augmentation {i}: {e}")
+        return augmented, decs
+
+    def apply_decoder(self, grid: list[list[int]], decoder_desc: dict) -> list[list[int]]:
+        return grid
+
+
+class InsetAugmentation(AugmentationBase):
+    """Inset: Find solid color regions and inset a smaller task's boards consistently.
+
+    This is a non-destructive augmentation that only adds boards from a sampled task
+    into solid color regions of the receiver task. The inset location must be consistent
+    across all input/output pairs so the model can learn the pattern.
+    """
+
+    def __init__(self):
+        super().__init__("inset", reversible=False)
+        self.other_tasks: list[dict] = []
+        cfg = AUGMENTATION_CONFIG.get("inset", {})
+        try:
+            self.shift_inc: int = int(cfg.get("color_shift_increment", 1))
+        except Exception:
+            self.shift_inc = 1
+        # Minimum size of the inset region (as fraction of grid dimension)
+        self.min_inset_fraction: float = float(cfg.get("min_inset_fraction", 0.2))
+
+    def set_task_pool(self, tasks: list[dict]):
+        self.other_tasks = tasks or []
+
+    def _find_all_valid_positions(
+        self, grid: list[list[int]], min_h: int, min_w: int
+    ) -> list[tuple[int, int, int]]:
+        """Find ALL valid positions where a min_h x min_w solid region exists.
+
+        Returns list of (r_start, c_start, color) tuples - one for each valid
+        starting position, not just maximal regions. This allows more variety
+        in placement.
+        """
+        if not grid or not grid[0]:
+            return []
+
+        h, w = len(grid), len(grid[0])
+        positions = []
+
+        # Check every possible starting position
+        for r in range(h - min_h + 1):
+            for c in range(w - min_w + 1):
+                color = grid[r][c]
+                # Check if the min_h x min_w region starting here is solid
+                is_solid = True
+                for rr in range(r, r + min_h):
+                    for cc in range(c, c + min_w):
+                        if grid[rr][cc] != color:
+                            is_solid = False
+                            break
+                    if not is_solid:
+                        break
+                if is_solid:
+                    positions.append((r, c, color))
+
+        return positions
+
+    def _find_common_solid_positions(
+        self, grids: list[list[list[int]]], min_h: int, min_w: int
+    ) -> list[tuple[int, int]]:
+        """Find all positions that have solid regions in ALL grids.
+
+        Returns list of (r_start, c_start) tuples that are valid across all grids.
+        """
+        if not grids:
+            return []
+
+        # Get all valid positions from first grid
+        first_positions = self._find_all_valid_positions(grids[0], min_h, min_w)
+        if not first_positions:
+            return []
+
+        # Filter to positions that work in all grids
+        valid_positions = []
+        for r, c, _ in first_positions:
+            valid_in_all = True
+            for grid in grids[1:]:
+                if not grid or len(grid) < r + min_h or len(grid[0]) < c + min_w:
+                    valid_in_all = False
+                    break
+                # Check if this position has a solid region in this grid
+                region_color = grid[r][c]
+                for rr in range(r, r + min_h):
+                    for cc in range(c, c + min_w):
+                        if grid[rr][cc] != region_color:
+                            valid_in_all = False
+                            break
+                    if not valid_in_all:
+                        break
+                if not valid_in_all:
+                    break
+
+            if valid_in_all:
+                valid_positions.append((r, c))
+
+        return valid_positions
+
+    def _inset_grid(
+        self, base: list[list[int]], inset: list[list[int]], r_start: int, c_start: int,
+        color_shift: int = 0
+    ) -> list[list[int]]:
+        """Place inset grid into base grid at the specified position."""
+        out = [row[:] for row in base]
+        inset_h, inset_w = len(inset), len(inset[0]) if inset else 0
+
+        for r in range(inset_h):
+            for c in range(inset_w):
+                rr, cc = r_start + r, c_start + c
+                if rr < len(out) and cc < len(out[0]):
+                    v = inset[r][c]
+                    if color_shift:
+                        v = (v + color_shift) % 10
+                    out[rr][cc] = v
+        return out
+
+    def augment(self, task: dict, num_variants: int) -> tuple[list[dict], list[dict]]:
+        if not self.valid_task(task) or not self.other_tasks:
+            return [], []
+
+        augmented, decs = [], []
+        used_combinations: set[tuple] = set()  # Track (other_task_idx, position, color_shift)
+
+        # Collect all input and output grids from the base task once
+        all_grids = []
+        train_examples = task.get("train", [])
+        test_input = task["test"][0]["input"]
+
+        for ex in train_examples:
+            if self.valid_example(ex):
+                all_grids.append(ex["input"])
+                all_grids.append(ex["output"])
+        all_grids.append(test_input)
+
+        if len(all_grids) < 3:  # Need at least train input, output, and test
+            return [], []
+
+        # Shuffle task pool for variety
+        task_indices = list(range(len(self.other_tasks)))
+        shuffle(task_indices)
+
+        for i in range(num_variants):
+            try:
+                attempts = 0
+                success = False
+
+                while attempts < 30 and not success:
+                    attempts += 1
+
+                    # Pick a random task from the shuffled pool
+                    other_idx = task_indices[attempts % len(task_indices)]
+                    other = self.other_tasks[other_idx]
+                    if not self.valid_task(other):
+                        continue
+
+                    # Get max dimensions needed from the other task
+                    other_train = other.get("train", [])
+                    other_test_input = other.get("test", [{}])[0].get("input")
+                    if not other_train or not other_test_input:
+                        continue
+
+                    max_h, max_w = 0, 0
+                    for ex in other_train:
+                        if self.valid_example(ex):
+                            max_h = max(max_h, len(ex["input"]), len(ex["output"]))
+                            max_w = max(max_w,
+                                       len(ex["input"][0]) if ex["input"] else 0,
+                                       len(ex["output"][0]) if ex["output"] else 0)
+                    max_h = max(max_h, len(other_test_input))
+                    max_w = max(max_w, len(other_test_input[0]) if other_test_input else 0)
+
+                    if max_h == 0 or max_w == 0:
+                        continue
+
+                    # Check minimum size requirement
+                    base_h = len(test_input)
+                    base_w = len(test_input[0]) if test_input else 0
+                    if max_h < base_h * self.min_inset_fraction or max_w < base_w * self.min_inset_fraction:
+                        continue
+
+                    # Find ALL common solid positions across all base task grids
+                    valid_positions = self._find_common_solid_positions(all_grids, max_h, max_w)
+                    if not valid_positions:
+                        continue
+
+                    # Shuffle positions for variety
+                    shuffle(valid_positions)
+
+                    # Randomize color shift (0 to 9)
+                    color_shift = randint(0, 9) if self.shift_inc else 0
+
+                    # Try to find an unused combination
+                    found_unique = False
+                    for r_start, c_start in valid_positions:
+                        combo_key = (other_idx, r_start, c_start, color_shift)
+                        if combo_key not in used_combinations:
+                            used_combinations.add(combo_key)
+                            found_unique = True
+                            break
+
+                    if not found_unique:
+                        # Try with different color shift
+                        for shift in range(10):
+                            for r_start, c_start in valid_positions:
+                                combo_key = (other_idx, r_start, c_start, shift)
+                                if combo_key not in used_combinations:
+                                    used_combinations.add(combo_key)
+                                    color_shift = shift
+                                    found_unique = True
+                                    break
+                            if found_unique:
+                                break
+
+                    if not found_unique:
+                        continue
+
+                    # Build augmented task
+                    mixed_train = []
+                    valid_pairs = True
+
+                    for j, ex in enumerate(train_examples):
+                        if not self.valid_example(ex):
+                            valid_pairs = False
+                            break
+                        if j >= len(other_train):
+                            # Cycle through other task's examples if fewer
+                            other_ex = other_train[j % len(other_train)]
+                        else:
+                            other_ex = other_train[j]
+
+                        if not self.valid_example(other_ex):
+                            valid_pairs = False
+                            break
+
+                        mi = self._inset_grid(ex["input"], other_ex["input"], r_start, c_start, color_shift)
+                        mo = self._inset_grid(ex["output"], other_ex["output"], r_start, c_start, color_shift)
+                        mixed_train.append({"input": mi, "output": mo})
+
+                    if not valid_pairs or not mixed_train:
+                        continue
+
+                    # Inset into test input
+                    ti = self._inset_grid(test_input, other_test_input, r_start, c_start, color_shift)
+
+                    augmented.append({"train": mixed_train, "test": [{"input": ti}]})
+                    decs.append({
+                        "type": "inset",
+                        "inset_position": (r_start, c_start),
+                        "inset_size": (max_h, max_w),
+                        "color_shift": color_shift,
+                    })
+                    success = True
+
+            except Exception as e:
+                debug_print(f"Error in inset augmentation {i}: {e}")
+
+        return augmented, decs
+
+    def apply_decoder(self, grid: list[list[int]], decoder_desc: dict) -> list[list[int]]:
+        return grid
+
+
+class ColorGradientAugmentation(AugmentationBase):
+    """Apply additive color gradients across rows, columns, or diagonals.
+
+    Adds +1 to first column/row, +2 to second, etc. with modulo 10 wraparound.
+    Can apply horizontally (columns), vertically (rows), diagonally, or combinations.
+    Supports skip patterns (every other, every 2nd, every 3rd) for additional variety.
+    This is reversible since the gradient pattern is deterministic.
+    """
+
+    # Gradient direction options
+    DIRECTIONS = [
+        "horizontal",           # +1 per column (left to right)
+        "vertical",             # +1 per row (top to bottom)
+        "diagonal_down",        # +1 per diagonal (top-left to bottom-right)
+        "diagonal_up",          # +1 per anti-diagonal (bottom-left to top-right)
+        "horizontal_reverse",   # +1 per column (right to left)
+        "vertical_reverse",     # +1 per row (bottom to top)
+    ]
+
+    # Combination options (apply multiple gradients)
+    COMBINATIONS = [
+        ("horizontal",),
+        ("vertical",),
+        ("diagonal_down",),
+        ("diagonal_up",),
+        ("horizontal_reverse",),
+        ("vertical_reverse",),
+        ("horizontal", "vertical"),
+        ("horizontal", "diagonal_down"),
+        ("horizontal", "diagonal_up"),
+        ("vertical", "diagonal_down"),
+        ("vertical", "diagonal_up"),
+        ("horizontal_reverse", "vertical"),
+        ("horizontal", "vertical_reverse"),
+        ("diagonal_down", "diagonal_up"),
+    ]
+
+    # Skip patterns: (skip_cols, skip_rows)
+    # skip=1 means apply to every cell, skip=2 means every other, etc.
+    # offset determines which cells get the gradient (0 = first, 1 = second, etc.)
+    SKIP_PATTERNS = [
+        (1, 1),   # No skip - apply to all cells
+        (2, 1),   # Every other column
+        (1, 2),   # Every other row
+        (2, 2),   # Checkerboard pattern (every other row AND column)
+        (3, 1),   # Every 3rd column
+        (1, 3),   # Every 3rd row
+        (3, 3),   # Every 3rd row AND column
+    ]
+
+    def __init__(self):
+        super().__init__("color_gradient", reversible=True)
+        cfg = AUGMENTATION_CONFIG.get("color_gradient", {})
+        # Base increment (default 1, can be configured)
+        try:
+            self.base_increment: int = int(cfg.get("base_increment", 1))
+        except Exception:
+            self.base_increment = 1
+
+    def _should_apply(
+        self, r: int, c: int, skip_cols: int, skip_rows: int, offset_col: int, offset_row: int
+    ) -> bool:
+        """Determine if gradient should be applied to this cell based on skip pattern."""
+        col_match = (c % skip_cols) == offset_col
+        row_match = (r % skip_rows) == offset_row
+        return col_match and row_match
+
+    def _apply_gradient(
+        self, grid: list[list[int]], directions: tuple[str, ...], base_inc: int = 1,
+        skip_cols: int = 1, skip_rows: int = 1, offset_col: int = 0, offset_row: int = 0
+    ) -> list[list[int]]:
+        """Apply additive gradient(s) to grid with optional skip pattern."""
+        if not grid or not grid[0]:
+            return grid
+
+        h, w = len(grid), len(grid[0])
+        out = [row[:] for row in grid]
+
+        for r in range(h):
+            for c in range(w):
+                # Check if this cell should have gradient applied
+                if not self._should_apply(r, c, skip_cols, skip_rows, offset_col, offset_row):
+                    continue
+
+                shift = 0
+                for direction in directions:
+                    if direction == "horizontal":
+                        shift += c * base_inc
+                    elif direction == "horizontal_reverse":
+                        shift += (w - 1 - c) * base_inc
+                    elif direction == "vertical":
+                        shift += r * base_inc
+                    elif direction == "vertical_reverse":
+                        shift += (h - 1 - r) * base_inc
+                    elif direction == "diagonal_down":
+                        shift += (r + c) * base_inc
+                    elif direction == "diagonal_up":
+                        shift += (r + (w - 1 - c)) * base_inc
+
+                out[r][c] = (out[r][c] + shift) % 10
+
+        return out
+
+    def _reverse_gradient(
+        self, grid: list[list[int]], directions: tuple[str, ...], base_inc: int = 1,
+        skip_cols: int = 1, skip_rows: int = 1, offset_col: int = 0, offset_row: int = 0
+    ) -> list[list[int]]:
+        """Reverse the additive gradient(s) from grid with optional skip pattern."""
+        if not grid or not grid[0]:
+            return grid
+
+        h, w = len(grid), len(grid[0])
+        out = [row[:] for row in grid]
+
+        for r in range(h):
+            for c in range(w):
+                # Check if this cell had gradient applied
+                if not self._should_apply(r, c, skip_cols, skip_rows, offset_col, offset_row):
+                    continue
+
+                shift = 0
+                for direction in directions:
+                    if direction == "horizontal":
+                        shift += c * base_inc
+                    elif direction == "horizontal_reverse":
+                        shift += (w - 1 - c) * base_inc
+                    elif direction == "vertical":
+                        shift += r * base_inc
+                    elif direction == "vertical_reverse":
+                        shift += (h - 1 - r) * base_inc
+                    elif direction == "diagonal_down":
+                        shift += (r + c) * base_inc
+                    elif direction == "diagonal_up":
+                        shift += (r + (w - 1 - c)) * base_inc
+
+                # Subtract instead of add to reverse
+                out[r][c] = (out[r][c] - shift) % 10
+
+        return out
+
+    def augment(self, task: dict, num_variants: int) -> tuple[list[dict], list[dict]]:
+        if not self.valid_task(task):
+            return [], []
+
+        augmented, decs = [], []
+        used_configs: set[tuple] = set()
+
+        # Shuffle combinations for variety
+        combos = list(self.COMBINATIONS)
+        shuffle(combos)
+
+        for i in range(num_variants):
+            try:
+                # Try to find an unused configuration
+                attempts = 0
+                success = False
+
+                while attempts < 50 and not success:
+                    attempts += 1
+
+                    # Pick a combination of directions
+                    directions = combos[attempts % len(combos)]
+
+                    # Vary the base increment (1-3)
+                    base_inc = randint(1, 3)
+
+                    # Pick a skip pattern
+                    skip_cols, skip_rows = choice(self.SKIP_PATTERNS)
+
+                    # Pick offsets (which cells in the pattern get the gradient)
+                    offset_col = randint(0, skip_cols - 1)
+                    offset_row = randint(0, skip_rows - 1)
+
+                    config_key = (directions, base_inc, skip_cols, skip_rows, offset_col, offset_row)
+                    if config_key in used_configs:
+                        continue
+                    used_configs.add(config_key)
+
+                    # Apply gradient to all training examples
+                    grad_train = []
+                    for ex in task.get("train", []):
+                        if not self.valid_example(ex):
+                            continue
+                        gi = self._apply_gradient(
+                            ex["input"], directions, base_inc, skip_cols, skip_rows, offset_col, offset_row
+                        )
+                        go = self._apply_gradient(
+                            ex["output"], directions, base_inc, skip_cols, skip_rows, offset_col, offset_row
+                        )
+                        grad_train.append({"input": gi, "output": go})
+
+                    if not grad_train:
+                        continue
+
+                    # Apply gradient to test input
+                    test_input = task["test"][0]["input"]
+                    ti = self._apply_gradient(
+                        test_input, directions, base_inc, skip_cols, skip_rows, offset_col, offset_row
+                    )
+
+                    augmented.append({"train": grad_train, "test": [{"input": ti}]})
+                    decs.append({
+                        "type": "color_gradient",
+                        "directions": directions,
+                        "base_increment": base_inc,
+                        "skip_cols": skip_cols,
+                        "skip_rows": skip_rows,
+                        "offset_col": offset_col,
+                        "offset_row": offset_row,
+                    })
+                    success = True
+
+            except Exception as e:
+                debug_print(f"Error in color gradient augmentation {i}: {e}")
+
+        return augmented, decs
+
+    def apply_decoder(self, grid: list[list[int]], decoder_desc: dict) -> list[list[int]]:
+        """Reverse the gradient to decode the output."""
+        directions = decoder_desc.get("directions", ("horizontal",))
+        base_inc = decoder_desc.get("base_increment", 1)
+        skip_cols = decoder_desc.get("skip_cols", 1)
+        skip_rows = decoder_desc.get("skip_rows", 1)
+        offset_col = decoder_desc.get("offset_col", 0)
+        offset_row = decoder_desc.get("offset_row", 0)
+        return self._reverse_gradient(
+            grid, directions, base_inc, skip_cols, skip_rows, offset_col, offset_row
+        )
+
+
 class InputOutputSwapAugmentation(AugmentationBase):
     def __init__(self, swap_probability: float = 0.5):
         super().__init__("input_output_swap", reversible=False)
@@ -1763,6 +2377,9 @@ class AugmentationManager:
             "crop": CropAugmentation(),
             "duplicate": DuplicateAugmentation(),
             "mixup": MixupAugmentation(),
+            "cutmix": CutMixAugmentation(),
+            "inset": InsetAugmentation(),
+            "color_gradient": ColorGradientAugmentation(),
             "mixup_combine": MixupCombineAugmentation(),
             "input_output_swap": InputOutputSwapAugmentation(swap_prob),
             "combine": CombineAugmentation(),
@@ -1803,22 +2420,28 @@ class AugmentationManager:
             return 1.0
 
     def set_task_pool_for_mixup(self, tasks: list[dict]):
-        """Populate task pools for mixup-style augs.
+        """Populate task pools for mixup-style augs (mixup, cutmix, inset, mixup_combine).
 
         Accepts either a list of raw task dicts or a list of structured entries
         like {'task_key': <key>, 'task': <task_dict>}.
-        - For 'mixup': only task dicts are used.
+        - For 'mixup', 'cutmix', and 'inset': only task dicts are used.
         - For 'mixup_combine': structured entries are preserved when available
           so decoders can record source task keys.
         """
         # Normalize to both forms
         if not isinstance(tasks, list):
             return
-        # Raw task dicts for mixup
+        # Raw task dicts for mixup, cutmix, and inset
         plain_tasks = [t.get("task", t) if isinstance(t, dict) else t for t in tasks]
         aug1 = self.augmentations.get("mixup")
         if isinstance(aug1, MixupAugmentation):
             aug1.set_task_pool(plain_tasks)
+        aug_cutmix = self.augmentations.get("cutmix")
+        if isinstance(aug_cutmix, CutMixAugmentation):
+            aug_cutmix.set_task_pool(plain_tasks)
+        aug_inset = self.augmentations.get("inset")
+        if isinstance(aug_inset, InsetAugmentation):
+            aug_inset.set_task_pool(plain_tasks)
         # Structured entries for mixup_combine
         aug2 = self.augmentations.get("mixup_combine")
         if isinstance(aug2, MixupCombineAugmentation):
