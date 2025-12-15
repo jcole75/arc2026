@@ -6,7 +6,9 @@ Creates and manages submission files
 import json
 import sys
 
+import joblib
 from .grid_utils import is_valid_prediction
+from .vote_refinement import build_vote_counters, refine_with_model, refine_with_runner_up
 
 
 def extract_vote_metadata(predictions: dict[str, list], all_task_keys: list[str]) -> dict:
@@ -143,12 +145,94 @@ def make_submission_with_vote_metadata(
             final_submission_dict[cid].append({"attempt_1": attempt1_grid, "attempt_2": attempt2_grid})
 
     # Save submission to file
-    print(f"Saving submission with {len(final_submission_dict)} challenge IDs to {output_path}...")
-    try:
-        with open(output_path, "w") as f:
-            json.dump(final_submission_dict, f, indent=4)
-        print("Submission saved successfully.")
-    except OSError as e:
-        print(f"Error saving submission file to {output_path}: {e}", file=sys.stderr)
+    if output_path:
+        print(f"Saving submission with {len(final_submission_dict)} challenge IDs to {output_path}...")
+        try:
+            with open(output_path, "w") as f:
+                json.dump(final_submission_dict, f, indent=4)
+            print("Submission saved successfully.")
+        except OSError as e:
+            print(f"Error saving submission file to {output_path}: {e}", file=sys.stderr)
 
     return final_submission_dict, vote_metadata
+
+
+def make_submission_with_refinement(
+    predictions: dict[str, list],
+    all_task_keys: list[str],
+    output_path: str | None,
+    refinement_settings: dict | None = None,
+) -> tuple[dict, dict]:
+    """Create a submission that includes a refinement-based second attempt.
+
+    Attempt 1: existing grid-level majority voting (unchanged).
+    Attempt 2: pixel-level refinement that selectively swaps risky pixels to the runner-up color.
+    """
+
+    refinement_settings = refinement_settings or {}
+    strategy = refinement_settings.get("strategy", "heuristic")
+    model_cfg = refinement_settings.get("model", {}) or {}
+    model = None
+    if strategy == "model" and model_cfg.get("enabled") and model_cfg.get("path"):
+        try:
+            model = joblib.load(model_cfg["path"])
+        except Exception as exc:
+            print(f"Model-based refinement requested but failed to load model at {model_cfg['path']}: {exc}")
+            strategy = "heuristic"
+
+    submission, vote_metadata = make_submission_with_vote_metadata(predictions, all_task_keys, output_path=None)
+
+    # Rebuild with refined attempt_2
+    for cid, tasks in submission.items():
+        for idx, attempt_entry in enumerate(tasks):
+            task_key = f"{cid}_{idx}"
+            preds_for_task_key = predictions.get(task_key, [])
+            task_grids = []
+            for pred_item in preds_for_task_key:
+                if isinstance(pred_item, dict) and "final_decoded_grid" in pred_item:
+                    grid = pred_item["final_decoded_grid"]
+                else:
+                    grid = pred_item
+                if is_valid_prediction(grid):
+                    task_grids.append(grid)
+
+            counters = build_vote_counters(task_grids)
+
+            if strategy == "heuristic":
+                heur = refinement_settings.get("heuristic", {})
+                base_grid, refined_grid, info = refine_with_runner_up(
+                    counters,
+                    max_swap_ratio=heur.get("max_swap_ratio", 0.03),
+                    high_risk_margin=heur.get("high_risk_margin", 0.04),
+                    high_risk_share=heur.get("high_risk_share", 0.42),
+                    close_runner_margin=heur.get("close_runner_margin", 0.03),
+                    close_runner_second_share=heur.get("close_runner_second_share", 0.40),
+                )
+            elif strategy == "model" and model is not None:
+                base_grid, refined_grid, info = refine_with_model(
+                    counters,
+                    model=model,
+                    threshold=model_cfg.get("threshold", 0.6),
+                    max_swap_ratio=model_cfg.get("max_swap_ratio", 0.02),
+                    min_second_share=model_cfg.get("min_second_share", 0.25),
+                )
+            else:
+                base_grid, refined_grid, info = refine_with_runner_up(counters, max_swap_ratio=0.0)
+
+            if refined_grid:
+                attempt_entry["attempt_2"] = refined_grid
+                # Attach a hint for downstream reporting
+                meta = vote_metadata.get(task_key, {})
+                meta["refinement_swaps"] = info.get("swaps", 0)
+                vote_metadata[task_key] = meta
+
+    # Save submission to file if provided
+    if output_path:
+        try:
+            with open(output_path, "w") as f:
+                json.dump(submission, f, indent=4)
+            print(f"Submission with refinement saved to {output_path}")
+        except OSError as e:
+            print(f"Error saving submission file to {output_path}: {e}", file=sys.stderr)
+
+    return submission, vote_metadata
