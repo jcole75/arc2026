@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime
 import html
 import json
+import math
 import time
 import os
 import statistics
@@ -158,27 +159,30 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
         except Exception:
             return None
 
-    def _group_and_collapse(rows: list[dict[str, Any]], group_param: str) -> dict[str, dict[str, float]]:
-        # Build map from signature->latest combo when self-ensemble enabled
+    def _label_for(k: str) -> str:
+        parts = k.split(".")
+        return parts[-2] + "." + parts[-1] if len(parts) >= 2 else parts[-1]
+
+    def _get_unique_success_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Return deduped successful rows (latest self-ensemble kept)."""
         latest_by_signature: dict[tuple[tuple[str, Any], ...], dict[str, Any]] = {}
         for r in rows:
+            if r.get("status") != "success":
+                continue
             params = r.get("parameters_used", {}) or {}
             sig = tuple(sorted(params.items()))
             if params.get("ensembling.enable_self_ensemble") is True:
-                # Keep the last (highest combination_id)
                 prev = latest_by_signature.get(sig)
                 if prev is None or (r.get("combination_id", -1) > prev.get("combination_id", -1)):
                     latest_by_signature[sig] = r
             else:
-                # For non-self-ensemble, include all runs with unique signatures
-                # but preserve original parameters_used for grouping
                 unique_sig = (*sig, ("_run", r.get("combination_id", 0)))
                 latest_by_signature[unique_sig] = r
+        return list(latest_by_signature.values())
 
+    def _group_and_collapse(rows: list[dict[str, Any]], group_param: str) -> dict[str, dict[str, float]]:
         groups: dict[str, list[tuple[float, float, float, float, float, float]]] = {}
-        for r in latest_by_signature.values():
-            if r.get("status") != "success":
-                continue
+        for r in _get_unique_success_rows(rows):
             st = _score_tuple(r)
             if not st:
                 continue
@@ -212,17 +216,69 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
             }
         return out
 
-    # Identify common interesting params
-    all_params = set()
-    for c in combinations:
-        for k in c.get("parameters_used") or {}:
-            all_params.add(k)
+    def _pairwise_collapse(rows: list[dict[str, Any]], key_a: str, key_b: str) -> dict[str, Any] | None:
+        """Aggregate metrics for (param_a, param_b) interaction."""
+        matrix: dict[str, dict[str, list[tuple[float, float, float, float, float, float]]]] = {}
+        for r in _get_unique_success_rows(rows):
+            st = _score_tuple(r)
+            if not st:
+                continue
+            params = r.get("parameters_used", {}) or {}
+            if key_a not in params or key_b not in params:
+                continue
+            va = params.get(key_a)
+            vb = params.get(key_b)
+            dur = float(r.get("duration_sec") or 0.0)
+            matrix.setdefault(str(va), {}).setdefault(str(vb), []).append((*st, dur))
+
+        if not matrix:
+            return None
+
+        # Aggregate matrix values
+        agg_matrix: dict[str, dict[str, dict[str, float]]] = {}
+        b_values: set[str] = set()
+        for a_val, b_map in matrix.items():
+            for b_val, vals in b_map.items():
+                if not vals:
+                    continue
+                b_values.add(b_val)
+                t1 = [v[0] for v in vals]
+                t2 = [v[1] for v in vals]
+                tm = [v[2] for v in vals]
+                p1 = [v[3] for v in vals]
+                p2 = [v[4] for v in vals]
+                du = [v[5] for v in vals]
+                agg_matrix.setdefault(a_val, {})[b_val] = {
+                    "avg_top1": statistics.mean(t1),
+                    "avg_top2": statistics.mean(t2),
+                    "avg_topmax": statistics.mean(tm),
+                    "avg_pixel1": statistics.mean(p1),
+                    "avg_pixel2": statistics.mean(p2),
+                    "avg_duration": statistics.mean(du),
+                    "count": float(len(vals)),
+                }
+
+        def _sorted_keys(keys: list[str]) -> list[str]:
+            try:
+                numeric_keys = [float(k) for k in keys]
+                return [str(k) for k in [x for _, x in sorted(zip(numeric_keys, keys))]]
+            except Exception:
+                return sorted(keys)
+
+        values_a = _sorted_keys(list(matrix.keys()))
+        values_b = _sorted_keys(list(b_values))
+        return {
+            "key_a": key_a,
+            "key_b": key_b,
+            "label_a": _label_for(key_a),
+            "label_b": _label_for(key_b),
+            "values_a": values_a,
+            "values_b": values_b,
+            "matrix": agg_matrix,
+        }
+
     rows_html = []
     for c in sorted_combos:
-
-        def _label_for(k: str) -> str:
-            parts = k.split(".")
-            return parts[-2] + "." + parts[-1] if len(parts) >= 2 else parts[-1]
 
         params_html = (
             "".join(
@@ -240,7 +296,14 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
             pixel1 = score_dict.get("pixel_acc_top1")
             pixel2 = score_dict.get("pixel_acc_top2")
             num_cases = score_dict.get("num_test_cases")
+            avg_pos = score_dict.get("avg_correct_position")
+            median_pos = score_dict.get("median_correct_position")
 
+            pos_str = ""
+            if avg_pos is not None:
+                pos_str = f"<div>AvgPos: {avg_pos:.2f}</div>"
+                if median_pos is not None:
+                    pos_str += f"<div>MedPos: {median_pos:.1f}</div>"
             score_str = (
                 f"""
             <div class='score-details'>
@@ -250,6 +313,7 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
                 <div>Pixel1: {pixel1:.3f}</div>
                 <div>Pixel2: {pixel2:.3f}</div>
                 <div>Cases: {num_cases}</div>
+                {pos_str}
             </div>
             """
                 if top1 is not None
@@ -311,7 +375,74 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
                 "groups": data,
             }
 
-    agg_json = _json.dumps({"all": agg_all})
+    # Build per-parameter run-level series (Top-2) for every varying param
+    param_runs: dict[str, dict[str, Any]] = {}
+    for c in combinations:
+        if c.get("status") != "success":
+            continue
+        score_dict = c.get("score", {}) if isinstance(c.get("score"), dict) else {}
+        top2_val = score_dict.get("top2_score")
+        if top2_val is None:
+            continue
+        params = c.get("parameters_used", {}) or {}
+        duration_val = float(c.get("duration_sec") or 0.0)
+        for k, v in params.items():
+            entry = param_runs.setdefault(
+                k,
+                {
+                    "label": ".".join(k.split(".")[-2:]) if len(k.split(".")) >= 2 else k,
+                    "points": [],
+                    "groups": {},
+                    "is_numeric": True,
+                },
+            )
+            entry["points"].append({"value": str(v), "y": float(top2_val)})
+            grp = entry["groups"].setdefault(str(v), {"scores": [], "durations": [], "raw_value": v})
+            grp["scores"].append(float(top2_val))
+            grp["durations"].append(duration_val)
+            if entry["is_numeric"]:
+                try:
+                    float(v)
+                except Exception:
+                    entry["is_numeric"] = False
+
+    # Add simple stats (mean, 95% CI) to groups
+    for entry in param_runs.values():
+        labels = list(entry["groups"].keys())
+        if entry.get("is_numeric") and labels:
+            try:
+                sorted_pairs = sorted(((float(k), k) for k in labels), key=lambda t: t[0])
+                entry["order"] = [orig for _, orig in sorted_pairs]
+            except Exception:
+                entry["order"] = sorted(labels)
+                entry["is_numeric"] = False
+        else:
+            entry["order"] = sorted(labels)
+
+        for g in entry["groups"].values():
+            vals = g["scores"]
+            n = len(vals)
+            mean = statistics.mean(vals) if vals else 0.0
+            std = statistics.pstdev(vals) if n > 1 else 0.0
+            se = std / math.sqrt(n) if n else 0.0
+            margin = 1.96 * se
+            g["mean"] = mean
+            g["ci_low"] = mean - margin
+            g["ci_high"] = mean + margin
+            g["n"] = n
+            g["avg_duration"] = statistics.mean(g["durations"]) if g["durations"] else 0.0
+
+    # Pairwise interaction aggregates for all varying parameter pairs
+    pairwise_all: list[dict[str, Any]] = []
+    for i, pa in enumerate(varying_params):
+        for pb in varying_params[i + 1 :]:
+            pair_data = _pairwise_collapse(combinations, pa, pb)
+            if pair_data:
+                pairwise_all.append(pair_data)
+
+    agg_json = _json.dumps({"all": agg_all, "pairwise": pairwise_all})
+    param_runs_json = _json.dumps(param_runs)
+    pairwise_json = _json.dumps({"pairs": pairwise_all})
 
     script_block = """
 <script>
@@ -382,6 +513,83 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
     let lx=area.x+area.w-110, ly=area.y+6; for(let k=0;k<legend.length;k++){ ctx.fillStyle=colors[k%colors.length]; ctx.fillRect(lx, ly+k*14,10,10);
       ctx.fillStyle='#333'; ctx.fillText(legend[k], lx+14, ly+9+k*14); }
   }
+  function barWithCIAndPoints(canvas, labels, means, lows, highs, pointsByLabel, color){
+    const ctx=canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
+    const pad={l:46,r:12,t:12,b:34}; const area={x:pad.l,y:pad.t,w:canvas.width-pad.l-pad.r,h:canvas.height-pad.t-pad.b};
+    const min=Math.min(0, ...lows); const max=Math.max(1, ...highs, 1); drawAxes(ctx, area, min, max);
+    const n=means.length; const barW=Math.max(12, (area.w/Math.max(1,n))*0.55);
+    ctx.strokeStyle='#333'; ctx.fillStyle=color||'#1f77b4';
+    for(let i=0;i<n;i++){
+      const cx=area.x+(i+0.5)*(area.w/n);
+      const mean=means[i], low=lows[i], high=highs[i];
+      const yMean=area.y+area.h-((mean-min)/(max-min||1))*area.h;
+      const yLow=area.y+area.h-((low-min)/(max-min||1))*area.h;
+      const yHigh=area.y+area.h-((high-min)/(max-min||1))*area.h;
+      ctx.beginPath(); ctx.moveTo(cx, yLow); ctx.lineTo(cx, yHigh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx-barW*0.3, yLow); ctx.lineTo(cx+barW*0.3, yLow); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx-barW*0.3, yHigh); ctx.lineTo(cx+barW*0.3, yHigh); ctx.stroke();
+      const xBar=cx-barW/2; const yBar=yMean-barW*0.14; const hBar=barW*0.28;
+      ctx.fillRect(xBar, yBar, barW, hBar);
+      ctx.fillStyle='#333'; ctx.font='10px sans-serif'; ctx.textAlign='center'; ctx.fillText(String(labels[i]), cx, area.y+area.h+16);
+      ctx.fillStyle=color||'#1f77b4';
+
+      // Overlay jittered run-level points
+      const pts = pointsByLabel[labels[i]] || [];
+      const jitter = (seed) => { const x=Math.sin(seed*999 + seed*seed)*43758.5453; return (x - Math.floor(x)); };
+      ctx.fillStyle='rgba(0,0,0,0.18)'; ctx.strokeStyle='rgba(255,255,255,0.6)';
+      pts.forEach((yVal, idx) => {
+        const j = (jitter(idx + i*13) - 0.5) * barW * 0.6;
+        const py = area.y+area.h-((yVal-min)/(max-min||1))*area.h;
+        ctx.beginPath(); ctx.arc(cx + j, py, 3, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      });
+      ctx.fillStyle=color||'#1f77b4';
+      ctx.strokeStyle='#333';
+    }
+  }
+  function heatmap(canvas, rows, cols, values, opts){
+    const ctx = canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
+    if(!rows.length || !cols.length) return;
+    const pad={l:70,r:80,t:30,b:48};
+    const area={x:pad.l,y:pad.t,w:canvas.width-pad.l-pad.r,h:canvas.height-pad.t-pad.b};
+    const flat = values.flat().filter(v=>isFinite(v));
+    const min = flat.length ? Math.min(...flat) : 0;
+    const max = flat.length ? Math.max(...flat) : 1;
+    const scaleColor = (v)=>{
+      const t = (v - min) / (max - min || 1);
+      const r = Math.round(11 + (245-11)*t);
+      const g = Math.round(114 + (159-114)*t);
+      const b = Math.round(196 + (0-196)*t);
+      return `rgb(${r},${g},${b})`;
+    };
+    const cellW = area.w / cols.length;
+    const cellH = area.h / rows.length;
+    for(let i=0;i<rows.length;i++){
+      for(let j=0;j<cols.length;j++){
+        const v = values[i]?.[j];
+        ctx.fillStyle = isFinite(v) ? scaleColor(v) : '#e9ecef';
+        ctx.fillRect(area.x + j*cellW, area.y + i*cellH, cellW, cellH);
+      }
+    }
+    ctx.strokeStyle='rgba(0,0,0,0.2)';
+    for(let i=0;i<=rows.length;i++){ const y=area.y+i*cellH; ctx.beginPath(); ctx.moveTo(area.x,y); ctx.lineTo(area.x+area.w,y); ctx.stroke(); }
+    for(let j=0;j<=cols.length;j++){ const x=area.x+j*cellW; ctx.beginPath(); ctx.moveTo(x,area.y); ctx.lineTo(x,area.y+area.h); ctx.stroke(); }
+    ctx.fillStyle='#333'; ctx.font='10px sans-serif'; ctx.textAlign='center';
+    cols.forEach((c, j)=> ctx.fillText(c, area.x + j*cellW + cellW/2, area.y+area.h+14));
+    ctx.textAlign='right';
+    rows.forEach((r,i)=> ctx.fillText(r, area.x-6, area.y + i*cellH + cellH/2 + 3));
+
+    // Legend
+    const lx = area.x + area.w + 16, ly = area.y, lh = area.h;
+    const lgSteps = 40;
+    for(let s=0;s<=lgSteps;s++){
+      const t=s/lgSteps; const val=min + t*(max-min); ctx.fillStyle=scaleColor(val);
+      ctx.fillRect(lx, ly + (1-t)*lh, 14, lh/lgSteps + 1);
+    }
+    ctx.fillStyle='#333'; ctx.font='10px sans-serif'; ctx.textAlign='left';
+    ctx.fillText((opts?.title || 'Top-2'), lx-2, area.y-8);
+    ctx.fillText(min.toFixed(3), lx+20, ly+lh+4);
+    ctx.fillText(max.toFixed(3), lx+20, ly+8);
+  }
   function init(){
     const d=parseRows(); if(!d.length) return; const labels=d.map(x=>x.id), top2=d.map(x=>x.top2||0), topmax=d.map(x=>x.topmax||0), dur=d.map(x=>x.durSec||0), pix1=d.map(x=>x.pix1||0), pix2=d.map(x=>x.pix2||0);
     bar(document.getElementById('chartTop2Bar'), labels, top2, '#667eea');
@@ -390,9 +598,14 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
     bar(document.getElementById('chartPix2Bar'), labels, pix2, '#9c27b0');
     grouped(document.getElementById('chartPixCompare'), labels, [pix1, pix2], ['#ff9800','#9c27b0'], ['Pixel-1','Pixel-2']);
 
-    // Aggregated charts (automatic for all varying parameters)
     const agg = __AGG_JSON__;
     const aggWrap = document.getElementById('aggSections');
+    const paramRuns = __PARAM_RUNS__;
+    const paramWrap = document.getElementById('paramSections');
+    const pairWrap = document.getElementById('pairSections');
+    const pairData = __PAIR_JSON__;
+
+    // Aggregated charts (automatic for all varying parameters)
     if (agg && agg.all && aggWrap){
       const colorPalette = ['#2ecc71','#03a9f4','#9c27b0','#ff9800','#667eea','#e67e22'];
       Object.keys(agg.all).forEach((paramKey, idx) => {
@@ -423,13 +636,97 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
         });
       });
     }
+
+    // Param-specific charts (bars + CI + jittered runs)
+    if (paramRuns && paramWrap) {
+      const palette = ['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#17becf','#2ecc71','#e67e22'];
+      Object.keys(paramRuns).forEach((key, idx) => {
+        const entry = paramRuns[key];
+        const groups = entry.groups || {};
+        const labels = (entry.order && entry.order.length) ? entry.order : Object.keys(groups);
+        if (!labels.length) return;
+        const block = document.createElement('div');
+        block.className = 'chart-card';
+        block.style.cssText = 'background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;';
+        const title = document.createElement('div');
+        title.style.cssText = 'font-weight:600;margin:2px 0 8px;';
+        title.textContent = (entry.label || key) + ' · Top-2 by value';
+        block.appendChild(title);
+        const c1 = document.createElement('canvas'); c1.width=560; c1.height=260; block.appendChild(c1);
+        const means = labels.map(k=> (groups[k]?.mean) ?? 0);
+        const lows = labels.map(k=> (groups[k]?.ci_low) ?? 0);
+        const highs = labels.map(k=> (groups[k]?.ci_high) ?? 0);
+        const pointsByLabel = {};
+        (entry.points||[]).forEach(p=>{
+          const lab = String(p.value);
+          const yVal = typeof p.y === 'number' ? p.y : null;
+          if (!isFinite(yVal)) return;
+          (pointsByLabel[lab] = pointsByLabel[lab] || []).push(yVal);
+        });
+        barWithCIAndPoints(c1, labels, means, lows, highs, pointsByLabel, palette[idx%palette.length]);
+
+        const tw = document.createElement('div'); tw.className='table-wrapper'; tw.style.marginTop='8px';
+        const table = document.createElement('table'); table.style.cssText='width:100%; border-collapse:collapse;';
+        table.innerHTML = '<thead><tr><th>Value</th><th>Top2</th><th>95% CI</th><th>N</th><th>Avg Duration(s)</th></tr></thead><tbody></tbody>';
+        const tbody = table.querySelector('tbody');
+        labels.forEach((lab)=>{ const g = groups[lab] || {}; const tr = document.createElement('tr');
+          const low = g.ci_low ?? 0, hi = g.ci_high ?? 0;
+          tr.innerHTML = `<td>${lab}</td><td>${(g.mean||0).toFixed(3)}</td><td>${low.toFixed(3)} – ${hi.toFixed(3)}</td><td>${g.n||0}</td><td>${(g.avg_duration||0).toFixed(1)}</td>`;
+          tbody.appendChild(tr);
+        });
+        tw.appendChild(table); block.appendChild(tw);
+        paramWrap.appendChild(block);
+      });
+    }
+
+    // Pairwise interactions (grouped bars + heatmaps)
+    const pairs = (agg && agg.pairwise) ? agg.pairwise : (pairData && pairData.pairs) || [];
+    if (pairWrap && pairs.length){
+      const palette = ['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#17becf','#2ecc71','#f1c40f'];
+      pairs.forEach((pair, idx) => {
+        const labelsA = pair.values_a || [];
+        const labelsB = pair.values_b || [];
+        if(!labelsA.length || !labelsB.length) return;
+        const matrix = pair.matrix || {};
+        const block = document.createElement('div');
+        block.className = 'chart-card';
+        block.style.cssText = 'background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px;';
+        const title = document.createElement('div');
+        title.style.cssText = 'font-weight:600;margin:2px 0 8px;';
+        title.textContent = `${pair.label_a || pair.key_a} × ${pair.label_b || pair.key_b} · Top-2 interactions`;
+        block.appendChild(title);
+        const wrap = document.createElement('div');
+        wrap.style.display='grid';
+        wrap.style.gridTemplateColumns='repeat(auto-fit,minmax(320px,1fr))';
+        wrap.style.gap='10px';
+        const cBar = document.createElement('canvas'); cBar.width=520; cBar.height=260;
+        const cHeat = document.createElement('canvas'); cHeat.width=520; cHeat.height=260;
+        wrap.appendChild(cBar); wrap.appendChild(cHeat); block.appendChild(wrap);
+
+        const series = labelsB.map((b)=> labelsA.map(a=> ((matrix[a]||{})[b]||{}).avg_top2 || 0));
+        grouped(cBar, labelsA, series, palette, labelsB);
+
+        const gridVals = labelsA.map(a=> labelsB.map(b=> ((matrix[a]||{})[b]||{}).avg_top2 ?? NaN));
+        heatmap(cHeat, labelsA, labelsB, gridVals, {title:'Top-2'});
+
+        const hint = document.createElement('div');
+        hint.style.cssText='font-size:0.85em;color:#555;margin-top:6px;';
+        hint.textContent = 'Grouped bars show Top-2 per '+(pair.label_b||pair.key_b)+' inside each '+(pair.label_a||pair.key_a)+' value; heatmap highlights interaction strength.';
+        block.appendChild(hint);
+        pairWrap.appendChild(block);
+      });
+    }
   }
   try{ init(); }catch(e){ console && console.warn && console.warn('Chart init failed', e); }
 })();
 </script>
 """
     # Safely inject JSON without interfering with JS braces in the template
-    script_block = script_block.replace("__AGG_JSON__", agg_json)
+    script_block = (
+        script_block.replace("__AGG_JSON__", agg_json)
+        .replace("__PARAM_RUNS__", param_runs_json)
+        .replace("__PAIR_JSON__", pairwise_json)
+    )
 
     html = f"""<!DOCTYPE html>
 <html lang='en'>
@@ -517,6 +814,10 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
   </div>
   <h2 style="margin-top:28px;">📊 Aggregations (Collapsed Across Levels)</h2>
   <div id="aggSections" class="charts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px;margin:14px 0 24px;align-items:start;"></div>
+  <h2 style="margin-top:12px;">🔬 Parameter-focused Charts</h2>
+  <div id="paramSections" class="charts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px;margin:10px 0 24px;align-items:start;"></div>
+  <h2 style="margin-top:12px;">🧩 Interactions & Heatmaps</h2>
+  <div id="pairSections" class="charts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:18px;margin:10px 0 24px;align-items:start;"></div>
   <div class='table-wrapper'>
     <table>
       <thead>
@@ -615,7 +916,8 @@ def extract_scoring_summary_from_latest_run(
     deadline = time.time() + max(wait_seconds, 0)
     last_path: str | None = None
     while True:
-        path = find_latest_run_log()
+        # Use a large window (24h) to find any recent log, min_mtime filtering handles recency
+        path = find_latest_run_log(within_seconds=86400)
         if path:
             try:
                 if min_mtime is not None and os.path.getmtime(path) <= min_mtime:
@@ -644,12 +946,14 @@ def extract_scoring_summary_from_latest_run(
             continue
         scoring = data.get('scoring_results') or {}
         overall = scoring.get('overall_stats') or data.get('overall_stats')
+        augmentation_stats = scoring.get("augmentation_stats")
         submission_path = (data.get('submission_path')
                            or data.get('config', {}).get('SUBMISSION_PATH')
                            or data.get('SUBMISSION_PATH'))
         if overall:
             return {
                 'overall_stats': overall,
+                'augmentation_stats': augmentation_stats,
                 'run_id': data.get('run_id'),
                 'run_title': data.get('run_title'),
                 'submission_path': submission_path,

@@ -30,12 +30,10 @@ from .modules.config import (
     expand_model_configurations,
 )
 from .modules.implicit_grid_reporting import (
-    extract_score_from_latest_run,
     extract_scoring_summary_from_latest_run,
     find_latest_run_log,
     write_reports,
 )
-from .modules.scoring import get_solutions_path, score_submission
 
 
 class _RunTitleSafeDict(dict):
@@ -74,7 +72,8 @@ def run_single_combination(
         config_mod.RUN_TITLE = run_title
 
     min_mtime: float | None = None
-    prev_log_path = find_latest_run_log()
+    # Use 24h window to find any recent log for min_mtime baseline
+    prev_log_path = find_latest_run_log(within_seconds=86400)
     if prev_log_path:
         try:
             min_mtime = os.path.getmtime(prev_log_path)
@@ -87,6 +86,7 @@ def run_single_combination(
     status = "success"
     error = None
     score = None
+    ttrl = None
     submission_path = None
     try:
         # Reload main to ensure fresh globals inside main module if needed
@@ -97,147 +97,37 @@ def run_single_combination(
             main_module.main()
         else:
             raise RuntimeError("src.main.main not found")
-        # Try extracting heuristic score from logs first (fallback)
-        log_score = extract_score_from_latest_run()
+
+        # Get scores directly from config (set by scoring module during pipeline run)
+        cached_stats = getattr(config_mod, "_LAST_OVERALL_STATS", None)
+        if cached_stats:
+            score = {
+                "top1_score": cached_stats.get("overall_top1_score", 0.0),
+                "top2_score": cached_stats.get("overall_top2_score", 0.0),
+                "top_max_score": cached_stats.get("overall_top_max_score", 0.0),
+                "pixel_acc_top1": cached_stats.get("overall_pixel_accuracy_top1", 0.0),
+                "pixel_acc_top2": cached_stats.get("overall_pixel_accuracy_top2", 0.0),
+                "num_test_cases": cached_stats.get("total_tasks", 0),
+                "avg_correct_position": cached_stats.get("average_correct_answer_position"),
+                "median_correct_position": cached_stats.get("median_correct_answer_position"),
+            }
+            # Clear for next run
+            config_mod._LAST_OVERALL_STATS = None
+
         # Submission location (heuristic)
         submission_path = getattr(config_mod, "SUBMISSION_PATH", None) or "/kaggle/working/submission.json"
 
-        # Calculate proper ARC scores using the same scoring system as main pipeline
-        if submission_path and os.path.exists(submission_path):
-            # Load submission to get the actual tasks that were processed
-            with open(submission_path) as f:
-                submission_data = json.load(f)
-
-            # Resolve a solutions file that matches the active data path
-            data_paths: list[str | None] = [
-                getattr(config_mod, "DATA_PATH", None),
-            ]
-            try:
-                resolved_data_path = config_mod.get_data_path()
-            except Exception:
-                resolved_data_path = None
-            if resolved_data_path and resolved_data_path not in data_paths:
-                data_paths.append(resolved_data_path)
-
-            candidate_paths: list[str] = []
-            for dp in data_paths:
-                if not dp:
-                    continue
-                candidate = get_solutions_path(dp)
-                if candidate:
-                    candidate_paths.append(candidate)
-            default_solutions = os.path.join("data", "arc-agi-1-5_solutions.json")
-            if default_solutions not in candidate_paths:
-                candidate_paths.append(default_solutions)
-
-            base_solutions_path = next((p for p in candidate_paths if os.path.exists(p)), None)
-
-            if base_solutions_path:
-                # Load full solutions and filter to only the tasks in submission
-                with open(base_solutions_path) as f:
-                    full_solutions_data = json.load(f)
-
-                # Create filtered solutions file with only tasks that have non-placeholder predictions
-                filtered_solutions_data = {}
-                placeholder_prediction = [{"attempt_1": [[0]], "attempt_2": [[0]]}]
-
-                for task_key, task_predictions in submission_data.items():
-                    # Skip tasks with placeholder predictions (all [[0]] attempts)
-                    if task_predictions != placeholder_prediction and task_key in full_solutions_data:
-                        filtered_solutions_data[task_key] = full_solutions_data[task_key]
-
-                # If no tasks have real predictions, use a small subset to avoid empty scoring
-                if not filtered_solutions_data:
-                    task_keys = list(submission_data.keys())
-                    num_tasks_to_score = min(len(task_keys), getattr(config_mod, "TEST_MODE_NUM_TASKS", 10))
-                    for i in range(num_tasks_to_score):
-                        task_key = task_keys[i]
-                        if task_key in full_solutions_data:
-                            filtered_solutions_data[task_key] = full_solutions_data[task_key]
-
-                # Write filtered solutions to temporary file
-                solutions_path = f"{base_solutions_path}.filtered"
-                with open(solutions_path, "w") as f:
-                    json.dump(filtered_solutions_data, f)
-
-                # The scoring function has a bug where it parses task_N as 'task' + N,
-                # but both submission and solutions use task_N format.
-                # Create temporary files with hex-like IDs to avoid the parsing issue
-                solutions_data = filtered_solutions_data
-
-                # Create mapping from task_N to hex-like IDs
-                hex_mapping = {}
-                temp_submission = {}
-                temp_solutions = {}
-
-                for i, task_key in enumerate(sorted(submission_data.keys()), 1):
-                    hex_id = f"temp{i:08d}"  # temp00000001, temp00000002, etc.
-                    hex_mapping[task_key] = hex_id
-
-                    if task_key in submission_data:
-                        temp_submission[hex_id] = submission_data[task_key]
-                    if task_key in solutions_data:
-                        temp_solutions[hex_id] = solutions_data[task_key]
-
-                # Write temporary files
-                temp_submission_path = submission_path + ".hextemp"
-                temp_solutions_path = solutions_path + ".hextemp"
-
-                with open(temp_submission_path, "w") as f:
-                    json.dump(temp_submission, f)
-                with open(temp_solutions_path, "w") as f:
-                    json.dump(temp_solutions, f)
-
-                attempted_task_keys = list(temp_submission.keys())
-
-                # Use the proper scoring function
-                scoring_results = score_submission(temp_submission_path, temp_solutions_path, attempted_task_keys)
-
-                # Clean up temporary files
-                if os.path.exists(temp_submission_path):
-                    os.remove(temp_submission_path)
-                if os.path.exists(temp_solutions_path):
-                    os.remove(temp_solutions_path)
-                if os.path.exists(solutions_path):  # Clean up filtered solutions file
-                    os.remove(solutions_path)
-
-                if "error" not in scoring_results:
-                    # Extract the overall scores that match the main pipeline reporting
-                    stats = scoring_results.get("overall_stats", {})
-                    score = {
-                        "top1_score": stats.get("overall_top1_score", 0.0),
-                        "top2_score": stats.get("overall_top2_score", 0.0),
-                        "top_max_score": stats.get("overall_top_max_score", 0.0),
-                        "pixel_acc_top1": stats.get("overall_pixel_accuracy_top1", 0.0),
-                        "pixel_acc_top2": stats.get("overall_pixel_accuracy_top2", 0.0),
-                        "num_test_cases": stats.get("total_tasks", 0),
-                    }
-                else:
-                    # Fallback to log-based score if scoring failed
-                    score = {"top1_score": log_score} if log_score is not None else None
-            else:
-                print("⚠️ No matching solutions file found; skipping detailed scoring.")
-                # Fallback to log-based score if solutions not found
-                score = {"top1_score": log_score} if log_score is not None else None
-        else:
-            # Fallback to log-based score if available
-            score = {"top1_score": log_score} if log_score is not None else None
-
-        log_summary = extract_scoring_summary_from_latest_run(min_mtime=min_mtime)
+        # Try to get run metadata from log (non-blocking, short timeout)
+        log_summary = extract_scoring_summary_from_latest_run(min_mtime=min_mtime, wait_seconds=2.0)
         if log_summary:
-            stats = log_summary.get("overall_stats")
-            if isinstance(stats, dict) and stats:
-                score = {
-                    "top1_score": stats.get("overall_top1_score", 0.0),
-                    "top2_score": stats.get("overall_top2_score", 0.0),
-                    "top_max_score": stats.get("overall_top_max_score", 0.0),
-                    "pixel_acc_top1": stats.get("overall_pixel_accuracy_top1", 0.0),
-                    "pixel_acc_top2": stats.get("overall_pixel_accuracy_top2", 0.0),
-                    "num_test_cases": stats.get("total_tasks", 0),
-                }
             run_meta_run_id = log_summary.get("run_id") or run_meta_run_id
             run_meta_run_title = log_summary.get("run_title") or run_meta_run_title
             submission_path = log_summary.get("submission_path", submission_path)
+            augmentation_stats = log_summary.get("augmentation_stats")
+            if isinstance(augmentation_stats, dict):
+                ttrl_stats = augmentation_stats.get("ttrl_after_vote")
+                if isinstance(ttrl_stats, dict):
+                    ttrl = ttrl_stats
     except Exception as e:
         status = "failed"
         error = f"{type(e).__name__}: {e}"
@@ -264,6 +154,7 @@ def run_single_combination(
         "status": status,
         "duration_sec": duration,
         "score": score,
+        "ttrl_after_vote": ttrl,
         "submission_path": submission_path,
         "error": error,
         "run_id": run_meta_run_id,
