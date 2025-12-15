@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from contextlib import suppress
+from contextlib import suppress, contextmanager
 from dataclasses import dataclass, replace
 import copy
 import glob
@@ -42,6 +42,16 @@ try:
     from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
     from .refine_utils import ensure_general_prompt_prefix
     from .span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
+    from .trm import (
+        TrmModule,
+        TrmDecoderModule,
+        TrmSettings,
+        build_trm_settings_from_config,
+        load_trm,
+        load_trm_decoder,
+        trm_generate,
+        trm_decoder_generate,
+    )
     from .transformations import mix_augms
     from .quantization_utils import build_bitsandbytes_kwargs
 except Exception:
@@ -50,6 +60,16 @@ except Exception:
     from grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
     from refine_utils import ensure_general_prompt_prefix
     from span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
+    from trm import (
+        TrmModule,
+        TrmDecoderModule,
+        TrmSettings,
+        build_trm_settings_from_config,
+        load_trm,
+        load_trm_decoder,
+        trm_generate,
+        trm_decoder_generate,
+    )
     from transformations import mix_augms
     from quantization_utils import build_bitsandbytes_kwargs
 
@@ -73,6 +93,22 @@ _MP_DISABLED_MODELS: set[int] = set()
 
 
 _SPECIAL_TOKEN_PATTERN = re.compile(r"<\|[^>]+?\|>")
+
+
+@contextmanager
+def _mc_dropout_mode(model):
+    try:
+        was_training = bool(getattr(model, "training", False))
+    except Exception:
+        was_training = None
+    try:
+        if hasattr(model, "train"):
+            model.train()
+        yield
+    finally:
+        if was_training is not None and hasattr(model, "train"):
+            with suppress(Exception):
+                model.train(was_training)
 
 
 def _sanitize_model_text(text: str | None) -> str:
@@ -144,7 +180,22 @@ class GenerationConfig:
     diffusion_alg_temp: float | None = None
     coda_quality_profile: str | None = None
     coda_quality_presets: dict | None = None
+    dfs_min_prob: float | None = None
+    dfs_min_prob_greedy: float | None = None
+    dfs_max_expansions: int | None = None
+    dfs_suppress_tokens: tuple[int, ...] | None = None
+    mc_dropout_enabled: bool = False
+    mc_dropout_passes: int = 0
+    mc_dropout_seed: int | None = None
     # Graph decoding support removed.
+    # Refinement mode: "none", "span", "latent", "both" (latent=TRM)
+    refine_mode: str = "none"
+    # TRM (Tiny Recurrent Model) settings
+    trm_enabled: bool = False
+    trm_max_steps: int = 32
+    trm_n_latent: int = 6
+    trm_use_halt: bool = False
+    trm_halt_threshold: float = 0.99
 
 
 @dataclass
@@ -264,6 +315,122 @@ class RefineContext:
                 exc,
                 exc_info=True,
             )
+            return texts_batch, None
+
+
+@dataclass
+class TrmContext:
+    """Context for TRM iterative inference (x/y/z recursion)."""
+
+    enabled: bool
+    trm: TrmModule | None = None
+    trm_decoder: TrmDecoderModule | None = None  # New decoder module (simple GRU)
+    settings: TrmSettings | None = None
+    generation: GenerationConfig | None = None
+    worker_settings: dict[str, Any] | None = None
+
+    def emit_banner(self, rank: int) -> None:
+        if not self.enabled or self.worker_settings is None or self.settings is None:
+            return
+        if self.worker_settings.get("_trm_banner_emitted"):
+            return
+        self.worker_settings["_trm_banner_emitted"] = True
+        module_type = "decoder" if self.trm_decoder is not None else "attention"
+        print(
+            f"[Rank {rank}] TRM enabled (type={module_type}, max_steps={self.settings.max_steps}, "
+            f"n_latent={self.settings.n_latent}, use_halt={self.settings.use_halt}, "
+            f"threshold={self.settings.halt_threshold})",
+            flush=True,
+        )
+
+    def apply(
+        self,
+        model,
+        tokenizer,
+        device,
+        prompts: list[str],
+        texts_batch: list[list[str]],
+        adaptive_cfg: AdaptiveConfig,  # kept for signature compatibility
+    ) -> tuple[list[list[str]], dict[str, Any] | None]:
+        # Check if we have either the old or new TRM module
+        has_trm = self.trm is not None or self.trm_decoder is not None
+        if (
+            not self.enabled
+            or not self.worker_settings
+            or self.settings is None
+            or self.generation is None
+            or not has_trm
+            or not prompts
+        ):
+            return texts_batch, None
+
+        try:
+            max_gen = int(self.generation.max_generation_length)
+
+            # Determine which module to use and get max length
+            if self.trm_decoder is not None:
+                max_len = getattr(getattr(self.trm_decoder, "pos_emb", None), "num_embeddings", None)
+            else:
+                max_len = getattr(getattr(self.trm, "pos_emb", None), "num_embeddings", None)
+
+            if isinstance(max_len, int) and max_len > 0:
+                max_gen = min(max_gen, max_len)
+
+            with torch.no_grad(), _maybe_autocast(self.generation.use_mixed_precision):
+                # Use the appropriate generate function
+                if self.trm_decoder is not None:
+                    trm_texts = trm_decoder_generate(
+                        base_model=model,
+                        trm_decoder=self.trm_decoder,
+                        tokenizer=tokenizer,
+                        prompts=prompts,
+                        device=device,
+                        max_input_length=int(self.generation.max_input_length),
+                        max_generation_length=max_gen,
+                        num_return_sequences=1,
+                    )
+                else:
+                    trm_texts = trm_generate(
+                        base_model=model,
+                        trm=self.trm,
+                        tokenizer=tokenizer,
+                        prompts=prompts,
+                        device=device,
+                        max_input_length=int(self.generation.max_input_length),
+                        max_generation_length=max_gen,
+                        num_return_sequences=1,
+                    )
+
+            replaced = 0
+            skipped_unparseable = 0
+            merged: list[list[str]] = []
+            for idx, baseline in enumerate(texts_batch):
+                trm_text = trm_texts[idx][0] if idx < len(trm_texts) and trm_texts[idx] else ""
+                trm_text = _sanitize_model_text(trm_text)
+                if trm_text and output_to_grid(trm_text) is not None:
+                    replaced += 1
+                    keep_tail = list(baseline[1:]) if baseline else []
+                    out = [trm_text] + keep_tail
+                else:
+                    skipped_unparseable += 1
+                    out = list(baseline) if baseline else []
+                # Deduplicate while preserving order
+                seen: set[str] = set()
+                deduped: list[str] = []
+                for t in out:
+                    if t in seen:
+                        continue
+                    seen.add(t)
+                    deduped.append(t)
+                merged.append(deduped)
+            debug_info = {
+                "replaced_first": replaced,
+                "skipped_unparseable": skipped_unparseable,
+                "total": len(texts_batch),
+            }
+            return merged, debug_info
+        except Exception as exc:
+            logger.warning("TRM inference pass failed; using drafts. Error: %s", exc, exc_info=True)
             return texts_batch, None
 
 
@@ -990,6 +1157,275 @@ def multipredict_causal_lm(
     return [decoded[i * nrs : (i + 1) * nrs] for i in range(len(prompts_for_batch))]
 
 
+def _dfs_generate_single(
+    model,
+    tokenizer,
+    encoder_input_ids: torch.Tensor,
+    encoder_attention: torch.Tensor,
+    cfg: GenerationConfig,
+) -> list[str] | None:
+    """Depth-first search decoding inspired by the ARC Prize 2024 solution from Daniel Franzen & Jan Disselhoff (The ARChitects)."""
+    # Reference: https://www.kaggle.com/code/dfranzen/arc-prize-2024-solution-by-the-architects
+    min_prob = cfg.dfs_min_prob
+    if min_prob is None or min_prob <= 0.0 or cfg.max_generation_length <= 0:
+        return None
+
+    eos_token_id = tokenizer.eos_token_id if tokenizer.eos_token_id is not None else getattr(model.config, "eos_token_id", None)
+    if eos_token_id is None:
+        return None
+
+    temperature = cfg.temperature if cfg.temperature and cfg.temperature > 0 else 1.0
+    max_score = -math.log(max(min_prob, 1e-8))
+    greedy_prob = cfg.dfs_min_prob_greedy if cfg.dfs_min_prob_greedy is not None else min_prob
+    max_score_greedy = max_score if greedy_prob is None else max(max_score, -math.log(max(greedy_prob, 1e-8)))
+    max_nodes = int(cfg.dfs_max_expansions) if cfg.dfs_max_expansions else None
+    suppress_tokens = set(int(t) for t in (cfg.dfs_suppress_tokens or ()) if t is not None)
+    if tokenizer.pad_token_id is not None:
+        suppress_tokens.add(int(tokenizer.pad_token_id))
+
+    device = encoder_input_ids.device
+    results: list[tuple[float, list[int]]] = []
+    expansions = 0
+    is_encoder_decoder = bool(getattr(model.config, "is_encoder_decoder", False))
+
+    def _is_shape_mismatch_error(exc: Exception) -> bool:
+        msg = str(exc).lower()
+        return "size of tensor" in msg and "must match" in msg
+
+    # Trim any right padding from the prompt to keep cache/mask lengths aligned.
+    if encoder_attention is not None and encoder_attention.numel():
+        prompt_len = int(encoder_attention.sum().item())
+        if prompt_len > 0 and prompt_len < encoder_input_ids.shape[0]:
+            encoder_input_ids = encoder_input_ids[:prompt_len]
+            encoder_attention = encoder_attention[:prompt_len]
+
+    prompt_attention_mask = encoder_attention.unsqueeze(0) if encoder_attention is not None else None
+
+    with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+        if is_encoder_decoder:
+            enc_out = model.get_encoder()(
+                input_ids=encoder_input_ids.unsqueeze(0),
+                attention_mask=encoder_attention.unsqueeze(0),
+                return_dict=True,
+            )
+            start_token_id = getattr(model.config, "decoder_start_token_id", None)
+            if start_token_id is None:
+                start_token_id = getattr(model.config, "bos_token_id", None)
+            if start_token_id is None and tokenizer.pad_token_id is not None:
+                start_token_id = tokenizer.pad_token_id
+            if start_token_id is None:
+                start_token_id = eos_token_id
+            decoder_start_token_id = int(start_token_id)
+            decoder_input_ids = torch.tensor([[decoder_start_token_id]], device=device, dtype=torch.long)
+            decoder_attention_mask = torch.ones_like(decoder_input_ids, device=device)
+            outputs = model(
+                encoder_outputs=enc_out,
+                attention_mask=encoder_attention.unsqueeze(0),
+                decoder_input_ids=decoder_input_ids,
+                decoder_attention_mask=decoder_attention_mask,
+                use_cache=True,
+                return_dict=True,
+            )
+            logits = outputs.logits[:, -1, :]
+            past = outputs.past_key_values
+            stack: list[tuple[float, list[int], torch.Tensor, Any, torch.Tensor, int]] = [
+                (0.0, [], logits, past, decoder_attention_mask, int(cfg.max_generation_length))
+            ]
+            encoder_kwargs = {"encoder_outputs": enc_out, "attention_mask": encoder_attention.unsqueeze(0)}
+        else:
+            attention_mask = encoder_attention.unsqueeze(0)
+            outputs = model(
+                input_ids=encoder_input_ids.unsqueeze(0),
+                attention_mask=attention_mask,
+                use_cache=True,
+                return_dict=True,
+            )
+            logits = outputs.logits[:, -1, :]
+            past = outputs.past_key_values
+            stack = [(0.0, [], logits, past, attention_mask, int(cfg.max_generation_length))]
+            encoder_kwargs = {}
+
+        while stack:
+            score, tokens, logits, past, attn_mask, steps_remaining = stack.pop()
+            expansions += 1
+            if max_nodes and expansions > max_nodes:
+                break
+
+            log_probs = torch.nn.functional.log_softmax(logits / temperature, dim=-1).squeeze(0)
+            if not torch.isfinite(log_probs).all():
+                log_probs = torch.nan_to_num(log_probs, nan=-1e4, neginf=-1e4, posinf=0.0)
+            greedy_idx = int(torch.argmax(log_probs).item())
+
+            base_thresh = -(max_score - score)
+            greedy_thresh = -(max_score_greedy - score)
+            candidate_indices = torch.nonzero(log_probs >= base_thresh, as_tuple=False).flatten().tolist()
+            if log_probs[greedy_idx] >= greedy_thresh and greedy_idx not in candidate_indices:
+                candidate_indices.append(greedy_idx)
+
+            if cfg.top_k and cfg.top_k > 0:
+                candidate_indices = sorted(candidate_indices, key=lambda i: float(log_probs[i]), reverse=True)[: int(cfg.top_k)]
+            else:
+                candidate_indices = sorted(candidate_indices, key=lambda i: float(log_probs[i]), reverse=True)
+
+            for idx in candidate_indices:
+                if idx in suppress_tokens:
+                    continue
+                next_score = score - float(log_probs[idx].item())
+                allow = max_score_greedy if idx == greedy_idx else max_score
+                if next_score > allow:
+                    continue
+                next_tokens = tokens + [idx]
+                if idx == eos_token_id or steps_remaining <= 1:
+                    results.append((next_score, next_tokens))
+                    continue
+
+                if is_encoder_decoder:
+                    new_decoder_mask = torch.cat(
+                        [attn_mask, torch.ones((1, 1), device=device, dtype=attn_mask.dtype)],
+                        dim=1,
+                    )
+                    try:
+                        out = model(
+                            decoder_input_ids=torch.tensor([[idx]], device=device),
+                            decoder_attention_mask=new_decoder_mask,
+                            past_key_values=past,
+                            use_cache=True,
+                            return_dict=True,
+                            **encoder_kwargs,
+                        )
+                    except RuntimeError as exc:
+                        if not _is_shape_mismatch_error(exc):
+                            raise
+                        # Rebuild the full decoded prefix to realign cache shapes.
+                        full_decoder_ids = torch.tensor(
+                            [[decoder_start_token_id] + next_tokens],
+                            device=device,
+                            dtype=torch.long,
+                        )
+                        new_decoder_mask = torch.ones_like(full_decoder_ids, device=device)
+                        out = model(
+                            decoder_input_ids=full_decoder_ids,
+                            decoder_attention_mask=new_decoder_mask,
+                            use_cache=True,
+                            return_dict=True,
+                            **encoder_kwargs,
+                        )
+                else:
+                    new_attn_mask = torch.cat(
+                        [attn_mask, torch.ones((1, 1), device=device, dtype=attn_mask.dtype)],
+                        dim=1,
+                    )
+                    try:
+                        out = model(
+                            input_ids=torch.tensor([[idx]], device=device),
+                            attention_mask=new_attn_mask,
+                            past_key_values=past,
+                            use_cache=True,
+                            return_dict=True,
+                        )
+                        new_decoder_mask = new_attn_mask
+                    except RuntimeError as exc:
+                        if not _is_shape_mismatch_error(exc):
+                            raise
+                        # Re-run without incremental cache to recover from shape drift.
+                        gen_tokens = torch.tensor([next_tokens], device=device, dtype=torch.long)
+                        full_ids = torch.cat([encoder_input_ids.unsqueeze(0), gen_tokens], dim=1)
+                        if prompt_attention_mask is not None:
+                            new_decoder_mask = torch.cat(
+                                [
+                                    prompt_attention_mask,
+                                    torch.ones(
+                                        (1, gen_tokens.shape[1]),
+                                        device=device,
+                                        dtype=prompt_attention_mask.dtype,
+                                    ),
+                                ],
+                                dim=1,
+                            )
+                        else:
+                            new_decoder_mask = None
+                        out = model(
+                            input_ids=full_ids,
+                            attention_mask=new_decoder_mask,
+                            use_cache=True,
+                            return_dict=True,
+                        )
+
+                next_logits = out.logits[:, -1, :]
+                next_past = out.past_key_values
+                stack.append((next_score, next_tokens, next_logits, next_past, new_decoder_mask, steps_remaining - 1))
+
+    if not results:
+        return None
+    nrs = max(1, int(cfg.num_return_sequences))
+    results.sort(key=lambda x: x[0])
+    decoded = [tokenizer.decode(tokens, skip_special_tokens=True).strip() for _, tokens in results[:nrs]]
+    return decoded if decoded else None
+
+
+def multipredict_dfs(
+    model,
+    tokenizer,
+    device,
+    prompts_for_batch,
+    *,
+    generation: GenerationConfig | None = None,
+    payloads_for_batch: list[dict[str, Any]] | None = None,
+):
+    if not prompts_for_batch:
+        return []
+    cfg = generation or GenerationConfig()
+    try:
+        tokenized = tokenizer(
+            prompts_for_batch,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=cfg.max_input_length,
+        )
+        input_ids = tokenized.input_ids.to(device)
+        attention_mask = tokenized.attention_mask.to(device) if "attention_mask" in tokenized else None
+    except Exception as exc:
+        logger.error(f"Tokenize fail (dfs): {exc}")
+        empty = [""] * int(cfg.num_return_sequences)
+        return [empty for _ in prompts_for_batch]
+
+    if attention_mask is None:
+        attention_mask = torch.ones_like(input_ids, dtype=torch.long, device=device)
+
+    outputs: list[list[str]] = []
+    for idx in range(len(prompts_for_batch)):
+        try:
+            decoded = _dfs_generate_single(
+                model,
+                tokenizer,
+                encoder_input_ids=input_ids[idx],
+                encoder_attention=attention_mask[idx],
+                cfg=cfg,
+            )
+        except Exception as exc:  # defensive fallback if DFS blows up
+            logger.warning(f"DFS decode failed; falling back to standard generation. Err: {exc}")
+            decoded = None
+        if decoded is None or len(decoded) < int(cfg.num_return_sequences):
+            # Fallback to standard generation if DFS pruned everything
+            fallback_cfg = replace(
+                cfg,
+                generation_mode="standard",
+                dfs_min_prob=None,
+                dfs_min_prob_greedy=None,
+            )
+            decoded = multipredict(
+                model,
+                tokenizer,
+                device,
+                [prompts_for_batch[idx]],
+                generation=fallback_cfg,
+                payloads_for_batch=payloads_for_batch[idx : idx + 1] if payloads_for_batch else None,
+            )[0]
+        outputs.append(decoded)
+    return outputs
+
+
 def multipredict(
     model,
     tokenizer,
@@ -1004,6 +1440,16 @@ def multipredict(
     cfg = generation or GenerationConfig()
     if cfg.generation_mode == "diffusion":
         return multipredict_coda(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=cfg,
+            payloads_for_batch=payloads_for_batch,
+        )
+    use_dfs = cfg.generation_mode == "dfs" and cfg.dfs_min_prob is not None and cfg.dfs_min_prob > 0.0
+    if use_dfs:
+        return multipredict_dfs(
             model,
             tokenizer,
             device,
@@ -1085,6 +1531,37 @@ def multipredict_adaptive(
 ):
     if not prompts_for_batch:
         return []
+    if generation.mc_dropout_enabled and generation.mc_dropout_passes:
+        return _multipredict_mc_dropout(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=generation,
+            adaptive=adaptive,
+            payloads_for_batch=payloads_for_batch,
+        )
+    return _multipredict_adaptive_single(
+        model,
+        tokenizer,
+        device,
+        prompts_for_batch,
+        generation=generation,
+        adaptive=adaptive,
+        payloads_for_batch=payloads_for_batch,
+    )
+
+
+def _multipredict_adaptive_single(
+    model,
+    tokenizer,
+    device,
+    prompts_for_batch,
+    *,
+    generation: GenerationConfig,
+    adaptive: AdaptiveConfig | None = None,
+    payloads_for_batch: list[dict[str, Any]] | None = None,
+):
     adaptive = adaptive or AdaptiveConfig()
     current_generation = generation
     cur_bs = len(prompts_for_batch)
@@ -1155,6 +1632,49 @@ def multipredict_adaptive(
                 continue
             raise
     return outputs
+
+
+def _multipredict_mc_dropout(
+    model,
+    tokenizer,
+    device,
+    prompts_for_batch,
+    *,
+    generation: GenerationConfig,
+    adaptive: AdaptiveConfig | None = None,
+    payloads_for_batch: list[dict[str, Any]] | None = None,
+):
+    passes = max(1, int(generation.mc_dropout_passes or 0))
+    seed_base = generation.mc_dropout_seed
+    base_generation = replace(generation, mc_dropout_enabled=False, mc_dropout_passes=0)
+    aggregated: list[list[str]] = [[] for _ in prompts_for_batch]
+
+    with _mc_dropout_mode(model):
+        for pass_idx in range(passes):
+            if seed_base is not None:
+                try:
+                    seed_value = int(seed_base + pass_idx)
+                    torch.manual_seed(seed_value)
+                    if torch.cuda.is_available():
+                        torch.cuda.manual_seed_all(seed_value)
+                except Exception:
+                    pass
+
+            pass_outputs = _multipredict_adaptive_single(
+                model,
+                tokenizer,
+                device,
+                prompts_for_batch,
+                generation=base_generation,
+                adaptive=adaptive,
+                payloads_for_batch=payloads_for_batch,
+            )
+
+            for idx, seqs in enumerate(pass_outputs):
+                if idx >= len(aggregated):
+                    break
+                aggregated[idx].extend(list(seqs))
+    return aggregated
 
 
 def _handle_oom_generation_error(
@@ -1286,6 +1806,23 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
     presets_copy = copy.deepcopy(presets_raw) if isinstance(presets_raw, dict) else None
     coda_profile = worker_settings.get("coda_quality_profile")
     coda_profile = str(coda_profile).strip().lower() if coda_profile else None
+    dfs_suppress_raw = worker_settings.get("dfs_suppress_tokens")
+    if isinstance(dfs_suppress_raw, (list, tuple, set)):
+        dfs_suppress_tokens = tuple(int(tok) for tok in dfs_suppress_raw if tok is not None)
+    elif dfs_suppress_raw is None:
+        dfs_suppress_tokens = None
+    else:
+        token_val = _safe_int(dfs_suppress_raw, None)
+        dfs_suppress_tokens = None if token_val is None else (int(token_val),)
+    mc_dropout_cfg = worker_settings.get("mc_dropout") if isinstance(worker_settings, dict) else None
+    mc_dropout_enabled = bool(worker_settings.get("mc_dropout_enabled", False))
+    mc_dropout_passes = _safe_int(worker_settings.get("mc_dropout_passes"), 0)
+    mc_dropout_seed = _safe_int(worker_settings.get("mc_dropout_seed"), None)
+    if isinstance(mc_dropout_cfg, dict):
+        mc_dropout_enabled = bool(mc_dropout_cfg.get("enabled", mc_dropout_enabled))
+        mc_dropout_passes = _safe_int(mc_dropout_cfg.get("passes"), mc_dropout_passes)
+        mc_dropout_seed = _safe_int(mc_dropout_cfg.get("seed", mc_dropout_seed), mc_dropout_seed)
+
     generation = GenerationConfig(
         num_beams=_safe_int(worker_settings.get("num_beams", 1), 1),
         num_return_sequences=_safe_int(worker_settings.get("num_return_sequences", 1), 1),
@@ -1308,7 +1845,20 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         diffusion_alg_temp=_safe_float(worker_settings.get("diffusion_alg_temp"), None),
         coda_quality_profile=coda_profile,
         coda_quality_presets=presets_copy,
+        dfs_min_prob=_safe_float(worker_settings.get("dfs_min_prob"), None),
+        dfs_min_prob_greedy=_safe_float(worker_settings.get("dfs_min_prob_greedy"), None),
+        dfs_max_expansions=_safe_int(worker_settings.get("dfs_max_expansions"), None),
+        dfs_suppress_tokens=dfs_suppress_tokens,
+        mc_dropout_enabled=mc_dropout_enabled,
+        mc_dropout_passes=max(0, mc_dropout_passes or 0),
+        mc_dropout_seed=mc_dropout_seed,
     )
+
+    if generation_mode != "dfs":
+        generation.dfs_min_prob = None
+        generation.dfs_min_prob_greedy = None
+        generation.dfs_max_expansions = None
+        generation.dfs_suppress_tokens = None
 
     if generation.generation_mode == "diffusion":
         presets = generation.coda_quality_presets or {}
@@ -1652,6 +2202,95 @@ def _build_refine_context(
     )
 
 
+def _build_trm_context(
+    worker_settings: dict[str, Any],
+    base_generation: GenerationConfig,
+    *,
+    model,
+    model_path: str,
+    device: torch.device,
+    rank: int,
+) -> TrmContext:
+    """Build TRM inference context from worker settings and load weights."""
+    refine_mode = str(worker_settings.get("refine_mode", "none")).lower()
+    if refine_mode not in ("latent", "both"):
+        return TrmContext(enabled=False)
+
+    trm_cfg = worker_settings.get("trm", {}) if isinstance(worker_settings, dict) else {}
+    trm_settings = build_trm_settings_from_config({"inference": {"trm": trm_cfg}}, section="inference")
+    if not trm_settings.enabled:
+        return TrmContext(enabled=False)
+
+    hidden_size = getattr(getattr(model, "config", None), "d_model", None) or getattr(getattr(model, "config", None), "hidden_size", None)
+    if hidden_size is None:
+        if rank == 0:
+            print("[Rank 0] TRM enabled but could not infer model hidden size; skipping TRM.", flush=True)
+        return TrmContext(enabled=False)
+
+    # Check if we should use the new decoder module
+    use_decoder_module = getattr(trm_settings, "use_decoder_module", False)
+
+    if use_decoder_module:
+        # Try to load the new TRM decoder module
+        vocab_size = getattr(getattr(model, "config", None), "vocab_size", None)
+        if vocab_size is None:
+            if rank == 0:
+                print("[Rank 0] TRM decoder enabled but could not infer vocab_size; skipping TRM.", flush=True)
+            return TrmContext(enabled=False)
+
+        trm_decoder_loaded = load_trm_decoder(
+            model_path,
+            device=device,
+            hidden_size=int(hidden_size),
+            vocab_size=int(vocab_size),
+        )
+        if trm_decoder_loaded is None:
+            if rank == 0:
+                print(f"[Rank 0] TRM decoder enabled but `{model_path}/trm_decoder_state.pt` not found; skipping TRM.", flush=True)
+            return TrmContext(enabled=False)
+        if rank == 0:
+            print(f"[Rank 0] Loaded TRM decoder weights from {model_path}/trm_decoder_state.pt", flush=True)
+
+        # Apply inference-time overrides
+        trm_decoder_loaded.settings.enabled = True
+        trm_decoder_loaded.settings.n_latent = int(trm_settings.n_latent)
+        trm_decoder_loaded.settings.max_steps = int(trm_settings.max_steps)
+        trm_decoder_loaded.settings.use_halt = bool(trm_settings.use_halt)
+        trm_decoder_loaded.settings.halt_threshold = float(trm_settings.halt_threshold)
+
+        return TrmContext(
+            enabled=True,
+            trm_decoder=trm_decoder_loaded,
+            settings=trm_decoder_loaded.settings,
+            generation=base_generation,
+            worker_settings=worker_settings,
+        )
+
+    # Use original attention-based TRM module
+    trm_loaded = load_trm(model_path, device=device, hidden_size=int(hidden_size))
+    if trm_loaded is None:
+        if rank == 0:
+            print(f"[Rank 0] TRM enabled but `{model_path}/trm_state.pt` not found; skipping TRM.", flush=True)
+        return TrmContext(enabled=False)
+    if rank == 0:
+        print(f"[Rank 0] Loaded TRM weights from {model_path}/trm_state.pt", flush=True)
+
+    # Allow inference-time overrides for runtime knobs (architecture comes from saved weights).
+    trm_loaded.settings.enabled = True
+    trm_loaded.settings.n_latent = int(trm_settings.n_latent)
+    trm_loaded.settings.max_steps = int(trm_settings.max_steps)
+    trm_loaded.settings.use_halt = bool(trm_settings.use_halt)
+    trm_loaded.settings.halt_threshold = float(trm_settings.halt_threshold)
+
+    return TrmContext(
+        enabled=True,
+        trm=trm_loaded,
+        settings=trm_loaded.settings,
+        generation=base_generation,
+        worker_settings=worker_settings,
+    )
+
+
 def _execute_inference_batches(
     batches: list[list[tuple[dict[str, Any], str]]],
     model,
@@ -1663,10 +2302,15 @@ def _execute_inference_batches(
     preview_controller: PreviewController,
     worker_settings: dict[str, Any],
     rank: int,
+    trm_context: TrmContext | None = None,
 ) -> dict[tuple[str, int], list[str]]:
     texts_map: dict[tuple[str, int], list[str]] = {}
-    iterator = tqdm.tqdm(batches, desc="Global batches", unit="batch") if rank == 0 else batches
-    for batch in iterator:
+    refine_mode = str(worker_settings.get("refine_mode", "none")).lower()
+    use_tqdm = bool(rank == 0 and getattr(sys.stderr, "isatty", lambda: False)())
+    iterator = enumerate(batches, start=1)
+    if use_tqdm:
+        iterator = tqdm.tqdm(iterator, total=len(batches), desc="Global batches", unit="batch")
+    for batch_idx, batch in iterator:
         payloads = [payload for (payload, _) in batch]
         prompts = [prompt for (_, prompt) in batch]
         texts_batch = multipredict_adaptive(
@@ -1679,16 +2323,45 @@ def _execute_inference_batches(
             payloads_for_batch=payloads,
         )
         baseline_batch = [row[:] for row in texts_batch]
-        refine_inputs = _prepare_refine_inputs(refine_context, baseline_batch, texts_batch)
 
-        refined_batch, debug_prompts = refine_context.apply(
-            model,
-            tokenizer,
-            device,
-            prompts,
-            refine_inputs,
-            adaptive_cfg,
-        )
+        # Stage 1: TRM inference (if refine_mode is "latent" or "both")
+        if refine_mode in ("latent", "both") and trm_context is not None and trm_context.enabled:
+            if rank == 0:
+                trm_settings = getattr(trm_context, "settings", None)
+                step_desc = ""
+                if trm_settings is not None:
+                    step_desc = f", max_steps={getattr(trm_settings, 'max_steps', None)}, n_latent={getattr(trm_settings, 'n_latent', None)}"
+                print(
+                    f"[Rank {rank}] TRM running for batch {batch_idx}/{len(batches)} "
+                    f"(prompts={len(prompts)}){step_desc}...",
+                    flush=True,
+                )
+                t0 = time.time()
+            texts_batch, _trm_debug_info = trm_context.apply(
+                model,
+                tokenizer,
+                device,
+                prompts,
+                texts_batch,
+                adaptive_cfg,
+            )
+            if rank == 0:
+                elapsed_s = time.time() - t0
+                print(f"[Rank {rank}] TRM done in {elapsed_s:.2f}s", flush=True)
+
+        # Stage 2: Span corruption refinement (if refine_mode is "span" or "both")
+        refine_inputs = _prepare_refine_inputs(refine_context, baseline_batch, texts_batch)
+        if refine_mode in ("span", "both"):
+            refined_batch, debug_prompts = refine_context.apply(
+                model,
+                tokenizer,
+                device,
+                prompts,
+                refine_inputs,
+                adaptive_cfg,
+            )
+        else:
+            refined_batch, debug_prompts = texts_batch, None
         if refine_context.enabled:
             if not refine_context.replace_original:
                 merged_batch: list[list[str]] = []
@@ -1762,7 +2435,28 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
 
         generation_cfg, adaptive_cfg = _build_generation_configs(worker_settings)
         refine_context = _build_refine_context(worker_settings, generation_cfg)
+        trm_context = _build_trm_context(
+            worker_settings,
+            generation_cfg,
+            model=model,
+            model_path=str(model_path_for_worker),
+            device=device,
+            rank=rank,
+        )
         preview_controller = _build_preview_controller(worker_settings, rank)
+
+        if rank == 0:
+            refine_mode = str(worker_settings.get("refine_mode", "none")).lower()
+            if refine_mode in ("latent", "both"):
+                trm_cfg = worker_settings.get("trm", {})
+                enabled_flag = isinstance(trm_cfg, dict) and bool(trm_cfg.get("enabled", False))
+                if not enabled_flag:
+                    print(
+                        "[Rank 0] TRM requested via refine_mode but `trm.enabled` is false/missing; skipping TRM.",
+                        flush=True,
+                    )
+                elif trm_context.enabled:
+                    print("[Rank 0] TRM enabled.", flush=True)
 
         eval_bs = int(worker_settings.get("eval_batch_size", 16))
         use_dynamic = bool(worker_settings.get("use_dynamic_batching", False))
@@ -1778,6 +2472,8 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         batches = _build_batches_global(all_items, use_dynamic, max_tok_batch, eval_bs)
 
         refine_context.emit_banner(rank)
+        if trm_context.enabled:
+            trm_context.emit_banner(rank)
         texts_map = _execute_inference_batches(
             batches,
             model,
@@ -1789,6 +2485,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             preview_controller,
             worker_settings,
             rank,
+            trm_context=trm_context,
         )
 
         worker_predictions_map = _assemble_predictions(registry, texts_map)
