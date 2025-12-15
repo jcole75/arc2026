@@ -33,6 +33,7 @@ Evaluates submission against ground truth solutions when available.
 from __future__ import annotations
 
 from datetime import datetime
+import math
 import json
 import os
 from pathlib import Path
@@ -54,9 +55,11 @@ MAX_ATTEMPTS = 5  # support up to top-5
 
 
 def _base_task_id(task_key: str) -> str:
-    """Return base task id (strip trailing '_N' if present)."""
+    """Return base task id (strip trailing '_N' if present, except for ARC-style 'task_N')."""
     parts = task_key.rsplit("_", 1)
-    return parts[0] if len(parts) == 2 and parts[1].isdigit() else task_key
+    if len(parts) == 2 and parts[1].isdigit() and parts[0] != "task":
+        return parts[0]
+    return task_key
 
 
 def _avg(values: list[float]) -> float:
@@ -130,25 +133,32 @@ def load_solutions(solutions_path: str) -> dict | None:
         return None
 
 
-def calculate_average_correct_position(
+def calculate_correct_position_stats(
     vote_metadata: dict, solutions: dict, attempted_task_keys: list[str]
-) -> float | None:
+) -> dict[str, float | None]:
     """
-    Average (1-indexed) position of correct answers in vote rankings.
+    Calculate position statistics for correct answers in vote rankings.
+    Returns dict with 'average' and 'median' positions (1-indexed).
+    Only includes items where correct answer was found in predictions.
     Uses string equality only (no eval for safety/perf).
     """
     if not vote_metadata or not solutions:
-        return None
+        return {"average": None, "median": None}
 
     attempted_bases = {_base_task_id(k) for k in attempted_task_keys}
     positions: list[int] = []
 
     for task_id in attempted_bases:
         solution_data = solutions.get(task_id)
-        if not solution_data or "test" not in solution_data:
+        if not solution_data:
             continue
 
-        for idx, correct_output in enumerate(solution_data["test"]):
+        # Handle both formats: list of grids or dict with "test" key
+        correct_outputs = solution_data["test"] if isinstance(solution_data, dict) and "test" in solution_data else solution_data
+        if not isinstance(correct_outputs, list):
+            continue
+
+        for idx, correct_output in enumerate(correct_outputs):
             task_key_for_item = f"{task_id}_{idx}"
             votes = vote_metadata.get(task_key_for_item, {}).get("vote_counts", {})
             if not votes:
@@ -161,7 +171,19 @@ def calculate_average_correct_position(
                     positions.append(pos)
                     break
 
-    return _avg(positions) if positions else None
+    if not positions:
+        return {"average": None, "median": None}
+
+    avg = _avg(positions)
+    # Calculate median
+    sorted_pos = sorted(positions)
+    n = len(sorted_pos)
+    if n % 2 == 1:
+        median = float(sorted_pos[n // 2])
+    else:
+        median = (sorted_pos[n // 2 - 1] + sorted_pos[n // 2]) / 2.0
+
+    return {"average": avg, "median": median}
 
 
 # ------------------------------- Core scoring -------------------------------
@@ -384,14 +406,22 @@ def score_submission(
             "average_weight_per_item": (w_sum / len(stats["weights"])) if stats["weights"] else 0.0,
         }
 
-    # optional: average correct answer position in vote rankings
+    # optional: correct answer position statistics in vote rankings
     if vote_metadata:
-        avg_pos = calculate_average_correct_position(vote_metadata, solutions, attempted_task_keys)
-        if avg_pos is not None:
-            overall_stats["average_correct_answer_position"] = avg_pos
-            print(f"📍 Average correct answer position calculated: {avg_pos:.2f}")
+        pos_stats = calculate_correct_position_stats(vote_metadata, solutions, attempted_task_keys)
+        if pos_stats["average"] is not None:
+            overall_stats["average_correct_answer_position"] = pos_stats["average"]
+            overall_stats["median_correct_answer_position"] = pos_stats["median"]
+            print(f"📍 Correct answer position - avg: {pos_stats['average']:.2f}, median: {pos_stats['median']:.1f}")
         else:
-            print("⚠️ Average correct answer position calculation returned None")
+            print("⚠️ Correct answer position calculation returned None")
+
+    # Store overall_stats in config for immediate access by implicit grid search
+    try:
+        from . import config as config_mod
+        config_mod._LAST_OVERALL_STATS = overall_stats.copy()
+    except Exception:
+        pass
 
     result = {
         "task_results": task_results,
@@ -446,7 +476,10 @@ def print_scoring_summary(scoring_results: dict):
         f"  • Pixel Accuracy (Top-2): {stats['attempted_pixel_accuracy_top2']:.3f} ({stats['attempted_pixel_accuracy_top2'] * 100:.1f}%)"
     )
     if "average_correct_answer_position" in stats:
-        print(f"  • Average correct answer position: {stats['average_correct_answer_position']:.1f} (1=highest votes)")
+        avg_pos = stats['average_correct_answer_position']
+        median_pos = stats.get('median_correct_answer_position')
+        median_str = f", median: {median_pos:.1f}" if median_pos is not None else ""
+        print(f"  • Correct answer position: avg {avg_pos:.2f}{median_str} (1=highest votes)")
 
     print("\n🌍 Overall Accuracy (All Tasks):")
     o1 = int(stats["overall_top1_score"] * stats["total_tasks"])
@@ -678,9 +711,12 @@ def visualize_sorted_tasks_by_pixel_accuracy(
     tasks = scoring_results["task_results"]
     sorted_tasks = sorted(tasks, key=lambda x: (not x["attempted"], -x["pixel_accuracy_top2"]))
 
+    import time as _time
+
     print(f"\n🎨 TOP {min(top_n, len(sorted_tasks))} TASKS (ATTEMPTED FIRST, THEN BY PIXEL ACCURACY)")
     print("=" * 80)
 
+    viz_start_total = _time.perf_counter()
     for i, tr in enumerate(sorted_tasks[:top_n]):
         task_id = tr["task_id"]
         pix = tr["pixel_accuracy_top2"]
@@ -696,15 +732,20 @@ def visualize_sorted_tasks_by_pixel_accuracy(
         if isinstance(task_data, dict) and (("train" in task_data) or ("test" in task_data)):
             save_as = os.path.join(plot_output_dir, f"rank_{i + 1}_task_{task_id}.png") if can_save else None
             try:
+                plot_start = _time.perf_counter()
                 plot_task_with_attempts(
                     task_data, task_id, submission_data, solutions_data, pix, i + 1, save_location=save_as
                 )
+                plot_elapsed = _time.perf_counter() - plot_start
+                print(f"   ⏱️ Visualization took {plot_elapsed:.2f}s")
             except Exception as e:
                 print(f"   ⚠️ Failed to visualize or save task {task_id}: {e}")
                 if "no display name" in str(e).lower() or "could not connect to display" in str(e).lower():
                     print("      Hint: This might be a headless environment. Plots are saved if possible.")
         else:
             print(f"   ⚠️ Task {task_id} not found or invalid in challenges data")
+    viz_total_elapsed = _time.perf_counter() - viz_start_total
+    print(f"\n⏱️ Total visualization time: {viz_total_elapsed:.2f}s")
 
     if can_save:
         html_path = generate_html_report(
@@ -753,10 +794,11 @@ def perform_granular_scoring(solutions_path: str, attempted_task_keys: list[str]
                 try:
                     make_submission(run_preds, attempted_task_keys, temp_submission_path)
                     run_scores = score_submission(temp_submission_path, solutions_path, attempted_task_keys)
-                    # Back-compat placeholders; detailed fields live inside run_scores['overall_stats']
-                    acc = run_scores.get("accuracy_percentage", 0)
-                    px = run_scores.get("pixel_accuracy_percentage", 0)
-                    solved = run_scores.get("solved_count", 0)
+                    # Extract from overall_stats
+                    stats = run_scores.get("overall_stats", {})
+                    acc = stats.get("attempted_top2_score", 0) * 100
+                    px = stats.get("attempted_pixel_accuracy_top2", 0) * 100
+                    solved = int(stats.get("attempted_top2_score", 0) * stats.get("attempted_tasks", 0))
                     print(
                         f"    Run {run_idx + 1}: {solved:2d}/{len(attempted_task_keys)} tasks ({acc:5.1f}%), Pixel: {px:5.1f}%"
                     )
@@ -779,9 +821,11 @@ def perform_granular_scoring(solutions_path: str, attempted_task_keys: list[str]
             try:
                 make_submission(model_preds, attempted_task_keys, temp_submission_path)
                 model_scores = score_submission(temp_submission_path, solutions_path, attempted_task_keys)
-                acc = model_scores.get("accuracy_percentage", 0)
-                px = model_scores.get("pixel_accuracy_percentage", 0)
-                solved = model_scores.get("solved_count", 0)
+                # Extract from overall_stats
+                stats = model_scores.get("overall_stats", {})
+                acc = stats.get("attempted_top2_score", 0) * 100
+                px = stats.get("attempted_pixel_accuracy_top2", 0) * 100
+                solved = int(stats.get("attempted_top2_score", 0) * stats.get("attempted_tasks", 0))
                 print(f"🔹 {model_name}: {solved:2d}/{len(attempted_task_keys)} tasks ({acc:5.1f}%), Pixel: {px:5.1f}%")
             finally:
                 os.unlink(temp_submission_path)
@@ -845,36 +889,40 @@ def score_if_solutions_available(
 
 # Shared minimal CSS/JS (unchanged behavior; compacted)
 _COMMON_CSS = """
-body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#333}
-.container{max-width:1400px;margin:0 auto;background:#fff;padding:30px;border-radius:10px;box-shadow:0 4px 6px rgba(0,0,0,.1)}
-.header{text-align:center;border-bottom:3px solid #4CAF50;padding-bottom:20px;margin-bottom:30px}
-.header h1{color:#2E7D32;margin:0;font-size:2.5em}.header .subtitle{color:#666;font-size:1.2em;margin:10px 0 5px 0;font-style:italic}
-.navigation{position:sticky;top:20px;background:#fff;padding:15px;border:2px solid #4CAF50;border-radius:10px;margin-bottom:20px;box-shadow:0 2px 4px rgba(0,0,0,.1)}
-.navigation a{color:#4CAF50;text-decoration:none;margin-right:15px;font-weight:700}.navigation a:hover{text-decoration:underline}
+:root{--bg:#f5f5f5;--card:#fff;--text:#333;--muted:#666;--border:#ddd;--shadow:rgba(0,0,0,.1);--nav-border:#4CAF50;--accent:#4CAF50;--accent-2:#667eea;--accent-3:#764ba2;--table-head:#667eea;--table-head-2:#764ba2;--chip:#f5f5f5;--chip-border:#eee;--diff-card:#fdfdfd}
+[data-theme='dark']{--bg:#111;--card:#1b1b1f;--text:#e6e6e6;--muted:#a0a0a0;--border:#2c2c34;--shadow:rgba(0,0,0,.3);--nav-border:#6dd3a6;--accent:#6dd3a6;--accent-2:#4e6aff;--accent-3:#7c4dff;--table-head:#4e6aff;--table-head-2:#7c4dff;--chip:#1f1f28;--chip-border:#2e2e38;--diff-card:#16161c}
+body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;margin:0;padding:20px;background:var(--bg);color:var(--text)}
+.container{max-width:1400px;margin:0 auto;background:var(--card);padding:30px;border-radius:10px;box-shadow:0 4px 6px var(--shadow)}
+.header{text-align:center;border-bottom:3px solid var(--accent);padding-bottom:20px;margin-bottom:30px}
+.header h1{color:var(--accent);margin:0;font-size:2.5em}.header .subtitle{color:var(--muted);font-size:1.2em;margin:10px 0 5px 0;font-style:italic}
+.navigation{position:sticky;top:20px;background:var(--card);padding:15px;border:2px solid var(--nav-border);border-radius:10px;margin-bottom:20px;box-shadow:0 2px 4px var(--shadow);display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.navigation a{color:var(--accent);text-decoration:none;margin-right:15px;font-weight:700}.navigation a:hover{text-decoration:underline}
+.theme-toggle{background:var(--accent);color:#fff;border:none;border-radius:20px;padding:6px 12px;font-weight:700;cursor:pointer;box-shadow:0 2px 4px var(--shadow)}
+.theme-toggle:hover{filter:brightness(1.05)}
 .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;margin-bottom:30px}
-.stats-card{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;padding:20px;border-radius:10px;box-shadow:0 4px 6px rgba(0,0,0,.1)}
+.stats-card{background:linear-gradient(135deg,var(--accent-2) 0%,var(--accent-3) 100%);color:#fff;padding:20px;border-radius:10px;box-shadow:0 4px 6px var(--shadow)}
 .stats-card h3{margin:0 0 15px 0;font-size:1.3em;border-bottom:2px solid rgba(255,255,255,.3);padding-bottom:10px}
 .stats-card .metric{display:flex;justify-content:space-between;margin:8px 0;font-size:1.1em}
 .position-stats{background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%)}
-.summary-section{margin:30px 0;padding:20px;background:#f8f9fa;border-left:5px solid #4CAF50;border-radius:0 10px 10px 0}
+.summary-section{margin:30px 0;padding:20px;background:var(--chip);border-left:5px solid var(--accent);border-radius:0 10px 10px 0;color:var(--text)}
 .task-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:30px;margin-top:30px}
-.task-card{background:#fff;border:2px solid #ddd;border-radius:10px;overflow:hidden;box-shadow:0 4px 6px rgba(0,0,0,.1);transition:.2s}
-.task-card:hover{transform:translateY(-5px);box-shadow:0 8px 15px rgba(0,0,0,.2)}
+.task-card{background:var(--card);border:2px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:0 4px 6px var(--shadow);transition:.2s}
+.task-card:hover{transform:translateY(-5px);box-shadow:0 8px 15px var(--shadow)}
 .task-header{background:linear-gradient(135deg,#74b9ff,#0984e3);color:#fff;padding:15px;font-weight:700;font-size:1.2em}
-.task-stats{padding:15px;background:#f8f9fa;border-bottom:1px solid #eee}
-.task-stats .stat{display:inline-block;margin-right:20px;margin-bottom:5px}.task-stats .stat .label{font-weight:700;color:#666}.task-stats .stat .value{color:#333;margin-left:5px}
-.task-image{text-align:center;padding:20px}.task-image img{max-width:100%;height:auto;border:1px solid #ddd;border-radius:5px}
+.task-stats{padding:15px;background:var(--chip);border-bottom:1px solid var(--border)}
+.task-stats .stat{display:inline-block;margin-right:20px;margin-bottom:5px}.task-stats .stat .label{font-weight:700;color:var(--muted)}.task-stats .stat .value{color:var(--text);margin-left:5px}
+.task-image{text-align:center;padding:20px}.task-image img{max-width:100%;height:auto;border:1px solid var(--border);border-radius:5px}
 .attempted{background:linear-gradient(135deg,#00b894,#55a3ff)}.not-attempted{background:linear-gradient(135deg,#fd79a8,#fdcb6e)}
 .score-high{color:#00b894;font-weight:700}.score-medium{color:#f39c12;font-weight:700}.score-low{color:#e74c3c;font-weight:700}
-.footer{text-align:center;margin-top:40px;padding:20px;border-top:2px solid #ddd;color:#666;font-size:.9em}
-.run-summary-table{width:100%;border-collapse:collapse;margin:20px 0;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 4px 6px rgba(0,0,0,.1)}
-.run-summary-table th{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;padding:12px 8px;text-align:center;font-weight:700;font-size:.8em}
-.run-summary-table td{padding:10px 6px;text-align:center;border-bottom:1px solid #eee;font-size:.8em}
-.run-summary-table tr:hover{background:#f8f9fa}.run-summary-table .checkpoint-name{text-align:left;font-weight:500;max-width:160px;min-width:140px}
-.run-summary-table .score-value{font-weight:700;color:#2E7D32}.delta-positive{color:#4CAF50;font-weight:700}.delta-negative{color:#f44336;font-weight:700}.delta-zero{color:#666}
-.vote-counts{margin:15px 0;padding:15px;background:#f8f9fa;border-radius:8px;border-left:4px solid #007bff}
+.footer{text-align:center;margin-top:40px;padding:20px;border-top:2px solid var(--border);color:var(--muted);font-size:.9em}
+.run-summary-table{width:100%;border-collapse:collapse;margin:20px 0;background:var(--card);border-radius:10px;overflow:hidden;box-shadow:0 4px 6px var(--shadow)}
+.run-summary-table th{background:linear-gradient(135deg,var(--table-head) 0%,var(--table-head-2) 100%);color:#fff;padding:12px 8px;text-align:center;font-weight:700;font-size:.8em}
+.run-summary-table td{padding:10px 6px;text-align:center;border-bottom:1px solid var(--border);font-size:.8em}
+.run-summary-table tr:hover{background:var(--chip)}.run-summary-table .checkpoint-name{text-align:left;font-weight:500;max-width:160px;min-width:140px}
+.run-summary-table .score-value{font-weight:700;color:#2E7D32}.delta-positive{color:#4CAF50;font-weight:700}.delta-negative{color:#f44336;font-weight:700}.delta-zero{color:var(--muted)}
+.vote-counts{margin:15px 0;padding:15px;background:var(--chip);border-radius:8px;border-left:4px solid #007bff}
 .vote-badge{padding:4px 8px;border-radius:12px;font-size:.85em;font-weight:700;cursor:pointer;transition:.2s;border:2px solid transparent}
-.vote-badge:hover{transform:scale(1.05);border-color:#333}
+.vote-badge:hover{transform:scale(1.05);border-color:var(--text)}
 .vote-badge.correct{background:#28a745;color:#fff;border-color:#1e7e34}
 .vote-badge.one-off{background:#6f42c1;color:#fff;border-color:#5a2d91}
 .vote-badge.two-off{background:#fd7e14;color:#fff;border-color:#e55100}
@@ -883,16 +931,48 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;margin:0;padding:20
 .vote-badge.invalid{background:#6c757d;color:#fff;border-color:#5a6268}
 .vote-expand-btn{background:#007bff;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-size:.9em;margin-top:8px}
 .vote-expand-btn:hover{background:#0056b3}
-.vote-details{display:none;margin-top:15px;padding:15px;background:#fff;border-radius:6px;border:1px solid #dee2e6}
+.vote-details{display:none;margin-top:15px;padding:15px;background:var(--card);border-radius:6px;border:1px solid #dee2e6}
 .vote-details.expanded{display:block}
 .prediction-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:15px;margin-top:15px}
-.prediction-item{background:#f8f9fa;border:1px solid #dee2e6;border-radius:6px;padding:12px}
+.prediction-item{background:var(--chip);border:1px solid #dee2e6;border-radius:6px;padding:12px}
 .prediction-header{font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
 .prediction-votes{background:#007bff;color:#fff;padding:2px 6px;border-radius:10px;font-size:.8em}
-.prediction-grid-display{font-family:monospace;font-size:.8em;background:#fff;padding:8px;border-radius:4px;border:1px solid #dee2e6;overflow-x:auto}
+.prediction-grid-display{font-family:monospace;font-size:.8em;background:var(--card);padding:8px;border-radius:4px;border:1px solid #dee2e6;overflow-x:auto}
+.diff-explorer{margin-top:20px;background:var(--card);border:1px solid #e0e0e0;border-radius:10px;padding:20px;box-shadow:0 4px 8px var(--shadow)}
+.diff-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.diff-controls .control-label{font-weight:600;color:var(--text)}
+.diff-controls button{background:var(--accent);color:#fff;border:none;border-radius:6px;padding:8px 12px;cursor:pointer;font-weight:700;box-shadow:0 2px 4px var(--shadow)}
+.diff-controls button:disabled{background:#bdbdbd;cursor:not-allowed;box-shadow:none}
+.diff-controls.depth-row button{background:#1976d2}
+.diff-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.diff-card{border:1px solid #e0e0e0;border-radius:10px;padding:15px;background:var(--diff-card)}
+.diff-card-header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.diff-badge{padding:4px 10px;border-radius:999px;font-weight:700;font-size:.85em;background:#e0f2f1;color:#00695c;border:1px solid #b2dfdb}
+.diff-badge.warning{background:#fff3e0;color:#ef6c00;border-color:#ffe0b2}
+.diff-summary{display:flex;flex-wrap:wrap;gap:12px;font-size:.95em;margin-bottom:10px}
+.diff-summary .item{padding:6px 10px;background:var(--chip);border-radius:6px;border:1px solid var(--chip-border)}
+.diff-grid-wrapper{margin-top:12px}
+.diff-grid-label{font-weight:700;margin-bottom:6px;color:var(--text)}
+.diff-grid{display:grid;gap:4px;align-items:center}
+.diff-cell{position:relative;min-width:28px;min-height:28px;border:1px solid #ddd;border-radius:4px;box-shadow:inset 0 1px 2px rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;font-weight:700;color:#1b1b1b;outline:none}
+.diff-cell .cell-wrong{position:absolute;top:2px;left:3px;font-size:.82em;font-weight:900;color:#c62828;line-height:1;text-shadow:0 0 2px rgba(255,255,255,.7)}
+.diff-cell .cell-count{position:absolute;top:2px;right:4px;font-size:.75em;color:#fff;font-weight:800;text-shadow:0 0 2px rgba(0,0,0,.75);background:rgba(0,0,0,.25);padding:0 3px;border-radius:4px}
+.diff-cell .cell-count.rank-mode{background:#1565c0}
+.diff-cell .cell-color{position:absolute;bottom:2px;left:4px;font-size:.7em;font-weight:700;color:#333;text-shadow:0 1px 2px rgba(255,255,255,.6)}
+.diff-cell.agree{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #2e7d32}
+.diff-cell.wrong{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #c62828}
+.diff-cell.agree.wrong{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #2e7d32,0 0 0 4px #c62828}
+.diff-cell.showing-correct{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #2e7d32}
+.diff-cell.showing-correct .cell-wrong{opacity:.35}
+.diff-cell.showing-wrong{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #c62828}
+.diff-cell.showing-wrong.agree{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #2e7d32,0 0 0 4px #c62828}
+.diff-cell.toggleable{cursor:pointer}
+.diff-legend{font-size:.9em;color:var(--muted);margin-top:6px}
+.diff-note{margin-top:8px;color:var(--muted);font-size:.9em}
 """
 
 _COMMON_JS = """
+(function(){const KEY='arc-theme';function applyTheme(t){document.documentElement.setAttribute('data-theme',t);}const stored=localStorage.getItem(KEY);if(stored){applyTheme(stored);}window.toggleTheme=function(){const current=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light';const next=current==='dark'?'light':'dark';applyTheme(next);localStorage.setItem(KEY,next);const btn=document.getElementById('theme-toggle');if(btn){btn.textContent=next==='dark'?'☀️ Light Mode':'🌙 Dark Mode';}};window.setThemeButtonLabel=function(){const btn=document.getElementById('theme-toggle');if(btn){const current=document.documentElement.getAttribute('data-theme')==='dark';btn.textContent=current?'☀️ Light Mode':'🌙 Dark Mode';}};document.addEventListener('DOMContentLoaded',()=>{setThemeButtonLabel();});})();
 function scrollToTask(taskId){const el=document.getElementById('task-'+taskId);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.style.background='#fffacd';setTimeout(()=>{el.style.background='';},2000);}}
 function toggleVoteDetails(taskId){const d=document.getElementById('vote-details-'+taskId);const b=document.getElementById('vote-expand-btn-'+taskId);if(d.classList.contains('expanded')){d.classList.remove('expanded');b.textContent='Show All Predictions';}else{d.classList.add('expanded');b.textContent='Hide Predictions';}}
 """
@@ -917,12 +997,14 @@ def _nav_links() -> str:
     return (
         "<div class='navigation'>"
         "<a href='leaderboard.html'>🏆 Run Leaderboard</a>"
+        "<a href='item_diff_explorer.html'>🧭 Item Diff Explorer</a>"
         "<a href='#run-summary'>⏱️ Run Progress Summary</a>"
         "<a href='#overall-stats'>📊 Overall Statistics</a>"
         "<a href='#augmentation-stats'>🔄 Augmentation Stats</a>"
         "<a href='#filtering-stats'>🔍 Filtering Stats</a>"
         "<a href='#position-stats'>📈 Position Statistics</a>"
         "<a href='#task-details'>🎨 Task Details</a>"
+        "<button id='theme-toggle' class='theme-toggle' onclick='toggleTheme()'>🌙 Dark Mode</button>"
         "</div>"
     )
 
@@ -1431,6 +1513,11 @@ def generate_html_report(
     top_n: int = 10,
     run_log_data: dict | None = None,
 ) -> str | None:
+    import time as _time
+
+    html_start = _time.perf_counter()
+    print("\n📊 Generating HTML report...")
+
     if "error" in scoring_results:
         print(f"❌ Cannot generate HTML report due to scoring error: {scoring_results['error']}")
         return None
@@ -1441,6 +1528,8 @@ def generate_html_report(
     vote_metadata = scoring_results.get("vote_metadata", {})
 
     # Solutions for vote-quality classification
+    print("   Loading solutions data...")
+    load_start = _time.perf_counter()
     solutions_data = {}
     sol_path = get_solutions_path(data_path)
     if sol_path:
@@ -1450,14 +1539,25 @@ def generate_html_report(
         except Exception as e:
             print(f"⚠️ Could not load solutions for quality classification: {e}")
 
+    try:
+        with open(submission_path) as f:
+            submission_data = json.load(f)
+    except Exception as e:
+        print(f"⚠️ Could not load submission data for diff explorer: {e}")
+        submission_data = {}
+    print(f"   ⏱️ Data loading took {_time.perf_counter() - load_start:.2f}s")
+
     sorted_tasks = sorted(task_results, key=lambda x: (not x["attempted"], -x["pixel_accuracy_top2"]))
 
+    print("   Building HTML sections...")
+    sections_start = _time.perf_counter()
     header = _page_header(config.RUN_TITLE, "ARC Prize 2025 - Scoring Results")
     nav = _nav_links()
     run_summary = _run_summary_table(run_log_data, scoring_results)
     overall = _stats_section_overall(stats)
     augmentation = _augmentation_section(scoring_results.get("augmentation_stats", {}))
     pos_stats = _position_stats_section(position_stats)
+    print(f"   ⏱️ HTML sections took {_time.perf_counter() - sections_start:.2f}s")
 
     intro = (
         "<div class='summary-section'>"
@@ -1465,12 +1565,17 @@ def generate_html_report(
         "<p>Click on any image to view it in full size. Tasks are sorted by attempted status first, then by pixel accuracy.</p>"
         "</div>"
     )
+    print(f"   Building {min(top_n, len(sorted_tasks))} task cards...")
+    cards_start = _time.perf_counter()
     cards = "".join(
         _task_card(i + 1, tr, plot_output_dir, vote_metadata, solutions_data)
         for i, tr in enumerate(sorted_tasks[:top_n])
     )
+    print(f"   ⏱️ Task cards took {_time.perf_counter() - cards_start:.2f}s")
     tasks_grid = f"<div class='task-grid'>{cards}</div>"
 
+    print("   Assembling final HTML...")
+    assemble_start = _time.perf_counter()
     body = (
         header
         + nav
@@ -1487,22 +1592,669 @@ def generate_html_report(
         )
     )
     html = _html_shell("ARC Prize 2025 - Scoring Results", _wrap_container(body))
+    print(f"   ⏱️ HTML assembly took {_time.perf_counter() - assemble_start:.2f}s")
     out_path = os.path.join(plot_output_dir, "scoring_report.html")
     try:
+        print("   Writing HTML report to disk...")
+        write_start = _time.perf_counter()
         with open(out_path, "w", encoding="utf-8") as f:
             f.write(html)
+        print(f"   ⏱️ Write took {_time.perf_counter() - write_start:.2f}s")
         print(f"\n📄 HTML report generated: {os.path.abspath(out_path)}")
-        try:
-            from .config import get_all_run_logs
+        print(f"⏱️ Total HTML report generation: {_time.perf_counter() - html_start:.2f}s", flush=True)
+        enable_leaderboard = os.environ.get("ARC_ENABLE_LEADERBOARD", "").lower() in ("1", "true", "yes")
+        if not enable_leaderboard:
+            print("⏩ Leaderboard generation skipped (set ARC_ENABLE_LEADERBOARD=1 to enable)", flush=True)
+        else:
+            try:
+                print("   Loading run logs for leaderboard...", flush=True)
+                runlogs_start = _time.perf_counter()
+                from .config import get_all_run_logs
 
-            run_logs = get_all_run_logs()
-            if run_logs:
-                generate_leaderboard_html(run_logs, plot_output_dir)
-            else:
-                print("📊 No run logs found for leaderboard generation")
+                run_logs = get_all_run_logs()
+                print(
+                    f"   ⏱️ get_all_run_logs() took {_time.perf_counter() - runlogs_start:.2f}s "
+                    f"({len(run_logs) if run_logs else 0} logs)",
+                    flush=True,
+                )
+                if run_logs:
+                    leaderboard_start = _time.perf_counter()
+                    generate_leaderboard_html(run_logs, plot_output_dir)
+                    print(
+                        f"   ⏱️ Leaderboard generation took {_time.perf_counter() - leaderboard_start:.2f}s",
+                        flush=True,
+                    )
+                else:
+                    print("📊 No run logs found for leaderboard generation", flush=True)
+            except Exception as e:
+                print(f"⚠️ Failed to generate leaderboard: {e}", flush=True)
+        try:
+            print("   Generating item diff explorer...", flush=True)
+            diff_start = _time.perf_counter()
+            diff_path = generate_item_diff_explorer(
+                scoring_results, solutions_data, vote_metadata or {}, submission_data, plot_output_dir
+            )
+            print(f"   ⏱️ Diff explorer took {_time.perf_counter() - diff_start:.2f}s", flush=True)
+            if diff_path:
+                print(f"🧭 Item diff explorer: {os.path.abspath(diff_path)}", flush=True)
         except Exception as e:
-            print(f"⚠️ Failed to generate leaderboard: {e}")
+            print(f"⚠️ Failed to generate item diff explorer: {e}", flush=True)
         return out_path
     except Exception as e:
         print(f"\n⚠️ Failed to generate HTML report: {e}")
         return None
+
+
+def _is_grid_like(grid: Any) -> bool:
+    return isinstance(grid, list) and all(isinstance(row, list) for row in grid)
+
+
+def _safe_cell_value(grid: Any, r: int, c: int) -> Any:
+    if not _is_grid_like(grid):
+        return None
+    if r < 0 or r >= len(grid):
+        return None
+    row = grid[r]
+    if not isinstance(row, list) or c < 0 or c >= len(row):
+        return None
+    return row[c]
+
+
+def _rank_predictions(unique_grids: list, vote_counts: dict[str, int]) -> list[tuple[int, list, int]]:
+    ranked: list[tuple[int, list, int]] = []
+    for idx, grid in enumerate(unique_grids):
+        votes_raw = vote_counts.get(str(grid))
+        votes = int(votes_raw) if votes_raw is not None else 1
+        ranked.append((idx, grid, votes if votes > 0 else 1))
+    ranked.sort(key=lambda x: (-x[2], x[0]))
+    return [(rank + 1, grid, votes) for rank, (_, grid, votes) in enumerate(ranked)]
+
+
+def _compute_diff_map(correct_grid: Any, ranked_predictions: list[tuple[int, list, int]]) -> list[list[dict[str, Any]]]:
+    if not _is_grid_like(correct_grid):
+        return []
+    max_cols = max((len(row) for row in correct_grid if isinstance(row, list)), default=0)
+    num_rows = len(correct_grid)
+
+    # Limit predictions to top N by votes to avoid O(n) explosion with thousands of predictions
+    # Set ARC_DIFF_MAX_PREDICTIONS=0 to disable limit (process all predictions)
+    max_preds = int(os.environ.get("ARC_DIFF_MAX_PREDICTIONS", "50"))
+    if max_preds > 0 and len(ranked_predictions) > max_preds:
+        limited_predictions = ranked_predictions[:max_preds]
+    else:
+        limited_predictions = ranked_predictions
+
+    top_rank_grid = limited_predictions[0][1] if limited_predictions else None
+    diff_rows: list[list[dict[str, Any]]] = []
+    diff_counts: list[float] = []
+
+    for r in range(num_rows):
+        row = correct_grid[r]
+        row_cells: list[dict[str, Any]] = []
+        for c in range(max_cols):
+            correct_val = row[c] if isinstance(row, list) and c < len(row) else None
+            top_pred_val = _safe_cell_value(top_rank_grid, r, c) if top_rank_grid is not None else None
+            diff_count = 0
+            correct_votes = 0
+            correct_best_rank: int | None = None
+            color_votes: dict[Any, dict[str, Any]] = {}
+            for rank, grid, votes in limited_predictions:
+                pred_val = _safe_cell_value(grid, r, c)
+                if pred_val == correct_val:
+                    correct_votes += votes
+                    if correct_best_rank is None or rank < correct_best_rank:
+                        correct_best_rank = rank
+                else:
+                    diff_count += votes
+                    entry = color_votes.setdefault(pred_val, {"color": pred_val, "votes": 0, "best_rank": rank})
+                    entry["votes"] += votes
+                    if rank < entry["best_rank"]:
+                        entry["best_rank"] = rank
+            # Keep only the top variants by votes to keep the payload small
+            variants = sorted(color_votes.values(), key=lambda x: (-x["votes"], x["best_rank"]))[:8]
+            total_votes = correct_votes + diff_count
+            entropy = 0.0
+            if total_votes > 0:
+                for cnt in [correct_votes] + [v["votes"] for v in variants]:
+                    if cnt > 0:
+                        p = cnt / total_votes
+                        entropy -= p * math.log2(p)
+            row_cells.append(
+                {
+                    "color": correct_val,
+                    "diff_count": diff_count,
+                    "variants": variants,
+                    "wrong": top_pred_val != correct_val if top_rank_grid is not None else False,
+                    "correct_votes": correct_votes,
+                    "correct_best_rank": correct_best_rank,
+                    "total_votes": total_votes,
+                    "diff_z": 0.0,  # placeholder; fill after stats
+                    "unique_colors_total": len(variants) + (1 if correct_votes > 0 else 0),
+                    "entropy": entropy,
+                }
+            )
+            diff_counts.append(float(diff_count))
+        diff_rows.append(row_cells)
+    if diff_counts:
+        mean = sum(diff_counts) / len(diff_counts)
+        var = sum((x - mean) ** 2 for x in diff_counts) / len(diff_counts)
+        std = var ** 0.5
+        if std > 1e-8:
+            for row in diff_rows:
+                for cell in row:
+                    cell["diff_z"] = (cell["diff_count"] - mean) / std
+    return diff_rows
+
+
+def _fallback_predictions_from_submission(
+    submission_data: dict, task_id: str, item_index: int
+) -> tuple[list, dict[str, int], str]:
+    preds_for_task = submission_data.get(task_id)
+    if not isinstance(preds_for_task, list) or item_index >= len(preds_for_task):
+        return [], {}, ""
+    entry = preds_for_task[item_index]
+    candidates: list = []
+    if isinstance(entry, dict):
+        for key in ("attempt_1", "attempt_2", "attempt_3", "attempt_4", "attempt_5"):
+            grid = entry.get(key)
+            if _is_grid_like(grid):
+                candidates.append(grid)
+    elif _is_grid_like(entry):
+        candidates.append(entry)
+    uniques: list = []
+    for grid in candidates:
+        if grid not in uniques:
+            uniques.append(grid)
+    if not uniques:
+        return [], {}, ""
+    vote_counts = {str(grid): 1 for grid in uniques}
+    return uniques, vote_counts, "submission attempts"
+
+
+def _build_item_diff_records(
+    scoring_results: dict,
+    solutions_data: dict,
+    vote_metadata: dict,
+    submission_data: dict,
+) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    item_results = scoring_results.get("item_results", [])
+    if not item_results:
+        return records
+
+    sorted_items = sorted(
+        item_results,
+        key=lambda x: (-x.get("pixel_accuracy_top1", 0.0), x.get("task_id", ""), x.get("item_index", 0)),
+    )
+
+    for item in sorted_items:
+        task_id = item.get("task_id", "")
+        item_index = int(item.get("item_index", 0))
+        task_key = f"{task_id}_{item_index}"
+        solution_grid = None
+        if isinstance(solutions_data, dict) and task_id in solutions_data:
+            sols_for_task = solutions_data.get(task_id) or []
+            if isinstance(sols_for_task, list) and item_index < len(sols_for_task):
+                solution_grid = sols_for_task[item_index]
+
+        vote_info = vote_metadata.get(task_key, {}) if vote_metadata else {}
+        unique_grids = vote_info.get("all_unique_grids") or []
+        vote_counts = vote_info.get("vote_counts") or {}
+        vote_source = "vote metadata" if vote_metadata else "submission"
+        if not unique_grids:
+            unique_grids, vote_counts, fallback_source = _fallback_predictions_from_submission(
+                submission_data, task_id, item_index
+            )
+            if fallback_source:
+                vote_source = fallback_source
+
+        ranked_predictions = _rank_predictions(unique_grids, vote_counts) if unique_grids else []
+        diff_map = _compute_diff_map(solution_grid, ranked_predictions) if _is_grid_like(solution_grid) else []
+        max_cols = (
+            max((len(row) for row in solution_grid if isinstance(row, list)), default=0) if _is_grid_like(solution_grid) else 0
+        )
+        total_votes = sum(votes for _, _, votes in ranked_predictions)
+        top_ranks = [{"rank": rank, "votes": votes} for rank, _, votes in ranked_predictions[:25]]
+
+        status_msg = ""
+        if not _is_grid_like(solution_grid):
+            status_msg = "Solution grid unavailable for this item."
+        elif not ranked_predictions:
+            status_msg = "No vote metadata; showing zero difference counts."
+
+        records.append(
+            {
+                "task_id": task_id,
+                "item_index": item_index,
+                "task_key": task_key,
+                "attempted": bool(item.get("attempted", False)),
+                "pixel_accuracy_top1": float(item.get("pixel_accuracy_top1", 0.0)),
+                "pixel_accuracy_top2": float(item.get("pixel_accuracy_top2", 0.0)),
+                "rows": len(solution_grid) if _is_grid_like(solution_grid) else 0,
+                "cols": max_cols,
+                "diff_map": diff_map,
+                "has_solution": _is_grid_like(solution_grid),
+                "vote_summary": {
+                    "total_votes": total_votes,
+                    "unique_predictions": len(ranked_predictions),
+                    "top_ranks": top_ranks,
+                    "source": vote_source,
+                },
+                "status": status_msg,
+            }
+        )
+    return records
+
+
+def generate_item_diff_explorer(
+    scoring_results: dict,
+    solutions_data: dict,
+    vote_metadata: dict,
+    submission_data: dict,
+    plot_output_dir: str,
+) -> str | None:
+    diff_records = _build_item_diff_records(scoring_results, solutions_data, vote_metadata, submission_data)
+    if not diff_records:
+        print("⚠️ Item diff explorer skipped: no item-level results available")
+        return None
+
+    data_path = os.path.join(plot_output_dir, "item_diff_data.json")
+    with open(data_path, "w", encoding="utf-8") as f:
+        json.dump(diff_records, f)
+
+    # Inline copy as a fallback to avoid fetch issues when opened via file://.
+    inline_data = json.dumps(diff_records).replace("</script", "<\\/script")
+
+    header = _page_header("Item Diff Explorer", "Per-item vote-aware difference overlay (sorted by Top-1 pixel accuracy)")
+    nav = (
+        "<div class='navigation'>"
+        "<a href='scoring_report.html'>⬅️ Back to Score Report</a>"
+        "<a href='leaderboard.html'>🏆 Run Leaderboard</a>"
+        "</div>"
+    )
+    explorer = f"""
+<div class='summary-section'>
+  <p>Browse every task item sorted by Top-1 pixel accuracy. Use the item arrows to move through the list and the Forward/Back controls to toggle the diff overlay. Hover over any pixel to see which vote ranks chose a different color.</p>
+</div>
+<div class='diff-explorer'>
+  <div class='diff-controls'>
+    <button id='prev-item' title='Previous item'>← Prev Item</button>
+    <div class='control-label'>Item <span id='item-position'>1</span> of <span id='item-total'>{len(diff_records)}</span> • Sorted by Top-1 Pixel Accuracy</div>
+    <button id='next-item' title='Next item'>Next Item →</button>
+  </div>
+  <div class='diff-controls depth-row'>
+    <button id='view-back' title='Go up one level'>⬅️ Back</button>
+    <div class='control-label'>View: <span id='view-label'>Overview</span></div>
+    <button id='view-forward' title='Go deeper'>Forward ➡️</button>
+  </div>
+  <div class='diff-toolbar'>
+    <label for='item-jump'>Jump to task/item:</label>
+    <select id='item-jump'></select>
+    <label for='metric-mode'>Metric:</label>
+    <select id='metric-mode'>
+      <option value='wrong_votes' selected>Wrong votes</option>
+      <option value='unique_colors'>Unique colors</option>
+      <option value='entropy'>Entropy</option>
+    </select>
+    <span class='diff-note'>Forward shows per-pixel overlays; hover to see vote details. Metric toggle changes the red number.</span>
+  </div>
+  <div id='diff-content' class='diff-card'></div>
+</div>
+<script id='inline-diff-data' type='application/json'>{inline_data}</script>
+<script>
+let diffItems = [];
+let loaded = false;
+(function() {{
+  const palette = ["#000000","#1f77b4","#d62728","#2ca02c","#ffbf00","#7f7f7f","#9467bd","#ff7f0e","#17becf","#8c564b","#fafafa"];
+  let items = [];
+  let idx = 0;
+  let depth = 0;
+  const container = document.getElementById("diff-content");
+  const posEl = document.getElementById("item-position");
+  const totalEl = document.getElementById("item-total");
+  const viewLabel = document.getElementById("view-label");
+  const jump = document.getElementById("item-jump");
+  const metricSelect = document.getElementById("metric-mode");
+  let metricMode = "wrong_votes";
+
+  function colorHex(val) {{
+    if (val === null || val === undefined) return palette[10];
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 0 && n < palette.length - 1 ? palette[n] : palette[10];
+  }}
+  function colorLabel(val) {{
+    return val === null || val === undefined ? "∅" : String(val);
+  }}
+  function buildTooltip(cell) {{
+    if (!cell) {{
+      return "No data for this pixel.";
+    }}
+    const correctVotes = cell.correct_votes || 0;
+    const correctRank = cell.correct_best_rank;
+    const diffCount = cell.diff_count || 0;
+    const diffZ = Number.isFinite(cell.diff_z) ? cell.diff_z : 0;
+    const uniqueColors = cell.unique_colors_total || 0;
+    const entropy = Number.isFinite(cell.entropy) ? cell.entropy : 0;
+    const variants = cell.variants || [];
+    const lines = [];
+    const correctLine = "Correct " + colorLabel(cell.color) + ": " + correctVotes + " vote" + (correctVotes === 1 ? "" : "s") + (Number.isFinite(correctRank) ? " (best #" + correctRank + ")" : "");
+    lines.push(correctLine);
+    if (variants.length) {{
+      const wrongLines = variants.map(v => colorLabel(v.color) + ": " + v.votes + " vote" + (v.votes === 1 ? "" : "s") + " (best #" + v.best_rank + ")");
+      lines.push("Wrong colors: " + wrongLines.join(" | "));
+    }} else if (diffCount) {{
+      lines.push("Wrong colors present but not listed.");
+    }} else {{
+      lines.push("No differing votes.");
+    }}
+    if (metricMode === "wrong_votes") {{
+      lines.push("Metric (wrong votes): " + diffCount + " (z=" + diffZ.toFixed(2) + ")");
+    }} else if (metricMode === "unique_colors") {{
+      lines.push("Metric (unique colors): " + uniqueColors + " distinct values");
+    }} else if (metricMode === "entropy") {{
+      lines.push("Metric (entropy): " + entropy.toFixed(2) + " bits");
+    }}
+    return lines.join(" · ");
+  }}
+  function getRankEntries(cell) {{
+    if (Array.isArray(cell?.ranked_values) && cell.ranked_values.length) {{
+      return cell.ranked_values;
+    }}
+    const variants = Array.isArray(cell?.variants) ? cell.variants : [];
+    const entries = variants.map(v => (({{
+      rank: Number.isFinite(v.best_rank) ? v.best_rank : 9999,
+      color: v.color,
+      votes: v.votes ?? 0
+    }})));
+    if (cell && Object.prototype.hasOwnProperty.call(cell, "color")) {{
+      const correctRank = Number.isFinite(cell.correct_best_rank) ? cell.correct_best_rank : 9999;
+      entries.push({{ rank: correctRank, color: cell.color, votes: cell.correct_votes ?? 0 }});
+    }}
+    entries.sort((a, b) => a.rank - b.rank || (b.votes ?? 0) - (a.votes ?? 0));
+    return entries;
+  }}
+  function resolveEntryColor(entry, fallback) {{
+    if (!entry || !Object.prototype.hasOwnProperty.call(entry, "color")) return fallback;
+    return entry.color;
+  }}
+  function applyCellDisplay(cellEl, cellData, entry, metricText, opts = {{}}) {{
+    const useCorrectLabel = !!opts.showCorrectLabel;
+    const colorVal = resolveEntryColor(entry, cellData.color);
+    const label = colorLabel(colorVal);
+    cellEl.style.background = colorHex(colorVal);
+    const isCorrectShown = colorVal === cellData.color || useCorrectLabel;
+    cellEl.classList.toggle("showing-correct", isCorrectShown);
+    cellEl.classList.toggle("showing-wrong", !isCorrectShown);
+    const colorEl = cellEl.querySelector(".cell-color");
+    if (colorEl) colorEl.textContent = label;
+    const countEl = cellEl.querySelector(".cell-count");
+    if (countEl) {{
+      if (useCorrectLabel) {{
+        countEl.textContent = colorLabel(cellData.color);
+        countEl.classList.remove("rank-mode");
+      }} else if (entry && entry.rank !== undefined && colorVal !== cellData.color) {{
+        const votes = entry.votes ?? 0;
+        countEl.textContent = "#" + entry.rank + " (" + votes + ")";
+        countEl.classList.add("rank-mode");
+      }} else {{
+        countEl.textContent = metricText;
+        countEl.classList.remove("rank-mode");
+      }}
+    }}
+  }}
+  function nextVoteIndex(cellData, currentIdx) {{
+    const ranked = getRankEntries(cellData);
+    if (!ranked.length) return null;
+    const baseColor = cellData.color;
+    let next = currentIdx;
+    let guard = ranked.length;
+    do {{
+      next = (next + 1) % ranked.length;
+      const entry = ranked[next];
+      const colorVal = resolveEntryColor(entry, baseColor);
+      if (colorVal !== baseColor || ranked.length === 1) return next;
+      guard -= 1;
+    }} while (guard > 0);
+    return null;
+  }}
+  function attachGridInteractions(item) {{
+    const gridEl = container.querySelector(".diff-grid");
+    if (!gridEl || !item.diff_map) return;
+    const rows = item.diff_map || [];
+    gridEl.querySelectorAll(".diff-cell").forEach((cellEl) => {{
+      const r = parseInt(cellEl.getAttribute("data-row") || "-1", 10);
+      const c = parseInt(cellEl.getAttribute("data-col") || "-1", 10);
+      if (Number.isNaN(r) || Number.isNaN(c)) return;
+      const cellData = rows[r]?.[c];
+      if (!cellData) return;
+      const ranked = getRankEntries(cellData);
+      const metricText = cellEl.getAttribute("data-metric") || "";
+      const defaultEntry = cellData.wrong && ranked.length ? ranked[0] : null;
+      cellEl.dataset.defaultIndex = defaultEntry ? "0" : "-1";
+      cellEl.dataset.cycleIndex = "-1";
+      cellEl.dataset.locked = "0";
+      // ensure initial display matches default state
+      applyCellDisplay(cellEl, cellData, defaultEntry, metricText);
+
+      if (cellData.wrong) {{
+        cellEl.addEventListener("mouseenter", () => {{
+          if (cellEl.dataset.locked === "1") return;
+          applyCellDisplay(cellEl, cellData, null, metricText, {{ showCorrectLabel: true }});
+        }});
+        cellEl.addEventListener("mouseleave", () => {{
+          if (cellEl.dataset.locked === "1") return;
+          applyCellDisplay(cellEl, cellData, defaultEntry, metricText);
+        }});
+      }}
+      if (ranked.length > 1) {{
+        cellEl.addEventListener("click", (ev) => {{
+          if (ev && (ev.metaKey || ev.ctrlKey)) {{
+            cellEl.dataset.cycleIndex = "-1";
+            cellEl.dataset.locked = "0";
+            applyCellDisplay(cellEl, cellData, defaultEntry, metricText);
+            return;
+          }}
+          let currentIdx = parseInt(cellEl.dataset.cycleIndex || "-1", 10);
+          const nextIdx = nextVoteIndex(cellData, Number.isNaN(currentIdx) ? -1 : currentIdx);
+          if (nextIdx === null) {{
+            cellEl.dataset.cycleIndex = "-1";
+            cellEl.dataset.locked = "0";
+            applyCellDisplay(cellEl, cellData, defaultEntry, metricText);
+            return;
+          }}
+          cellEl.dataset.cycleIndex = String(nextIdx);
+          cellEl.dataset.locked = "1";
+          applyCellDisplay(cellEl, cellData, ranked[nextIdx], metricText);
+        }});
+      }}
+    }});
+  }}
+  function renderOverviewVotes(voteSummary) {{
+    if (!voteSummary || !voteSummary.top_ranks || !voteSummary.top_ranks.length) {{
+      return "<p class='diff-note'>No vote data found; Forward still shows the correct grid with zero diff counts.</p>";
+    }}
+    const rows = voteSummary.top_ranks.slice(0, 8).map(r => "<span class='item'>Rank " + r.rank + ": " + r.votes + " vote" + (r.votes === 1 ? "" : "s") + "</span>");
+    return "<div class='diff-summary'>" + rows.join("") + "</div>";
+  }}
+  function renderGrid(item) {{
+    if (!item.has_solution || !item.diff_map || !item.diff_map.length) {{
+      return "<p class='diff-note'>Solution grid unavailable for this item.</p>";
+    }}
+    const cols = Math.max(item.cols || 0, item.diff_map[0] ? item.diff_map[0].length : 0, 1);
+    let gridHtml = "<div class='diff-grid' style='grid-template-columns:repeat(" + cols + ", 30px);'>";
+    item.diff_map.forEach((row, rIdx) => {{
+      row.forEach((cell, cIdx) => {{
+        const diff = cell.diff_count || 0;
+        const wrong = !!cell.wrong;
+        const totalVotes = cell.total_votes || 0;
+        const uniqueColors = cell.unique_colors_total || 0;
+        const allAgree = totalVotes > 0 && uniqueColors === 1;
+        const tooltip = buildTooltip(cell).replace(/"/g, "'");
+        let cls = "diff-cell";
+        if (allAgree) cls += " agree";
+        if (wrong) cls += " wrong";
+        if (getRankEntries(cell).length > 1) cls += " toggleable";
+        const wrongMark = wrong ? "<span class='cell-wrong'>×</span>" : "";
+        let metricText;
+        if (metricMode === "wrong_votes") {{
+          metricText = diff ? String(diff) : "";
+        }} else if (metricMode === "unique_colors") {{
+          const uniqueColors = cell.unique_colors_total || 0;
+          metricText = String(uniqueColors);
+        }} else {{
+          const entropy = Number.isFinite(cell.entropy) ? cell.entropy : 0;
+          metricText = entropy ? entropy.toFixed(1) : "0.0";
+        }}
+        const ranked = getRankEntries(cell);
+        const topEntry = ranked[0];
+        const displayColor = wrong && topEntry ? resolveEntryColor(topEntry, cell.color) : cell.color;
+        const metricAttr = String(metricText || "").replace(/\"/g, "&quot;");
+        const countText = wrong && topEntry ? ("#" + topEntry.rank + " (" + (topEntry.votes ?? 0) + ")") : metricText;
+        const showingCorrect = displayColor === cell.color;
+        const showingClass = showingCorrect ? " showing-correct" : " showing-wrong";
+        gridHtml += '<div class=\"' + cls + showingClass + '\" title=\"' + tooltip + '\" data-row=\"' + rIdx + '\" data-col=\"' + cIdx + '\" data-metric=\"' + metricAttr + '\" style=\"background:' + colorHex(displayColor) + ';\">' +
+                    wrongMark +
+                    \"<span class='cell-color'>\" + colorLabel(displayColor) + \"</span>\" +
+                    \"<span class='cell-count'>\" + countText + \"</span>\" +
+                    \"</div>\";
+      }});
+    }});
+    gridHtml += "</div>";
+    const legend = [
+      "<strong>How to read:</strong>",
+      "• Cell background = color for the current view (top vote by default).",
+      "• Red outline/× = top vote disagrees with the solution; hover shows the correct answer (green outline).",
+      "• Badge `#rank (votes)` = which vote level you are viewing after clicking; correct pixels start at the top vote, wrong pixels start at the top wrong vote.",
+      "• Click cycles through vote-ranked colors; Ctrl/Cmd-click resets. Metric number stays tied to your selected metric."
+    ].join(" ");
+    return "<div class='diff-grid-wrapper'><div class='diff-grid-label'>Correct grid with per-pixel metrics</div>" + gridHtml + "<div class='diff-legend'>" + legend + "</div></div>";
+  }}
+  function render() {{
+    const item = items[idx];
+    if (!item) {{
+      container.innerHTML = "<p class='diff-note'>No item data available.</p>";
+      return;
+    }}
+    posEl.textContent = idx + 1;
+    totalEl.textContent = items.length;
+    viewLabel.textContent = depth === 0 ? "Overview" : "Diff Map";
+    jump.value = String(idx);
+    const voteSummary = item.vote_summary || {{}};
+    const attemptedBadge =
+      "<span class='diff-badge" + (item.attempted ? "" : " warning") + "'>" + (item.attempted ? "Attempted" : "Not attempted") + "</span>";
+    let html = "<div class='diff-card-header'><div><strong>" + item.task_id + "</strong> · Item " + item.item_index + "</div>" + attemptedBadge + "</div>";
+    html += "<div class='diff-summary'>";
+    html += "<span class='item'>Top-1 Pixel Accuracy: <strong>" + (item.pixel_accuracy_top1 || 0).toFixed(3) + "</strong></span>";
+    html += "<span class='item'>Top-2 Pixel Accuracy: " + (item.pixel_accuracy_top2 || 0).toFixed(3) + "</span>";
+    html += "<span class='item'>Unique Predictions: " + (voteSummary.unique_predictions || 0) + "</span>";
+    html += "<span class='item'>Total Votes: " + (voteSummary.total_votes || 0) + "</span>";
+    html += "<span class='item'>Source: " + (voteSummary.source || "unknown") + "</span>";
+    html += "</div>";
+    if (item.status) {{
+      html += "<p class='diff-note'>" + item.status + "</p>";
+    }}
+    html += depth === 0 ? renderOverviewVotes(voteSummary) : renderGrid(item);
+    container.innerHTML = html;
+    if (depth === 1) {{
+      attachGridInteractions(item);
+    }}
+  }}
+  function rebuildJump() {{
+    const opts = items.map((item, i) => "<option value='" + i + "'>" + item.task_id + " · item " + item.item_index + " (pix " + (item.pixel_accuracy_top1 || 0).toFixed(3) + ")</option>");
+    jump.innerHTML = opts.join("");
+  }}
+
+  const prevBtn = document.getElementById("prev-item");
+  const nextBtn = document.getElementById("next-item");
+  const backBtn = document.getElementById("view-back");
+  const forwardBtn = document.getElementById("view-forward");
+
+  async function bootstrap() {{
+    if (!container) return;
+    try {{
+      if (!loaded) {{
+        const inlineEl = document.getElementById('inline-diff-data');
+        let loadedFromInline = false;
+        if (inlineEl && inlineEl.textContent) {{
+          try {{
+            const data = JSON.parse(inlineEl.textContent);
+            diffItems = Array.isArray(data) ? data : [];
+            items = diffItems;
+            loaded = true;
+            loadedFromInline = true;
+          }} catch (e) {{
+            console.warn('Inline diff data parse failed, will try fetch.', e);
+          }}
+        }}
+        if (!loadedFromInline) {{
+          const resp = await fetch('item_diff_data.json', {{ cache: 'no-cache' }});
+          if (!resp.ok) throw new Error('Failed to load item_diff_data.json');
+          const data = await resp.json();
+          diffItems = Array.isArray(data) ? data : [];
+          items = diffItems;
+          loaded = true;
+        }}
+      }}
+    }} catch (err) {{
+      console.error('Diff explorer load failed', err);
+      container.innerHTML = "<p class='diff-note'>Unable to load diff data: " + err + "</p>";
+      return;
+    }}
+
+    if (!items.length) {{
+      container.innerHTML = "<p class='diff-note'>No item-level records found.</p>";
+      return;
+    }}
+
+    prevBtn.addEventListener("click", () => {{
+      idx = (idx - 1 + items.length) % items.length;
+      render();
+    }});
+    nextBtn.addEventListener("click", () => {{
+      idx = (idx + 1) % items.length;
+      render();
+    }});
+    backBtn.addEventListener("click", () => {{
+      depth = Math.max(0, depth - 1);
+      render();
+    }});
+    forwardBtn.addEventListener("click", () => {{
+      depth = Math.min(1, depth + 1);
+      render();
+    }});
+    jump.addEventListener("change", (e) => {{
+      const val = parseInt(e.target.value, 10);
+      if (!Number.isNaN(val)) {{
+        idx = Math.min(Math.max(val, 0), items.length - 1);
+        render();
+      }}
+    }});
+    if (metricSelect) {{
+      metricSelect.addEventListener("change", (e) => {{
+        const val = String(e.target.value);
+        if (["wrong_votes", "unique_colors", "entropy"].includes(val)) {{
+          metricMode = val;
+          render();
+        }}
+      }});
+    }}
+
+    try {{
+      rebuildJump();
+      render();
+    }} catch (err) {{
+      console.error("Diff explorer render failed", err);
+      container.innerHTML = "<p class='diff-note'>Unable to render diff explorer: " + err + "</p>";
+    }}
+  }}
+
+  bootstrap();
+}})();
+</script>
+"""
+    body = header + nav + explorer
+    html = _html_shell("ARC Prize 2025 - Item Diff Explorer", _wrap_container(body), width_1600=True)
+    out_path = os.path.join(plot_output_dir, "item_diff_explorer.html")
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(html)
+    return out_path
