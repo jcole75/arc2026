@@ -11,7 +11,7 @@ from ..model_common import (
 )
 
 
-MODEL_PATH = '/kaggle/input/codet5_small'
+MODEL_PATH = "/kaggle/input/codet5_small" #"model_fine_tuned"
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: dict[str, Any] = {
@@ -85,19 +85,25 @@ MODEL_CONFIG: dict[str, Any] = {
         "warmup_ratio": 0.1,
         "dataloader_num_workers": 0,
         "use_torch_compile": False,
-        # Loss settings: focal loss grid search (standard variants removed)
-        # Align the following lists to define loss-function combinations for implicit grid sweeps.
+        # Loss settings
+        # Available loss_variant options: "standard", "focal", "poly_focal"
         "label_smoothing": 0.0,
-        # Use a single value here to satisfy training_worker argparse choices
-        "loss_variant": "focal",  # 'standard' | 'focal'
-        "focal_gamma": 1.5,
+        "loss_variant": "focal",
+        # Focal loss parameters
+        "focal_gamma": 1.0,
         "focal_alpha": 0.2,
+        # Dice coupling: adds overlap penalty on top of focal/poly_focal loss
+        "focal_dice_weight": 0.0,
+        # PolyLoss extension params (used when loss_variant='poly_focal')
+        "poly_epsilon": 0,  # Weight for polynomial terms; 0 disables
+        "poly_degree": 1,  # Number of polynomial terms (1=linear, 2=quadratic, etc.)
+        # Token weighting
         "eos_weight": 1.2,
         "position_weight_scheme": "exp",  # 'none' | 'linear' | 'exp'
         "position_weight_max": 1.0,
         "focal_gamma_scaling_enabled": True,
         "focal_gamma_start": 1,
-        "focal_gamma_end": 10.0, # 1,10 for start end are best
+        "focal_gamma_end": 10,
         # Pretraining controls:
         # - Use single file or a directory (directory takes precedence if set)
         # - Optionally cap steps via pretraining_steps (HF max_steps)
@@ -114,7 +120,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed": None,
         },
         "power_sampling": {
-            "enabled": True,  # True, True, True]
+            "enabled": False,  # True, True, True]
             "targets": ["ttt", "inference"],
             "power": 1.1,
             "burn_in": 32,
@@ -146,9 +152,48 @@ MODEL_CONFIG: dict[str, Any] = {
             "place_tag_after_prefix": True,
             "use_time_tag": True,
         },
+        # TRM (Tiny Recurrent Model) training (deep supervision; trains encoder + TRM module)
+        "trm": {
+            "enabled": False,
+            "n_sup": 16,
+            "n_latent": 2,
+            "num_heads": 8,
+            "ff_mult": 4,
+            "dropout": 0.0,
+            "update_scale": 1.0,
+            "max_target_length": 800,
+            "label_smoothing": 0.0,
+            # New decoder module settings
+            "use_decoder_module": True,  # Use simple GRU decoder instead of attention-based TRM
+            "freeze_encoder": True,  # Freeze encoder weights (only train TRM decoder)
+        },
         "early_stopping": {
             "enabled": False,
             "accuracy_pct_target": 99.0,
+        },
+        # TTRL (after-vote preference fine-tuning) using DPO.
+        # Builds (prompt, chosen, rejected) pairs from vote outcomes:
+        #  - chosen: candidate with highest vote count
+        #  - rejected: any unparseable candidate, else lowest-vote candidate
+        # Skips tasks with <= 1 candidate.
+        "ttrl": {
+            "enabled": False,
+            "priority": 0,  # highest priority wins when multiple models enable TTRL
+            "record_candidates": True,  # store raw generations for later pair construction
+            "train_on_active_only": True,
+            "rerun_inference": True,  # re-run inference on active tasks after DPO
+            "max_pairs": 256,  # [20, 100, 256]
+            "beta": 0.1,  # DPO beta/temperature
+            # Training knobs (overrides when set; otherwise inherits standard training settings)
+            "learning_rate": 8e-6,
+            "weight_decay": 0.0,
+            "train_batch_size": 2,
+            "gradient_accumulation_steps": 8,
+            "max_steps": 60,
+            "num_train_epochs": 1,
+            "logging_steps": 10,
+            "seed": None,
+            "output_path": None,  # default: f\"{RELOAD_PATH}_ttrl\"
         },
     },
     "inference": {
@@ -163,12 +208,42 @@ MODEL_CONFIG: dict[str, Any] = {
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
+        # each generation added to the candidate pool
+        "mc_dropout": {
+            "enabled": False,
+            "passes": 2,
+            "seed": None,
+        },
+        # Generation modes:
+        # - standard: normal HF generate; beams/sampling/top-k/top-p as configured.
+        # - dfs: depth-first search decoder (uses dfs_* thresholds; falls back to standard if it prunes everything).
+        # - diffusion: CoDA-style diffusion decoding (uses diffusion_*/coda_quality_*; falls back if missing).
+        "generation_mode": ["standard"],  # "dfs"
+        # Refinement mode: "none", "span", "latent", "both"
+        # - none: no refinement
+        # - span: only span corruption refinement
+        # - latent: TRM inference pass (x/y/z recursion)
+        # - both: TRM pass THEN span refinement (two-stage)
+        "refine_mode": "none",
+        # TRM (Tiny Recurrent Model) inference
+        "trm": {
+            "enabled": False,
+            "max_steps": 4,
+            "n_latent": 2,
+            "use_halt": False,
+            "halt_threshold": 0.99,
+            "use_decoder_module": True,  # Use simple GRU decoder instead of attention-based TRM
+        },
+        "dfs_min_prob": 0.17,
+        "dfs_min_prob_greedy": 0.10,
+        "dfs_max_expansions": 50,
+        "dfs_suppress_tokens": [],
         "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
         "use_mixed_precision_inference": True,
-        "preview_interval_batches": 5,
-        "preview_max_samples": 1,
+        "preview_interval_batches": 1,
+        "preview_max_samples": 2,
         "preview_show_terminal_grid": True,
         "preview_snippet_chars": 160,
         # Diverse beam search settings
@@ -179,6 +254,25 @@ MODEL_CONFIG: dict[str, Any] = {
         "oom_reduction_factor": 0.2,  # Factor to reduce batch size by on OOM
         "min_batch_size": 1,  # Minimum batch size before giving up
         "max_oom_retries": 5,  # Maximum number of OOM retry attempts
+        # Post-vote pixel refinement (attempt_2 diversification)
+        "vote_refinement": {
+            "enabled": False,  # global toggle for emitting a refined attempt_2
+            "strategy": "heuristic",  # "heuristic" or "model"
+            "heuristic": {
+                "max_swap_ratio": 0.03,  # cap swaps at ~3% of pixels
+                "high_risk_margin": 0.04,
+                "high_risk_share": 0.42,
+                "close_runner_margin": 0.03,
+                "close_runner_second_share": 0.40,
+            },
+            "model": {
+                "enabled": False,  # set True to use model-based risk instead of heuristic
+                "path": "reports/pixel_vote_refinement/model_gb.pkl",
+                "threshold": 0.60,  # high threshold to avoid degrading exact-match
+                "max_swap_ratio": 0.02,  # keep caps low for safety
+                "min_second_share": 0.25,
+            },
+        },
         "refine": {
             "during": {
                 "enabled": False,  # allow inference-time refine (overrides training.refine if desired)
