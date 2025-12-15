@@ -71,15 +71,35 @@ def get_run_logs_dir() -> str:
     return _run_logs_dir()
 
 
-def get_all_run_logs(max_file_size_mb: int = 50) -> list[dict[str, Any]]:
+def get_all_run_logs(max_file_size_mb: int = 50, max_files: int = 200) -> list[dict[str, Any]]:
     logs_dir = _run_logs_dir()
     run_logs: list[dict[str, Any]] = []
     max_file_size_bytes = max_file_size_mb * 1024 * 1024
-    for p in sorted(Path(logs_dir).glob("run_*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+    # Prefer filename sorting (run_YYYYMMDD_HHMMSS_XXXXXXXX.json) to avoid doing an mtime stat
+    # across potentially huge run_logs directories.
+    candidates: list[str] = []
+    try:
+        with os.scandir(logs_dir) as it:
+            for entry in it:
+                name = entry.name
+                if not (name.startswith("run_") and name.endswith(".json")):
+                    continue
+                # DirEntry.is_file() is usually cheaper than Path.is_file() because it can use d_type.
+                if entry.is_file(follow_symlinks=False):
+                    candidates.append(name)
+    except FileNotFoundError:
+        return []
+
+    candidates.sort(reverse=True)
+    logs_path = Path(logs_dir)
+    for name in candidates:
+        if len(run_logs) >= max_files:
+            break
+        p = logs_path / name
         try:
             if p.stat().st_size > max_file_size_bytes:
                 continue
-            with p.open("r") as f:
+            with p.open("r", encoding="utf-8") as f:
                 run_logs.append(json.load(f))
         except Exception:
             continue
