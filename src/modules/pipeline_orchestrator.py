@@ -51,7 +51,7 @@ from .scaling_utils import (
 )
 from .scoring import get_solutions_path, score_if_solutions_available
 from .session_logger import finalize_session_logger, get_session_logger, initialize_session_logger
-from .submission_handler import make_submission
+from .submission_handler import make_submission, make_submission_with_refinement
 from .transformations import apply_decoder_description
 
 
@@ -1365,6 +1365,9 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         "use_diverse_beam_search",
         "diverse_num_groups",
         "diverse_penalty",
+        # Refinement / TRM (inference_worker.py)
+        "refine_mode",
+        "trm",
         "generation_mode",
         "diffusion_steps",
         "diffusion_eps",
@@ -1372,6 +1375,14 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         "diffusion_alg_temp",
         "coda_quality_profile",
         "coda_quality_presets",
+        "dfs_min_prob",
+        "dfs_min_prob_greedy",
+        "dfs_max_expansions",
+        "dfs_suppress_tokens",
+        "mc_dropout",
+        "mc_dropout_enabled",
+        "mc_dropout_passes",
+        "mc_dropout_seed",
     ]
     for key in inference_keys:
         value = _get_setting(model_settings, model_path, key, "inference")
@@ -1974,6 +1985,9 @@ class PipelineState:
     per_model_predictions: dict[int, dict[str, list[Any]]]
     model_paths_for_tracking: list[str]
     model_ensemble_flags: list[bool]
+    # Optional: store raw candidates for preference-style TTFT (TTRL/DPO)
+    # Shape: {model_path: {task_key: [ {prompt, decoder, candidates:[{raw_text, parsed_ok, valid_ok, grid_str}, ...]}, ... ]}}
+    ttrl_candidates: dict[str, dict[str, list[dict[str, Any]]]] = field(default_factory=dict)
     last_score: float = 0.0
     last_solved: int = 0
     progress_log: list[dict[str, Any]] = field(default_factory=list)
@@ -2080,6 +2094,7 @@ def prepare_initial_state(tasks: TaskLoadResult) -> PipelineState:
         per_model_predictions={},
         model_paths_for_tracking=[],
         model_ensemble_flags=[],
+        ttrl_candidates={},
         error_tracker={
             "training_errors": [],
             "inference_errors": [],
@@ -2088,6 +2103,514 @@ def prepare_initial_state(tasks: TaskLoadResult) -> PipelineState:
             "current_run_errors": [],
         },
     )
+
+
+def _get_ttrl_cfg_for_model(model_path: str) -> dict[str, Any]:
+    cfg = (getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}).get("training", {}) or {}
+    ttrl = cfg.get("ttrl") or {}
+    return ttrl if isinstance(ttrl, dict) else {}
+
+
+def _ttrl_enabled_for_model(model_path: str) -> bool:
+    ttrl = _get_ttrl_cfg_for_model(model_path)
+    return bool(ttrl.get("enabled", False))
+
+
+def _ttrl_should_record_candidates(model_path: str) -> bool:
+    ttrl = _get_ttrl_cfg_for_model(model_path)
+    if not ttrl.get("enabled", False):
+        return False
+    record = ttrl.get("record_candidates", True)
+    return bool(record) if record is not None else True
+
+
+def _accumulate_ttrl_candidates_for_raw_pred(
+    state: PipelineState,
+    *,
+    model_path: str,
+    raw_pred: dict[str, Any],
+) -> None:
+    """Store raw generation candidates so a later DPO stage can construct preference pairs."""
+    if not raw_pred:
+        return
+    if not _ttrl_should_record_candidates(model_path):
+        return
+    per_model = state.ttrl_candidates.setdefault(model_path, {})
+
+    for task_key, aug_list in raw_pred.items():
+        if not isinstance(aug_list, list):
+            continue
+        task_store = per_model.setdefault(task_key, [])
+        for aug_res in aug_list:
+            if not isinstance(aug_res, dict):
+                continue
+            texts = aug_res.get("texts") or []
+            decoder = aug_res.get("decoder") or {}
+            prompt = aug_res.get("prompt") or ""
+            if not isinstance(texts, list) or len(texts) <= 1:
+                continue
+
+            # Skip multi-task decoders (mixup/combine) to avoid ambiguous task attribution.
+            mixc_dec, _post = _extract_mixup_chain(decoder if isinstance(decoder, dict) else {})
+            if mixc_dec is not None:
+                continue
+            combine_dec, _tail = _extract_combine_chain(decoder if isinstance(decoder, dict) else {})
+            if combine_dec is not None:
+                continue
+
+            group_candidates: list[dict[str, Any]] = []
+            for txt in texts:
+                raw_text = "" if txt is None else str(txt)
+                parsed_grid = output_to_grid(raw_text)
+                parsed_ok = parsed_grid is not None
+                grid_str = None
+                valid_ok = False
+                if parsed_ok:
+                    try:
+                        final_grid = apply_decoder_description(parsed_grid, decoder)
+                        valid_ok = bool(is_valid_prediction(final_grid))
+                        grid_str = str(final_grid) if valid_ok else None
+                    except Exception:
+                        valid_ok = False
+                        grid_str = None
+                group_candidates.append(
+                    {
+                        "raw_text": raw_text,
+                        "parsed_ok": bool(parsed_ok),
+                        "valid_ok": bool(valid_ok),
+                        "grid_str": grid_str,
+                    }
+                )
+            if len(group_candidates) <= 1:
+                continue
+            task_store.append(
+                {
+                    "prompt": str(prompt),
+                    "decoder": decoder if isinstance(decoder, dict) else {},
+                    "candidates": group_candidates,
+                }
+            )
+
+
+def _build_ttrl_dpo_pairs(
+    candidates_by_task: dict[str, list[dict[str, Any]]],
+    *,
+    task_keys: list[str] | None,
+    max_pairs: int | None,
+    seed: int | None,
+) -> list[dict[str, str]]:
+    """Build DPO-style preference pairs: {prompt, chosen, rejected}."""
+    rng = random.Random(seed if isinstance(seed, int) else 0)
+    selected_task_keys = task_keys if task_keys is not None else list(candidates_by_task.keys())
+    pairs: list[dict[str, str]] = []
+
+    for task_key in selected_task_keys:
+        cand = candidates_by_task.get(task_key) or []
+        if len(cand) <= 1:
+            continue
+
+        valid = [c for c in cand if c.get("valid_ok") and c.get("grid_str")]
+        invalid = [c for c in cand if not c.get("valid_ok")]
+        if not valid:
+            continue
+
+        vote_counts: dict[str, int] = {}
+        for c in valid:
+            g = c.get("grid_str")
+            if isinstance(g, str) and g:
+                vote_counts[g] = vote_counts.get(g, 0) + 1
+        if not vote_counts:
+            continue
+
+        max_vote = max(vote_counts.values())
+        min_vote = min(vote_counts.values())
+        # If everything ties and there are no invalid candidates, there's no preference signal.
+        if max_vote == min_vote and not invalid:
+            continue
+
+        chosen = next((c for c in valid if vote_counts.get(c.get("grid_str"), 0) == max_vote), None)
+        if chosen is None:
+            continue
+
+        rejected = None
+        if invalid:
+            rejected = invalid[0]
+        else:
+            rejected = next(
+                (
+                    c
+                    for c in valid
+                    if c is not chosen and vote_counts.get(c.get("grid_str"), 0) == min_vote
+                ),
+                None,
+            )
+        if rejected is None:
+            continue
+
+        prompt = str(chosen.get("prompt") or "")
+        chosen_text = str(chosen.get("raw_text") or "")
+        rejected_text = str(rejected.get("raw_text") or "")
+        if not (prompt and chosen_text and rejected_text):
+            continue
+        pairs.append({"prompt": prompt, "chosen": chosen_text, "rejected": rejected_text})
+
+    if max_pairs is not None and max_pairs > 0 and len(pairs) > max_pairs:
+        rng.shuffle(pairs)
+        pairs = pairs[:max_pairs]
+    return pairs
+
+
+def _ensure_hf_export_artifacts(output_path: str, base_model_path: str) -> bool:
+    """Ensure output_path contains config/tokenizer so HF can reload it.
+
+    Returns True if artifacts are present after the call, else False.
+    """
+    if not (isinstance(output_path, str) and output_path and os.path.isdir(output_path)):
+        return False
+    cfg_path = os.path.join(output_path, "config.json")
+    if os.path.exists(cfg_path):
+        return True
+    try:
+        from transformers import AutoConfig, AutoTokenizer  # type: ignore
+
+        AutoConfig.from_pretrained(base_model_path, trust_remote_code=True).save_pretrained(output_path)
+        AutoTokenizer.from_pretrained(base_model_path, trust_remote_code=True).save_pretrained(output_path)
+        return os.path.exists(cfg_path)
+    except Exception as exc:
+        print(f"[TTRL] Failed to write config/tokenizer to {output_path}: {exc}", file=sys.stderr)
+        return False
+
+
+def select_ttrl_after_vote_source(model_paths: list[str], model_settings: dict) -> tuple[str | None, dict]:
+    best = None
+    best_priority = -1
+    best_cfg: dict[str, Any] = {}
+    for path in model_paths:
+        cfg = model_settings.get(path, {}) or {}
+        ttrl_cfg = (cfg.get("training", {}) or {}).get("ttrl", {}) or {}
+        if not isinstance(ttrl_cfg, dict) or not ttrl_cfg.get("enabled"):
+            continue
+        priority = int(ttrl_cfg.get("priority", 0) or 0)
+        if priority > best_priority:
+            best, best_priority, best_cfg = path, priority, ttrl_cfg
+    return best, best_cfg
+
+
+def _maybe_run_ttrl_after_vote_stage(
+    runtime: RuntimeContext,
+    tasks: TaskLoadResult,
+    state: PipelineState,
+) -> dict[str, Any] | None:
+    if not config.MODEL_PATHS:
+        return None
+    if getattr(config, "USE_FLAX", False):
+        print("[TTRL] Skipping: DPO-based TTRL is not supported in Flax training mode.")
+        return None
+
+    model_path, ttrl_cfg = select_ttrl_after_vote_source(config.MODEL_PATHS, config.MODEL_SETTINGS)
+    if not model_path or not ttrl_cfg:
+        return None
+    candidates_by_task = state.ttrl_candidates.get(model_path) or {}
+    if not candidates_by_task:
+        return None
+
+    train_on_active_only = bool(ttrl_cfg.get("train_on_active_only", True))
+    task_keys = tasks.active_keys if train_on_active_only else tasks.submission_keys
+    max_pairs = ttrl_cfg.get("max_pairs")
+    try:
+        max_pairs_i = int(max_pairs) if max_pairs is not None else None
+    except Exception:
+        max_pairs_i = None
+    seed = ttrl_cfg.get("seed")
+    seed_i = int(seed) if isinstance(seed, int) else None
+
+    pairs = _build_ttrl_dpo_pairs(
+        candidates_by_task,
+        task_keys=task_keys,
+        max_pairs=max_pairs_i,
+        seed=seed_i,
+    )
+    if not pairs:
+        return None
+
+    try:
+        from datasets import Dataset  # type: ignore
+    except Exception as exc:
+        print(f"[TTRL] datasets unavailable ({exc}); skipping.")
+        return None
+
+    default_output = f"{config.RELOAD_PATH}_ttrl_{os.path.basename(model_path)}"
+    output_path = str(ttrl_cfg.get("output_path") or default_output)
+    print(f"\n🧪 TTRL (DPO) enabled: training on {len(pairs)} preference pair(s) -> {output_path}")
+    stage_info: dict[str, Any] = {
+        "model_path": model_path,
+        "pairs": len(pairs),
+        "output_path": output_path,
+        "start_time": time.time(),
+        "duration": 0.0,
+        "metrics": None,
+        "success": False,
+    }
+
+    current_model_settings = config.MODEL_SETTINGS.get(model_path, {}) or {}
+    setting_getter = _model_getter(current_model_settings, model_path)
+    prompt_general_prefix, prompt_refine_prefix = _get_prompt_prefixes_for_model(model_path)
+    prompt_format = str(setting_getter("prompt_format", "general", "legacy") or "legacy").lower()
+
+    mc = ModelContext(
+        model_idx=-1,
+        model_path=model_path,
+        model_basename=os.path.basename(model_path),
+        settings=current_model_settings,
+        get=setting_getter,
+        is_causal=(setting_getter("model_type", "general", "seq2seq") == "causal_lm"),
+        is_coda=bool(setting_getter("coda_enabled", "general", False)),
+        ttt_enabled=False,
+        airv_enabled=False,
+        self_ensemble_runs=1,
+        task_group_size=None,
+        model_averaging=False,
+        ensemble={},
+        scaling_enabled_for_model=False,
+        prompt_general_prefix=prompt_general_prefix,
+        prompt_refine_prefix=prompt_refine_prefix,
+        prompt_format=prompt_format,
+        power_sampling_cfg=None,
+    )
+
+    train_ds = Dataset.from_list(pairs)
+    enable_tf = bool(setting_getter("enable_token_filtering", "general", True))
+    args = _build_train_args(
+        mc,
+        seed=int(time.time() * 1000) % 100000,
+        enable_tf=enable_tf,
+        phase="ttrl",
+    )
+
+    # Override core training knobs for TTRL if provided.
+    for src, dest, caster in [
+        ("learning_rate", "learning_rate", float),
+        ("weight_decay", "weight_decay", float),
+        ("num_train_epochs", "num_train_epochs", float),
+        ("train_batch_size", "per_device_train_batch_size", int),
+        ("gradient_accumulation_steps", "gradient_accumulation_steps", int),
+        ("max_steps", "max_steps", int),
+        ("logging_steps", "logging_steps", int),
+    ]:
+        val = ttrl_cfg.get(src)
+        if val is not None:
+            try:
+                args[dest] = caster(val)
+            except Exception:
+                pass
+
+    # DPO hyperparameters
+    beta = ttrl_cfg.get("beta")
+    try:
+        args["dpo_beta"] = float(beta) if beta is not None else 0.1
+    except Exception:
+        args["dpo_beta"] = 0.1
+
+    # Keep artifacts light; always save final.
+    args.setdefault("save_strategy", "no")
+    args.setdefault("eval_strategy", "no")
+    if hasattr(runtime.run_logger, "run_id"):
+        args["run_id"] = runtime.run_logger.run_id
+
+    try:
+        metrics = train_distributed(model_path, train_ds, output_path, args)
+        stage_info["metrics"] = metrics
+    except Exception as exc:
+        print(f"[TTRL] Training failed: {exc}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        stage_info["metrics"] = None
+    finally:
+        stage_info["duration"] = time.time() - stage_info["start_time"]
+        _safe_gpu_clear()
+
+    has_weights = _directory_has_model_weights(output_path)
+    if not has_weights:
+        print(f"[TTRL] Output at {output_path} has no model weights; skipping TTRL inference re-run.", file=sys.stderr)
+        return stage_info
+    if not _ensure_hf_export_artifacts(output_path, model_path):
+        print(
+            f"[TTRL] Output at {output_path} is missing config/tokenizer; skipping TTRL inference re-run.",
+            file=sys.stderr,
+        )
+        return stage_info
+    stage_info["success"] = True
+    return stage_info
+
+
+def _maybe_rerun_inference_after_ttrl(
+    runtime: RuntimeContext,
+    tasks: TaskLoadResult,
+    state: PipelineState,
+    ttrl_stage_info: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if not ttrl_stage_info:
+        return None
+    if not bool(ttrl_stage_info.get("success", False)):
+        return None
+    base_model_path = ttrl_stage_info.get("model_path")
+    output_path = ttrl_stage_info.get("output_path")
+    if not (isinstance(base_model_path, str) and base_model_path) or not (isinstance(output_path, str) and output_path):
+        return None
+    if getattr(config, "USE_FLAX", False):
+        return None
+    ttrl_cfg = _get_ttrl_cfg_for_model(base_model_path)
+    if not bool(ttrl_cfg.get("rerun_inference", True)):
+        return None
+    if not _directory_has_model_weights(output_path):
+        return None
+    if not _ensure_hf_export_artifacts(output_path, base_model_path):
+        return None
+
+    current_model_settings = config.MODEL_SETTINGS.get(base_model_path, {}) or {}
+
+    # Ensure downstream prefix/tokenizer settings can resolve for the new model path.
+    with suppress(Exception):
+        if isinstance(getattr(config, "MODEL_SETTINGS", None), dict) and output_path not in config.MODEL_SETTINGS:
+            config.MODEL_SETTINGS[output_path] = dict(current_model_settings)
+    setting_getter = _model_getter(current_model_settings, base_model_path)
+    prompt_general_prefix, prompt_refine_prefix = _get_prompt_prefixes_for_model(base_model_path)
+    prompt_format = str(setting_getter("prompt_format", "general", "legacy") or "legacy").lower()
+    airv_enabled = bool(setting_getter("airv_enabled", "general", True))
+
+    mc = ModelContext(
+        model_idx=-1,
+        model_path=output_path,
+        model_basename=os.path.basename(output_path),
+        settings=current_model_settings,
+        get=setting_getter,
+        is_causal=(setting_getter("model_type", "general", "seq2seq") == "causal_lm"),
+        is_coda=bool(
+            setting_getter("coda_enabled", "general", False)
+            or str(setting_getter("generation_mode", "inference", "") or "").strip().lower() == "diffusion"
+        ),
+        ttt_enabled=False,
+        airv_enabled=airv_enabled,
+        self_ensemble_runs=1,
+        task_group_size=None,
+        model_averaging=False,
+        ensemble=get_ensemble_settings(base_model_path),
+        scaling_enabled_for_model=False,
+        prompt_general_prefix=prompt_general_prefix,
+        prompt_refine_prefix=prompt_refine_prefix,
+        prompt_format=prompt_format,
+        power_sampling_cfg=_normalize_power_sampling_config(current_model_settings),
+    )
+
+    active_task_keys = list(tasks.active_keys)
+    if not active_task_keys:
+        return None
+    data_for_keys = {k: tasks.all_task_data[k] for k in active_task_keys if k in tasks.all_task_data}
+    if not data_for_keys:
+        return None
+
+    target_inf = mc.get("target_total_inference_items", "inference", 0)
+    max_in = mc.get("max_input_length", "general", 2048)
+    max_tg = mc.get("max_target_length", "general", 512)
+    enable_tf = mc.get("enable_token_filtering", "general", True)
+    _, inf_data, _ds_stats = make_datasets(
+        data_for_keys,
+        list(data_for_keys.keys()),
+        0,
+        target_inf,
+        max_in,
+        max_tg,
+        base_model_path,
+        airv_enabled_for_model=airv_enabled,
+        enable_token_filtering=enable_tf,
+        power_sampling_cfg=mc.power_sampling_cfg,
+    )
+    inf_payload = {k: v for k, v in inf_data.items() if k in active_task_keys and v.get("tasks")}
+    if not inf_payload:
+        return None
+
+    print(f"\n🔁 TTRL: re-running inference on {len(inf_payload)} active task(s) using {os.path.basename(output_path)}")
+    start = time.time()
+    raw_pred = _infer_for_payload(output_path, inf_payload, mc)
+    if not raw_pred:
+        return None
+
+    # Postprocess into standalone results, then *replace* the candidate pools for active tasks.
+    replacement_store = {k: [] for k in inf_payload.keys()}
+    ctx = PostprocessContext(
+        model_basename=mc.model_basename,
+        model_settings=mc.settings,
+        per_run_store={},
+        per_model_store={},
+        aggregated_store=replacement_store,
+        model_idx=0,
+        run_idx=0,
+        enable_self_ensemble=True,
+        enable_model_ensemble=True,
+        averaged_mode=False,
+    )
+    run_delta, _, _ = postprocess_predictions(raw_pred, state.counters, ctx)
+    replaced = 0
+    for task_key in inf_payload.keys():
+        new_grids = replacement_store.get(task_key) or []
+        state.aggregated_predictions[task_key] = list(new_grids)
+        replaced += 1
+
+    make_submission(state.aggregated_predictions, tasks.submission_keys, config.SUBMISSION_PATH)
+    return {
+        "model_path": output_path,
+        "active_tasks": len(inf_payload),
+        "new_predictions": run_delta,
+        "tasks_replaced": replaced,
+        "duration_seconds": time.time() - start,
+    }
+
+
+def _summarize_scoring(scoring_result: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not scoring_result:
+        return None
+    overall = scoring_result.get("overall_stats", {}) if isinstance(scoring_result, dict) else {}
+    task_results = scoring_result.get("task_results", []) if isinstance(scoring_result, dict) else []
+    try:
+        score = float(overall.get("overall_top2_score", 0.0) or 0.0)
+    except Exception:
+        score = None
+    solved = None
+    total = None
+    if isinstance(task_results, list):
+        try:
+            solved = sum(1 for t in task_results if (t or {}).get("task_score", 0) > 0)
+        except Exception:
+            solved = None
+    try:
+        total = int(overall.get("total_tasks")) if overall.get("total_tasks") is not None else None
+    except Exception:
+        total = None
+    out = {"score_top2": score, "solved": solved, "total": total}
+    top1 = overall.get("overall_top1_score")
+    if top1 is not None:
+        out["score_top1"] = top1
+    return out
+
+
+def _score_snapshot(
+    runtime: RuntimeContext,
+    tasks: TaskLoadResult,
+    state: PipelineState,
+    *,
+    label: str,
+    attempted_task_keys: list[str],
+) -> dict[str, Any] | None:
+    run_logger = runtime.run_logger
+    scoring_result = score_if_solutions_available(
+        config.SUBMISSION_PATH,
+        config.DATA_PATH,
+        attempted_task_keys,
+        {"stage": label},
+        run_logger.run_data,
+        state.aggregated_predictions,
+        skip_visuals=bool(runtime.scaling_collector),
+    )
+    return _summarize_scoring(scoring_result)
 
 
 def prepare_scaling(runtime: RuntimeContext) -> None:
@@ -4114,6 +4637,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                     }
                 else:
                     raw_pred = _infer_for_payload(model_for_run, inf_payload, mc)
+                _accumulate_ttrl_candidates_for_raw_pred(state, model_path=model_path_current, raw_pred=raw_pred)
                 run_delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
                 run_stats.update(run_delta)
             else:
@@ -4430,7 +4954,21 @@ def _generate_submission_metadata(
     model_paths_for_tracking = state.model_paths_for_tracking
     run_logger = runtime.run_logger
 
-    make_submission(aggregated_predictions, tasks.submission_keys, config.SUBMISSION_PATH)
+    vote_refine_cfg = get_nested_setting("vote_refinement", "inference", default_value={})
+    if isinstance(vote_refine_cfg, dict) and vote_refine_cfg.get("enabled"):
+        print("Vote refinement enabled; generating refined attempt_2 alongside base submission.")
+        make_submission_with_refinement(
+            aggregated_predictions,
+            tasks.submission_keys,
+            config.SUBMISSION_PATH,
+            refinement_settings={
+                "strategy": vote_refine_cfg.get("strategy", "heuristic"),
+                "heuristic": vote_refine_cfg.get("heuristic", {}),
+                "model": vote_refine_cfg.get("model", {}),
+            },
+        )
+    else:
+        make_submission(aggregated_predictions, tasks.submission_keys, config.SUBMISSION_PATH)
     print("Submission generation finished.\n--- Final Post-processing Stats (All Runs) ---")
     print(f"Total raw model outputs: {counters['total_raw']}")
     if counters["total_raw"] > 0:
@@ -4740,8 +5278,67 @@ def finalize_pipeline(runtime: RuntimeContext, tasks: TaskLoadResult, state: Pip
     active_task_keys = tasks.active_keys
 
     _print_finalization_banner(runtime, len(active_task_keys))
+    # Baseline snapshot on whatever is currently in submission/aggregated_predictions.
+    # For implicit-grid runs this becomes the "before" for any post-vote stages.
+    baseline_keys = list(tasks.active_keys) if tasks.active_keys else list(tasks.loaded_keys)
+    baseline_ttrl_score_before = _score_snapshot(
+        runtime, tasks, state, label="ttrl_before", attempted_task_keys=baseline_keys
+    )
+    ttrl_stage_info = _maybe_run_ttrl_after_vote_stage(runtime, tasks, state)
+    ttrl_rerun_info = _maybe_rerun_inference_after_ttrl(runtime, tasks, state, ttrl_stage_info)
+    ttrl_score_before = None
+    ttrl_score_after = None
+    if ttrl_stage_info:
+        base_model = ttrl_stage_info.get("model_path")
+        base_model = base_model if isinstance(base_model, str) else None
+        score_keys = list(tasks.loaded_keys)
+        if base_model:
+            ttrl_cfg = _get_ttrl_cfg_for_model(base_model)
+            if bool(ttrl_cfg.get("train_on_active_only", True)) and tasks.active_keys:
+                score_keys = list(tasks.active_keys)
+        # Prefer the baseline snapshot computed right before TTRL starts.
+        ttrl_score_before = baseline_ttrl_score_before or _score_snapshot(
+            runtime, tasks, state, label="ttrl_before", attempted_task_keys=score_keys
+        )
+        if ttrl_rerun_info:
+            ttrl_score_after = _score_snapshot(runtime, tasks, state, label="ttrl_after", attempted_task_keys=score_keys)
+    if ttrl_stage_info:
+        try:
+            runtime.session_logger.log_custom_event(
+                "ttrl_after_vote_scores",
+                "TTRL (after-vote) scoring snapshot",
+                {
+                    "before": ttrl_score_before,
+                    "after": ttrl_score_after,
+                },
+            )
+        except Exception:
+            pass
     refine_stage_info = _maybe_run_refine_after_vote_stage(runtime, tasks, state)
     aug_meta, granular_data = _generate_submission_metadata(runtime, tasks, state, refine_stage_info)
+    if ttrl_stage_info:
+        aug_meta["ttrl_after_vote"] = {
+            "model_path": ttrl_stage_info.get("model_path"),
+            "model_name": os.path.basename(str(ttrl_stage_info.get("model_path") or "")),
+            "pairs": ttrl_stage_info.get("pairs"),
+            "output_path": ttrl_stage_info.get("output_path"),
+            "duration_seconds": ttrl_stage_info.get("duration", 0.0),
+            "train_duration_seconds": ttrl_stage_info.get("duration", 0.0),
+        }
+    if ttrl_rerun_info:
+        aug_meta["ttrl_after_vote"]["rerun_inference"] = ttrl_rerun_info
+    if ttrl_stage_info:
+        aug_meta["ttrl_after_vote"]["score_before"] = ttrl_score_before
+        aug_meta["ttrl_after_vote"]["score_after"] = ttrl_score_after
+        if ttrl_score_before and ttrl_score_after:
+            try:
+                before = float(ttrl_score_before.get("score_top2") or 0.0)
+                after = float(ttrl_score_after.get("score_top2") or 0.0)
+                aug_meta["ttrl_after_vote"]["score_delta_top2"] = after - before
+            except Exception:
+                pass
+        elif ttrl_score_before and not ttrl_score_after:
+            aug_meta["ttrl_after_vote"]["score_after_reason"] = "ttrl_rerun_inference_skipped"
     _score_submission_and_update_progress(
         runtime,
         tasks,
@@ -4754,4 +5351,4 @@ def finalize_pipeline(runtime: RuntimeContext, tasks: TaskLoadResult, state: Pip
     _finalize_run_artifacts(runtime)
 
     state.aggregated_predictions = aggregated_predictions
-    state.refine_stage_info = refine_stage_info
+    state.refine_stage_info = {"refine_after_vote": refine_stage_info, "ttrl_after_vote": ttrl_stage_info}
