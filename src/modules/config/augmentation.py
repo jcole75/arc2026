@@ -85,7 +85,7 @@ AUGMENTATION_CONFIG: dict[str, Any] = {
         "reversible": False,
         "use_for_ttt": True,
         "use_for_inference": False,
-        "weight": [0.3, 0.2, 0.1],
+        "weight": 0.1,
         "aug_before_with": "geometric_color",
         # Minimum inset size as fraction of base grid dimensions
         "min_inset_fraction": 0.2,

@@ -1,129 +1,208 @@
-# Context: The Tiny Recurrent Model (TRM) & MicroTrellis Project
+# Tiny Recursive Model (TRM)
 
-## 1\. Architectural Definition
+## 1. Background
 
-The **Tiny Recurrent Model (TRM)** is a sequence modeling architecture based on **Trellis Networks**. It leverages the "Equivalence Principle" to bridge high-throughput training and low-latency inference.
+The **Tiny Recursive Model (TRM)** is a recursive reasoning architecture for ARC puzzle solving.
 
-  * **Core Principle:** A deep, weight-tied Temporal Convolutional Network (TCN) with specific connectivity is mathematically isomorphic to a Deep Recurrent Neural Network (RNN).
-  * **Training Topology:** Deep 1D Convolutional Network (Parallelizable, $O(1)$ sequential ops).
-  * **Inference Topology:** Recurrent State Machine (Sequential, $O(1)$ memory).
-  * **Key Innovations:**
-    1.  **Weight Tying:** $W^{(1)} = W^{(2)} = \dots = W^{(L)}$. Decouples parameter count from depth/receptive field.
-    2.  **Input Injection:** Input $x_t$ is projected and added to *every* layer, stabilizing gradients across massive depths (50-100 layers).
+- **Original Paper:** [arXiv:2510.04871](https://arxiv.org/abs/2510.04871) - Achieves 45% on ARC-AGI-1 and 8% on ARC-AGI-2 using a single 2-layer network (7M parameters) applied recursively.
+- **Trelis Research Adaptation:** [trelis.com/arc-agi-2](https://trelis.com/arc-agi-2/) - Extended TRM with test-time training (TTT) for ARC-AGI-2 competition.
 
-## 2\. Mathematical Formulation
+The key insight is that recursive application of a tiny network can outperform much larger models on structured reasoning tasks.
 
-### The Trellis Update Rule
+## 2. Our Implementation
 
-For layer $l$ and time $t$:
+Our TRM adaptation integrates recursive refinement with encoder-decoder transformers (CodeT5/T5). Rather than using a standalone 2-layer network, we attach a lightweight recursive decoder to a pretrained encoder.
 
-$$h^{(l)}_t = \sigma \left( \mathcal{N} \left( W_{temp} h^{(l)}_{t-1} + W_{spatial} h^{(l-1)}_t + W_{inj} x_t \right) \right)$$
+### 2.1 Design Philosophy
 
-Where:
+Replace standard autoregressive decoding with a **recursive reasoning process** that refines predictions through multiple passes, allowing the model to "think" before committing to an output.
 
-  * $W_{temp}$: Temporal weight (recurrence).
-  * $W_{spatial}$: Spatial weight (from layer below).
-  * $W_{inj}$: Input projection weight (global injection).
-  * $\mathcal{N}$: Normalization (GroupNorm in training).
-  * $\sigma$: Activation (Silu/HardSwish).
-  * **Constraint:** Weights $W$ are identical for all $l \in \{1 \dots L\}$.
+**Key Properties:**
+- **Non-autoregressive:** Generates all output positions in parallel per iteration
+- **Iterative refinement:** Multiple recursive steps allow correction and improvement
+- **Deep supervision:** Loss computed at intermediate steps, not just final output
+- **Lightweight:** Small module attached to frozen encoder
 
-## 3\. Training Implementation (Python/PyTorch)
+### 2.2 Three-State Latent Model
 
-### 3.1 Structural Requirements
+The TRM maintains three distinct representations during refinement:
 
-  * **Kernel:** 1D Convolution with kernel size 2 (spanning $t, t-1$). Causal padding.
-  * **Depth:** High (e.g., $L=50+$).
-  * **QAT Constraint:** FakeQuantization modules must use **Global Scale Estimation**. The scale factors for layer $i$ must match layer $j$ to support hardware weight tying.
+- **$x$ (Encoder-Conditioned Queries):** Cross-attention output querying encoder hidden states using learned positional embeddings. Computed once per forward pass.
+- **$y$ (Answer Representation):** Dynamic target sequence representation, refined through transformer blocks. Projected to vocabulary via `lm_head`.
+- **$z$ (Latent Thought/Memory):** Internal reasoning state that accumulates information across refinement iterations.
 
-### 3.2 Reference Pattern (PyTorch)
+### 2.3 Architectural Variants
+
+Two TRM decoder variants are implemented in `src/modules/trm.py`:
+
+#### 2.3.1 Attention-Based TrmModule
+
+Uses cross-attention and transformer encoder layers:
 
 ```python
-class TrellisCell(nn.Module):
-    def __init__(self, channels, input_dim):
-        # Shared weights for all layers
-        self.conv = nn.Conv1d(channels, channels, kernel_size=2, padding=1)
-        self.input_proj = nn.Linear(input_dim, channels)
-        self.norm = nn.GroupNorm(4, channels)
+class TrmModule(nn.Module):
+    # Cross-attention to encoder (computes x)
+    self.cross_attn = nn.MultiheadAttention(hidden_size, num_heads)
 
-    def forward(self, h_prev_layer, x_input_embedded):
-        # 1. Causal Conv (Mix history t-1 and spatial t)
-        h_conv = self.conv(h_prev_layer)[:, :, :-1] 
-        # 2. Input Injection (Add global input)
-        h_comb = h_conv + x_input_embedded
-        # 3. Residual + Silu
-        return h_prev_layer + F.silu(self.norm(h_comb))
+    # State update blocks (share input projection)
+    self.in_proj = nn.Linear(hidden_size * 3, hidden_size)  # [x, y, z] -> h
+    self.z_block = nn.TransformerEncoderLayer(...)  # Updates z
+    self.y_block = nn.TransformerEncoderLayer(...)  # Updates y
 
-class TinyTRM(nn.Module):
-    def forward(self, x):
-        x_emb = self.embedding(x)
-        h = x_emb # Layer 0
-        # Iterate Depth (Simulates Time in RNN view)
-        for i in range(self.layers):
-            h = self.shared_cell(h, x_emb)
-        return self.classifier(h.mean(dim=2))
+    # Optional halting
+    self.halt_head = nn.Linear(hidden_size, 1)
 ```
 
-### 3.3 Training Strategy
+**Update Rules:**
+1. Compute $x = \text{CrossAttn}(\text{pos\_queries}, \text{encoder\_hidden})$
+2. For each supervision step $t$:
+   - Inner loop: $z \leftarrow \text{TransformerBlock}(\text{concat}[x, y, z])$ (repeated $n_{latent}$ times)
+   - Outer update: $y \leftarrow \text{TransformerBlock}(\text{concat}[x, y, z])$
+   - Loss: $\mathcal{L}_t = \text{CE}(\text{lm\_head}(y), \text{labels})$
 
-  * **Auxiliary Losses:** Attach linear classifiers at depths $L=\{25, 50, 75\}$ to force intermediate representation learning (enables dynamic compute).
-  * **Depth Curriculum:** Warmup with small $L$, grow $L$ progressively, end with Stochastic Depth sampling.
-  * **Data Augmentation:** Time Masking (forcing historical dependence) + Background Noise (leveraging Input Injection for denoising).
+#### 2.3.2 GRU-Based TrmDecoderModule (Default)
 
-## 4\. Inference Implementation (C++ / Bare Metal)
+Simpler architecture using GRU cells with direct encoder injection:
 
-### 4.1 Memory Model
+```python
+class TrmDecoderModule(nn.Module):
+    self.encoder_proj = nn.Linear(hidden_size, hidden_size)
+    self.pos_emb = nn.Embedding(max_len, hidden_size)
+    self.cell = TrmGRUCell(hidden_size)  # GRUCell + LayerNorm + residual
+    self.lm_head = nn.Linear(hidden_size, vocab_size)
+```
 
-  * **Allocation:** Static Arena / No `malloc`.
-  * **State Buffers:**
-      * `HistoryBuffer`: Stores $h^{(l)}_{t-1}$ for all $l$. Size: $L \times C$.
-      * `ScratchBuffer`: Minimal size ($2 \times C$) for ping-pong calculation of current layer.
-  * **In-Place Update Optimization:** Update `HistoryBuffer` sequentially $l=0 \dots L$. Since layer $l$ only needs $h^{(l)}_{t-1}$ (which is overwritten) and $h^{(l-1)}_t$ (which is already computed), updates can be done in-place to save RAM.
+**Update Rule:**
+1. $\text{enc\_input} = \text{MeanPool}(\text{encoder\_proj}(\text{encoder\_hidden}))$ (broadcast to target length)
+2. Initialize: $z = \text{pos\_emb}(\text{positions})$
+3. For each step: $z \leftarrow z + \text{GRUCell}(z, \text{enc\_input})$ (residual connection)
+4. Output: $\text{logits} = \text{lm\_head}(\text{LayerNorm}(z))$
 
-### 4.2 Optimization Logic
+## 3. Deep Supervision Training
 
-1.  **Pre-calculation:** Compute $I_t = W_{inj} \times x_t$ *once* per timestep. Add vector $I_t$ inside the layer loop.
-2.  **Instruction Set:** Use CMSIS-NN / `__SMLAD` (SIMD).
-3.  **Loop Structure:**
-    ```cpp
-    // Pseudo-code for one timestep
-    Vec PreCalc_Injection = W_inj * input;
+Both variants use deep supervision to train intermediate representations:
 
-    for (int l = 0; l < LAYERS; l++) {
-        // Load weights (Kept in registers if possible)
-        // Load History[l] (State from t-1)
-        // Load Input from Layer Below (Prev iteration result)
-        
-        Accumulator = Bias + 
-                      (History[l] * W_temp) + 
-                      (LowerLayer * W_spatial) + 
-                      PreCalc_Injection;
-        
-        History[l] = QuantizeAndActivate(Accumulator);
-    }
-    ```
+```
+Algorithm: TRM Deep Supervision Training
 
-### 4.3 Robustness Measures
+Input: encoder_hidden, labels
+Output: averaged loss, final logits
 
-  * **DC Removal:** Pre-processing must subtract mean to prevent fixed-point drift.
-  * **Symmetric Quantization:** Force Zero Point = 0 for recurrent weights.
-  * **Echo Cancellation:** Explicit `State_Reset()` if input energy \< threshold for \> 500ms.
+z = init_state()  # positional embeddings or zeros
+total_loss = 0
 
-## 5\. Constraints & Requirements (Project MicroTrellis)
+for t = 1 to n_sup:           # outer supervision loop
+    for k = 1 to n_latent:    # inner refinement loop
+        z = update_step(z, encoder_input)
 
-### 5.1 Hardware Targets
+    logits = lm_head(z)
+    total_loss += CrossEntropy(logits, labels)
 
-  * **Device:** Cortex-M4 / Cortex-M7.
-  * **Flash (ROM):** \< 40KB (Weights + Code).
-  * **RAM:** \< 10KB (State Buffers).
-  * **Latency:** \< 10ms per 30ms frame (64MHz Clock).
+return total_loss / n_sup, logits
+```
 
-### 5.2 Interface
+**Key Insight:** Unlike standard seq2seq training that supervises only the final output, deep supervision forces every intermediate state to be predictive. This encourages the model to learn incremental refinement rather than deferring all computation to the final step.
 
-  * **Input:** 16kHz Mono PCM -\> Log-Mel Spectrogram (32 bins).
-  * **Data Types:** Int8/Int16 weights, Int32 accumulators.
-  * **Activation:** `HardSwish` (integer approximation).
+## 4. Non-Autoregressive Inference
 
-### 5.3 Verification
+At inference time, TRM generates outputs in a single parallel pass per iteration (non-autoregressive), then refines through multiple iterations:
 
-  * **Golden Vector:** C++ inference output must match Python QAT output bit-exact. verification requires Python to simulate DSP rounding behavior.
+```
+Algorithm: TRM Inference
+
+Input: prompts, tokenizer, max_steps
+Output: decoded predictions
+
+encoder_hidden = base_model.encoder(prompts)
+z = init_state(target_length)
+
+for t = 1 to max_steps:
+    for k = 1 to n_latent:
+        z = update_step(z, encoder_hidden)
+
+    tokens = argmax(lm_head(z))  # parallel decode
+
+    if use_halt and halt_probability(z) >= threshold:
+        break
+
+return tokenizer.decode(tokens)
+```
+
+**Properties:**
+- **O(1) decoding passes:** Unlike autoregressive generation with O(n) sequential steps
+- **Iterative refinement:** Multiple outer steps allow correction of initial predictions
+- **Optional early stopping:** Halt head can learn to terminate when confident
+
+## 5. Configuration Reference
+
+Training configuration (`training.trm`):
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `enabled` | `False` | Enable TRM training |
+| `n_sup` | `16` | Outer supervision steps |
+| `n_latent` | `2` | Inner update steps per supervision |
+| `num_heads` | `8` | Attention heads (TrmModule only) |
+| `ff_mult` | `4` | FFN multiplier (TrmModule only) |
+| `dropout` | `0.0` | Dropout rate |
+| `update_scale` | `1.0` | State update interpolation (1.0 = full replace) |
+| `max_target_length` | `800` | Maximum output positions |
+| `label_smoothing` | `0.0` | Cross-entropy label smoothing |
+| `use_decoder_module` | `True` | Use GRU variant (vs attention) |
+| `freeze_encoder` | `True` | Freeze base model encoder |
+| `joint_training` | `False` | Train standard decoder alongside TRM |
+| `joint_trm_weight` | `0.5` | TRM loss weight when joint training (1.0 = TRM only) |
+| `lr_mult` | `1.0` | Multiplier on base learning rate for TRM parameters |
+| `seed_from_decoder` | `False` | Initialize TRM latent from decoder hidden states (teacher-forced labels) |
+| `seed_from_decoder_blend` | `1.0` | Blend decoder seed with TRM init (1.0 = full seed) |
+
+Inference configuration (`inference.trm`):
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `enabled` | `False` | Enable TRM inference |
+| `max_steps` | `4` | Maximum refinement iterations |
+| `n_latent` | `2` | Inner updates per step |
+| `use_halt` | `False` | Enable early stopping |
+| `halt_threshold` | `0.99` | Halt probability threshold |
+| `use_decoder_module` | `True` | Use GRU variant |
+| `trm_only` | `False` | Skip baseline decoder and run TRM-only inference |
+| `seed_from_decoder` | `False` | Initialize TRM latent from baseline decoder hidden states |
+| `seed_from_decoder_blend` | `1.0` | Blend baseline seed with TRM init (1.0 = full seed) |
+
+## 6. Integration Points
+
+**Training (`training_worker.py:1244-1273`, `3802-3881`):**
+- TRM module attached to `base_model` as `trm_decoder_module` or `trm_module`
+- Loss computed via `trm_decoder_forward_train()` or `trm_forward_train()`
+- Encoder optionally frozen to train only TRM weights (applies to the GRU decoder path)
+- Standard seq2seq decoder is **not** used during TRM training by default; gradients flow to TRM weights and the
+  encoder (if unfrozen). For the attention-based TRM, the base `lm_head` is reused and can be updated. For the
+  GRU TRM decoder, its own `lm_head` is trained (initialized from the base model). When `joint_training` is
+  enabled, standard decoder loss is mixed with TRM loss using `joint_trm_weight` so both decoders are trained.
+  If `seed_from_decoder` is enabled during training, the TRM latent state is initialized from decoder hidden
+  states produced by teacher-forced labels.
+
+**Inference (`inference_worker.py:322-434`, `2205-2291`):**
+- `TrmContext` class manages inference state
+- Integrated as Stage 1 of two-stage refinement (`refine_mode="latent"` or `"both"`)
+- Checkpoints saved as `trm_decoder_state.pt` or `trm_state.pt`
+- Baseline generation runs first (standard decoder); TRM then generates its own candidate. If the TRM output
+  parses as a grid, it replaces the first baseline candidate; otherwise the baseline remains. When `trm_only`
+  is enabled, baseline generation is skipped and the TRM output is used even if it is not parseable. When
+  `seed_from_decoder` is enabled, TRM initializes its latent state from the baseline decoder hidden states
+  (blended by `seed_from_decoder_blend`).
+
+## 7. Design Rationale
+
+The Tiny Recursive Model addresses limitations of standard autoregressive decoding for ARC tasks:
+
+1. **Reasoning over structure:** ARC grids require holistic understanding; TRM's iterative refinement allows the model to revise predictions based on emerging patterns
+2. **Parallel efficiency:** Non-autoregressive decode is O(1) in sequence length per iteration vs O(n) for autoregressive
+3. **Deep supervision:** Forces intermediate states to be meaningful, preventing the model from deferring all reasoning to the final step
+4. **Modularity:** Frozen encoder + lightweight TRM decoder allows efficient fine-tuning
+
+## References
+
+- Original TRM: [arXiv:2510.04871](https://arxiv.org/abs/2510.04871)
+- Trelis Research TTT Adaptation: [trelis.com/arc-agi-2](https://trelis.com/arc-agi-2/)

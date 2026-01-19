@@ -14,6 +14,7 @@ import json
 import math
 import time
 import os
+import re
 import statistics
 from typing import Any
 
@@ -862,6 +863,67 @@ def write_reports(title: str, run_id: str, combinations: list[dict[str, Any]], o
 # Simple metric extraction from run logs
 # ---------------------------------------------------------------------------
 
+_ERROR_PATTERNS = [
+    re.compile(r"TTT failed for .*"),
+    re.compile(r"Training failed: .*"),
+    re.compile(r"Pretraining failed: .*"),
+    re.compile(r"Inference failed: .*"),
+    re.compile(r"RuntimeError: .*"),
+    re.compile(r"CUDA out of memory.*"),
+    re.compile(r"Out of memory.*"),
+]
+
+
+def _tail_text(path: str, max_bytes: int = 2_000_000) -> str:
+    try:
+        with open(path, "rb") as f:
+            try:
+                f.seek(0, os.SEEK_END)
+                size = f.tell()
+                f.seek(max(0, size - max_bytes))
+            except OSError:
+                f.seek(0)
+            data = f.read()
+        return data.decode("utf-8", errors="ignore")
+    except Exception:
+        return ""
+
+
+def _extract_error_from_text(text: str) -> str | None:
+    if not text:
+        return None
+    lines = text.splitlines()
+    for pattern in _ERROR_PATTERNS:
+        last = None
+        for line in lines:
+            if pattern.search(line):
+                last = line.strip()
+        if last:
+            return last
+    for line in reversed(lines):
+        if "Error:" in line or "Exception:" in line:
+            return line.strip()
+    return None
+
+
+def _extract_error_from_run_log(data: dict[str, Any]) -> str | None:
+    status = str(data.get("status") or "").lower()
+    if status and status not in {"completed", "success"}:
+        return f"run status: {data.get('status')}"
+    candidates: list[str] = []
+    for key in ("console_log", "session_log"):
+        session = data.get("session") or {}
+        artifacts = data.get("artifacts") or {}
+        for path in (session.get(key), artifacts.get(key)):
+            if path and isinstance(path, str) and path not in candidates:
+                candidates.append(path)
+    for path in candidates:
+        if os.path.exists(path):
+            err = _extract_error_from_text(_tail_text(path))
+            if err:
+                return err
+    return None
+
 
 def find_latest_run_log(within_seconds: float = 3600) -> str | None:
     from .config import get_run_logs_dir  # local import to avoid cycles
@@ -939,7 +1001,20 @@ def extract_scoring_summary_from_latest_run(
                 return None
             time.sleep(poll_interval)
             continue
+        error_summary = _extract_error_from_run_log(data)
         if data.get('status') != 'completed':
+            if error_summary:
+                return {
+                    'run_id': data.get('run_id'),
+                    'run_title': data.get('run_title'),
+                    'submission_path': (
+                        data.get('submission_path')
+                        or data.get('config', {}).get('SUBMISSION_PATH')
+                        or data.get('SUBMISSION_PATH')
+                    ),
+                    'error_summary': error_summary,
+                    'run_log_path': path,
+                }
             if time.time() >= deadline:
                 return None
             time.sleep(poll_interval)
@@ -957,8 +1032,18 @@ def extract_scoring_summary_from_latest_run(
                 'run_id': data.get('run_id'),
                 'run_title': data.get('run_title'),
                 'submission_path': submission_path,
+                'error_summary': error_summary,
+                'run_log_path': path,
             }
         if time.time() >= deadline:
+            if error_summary:
+                return {
+                    'run_id': data.get('run_id'),
+                    'run_title': data.get('run_title'),
+                    'submission_path': submission_path,
+                    'error_summary': error_summary,
+                    'run_log_path': path,
+                }
             return None
         time.sleep(poll_interval)
 

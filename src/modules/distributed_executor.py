@@ -401,6 +401,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "enable_token_filtering",
         "is_causal_lm",
         "add_gradient_noise",
+        "latent_mixup_enabled",
         "use_swp",
         "swp_apply_at_start",
         "focal_gamma_scaling_enabled",
@@ -436,6 +437,10 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "tokenizer_dropout_rate",
         "model_type",
         "gradient_noise_scale",
+        "latent_mixup_alpha",
+        "latent_mixup_prob",
+        "latent_mixup_min_lambda",
+        "latent_mixup_max_lambda",
         "swp_scale",
         "swp_step_interval",
         "dpo_beta",
@@ -463,6 +468,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "lora_rank_pattern",
         "lora_scaling",
         "lora_layers_pattern",
+        "trm_lr_mult",
     ]
     for key in value_keys:
         val = train_args.get(key)

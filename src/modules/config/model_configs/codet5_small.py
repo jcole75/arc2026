@@ -48,7 +48,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": False,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 4 if not env_mod.USE_FLAX else 12,  # 5 for lora 3 for full fine-tuning
+        "train_batch_size": 1 if not env_mod.USE_FLAX else 12,  # 5 for lora 3 for full fine-tuning
         # "_grid_zip_groups": [
         #     [
         #         "focal_gamma_start",
@@ -129,6 +129,16 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "add_gradient_noise": False,
         "gradient_noise_scale": 0.00001,
+        # Latent mixup blends encoder hidden states across examples, then mixes losses for paired labels.
+        "latent_mixup": {
+            "enabled": False,  # Enable latent-space mixup during training.
+            # Pair alpha/prob list values so implicit grid search stays small.
+            # "_grid_zip_groups": [["alpha", "prob"]],
+            "alpha": 0.05,  # Beta(alpha, alpha) for mixup interpolation weights.
+            "prob": 0.05,  # Probability of applying mixup per batch.
+            "min_lambda": 0.0,  # Clamp lower bound for mixup lambda.
+            "max_lambda": 0.05,  # Clamp upper bound for mixup lambda.
+        },
         "use_swp": False,
         "swp_scale": 0.1,
         "swp_step_interval": 30,
@@ -152,11 +162,11 @@ MODEL_CONFIG: dict[str, Any] = {
             "place_tag_after_prefix": True,
             "use_time_tag": True,
         },
-        # TRM (Tiny Recurrent Model) training (deep supervision; trains encoder + TRM module)
+        # TRM (Tiny Recursive Model) training (deep supervision; trains encoder + TRM module)
         "trm": {
-            "enabled": False,
-            "n_sup": 16,
-            "n_latent": 2,
+            "enabled": True,
+            "n_sup": 16,  # Training outer steps (deep supervision; analogous to inference max_steps).
+            "n_latent": 2,  # Inner TRM updates per supervision step.
             "num_heads": 8,
             "ff_mult": 4,
             "dropout": 0.0,
@@ -164,32 +174,49 @@ MODEL_CONFIG: dict[str, Any] = {
             "max_target_length": 800,
             "label_smoothing": 0.0,
             # New decoder module settings
-            "use_decoder_module": True,  # Use simple GRU decoder instead of attention-based TRM
+            "use_decoder_module": False,  # Use simple GRU decoder instead of attention-based TRM
             "freeze_encoder": True,  # Freeze encoder weights (only train TRM decoder)
+            "joint_training": True,  # Also train the standard decoder alongside TRM.
+            "joint_trm_weight": 0.5,  # TRM loss weight when joint_training is enabled.
+            "lr_mult": 100,  # Multiplier on base learning rate for TRM parameters.
+            "seed_from_decoder": True,  # Seed TRM latent from decoder hidden states (teacher-forced labels).
+            "seed_from_decoder_blend": 1.0,  # Blend decoder seed with TRM init (1.0 = full seed).
         },
         "early_stopping": {
             "enabled": False,
             "accuracy_pct_target": 99.0,
         },
         # TTRL (after-vote preference fine-tuning) using DPO.
-        # Builds (prompt, chosen, rejected) pairs from vote outcomes:
-        #  - chosen: candidate with highest vote count
-        #  - rejected: any unparseable candidate, else lowest-vote candidate
-        # Skips tasks with <= 1 candidate.
+        # Builds (prompt, chosen, rejected) pairs from per-prompt beam sets using vote outcomes:
+        #  - chosen: candidate whose decoded grid has the highest vote count (top-1 mode)
+        #  - rejected: any invalid candidate (format/invalid grid), else lowest-vote candidate
+        # Skips beam sets with <= 1 candidate.
         "ttrl": {
             "enabled": False,
             "priority": 0,  # highest priority wins when multiple models enable TTRL
             "record_candidates": True,  # store raw generations for later pair construction
             "train_on_active_only": True,
             "rerun_inference": True,  # re-run inference on active tasks after DPO
-            "max_pairs": 256,  # [20, 100, 256]
+            "max_pairs": 30,  # [20, 100, 256]
+            # Optional: override inference items on the *pre-TTRL* pass used to collect candidates.
+            # This keeps the initial run fast while allowing the post-TTRL rerun to use the normal inference target.
+            # - Set either an absolute total (e.g. 200) or a per-task multiplier (e.g. 2.0).
+            "collect_target_total_inference_items": None,  # e.g. 200
+            "collect_inference_items_per_task": 1.0,  # e.g. 2.0
+            # Optional: filter pairs by top-1 vote count (higher = more likely correct).
+            # Use *_exclude_*_pct to keep a "central difficulty" band, e.g.:
+            #   exclude top 10% + bottom 20%: (0.10, 0.20) or (10, 20)
+            "top1_vote_count_min": None,  # e.g. 2
+            "top1_vote_count_max": None,  # e.g. 4
+            "top1_vote_count_exclude_top_pct": 0.10,
+            "top1_vote_count_exclude_bottom_pct": 0.20,
             "beta": 0.1,  # DPO beta/temperature
             # Training knobs (overrides when set; otherwise inherits standard training settings)
             "learning_rate": 8e-6,
             "weight_decay": 0.0,
-            "train_batch_size": 2,
-            "gradient_accumulation_steps": 8,
-            "max_steps": 60,
+            "train_batch_size": 1,
+            "gradient_accumulation_steps": 1,
+            "max_steps": 30,
             "num_train_epochs": 1,
             "logging_steps": 10,
             "seed": None,
@@ -200,7 +227,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 25,
+        "eval_batch_size": 20, # 25 if not using TRM
         # zip groups
         # "_grid_zip_groups": [["num_beams", "num_return_sequences"]],
         "num_beams": 4,
@@ -224,21 +251,24 @@ MODEL_CONFIG: dict[str, Any] = {
         # - span: only span corruption refinement
         # - latent: TRM inference pass (x/y/z recursion)
         # - both: TRM pass THEN span refinement (two-stage)
-        "refine_mode": "none",
-        # TRM (Tiny Recurrent Model) inference
+        "refine_mode": "latent",
+        # TRM (Tiny Recursive Model) inference
         "trm": {
-            "enabled": False,
+            "enabled": True,
             "max_steps": 4,
             "n_latent": 2,
             "use_halt": False,
             "halt_threshold": 0.99,
-            "use_decoder_module": True,  # Use simple GRU decoder instead of attention-based TRM
+            "use_decoder_module": False,  # Use simple GRU decoder instead of attention-based TRM
+            "trm_only": False,  # Skip baseline decoder and use TRM-only inference.
+            "seed_from_decoder": True,  # Initialize TRM latent from baseline decoder hidden states.
+            "seed_from_decoder_blend": 1.0,  # Blend baseline seed with TRM init (1.0 = full seed).
         },
         "dfs_min_prob": 0.17,
         "dfs_min_prob_greedy": 0.10,
         "dfs_max_expansions": 50,
         "dfs_suppress_tokens": [],
-        "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
+        "z_score_filtering_threshold": 99999, #Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
         "use_mixed_precision_inference": True,

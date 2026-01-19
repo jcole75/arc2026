@@ -175,6 +175,55 @@ def _load_report_combinations(report_path: Path) -> list[dict[str, Any]]:
     return combinations
 
 
+def _load_training_overall_run_ids(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    run_ids: set[str] = set()
+    try:
+        with path.open(newline="") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                rid = row.get("run_id")
+                if rid:
+                    run_ids.add(str(rid))
+    except Exception:
+        return set()
+    return run_ids
+
+
+def _find_training_steps_files(training_logs_dir: Path, run_id: str) -> list[Path]:
+    if not training_logs_dir.exists():
+        return []
+    pattern = f"training_steps_{run_id}_*.jsonl"
+    return sorted(training_logs_dir.glob(pattern))
+
+
+def _is_training_complete(training_logs_dir: Path, run_id: str) -> tuple[bool, str | None]:
+    files = _find_training_steps_files(training_logs_dir, run_id)
+    if not files:
+        return False, "missing_training_steps_jsonl"
+    path = files[0]
+    try:
+        lines = path.read_text().splitlines()
+        if not lines:
+            return False, "empty_training_steps_jsonl"
+        last = json.loads(lines[-1])
+    except Exception:
+        return False, "unreadable_training_steps_jsonl"
+
+    # Heuristic: HF trainer writes a final metrics line containing train_runtime/train_loss.
+    if isinstance(last, dict) and ("train_runtime" in last or "train_loss" in last):
+        return True, None
+    # Fallback: consider epoch close to 1.0 as complete if present.
+    try:
+        epoch = float(last.get("epoch")) if isinstance(last, dict) and last.get("epoch") is not None else None
+    except Exception:
+        epoch = None
+    if epoch is not None and epoch >= 0.99:
+        return True, None
+    return False, "missing_final_train_metrics"
+
+
 def plot_report(  # noqa: PLR0912, PLR0915
     report_paths: list[Path],
     *,
@@ -183,6 +232,8 @@ def plot_report(  # noqa: PLR0912, PLR0915
     include_positions: bool,
     run_significance: bool,
     drop_top2_le: float | None,
+    require_training_overall: bool,
+    require_training_complete: bool,
 ) -> list[Path]:
     all_combinations: list[dict[str, Any]] = []
     for path in report_paths:
@@ -204,12 +255,68 @@ def plot_report(  # noqa: PLR0912, PLR0915
     ns_by_condition: dict[str, int] = defaultdict(int)
     condition_param_preview: dict[str, dict[str, Any]] = {}
     dropped: list[dict[str, Any]] = []
+
+    training_logs_dir = (out_dir / "training_logs") if (out_dir / "training_logs").exists() else Path("training_logs")
+    scoped_run_ids: set[str] = set()
+    for combo in all_combinations:
+        rid = combo.get("run_id")
+        if rid:
+            scoped_run_ids.add(str(rid))
+
+    require_training_overall_effective = require_training_overall
+    overall_run_ids: set[str] = set()
+    if require_training_overall_effective:
+        overall_run_ids = _load_training_overall_run_ids(training_logs_dir / "training_overall.csv")
+        if scoped_run_ids and overall_run_ids and not any(rid in overall_run_ids for rid in scoped_run_ids):
+            require_training_overall_effective = False
+
+    require_training_complete_effective = require_training_complete
+    if require_training_complete_effective and scoped_run_ids:
+        has_any_scoped_steps = any(_find_training_steps_files(training_logs_dir, rid) for rid in scoped_run_ids)
+        if not has_any_scoped_steps:
+            require_training_complete_effective = False
+
     for combo in all_combinations:
         if combo.get("status") != "success":
             continue
         params = combo.get("parameters_used") or {}
         if not isinstance(params, dict):
             params = {}
+
+        run_id = str(combo.get("run_id") or "")
+        if require_training_overall_effective and run_id and run_id not in overall_run_ids:
+            score_blob = combo.get("score")
+            top2_raw = (score_blob or {}).get("top2_score") if isinstance(score_blob, dict) else ""
+            dropped.append(
+                {
+                    "run_id": run_id,
+                    "combination_id": combo.get("combination_id"),
+                    "status": combo.get("status"),
+                    "top2_score": top2_raw,
+                    "parameters_used": json.dumps(params, sort_keys=True),
+                    "report_sources": ",".join(str(p.name) for p in report_paths),
+                    "drop_reason": "missing_training_overall_row",
+                }
+            )
+            continue
+
+        if require_training_complete_effective and run_id:
+            ok, reason = _is_training_complete(training_logs_dir, run_id)
+            if not ok:
+                score_blob = combo.get("score")
+                top2_raw = (score_blob or {}).get("top2_score") if isinstance(score_blob, dict) else ""
+                dropped.append(
+                    {
+                        "run_id": run_id,
+                        "combination_id": combo.get("combination_id"),
+                        "status": combo.get("status"),
+                        "top2_score": top2_raw,
+                        "parameters_used": json.dumps(params, sort_keys=True),
+                        "report_sources": ",".join(str(p.name) for p in report_paths),
+                        "drop_reason": reason or "incomplete_training",
+                    }
+                )
+                continue
 
         score_blob = combo.get("score")
         if isinstance(score_blob, dict) and drop_top2_le is not None:
@@ -224,6 +331,7 @@ def plot_report(  # noqa: PLR0912, PLR0915
                             "top2_score": float(top2),
                             "parameters_used": json.dumps(params, sort_keys=True),
                             "report_sources": ",".join(str(p.name) for p in report_paths),
+                            "drop_reason": f"top2_score_le_{drop_top2_le:g}",
                         }
                     )
                     continue
@@ -253,6 +361,10 @@ def plot_report(  # noqa: PLR0912, PLR0915
         stem = f"{stem}__combined_{len(report_paths)}"
     if drop_top2_le is not None:
         stem = f"{stem}__drop_top2_le_{drop_top2_le:g}"
+    if require_training_overall:
+        stem = f"{stem}__require_training_overall"
+    if require_training_complete:
+        stem = f"{stem}__require_training_complete"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     summary_csv = out_dir / f"{stem}_condition_means.csv"
@@ -278,7 +390,15 @@ def plot_report(  # noqa: PLR0912, PLR0915
     if dropped:
         dropped_csv = out_dir / f"{stem}_dropped_rows.csv"
         with dropped_csv.open("w", newline="") as f:
-            fieldnames = ["run_id", "combination_id", "status", "top2_score", "parameters_used", "report_sources"]
+            fieldnames = [
+                "run_id",
+                "combination_id",
+                "status",
+                "top2_score",
+                "parameters_used",
+                "report_sources",
+                "drop_reason",
+            ]
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
             for row in sorted(dropped, key=lambda r: (r.get("top2_score", 0.0), str(r.get("run_id") or ""))):
@@ -290,6 +410,7 @@ def plot_report(  # noqa: PLR0912, PLR0915
     if run_significance and len(conditions_sorted) >= 2:
         # Pairwise permutation tests (mean diff), plus effect sizes.
         sig_csv = out_dir / f"{stem}_significance.csv"
+        num_tests = len(metrics) * (len(conditions_sorted) * (len(conditions_sorted) - 1) // 2)
         with sig_csv.open("w", newline="") as f:
             fieldnames = [
                 "metric",
@@ -301,6 +422,7 @@ def plot_report(  # noqa: PLR0912, PLR0915
                 "mean_b",
                 "mean_diff_a_minus_b",
                 "p_permutation_two_sided",
+                "p_bonferroni",
                 "cohen_d",
             ]
             writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -315,6 +437,7 @@ def plot_report(  # noqa: PLR0912, PLR0915
                         if not a or not b:
                             continue
                         p_val = _permutation_test_pvalue_mean_diff(a, b, n_perm=20_000, seed=0)
+                        p_bonf = None if p_val is None else min(1.0, float(p_val) * max(1, num_tests))
                         writer.writerow(
                             {
                                 "metric": metric_key,
@@ -326,6 +449,7 @@ def plot_report(  # noqa: PLR0912, PLR0915
                                 "mean_b": _mean(b),
                                 "mean_diff_a_minus_b": _mean(a) - _mean(b),
                                 "p_permutation_two_sided": p_val,
+                                "p_bonferroni": p_bonf,
                                 "cohen_d": _cohen_d(a, b),
                             }
                         )
@@ -415,6 +539,16 @@ def main() -> int:
         default=None,
         help="Drop combinations with top2_score <= this value (useful to remove suspected bad/OOM runs).",
     )
+    parser.add_argument(
+        "--require-training-overall",
+        action="store_true",
+        help="Drop runs missing a row in training_logs/training_overall.csv (proxy for incomplete/failed training).",
+    )
+    parser.add_argument(
+        "--require-training-complete",
+        action="store_true",
+        help="Drop runs whose training_steps_*.jsonl lacks the final train_runtime/train_loss record.",
+    )
     args = parser.parse_args()
 
     combinations: list[dict[str, Any]] = []
@@ -432,6 +566,8 @@ def main() -> int:
         include_positions=not args.no_positions,
         run_significance=not args.no_significance,
         drop_top2_le=args.drop_top2_le,
+        require_training_overall=bool(args.require_training_overall),
+        require_training_complete=bool(args.require_training_complete),
     )
     print("Wrote:")
     for p in written:

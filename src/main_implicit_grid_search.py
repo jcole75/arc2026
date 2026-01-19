@@ -128,6 +128,10 @@ def run_single_combination(
                 ttrl_stats = augmentation_stats.get("ttrl_after_vote")
                 if isinstance(ttrl_stats, dict):
                     ttrl = ttrl_stats
+            error_summary = log_summary.get("error_summary")
+            if error_summary and error is None:
+                error = error_summary
+                status = "failed"
     except Exception as e:
         status = "failed"
         error = f"{type(e).__name__}: {e}"

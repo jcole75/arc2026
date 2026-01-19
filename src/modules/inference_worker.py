@@ -190,7 +190,7 @@ class GenerationConfig:
     # Graph decoding support removed.
     # Refinement mode: "none", "span", "latent", "both" (latent=TRM)
     refine_mode: str = "none"
-    # TRM (Tiny Recurrent Model) settings
+    # TRM (Tiny Recursive Model) settings
     trm_enabled: bool = False
     trm_max_steps: int = 32
     trm_n_latent: int = 6
@@ -223,6 +223,8 @@ class PreviewController:
         worker_settings: dict[str, Any],
         baseline_batch: list[list[str]] | None = None,
         refine_prompts: list[str] | None = None,
+        trm_raw_batch: list[str] | None = None,
+        trm_token_ids_batch: list[list[int]] | None = None,
     ) -> None:
         if not self.enabled:
             return
@@ -249,6 +251,12 @@ class PreviewController:
             refine_prompt = None
             if refine_prompts is not None and idx < len(refine_prompts):
                 refine_prompt = refine_prompts[idx]
+            trm_raw_text = None
+            if trm_raw_batch is not None and idx < len(trm_raw_batch):
+                trm_raw_text = trm_raw_batch[idx]
+            trm_token_ids = None
+            if trm_token_ids_batch is not None and idx < len(trm_token_ids_batch):
+                trm_token_ids = trm_token_ids_batch[idx]
             payload = payloads[idx]
             label = payload.get("display") or payload.get("base_key") or f"idx{idx}"
             _emit_preview_sample(
@@ -256,6 +264,8 @@ class PreviewController:
                 payload.get("prompt", ""),
                 raw_text,
                 baseline_text,
+                trm_raw_text,
+                trm_token_ids,
                 refine_prompt,
                 payload.get("expected_text"),
                 payload.get("expected_grid"),
@@ -351,7 +361,7 @@ class TrmContext:
         prompts: list[str],
         texts_batch: list[list[str]],
         adaptive_cfg: AdaptiveConfig,  # kept for signature compatibility
-    ) -> tuple[list[list[str]], dict[str, Any] | None]:
+    ) -> tuple[list[list[str]], dict[str, Any] | None, list[str] | None, list[list[int]] | None]:
         # Check if we have either the old or new TRM module
         has_trm = self.trm is not None or self.trm_decoder is not None
         if (
@@ -362,10 +372,16 @@ class TrmContext:
             or not has_trm
             or not prompts
         ):
-            return texts_batch, None
+            return texts_batch, None, None, None
 
         try:
             max_gen = int(self.generation.max_generation_length)
+            allow_unparseable = bool(getattr(self.settings, "trm_only_inference", False))
+            seed_texts = None
+            if getattr(self.settings, "seed_from_decoder", False):
+                seed_texts = [row[0] if row else "" for row in texts_batch]
+                if len(seed_texts) != len(prompts):
+                    seed_texts = None
 
             # Determine which module to use and get max length
             if self.trm_decoder is not None:
@@ -378,8 +394,9 @@ class TrmContext:
 
             with torch.no_grad(), _maybe_autocast(self.generation.use_mixed_precision):
                 # Use the appropriate generate function
+                trm_token_ids: list[list[int]] = []
                 if self.trm_decoder is not None:
-                    trm_texts = trm_decoder_generate(
+                    trm_texts, trm_token_ids = trm_decoder_generate(
                         base_model=model,
                         trm_decoder=self.trm_decoder,
                         tokenizer=tokenizer,
@@ -388,9 +405,11 @@ class TrmContext:
                         max_input_length=int(self.generation.max_input_length),
                         max_generation_length=max_gen,
                         num_return_sequences=1,
+                        seed_texts=seed_texts,
+                        return_token_ids=True,
                     )
                 else:
-                    trm_texts = trm_generate(
+                    trm_texts, trm_token_ids = trm_generate(
                         base_model=model,
                         trm=self.trm,
                         tokenizer=tokenizer,
@@ -399,20 +418,41 @@ class TrmContext:
                         max_input_length=int(self.generation.max_input_length),
                         max_generation_length=max_gen,
                         num_return_sequences=1,
+                        seed_texts=seed_texts,
+                        return_token_ids=True,
                     )
 
             replaced = 0
             skipped_unparseable = 0
+            sample_trm_output = None  # For debug logging
+            sample_trm_token_ids = None
+            trm_raw_texts: list[str] = []
+            trm_raw_token_ids: list[list[int]] = []
             merged: list[list[str]] = []
             for idx, baseline in enumerate(texts_batch):
-                trm_text = trm_texts[idx][0] if idx < len(trm_texts) and trm_texts[idx] else ""
-                trm_text = _sanitize_model_text(trm_text)
-                if trm_text and output_to_grid(trm_text) is not None:
+                trm_raw = trm_texts[idx][0] if idx < len(trm_texts) and trm_texts[idx] else ""
+                trm_raw_texts.append(trm_raw or "")
+                token_ids = trm_token_ids[idx] if idx < len(trm_token_ids) else []
+                trm_raw_token_ids.append(list(token_ids))
+                trm_text = _sanitize_model_text(trm_raw)
+                # Capture first TRM output for debug logging
+                if sample_trm_output is None and trm_text:
+                    sample_trm_output = trm_text[:200]  # First 200 chars
+                if sample_trm_token_ids is None:
+                    sample_trm_token_ids = list(token_ids[:12])
+                parse_ok = False
+                if trm_text:
+                    if allow_unparseable:
+                        parse_ok = True
+                    else:
+                        parse_ok = output_to_grid(trm_text) is not None
+                if trm_text and parse_ok:
                     replaced += 1
                     keep_tail = list(baseline[1:]) if baseline else []
                     out = [trm_text] + keep_tail
                 else:
-                    skipped_unparseable += 1
+                    if trm_text and not allow_unparseable:
+                        skipped_unparseable += 1
                     out = list(baseline) if baseline else []
                 # Deduplicate while preserving order
                 seen: set[str] = set()
@@ -427,11 +467,13 @@ class TrmContext:
                 "replaced_first": replaced,
                 "skipped_unparseable": skipped_unparseable,
                 "total": len(texts_batch),
+                "sample_trm_output": sample_trm_output,
+                "sample_trm_token_ids": sample_trm_token_ids,
             }
-            return merged, debug_info
+            return merged, debug_info, trm_raw_texts, trm_raw_token_ids
         except Exception as exc:
             logger.warning("TRM inference pass failed; using drafts. Error: %s", exc, exc_info=True)
-            return texts_batch, None
+            return texts_batch, None, None, None
 
 
 def timeout_handler(*_):
@@ -555,6 +597,8 @@ def _emit_preview_sample(
     prompt: str,
     raw_text: str,
     baseline_text: str | None,
+    trm_raw_text: str | None,
+    trm_token_ids: list[int] | None,
     refine_prompt: str | None,
     expected_text: str | None,
     expected_grid: list[list[int]] | None,
@@ -569,6 +613,18 @@ def _emit_preview_sample(
     summary_source = cleaned_text.replace("\n", " ")
     summary = textwrap.shorten(summary_source, width=snippet_width, placeholder="…") if summary_source else "<empty>"
     print(f"  • {label}: {summary}")
+    if trm_raw_text is not None:
+        trm_summary_source = (trm_raw_text or "").replace("\n", " ")
+        trm_summary = (
+            textwrap.shorten(trm_summary_source, width=snippet_width, placeholder="…")
+            if trm_summary_source
+            else "<empty>"
+        )
+        print(f"    TRM raw: {trm_summary}")
+        token_limit = _safe_int(worker_settings.get("preview_trm_token_count", 12), 12)
+        token_limit = max(1, token_limit)
+        token_preview = list(trm_token_ids or [])[:token_limit]
+        print(f"    TRM ids: {token_preview}")
 
     cleaned_expected = _sanitize_model_text(expected_text)
     expected_line = cleaned_expected.replace("\n", " ") if cleaned_expected else ""
@@ -590,28 +646,30 @@ def _emit_preview_sample(
             print("    [Preview] Terminal visualization unavailable in this environment.")
         else:
             baseline_clean = _sanitize_model_text(baseline_text)
-            refined_clean = cleaned_text
+            current_clean = cleaned_text
 
             baseline_grid = output_to_grid(baseline_clean) if baseline_clean else None
-            refined_grid = output_to_grid(refined_clean) if refined_clean else None
+            current_grid = output_to_grid(current_clean) if current_clean else None
+            show_baseline = bool(baseline_clean and baseline_clean != current_clean)
 
-            if baseline_grid is not None:
-                rendered_base = draw_grid_terminal(baseline_grid, title=f"Baseline grid ({label})")
-                print(_indent_lines(rendered_base))
-            elif baseline_text:
-                print("    [Preview] Baseline grid unavailable (output_to_grid failed).")
-                print(f"    Baseline text: {repr(baseline_clean or baseline_text)}")
-
-            if refine_prompt and refined_grid is not None:
-                rendered_refined = draw_grid_terminal(refined_grid, title=f"Refined grid ({label})")
-                print(_indent_lines(rendered_refined))
+            if show_baseline:
                 if baseline_grid is not None:
-                    diff = _count_grid_differences(baseline_grid, refined_grid)
+                    rendered_base = draw_grid_terminal(baseline_grid, title=f"Baseline grid (initial) ({label})")
+                    print(_indent_lines(rendered_base))
+                else:
+                    print("    [Preview] Baseline grid unavailable (output_to_grid failed).")
+                    print(f"    Baseline text: {repr(baseline_clean or baseline_text)}")
+
+            if current_grid is not None:
+                rendered_current = draw_grid_terminal(current_grid, title=f"Current grid ({label})")
+                print(_indent_lines(rendered_current))
+                if show_baseline and baseline_grid is not None:
+                    diff = _count_grid_differences(baseline_grid, current_grid)
                     if diff is not None:
-                        print(f"    Δ pixels baseline→refined: {diff}")
-            elif refine_prompt and raw_text:
-                print("    [Preview] Refined grid unavailable (output_to_grid failed).")
-                print(f"    Refined text: {repr(refined_clean or raw_text)}")
+                        print(f"    Δ pixels baseline→current: {diff}")
+            elif raw_text:
+                print("    [Preview] Current grid unavailable (output_to_grid failed).")
+                print(f"    Current text: {repr(current_clean or raw_text)}")
 
             if expected_grid:
                 rendered_target = draw_grid_terminal(expected_grid, title=f"Target grid ({label})")
@@ -2213,19 +2271,23 @@ def _build_trm_context(
 ) -> TrmContext:
     """Build TRM inference context from worker settings and load weights."""
     refine_mode = str(worker_settings.get("refine_mode", "none")).lower()
-    if refine_mode not in ("latent", "both"):
-        return TrmContext(enabled=False)
-
     trm_cfg = worker_settings.get("trm", {}) if isinstance(worker_settings, dict) else {}
+    trm_enabled_cfg = bool(trm_cfg.get("enabled", False)) if isinstance(trm_cfg, dict) else False
+    if refine_mode not in ("latent", "both"):
+        if trm_enabled_cfg:
+            raise ValueError(
+                f"TRM enabled but refine_mode={refine_mode!r}. Set refine_mode to 'latent'/'both' or disable TRM."
+            )
+        return TrmContext(enabled=False)
+    if trm_enabled_cfg and not isinstance(trm_cfg, dict):
+        raise ValueError("TRM settings must be a dict when TRM is enabled.")
     trm_settings = build_trm_settings_from_config({"inference": {"trm": trm_cfg}}, section="inference")
     if not trm_settings.enabled:
         return TrmContext(enabled=False)
 
     hidden_size = getattr(getattr(model, "config", None), "d_model", None) or getattr(getattr(model, "config", None), "hidden_size", None)
     if hidden_size is None:
-        if rank == 0:
-            print("[Rank 0] TRM enabled but could not infer model hidden size; skipping TRM.", flush=True)
-        return TrmContext(enabled=False)
+        raise ValueError("TRM enabled but could not infer model hidden size; check model config.")
 
     # Check if we should use the new decoder module
     use_decoder_module = getattr(trm_settings, "use_decoder_module", False)
@@ -2234,9 +2296,12 @@ def _build_trm_context(
         # Try to load the new TRM decoder module
         vocab_size = getattr(getattr(model, "config", None), "vocab_size", None)
         if vocab_size is None:
-            if rank == 0:
-                print("[Rank 0] TRM decoder enabled but could not infer vocab_size; skipping TRM.", flush=True)
-            return TrmContext(enabled=False)
+            raise ValueError("TRM decoder enabled but could not infer vocab_size; check model config.")
+        decoder_state_path = os.path.join(model_path, "trm_decoder_state.pt")
+        if not os.path.exists(decoder_state_path):
+            raise FileNotFoundError(
+                f"TRM decoder enabled but `{decoder_state_path}` not found. Train TRM decoder or disable TRM."
+            )
 
         trm_decoder_loaded = load_trm_decoder(
             model_path,
@@ -2245,9 +2310,7 @@ def _build_trm_context(
             vocab_size=int(vocab_size),
         )
         if trm_decoder_loaded is None:
-            if rank == 0:
-                print(f"[Rank 0] TRM decoder enabled but `{model_path}/trm_decoder_state.pt` not found; skipping TRM.", flush=True)
-            return TrmContext(enabled=False)
+            raise RuntimeError(f"TRM decoder enabled but failed to load `{decoder_state_path}`.")
         if rank == 0:
             print(f"[Rank 0] Loaded TRM decoder weights from {model_path}/trm_decoder_state.pt", flush=True)
 
@@ -2257,6 +2320,9 @@ def _build_trm_context(
         trm_decoder_loaded.settings.max_steps = int(trm_settings.max_steps)
         trm_decoder_loaded.settings.use_halt = bool(trm_settings.use_halt)
         trm_decoder_loaded.settings.halt_threshold = float(trm_settings.halt_threshold)
+        trm_decoder_loaded.settings.trm_only_inference = bool(trm_settings.trm_only_inference)
+        trm_decoder_loaded.settings.seed_from_decoder = bool(trm_settings.seed_from_decoder)
+        trm_decoder_loaded.settings.seed_from_decoder_blend = float(trm_settings.seed_from_decoder_blend)
 
         return TrmContext(
             enabled=True,
@@ -2267,11 +2333,14 @@ def _build_trm_context(
         )
 
     # Use original attention-based TRM module
+    trm_state_path = os.path.join(model_path, "trm_state.pt")
+    if not os.path.exists(trm_state_path):
+        raise FileNotFoundError(
+            f"TRM enabled but `{trm_state_path}` not found. Train TRM or disable TRM."
+        )
     trm_loaded = load_trm(model_path, device=device, hidden_size=int(hidden_size))
     if trm_loaded is None:
-        if rank == 0:
-            print(f"[Rank 0] TRM enabled but `{model_path}/trm_state.pt` not found; skipping TRM.", flush=True)
-        return TrmContext(enabled=False)
+        raise RuntimeError(f"TRM enabled but failed to load `{trm_state_path}`.")
     if rank == 0:
         print(f"[Rank 0] Loaded TRM weights from {model_path}/trm_state.pt", flush=True)
 
@@ -2281,6 +2350,9 @@ def _build_trm_context(
     trm_loaded.settings.max_steps = int(trm_settings.max_steps)
     trm_loaded.settings.use_halt = bool(trm_settings.use_halt)
     trm_loaded.settings.halt_threshold = float(trm_settings.halt_threshold)
+    trm_loaded.settings.trm_only_inference = bool(trm_settings.trm_only_inference)
+    trm_loaded.settings.seed_from_decoder = bool(trm_settings.seed_from_decoder)
+    trm_loaded.settings.seed_from_decoder_blend = float(trm_settings.seed_from_decoder_blend)
 
     return TrmContext(
         enabled=True,
@@ -2313,16 +2385,27 @@ def _execute_inference_batches(
     for batch_idx, batch in iterator:
         payloads = [payload for (payload, _) in batch]
         prompts = [prompt for (_, prompt) in batch]
-        texts_batch = multipredict_adaptive(
-            model,
-            tokenizer,
-            device,
-            prompts,
-            generation=generation_cfg,
-            adaptive=adaptive_cfg,
-            payloads_for_batch=payloads,
+        trm_only = bool(
+            trm_context is not None
+            and trm_context.enabled
+            and getattr(getattr(trm_context, "settings", None), "trm_only_inference", False)
+            and refine_mode in ("latent", "both")
         )
+        if trm_only:
+            texts_batch = [[] for _ in prompts]
+        else:
+            texts_batch = multipredict_adaptive(
+                model,
+                tokenizer,
+                device,
+                prompts,
+                generation=generation_cfg,
+                adaptive=adaptive_cfg,
+                payloads_for_batch=payloads,
+            )
         baseline_batch = [row[:] for row in texts_batch]
+        trm_raw_batch = None
+        trm_token_ids_batch = None
 
         # Stage 1: TRM inference (if refine_mode is "latent" or "both")
         if refine_mode in ("latent", "both") and trm_context is not None and trm_context.enabled:
@@ -2337,7 +2420,7 @@ def _execute_inference_batches(
                     flush=True,
                 )
                 t0 = time.time()
-            texts_batch, _trm_debug_info = trm_context.apply(
+            texts_batch, _trm_debug_info, trm_raw_batch, trm_token_ids_batch = trm_context.apply(
                 model,
                 tokenizer,
                 device,
@@ -2345,9 +2428,30 @@ def _execute_inference_batches(
                 texts_batch,
                 adaptive_cfg,
             )
+            if trm_raw_batch is None:
+                trm_raw_batch = ["" for _ in prompts]
+            if trm_token_ids_batch is None:
+                trm_token_ids_batch = [[] for _ in prompts]
             if rank == 0:
                 elapsed_s = time.time() - t0
-                print(f"[Rank {rank}] TRM done in {elapsed_s:.2f}s", flush=True)
+                # Log TRM usage statistics
+                if _trm_debug_info:
+                    replaced = _trm_debug_info.get("replaced_first", 0)
+                    skipped = _trm_debug_info.get("skipped_unparseable", 0)
+                    total = _trm_debug_info.get("total", 0)
+                    sample = _trm_debug_info.get("sample_trm_output", "")
+                    sample_ids = _trm_debug_info.get("sample_trm_token_ids")
+                    print(
+                        f"[Rank {rank}] TRM done in {elapsed_s:.2f}s - "
+                        f"replaced={replaced}/{total}, skipped_unparseable={skipped}",
+                        flush=True,
+                    )
+                    if sample and batch_idx == 1:  # Only log sample for first batch
+                        print(f"[Rank {rank}] TRM sample output: {sample!r}", flush=True)
+                    if batch_idx == 1 and sample_ids is not None:
+                        print(f"[Rank {rank}] TRM sample token ids: {sample_ids}", flush=True)
+                else:
+                    print(f"[Rank {rank}] TRM done in {elapsed_s:.2f}s", flush=True)
 
         # Stage 2: Span corruption refinement (if refine_mode is "span" or "both")
         refine_inputs = _prepare_refine_inputs(refine_context, baseline_batch, texts_batch)
@@ -2373,7 +2477,15 @@ def _execute_inference_batches(
                 texts_batch = refined_batch
         else:
             texts_batch = refined_batch
-        preview_controller.process_batch(payloads, texts_batch, worker_settings, baseline_batch, debug_prompts)
+        preview_controller.process_batch(
+            payloads,
+            texts_batch,
+            worker_settings,
+            baseline_batch,
+            debug_prompts,
+            trm_raw_batch,
+            trm_token_ids_batch,
+        )
         for idx, payload in enumerate(payloads):
             key = (payload["base_key"], payload["out_index"])
             texts_map[key] = texts_batch[idx] if idx < len(texts_batch) else [""]

@@ -93,10 +93,10 @@ run:
 	@echo "Running ARC Prize 2025 Solution (Production Mode)..."
 	@if [ -f ".venv/bin/python3" ]; then \
 		echo "Using virtual environment with compatible transformers version..."; \
-		bash -c "source .venv/bin/activate && .venv/bin/python3 -m src.main"; \
+		bash -c "source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && .venv/bin/python3 -m src.main"; \
 	else \
 		echo "Virtual environment not found. Using system Python..."; \
-		python3 -m src.main; \
+		bash -c "set -a && [ -f .env ] && source .env && set +a && python3 -m src.main"; \
 	fi
 
 # Run solution in test mode
@@ -302,7 +302,13 @@ implicit-grid:
 	@echo "Running implicit grid search (list-based parameters)..."
 	@echo "Use MAX to limit combinations, REPEAT to repeat each, TITLE for custom report names, and RUN_TITLE for per-run titles"
 	@echo "Example: make implicit-grid MAX=10 REPEAT=3 TITLE=\"Tokenizer Dropout Experiment\" RUN_TITLE=\"LoRA Sweep {combo_id}\""
-	python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),) $(if $(TITLE),--title "$(TITLE)",) $(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",)
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash -c "source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && .venv/bin/python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),) $(if $(TITLE),--title \"$(TITLE)\",) $(if $(RUN_TITLE),--run-title \"$(RUN_TITLE)\",)"; \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash -c "set -a && [ -f .env ] && source .env && set +a && python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),) $(if $(TITLE),--title \"$(TITLE)\",) $(if $(RUN_TITLE),--run-title \"$(RUN_TITLE)\",)"; \
+	fi
 
 # Scaling experiment menu entry point
 scaling-menu:

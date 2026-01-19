@@ -1,11 +1,22 @@
-"""Tiny Recurrent Model (TRM) utilities.
+"""Tiny Recursive Model (TRM) utilities.
 
-Implements a TRM-style recurrent latent module with two states:
-- `y`: dynamic answer representation
-- `z`: latent "thought" / memory representation
+Implements iterative latent refinement for seq2seq transformers, based on the
+Tiny Recursive Model (arXiv:2510.04871) which achieves 45% on ARC-AGI-1 using
+a single 2-layer network applied recursively. Our adaptation integrates this
+recursive refinement concept with encoder-decoder transformers. See also
+Trelis Research's TTT extension (trelis.com/arc-agi-2).
 
-Training uses deep supervision across outer steps (N_sup), matching the
-pseudocode provided by the user.
+Three-state latent model:
+- `x`: encoder-conditioned queries (computed once via cross-attention)
+- `y`: dynamic answer representation (attention-based variant only)
+- `z`: latent "thought" / memory state (refined iteratively)
+
+Two architectural variants:
+- TrmModule: Cross-attention + transformer encoder blocks for z/y updates
+- TrmDecoderModule: GRU cells with encoder injection (default, simpler)
+
+Training uses deep supervision across N_sup outer steps, computing loss at
+each supervision point to force intermediate representations to be predictive.
 
 This module is intentionally separate from HuggingFace model classes; we save
 and load TRM weights alongside a standard HF seq2seq checkpoint.
@@ -15,6 +26,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 from dataclasses import asdict, dataclass
+import math
 import os
 from typing import Any
 
@@ -50,10 +62,19 @@ class TrmSettings:
     # Loss
     label_smoothing: float = 0.0
 
+    # Joint training with base decoder
+    joint_training: bool = False
+    joint_trm_weight: float = 0.5
+
+    # Seed TRM latent from base decoder hidden states (baseline output)
+    seed_from_decoder: bool = False
+    seed_from_decoder_blend: float = 1.0
+
     # Inference loop / halting (optional)
     max_steps: int = 32
     use_halt: bool = False
     halt_threshold: float = 0.99
+    trm_only_inference: bool = False
 
     # Encoder freezing (only train TRM decoder)
     freeze_encoder: bool = False
@@ -109,8 +130,16 @@ def build_trm_settings_from_config(model_settings: dict[str, Any], *, section: s
         max_steps=_coerce_int(cfg.get("max_steps", 32), 32),
         use_halt=_coerce_bool(cfg.get("use_halt", False)),
         halt_threshold=_coerce_float(cfg.get("halt_threshold", 0.99), 0.99),
+        trm_only_inference=_coerce_bool(cfg.get("trm_only", cfg.get("trm_only_inference", False))),
         freeze_encoder=_coerce_bool(cfg.get("freeze_encoder", False)),
         use_decoder_module=_coerce_bool(cfg.get("use_decoder_module", False)),
+        joint_training=_coerce_bool(cfg.get("joint_training", False)),
+        joint_trm_weight=_coerce_float(cfg.get("joint_trm_weight", 0.5), 0.5),
+        seed_from_decoder=_coerce_bool(cfg.get("seed_from_decoder", cfg.get("seed_from_baseline", False))),
+        seed_from_decoder_blend=_coerce_float(
+            cfg.get("seed_from_decoder_blend", cfg.get("seed_from_baseline_blend", 1.0)),
+            1.0,
+        ),
     )
 
 
@@ -431,6 +460,17 @@ def trm_decoder_forward_train(
 
     # Initialize state from positional embeddings
     z = trm_decoder.init_state(bsz, target_len, device, dtype)
+    if getattr(trm_decoder.settings, "seed_from_decoder", False):
+        seed_hidden = _decoder_hidden_from_labels(
+            base_model=base_model,
+            labels=labels,
+            device=device,
+            encoder_hidden=encoder_hidden,
+            encoder_attention_mask=attention_mask,
+            target_len=target_len,
+        )
+        if seed_hidden is not None:
+            z = _blend_state(z, seed_hidden.to(dtype), trm_decoder.settings.seed_from_decoder_blend)
 
     total_loss = torch.tensor(0.0, device=device)
     logits_last: torch.Tensor | None = None
@@ -472,7 +512,9 @@ def trm_decoder_generate(
     max_input_length: int,
     max_generation_length: int,
     num_return_sequences: int,
-) -> list[list[str]]:
+    seed_texts: list[str] | None = None,
+    return_token_ids: bool = False,
+) -> list[list[str]] | tuple[list[list[str]], list[list[int]]]:
     """Generate outputs with TRM decoder in a non-autoregressive fashion."""
     if not prompts:
         return []
@@ -501,11 +543,25 @@ def trm_decoder_generate(
     target_len = min(int(max_generation_length), trm_decoder.pos_emb.num_embeddings)
     dtype = encoder_hidden.dtype
 
+    seed_hidden = None
+    if seed_texts and getattr(trm_decoder.settings, "seed_from_decoder", False):
+        seed_hidden = _decoder_hidden_from_seed_texts(
+            base_model=base_model,
+            tokenizer=tokenizer,
+            seed_texts=seed_texts,
+            device=device,
+            encoder_hidden=encoder_hidden,
+            encoder_attention_mask=attention_mask,
+            target_len=target_len,
+        )
+
     # Prepare encoder input
     encoder_input = trm_decoder._prepare_encoder_input(encoder_hidden, attention_mask, target_len)
 
     # Initialize state
     z = trm_decoder.init_state(bsz, target_len, device, dtype)
+    if seed_hidden is not None:
+        z = _blend_state(z, seed_hidden.to(dtype), trm_decoder.settings.seed_from_decoder_blend)
 
     max_steps = max(1, int(trm_decoder.settings.max_steps or 1))
     n_latent = max(1, int(trm_decoder.settings.n_latent or 1))
@@ -541,12 +597,15 @@ def trm_decoder_generate(
             if use_halt and trm_decoder.halt_probability(z) >= threshold:
                 break
 
+    token_ids = tokens_last.detach().cpu().tolist()
     decoded = tokenizer.batch_decode(tokens_last, skip_special_tokens=True)
     decoded = [d.strip() for d in decoded]
     out: list[list[str]] = []
     rep = max(1, int(num_return_sequences or 1))
     for text in decoded:
         out.append([text] * rep)
+    if return_token_ids:
+        return out, token_ids
     return out
 
 
@@ -603,6 +662,156 @@ def load_trm_decoder(
     return trm_decoder
 
 
+def _shift_right(input_ids: torch.Tensor, decoder_start_id: int, pad_id: int) -> torch.Tensor:
+    shifted = input_ids.new_full(input_ids.shape, int(pad_id))
+    if input_ids.numel() == 0:
+        return shifted
+    shifted[:, 0] = int(decoder_start_id)
+    shifted[:, 1:] = input_ids[:, :-1]
+    return shifted
+
+
+def _blend_state(base_state: torch.Tensor, seed_state: torch.Tensor, blend: float) -> torch.Tensor:
+    try:
+        blend_value = float(blend)
+    except Exception:
+        blend_value = 1.0
+    if not math.isfinite(blend_value):
+        blend_value = 1.0
+    blend_value = max(0.0, min(1.0, blend_value))
+    if blend_value == 0.0:
+        return base_state
+    if blend_value == 1.0:
+        return seed_state
+    return base_state + blend_value * (seed_state - base_state)
+
+
+def _decoder_hidden_from_labels(
+    *,
+    base_model,
+    labels: torch.Tensor,
+    device: torch.device,
+    encoder_hidden: torch.Tensor,
+    encoder_attention_mask: torch.Tensor | None,
+    target_len: int,
+) -> torch.Tensor | None:
+    if labels is None or labels.numel() == 0:
+        return None
+
+    pad_id = getattr(getattr(base_model, "config", None), "pad_token_id", None)
+    if pad_id is None:
+        pad_id = 0
+    decoder_start_id = getattr(getattr(base_model, "config", None), "decoder_start_token_id", None)
+    if decoder_start_id is None:
+        decoder_start_id = pad_id
+
+    labels_clean = labels.clone()
+    labels_clean = labels_clean.masked_fill(labels_clean.eq(-100), int(pad_id))
+    decoder_input_ids = _shift_right(labels_clean, int(decoder_start_id), int(pad_id)).to(device)
+    decoder_attention_mask = decoder_input_ids.ne(int(pad_id)).long()
+
+    decoder = getattr(base_model, "get_decoder", None)
+    decoder_module = decoder() if decoder is not None and callable(decoder) else getattr(base_model, "decoder", None)
+    if decoder_module is None:
+        return None
+
+    with torch.no_grad():
+        dec_out = decoder_module(
+            input_ids=decoder_input_ids,
+            attention_mask=decoder_attention_mask,
+            encoder_hidden_states=encoder_hidden,
+            encoder_attention_mask=encoder_attention_mask,
+            return_dict=True,
+            use_cache=False,
+        )
+    decoder_hidden = getattr(dec_out, "last_hidden_state", None)
+    if decoder_hidden is None:
+        decoder_hidden = dec_out[0]
+    if decoder_hidden is None:
+        return None
+
+    seq_len = int(decoder_hidden.size(1))
+    if seq_len < target_len:
+        pad = torch.zeros(
+            (decoder_hidden.size(0), target_len - seq_len, decoder_hidden.size(2)),
+            device=decoder_hidden.device,
+            dtype=decoder_hidden.dtype,
+        )
+        decoder_hidden = torch.cat([decoder_hidden, pad], dim=1)
+    elif seq_len > target_len:
+        decoder_hidden = decoder_hidden[:, :target_len, :]
+    return decoder_hidden
+
+
+def _decoder_hidden_from_seed_texts(
+    *,
+    base_model,
+    tokenizer,
+    seed_texts: list[str],
+    device: torch.device,
+    encoder_hidden: torch.Tensor,
+    encoder_attention_mask: torch.Tensor | None,
+    target_len: int,
+) -> torch.Tensor | None:
+    if not seed_texts:
+        return None
+    seed_texts = ["" if t is None else str(t) for t in seed_texts]
+    if not any(t.strip() for t in seed_texts):
+        return None
+
+    encoded = tokenizer(
+        seed_texts,
+        max_length=int(target_len),
+        padding=True,
+        truncation=True,
+        return_tensors="pt",
+        add_special_tokens=False,
+    )
+    seed_ids = encoded.input_ids
+    if seed_ids.numel() == 0:
+        return None
+
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
+    decoder_start_id = getattr(getattr(base_model, "config", None), "decoder_start_token_id", None)
+    if decoder_start_id is None:
+        decoder_start_id = tokenizer.bos_token_id if tokenizer.bos_token_id is not None else pad_id
+
+    decoder_input_ids = _shift_right(seed_ids, int(decoder_start_id), int(pad_id)).to(device)
+    decoder_attention_mask = decoder_input_ids.ne(int(pad_id)).long()
+
+    decoder = getattr(base_model, "get_decoder", None)
+    decoder_module = decoder() if decoder is not None and callable(decoder) else getattr(base_model, "decoder", None)
+    if decoder_module is None:
+        return None
+
+    with torch.no_grad():
+        dec_out = decoder_module(
+            input_ids=decoder_input_ids,
+            attention_mask=decoder_attention_mask,
+            encoder_hidden_states=encoder_hidden,
+            encoder_attention_mask=encoder_attention_mask,
+            return_dict=True,
+            use_cache=False,
+        )
+    decoder_hidden = getattr(dec_out, "last_hidden_state", None)
+    if decoder_hidden is None:
+        decoder_hidden = dec_out[0]
+    if decoder_hidden is None:
+        return None
+
+    seq_len = int(decoder_hidden.size(1))
+    if seq_len < target_len:
+        pad = torch.zeros(
+            (decoder_hidden.size(0), target_len - seq_len, decoder_hidden.size(2)),
+            device=decoder_hidden.device,
+            dtype=decoder_hidden.dtype,
+        )
+        decoder_hidden = torch.cat([decoder_hidden, pad], dim=1)
+    elif seq_len > target_len:
+        decoder_hidden = decoder_hidden[:, :target_len, :]
+    return decoder_hidden
+
+
 def _apply_t5_logits_scaling(base_model, logits: torch.Tensor) -> torch.Tensor:
     model_dim = getattr(base_model, "model_dim", None)
     if model_dim is None:
@@ -650,6 +859,17 @@ def trm_forward_train(
     x = trm.compute_x(encoder_hidden, attention_mask, target_len=target_len)
     y = torch.zeros((bsz, target_len, trm.hidden_size), device=encoder_hidden.device, dtype=encoder_hidden.dtype)
     z = torch.zeros_like(y)
+    if getattr(trm.settings, "seed_from_decoder", False):
+        seed_hidden = _decoder_hidden_from_labels(
+            base_model=base_model,
+            labels=labels,
+            device=encoder_hidden.device,
+            encoder_hidden=encoder_hidden,
+            encoder_attention_mask=attention_mask,
+            target_len=target_len,
+        )
+        if seed_hidden is not None:
+            z = _blend_state(z, seed_hidden.to(z.dtype), trm.settings.seed_from_decoder_blend)
 
     lm_head = getattr(base_model, "lm_head", None)
     if lm_head is None:
@@ -695,7 +915,9 @@ def trm_generate(
     max_input_length: int,
     max_generation_length: int,
     num_return_sequences: int,
-) -> list[list[str]]:
+    seed_texts: list[str] | None = None,
+    return_token_ids: bool = False,
+) -> list[list[str]] | tuple[list[list[str]], list[list[int]]]:
     """Generate outputs with TRM in a non-autoregressive, iterative fashion."""
     if not prompts:
         return []
@@ -722,6 +944,19 @@ def trm_generate(
     x = trm.compute_x(encoder_hidden, attention_mask, target_len=target_len)
     y = torch.zeros((bsz, target_len, trm.hidden_size), device=device, dtype=encoder_hidden.dtype)
     z = torch.zeros_like(y)
+
+    if seed_texts and getattr(trm.settings, "seed_from_decoder", False):
+        seed_hidden = _decoder_hidden_from_seed_texts(
+            base_model=base_model,
+            tokenizer=tokenizer,
+            seed_texts=seed_texts,
+            device=device,
+            encoder_hidden=encoder_hidden,
+            encoder_attention_mask=attention_mask,
+            target_len=target_len,
+        )
+        if seed_hidden is not None:
+            z = _blend_state(z, seed_hidden.to(z.dtype), trm.settings.seed_from_decoder_blend)
 
     lm_head = getattr(base_model, "lm_head", None)
     if lm_head is None:
@@ -759,12 +994,15 @@ def trm_generate(
             if use_halt and trm.halt_probability(z) >= threshold:
                 break
 
+    token_ids = tokens_last.detach().cpu().tolist()
     decoded = tokenizer.batch_decode(tokens_last, skip_special_tokens=True)
     decoded = [d.strip() for d in decoded]
     out: list[list[str]] = []
     rep = max(1, int(num_return_sequences or 1))
     for text in decoded:
         out.append([text] * rep)
+    if return_token_ids:
+        return out, token_ids
     return out
 
 

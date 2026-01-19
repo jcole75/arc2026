@@ -2198,61 +2198,121 @@ def _build_ttrl_dpo_pairs(
     task_keys: list[str] | None,
     max_pairs: int | None,
     seed: int | None,
-) -> list[dict[str, str]]:
-    """Build DPO-style preference pairs: {prompt, chosen, rejected}."""
+    top1_vote_count_min: int | None = None,
+    top1_vote_count_max: int | None = None,
+    top1_vote_count_exclude_top_pct: float | None = None,
+    top1_vote_count_exclude_bottom_pct: float | None = None,
+) -> list[dict[str, Any]]:
+    """Build DPO-style preference pairs from per-prompt beam sets.
+
+    Each beam set yields at most one pair:
+      - chosen: candidate whose decoded grid receives the most votes (mode count)
+      - rejected: any invalid candidate (format/invalid grid), else lowest-vote candidate
+    """
     rng = random.Random(seed if isinstance(seed, int) else 0)
     selected_task_keys = task_keys if task_keys is not None else list(candidates_by_task.keys())
-    pairs: list[dict[str, str]] = []
+    pairs: list[dict[str, Any]] = []
 
     for task_key in selected_task_keys:
-        cand = candidates_by_task.get(task_key) or []
-        if len(cand) <= 1:
+        groups = candidates_by_task.get(task_key) or []
+        if not isinstance(groups, list):
             continue
+        for group in groups:
+            if not isinstance(group, dict):
+                continue
+            prompt = str(group.get("prompt") or "")
+            if not prompt:
+                continue
+            cand = group.get("candidates") or []
+            if not isinstance(cand, list) or len(cand) <= 1:
+                continue
 
-        valid = [c for c in cand if c.get("valid_ok") and c.get("grid_str")]
-        invalid = [c for c in cand if not c.get("valid_ok")]
-        if not valid:
-            continue
+            valid = [c for c in cand if isinstance(c, dict) and c.get("valid_ok") and c.get("grid_str")]
+            invalid = [c for c in cand if isinstance(c, dict) and not c.get("valid_ok")]
+            if not valid:
+                continue
 
-        vote_counts: dict[str, int] = {}
-        for c in valid:
-            g = c.get("grid_str")
-            if isinstance(g, str) and g:
-                vote_counts[g] = vote_counts.get(g, 0) + 1
-        if not vote_counts:
-            continue
+            vote_counts: dict[str, int] = {}
+            for c in valid:
+                g = c.get("grid_str")
+                if isinstance(g, str) and g:
+                    vote_counts[g] = vote_counts.get(g, 0) + 1
+            if not vote_counts:
+                continue
 
-        max_vote = max(vote_counts.values())
-        min_vote = min(vote_counts.values())
-        # If everything ties and there are no invalid candidates, there's no preference signal.
-        if max_vote == min_vote and not invalid:
-            continue
+            max_vote = max(vote_counts.values())
+            min_vote = min(vote_counts.values())
+            # If everything ties and there are no invalid candidates, there's no preference signal.
+            if max_vote == min_vote and not invalid:
+                continue
 
-        chosen = next((c for c in valid if vote_counts.get(c.get("grid_str"), 0) == max_vote), None)
-        if chosen is None:
-            continue
+            chosen = next((c for c in valid if vote_counts.get(c.get("grid_str"), 0) == max_vote), None)
+            if chosen is None:
+                continue
 
-        rejected = None
-        if invalid:
-            rejected = invalid[0]
-        else:
-            rejected = next(
-                (
-                    c
-                    for c in valid
-                    if c is not chosen and vote_counts.get(c.get("grid_str"), 0) == min_vote
-                ),
-                None,
+            rejected = None
+            if invalid:
+                rejected = invalid[0]
+            else:
+                rejected = next(
+                    (
+                        c
+                        for c in valid
+                        if c is not chosen and vote_counts.get(c.get("grid_str"), 0) == min_vote
+                    ),
+                    None,
+                )
+            if rejected is None:
+                continue
+
+            chosen_text = str(chosen.get("raw_text") or "")
+            rejected_text = str(rejected.get("raw_text") or "")
+            if not (chosen_text and rejected_text):
+                continue
+
+            pairs.append(
+                {
+                    "task_key": str(task_key),
+                    "prompt": prompt,
+                    "chosen": chosen_text,
+                    "rejected": rejected_text,
+                    "top1_vote_count": int(max_vote),
+                }
             )
-        if rejected is None:
-            continue
 
-        prompt = str(chosen.get("prompt") or "")
-        chosen_text = str(chosen.get("raw_text") or "")
-        rejected_text = str(rejected.get("raw_text") or "")
-        if not (prompt and chosen_text and rejected_text):
-            continue
-        pairs.append({"prompt": prompt, "chosen": chosen_text, "rejected": rejected_text})
+    if top1_vote_count_min is not None:
+        pairs = [p for p in pairs if int(p.get("top1_vote_count") or 0) >= int(top1_vote_count_min)]
+    if top1_vote_count_max is not None:
+        pairs = [p for p in pairs if int(p.get("top1_vote_count") or 0) <= int(top1_vote_count_max)]
+
+    def _normalize_pct(raw: float | None) -> float:
+        """Accept either a fraction (0.10) or a percent (10) and return a fraction in [0, 1]."""
+        if raw is None:
+            return 0.0
+        try:
+            val = float(raw)
+        except Exception:
+            return 0.0
+        if val <= 0.0:
+            return 0.0
+        if val > 1.0:
+            val = val / 100.0
+        if val < 0.0:
+            return 0.0
+        if val > 1.0:
+            return 1.0
+        return val
+
+    drop_top = _normalize_pct(top1_vote_count_exclude_top_pct)
+    drop_bottom = _normalize_pct(top1_vote_count_exclude_bottom_pct)
+    if drop_top > 0.0 or drop_bottom > 0.0:
+        ranked = sorted(pairs, key=lambda p: int(p.get("top1_vote_count") or 0))
+        n = len(ranked)
+        bottom_n = int(drop_bottom * n)
+        top_n = int(drop_top * n)
+        keep_start = min(max(0, bottom_n), n)
+        keep_end = max(keep_start, n - max(0, top_n))
+        pairs = ranked[keep_start:keep_end]
 
     if max_pairs is not None and max_pairs > 0 and len(pairs) > max_pairs:
         rng.shuffle(pairs)
@@ -2312,6 +2372,10 @@ def _maybe_run_ttrl_after_vote_stage(
         return None
     candidates_by_task = state.ttrl_candidates.get(model_path) or {}
     if not candidates_by_task:
+        print(
+            f"[TTRL] Enabled but no recorded candidates for {os.path.basename(str(model_path))}; "
+            "skipping (ensure enabled=True during inference and record_candidates=True)."
+        )
         return None
 
     train_on_active_only = bool(ttrl_cfg.get("train_on_active_only", True))
@@ -2323,14 +2387,65 @@ def _maybe_run_ttrl_after_vote_stage(
         max_pairs_i = None
     seed = ttrl_cfg.get("seed")
     seed_i = int(seed) if isinstance(seed, int) else None
+    top1_min = ttrl_cfg.get("top1_vote_count_min")
+    try:
+        top1_min_i = int(top1_min) if top1_min is not None else None
+    except Exception:
+        top1_min_i = None
+    top1_max = ttrl_cfg.get("top1_vote_count_max")
+    try:
+        top1_max_i = int(top1_max) if top1_max is not None else None
+    except Exception:
+        top1_max_i = None
+    top_excl = ttrl_cfg.get("top1_vote_count_exclude_top_pct")
+    try:
+        top_excl_f = float(top_excl) if top_excl is not None else 0.0
+    except Exception:
+        top_excl_f = 0.0
+    bottom_excl = ttrl_cfg.get("top1_vote_count_exclude_bottom_pct")
+    try:
+        bottom_excl_f = float(bottom_excl) if bottom_excl is not None else 0.0
+    except Exception:
+        bottom_excl_f = 0.0
 
     pairs = _build_ttrl_dpo_pairs(
         candidates_by_task,
         task_keys=task_keys,
         max_pairs=max_pairs_i,
         seed=seed_i,
+        top1_vote_count_min=top1_min_i,
+        top1_vote_count_max=top1_max_i,
+        top1_vote_count_exclude_top_pct=top_excl_f,
+        top1_vote_count_exclude_bottom_pct=bottom_excl_f,
     )
     if not pairs:
+        has_filters = any(
+            v
+            for v in (
+                top1_min_i is not None,
+                top1_max_i is not None,
+                (top_excl_f or 0.0) > 0.0,
+                (bottom_excl_f or 0.0) > 0.0,
+            )
+        )
+        if has_filters:
+            unfiltered = _build_ttrl_dpo_pairs(
+                candidates_by_task,
+                task_keys=task_keys,
+                max_pairs=None,
+                seed=seed_i,
+                top1_vote_count_min=None,
+                top1_vote_count_max=None,
+                top1_vote_count_exclude_top_pct=0.0,
+                top1_vote_count_exclude_bottom_pct=0.0,
+            )
+            print(
+                f"[TTRL] Enabled but 0 preference pairs after filtering "
+                f"(unfiltered={len(unfiltered)}). "
+                "Note: *_exclude_*_pct accepts either 0.10 or 10 for 10%."
+            )
+        else:
+            print("[TTRL] Enabled but no preference pairs found; skipping.")
         return None
 
     try:
@@ -2945,6 +3060,34 @@ def _build_train_args(
     except Exception:
         args["gradient_noise_scale"] = 0.0
 
+    latent_mixup_cfg = mc.get("latent_mixup", "training")
+    if isinstance(latent_mixup_cfg, dict):
+        if _truthy(latent_mixup_cfg.get("enabled")):
+            args["latent_mixup_enabled"] = True
+        for src, dest in [
+            ("alpha", "latent_mixup_alpha"),
+            ("prob", "latent_mixup_prob"),
+            ("min_lambda", "latent_mixup_min_lambda"),
+            ("max_lambda", "latent_mixup_max_lambda"),
+        ]:
+            val = latent_mixup_cfg.get(src)
+            if val is not None:
+                try:
+                    args[dest] = float(val)
+                except Exception:
+                    raise ValueError(f"Latent mixup config value '{src}'={val!r} could not be cast to float.")
+    elif _truthy(latent_mixup_cfg):
+        args["latent_mixup_enabled"] = True
+
+    trm_cfg = mc.get("trm", "training")
+    if isinstance(trm_cfg, dict):
+        trm_lr_mult = trm_cfg.get("lr_mult")
+        if trm_lr_mult is not None:
+            try:
+                args["trm_lr_mult"] = float(trm_lr_mult)
+            except Exception:
+                raise ValueError(f"TRM config value 'lr_mult'={trm_lr_mult!r} could not be cast to float.")
+
     lr_reset_value = mc.get("lr_reset_examples", "training")
     if lr_reset_value is None:
         env_keys = ["LR_RESET_EXAMPLES"]
@@ -3055,6 +3198,27 @@ def _make_ttt_and_infer_datasets(
     need_ttt = mc.ttt_enabled
     target_ttt = mc.get("target_total_ttt_items", "training", 0) if need_ttt else 0
     target_inf = mc.get("target_total_inference_items", "inference", 0)
+    if airv_enabled_for_run:
+        training_cfg = mc.settings.get("training") if isinstance(mc.settings, dict) else {}
+        ttrl_cfg = training_cfg.get("ttrl") if isinstance(training_cfg, dict) else None
+        if (
+            isinstance(ttrl_cfg, dict)
+            and _truthy(ttrl_cfg.get("enabled"))
+            and _truthy(ttrl_cfg.get("record_candidates", True))
+        ):
+            collect_total = _coerce_int(ttrl_cfg.get("collect_target_total_inference_items"))
+            per_task_raw = ttrl_cfg.get("collect_inference_items_per_task")
+            per_task = _coerce_float_value(per_task_raw)
+            if collect_total is None and per_task is not None and per_task > 0 and cur_run_keys:
+                collect_total = int(math.ceil(per_task * len(cur_run_keys)))
+            if collect_total is not None and collect_total > 0 and collect_total != target_inf:
+                if cur_run_keys:
+                    collect_total = max(int(collect_total), len(cur_run_keys))
+                print(
+                    f"[TTRL] Using {collect_total} inference items for candidate collection "
+                    f"(base target_total_inference_items={target_inf})."
+                )
+                target_inf = collect_total
 
     data_for_keys = {k: all_task_data[k] for k in cur_run_keys if k in all_task_data}
     ttt_items, inf_data, ds_stats = make_datasets(

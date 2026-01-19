@@ -234,6 +234,63 @@ def _split_param_groups(
     return muon, dec, nodec
 
 
+def _is_trm_param(name: str) -> bool:
+    ln = name.lower()
+    return "trm_module." in ln or "trm_decoder_module." in ln
+
+
+def _split_param_groups_trm(
+    trainer, use_muon: bool, excl: set[str]
+) -> tuple[
+    bool,
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+]:
+    decay_names = trainer.get_decay_parameter_names(trainer.model)
+    muon_base, muon_trm, base_dec, base_nodec, trm_dec, trm_nodec = [], [], [], [], [], []
+    trm_found = False
+    for n, p in trainer.model.named_parameters():
+        if not p.requires_grad:
+            continue
+        is_trm = _is_trm_param(n)
+        if is_trm:
+            trm_found = True
+        if use_muon and _is_muon_param(n, p, excl):
+            (muon_trm if is_trm else muon_base).append(p)
+            continue
+        if n in decay_names:
+            (trm_dec if is_trm else base_dec).append(p)
+        else:
+            (trm_nodec if is_trm else base_nodec).append(p)
+    return trm_found, muon_base, muon_trm, base_dec, base_nodec, trm_dec, trm_nodec
+
+
+def _build_decay_groups_with_trm(
+    *,
+    base_dec: list[torch.nn.Parameter],
+    base_nodec: list[torch.nn.Parameter],
+    trm_dec: list[torch.nn.Parameter],
+    trm_nodec: list[torch.nn.Parameter],
+    base_lr: float,
+    trm_lr: float,
+    weight_decay: float,
+) -> list[dict[str, Any]]:
+    groups: list[dict[str, Any]] = []
+    if base_dec:
+        groups.append({"params": list(base_dec), "weight_decay": weight_decay, "lr": base_lr})
+    if base_nodec:
+        groups.append({"params": list(base_nodec), "weight_decay": 0.0, "lr": base_lr})
+    if trm_dec:
+        groups.append({"params": list(trm_dec), "weight_decay": weight_decay, "lr": trm_lr})
+    if trm_nodec:
+        groups.append({"params": list(trm_nodec), "weight_decay": 0.0, "lr": trm_lr})
+    return groups
+
+
 def _ensure_generation_config_compat(model) -> None:
     """Ensure generation configs tolerate HF strict validation during save."""
 
@@ -319,6 +376,38 @@ def _mk_adamw(trainer, dec, nodec):
     )
 
 
+def _mk_adamw_groups(trainer, groups: list[dict[str, Any]]):
+    if not groups:
+        return _mk_adamw(trainer, [], [])
+    use_bnb = bool(
+        getattr(trainer.args, "bitsandbytes_is_4bit", False) or getattr(trainer.args, "bitsandbytes_is_8bit", False)
+    )
+    if use_bnb and bnb is not None:
+        try:
+            if getattr(trainer.args, "bitsandbytes_is_4bit", False):
+                OptimCls = getattr(bnb.optim, "PagedAdamW32bit")
+            else:
+                OptimCls = getattr(bnb.optim, "AdamW8bit")
+        except AttributeError:
+            OptimCls = None
+        if OptimCls is not None:
+            return OptimCls(
+                groups,
+                lr=trainer.args.learning_rate,
+                betas=(0.9, 0.999),
+                eps=trainer.args.adam_epsilon,
+                weight_decay=trainer.args.weight_decay,
+            )
+
+    return AdamW(
+        groups,
+        lr=trainer.args.learning_rate,
+        betas=(0.9, 0.999),
+        eps=trainer.args.adam_epsilon,
+        weight_decay=trainer.args.weight_decay,
+    )
+
+
 def _mk_adafactor(trainer, dec, nodec):
     groups = []
     if dec:
@@ -332,6 +421,14 @@ def _mk_adafactor(trainer, dec, nodec):
                 "weight_decay": trainer.args.weight_decay,
             }
         ]
+    return Adafactor(
+        groups, lr=trainer.args.learning_rate, relative_step=False, scale_parameter=False, warmup_init=False
+    )
+
+
+def _mk_adafactor_groups(trainer, groups: list[dict[str, Any]]):
+    if not groups:
+        return _mk_adafactor(trainer, [], [])
     return Adafactor(
         groups, lr=trainer.args.learning_rate, relative_step=False, scale_parameter=False, warmup_init=False
     )
@@ -396,6 +493,85 @@ def _mk_muon(trainer, muon_params, dec, nodec, muon_lr: float, muon_mom: float):
             # muon<=0.1.0 has incorrect padding logic for distributed all_gather when the
             # parameter count is not divisible by world size; fall back to the original
             # step if torch.distributed is unavailable or we are in single-device mode.
+            if not dist_ready:
+                res = super().step()
+                return res if res is not None else loss
+
+            world_size = torch.distributed.get_world_size()
+            rank = torch.distributed.get_rank()
+
+            for group in self.param_groups:
+                if group.get("use_muon", False):
+                    params = group["params"]
+                    if not params:
+                        continue
+                    pad_count = (-len(params)) % world_size
+                    pad_tensor = params[-1].detach()
+                    params_pad = list(params)
+                    if pad_count:
+                        params_pad.extend(pad_tensor.new_empty(pad_tensor.shape) for _ in range(pad_count))
+                    for base_i in range(0, len(params_pad), world_size):
+                        if base_i + rank < len(params):
+                            p = params[base_i + rank]
+                            state = self.state[p]
+                            if len(state) == 0:
+                                state["momentum_buffer"] = torch.zeros_like(p)
+                            update = _muon_mod.muon_update(p.grad, state["momentum_buffer"], beta=group["momentum"])
+                            p.mul_(1 - group["lr"] * group["weight_decay"])
+                            p.add_(update, alpha=-group["lr"])
+                        torch.distributed.all_gather(
+                            params_pad[base_i : base_i + world_size],
+                            params_pad[base_i + rank],
+                        )
+                else:
+                    _beta1, _beta2 = group["betas"]
+                    for p in group["params"]:
+                        state = self.state[p]
+                        if len(state) == 0:
+                            state["exp_avg"] = torch.zeros_like(p)
+                            state["exp_avg_sq"] = torch.zeros_like(p)
+                            state["step"] = 0
+                        state["step"] += 1
+                        update = _muon_mod.adam_update(
+                            p.grad,
+                            state["exp_avg"],
+                            state["exp_avg_sq"],
+                            state["step"],
+                            group["betas"],
+                            group["eps"],
+                        )
+                        p.mul_(1 - group["lr"] * group["weight_decay"])
+                        p.add_(update, alpha=-group["lr"])
+
+            return loss
+
+    return _AccelerateFriendlyMuon(groups)
+
+
+def _mk_muon_groups(trainer, groups: list[dict[str, Any]]):
+    if not any(group.get("use_muon", False) and group.get("params") for group in groups):
+        raise ValueError("Muon requested but no eligible parameters found.")
+    try:
+        import muon as _muon_mod
+        from muon import MuonWithAuxAdam, SingleDeviceMuonWithAuxAdam
+    except Exception as e:
+        raise ImportError("Install muon-optimizer: `pip install muon-optimizer`.") from e
+
+    dist = torch.distributed.is_available() and torch.distributed.is_initialized()
+    base_cls = MuonWithAuxAdam if dist else SingleDeviceMuonWithAuxAdam
+
+    class _AccelerateFriendlyMuon(base_cls):
+        @torch.no_grad()
+        def step(self, closure=None):
+            loss = None
+            if closure is not None:
+                with torch.enable_grad():
+                    loss = closure()
+
+            dist_ready = (
+                base_cls is MuonWithAuxAdam and torch.distributed.is_available() and torch.distributed.is_initialized()
+            )
+
             if not dist_ready:
                 res = super().step()
                 return res if res is not None else loss
@@ -728,6 +904,8 @@ class RefineMetricsMixin:
             refine_token_total=0.0,
             base_token_correct=0.0,
             base_token_total=0.0,
+            trm_token_correct=0.0,
+            trm_token_total=0.0,
         )
 
     def _accum(self, inputs: dict, w: torch.Tensor, weighted: torch.Tensor, preds: torch.Tensor, labels: torch.Tensor):
@@ -759,26 +937,56 @@ class RefineMetricsMixin:
         self._rt["base_token_correct"] += float((correct_totals * bm).sum().item())
         self._rt["base_token_total"] += float((token_totals * bm).sum().item())
 
+    def _accum_trm(self, logits: torch.Tensor, labels: torch.Tensor) -> None:
+        stats = getattr(self, "_rt", None)
+        if not stats:
+            return
+        if logits is None or labels is None:
+            return
+        if logits.dim() < 2 or labels.dim() < 2:
+            return
+        seq_len = min(int(logits.size(1)), int(labels.size(1)))
+        if seq_len <= 0:
+            return
+        logits = logits[:, :seq_len, :]
+        labels = labels[:, :seq_len]
+        valid = labels.ne(-100)
+        if not valid.any():
+            return
+        preds = logits.argmax(dim=-1)
+        correct = preds.eq(labels) & valid
+        stats["trm_token_correct"] += float(correct.sum().item())
+        stats["trm_token_total"] += float(valid.sum().item())
+
     def _apply_refine_metrics(self, logs: dict[str, Any]) -> dict[str, Any]:
         stats = getattr(self, "_rt", None)
-        if not stats or stats.get("total_examples", 0.0) <= 0:
+        if not stats:
             return logs
-        rc, bc = stats["refine_count"], stats["base_count"]
-        logs["refine_loss"] = stats["refine_loss_sum"] / max(rc, 1e-8) if rc > 0 else 0.0
-        logs["base_loss"] = stats["base_loss_sum"] / max(bc, 1e-8) if bc > 0 else 0.0
-        logs["refine_frac"] = rc / max(stats["total_examples"], 1e-8)
-        logs["refine_examples"], logs["base_examples"] = round(rc), round(bc)
-        refine_acc_pct = base_acc_pct = None
-        if stats["token_total"] > 0:
-            logs["accuracy_pct"] = 100.0 * (stats["token_correct"] / max(stats["token_total"], 1e-8))
-        if stats["refine_token_total"] > 0:
-            refine_acc_pct = 100.0 * (stats["refine_token_correct"] / max(stats["refine_token_total"], 1e-8))
-            logs["refine_accuracy_pct"] = refine_acc_pct
-        # Only log base-specific accuracy when refine examples exist to avoid duplicate metrics
-        if stats["refine_token_total"] > 0 and stats["base_token_total"] > 0:
-            base_acc_pct = 100.0 * (stats["base_token_correct"] / max(stats["base_token_total"], 1e-8))
-            logs["base_accuracy_pct"] = base_acc_pct
-            logs["refine_gain_pp"] = refine_acc_pct - base_acc_pct
+        has_total = stats.get("total_examples", 0.0) > 0
+        has_trm = stats.get("trm_token_total", 0.0) > 0
+        if not has_total and not has_trm:
+            return logs
+        if has_total:
+            rc, bc = stats["refine_count"], stats["base_count"]
+            logs["refine_loss"] = stats["refine_loss_sum"] / max(rc, 1e-8) if rc > 0 else 0.0
+            logs["base_loss"] = stats["base_loss_sum"] / max(bc, 1e-8) if bc > 0 else 0.0
+            logs["refine_frac"] = rc / max(stats["total_examples"], 1e-8)
+            logs["refine_examples"], logs["base_examples"] = round(rc), round(bc)
+            refine_acc_pct = base_acc_pct = None
+            if stats["token_total"] > 0:
+                logs["accuracy_pct"] = 100.0 * (stats["token_correct"] / max(stats["token_total"], 1e-8))
+            if stats["refine_token_total"] > 0:
+                refine_acc_pct = 100.0 * (stats["refine_token_correct"] / max(stats["refine_token_total"], 1e-8))
+                logs["refine_accuracy_pct"] = refine_acc_pct
+            # Only log base-specific accuracy when refine examples exist to avoid duplicate metrics
+            if stats["refine_token_total"] > 0 and stats["base_token_total"] > 0:
+                base_acc_pct = 100.0 * (stats["base_token_correct"] / max(stats["base_token_total"], 1e-8))
+                logs["base_accuracy_pct"] = base_acc_pct
+                logs["refine_gain_pp"] = refine_acc_pct - base_acc_pct
+        if has_trm:
+            logs["trm_accuracy_pct"] = 100.0 * (
+                stats["trm_token_correct"] / max(stats["trm_token_total"], 1e-8)
+            )
         self._reset_runtime_stats()
         return logs
 
@@ -894,6 +1102,11 @@ class EnhancedSeq2SeqTrainer(
         max_grad_norm=1.0,
         add_gradient_noise=False,
         gradient_noise_scale=0.001,
+        latent_mixup_enabled=False,
+        latent_mixup_alpha=0.4,
+        latent_mixup_prob=0.5,
+        latent_mixup_min_lambda=0.0,
+        latent_mixup_max_lambda=1.0,
         use_swp=False,
         swp_scale=0.0,
         swp_step_interval=1,
@@ -915,6 +1128,7 @@ class EnhancedSeq2SeqTrainer(
         muon_learning_rate: float | None = None,
         muon_momentum=0.95,
         muon_exclude_keywords: Iterable[str] | str | None = None,
+        trm_lr_mult: float | None = None,
         **kw,
     ):
         super().__init__(**kw)
@@ -923,6 +1137,16 @@ class EnhancedSeq2SeqTrainer(
         self.max_grad_norm = float(max_grad_norm)
         self.add_gradient_noise = bool(add_gradient_noise)
         self.gradient_noise_scale = float(gradient_noise_scale)
+        self.latent_mixup_enabled = bool(latent_mixup_enabled)
+        self.latent_mixup_alpha = float(latent_mixup_alpha)
+        self.latent_mixup_prob = float(latent_mixup_prob)
+        self.latent_mixup_min_lambda = float(latent_mixup_min_lambda)
+        self.latent_mixup_max_lambda = float(latent_mixup_max_lambda)
+        if self.latent_mixup_min_lambda > self.latent_mixup_max_lambda:
+            self.latent_mixup_min_lambda, self.latent_mixup_max_lambda = (
+                self.latent_mixup_max_lambda,
+                self.latent_mixup_min_lambda,
+            )
         self.loss_variant = (loss_variant or "standard").lower()
         self.focal_gamma = float(focal_gamma)
         self.focal_alpha = None if focal_alpha is None else float(focal_alpha)
@@ -940,9 +1164,11 @@ class EnhancedSeq2SeqTrainer(
         self.muon_learning_rate = muon_learning_rate
         self.muon_momentum = float(muon_momentum)
         self.muon_exclude_keywords = _normalize_muon_exclusions(muon_exclude_keywords)
+        self.trm_lr_mult = float(trm_lr_mult) if trm_lr_mult is not None else 1.0
         self.initial_lr = float(self.args.learning_rate)
         self._init_token_logging()
         self._reset_runtime_stats()
+        self._reset_mixup_stats()
 
     def _get_scaled_focal_gamma(self) -> float:
         if not self.focal_gamma_scaling_enabled:
@@ -952,51 +1178,277 @@ class EnhancedSeq2SeqTrainer(
         # Linear interpolation from start to end as LR decreases
         return self.focal_gamma_start + (self.focal_gamma_end - self.focal_gamma_start) * lr_ratio
 
-    def compute_loss(self, model, inputs, return_outputs=False, *a, **k):
-        base_model = getattr(model, "module", model)
+    def _reset_mixup_stats(self) -> None:
+        self._mixup_stats = {
+            "seen": 0,
+            "attempted": 0,
+            "applied": 0,
+            "skip_prob": 0,
+            "skip_small_batch": 0,
+            "skip_mask": 0,
+            "skip_nonfinite": 0,
+            "skip_hidden_nonfinite": 0,
+            "skip_mixed_nonfinite": 0,
+            "skip_logits_nonfinite": 0,
+            "skip_logits_perm_nonfinite": 0,
+            "skip_loss_nonfinite": 0,
+            "skip_invalid": 0,
+            "hidden_nonfinite": 0,
+            "hidden_sanitized": 0,
+            "mixed_nonfinite": 0,
+            "mixed_sanitized": 0,
+            "logits_nonfinite": 0,
+            "logits_perm_nonfinite": 0,
+            "logits_sanitized": 0,
+            "logits_perm_sanitized": 0,
+        }
 
-        # Check for TRM decoder module (new simple GRU decoder)
-        trm_decoder = getattr(base_model, "trm_decoder_module", None)
-        if isinstance(trm_decoder, TrmDecoderModule) and getattr(getattr(trm_decoder, "settings", None), "enabled", False):
-            labels = inputs.get("labels")
-            if labels is None:
-                return super().compute_loss(model, inputs, return_outputs, *a, **k)
-            loss, logits_last = trm_decoder_forward_train(
-                base_model=base_model,
-                trm_decoder=trm_decoder,
-                input_ids=inputs["input_ids"],
-                attention_mask=inputs.get("attention_mask"),
-                labels=labels,
+    def _mixup_bump(self, key: str) -> None:
+        stats = getattr(self, "_mixup_stats", None)
+        if not isinstance(stats, dict):
+            self._reset_mixup_stats()
+            stats = self._mixup_stats
+        stats[key] = int(stats.get(key, 0)) + 1
+
+    def _augment_logs_with_mixup_stats(self, logs: dict[str, Any]) -> dict[str, Any]:
+        stats = getattr(self, "_mixup_stats", None)
+        if not isinstance(stats, dict) or stats.get("seen", 0) <= 0:
+            return logs
+        attempted = int(stats.get("attempted", 0))
+        applied = int(stats.get("applied", 0))
+        logs = dict(logs)
+        logs["mixup_attempted"] = attempted
+        logs["mixup_applied"] = applied
+        if attempted > 0:
+            logs["mixup_applied_frac"] = applied / attempted
+        for key in (
+            "skip_prob",
+            "skip_small_batch",
+            "skip_mask",
+            "skip_nonfinite",
+            "skip_hidden_nonfinite",
+            "skip_mixed_nonfinite",
+            "skip_logits_nonfinite",
+            "skip_logits_perm_nonfinite",
+            "skip_loss_nonfinite",
+            "skip_invalid",
+            "hidden_nonfinite",
+            "hidden_sanitized",
+            "mixed_nonfinite",
+            "mixed_sanitized",
+            "logits_nonfinite",
+            "logits_perm_nonfinite",
+            "logits_sanitized",
+            "logits_perm_sanitized",
+        ):
+            val = int(stats.get(key, 0))
+            if val > 0:
+                logs[f"mixup_{key}"] = val
+        self._reset_mixup_stats()
+        return logs
+
+    def _maybe_latent_mixup_loss(self, model, base_model, inputs, return_outputs):
+        if not getattr(self, "latent_mixup_enabled", False):
+            return None
+        if not getattr(model, "training", False):
+            return None
+        alpha = float(getattr(self, "latent_mixup_alpha", 0.0) or 0.0)
+        prob = float(getattr(self, "latent_mixup_prob", 0.0) or 0.0)
+        if alpha <= 0.0 or prob <= 0.0:
+            return None
+        self._mixup_bump("seen")
+        if torch.rand(1).item() > max(0.0, min(prob, 1.0)):
+            self._mixup_bump("skip_prob")
+            return None
+        self._mixup_bump("attempted")
+        input_ids = inputs.get("input_ids")
+        labels = inputs.get("labels")
+        if input_ids is None or labels is None:
+            self._mixup_bump("skip_invalid")
+            return None
+        batch_size = int(input_ids.size(0))
+        if batch_size < 2:
+            self._mixup_bump("skip_small_batch")
+            return None
+
+        proc = getattr(self, "processing_class", None) or getattr(self, "_tokenizer", None) or self.__dict__.get(
+            "tokenizer"
+        )
+        pad_id = getattr(proc, "pad_token_id", None)
+        if pad_id is None:
+            pad_id = 0
+
+        attention_mask = inputs.get("attention_mask")
+        if attention_mask is None:
+            attention_mask = input_ids.ne(pad_id).long()
+        attention_mask = attention_mask.to(input_ids.device)
+
+        get_encoder = getattr(base_model, "get_encoder", None)
+        encoder = get_encoder() if callable(get_encoder) else getattr(base_model, "encoder", None)
+        if encoder is None:
+            self._mixup_bump("skip_invalid")
+            return None
+        try:
+            enc_outputs = encoder(input_ids=input_ids, attention_mask=attention_mask, return_dict=True)
+        except TypeError:
+            enc_outputs = encoder(input_ids=input_ids, attention_mask=attention_mask)
+        if hasattr(enc_outputs, "last_hidden_state"):
+            hidden = enc_outputs.last_hidden_state
+        elif isinstance(enc_outputs, (tuple, list)) and enc_outputs:
+            hidden = enc_outputs[0]
+        else:
+            self._mixup_bump("skip_invalid")
+            return None
+        mask = attention_mask.unsqueeze(-1).eq(0)
+        hidden = hidden.masked_fill(mask, 0.0)
+        if not torch.isfinite(hidden).all():
+            self._mixup_bump("hidden_nonfinite")
+            self._mixup_bump("skip_hidden_nonfinite")
+            return None
+
+        perm = torch.randperm(batch_size, device=input_ids.device)
+        hidden_perm = hidden[perm]
+        mask_perm = attention_mask[perm].unsqueeze(-1).eq(0)
+        hidden_perm = hidden_perm.masked_fill(mask_perm, 0.0)
+
+        dist = torch.distributions.Beta(alpha, alpha)
+        lam = dist.sample((batch_size,)).to(device=hidden.device, dtype=hidden.dtype)
+        mix_dtype = torch.float32 if hidden.dtype in (torch.float16, torch.bfloat16) else hidden.dtype
+        hidden_mix = hidden.to(dtype=mix_dtype)
+        hidden_perm_mix = hidden_perm.to(dtype=mix_dtype)
+        lam = lam.clamp(
+            min=float(getattr(self, "latent_mixup_min_lambda", 0.0) or 0.0),
+            max=float(getattr(self, "latent_mixup_max_lambda", 1.0) or 1.0),
+        )
+        lam_view = lam.view(batch_size, 1, 1).to(dtype=mix_dtype)
+        mixed_hidden = lam_view * hidden_mix + (1.0 - lam_view) * hidden_perm_mix
+        if not torch.isfinite(mixed_hidden).all():
+            self._mixup_bump("mixed_nonfinite")
+            self._mixup_bump("skip_mixed_nonfinite")
+            return None
+        mixed_mask = (attention_mask + attention_mask[perm]).clamp(max=1)
+        mixed_hidden = mixed_hidden.masked_fill(mixed_mask.unsqueeze(-1).eq(0), 0.0)
+
+        decoder_input_ids = inputs.get("decoder_input_ids")
+        if decoder_input_ids is None:
+            prepare_ids = getattr(base_model, "prepare_decoder_input_ids_from_labels", None)
+            if callable(prepare_ids):
+                with torch.no_grad():
+                    decoder_input_ids = prepare_ids(labels=labels)
+            else:
+                shift = getattr(base_model, "_shift_right", None)
+                if callable(shift):
+                    decoder_input_ids = shift(labels)
+        if decoder_input_ids is None:
+            self._mixup_bump("skip_invalid")
+            return None
+
+        labels_perm = labels[perm]
+        prepare_ids = getattr(base_model, "prepare_decoder_input_ids_from_labels", None)
+        if callable(prepare_ids):
+            with torch.no_grad():
+                decoder_input_ids_perm = prepare_ids(labels=labels_perm)
+        else:
+            shift = getattr(base_model, "_shift_right", None)
+            decoder_input_ids_perm = shift(labels_perm) if callable(shift) else None
+        if decoder_input_ids_perm is None:
+            self._mixup_bump("skip_invalid")
+            return None
+
+        dec_mask = labels.ne(-100).long()
+        dec_mask_perm = labels_perm.ne(-100).long()
+        if (dec_mask.sum(dim=1) == 0).any() or (dec_mask_perm.sum(dim=1) == 0).any():
+            self._mixup_bump("skip_mask")
+            return None
+
+        from transformers.modeling_outputs import BaseModelOutput
+
+        mixed_enc = BaseModelOutput(last_hidden_state=mixed_hidden)
+        device_type = "cuda" if input_ids.is_cuda else "cpu"
+        with torch.autocast(device_type=device_type, enabled=False):
+            out = model(
+                encoder_outputs=mixed_enc,
+                attention_mask=mixed_mask,
+                decoder_input_ids=decoder_input_ids,
+                decoder_attention_mask=dec_mask,
+                use_cache=False,
+                return_dict=True,
             )
-            if return_outputs:
-                from transformers.modeling_outputs import Seq2SeqLMOutput
-
-                out = Seq2SeqLMOutput(logits=logits_last)
-                out.loss = loss
-                return (loss, out)
-            return loss
-
-        # Check for original TRM module (attention-based)
-        trm_module = getattr(base_model, "trm_module", None)
-        if isinstance(trm_module, TrmModule) and getattr(getattr(trm_module, "settings", None), "enabled", False):
-            labels = inputs.get("labels")
-            if labels is None:
-                return super().compute_loss(model, inputs, return_outputs, *a, **k)
-            loss, logits_last = trm_forward_train(
-                base_model=base_model,
-                trm=trm_module,
-                input_ids=inputs["input_ids"],
-                attention_mask=inputs.get("attention_mask"),
-                labels=labels,
+            out_perm = model(
+                encoder_outputs=BaseModelOutput(last_hidden_state=mixed_hidden),
+                attention_mask=mixed_mask,
+                decoder_input_ids=decoder_input_ids_perm,
+                decoder_attention_mask=dec_mask_perm,
+                use_cache=False,
+                return_dict=True,
             )
-            if return_outputs:
-                from transformers.modeling_outputs import Seq2SeqLMOutput
+        logits = out.logits
+        logits_perm = out_perm.logits
+        invalid = labels.eq(-100)
+        if invalid.any():
+            logits = logits.masked_fill(invalid.unsqueeze(-1), 0.0)
+        invalid_perm = labels_perm.eq(-100)
+        if invalid_perm.any():
+            logits_perm = logits_perm.masked_fill(invalid_perm.unsqueeze(-1), 0.0)
+        if not torch.isfinite(logits).all():
+            self._mixup_bump("logits_nonfinite")
+            self._mixup_bump("skip_logits_nonfinite")
+            return None
+        if not torch.isfinite(logits_perm).all():
+            self._mixup_bump("logits_perm_nonfinite")
+            self._mixup_bump("skip_logits_perm_nonfinite")
+            return None
 
-                out = Seq2SeqLMOutput(logits=logits_last)
-                out.loss = loss
-                return (loss, out)
-            return loss
+        def per_token_loss(logs, labs):
+            if self.loss_variant == "poly_focal":
+                return _token_poly_focal_loss(
+                    logs,
+                    labs,
+                    gamma=self._get_scaled_focal_gamma(),
+                    alpha=self.focal_alpha,
+                    poly_epsilon=self.poly_epsilon,
+                    poly_degree=self.poly_degree,
+                )
+            if self.loss_variant == "focal":
+                return _token_focal_loss(logs, labs, self._get_scaled_focal_gamma(), self.focal_alpha)
+            return _token_ce_loss(logs, labs, self.label_smoothing)
 
+        per_tok = per_token_loss(logits, labels)
+        per_tok_perm = per_token_loss(logits_perm, labels_perm)
+        w = _token_weights(labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max)
+        w_perm = _token_weights(labels_perm, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max)
+
+        lam_w = lam.view(batch_size, 1).to(device=per_tok.device, dtype=per_tok.dtype)
+        blended = lam_w * per_tok * w + (1.0 - lam_w) * per_tok_perm * w_perm
+        denom = lam_w * w + (1.0 - lam_w) * w_perm
+        loss = blended.sum() / torch.clamp(denom.sum(), min=1.0)
+        if not torch.isfinite(loss).all():
+            self._mixup_bump("skip_nonfinite")
+            self._mixup_bump("skip_loss_nonfinite")
+            return None
+
+        if self.loss_variant in {"focal", "poly_focal"} and self.focal_dice_weight > 0:
+            def _dice_term(logs, labs):
+                log_probs = torch.nn.functional.log_softmax(logs, dim=-1)
+                pt = log_probs.exp().view(-1, logs.size(-1)).gather(1, labs.clamp(min=0).view(-1, 1)).view_as(labs)
+                pt = pt.masked_fill(labs.eq(-100), 0.0)
+                valid = labs.ne(-100)
+                intersection = pt.sum()
+                union = pt.sum() + valid.sum()
+                return 1.0 - (2.0 * intersection + 1.0) / (union + 1.0 + 1e-6)
+
+            lam_mean = lam.mean()
+            dice = lam_mean * _dice_term(logits, labels) + (1.0 - lam_mean) * _dice_term(logits_perm, labels_perm)
+            loss = loss + self.focal_dice_weight * dice
+
+        if return_outputs:
+            out.loss = loss
+            self._mixup_bump("applied")
+            return (loss, out)
+        self._mixup_bump("applied")
+        return loss
+
+    def _compute_standard_loss(self, model, base_model, inputs, return_outputs):
         keep = {k: v for k, v in inputs.items() if k in {"input_ids", "attention_mask", "labels", "decoder_input_ids"}}
         labels = keep.get("labels")
         if "decoder_input_ids" not in keep and labels is not None:
@@ -1011,7 +1463,7 @@ class EnhancedSeq2SeqTrainer(
         out = model(**{k: v for k, v in keep.items() if k != "labels"})
         logits = out.logits
         if labels is None:
-            return super().compute_loss(model, keep, return_outputs, *a, **k)
+            return super().compute_loss(model, keep, return_outputs)
         preds = logits.argmax(dim=-1)
 
         # Compute per-token loss based on variant
@@ -1058,6 +1510,78 @@ class EnhancedSeq2SeqTrainer(
             return (loss, out)
         return loss
 
+    def compute_loss(self, model, inputs, return_outputs=False, *a, **k):
+        base_model = getattr(model, "module", model)
+
+        # Check for TRM decoder module (new simple GRU decoder)
+        trm_decoder = getattr(base_model, "trm_decoder_module", None)
+        if isinstance(trm_decoder, TrmDecoderModule) and getattr(getattr(trm_decoder, "settings", None), "enabled", False):
+            labels = inputs.get("labels")
+            if labels is None:
+                return super().compute_loss(model, inputs, return_outputs, *a, **k)
+            loss, logits_last = trm_decoder_forward_train(
+                base_model=base_model,
+                trm_decoder=trm_decoder,
+                input_ids=inputs["input_ids"],
+                attention_mask=inputs.get("attention_mask"),
+                labels=labels,
+            )
+            trm_settings = getattr(trm_decoder, "settings", None)
+            if getattr(trm_settings, "joint_training", False):
+                base_loss = self._compute_standard_loss(model, base_model, inputs, return_outputs=False)
+                trm_weight = float(getattr(trm_settings, "joint_trm_weight", 0.5))
+                trm_weight = max(0.0, min(1.0, trm_weight))
+                base_weight = 1.0 - trm_weight
+                if base_loss is not None and base_weight > 0.0:
+                    loss = trm_weight * loss + base_weight * base_loss
+            if model.training:
+                with suppress(Exception):
+                    self._accum_trm(logits_last.detach(), labels.detach())
+            if return_outputs:
+                from transformers.modeling_outputs import Seq2SeqLMOutput
+
+                out = Seq2SeqLMOutput(logits=logits_last)
+                out.loss = loss
+                return (loss, out)
+            return loss
+
+        # Check for original TRM module (attention-based)
+        trm_module = getattr(base_model, "trm_module", None)
+        if isinstance(trm_module, TrmModule) and getattr(getattr(trm_module, "settings", None), "enabled", False):
+            labels = inputs.get("labels")
+            if labels is None:
+                return super().compute_loss(model, inputs, return_outputs, *a, **k)
+            loss, logits_last = trm_forward_train(
+                base_model=base_model,
+                trm=trm_module,
+                input_ids=inputs["input_ids"],
+                attention_mask=inputs.get("attention_mask"),
+                labels=labels,
+            )
+            trm_settings = getattr(trm_module, "settings", None)
+            if getattr(trm_settings, "joint_training", False):
+                base_loss = self._compute_standard_loss(model, base_model, inputs, return_outputs=False)
+                trm_weight = float(getattr(trm_settings, "joint_trm_weight", 0.5))
+                trm_weight = max(0.0, min(1.0, trm_weight))
+                base_weight = 1.0 - trm_weight
+                if base_loss is not None and base_weight > 0.0:
+                    loss = trm_weight * loss + base_weight * base_loss
+            if model.training:
+                with suppress(Exception):
+                    self._accum_trm(logits_last.detach(), labels.detach())
+            if return_outputs:
+                from transformers.modeling_outputs import Seq2SeqLMOutput
+
+                out = Seq2SeqLMOutput(logits=logits_last)
+                out.loss = loss
+                return (loss, out)
+            return loss
+
+        mixup_result = self._maybe_latent_mixup_loss(model, base_model, inputs, return_outputs)
+        if mixup_result is not None:
+            return mixup_result
+        return self._compute_standard_loss(model, base_model, inputs, return_outputs)
+
     def optimizer_step(
         self,
         epoch: int,
@@ -1081,6 +1605,7 @@ class EnhancedSeq2SeqTrainer(
         L = dict(logs or {})
         L = self._apply_refine_metrics(L)
         L = self._augment_logs_with_token_metrics(L)
+        L = self._augment_logs_with_mixup_stats(L)
         last_top2 = getattr(self, "last_top2_score", None)
         if last_top2 is not None:
             L.setdefault("prev_top2_score", float(last_top2))
@@ -1091,6 +1616,114 @@ class EnhancedSeq2SeqTrainer(
         if self.optimizer is not None:
             return self.optimizer
         use_muon = self.optimizer_choice in {"muon", "adamuon"}
+        trm_lr_mult = float(getattr(self, "trm_lr_mult", 1.0) or 1.0)
+        if trm_lr_mult != 1.0:
+            (
+                trm_found,
+                muon_base,
+                muon_trm,
+                base_dec,
+                base_nodec,
+                trm_dec,
+                trm_nodec,
+            ) = _split_param_groups_trm(self, use_muon, self.muon_exclude_keywords)
+            if trm_found:
+                base_lr = float(self.args.learning_rate)
+                trm_lr = base_lr * trm_lr_mult
+                if use_muon:
+                    muon_lr = self.muon_learning_rate if self.muon_learning_rate is not None else base_lr
+                    muon_trm_lr = muon_lr * trm_lr_mult
+                    betas = (0.9, 0.999)
+                    groups: list[dict[str, Any]] = []
+                    if base_dec:
+                        groups.append(
+                            {
+                                "params": list(base_dec),
+                                "lr": base_lr,
+                                "betas": betas,
+                                "eps": self.args.adam_epsilon,
+                                "weight_decay": self.args.weight_decay,
+                                "use_muon": False,
+                            }
+                        )
+                    if base_nodec:
+                        groups.append(
+                            {
+                                "params": list(base_nodec),
+                                "lr": base_lr,
+                                "betas": betas,
+                                "eps": self.args.adam_epsilon,
+                                "weight_decay": 0.0,
+                                "use_muon": False,
+                            }
+                        )
+                    if trm_dec:
+                        groups.append(
+                            {
+                                "params": list(trm_dec),
+                                "lr": trm_lr,
+                                "betas": betas,
+                                "eps": self.args.adam_epsilon,
+                                "weight_decay": self.args.weight_decay,
+                                "use_muon": False,
+                            }
+                        )
+                    if trm_nodec:
+                        groups.append(
+                            {
+                                "params": list(trm_nodec),
+                                "lr": trm_lr,
+                                "betas": betas,
+                                "eps": self.args.adam_epsilon,
+                                "weight_decay": 0.0,
+                                "use_muon": False,
+                            }
+                        )
+                    if muon_base:
+                        groups.append(
+                            {
+                                "params": list(muon_base),
+                                "lr": float(muon_lr),
+                                "momentum": float(self.muon_momentum),
+                                "weight_decay": self.args.weight_decay,
+                                "use_muon": True,
+                            }
+                        )
+                    if muon_trm:
+                        groups.append(
+                            {
+                                "params": list(muon_trm),
+                                "lr": float(muon_trm_lr),
+                                "momentum": float(self.muon_momentum),
+                                "weight_decay": self.args.weight_decay,
+                                "use_muon": True,
+                            }
+                        )
+                    self.optimizer = _mk_muon_groups(self, groups)
+                elif self.optimizer_choice == "adafactor":
+                    groups = _build_decay_groups_with_trm(
+                        base_dec=base_dec,
+                        base_nodec=base_nodec,
+                        trm_dec=trm_dec,
+                        trm_nodec=trm_nodec,
+                        base_lr=base_lr,
+                        trm_lr=trm_lr,
+                        weight_decay=self.args.weight_decay,
+                    )
+                    self.optimizer = _mk_adafactor_groups(self, groups)
+                else:
+                    groups = _build_decay_groups_with_trm(
+                        base_dec=base_dec,
+                        base_nodec=base_nodec,
+                        trm_dec=trm_dec,
+                        trm_nodec=trm_nodec,
+                        base_lr=base_lr,
+                        trm_lr=trm_lr,
+                        weight_decay=self.args.weight_decay,
+                    )
+                    self.optimizer = _mk_adamw_groups(self, groups)
+                return self.optimizer
+
         muon, dec, nodec = _split_param_groups(self, use_muon, self.muon_exclude_keywords)
         if use_muon:
             lr = self.muon_learning_rate if self.muon_learning_rate is not None else self.args.learning_rate
@@ -1913,6 +2546,7 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
     accuracy_steps: list[int | None] = []
     base_accuracy_history: list[float] = []
     refine_accuracy_history: list[float] = []
+    trm_accuracy_history: list[float] = []
     try:
         max_grad_norm = float(args.max_grad_norm) if getattr(args, "max_grad_norm", None) else None
     except Exception:
@@ -1977,6 +2611,13 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
                     pass
                 else:
                     refine_accuracy_history.append(refine_acc)
+            if "trm_accuracy_pct" in entry:
+                try:
+                    trm_acc = float(entry["trm_accuracy_pct"])
+                except Exception:
+                    pass
+                else:
+                    trm_accuracy_history.append(trm_acc)
     except Exception:
         loss_history = []
         grad_norms = []
@@ -1988,6 +2629,7 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         accuracy_steps = []
         base_accuracy_history = []
         refine_accuracy_history = []
+        trm_accuracy_history = []
 
     loss_train_min = min(loss_history) if loss_history else None
     loss_train_first = loss_history[0] if loss_history else None
@@ -2008,6 +2650,7 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
             accuracy_pct_max_step = None
     base_accuracy_pct_max = max(base_accuracy_history) if base_accuracy_history else None
     refine_accuracy_pct_max = max(refine_accuracy_history) if refine_accuracy_history else None
+    trm_accuracy_pct_max = max(trm_accuracy_history) if trm_accuracy_history else None
 
     grad_norm_mean = statistics.mean(grad_norms) if grad_norms else None
     grad_norm_std = statistics.stdev(grad_norms) if len(grad_norms) > 1 else None
@@ -2140,6 +2783,7 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         "accuracy_pct_max_step": accuracy_pct_max_step,
         "base_accuracy_pct_max": base_accuracy_pct_max,
         "refine_accuracy_pct_max": refine_accuracy_pct_max,
+        "trm_accuracy_pct_max": trm_accuracy_pct_max,
     }
     early_stop_cb = getattr(trainer, "_arc_early_stop_cb", None)
     if early_stop_cb is not None:
@@ -3170,6 +3814,7 @@ class StdoutMetricsCallback(TrainerCallback):
         epoch = logs.get("epoch")
         eval_loss = logs.get("eval_loss")
         accuracy = logs.get("accuracy_pct")
+        trm_accuracy = logs.get("trm_accuracy_pct")
         refine_frac = logs.get("refine_frac")
         refine_loss = logs.get("refine_loss")
         base_loss = logs.get("base_loss")
@@ -3184,6 +3829,9 @@ class StdoutMetricsCallback(TrainerCallback):
         acc_s = self._fmt_float(accuracy, digits=5)
         if acc_s is not None:
             pieces.append(f"acc%={acc_s}")
+        trm_acc_s = self._fmt_float(trm_accuracy, digits=5)
+        if trm_acc_s is not None:
+            pieces.append(f"trm_acc%={trm_acc_s}")
         refine_frac_s = self._fmt_float(refine_frac, digits=4)
         if refine_frac_s is not None:
             pieces.append(f"refine_frac={refine_frac_s}")
@@ -3226,6 +3874,12 @@ def main():
         type=str,
         default=_env_str("ARC_TORCH_MUON_EXCLUDE", "bias,layernorm,norm,embedding,embeddings,lm_head"),
     )
+    p.add_argument(
+        "--trm_lr_mult",
+        type=float,
+        default=1.0,
+        help="Multiplier on base learning rate for TRM parameters (1.0 = same as base).",
+    )
     p.add_argument("--warmup_ratio", type=float, default=0.1)
     p.add_argument("--save_steps", type=int, default=_env_int("SAVE_STEPS", 500))
     p.add_argument("--logging_steps", type=int, default=100)
@@ -3257,6 +3911,11 @@ def main():
     p.add_argument("--max_length", type=int, default=4096)
     p.add_argument("--add_gradient_noise", action="store_true")
     p.add_argument("--gradient_noise_scale", type=float, default=0.001)
+    p.add_argument("--latent_mixup_enabled", action="store_true")
+    p.add_argument("--latent_mixup_alpha", type=float, default=0.4)
+    p.add_argument("--latent_mixup_prob", type=float, default=0.5)
+    p.add_argument("--latent_mixup_min_lambda", type=float, default=0.0)
+    p.add_argument("--latent_mixup_max_lambda", type=float, default=1.0)
     p.add_argument(
         "--dpo_beta",
         type=float,
@@ -3542,6 +4201,24 @@ def main():
                     vocab_size=int(vocab_size),
                     settings=trm_train_settings,
                 )
+
+                # Initialize TRM decoder's lm_head from base model's lm_head (critical for convergence)
+                base_lm_head = getattr(model, "lm_head", None)
+                if base_lm_head is not None and hasattr(base_lm_head, "weight"):
+                    try:
+                        with torch.no_grad():
+                            if trm_decoder.lm_head.weight.shape == base_lm_head.weight.shape:
+                                trm_decoder.lm_head.weight.copy_(base_lm_head.weight)
+                                print("[TRM][Train] Initialized TRM lm_head from base model lm_head.", flush=True)
+                            else:
+                                print(
+                                    f"[TRM][Train] lm_head shape mismatch: TRM={trm_decoder.lm_head.weight.shape}, "
+                                    f"base={base_lm_head.weight.shape}; using random init.",
+                                    flush=True,
+                                )
+                    except Exception as lm_err:
+                        print(f"[TRM][Train] lm_head init warn: {lm_err}", flush=True)
+
                 trm_decoder_state_path = os.path.join(str(args.model_path), "trm_decoder_state.pt")
                 if os.path.exists(trm_decoder_state_path):
                     try:
@@ -3558,6 +4235,11 @@ def main():
                     f"n_latent={trm_train_settings.n_latent})",
                     flush=True,
                 )
+                if getattr(trm_train_settings, "joint_training", False):
+                    print(
+                        f"[TRM][Train] Joint training enabled (trm_weight={trm_train_settings.joint_trm_weight}).",
+                        flush=True,
+                    )
 
                 # Freeze encoder if requested
                 if getattr(trm_train_settings, "freeze_encoder", False):
@@ -3583,6 +4265,11 @@ def main():
                         print(f"[TRM][Train] Load warn: {trm_load_err}", flush=True)
                 setattr(model, "trm_module", trm_module)
                 print("[TRM][Train] Using TRM deep-supervision loss (encoder + TRM; decoder unused).", flush=True)
+                if getattr(trm_train_settings, "joint_training", False):
+                    print(
+                        f"[TRM][Train] Joint training enabled (trm_weight={trm_train_settings.joint_trm_weight}).",
+                        flush=True,
+                    )
 
         reference_model = None
         if dpo_active:
@@ -3673,6 +4360,7 @@ def main():
                     self.muon_learning_rate = args.muon_learning_rate
                     self.muon_momentum = args.muon_momentum
                     self.muon_exclude_keywords = _normalize_muon_exclusions(args.muon_exclude_keywords)
+                    self.trm_lr_mult = float(getattr(args, "trm_lr_mult", 1.0) or 1.0)
                     self.coda_training_mode = self.coda_settings.get("training_mode", "sft")
                     self.coda_masking_schedule = self.coda_settings.get("masking_schedule")
                     self.initial_lr = float(self.args.learning_rate)
@@ -3691,6 +4379,103 @@ def main():
                     if self.optimizer is not None:
                         return self.optimizer
                     use_muon = self.optimizer_choice == "muon"
+                    trm_lr_mult = float(getattr(self, "trm_lr_mult", 1.0) or 1.0)
+                    if trm_lr_mult != 1.0:
+                        (
+                            trm_found,
+                            muon_base,
+                            muon_trm,
+                            base_dec,
+                            base_nodec,
+                            trm_dec,
+                            trm_nodec,
+                        ) = _split_param_groups_trm(self, use_muon, self.muon_exclude_keywords)
+                        if trm_found:
+                            base_lr = float(self.args.learning_rate)
+                            trm_lr = base_lr * trm_lr_mult
+                            if use_muon:
+                                muon_lr = self.muon_learning_rate if self.muon_learning_rate is not None else base_lr
+                                muon_trm_lr = muon_lr * trm_lr_mult
+                                betas = (0.9, 0.999)
+                                groups: list[dict[str, Any]] = []
+                                if base_dec:
+                                    groups.append(
+                                        {
+                                            "params": list(base_dec),
+                                            "lr": base_lr,
+                                            "betas": betas,
+                                            "eps": self.args.adam_epsilon,
+                                            "weight_decay": self.args.weight_decay,
+                                            "use_muon": False,
+                                        }
+                                    )
+                                if base_nodec:
+                                    groups.append(
+                                        {
+                                            "params": list(base_nodec),
+                                            "lr": base_lr,
+                                            "betas": betas,
+                                            "eps": self.args.adam_epsilon,
+                                            "weight_decay": 0.0,
+                                            "use_muon": False,
+                                        }
+                                    )
+                                if trm_dec:
+                                    groups.append(
+                                        {
+                                            "params": list(trm_dec),
+                                            "lr": trm_lr,
+                                            "betas": betas,
+                                            "eps": self.args.adam_epsilon,
+                                            "weight_decay": self.args.weight_decay,
+                                            "use_muon": False,
+                                        }
+                                    )
+                                if trm_nodec:
+                                    groups.append(
+                                        {
+                                            "params": list(trm_nodec),
+                                            "lr": trm_lr,
+                                            "betas": betas,
+                                            "eps": self.args.adam_epsilon,
+                                            "weight_decay": 0.0,
+                                            "use_muon": False,
+                                        }
+                                    )
+                                if muon_base:
+                                    groups.append(
+                                        {
+                                            "params": list(muon_base),
+                                            "lr": float(muon_lr),
+                                            "momentum": float(self.muon_momentum),
+                                            "weight_decay": self.args.weight_decay,
+                                            "use_muon": True,
+                                        }
+                                    )
+                                if muon_trm:
+                                    groups.append(
+                                        {
+                                            "params": list(muon_trm),
+                                            "lr": float(muon_trm_lr),
+                                            "momentum": float(self.muon_momentum),
+                                            "weight_decay": self.args.weight_decay,
+                                            "use_muon": True,
+                                        }
+                                    )
+                                self.optimizer = _mk_muon_groups(self, groups)
+                            else:
+                                groups = _build_decay_groups_with_trm(
+                                    base_dec=base_dec,
+                                    base_nodec=base_nodec,
+                                    trm_dec=trm_dec,
+                                    trm_nodec=trm_nodec,
+                                    base_lr=base_lr,
+                                    trm_lr=trm_lr,
+                                    weight_decay=self.args.weight_decay,
+                                )
+                                self.optimizer = _mk_adamw_groups(self, groups)
+                            return self.optimizer
+
                     muon, dec, nodec = _split_param_groups(self, use_muon, self.muon_exclude_keywords)
                     self.optimizer = (
                         _mk_muon(
@@ -3876,6 +4661,11 @@ def main():
                     max_grad_norm=args.max_grad_norm,
                     add_gradient_noise=args.add_gradient_noise,
                     gradient_noise_scale=args.gradient_noise_scale,
+                    latent_mixup_enabled=args.latent_mixup_enabled,
+                    latent_mixup_alpha=args.latent_mixup_alpha,
+                    latent_mixup_prob=args.latent_mixup_prob,
+                    latent_mixup_min_lambda=args.latent_mixup_min_lambda,
+                    latent_mixup_max_lambda=args.latent_mixup_max_lambda,
                     use_swp=args.use_swp,
                     swp_scale=args.swp_scale,
                     swp_step_interval=args.swp_step_interval,
@@ -3896,6 +4686,7 @@ def main():
                     muon_learning_rate=args.muon_learning_rate,
                     muon_momentum=args.muon_momentum,
                     muon_exclude_keywords=args.muon_exclude_keywords,
+                    trm_lr_mult=args.trm_lr_mult,
                     processing_class=tokenizer if _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING else None,
                 )
                 if getattr(trainer, "processing_class", None) is None:
