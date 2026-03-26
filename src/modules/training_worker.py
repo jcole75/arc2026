@@ -4337,6 +4337,15 @@ def main():
             targs["gradient_checkpointing_kwargs"] = gc_kwargs
 
         TArgsCls = TrainingArguments if args.is_causal_lm else Seq2SeqTrainingArguments
+        targs_signature = inspect.signature(TArgsCls.__init__)
+        if not any(param.kind is inspect.Parameter.VAR_KEYWORD for param in targs_signature.parameters.values()):
+            unsupported_targs = sorted(name for name in targs if name not in targs_signature.parameters)
+            if unsupported_targs:
+                print(
+                    f"Skipping unsupported {TArgsCls.__name__} kwargs for installed transformers: {unsupported_targs}",
+                    flush=True,
+                )
+                targs = {name: value for name, value in targs.items() if name not in unsupported_targs}
         training_args = TArgsCls(**targs)
         setattr(training_args, "save_optimizer", bool(getattr(args, "save_optimizer", True)))
         setattr(training_args, "bitsandbytes_is_4bit", bool(getattr(args, "bitsandbytes_is_4bit", False)))
