@@ -1280,9 +1280,6 @@ def _apply_persistent_overrides(is_kaggle: bool) -> None:
 
 _TRUEY_FLAG_VALUES = {"true", "1", "yes", "t", "y"}
 _FALSEY_FLAG_VALUES = {"false", "0", "no", "f", "n"}
-_PUBLIC_EVAL_SENTINEL_ID = "00576224"  # ARC public evaluation sentinel
-
-
 def _enable_test_mode_and_overrides(reason: str) -> None:
     config.TEST_MODE = True
     for mpath in config.MODEL_SETTINGS:
@@ -1307,30 +1304,19 @@ def _maybe_enable_test_mode_via_env_or_taskid() -> None:
         if normalized_env_flag not in _FALSEY_FLAG_VALUES:
             return
 
+    if getattr(config, "IS_KAGGLE", False):
+        rerun_flag = os.getenv("KAGGLE_IS_COMPETITION_RERUN")
+        if rerun_flag is not None:
+            normalized_rerun_flag = rerun_flag.strip().lower()
+            if normalized_rerun_flag in _TRUEY_FLAG_VALUES:
+                return
+            if normalized_rerun_flag in _FALSEY_FLAG_VALUES:
+                _enable_test_mode_and_overrides("KAGGLE_IS_COMPETITION_RERUN=false")
+                return
+
     detect_id_flag = os.getenv("DETECT_TEST_MODE_ID")
     if detect_id_flag is not None and detect_id_flag.strip().lower() in _FALSEY_FLAG_VALUES:
         return
-
-    candidate_paths: list[str] = []
-    if config.DATA_PATH:
-        candidate_paths.append(config.DATA_PATH)
-    fallback_path = config.get_data_path()
-    if fallback_path and fallback_path not in candidate_paths:
-        candidate_paths.append(fallback_path)
-
-    for data_path in candidate_paths:
-        if not data_path or not os.path.isfile(data_path):
-            continue
-        try:
-            with open(data_path, encoding="utf-8") as f:
-                contents = f.read()
-        except OSError as exc:
-            print(f"Warning: Could not read {data_path} to detect test mode: {exc}")
-            continue
-
-        if _PUBLIC_EVAL_SENTINEL_ID in contents:
-            _enable_test_mode_and_overrides(f"found task {_PUBLIC_EVAL_SENTINEL_ID} in {data_path}")
-            return
 
 
 def build_inference_settings(model_settings: dict, model_path: str, airv_enabled: bool) -> dict:

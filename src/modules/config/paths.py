@@ -23,6 +23,14 @@ def _get_kaggle_dataset_owner() -> str:
     return (_get_env_value("ARC_KAGGLE_DATASET_OWNER") or _get_env_value("KAGGLE_USERNAME") or "jcole75").strip()
 
 
+def _is_trueish(value: str | None) -> bool:
+    return bool(value and value.strip().lower() in {"true", "1", "yes", "t", "y"})
+
+
+def is_kaggle_competition_rerun() -> bool:
+    return _is_trueish(_get_env_value("KAGGLE_IS_COMPETITION_RERUN"))
+
+
 def _kaggle_candidates_for_dataset(slug: str, relative_path: str) -> list[str]:
     owner = _get_kaggle_dataset_owner()
     return [
@@ -71,15 +79,25 @@ def get_data_path() -> str:
             return resolve_kaggle_input_path(env_path)
 
     # 2) Kaggle paths (only if they exist; harmless on local)
-    kaggle_candidates = [
-        *_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_test_challenges.json"),
-        *_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_evaluation_challenges.json"),
-        *_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_training_challenges.json"),
-        *_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_test_challenges.json"),
-        *_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_evaluation_challenges.json"),
-        *_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_training_challenges.json"),
-        *_kaggle_candidates_for_dataset("arc-1-5-json", "challenges.json"),
-    ]
+    kaggle_candidates = []
+    if is_kaggle_competition_rerun():
+        kaggle_candidates.extend(_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_test_challenges.json"))
+        kaggle_candidates.extend(_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_test_challenges.json"))
+    else:
+        kaggle_candidates.extend(_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_evaluation_challenges.json"))
+        kaggle_candidates.extend(_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_evaluation_challenges.json"))
+
+    kaggle_candidates.extend(
+        [
+            *_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_test_challenges.json"),
+            *_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_evaluation_challenges.json"),
+            *_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_training_challenges.json"),
+            *_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_test_challenges.json"),
+            *_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_evaluation_challenges.json"),
+            *_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_training_challenges.json"),
+            *_kaggle_candidates_for_dataset("arc-1-5-json", "challenges.json"),
+        ]
+    )
     for kaggle_default in kaggle_candidates:
         if os.path.exists(kaggle_default):
             return kaggle_default
