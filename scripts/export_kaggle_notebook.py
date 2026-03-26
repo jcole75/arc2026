@@ -16,6 +16,11 @@ DEFAULT_NOTEBOOK = "notebooks/mindsai-tufa-2026-kaggle.ipynb"
 DEFAULT_KERNEL_ID = "jcole75/arc2026"
 DEFAULT_TITLE = "ARC Prize 2026 - MindsAI Solution"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
+DEFAULT_MODEL_AND_DATASET_SOURCES = [
+    "jcole75/codet5-large",
+    "jcole75/codet5-large-v3",
+    "jcole75/arc-1-5-json",
+]
 
 
 def load_dataset_id() -> str:
@@ -36,6 +41,13 @@ def strip_notebook_outputs(source_path: Path) -> dict[str, Any]:
         if cell.get("cell_type") == "code":
             cell["execution_count"] = None
             cell["outputs"] = []
+    kaggle_meta = notebook.setdefault("metadata", {}).get("kaggle")
+    if isinstance(kaggle_meta, dict):
+        kaggle_meta["dataSources"] = []
+        kaggle_meta["isInternetEnabled"] = False
+        kaggle_meta["isGpuEnabled"] = True
+        kaggle_meta["sourceType"] = "notebook"
+        kaggle_meta["language"] = "python"
     return notebook
 
 
@@ -121,7 +133,7 @@ def main() -> int:
         print(f"❌ Source not found: {source}")
         return 1
 
-    dataset_sources = args.dataset_sources or [load_dataset_id()]
+    dataset_sources = args.dataset_sources or [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]
     competition_sources = args.competition_sources or [DEFAULT_COMPETITION_SOURCE]
     bundle_path = export_kernel_bundle(
         source=source,
