@@ -1314,6 +1314,11 @@ def _maybe_enable_test_mode_via_env_or_taskid() -> None:
                 _enable_test_mode_and_overrides("KAGGLE_IS_COMPETITION_RERUN=false")
                 return
 
+        data_path = str(getattr(config, "DATA_PATH", "") or "")
+        if "arc-agi_evaluation_challenges.json" in data_path and "arc-prize-2026-arc-agi-2" in data_path:
+            _enable_test_mode_and_overrides("public evaluation dataset")
+            return
+
     detect_id_flag = os.getenv("DETECT_TEST_MODE_ID")
     if detect_id_flag is not None and detect_id_flag.strip().lower() in _FALSEY_FLAG_VALUES:
         return

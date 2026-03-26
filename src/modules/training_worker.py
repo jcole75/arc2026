@@ -1818,6 +1818,22 @@ def _directory_has_tokenizer(directory: str | None) -> bool:
     return any(os.path.exists(os.path.join(directory, candidate)) for candidate in _TOKENIZER_FILE_CANDIDATES)
 
 
+def _load_tokenizer_with_fallback(tokenizer_source: str, **kwargs):
+    try:
+        return AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **kwargs)
+    except Exception as err:
+        retryable = isinstance(err, KeyError) or "convert_to_native_format" in str(err)
+        if kwargs.get("use_fast") is False or not retryable:
+            raise
+        retry_kwargs = dict(kwargs)
+        retry_kwargs["use_fast"] = False
+        print(
+            f"Tokenizer load warn ({tokenizer_source}): {err}. Retrying with use_fast=False.",
+            flush=True,
+        )
+        return AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **retry_kwargs)
+
+
 def _resolve_peft_adapter_source(path: str) -> tuple[str | None, dict[str, Any] | None]:
     if not path or not os.path.isdir(path):
         return None, None
@@ -2327,7 +2343,7 @@ def _load_model_and_tokenizer(args, model_id: str):
     )
     tokenizer_source = tokenizer_preferred_path
     try:
-        tok = AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **sp)
+        tok = _load_tokenizer_with_fallback(tokenizer_source, **sp)
     except Exception as tok_err:
         if adapter_path:
             print(
@@ -2335,7 +2351,7 @@ def _load_model_and_tokenizer(args, model_id: str):
                 flush=True,
             )
             tokenizer_source = model_load_path
-            tok = AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **sp)
+            tok = _load_tokenizer_with_fallback(tokenizer_source, **sp)
         else:
             raise
     label_tok = tok
@@ -2349,8 +2365,8 @@ def _load_model_and_tokenizer(args, model_id: str):
         else:
             # Create a separate deterministic tokenizer for labels
             try:
-                label_tok = AutoTokenizer.from_pretrained(
-                    tokenizer_source, trust_remote_code=True, use_fast=getattr(tok, "is_fast", False)
+                label_tok = _load_tokenizer_with_fallback(
+                    tokenizer_source, use_fast=getattr(tok, "is_fast", False)
                 )
                 label_tok.padding_side = getattr(tok, "padding_side", label_tok.padding_side)
                 if getattr(tok, "pad_token", None) and getattr(label_tok, "pad_token", None) is None:
