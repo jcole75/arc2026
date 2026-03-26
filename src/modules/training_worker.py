@@ -1820,7 +1820,7 @@ def _directory_has_tokenizer(directory: str | None) -> bool:
 
 def _load_tokenizer_with_fallback(tokenizer_source: str, **kwargs):
     try:
-        return AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **kwargs)
+        return load_auto_tokenizer_with_local_fallback(tokenizer_source, **kwargs)
     except Exception as err:
         retryable = isinstance(err, KeyError) or "convert_to_native_format" in str(err)
         if kwargs.get("use_fast") is False or not retryable:
@@ -1831,7 +1831,7 @@ def _load_tokenizer_with_fallback(tokenizer_source: str, **kwargs):
             f"Tokenizer load warn ({tokenizer_source}): {err}. Retrying with use_fast=False.",
             flush=True,
         )
-        return AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **retry_kwargs)
+        return load_auto_tokenizer_with_local_fallback(tokenizer_source, **retry_kwargs)
 
 
 def _resolve_peft_adapter_source(path: str) -> tuple[str | None, dict[str, Any] | None]:

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import os
+
+from transformers import AutoTokenizer, PreTrainedTokenizerFast
 
 
-__all__ = ["apply_t5gemma_config_patch"]
+__all__ = ["apply_t5gemma_config_patch", "load_auto_tokenizer_with_local_fallback"]
 
 logger = logging.getLogger(__name__)
 _PATCHED_FLAG = "_arc_num_hidden_layers_patched"
@@ -47,3 +51,98 @@ def apply_t5gemma_config_patch(source: str | None = None) -> bool:
     else:
         logger.info("Applied T5GemmaConfig num_hidden_layers compatibility patch")
     return True
+
+
+
+def _load_json_if_exists(path: str) -> dict:
+    if not path or not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _normalize_token_value(value):
+    if isinstance(value, dict) and "content" in value:
+        return value["content"]
+    if isinstance(value, list):
+        return [_normalize_token_value(item) for item in value]
+    return value
+
+
+def _build_pretrained_tokenizer_fast(tokenizer_source: str, *, alpha: float | None = None):
+    tokenizer_json = os.path.join(tokenizer_source, "tokenizer.json")
+    tokenizer_config = _load_json_if_exists(os.path.join(tokenizer_source, "tokenizer_config.json"))
+    special_tokens_map = _load_json_if_exists(os.path.join(tokenizer_source, "special_tokens_map.json"))
+
+    init_kwargs: dict[str, object] = {"tokenizer_file": tokenizer_json}
+    for key in (
+        "bos_token",
+        "eos_token",
+        "unk_token",
+        "sep_token",
+        "pad_token",
+        "cls_token",
+        "mask_token",
+        "additional_special_tokens",
+        "model_max_length",
+        "padding_side",
+        "truncation_side",
+        "clean_up_tokenization_spaces",
+    ):
+        if key in special_tokens_map:
+            init_kwargs[key] = _normalize_token_value(special_tokens_map[key])
+        elif key in tokenizer_config:
+            init_kwargs[key] = _normalize_token_value(tokenizer_config[key])
+
+    tok = PreTrainedTokenizerFast(**init_kwargs)
+    if alpha and hasattr(tok, "backend_tokenizer") and hasattr(tok.backend_tokenizer, "model"):
+        try:
+            tok.backend_tokenizer.model.dropout = float(alpha)
+        except Exception:
+            pass
+    return tok
+
+
+def load_auto_tokenizer_with_local_fallback(tokenizer_source: str, **kwargs):
+    tokenizer_json = os.path.join(tokenizer_source, "tokenizer.json")
+    spiece_model = os.path.join(tokenizer_source, "spiece.model")
+    tokenizer_config = _load_json_if_exists(os.path.join(tokenizer_source, "tokenizer_config.json"))
+    tokenizer_class = str(tokenizer_config.get("tokenizer_class") or "").strip()
+
+    if os.path.exists(tokenizer_json) and not os.path.exists(spiece_model) and tokenizer_class in {"T5Tokenizer", "T5TokenizerFast"}:
+        logger.warning(
+            "Tokenizer config for %s advertises %s without spiece.model; using PreTrainedTokenizerFast(tokenizer_file=...).",
+            tokenizer_source,
+            tokenizer_class,
+        )
+        return _build_pretrained_tokenizer_fast(tokenizer_source, alpha=kwargs.get("alpha"))
+
+    try:
+        return AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **kwargs)
+    except Exception as err:
+        retryable = isinstance(err, KeyError) or "convert_to_native_format" in str(err)
+        if kwargs.get("use_fast") is False or not retryable:
+            raise
+
+        retry_kwargs = dict(kwargs)
+        retry_kwargs["use_fast"] = False
+        try:
+            logger.warning(
+                "Tokenizer load failed for %s (%s). Retrying AutoTokenizer with use_fast=False.",
+                tokenizer_source,
+                err,
+            )
+            return AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **retry_kwargs)
+        except Exception as retry_err:
+            if not os.path.exists(tokenizer_json) or os.path.exists(spiece_model):
+                raise retry_err
+            logger.warning(
+                "AutoTokenizer slow fallback also failed for %s (%s). Using PreTrainedTokenizerFast(tokenizer_file=...).",
+                tokenizer_source,
+                retry_err,
+            )
+            return _build_pretrained_tokenizer_fast(tokenizer_source, alpha=kwargs.get("alpha"))

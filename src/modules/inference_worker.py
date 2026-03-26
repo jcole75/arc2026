@@ -31,9 +31,9 @@ from transformers.modeling_flax_pytorch_utils import (  # noqa: E402
 
 
 try:
-    from .hf_compat import apply_t5gemma_config_patch
+    from .hf_compat import apply_t5gemma_config_patch, load_auto_tokenizer_with_local_fallback
 except Exception:  # pragma: no cover - script mode fallback
-    from hf_compat import apply_t5gemma_config_patch  # type: ignore
+    from hf_compat import apply_t5gemma_config_patch, load_auto_tokenizer_with_local_fallback  # type: ignore
 
 apply_t5gemma_config_patch("inference_worker")
 
@@ -756,7 +756,7 @@ class _ModelLoader:
     def _initialize_tokenizer(self, load_path: str):
         sampling = self.tokenizer_dropout_enabled and self.tokenizer_dropout_rate > 0
         extra = {"enable_sampling": True, "alpha": float(self.tokenizer_dropout_rate)} if sampling else {}
-        tokenizer = AutoTokenizer.from_pretrained(load_path, trust_remote_code=True, **extra)
+        tokenizer = load_auto_tokenizer_with_local_fallback(load_path, **extra)
         special_tokens = self._collect_prompt_special_tokens()
         if special_tokens:
             tokens_to_add = [tok for tok in special_tokens if tok not in tokenizer.get_vocab()]
