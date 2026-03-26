@@ -17,6 +17,23 @@ from . import config
 KAGGLE_CODE_DATASET_DEFAULT = "arc2026-solution-code"
 
 
+def _get_kaggle_dataset_owner() -> str:
+    return (os.getenv("ARC_KAGGLE_DATASET_OWNER") or os.getenv("KAGGLE_USERNAME") or "jcole75").strip()
+
+
+def resolve_kaggle_dataset_root(dataset_slug: str) -> Path:
+    """Resolve a Kaggle dataset mount root across flat and nested layouts."""
+    owner = _get_kaggle_dataset_owner()
+    candidates = [
+        Path("/kaggle/input") / dataset_slug,
+        Path("/kaggle/input/datasets") / owner / dataset_slug,
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
 def get_kaggle_code_dataset_slug() -> str:
     """Return Kaggle dataset slug (overridable via ARC_KAGGLE_CODE_DATASET)."""
     return os.getenv("ARC_KAGGLE_CODE_DATASET", KAGGLE_CODE_DATASET_DEFAULT)
@@ -201,7 +218,7 @@ def _copy_dataset_directory(dataset_path: Path, working_path: Path, item_name: s
 def copy_code_from_dataset() -> bool:
     """Copy code files from Kaggle dataset to working directory."""
     dataset_slug = get_kaggle_code_dataset_slug()
-    dataset_path = Path("/kaggle/input") / dataset_slug
+    dataset_path = resolve_kaggle_dataset_root(dataset_slug)
     working_path = Path("/kaggle/working")
 
     if not dataset_path.exists():

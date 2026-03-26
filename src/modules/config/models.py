@@ -49,6 +49,20 @@ DEFAULT_MODEL_CONFIG_MODULES: list[str] = [
 _ENV_MODULE_OVERRIDE = False
 
 
+def _kaggle_dataset_owner() -> str:
+    return (os.environ.get("ARC_KAGGLE_DATASET_OWNER") or os.environ.get("KAGGLE_USERNAME") or "jcole75").strip()
+
+
+def _normalize_model_path(path: str) -> str:
+    if not isinstance(path, str) or not path.startswith("/kaggle/input/") or os.path.exists(path):
+        return path
+    slug = path.removeprefix("/kaggle/input/").split("/", 1)[0]
+    suffix = path.removeprefix(f"/kaggle/input/{slug}").lstrip("/")
+    nested = os.path.join("/kaggle/input/datasets", _kaggle_dataset_owner(), slug)
+    candidate = os.path.join(nested, suffix) if suffix else nested
+    return candidate if os.path.exists(candidate) else path
+
+
 def _parse_module_list(raw: Any) -> list[str] | None:
     """Parse a raw environment value describing module names."""
     if raw is None:
@@ -148,12 +162,16 @@ def _load_model_settings(
     for module_name in module_names:
         module = import_module(module_name)
         for path, cfg, include in _iter_module_entries(module):
-            if path not in model_paths:
-                model_paths.append(path)
-            settings[path] = copy.deepcopy(cfg)
-            sources[path] = module_name
-            if include and path not in default_paths:
-                default_paths.append(path)
+            resolved_path = _normalize_model_path(path)
+            if resolved_path not in model_paths:
+                model_paths.append(resolved_path)
+            settings[resolved_path] = copy.deepcopy(cfg)
+            sources[resolved_path] = module_name
+            if resolved_path != path and path not in settings:
+                settings[path] = copy.deepcopy(cfg)
+                sources[path] = module_name
+            if include and resolved_path not in default_paths:
+                default_paths.append(resolved_path)
     selected_paths = list(model_paths) if include_all_paths else default_paths or model_paths
     if not selected_paths and model_paths:
         selected_paths = [model_paths[0]]

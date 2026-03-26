@@ -19,6 +19,18 @@ def _get_env_value(name: str) -> str | None:
     return value or None
 
 
+def _get_kaggle_dataset_owner() -> str:
+    return (_get_env_value("ARC_KAGGLE_DATASET_OWNER") or _get_env_value("KAGGLE_USERNAME") or "jcole75").strip()
+
+
+def _kaggle_candidates_for_dataset(slug: str, relative_path: str) -> list[str]:
+    owner = _get_kaggle_dataset_owner()
+    return [
+        f"/kaggle/input/{slug}/{relative_path}",
+        f"/kaggle/input/datasets/{owner}/{slug}/{relative_path}",
+    ]
+
+
 def get_data_path() -> str:
     """Resolve the ARC data path with sensible overrides.
 
@@ -42,7 +54,7 @@ def get_data_path() -> str:
         "/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json",
         "/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json",
         "/kaggle/input/arc-prize-2025/arc-agi_training_challenges.json",
-        "/kaggle/input/arc-1-5-json/challenges.json",
+        *_kaggle_candidates_for_dataset("arc-1-5-json", "challenges.json"),
     ]
     for kaggle_default in kaggle_candidates:
         if os.path.exists(kaggle_default):
