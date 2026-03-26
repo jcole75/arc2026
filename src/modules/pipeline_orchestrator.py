@@ -28,7 +28,7 @@ from .config import env as env_mod
 from .config import run_logging as _run_logging
 from .data_loader import load_data
 from .dataset_generator import make_datasets, prep_ttt_dataset
-from .distributed_executor import get_torch_cuda_runtime_issue, predict_distributed, train_distributed
+from .distributed_executor import predict_distributed, train_distributed
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid
 from .pretraining_loader import PretrainingLoadError, load_pretraining_records
@@ -3187,11 +3187,6 @@ def _make_ttt_and_infer_datasets(
     max_tg = mc.get("max_target_length", "general", 512)
 
     need_ttt = mc.ttt_enabled
-    if need_ttt and not getattr(config, "USE_FLAX", False):
-        runtime_issue = get_torch_cuda_runtime_issue()
-        if runtime_issue:
-            print(f"Skipping TTT dataset generation for {mc.model_basename}: {runtime_issue}")
-            need_ttt = False
     target_ttt = mc.get("target_total_ttt_items", "training", 0) if need_ttt else 0
     target_inf = mc.get("target_total_inference_items", "inference", 0)
     if airv_enabled_for_run:

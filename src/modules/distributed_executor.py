@@ -374,11 +374,19 @@ def train_distributed_flax(
 
 def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args: dict) -> None:
     runtime_issue = get_torch_cuda_runtime_issue()
-    if runtime_issue:
-        raise RuntimeError(f"PyTorch CUDA training unavailable: {runtime_issue}")
-    world_size = torch.cuda.device_count() if torch else 0
-    num_procs = train_args.get("num_processes", world_size or 1)
-    print(f"Launching training on {num_procs} process(es) for {os.path.basename(model_path)}...")
+    force_cpu = bool(runtime_issue)
+    train_args = dict(train_args or {})
+    if force_cpu:
+        print(f"PyTorch CUDA training unavailable: {runtime_issue}")
+        print("Falling back to CPU training for this run.")
+        train_args["use_mixed_precision"] = False
+        train_args["use_bf16"] = False
+        train_args["use_fp16"] = False
+        train_args["num_processes"] = 1
+    world_size = 0 if force_cpu else (torch.cuda.device_count() if torch else 0)
+    num_procs = 1 if force_cpu else train_args.get("num_processes", world_size or 1)
+    launch_label = "CPU process" if force_cpu else "process"
+    print(f"Launching training on {num_procs} {launch_label}(es) for {os.path.basename(model_path)}...")
     elapsed = time.time() - START_TIME
     timeout = max(300, TOTAL_TIME - elapsed - BUFFER_TIME - 120)
     train_args["timeout"] = int(max(240, timeout - 60))
@@ -407,13 +415,19 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         sys.executable,
         "-m",
         "accelerate.commands.launch",
+    ]
+    if force_cpu:
+        cmd.append("--cpu")
+    cmd.extend(
+        [
         "--num_processes",
         str(num_procs),
         "--num_machines",
         "1",
         "--machine_rank",
         "0",
-    ]
+        ]
+    )
 
     if train_args.get("use_mixed_precision"):
         mp_setting = "bf16" if (train_args.get("use_bf16") or torch.cuda.is_bf16_supported()) else "fp16"
@@ -541,6 +555,8 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
             "TOKENIZERS_PARALLELISM": "false",
         }
     )
+    if force_cpu:
+        env["CUDA_VISIBLE_DEVICES"] = ""
 
     process = None
     metrics_data: dict[str, Any] | None = None
