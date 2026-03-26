@@ -8,7 +8,13 @@ from pathlib import Path
 import subprocess
 import sys
 
-from export_kaggle_notebook import DEFAULT_KERNEL_ID, DEFAULT_NOTEBOOK, export_kernel_bundle, load_dataset_id
+from export_kaggle_notebook import (
+    DEFAULT_KERNEL_ID,
+    DEFAULT_MODEL_AND_DATASET_SOURCES,
+    DEFAULT_NOTEBOOK,
+    export_kernel_bundle,
+    load_dataset_id,
+)
 from upload_to_kaggle import PROJECT_ROOT, ensure_kaggle_cli, setup_kaggle_credentials
 
 DEFAULT_TITLE = "ARC Prize 2026 - MindsAI Solution"
@@ -61,7 +67,7 @@ def main() -> int:
         kernel_id=args.kernel_id,
         title=args.title,
         competition_sources=args.competition_sources or [DEFAULT_COMPETITION_SOURCE],
-        dataset_sources=args.dataset_sources or [load_dataset_id()],
+        dataset_sources=args.dataset_sources or [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES],
         enable_gpu=not args.cpu and not args.tpu,
         enable_tpu=args.tpu,
         enable_internet=not args.offline,
