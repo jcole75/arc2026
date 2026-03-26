@@ -31,6 +31,30 @@ def _kaggle_candidates_for_dataset(slug: str, relative_path: str) -> list[str]:
     ]
 
 
+def _kaggle_candidates_for_competition(slug: str, relative_path: str) -> list[str]:
+    return [
+        f"/kaggle/input/{slug}/{relative_path}",
+        f"/kaggle/input/competitions/{slug}/{relative_path}",
+    ]
+
+
+def resolve_kaggle_input_path(path: str) -> str:
+    if not path.startswith("/kaggle/input/") or os.path.exists(path):
+        return path
+    rel = path.removeprefix("/kaggle/input/")
+    if "/" not in rel:
+        return path
+    slug, suffix = rel.split("/", 1)
+    candidates = [
+        f"/kaggle/input/competitions/{slug}/{suffix}",
+        f"/kaggle/input/datasets/{_get_kaggle_dataset_owner()}/{slug}/{suffix}",
+    ]
+    for candidate in candidates:
+        if os.path.exists(candidate):
+            return candidate
+    return path
+
+
 def get_data_path() -> str:
     """Resolve the ARC data path with sensible overrides.
 
@@ -44,16 +68,16 @@ def get_data_path() -> str:
     for key in ("ARC_DATA_PATH", "DATA_PATH"):
         env_path = _get_env_value(key)
         if env_path:
-            return env_path
+            return resolve_kaggle_input_path(env_path)
 
     # 2) Kaggle paths (only if they exist; harmless on local)
     kaggle_candidates = [
-        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_test_challenges.json",
-        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_evaluation_challenges.json",
-        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_training_challenges.json",
-        "/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json",
-        "/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json",
-        "/kaggle/input/arc-prize-2025/arc-agi_training_challenges.json",
+        *_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_test_challenges.json"),
+        *_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_evaluation_challenges.json"),
+        *_kaggle_candidates_for_competition("arc-prize-2026-arc-agi-2", "arc-agi_training_challenges.json"),
+        *_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_test_challenges.json"),
+        *_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_evaluation_challenges.json"),
+        *_kaggle_candidates_for_competition("arc-prize-2025", "arc-agi_training_challenges.json"),
         *_kaggle_candidates_for_dataset("arc-1-5-json", "challenges.json"),
     ]
     for kaggle_default in kaggle_candidates:

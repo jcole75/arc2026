@@ -20,7 +20,15 @@ import sys
 # Add src to path to import modules
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
+from modules.config.paths import resolve_kaggle_input_path
 from modules.scoring import print_scoring_summary, score_submission, visualize_sorted_tasks_by_pixel_accuracy
+
+
+def _competition_candidates(slug, filename):
+    return [
+        f"/kaggle/input/{slug}/{filename}",
+        f"/kaggle/input/competitions/{slug}/{filename}",
+    ]
 
 
 def find_matching_solutions_file(submission_task_ids):
@@ -35,8 +43,8 @@ def find_matching_solutions_file(submission_task_ids):
     """
     # Known solutions file locations (in order of preference)
     potential_solutions_files = [
-        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_evaluation_solutions.json",
-        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_training_solutions.json",
+        *_competition_candidates("arc-prize-2026-arc-agi-2", "arc-agi_evaluation_solutions.json"),
+        *_competition_candidates("arc-prize-2026-arc-agi-2", "arc-agi_training_solutions.json"),
         "/kaggle/input/arc-prize-2025/arc-agi_evaluation_solutions.json",
         "/kaggle/input/arc-prize-2024/arc-agi_evaluation_solutions.json",
         "arc-agi_evaluation_solutions.json",
@@ -53,25 +61,26 @@ def find_matching_solutions_file(submission_task_ids):
     print("🔍 Auto-detecting solutions file...")
 
     for solutions_path in potential_solutions_files:
-        if not os.path.exists(solutions_path):
+        normalized_solutions_path = resolve_kaggle_input_path(solutions_path)
+        if not os.path.exists(normalized_solutions_path):
             continue
 
         try:
-            with open(solutions_path) as f:
+            with open(normalized_solutions_path) as f:
                 solutions_data = json.load(f)
 
             # Count how many submission task IDs match
             matching_ids = set(submission_task_ids) & set(solutions_data.keys())
             match_count = len(matching_ids)
 
-            print(f"  📄 {solutions_path}: {match_count}/{len(submission_task_ids)} tasks match")
+            print(f"  📄 {normalized_solutions_path}: {match_count}/{len(submission_task_ids)} tasks match")
 
             if match_count > best_match_count:
-                best_match = solutions_path
+                best_match = normalized_solutions_path
                 best_match_count = match_count
 
         except Exception as e:
-            print(f"  ❌ {solutions_path}: Error reading file ({e})")
+            print(f"  ❌ {normalized_solutions_path}: Error reading file ({e})")
             continue
 
     if best_match and best_match_count > 0:
@@ -137,7 +146,7 @@ Examples:
 
     # Determine solutions path
     if args.solutions:
-        solutions_path = args.solutions
+        solutions_path = resolve_kaggle_input_path(args.solutions)
         if not os.path.exists(solutions_path):
             print(f"❌ Error: Solutions file not found: {solutions_path}")
             sys.exit(1)
@@ -173,9 +182,9 @@ Examples:
             if not os.path.exists(data_path):
                 # Try some common alternative locations
                 potential_data_paths = [
-                    "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_evaluation_challenges.json",
-                    "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_training_challenges.json",
-                    "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_test_challenges.json",
+                    *_competition_candidates("arc-prize-2026-arc-agi-2", "arc-agi_evaluation_challenges.json"),
+                    *_competition_candidates("arc-prize-2026-arc-agi-2", "arc-agi_training_challenges.json"),
+                    *_competition_candidates("arc-prize-2026-arc-agi-2", "arc-agi_test_challenges.json"),
                     "/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json",
                     "/kaggle/input/arc-agi-evaluation/arc-agi_evaluation_challenges.json",
                     "arc-agi_evaluation_challenges.json",
@@ -188,8 +197,9 @@ Examples:
 
                 data_path = None
                 for path in potential_data_paths:
-                    if os.path.exists(path):
-                        data_path = path
+                    normalized_data_path = resolve_kaggle_input_path(path)
+                    if os.path.exists(normalized_data_path):
+                        data_path = normalized_data_path
                         break
 
             if data_path and os.path.exists(data_path):
