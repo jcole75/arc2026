@@ -93,7 +93,7 @@ try:
     from .losses import GradientHarmonizer
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target, set_default_output_label
     from .quantization_utils import build_bitsandbytes_kwargs
-    from .hf_compat import load_auto_tokenizer_with_local_fallback
+    from .hf_compat import load_auto_tokenizer_with_local_fallback, suppress_hf_progress_bars
 except Exception:
     from importlib import import_module
     from pathlib import Path
@@ -119,7 +119,9 @@ except Exception:
 
     build_bitsandbytes_kwargs = import_module(f"{package_name}.quantization_utils").build_bitsandbytes_kwargs
     GradientHarmonizer = import_module(f"{package_name}.losses").GradientHarmonizer
-    load_auto_tokenizer_with_local_fallback = import_module(f"{package_name}.hf_compat").load_auto_tokenizer_with_local_fallback
+    _hf_compat = import_module(f"{package_name}.hf_compat")
+    load_auto_tokenizer_with_local_fallback = _hf_compat.load_auto_tokenizer_with_local_fallback
+    suppress_hf_progress_bars = _hf_compat.suppress_hf_progress_bars
 
     _trm = import_module(f"{package_name}.trm")
     TrmModule = _trm.TrmModule
@@ -1895,7 +1897,8 @@ def _load_flax_params_into(model, model_id: str, load_fn):
         load_flax_checkpoint_in_pytorch_model(model, flax_checkpoint)
         return model
 
-    flax_model = load_fn(model_id)
+    with suppress_hf_progress_bars():
+        flax_model = load_fn(model_id)
     try:
         flax_params = getattr(flax_model, "params", None)
         if flax_params is None:
@@ -2254,6 +2257,8 @@ def _load_model_and_tokenizer(args, model_id: str):
         has_torch = any(os.path.exists(os.path.join(weight_search_path, f)) for f in torch_files)
     need_retie = bool(model_kwargs.get("from_flax")) and not args.is_coda_model
 
+    print(f"Loading model weights from {os.path.basename(model_load_path) or model_load_path}...", flush=True)
+
     def _manual_flax_seq2seq():
         from transformers import FlaxAutoModelForSeq2SeqLM
 
@@ -2282,7 +2287,8 @@ def _load_model_and_tokenizer(args, model_id: str):
 
     if args.is_coda_model:
         try:
-            model = AutoModel.from_pretrained(model_load_path, **model_kwargs)
+            with suppress_hf_progress_bars():
+                model = AutoModel.from_pretrained(model_load_path, **model_kwargs)
         except Exception as e:
             print(f"CoDA AutoModel load failed: {e}", flush=True)
             raise
@@ -2290,9 +2296,11 @@ def _load_model_and_tokenizer(args, model_id: str):
         load_as_automodel = getattr(args, "is_dream_model", False)
         try:
             if load_as_automodel:
-                model = AutoModel.from_pretrained(model_load_path, **model_kwargs)
+                with suppress_hf_progress_bars():
+                    model = AutoModel.from_pretrained(model_load_path, **model_kwargs)
             else:
-                model = AutoModelForCausalLM.from_pretrained(model_load_path, **model_kwargs)
+                with suppress_hf_progress_bars():
+                    model = AutoModelForCausalLM.from_pretrained(model_load_path, **model_kwargs)
         except Exception as e:
             if load_as_automodel:
                 raise
@@ -2301,7 +2309,8 @@ def _load_model_and_tokenizer(args, model_id: str):
             )
     else:
         try:
-            model = AutoModelForSeq2SeqLM.from_pretrained(model_load_path, **model_kwargs)
+            with suppress_hf_progress_bars():
+                model = AutoModelForSeq2SeqLM.from_pretrained(model_load_path, **model_kwargs)
         except Exception as e:
             model = (
                 _manual_flax_seq2seq()
@@ -2323,7 +2332,8 @@ def _load_model_and_tokenizer(args, model_id: str):
             from peft import PeftModel  # type: ignore
 
             is_trainable = bool(getattr(args, "use_lora", False))
-            model = PeftModel.from_pretrained(model, adapter_path, is_trainable=is_trainable)
+            with suppress_hf_progress_bars():
+                model = PeftModel.from_pretrained(model, adapter_path, is_trainable=is_trainable)
             setattr(args, "_lora_loaded_from_adapter", True)
             print(
                 f"Loaded LoRA adapters from {adapter_path} (trainable={is_trainable}).",

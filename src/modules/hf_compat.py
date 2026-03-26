@@ -2,17 +2,45 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import logging
 import os
 
 from transformers import AutoTokenizer, PreTrainedTokenizerFast
+from transformers.utils import logging as hf_logging
 
 
-__all__ = ["apply_t5gemma_config_patch", "load_auto_tokenizer_with_local_fallback"]
+__all__ = [
+    "apply_t5gemma_config_patch",
+    "load_auto_tokenizer_with_local_fallback",
+    "suppress_hf_progress_bars",
+]
 
 logger = logging.getLogger(__name__)
 _PATCHED_FLAG = "_arc_num_hidden_layers_patched"
+
+
+@contextmanager
+def suppress_hf_progress_bars():
+    """Temporarily suppress HF/transformers progress bars during model loads."""
+    try:
+        was_enabled = hf_logging.is_progress_bar_enabled()
+    except Exception:
+        was_enabled = True
+    if was_enabled:
+        try:
+            hf_logging.disable_progress_bar()
+        except Exception:
+            pass
+    try:
+        yield
+    finally:
+        if was_enabled:
+            try:
+                hf_logging.enable_progress_bar()
+            except Exception:
+                pass
 
 
 def apply_t5gemma_config_patch(source: str | None = None) -> bool:

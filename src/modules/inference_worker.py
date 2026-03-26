@@ -35,9 +35,9 @@ except Exception:  # pragma: no cover - optional dependency
 
 
 try:
-    from .hf_compat import apply_t5gemma_config_patch, load_auto_tokenizer_with_local_fallback
+    from .hf_compat import apply_t5gemma_config_patch, load_auto_tokenizer_with_local_fallback, suppress_hf_progress_bars
 except Exception:  # pragma: no cover - script mode fallback
-    from hf_compat import apply_t5gemma_config_patch, load_auto_tokenizer_with_local_fallback  # type: ignore
+    from hf_compat import apply_t5gemma_config_patch, load_auto_tokenizer_with_local_fallback, suppress_hf_progress_bars  # type: ignore
 
 apply_t5gemma_config_patch("inference_worker")
 
@@ -875,6 +875,7 @@ class _ModelLoader:
             pass
 
     def _load_causal_model(self, load_path: str, model_kwargs: dict[str, Any]):
+        logger.info("Loading model weights from %s", os.path.basename(load_path) or load_path)
         config = model_kwargs.get("config")
         config_class_name = getattr(config, "__class__", None).__name__ if config else ""
         model_type_name = str(getattr(config, "model_type", "") or "").lower()
@@ -885,13 +886,15 @@ class _ModelLoader:
 
             model_kwargs_with_trust = {**model_kwargs, "trust_remote_code": True}
             try:
-                return AutoModel.from_pretrained(load_path, **model_kwargs_with_trust)
+                with suppress_hf_progress_bars():
+                    return AutoModel.from_pretrained(load_path, **model_kwargs_with_trust)
             except Exception as base_exc:
                 if is_dream:
                     raise
                 logger.info("AutoModel load failed for %s; falling back to causal loader. Error: %s", load_path, base_exc)
         try:
-            return AutoModelForCausalLM.from_pretrained(load_path, **model_kwargs)
+            with suppress_hf_progress_bars():
+                return AutoModelForCausalLM.from_pretrained(load_path, **model_kwargs)
         except Exception as exc:
             logger.info(
                 "PyTorch checkpoint load failed for %s; attempting Flax fallback. Error: %s",
@@ -904,7 +907,8 @@ class _ModelLoader:
 
                 model_kwargs_with_trust = {**model_kwargs, "trust_remote_code": True}
                 try:
-                    return AutoModel.from_pretrained(load_path, **model_kwargs_with_trust)
+                    with suppress_hf_progress_bars():
+                        return AutoModel.from_pretrained(load_path, **model_kwargs_with_trust)
                 except Exception:
                     pass  # Fall through to manual_from_flax
             if config is None:
@@ -917,8 +921,10 @@ class _ModelLoader:
             )
 
     def _load_seq2seq_model(self, load_path: str, model_kwargs: dict[str, Any]):
+        logger.info("Loading model weights from %s", os.path.basename(load_path) or load_path)
         try:
-            return AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
+            with suppress_hf_progress_bars():
+                return AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
         except Exception as exc:
             logger.info(
                 "PyTorch checkpoint load failed for %s; attempting Flax fallback. Error: %s",
@@ -929,7 +935,8 @@ class _ModelLoader:
             if getattr(config, "__class__", None).__name__ == "T5GemmaConfig":
                 from transformers import T5GemmaForConditionalGeneration
 
-                return T5GemmaForConditionalGeneration.from_pretrained(load_path, **model_kwargs)
+                with suppress_hf_progress_bars():
+                    return T5GemmaForConditionalGeneration.from_pretrained(load_path, **model_kwargs)
             if config is None:
                 raise
             try:
@@ -951,7 +958,8 @@ class _ModelLoader:
                 raise RuntimeError("Flax checkpoint conversion utilities are unavailable in this transformers build.")
             load_flax_checkpoint_in_pytorch_model(model, flax_checkpoint)
         else:
-            flax_model = load_fn(load_path)
+            with suppress_hf_progress_bars():
+                flax_model = load_fn(load_path)
             try:
                 flax_params = getattr(flax_model, "params", None)
                 if flax_params is None:
