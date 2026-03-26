@@ -93,6 +93,7 @@ try:
     from .losses import GradientHarmonizer
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target, set_default_output_label
     from .quantization_utils import build_bitsandbytes_kwargs
+    from .hf_compat import load_auto_tokenizer_with_local_fallback
 except Exception:
     from importlib import import_module
     from pathlib import Path
@@ -118,6 +119,7 @@ except Exception:
 
     build_bitsandbytes_kwargs = import_module(f"{package_name}.quantization_utils").build_bitsandbytes_kwargs
     GradientHarmonizer = import_module(f"{package_name}.losses").GradientHarmonizer
+    load_auto_tokenizer_with_local_fallback = import_module(f"{package_name}.hf_compat").load_auto_tokenizer_with_local_fallback
 
     _trm = import_module(f"{package_name}.trm")
     TrmModule = _trm.TrmModule
