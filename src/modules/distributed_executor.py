@@ -40,6 +40,36 @@ from .grid_utils import makeprompt
 from .refine_utils import ensure_general_prompt_prefix
 
 
+def get_torch_cuda_runtime_issue() -> str | None:
+    if torch is None:
+        return None
+    try:
+        if not torch.cuda.is_available():
+            return None
+        arch_list = list(getattr(torch.cuda, "get_arch_list", lambda: [])() or [])
+        supported_sms = sorted(
+            int(str(arch).split("_", 1)[1])
+            for arch in arch_list
+            if isinstance(arch, str) and arch.startswith("sm_") and str(arch).split("_", 1)[1].isdigit()
+        )
+        if not supported_sms:
+            return None
+        min_supported = supported_sms[0]
+        for idx in range(torch.cuda.device_count()):
+            major, minor = torch.cuda.get_device_capability(idx)
+            device_sm = int(major) * 10 + int(minor)
+            if device_sm < min_supported:
+                device_name = torch.cuda.get_device_name(idx)
+                supported_desc = ", ".join(f"sm_{sm}" for sm in supported_sms)
+                return (
+                    f"{device_name} (sm_{device_sm}) is unsupported by the installed PyTorch CUDA build "
+                    f"(supports: {supported_desc})"
+                )
+    except Exception:
+        return None
+    return None
+
+
 def _get_prompt_prefixes(model_path: str) -> tuple[str, str]:
     settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
     general_settings = settings.get("general", {}) or {}
@@ -343,6 +373,9 @@ def train_distributed_flax(
 
 
 def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args: dict) -> None:
+    runtime_issue = get_torch_cuda_runtime_issue()
+    if runtime_issue:
+        raise RuntimeError(f"PyTorch CUDA training unavailable: {runtime_issue}")
     world_size = torch.cuda.device_count() if torch else 0
     num_procs = train_args.get("num_processes", world_size or 1)
     print(f"Launching training on {num_procs} process(es) for {os.path.basename(model_path)}...")
@@ -767,9 +800,22 @@ def predict_distributed_flax(
 def predict_distributed_gpu(
     model_path: str, infer_data: dict, keys: list[str], settings: dict
 ) -> dict[str, list[dict[str, Any]]]:
-    world_size = torch.cuda.device_count() if torch else 0
-    num_workers = max(1, world_size)
-    print(f"Detected up to {num_workers} GPU worker(s) for {os.path.basename(model_path)}. Total keys: {len(keys)}")
+    runtime_issue = get_torch_cuda_runtime_issue()
+    force_cpu = bool(runtime_issue)
+    settings = dict(settings or {})
+    if force_cpu:
+        print(f"PyTorch CUDA inference unavailable: {runtime_issue}")
+        print("Falling back to CPU inference for this run.")
+        settings["force_cpu"] = True
+        settings["use_mixed_precision_inference"] = False
+        try:
+            settings["eval_batch_size"] = max(1, min(int(settings.get("eval_batch_size", 1) or 1), 1))
+        except Exception:
+            settings["eval_batch_size"] = 1
+    world_size = 0 if force_cpu else (torch.cuda.device_count() if torch else 0)
+    num_workers = 1 if force_cpu else max(1, world_size)
+    worker_label = "CPU worker" if force_cpu else "GPU worker"
+    print(f"Detected up to {num_workers} {worker_label}(s) for {os.path.basename(model_path)}. Total keys: {len(keys)}")
     _print_inference_runtime_overview(settings, num_workers)
     elapsed = time.time() - START_TIME
     timeout = max(120, TOTAL_TIME - elapsed - BUFFER_TIME - 60)
@@ -855,6 +901,9 @@ def predict_distributed_gpu(
     for i in range(num_workers):
         print(f"Rank {i}: {len(data_per_rank[i])} tasks (est load {load_per_rank[i]})")
 
+    prev_force_cpu_env = os.environ.get("ARC_FORCE_CPU_INFERENCE")
+    if force_cpu:
+        os.environ["ARC_FORCE_CPU_INFERENCE"] = "1"
     try:
         from . import inference_worker
 
@@ -924,9 +973,15 @@ def predict_distributed_gpu(
             for k in keys:
                 results.setdefault(k, [])
             total = sum(len(v) for v in results.values())
-            print(f"GPU inference complete. Total results: {total} across {len(results)} tasks")
+            engine_label = "CPU fallback inference" if force_cpu else "GPU inference"
+            print(f"{engine_label} complete. Total results: {total} across {len(results)} tasks")
             return results
     except Exception as e:
         print(f"GPU inference error: {e}")
         traceback.print_exc(file=sys.stderr)
         return {k: [] for k in keys}
+    finally:
+        if prev_force_cpu_env is None:
+            os.environ.pop("ARC_FORCE_CPU_INFERENCE", None)
+        else:
+            os.environ["ARC_FORCE_CPU_INFERENCE"] = prev_force_cpu_env

@@ -24,10 +24,14 @@ import torch  # noqa: E402
 from torch.cuda import empty_cache  # noqa: E402
 import tqdm  # noqa: E402
 from transformers import AutoConfig, AutoModelForCausalLM, AutoModelForSeq2SeqLM, AutoTokenizer  # noqa: E402
-from transformers.modeling_flax_pytorch_utils import (  # noqa: E402
-    load_flax_checkpoint_in_pytorch_model,
-    load_flax_weights_in_pytorch_model,
-)
+try:  # noqa: E402 - optional when converting Flax checkpoints into PyTorch
+    from transformers.modeling_flax_pytorch_utils import (  # type: ignore
+        load_flax_checkpoint_in_pytorch_model,
+        load_flax_weights_in_pytorch_model,
+    )
+except Exception:  # pragma: no cover - optional dependency
+    load_flax_checkpoint_in_pytorch_model = None  # type: ignore[assignment]
+    load_flax_weights_in_pytorch_model = None  # type: ignore[assignment]
 
 
 try:
@@ -517,7 +521,8 @@ def setup_timeout(seconds: int | float | None):
 def _maybe_autocast(enabled: bool):
     from contextlib import nullcontext
 
-    if enabled and torch.cuda.is_available():
+    force_cpu = str(os.environ.get("ARC_FORCE_CPU_INFERENCE", "")).strip().lower() in ("1", "true", "yes", "on")
+    if enabled and not force_cpu and torch.cuda.is_available():
         dtype = torch.bfloat16 if getattr(torch.cuda, "is_bf16_supported", lambda: False)() else torch.float16
         return torch.amp.autocast(device_type="cuda", dtype=dtype)
     return nullcontext()
@@ -722,7 +727,13 @@ class _ModelLoader:
         self.attn_implementation = attn_implementation
         self.settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
         self.general_settings = self.settings.get("general", {}) or {}
-        self.device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() else "cpu")
+        self.force_cpu = str(os.environ.get("ARC_FORCE_CPU_INFERENCE", "")).strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+        self.device = torch.device(f"cuda:{rank}" if torch.cuda.is_available() and not self.force_cpu else "cpu")
         prompt_settings = self.general_settings.get("prompt_settings") or {}
         self.prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
         self.prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or self.prompt_general_prefix)
@@ -936,6 +947,8 @@ class _ModelLoader:
         model = build_fn(config)
         flax_checkpoint = self._discover_flax_checkpoint(load_path)
         if flax_checkpoint:
+            if load_flax_checkpoint_in_pytorch_model is None:
+                raise RuntimeError("Flax checkpoint conversion utilities are unavailable in this transformers build.")
             load_flax_checkpoint_in_pytorch_model(model, flax_checkpoint)
         else:
             flax_model = load_fn(load_path)
@@ -947,6 +960,8 @@ class _ModelLoader:
                     payload = flax_params
                 else:
                     payload = {"params": flax_params}
+                if load_flax_weights_in_pytorch_model is None:
+                    raise RuntimeError("Flax weight conversion utilities are unavailable in this transformers build.")
                 load_flax_weights_in_pytorch_model(model, payload)
             finally:
                 del flax_model
@@ -985,7 +1000,7 @@ class _ModelLoader:
         device_map_value = model_kwargs.get("device_map")
         # device_map_value can be None (manual placement), a string like "auto", or a dict
         # Only skip if it's a truthy value (not None, not empty dict)
-        if not torch.cuda.is_available():
+        if self.force_cpu or not torch.cuda.is_available():
             return model
         if device_map_value is not None and device_map_value:
             # device_map is explicitly set to something like "auto"
@@ -2106,6 +2121,8 @@ def _build_refine_configs(
 
 
 def _configure_cuda_device(rank: int) -> None:
+    if str(os.environ.get("ARC_FORCE_CPU_INFERENCE", "")).strip().lower() in ("1", "true", "yes", "on"):
+        return
     if not torch.cuda.is_available():
         return
     try:
