@@ -115,6 +115,26 @@ def load_dataset_metadata() -> dict:
         return {}
 
 
+def build_upload_metadata(dataset_id: str, metadata: dict | None = None) -> dict:
+    """Build dataset-metadata.json in the format expected by Kaggle CLI uploads."""
+    metadata = metadata or {}
+    info = metadata.get("info") if isinstance(metadata.get("info"), dict) else {}
+    title = metadata.get("title") or info.get("title") or "ARC Prize 2026 Solution Code"
+    subtitle = metadata.get("subtitle") or info.get("subtitle") or ""
+    description = metadata.get("description") or info.get("description") or ""
+    keywords = metadata.get("keywords") or info.get("keywords") or ["python"]
+    licenses = metadata.get("licenses") or info.get("licenses") or [{"name": "CC0-1.0"}]
+    return {
+        "id": dataset_id,
+        "title": title,
+        "subtitle": subtitle,
+        "description": description,
+        "isPrivate": True,
+        "licenses": licenses,
+        "keywords": keywords,
+    }
+
+
 def _copy_path(src: Path, dst: Path) -> int:
     if src.is_file():
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -126,7 +146,7 @@ def _copy_path(src: Path, dst: Path) -> int:
     return 0
 
 
-def create_dataset_archive(include_paths: Iterable[str] = INCLUDE_PATHS) -> Path:
+def create_dataset_archive(dataset_id: str, metadata: dict | None = None, include_paths: Iterable[str] = INCLUDE_PATHS) -> Path:
     """Create a temporary directory with the code dataset payload."""
     temp_dir = tempfile.mkdtemp(prefix="arc2026_dataset_")
     temp_path = Path(temp_dir)
@@ -143,7 +163,7 @@ def create_dataset_archive(include_paths: Iterable[str] = INCLUDE_PATHS) -> Path
         copied.append(f"{relative_path} ({file_count} file{'s' if file_count != 1 else ''})")
 
     metadata_dest = temp_path / "dataset-metadata.json"
-    shutil.copy2(METADATA_PATH, metadata_dest)
+    metadata_dest.write_text(json.dumps(build_upload_metadata(dataset_id, metadata), indent=2) + "\n")
 
     print("\n📦 Dataset payload contents:")
     for item in copied:
@@ -246,7 +266,7 @@ def main() -> int:
         print(f"❌ Invalid dataset id '{dataset_id}'. Expected owner/slug.")
         return 1
 
-    temp_path = create_dataset_archive()
+    temp_path = create_dataset_archive(dataset_id, metadata)
     try:
         dataset_exists = check_dataset_exists(dataset_id)
         success = create_or_update_dataset(temp_path, args.version_note, is_update=dataset_exists)
