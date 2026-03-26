@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Export and push a Kaggle kernel bundle."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+from export_kaggle_notebook import DEFAULT_KERNEL_ID, DEFAULT_NOTEBOOK, export_kernel_bundle, load_dataset_id
+from upload_to_kaggle import PROJECT_ROOT, ensure_kaggle_cli, setup_kaggle_credentials
+
+DEFAULT_TITLE = "ARC Prize 2026 - MindsAI Solution"
+DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Export and push a Kaggle kernel.")
+    parser.add_argument("--source", default=DEFAULT_NOTEBOOK, help="Notebook or script to package.")
+    parser.add_argument("--output-dir", default="dist/kaggle-kernels", help="Directory for exported Kaggle bundles.")
+    parser.add_argument("--kernel-id", default=DEFAULT_KERNEL_ID, help="Kernel id.")
+    parser.add_argument("--title", default=DEFAULT_TITLE, help="Kernel title.")
+    parser.add_argument(
+        "--competition-source",
+        action="append",
+        dest="competition_sources",
+        help="Competition source slug. Repeat for multiple sources.",
+    )
+    parser.add_argument(
+        "--dataset-source",
+        action="append",
+        dest="dataset_sources",
+        help="Dataset source id in owner/slug form. Repeat for multiple sources.",
+    )
+    parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
+    parser.add_argument("--tpu", action="store_true", help="Enable TPU in kernel metadata.")
+    parser.add_argument("--offline", action="store_true", help="Disable internet access in kernel metadata.")
+    parser.add_argument("--public", action="store_true", help="Push kernel as public.")
+    parser.add_argument("--timeout", type=int, default=None, help="Optional Kaggle kernel push timeout.")
+    parser.add_argument("--accelerator", default=None, help="Optional accelerator override for kaggle kernels push.")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+
+    if not setup_kaggle_credentials():
+        return 1
+    if not ensure_kaggle_cli():
+        return 1
+
+    source = (PROJECT_ROOT / args.source).resolve()
+    if not source.exists():
+        print(f"❌ Source not found: {source}")
+        return 1
+
+    bundle_path = export_kernel_bundle(
+        source=source,
+        output_dir=(PROJECT_ROOT / args.output_dir).resolve(),
+        kernel_id=args.kernel_id,
+        title=args.title,
+        competition_sources=args.competition_sources or [DEFAULT_COMPETITION_SOURCE],
+        dataset_sources=args.dataset_sources or [load_dataset_id()],
+        enable_gpu=not args.cpu and not args.tpu,
+        enable_tpu=args.tpu,
+        enable_internet=not args.offline,
+        is_private=not args.public,
+    )
+
+    cmd = ["kaggle", "kernels", "push", "-p", str(bundle_path)]
+    if args.timeout is not None:
+        cmd.extend(["-t", str(args.timeout)])
+    if args.accelerator:
+        cmd.extend(["--accelerator", args.accelerator])
+
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    except subprocess.CalledProcessError as exc:
+        print(f"❌ Kaggle kernel push failed with code {exc.returncode}")
+        if exc.stderr:
+            print(exc.stderr)
+        if exc.stdout:
+            print(exc.stdout)
+        return 1
+
+    stdout = result.stdout.strip()
+    stderr = result.stderr.strip()
+    if stdout:
+        print(stdout)
+    if stderr:
+        print(stderr)
+    combined = f"{stdout}\n{stderr}".lower()
+    if "kernel push error" in combined:
+        print("❌ Kaggle reported a kernel push error even though the CLI exited successfully.")
+        return 1
+    print(f"✓ Kernel pushed from {bundle_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

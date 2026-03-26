@@ -1115,11 +1115,11 @@ def generate_leaderboard_html(run_logs_list: list[dict], output_dir: str) -> str
         f"{header}{nav}"
         f"<div class='leaderboard'>{cards}</div>"
         + _footer(
-            "<p><strong>Run Leaderboard</strong><br><em>ARC Prize 2025 Solution</em><br>Auto-refreshes every 30 seconds</p>"
+            "<p><strong>Run Leaderboard</strong><br><em>ARC Prize 2026 Solution</em><br>Auto-refreshes every 30 seconds</p>"
         )
         + "<script>setTimeout(function(){location.reload();},30000);</script>"
     )
-    html = _html_shell("ARC Prize 2025 - Run Leaderboard", _wrap_container(body), width_1600=True)
+    html = _html_shell("ARC Prize 2026 - Run Leaderboard", _wrap_container(body), width_1600=True)
     path = os.path.join(output_dir, "leaderboard.html")
     try:
         with open(path, "w", encoding="utf-8") as f:
@@ -1551,7 +1551,7 @@ def generate_html_report(
 
     print("   Building HTML sections...")
     sections_start = _time.perf_counter()
-    header = _page_header(config.RUN_TITLE, "ARC Prize 2025 - Scoring Results")
+    header = _page_header(config.RUN_TITLE, "ARC Prize 2026 - Scoring Results")
     nav = _nav_links()
     run_summary = _run_summary_table(run_log_data, scoring_results)
     overall = _stats_section_overall(stats)
@@ -1586,12 +1586,12 @@ def generate_html_report(
         + intro
         + tasks_grid
         + _footer(
-            f"<p><strong>{config.RUN_TITLE}</strong><br><em>ARC Prize 2025 Solution</em><br>"
+            f"<p><strong>{config.RUN_TITLE}</strong><br><em>ARC Prize 2026 Solution</em><br>"
             f"Data Path: {data_path}<br>Submission Path: {submission_path}<br>"
             f"Plot Directory: {os.path.abspath(plot_output_dir)}</p>"
         )
     )
-    html = _html_shell("ARC Prize 2025 - Scoring Results", _wrap_container(body))
+    html = _html_shell("ARC Prize 2026 - Scoring Results", _wrap_container(body))
     print(f"   ⏱️ HTML assembly took {_time.perf_counter() - assemble_start:.2f}s")
     out_path = os.path.join(plot_output_dir, "scoring_report.html")
     try:
@@ -2253,7 +2253,7 @@ let loaded = false;
 </script>
 """
     body = header + nav + explorer
-    html = _html_shell("ARC Prize 2025 - Item Diff Explorer", _wrap_container(body), width_1600=True)
+    html = _html_shell("ARC Prize 2026 - Item Diff Explorer", _wrap_container(body), width_1600=True)
     out_path = os.path.join(plot_output_dir, "item_diff_explorer.html")
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html)

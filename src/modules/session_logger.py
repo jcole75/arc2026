@@ -500,7 +500,7 @@ class SessionLogger:
     def _generate_summary(self) -> str:
         """Generate a human-readable summary of the session."""
         lines = [
-            "ARC Prize 2025 Session Summary",
+            "ARC Prize 2026 Session Summary",
             "=" * 50,
             f"Session Name: {self.session_name}",
             f"Start Time: {self.session_data['start_time']}",

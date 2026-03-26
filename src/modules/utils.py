@@ -1,6 +1,6 @@
 """
-Utility functions module for ARC Prize 2025 solution
-Contains helper functions and setup utilities
+Utility functions module for ARC Prize 2026 solution.
+Contains helper functions and setup utilities.
 """
 
 import gc
@@ -14,7 +14,7 @@ import zipfile
 # Import config to determine which libraries to import
 from . import config
 
-KAGGLE_CODE_DATASET_DEFAULT = "arc2025-solution-public"
+KAGGLE_CODE_DATASET_DEFAULT = "arc2026-solution-code"
 
 
 def get_kaggle_code_dataset_slug() -> str:
@@ -165,8 +165,41 @@ def setup_kaggle_environment() -> tuple[bool, bool]:
     return code_setup_success, is_kaggle
 
 
+def _copy_dataset_directory(dataset_path: Path, working_path: Path, item_name: str) -> bool:
+    """Copy or extract a directory from the mounted Kaggle dataset."""
+    zip_path = dataset_path / f"{item_name}.zip"
+    dir_path = dataset_path / item_name
+    dst_path = working_path / item_name
+
+    if zip_path.exists():
+        try:
+            print(f"  📦 Extracting {item_name}.zip...")
+            with zipfile.ZipFile(zip_path, "r") as zip_ref:
+                zip_ref.extractall(working_path)
+            extracted_path = working_path / item_name
+            if extracted_path.exists():
+                file_count = len([f for f in extracted_path.rglob("*") if f.is_file()])
+                print(f"  ✓ Extracted {item_name}/ ({file_count} files)")
+                return True
+        except Exception as exc:
+            print(f"  ❌ Failed to extract {item_name}.zip: {exc}")
+        return False
+
+    if dir_path.exists():
+        try:
+            if dst_path.exists():
+                shutil.rmtree(dst_path)
+            shutil.copytree(dir_path, dst_path)
+            file_count = len([f for f in dst_path.rglob("*") if f.is_file()])
+            print(f"  ✓ Copied directory: {item_name}/ ({file_count} files)")
+            return True
+        except Exception as exc:
+            print(f"  ❌ Failed to copy {item_name}/: {exc}")
+    return False
+
+
 def copy_code_from_dataset() -> bool:
-    """Copy code files from Kaggle dataset to working directory"""
+    """Copy code files from Kaggle dataset to working directory."""
     dataset_slug = get_kaggle_code_dataset_slug()
     dataset_path = Path("/kaggle/input") / dataset_slug
     working_path = Path("/kaggle/working")
@@ -178,8 +211,8 @@ def copy_code_from_dataset() -> bool:
 
     print(f"\n📦 Copying code from dataset: {dataset_path}")
 
-    # Files to copy directly
-    direct_files = ["requirements.txt", "README.md", ".gitignore"]
+    direct_files = ["requirements.txt", "README.md", ".gitignore", "Makefile", "pyproject.toml", "entry_points.md"]
+    packaged_dirs = ["src", "scripts", "notebooks", "data"]
 
     copied_count = 0
 
@@ -197,44 +230,11 @@ def copy_code_from_dataset() -> bool:
         except Exception as e:
             print(f"  ❌ Failed to copy {item_name}: {e}")
 
-    # Handle src.zip (created by --dir-mode zip)
-    src_zip_path = dataset_path / "src.zip"
-    if src_zip_path.exists():
-        try:
-            print("  📦 Extracting src.zip...")
-            with zipfile.ZipFile(src_zip_path, "r") as zip_ref:
-                zip_ref.extractall(working_path)
-
-            # Verify extraction
-            src_dir = working_path / "src"
-            if src_dir.exists():
-                file_count = len([f for f in src_dir.rglob("*") if f.is_file()])
-                print(f"  ✓ Extracted src/ directory ({file_count} files)")
-                copied_count += 1
-            else:
-                print("  ❌ src/ directory not found after extraction")
-
-        except Exception as e:
-            print(f"  ❌ Failed to extract src.zip: {e}")
-
-    # Fallback: Check for direct src directory
-    elif (dataset_path / "src").exists():
-        try:
-            src_path = dataset_path / "src"
-            dst_path = working_path / "src"
-
-            if dst_path.exists():
-                shutil.rmtree(dst_path)
-            shutil.copytree(src_path, dst_path)
-            file_count = len([f for f in dst_path.rglob("*") if f.is_file()])
-            print(f"  ✓ Copied directory: src/ ({file_count} files)")
+    for dir_name in packaged_dirs:
+        if _copy_dataset_directory(dataset_path, working_path, dir_name):
             copied_count += 1
-        except Exception as e:
-            print(f"  ❌ Failed to copy src directory: {e}")
-    else:
-        print("  ❌ No src.zip or src/ directory found in dataset")
 
-    print(f"📋 Setup complete: {copied_count}/{len(direct_files) + 1} items from dataset")
+    print(f"📋 Setup complete: {copied_count}/{len(direct_files) + len(packaged_dirs)} items from dataset")
     return copied_count > 0
 
 

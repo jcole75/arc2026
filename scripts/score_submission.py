@@ -35,6 +35,8 @@ def find_matching_solutions_file(submission_task_ids):
     """
     # Known solutions file locations (in order of preference)
     potential_solutions_files = [
+        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_evaluation_solutions.json",
+        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_training_solutions.json",
         "/kaggle/input/arc-prize-2025/arc-agi_evaluation_solutions.json",
         "/kaggle/input/arc-prize-2024/arc-agi_evaluation_solutions.json",
         "arc-agi_evaluation_solutions.json",
@@ -171,6 +173,9 @@ Examples:
             if not os.path.exists(data_path):
                 # Try some common alternative locations
                 potential_data_paths = [
+                    "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_evaluation_challenges.json",
+                    "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_training_challenges.json",
+                    "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_test_challenges.json",
                     "/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json",
                     "/kaggle/input/arc-agi-evaluation/arc-agi_evaluation_challenges.json",
                     "arc-agi_evaluation_challenges.json",

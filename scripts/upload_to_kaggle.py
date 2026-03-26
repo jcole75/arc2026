@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""
-Script to create/update Kaggle dataset with solution code files
-Excludes the notebook file and uploads everything else
-"""
+"""Create or update the private Kaggle code dataset for ARC Prize 2026."""
 
+from __future__ import annotations
+
+import argparse
 import json
 import os
 from pathlib import Path
@@ -11,18 +11,63 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from typing import Iterable
 
-PROJECT_ROOT = Path(__file__).parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 METADATA_PATH = PROJECT_ROOT / "dataset-metadata.json"
+DEFAULT_DATASET_ID = "jcole75/arc2026-solution-code"
+DATASET_URL_PREFIX = "https://www.kaggle.com/datasets/"
+
+INCLUDE_PATHS: tuple[str, ...] = (
+    "src",
+    "scripts",
+    "notebooks",
+    "data",
+    "docs",
+    "external",
+    "tools",
+    "README.md",
+    "Makefile",
+    "pyproject.toml",
+    "requirements.txt",
+    "pytest.ini",
+    "entry_points.md",
+    "agents.md",
+)
+
+EXCLUDE_PATTERNS: tuple[str, ...] = (
+    ".git",
+    ".venv",
+    ".venv-*",
+    "__pycache__",
+    "*.pyc",
+    "*.pyo",
+    "*.log",
+    "*.tmp",
+    ".ipynb_checkpoints",
+    "kaggle_credentials.json",
+    "dataset-metadata.json",
+    "submission.json",
+    "test_submission*.json",
+    "run_logs",
+    "session_logs",
+    "scoring_visualizations",
+    "dataset_visualizations",
+    "training_logs",
+    "logs_*",
+    "model_fine_tuned*",
+    "train_dataset_prepared*",
+    "dist",
+    "build",
+)
 
 
-def setup_kaggle_credentials():
-    """Setup Kaggle API credentials"""
+def setup_kaggle_credentials() -> bool:
+    """Ensure Kaggle credentials exist at ~/.kaggle/kaggle.json."""
     home_dir = Path.home()
     kaggle_dir = home_dir / ".kaggle"
     kaggle_dir.mkdir(exist_ok=True)
 
-    # Copy credentials file
     creds_source = PROJECT_ROOT / "kaggle_credentials.json"
     creds_dest = kaggle_dir / "kaggle.json"
 
@@ -34,104 +79,80 @@ def setup_kaggle_credentials():
     env_key = os.getenv("KAGGLE_KEY")
     if env_username and env_key:
         creds_dest.write_text(json.dumps({"username": env_username, "key": env_key}))
-        os.chmod(creds_dest, 0o600)  # Set proper permissions
-        print(f"✓ Kaggle credentials written from environment variables to {creds_dest}")
+        os.chmod(creds_dest, 0o600)
+        print(f"✓ Wrote Kaggle credentials from environment variables to {creds_dest}")
         return True
 
     if creds_source.exists():
         shutil.copy2(creds_source, creds_dest)
-        os.chmod(creds_dest, 0o600)  # Set proper permissions
-        print(f"✓ Kaggle credentials setup at {creds_dest}")
+        os.chmod(creds_dest, 0o600)
+        print(f"✓ Copied Kaggle credentials to {creds_dest}")
         return True
-    else:
-        print(f"❌ Credentials file not found at {creds_source}")
+
+    print(f"❌ Kaggle credentials not found at {creds_source} and no KAGGLE_USERNAME/KAGGLE_KEY were provided")
+    return False
+
+
+def ensure_kaggle_cli() -> bool:
+    """Verify the Kaggle CLI is available."""
+    try:
+        result = subprocess.run(["kaggle", "--version"], capture_output=True, text=True, check=True)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        print("❌ Kaggle CLI not found. Install with: pip install kaggle")
         return False
+    print(f"✓ {result.stdout.strip()}")
+    return True
 
 
-def create_dataset_archive():
-    """Create a temporary directory with all files except the notebook"""
-    source_dir = PROJECT_ROOT
-    temp_dir = tempfile.mkdtemp(prefix="arc2025_dataset_")
+def load_dataset_metadata() -> dict:
+    """Load dataset metadata JSON for title/id defaults."""
+    if not METADATA_PATH.exists():
+        return {}
+    try:
+        return json.loads(METADATA_PATH.read_text())
+    except json.JSONDecodeError as exc:
+        print(f"⚠️ Failed to parse dataset metadata at {METADATA_PATH}: {exc}")
+        return {}
+
+
+def _copy_path(src: Path, dst: Path) -> int:
+    if src.is_file():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        return 1
+    if src.is_dir():
+        shutil.copytree(src, dst, ignore=shutil.ignore_patterns(*EXCLUDE_PATTERNS))
+        return sum(1 for item in dst.rglob("*") if item.is_file())
+    return 0
+
+
+def create_dataset_archive(include_paths: Iterable[str] = INCLUDE_PATHS) -> Path:
+    """Create a temporary directory with the code dataset payload."""
+    temp_dir = tempfile.mkdtemp(prefix="arc2026_dataset_")
     temp_path = Path(temp_dir)
 
-    print(f"Creating dataset archive in {temp_path}")
+    print(f"Creating dataset payload in {temp_path}")
+    copied: list[str] = []
 
-    # Files and directories to include
-    # Source path relative to project root: Destination path in archive root
-    include_mapping = {
-        "src/": "src/",  # Keep the full src directory structure
-        "requirements.txt": "requirements.txt",
-        "README.md": "README.md",
-        ".gitignore": ".gitignore",
-        "docs/ARC_TECHNICAL_REFERENCE.md": "ARC_TECHNICAL_REFERENCE.md",
-        "docs/CONFIGURATION_GUIDE.md": "CONFIGURATION_GUIDE.md",
-        "docs/DOCUMENTATION_INDEX.md": "DOCUMENTATION_INDEX.md",
-        "docs/INTERACTION_GUIDE.md": "INTERACTION_GUIDE.md",
-        "docs/KAGGLE_SETUP_GUIDE.md": "KAGGLE_SETUP_GUIDE.md",
-        "docs/PROJECT_DOCUMENTATION.md": "PROJECT_DOCUMENTATION.md",
-        "docs/READY_TO_UPLOAD.md": "READY_TO_UPLOAD.md",
-        "docs/TEST_RESULTS.md": "TEST_RESULTS.md",
-        "scripts/setup_kaggle.py": "setup_kaggle.py",
-    }
+    for relative_path in include_paths:
+        src = PROJECT_ROOT / relative_path
+        if not src.exists():
+            continue
+        dst = temp_path / relative_path
+        file_count = _copy_path(src, dst)
+        copied.append(f"{relative_path} ({file_count} file{'s' if file_count != 1 else ''})")
 
-    # Files to exclude
-    exclude_patterns = [
-        "*.ipynb",
-        "__pycache__/",
-        "*.pyc",
-        "*.pyo",
-        ".git/",
-        "kaggle_credentials.json",
-        "dataset-metadata.json",
-        "upload_to_kaggle.py",
-        "update_dataset.py",
-        "*.log",
-        "submission.json",
-        "test_submission*.json",
-    ]
-
-    copied_files = []
-
-    # Copy files and directories
-    for source_pattern, dest_pattern in include_mapping.items():
-        source_path = source_dir / source_pattern
-        dest_path = temp_path / dest_pattern
-
-        if source_path.is_file():
-            dest_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source_path, dest_path)
-            copied_files.append(dest_pattern)
-            print(f"  ✓ Copied file: {source_pattern} to {dest_pattern}")
-
-        elif source_path.is_dir():
-            # Ensure the parent of the destination directory exists if dest_pattern includes subdirectories
-            # e.g. if dest_pattern is 'foo/bar/', mkdir for 'foo'
-            if "/" in dest_pattern.strip("/"):  # Check if dest_pattern is like 'foo/bar/'
-                dest_path.parent.mkdir(parents=True, exist_ok=True)
-
-            shutil.copytree(source_path, dest_path, ignore=shutil.ignore_patterns(*exclude_patterns))
-            copied_files.append(f"{dest_pattern}/ (directory)")
-            print(f"  ✓ Copied directory: {source_pattern}/ to {dest_pattern}/")
-
-            # Count files in directory
-            file_count = len([f for f in dest_path.rglob("*") if f.is_file()])
-            print(f"    - Contains {file_count} files")
-
-    # Copy dataset metadata
-    # This assumes 'dataset-metadata.json' is in the project root (source_dir)
-    metadata_source = METADATA_PATH
     metadata_dest = temp_path / "dataset-metadata.json"
-    shutil.copy2(metadata_source, metadata_dest)
+    shutil.copy2(METADATA_PATH, metadata_dest)
 
-    print(f"\n📦 Dataset archive created with {len(copied_files)} items:")
-    for item in copied_files:
-        print(f"   - {item}")
-
+    print("\n📦 Dataset payload contents:")
+    for item in copied:
+        print(f"  • {item}")
     return temp_path
 
 
 def check_dataset_exists(dataset_id: str) -> bool:
-    """Check if dataset already exists on Kaggle."""
+    """Check if the Kaggle dataset already exists."""
     try:
         subprocess.run(
             ["kaggle", "datasets", "status", dataset_id],
@@ -142,28 +163,19 @@ def check_dataset_exists(dataset_id: str) -> bool:
         return True
     except subprocess.CalledProcessError as exc:
         stderr = exc.stderr or ""
-        if "404" in stderr or "Not found" in stderr:
+        stdout = exc.stdout or ""
+        if "404" in stderr or "not found" in stderr.lower():
             return False
-        print(f"⚠️  Unable to confirm dataset '{dataset_id}': {stderr or exc.stdout}")
+        if "403" in stderr or "forbidden" in stderr.lower():
+            print(f"⚠️ Kaggle status returned 403 for '{dataset_id}'. Treating it as an existing private dataset.")
+            return True
+        print(f"⚠️ Unable to confirm dataset '{dataset_id}': {stderr or stdout}")
         return False
 
 
-def load_dataset_metadata() -> dict:
-    """Load dataset metadata JSON for title/id defaults."""
-    if not METADATA_PATH.exists():
-        return {}
-    try:
-        return json.loads(METADATA_PATH.read_text())
-    except json.JSONDecodeError as exc:
-        print(f"⚠️  Failed to parse dataset metadata at {METADATA_PATH}: {exc}")
-        return {}
-
-
-def create_or_update_dataset(temp_path, is_update=False):
-    """Create new dataset or update existing one"""
-
+def create_or_update_dataset(temp_path: Path, version_note: str, is_update: bool) -> bool:
+    """Create or version the Kaggle dataset."""
     if is_update:
-        print("\n🔄 Updating existing dataset...")
         cmd = [
             "kaggle",
             "datasets",
@@ -171,89 +183,86 @@ def create_or_update_dataset(temp_path, is_update=False):
             "-p",
             str(temp_path),
             "-m",
-            "Updated solution code",
+            version_note,
             "--dir-mode",
             "zip",
         ]
+        print("\n🔄 Updating existing dataset...")
     else:
-        print("\n🆕 Creating new dataset...")
         cmd = ["kaggle", "datasets", "create", "-p", str(temp_path), "--dir-mode", "zip"]
+        print("\n🆕 Creating new private dataset...")
 
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)
-        print("✓ Kaggle command executed successfully")
-        print(f"Output: {result.stdout}")
-        if result.stderr:
-            print(f"Warnings: {result.stderr}")
-        return True
-    except subprocess.CalledProcessError as e:
-        print(f"❌ Kaggle command failed with code {e.returncode}")
-        print(f"Error: {e.stderr}")
-        print(f"Output: {e.stdout}")
+    except subprocess.CalledProcessError as exc:
+        if not is_update:
+            combined = f"{exc.stdout}\n{exc.stderr}".lower()
+            if "already exists" in combined or "category already exists" in combined:
+                print("⚠️ Create reported an existing dataset. Retrying as a version update.")
+                return create_or_update_dataset(temp_path, version_note, is_update=True)
+        print(f"❌ Kaggle command failed with code {exc.returncode}")
+        if exc.stderr:
+            print(exc.stderr)
+        if exc.stdout:
+            print(exc.stdout)
         return False
 
-
-def main():
-    """Main execution function"""
-    print("🚀 ARC 2025 Solution - Kaggle Dataset Uploader")
-    print("=" * 60)
-
-    # Setup credentials
-    if not setup_kaggle_credentials():
-        print("❌ Failed to setup Kaggle credentials")
-        return False
-
-    # Check if kaggle CLI is available
-    try:
-        subprocess.run(["kaggle", "--version"], capture_output=True, check=True)
-        print("✓ Kaggle CLI is available")
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        print("❌ Kaggle CLI not found. Install with: pip install kaggle")
-        return False
-
-    # Determine target dataset id
-    metadata = load_dataset_metadata()
-    metadata_dataset_id = metadata.get("id", "jcole75/arc2025-solution-public")
-    dataset_id = os.getenv("KAGGLE_DATASET_ID", metadata_dataset_id)
-
-    if not dataset_id or "/" not in dataset_id:
-        print(f"❌ Invalid dataset id '{dataset_id}'. Expected format 'owner/slug'.")
-        return False
-
-    dataset_slug = dataset_id.split("/", 1)[-1]
-    print(f"\n🎯 Target dataset: {dataset_id}")
-
-    # Create dataset archive
-    temp_path = create_dataset_archive()
-
-    try:
-        # Check if dataset exists
-        dataset_exists = check_dataset_exists(dataset_id)
-
-        if dataset_exists:
-            print(f"\n📋 Dataset '{dataset_id}' already exists, will update it")
-            success = create_or_update_dataset(temp_path, is_update=True)
-        else:
-            print(f"\n📋 Dataset '{dataset_id}' doesn't exist, will create it")
-            success = create_or_update_dataset(temp_path, is_update=False)
-
-        if success:
-            print("\n🎉 SUCCESS!")
-            print(f"Dataset available at: https://www.kaggle.com/datasets/{dataset_id}")
-            print("\nTo use in notebook, add this dataset as input and access files at:")
-            print(f"  /kaggle/input/{dataset_slug}/")
-        else:
-            print("\n❌ FAILED to upload dataset")
-            return False
-
-    finally:
-        # Cleanup temp directory
-        shutil.rmtree(temp_path)
-        print(f"\n🧹 Cleaned up temporary directory: {temp_path}")
-
+    if result.stdout.strip():
+        print(result.stdout.strip())
+    if result.stderr.strip():
+        print(result.stderr.strip())
     return True
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Create or update the ARC Prize 2026 Kaggle code dataset.")
+    parser.add_argument(
+        "--dataset-id",
+        default=os.getenv("KAGGLE_DATASET_ID"),
+        help="Dataset id in owner/slug form. Defaults to KAGGLE_DATASET_ID or dataset-metadata.json.",
+    )
+    parser.add_argument(
+        "--version-note",
+        default=os.getenv("KAGGLE_DATASET_VERSION_NOTE", "Updated ARC Prize 2026 solution code"),
+        help="Version note to use when updating an existing dataset.",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+
+    print("ARC Prize 2026 - Kaggle Code Dataset Uploader")
+    print("=" * 52)
+
+    if not setup_kaggle_credentials():
+        return 1
+    if not ensure_kaggle_cli():
+        return 1
+
+    metadata = load_dataset_metadata()
+    dataset_id = args.dataset_id or metadata.get("id", DEFAULT_DATASET_ID)
+    if not dataset_id or "/" not in dataset_id:
+        print(f"❌ Invalid dataset id '{dataset_id}'. Expected owner/slug.")
+        return 1
+
+    temp_path = create_dataset_archive()
+    try:
+        dataset_exists = check_dataset_exists(dataset_id)
+        success = create_or_update_dataset(temp_path, args.version_note, is_update=dataset_exists)
+    finally:
+        shutil.rmtree(temp_path, ignore_errors=True)
+
+    if not success:
+        return 1
+
+    dataset_slug = dataset_id.split("/", 1)[1]
+    print("\n✓ Dataset upload completed")
+    print(f"Dataset: {DATASET_URL_PREFIX}{dataset_id}")
+    print(f"Notebook mount path: /kaggle/input/{dataset_slug}/")
+    print("Dataset visibility: private by default")
+    return 0
+
+
 if __name__ == "__main__":
-    success = main()
-    sys.exit(0 if success else 1)
+    sys.exit(main())

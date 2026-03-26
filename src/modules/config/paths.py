@@ -24,8 +24,8 @@ def get_data_path() -> str:
 
     Priority:
     1) `ARC_DATA_PATH` env var (or `DATA_PATH`) if set and non-empty
-    2) Kaggle dataset default if present: `/kaggle/input/arc-1-5-json/challenges.json`
-    3) Local repo data file if present: `./data/arc-agi-1-5_challenges.json`
+    2) Known Kaggle competition/dataset defaults, preferring ARC Prize 2026
+    3) Local repo data file if present
     4) Fallback to bundled test data: `<project_root>/src/tests/test_data.json`
     """
     # 1) Explicit env overrides
@@ -34,19 +34,31 @@ def get_data_path() -> str:
         if env_path:
             return env_path
 
-    # 2) Kaggle dataset path (only if it exists; harmless on local)
-    kaggle_default = "/kaggle/input/arc-1-5-json/challenges.json"
+    # 2) Kaggle paths (only if they exist; harmless on local)
+    kaggle_candidates = [
+        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_test_challenges.json",
+        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_evaluation_challenges.json",
+        "/kaggle/input/arc-prize-2026-arc-agi-2/arc-agi_training_challenges.json",
+        "/kaggle/input/arc-prize-2025/arc-agi_test_challenges.json",
+        "/kaggle/input/arc-prize-2025/arc-agi_evaluation_challenges.json",
+        "/kaggle/input/arc-prize-2025/arc-agi_training_challenges.json",
+        "/kaggle/input/arc-1-5-json/challenges.json",
+    ]
+    for kaggle_default in kaggle_candidates:
+        if os.path.exists(kaggle_default):
+            return kaggle_default
 
-    if os.path.exists(kaggle_default):
-        return kaggle_default
-
-    # 3) Local file shipped with repo (if user synced datasets locally)
-    local_repo_path = "./data/arc-agi-1-5_challenges.json"
-    # local_repo_path = "./data/arc-agi-2_evaluation_challenges.json"
-    # local_repo_path = "./data/arc-agi-1_evaluation_challenges.json"
-    # local_repo_path = "./data/arc-agi-2_training_challenges.json"
-    if os.path.exists(local_repo_path):
-        return local_repo_path
+    # 3) Local files shipped with repo
+    local_candidates = [
+        "./data/arc-agi-2_training_challenges.json",
+        "./data/arc-agi-2_evaluation_challenges.json",
+        "./data/arc-agi-1-5_challenges.json",
+        "./data/arc-agi-1_training_challenges.json",
+        "./data/arc-agi-1_evaluation_challenges.json",
+    ]
+    for local_repo_path in local_candidates:
+        if os.path.exists(local_repo_path):
+            return local_repo_path
 
     # 4) Final fallback: bundled sample tasks for smoke tests
     project_root = Path(__file__).resolve().parents[3]

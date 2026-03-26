@@ -2011,9 +2011,9 @@ def initialize_environment(start_time: float) -> RuntimeContext:
     """Setup session logging, environment, and run logger."""
     session_logger = initialize_session_logger()
     session_logger.start_console_capture()
-    banner = "=" * 70 + "\nARC Prize 2025 Solution - MindsAI Team\nAuthor: Jack Cole\n" + "=" * 70
+    banner = "=" * 70 + "\nARC Prize 2026 Solution - MindsAI Team\nAuthor: Jack Cole\n" + "=" * 70
     print(banner)
-    session_logger.log_custom_event("session_start", "Starting ARC Prize 2025 solution execution")
+    session_logger.log_custom_event("session_start", "Starting ARC Prize 2026 solution execution")
     _, is_kaggle = setup_kaggle_environment()
     if is_kaggle:
         display_working_directory_contents()

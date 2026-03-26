@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Main solution script for ARC Prize 2025."""
+"""Main solution script for ARC Prize 2026."""
 
 import sys
 import time

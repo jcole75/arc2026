@@ -1,4 +1,4 @@
-# MindsAI, Tufa Labs - ARC Prize 2025 Solution
+# MindsAI, Tufa Labs - ARC Prize 2026 Solution
 
 **Team Members:** Jack Cole, Dries Smit, Isaiah Pressman, Mohamed Osman, Michael Hodel
 
@@ -11,11 +11,11 @@
 **Paper:** [Don't throw the baby out with the bathwater: How and why deep learning for ARC](https://arxiv.org/abs/2506.14276)  
 **Citation:** `arXiv:2506.14276 [cs.AI]` (Jack Cole, Mohamed Osman)
 
-MindsAI official 2025 solution to ARC Prize 2025 (ARC-AGI-2). This repo contains the solution code and is a research project containing many features to facilitate the scientific study of components.
+MindsAI ARC Prize 2026 (ARC-AGI-2) working repository. This repo contains the solution code and research tooling used to iterate on the competition entry.
 
 ## About
 
-This repository contains our team's solution for the ARC Prize 2025 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure fluid intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning. We originated innovative techniques for ARC including TTT (aka TTFT) and AIRV (aka augmented inference) and refined over 3 1/2 years. Yu Sun et. al. (2020) originated TTT: Sun, Y., Wang, X., Liu, Z., Miller, J., Efros, A. A., & Hardt, M. (2020, July 1). Test-time training with self-supervision for generalization under distribution shifts [Preprint]. arXiv. https://doi.org/10.48550/arXiv.1909.13231 Jack Cole first conceived of using TTFT for ARC in 2022 using a retriever-based system ([presentation](https://youtu.be/-3Hb7DOzYxg)). Mohamed Osman contemporaneously worked on the idea without pretraining (ultimately not the method that worked for us, but has gained traction recently with HRM and TRM).
+This repository contains our team's working setup for the ARC Prize 2026 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure fluid intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning. We originated innovative techniques for ARC including TTT (aka TTFT) and AIRV (aka augmented inference) and refined them over multiple competition cycles. Yu Sun et. al. (2020) originated TTT: Sun, Y., Wang, X., Liu, Z., Miller, J., Efros, A. A., & Hardt, M. (2020, July 1). Test-time training with self-supervision for generalization under distribution shifts [Preprint]. arXiv. https://doi.org/10.48550/arXiv.1909.13231 Jack Cole first conceived of using TTFT for ARC in 2022 using a retriever-based system ([presentation](https://youtu.be/-3Hb7DOzYxg)). Mohamed Osman contemporaneously worked on the idea without pretraining.
 
 ## Methods
 
@@ -31,7 +31,7 @@ Our solution uses multiple techniques:
 
 ### Core Files
 - `src/main.py` - Main entry point that orchestrates the entire pipeline
-- `mindsai-tufa-2025.ipynb` - Primary notebook with configuration overrides (current path: `tufa-2025-v4.ipynb`)
+- `notebooks/mindsai-tufa-2026-kaggle.ipynb` - Primary Kaggle notebook with configuration overrides
 - `requirements.txt` - Python dependencies
 
 ### Modules Directory (`src/modules/`)
@@ -70,8 +70,8 @@ Our solution uses multiple techniques:
 
 ### Installation
 ```bash
-git clone https://github.com/jcole75/arc2025solution.git
-cd arc2025solution
+git clone https://github.com/jcole75/arc2026.git
+cd arc2026
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -82,12 +82,21 @@ On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. Reactivate 
 ### Usage
 
 #### Kaggle Environment
-Use the `mindsai-tufa-2025-kaggle.ipynb` notebook:
+Use the `notebooks/mindsai-tufa-2026-kaggle.ipynb` notebook:
 1. Copies code from Kaggle dataset
 2. Applies configuration overrides
 3. Executes the main solution pipeline
 
 Simply execute the notebook in Kaggle.
+
+#### Kaggle Packaging
+
+The repo now ships with a private-by-default Kaggle workflow for ARC Prize 2026:
+
+- `python scripts/upload_to_kaggle.py` uploads the codebase to the private dataset `jcole75/arc2026-solution-code` unless overridden by `KAGGLE_DATASET_ID`.
+- `python scripts/export_kaggle_notebook.py` exports a notebook or script into a Kaggle kernel bundle under `dist/kaggle-kernels/`.
+- `python scripts/push_kaggle_kernel.py` exports that bundle and pushes it with `kaggle kernels push`.
+- The default kernel metadata points at competition source `arc-prize-2026-arc-agi-2` and the private code dataset.
 
 #### Local Development
 For local testing and development:
@@ -382,7 +391,7 @@ Notes
 ## File Structure
 
 ```
-arc2025solution/
+arc2026/
 ├── README.md                         # This file
 ├── requirements.txt                  # Python dependencies
 ├── update_dataset.sh                # Script to update Kaggle dataset
@@ -407,10 +416,12 @@ arc2025solution/
 │   ├── NEAR_MISS_ANALYSIS.md         # Near miss analysis report
 │   ├── agents.md                     # AI agent quickstart guide
 │   └── [additional documentation files]
-├── notebooks/mindsai-tufa-2025-kaggle.ipynb    # Kaggle solution notebook
+├── notebooks/mindsai-tufa-2026-kaggle.ipynb    # Kaggle solution notebook
 ├── scripts/                        # Utility scripts
 │   ├── setup_kaggle.py
 │   ├── upload_to_kaggle.py
+│   ├── export_kaggle_notebook.py
+│   ├── push_kaggle_kernel.py
 │   └── score_submission.py
 ├── model_fine_tuned/              # Fine-tuned model artifacts
 ├── model_fine_tuned_averaged/     # Averaged model artifacts

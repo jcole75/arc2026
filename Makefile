@@ -1,11 +1,11 @@
-# Makefile for ARC Prize 2025 Solution
+# Makefile for ARC Prize 2026 Solution
 # Provides common development and deployment commands
 
-.PHONY: help install test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle serve scaling-menu
+.PHONY: help install test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle export-kaggle-notebook push-kaggle-kernel serve scaling-menu
 
 # Default target
 help:
-	@echo "ARC Prize 2025 Solution - Available Commands:"
+	@echo "ARC Prize 2026 Solution - Available Commands:"
 	@echo ""
 	@echo "Setup Commands:"
 	@echo "  setup-venv       Create standard Python virtual environment"
@@ -44,7 +44,9 @@ help:
 	@echo "  scaling-menu  Launch interactive scaling workflow menu"
 	@echo ""
 	@echo "Deployment Commands:"
-	@echo "  upload-kaggle Upload solution to Kaggle (requires setup)"
+	@echo "  upload-kaggle         Upload the private code dataset to Kaggle"
+	@echo "  export-kaggle-notebook Export a notebook/kernel bundle into dist/kaggle-kernels"
+	@echo "  push-kaggle-kernel    Export and push a Kaggle notebook/kernel bundle"
 	@echo "  clean         Clean temporary files and caches"
 
 # Setup virtual environment
@@ -90,7 +92,7 @@ setup-dual-envs: setup-modern setup-legacy
 
 # Run main solution
 run:
-	@echo "Running ARC Prize 2025 Solution (Production Mode)..."
+	@echo "Running ARC Prize 2026 Solution (Production Mode)..."
 	@if [ -f ".venv/bin/python3" ]; then \
 		echo "Using virtual environment with compatible transformers version..."; \
 		bash -c "source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && .venv/bin/python3 -m src.main"; \
@@ -101,7 +103,7 @@ run:
 
 # Run solution in test mode
 run-test:
-	@echo "Running ARC Prize 2025 Solution (Test Mode)..."
+	@echo "Running ARC Prize 2026 Solution (Test Mode)..."
 	@if [ -f ".venv/bin/python3" ]; then \
 		echo "Using virtual environment with compatible transformers version..."; \
 		bash -c "source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && TEST_MODE=true .venv/bin/python3 -m src.main"; \
@@ -112,7 +114,7 @@ run-test:
 
 # Run with modern LLM environment (transformers 4.56.1+)
 run-modern:
-	@echo "Running ARC Prize 2025 Solution with MODERN LLM environment..."
+	@echo "Running ARC Prize 2026 Solution with MODERN LLM environment..."
 	@if [ -f ".venv-modern/bin/python3" ]; then \
 		echo "Using modern LLM environment (transformers 4.56.1+)..."; \
 		bash -c "source .venv-modern/bin/activate && .venv-modern/bin/python3 -m src.main"; \
@@ -123,7 +125,7 @@ run-modern:
 
 # Run with legacy seq2seq environment (transformers 4.26.0)
 run-legacy:
-	@echo "Running ARC Prize 2025 Solution with LEGACY SEQ2SEQ environment..."
+	@echo "Running ARC Prize 2026 Solution with LEGACY SEQ2SEQ environment..."
 	@if [ -f ".venv-legacy/bin/python3" ]; then \
 		echo "Using legacy seq2seq environment (transformers 4.26.0)..."; \
 		bash -c "source .venv-legacy/bin/activate && set -a && [ -f .env ] && source .env && set +a && .venv-legacy/bin/python3 -m src.main"; \
@@ -134,7 +136,7 @@ run-legacy:
 
 # Run test mode with legacy environment (for Flax T5 models)
 run-test-legacy:
-	@echo "Running ARC Prize 2025 Solution (Test Mode) with LEGACY SEQ2SEQ environment..."
+	@echo "Running ARC Prize 2026 Solution (Test Mode) with LEGACY SEQ2SEQ environment..."
 	@if [ -f ".venv-legacy/bin/python3" ]; then \
 		echo "Using legacy seq2seq environment for Flax T5 compatibility..."; \
 		bash -c "source .venv-legacy/bin/activate && set -a && [ -f .env ] && source .env && set +a && TEST_MODE=true .venv-legacy/bin/python3 -m src.main"; \
@@ -215,6 +217,20 @@ upload-kaggle:
 		python scripts/upload_to_kaggle.py; \
 	else \
 		echo "Kaggle upload script not found. Check scripts/ directory."; \
+	fi
+
+export-kaggle-notebook:
+	@if [ -f "scripts/export_kaggle_notebook.py" ]; then \
+		python scripts/export_kaggle_notebook.py $(ARGS); \
+	else \
+		echo "Kaggle notebook export script not found. Check scripts/ directory."; \
+	fi
+
+push-kaggle-kernel:
+	@if [ -f "scripts/push_kaggle_kernel.py" ]; then \
+		python scripts/push_kaggle_kernel.py $(ARGS); \
+	else \
+		echo "Kaggle kernel push script not found. Check scripts/ directory."; \
 	fi
 
 # Clean temporary files
