@@ -17,7 +17,7 @@ from export_kaggle_notebook import (
 )
 from upload_to_kaggle import PROJECT_ROOT, ensure_kaggle_cli, setup_kaggle_credentials
 
-DEFAULT_TITLE = "ARC Prize 2026 - MindsAI Solution"
+DEFAULT_TITLE = "ARC Prize 2026 - Jack Cole"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
 
 

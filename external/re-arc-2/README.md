@@ -1,6 +1,6 @@
 # RE-ARC-2: Reverse-Engineering the Abstraction and Reasoning Corpus 2
 
-This repository extends the work of Michael Hodel on [RE-ARC](https://github.com/michaelhodel/re-arc) and Simon Strandgaard on [arc-dataset-collection](git@github.com:neoneye/arc-dataset-collection.git) and provides a comprehensive ARC training system. It loads core ARC datasets and uses generators, verifiers, and augmentors **on-the-fly** to generate fresh puzzle variations each time during training, ensuring maximum diversity and preventing overfitting.
+This directory contains a vendored ARC training and data-generation subsystem used by this project. It loads core ARC datasets and uses generators, verifiers, and augmentors **on-the-fly** to generate fresh puzzle variations each time during training, ensuring maximum diversity and preventing overfitting.
 
 ## Key Features
 
@@ -21,20 +21,9 @@ This repository extends the work of Michael Hodel on [RE-ARC](https://github.com
 
 ### From Git (Recommended)
 
-Since pip doesn't automatically include git submodules, you need to clone and install manually:
+This copy is already vendored into the main repository, so you usually do not need to clone it separately. If you are working on it in isolation, install it from the checked-out source directory:
 
 ```bash
-# Clone with submodules
-git clone --recursive https://github.com/DriesSmit/re-arc-2.git
-cd re-arc-2
-
-# Install in your environment
-pip install -e .
-```
-
-Alternatively, if you already cloned without `--recursive`:
-```bash
-git clone https://github.com/DriesSmit/re-arc-2.git
 cd re-arc-2
 git submodule update --init --recursive
 pip install -e .

@@ -12,11 +12,13 @@ from typing import Any
 
 from upload_to_kaggle import DEFAULT_DATASET_ID, PROJECT_ROOT
 
-DEFAULT_NOTEBOOK = "notebooks/mindsai-tufa-2026-kaggle.ipynb"
+DEFAULT_NOTEBOOK = "notebooks/arc-2026-kaggle.ipynb"
 DEFAULT_KERNEL_ID = "jcole75/arc2026"
-DEFAULT_TITLE = "ARC Prize 2026 - MindsAI Solution"
+DEFAULT_TITLE = "ARC Prize 2026 - Jack Cole"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
+DEFAULT_WHEELHOUSE_DATASET_SOURCE = "jcole75/arc2026-p100-wheelhouse"
 DEFAULT_MODEL_AND_DATASET_SOURCES = [
+    DEFAULT_WHEELHOUSE_DATASET_SOURCE,
     "jcole75/codet5-large",
     "jcole75/codet5-large-v3",
     "jcole75/arc-1-5-json",

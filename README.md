@@ -1,21 +1,18 @@
-# MindsAI, Tufa Labs - ARC Prize 2026 Solution
+# ARC Prize 2026 Solution
 
-**Team Members:** Jack Cole, Dries Smit, Isaiah Pressman, Mohamed Osman, Michael Hodel
+**Author:** Jack Cole
 
 **Presentation:** [Mizzou ARC Prize 2025 Workshop - ARC Prize 2025 Solution Presentation](docs/presentations/DeepLearning_for_ARC_Presentation.pptx)
 
 **Video:** [Mizzou ARC Prize 2025 Workshop - Presentation Video](https://umsystem.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=8a960555-ee05-4e34-9c84-b37e015fda92&start=1473.457645)
 
-**Interview:** [June 18, 2024 MLST Interview with Tim Scarf - Jack Cole, Mohamed Osman, Michael Hodel](https://www.youtube.com/watch?v=jSAT_RuJ_Cg)
-
 **Paper:** [Don't throw the baby out with the bathwater: How and why deep learning for ARC](https://arxiv.org/abs/2506.14276)  
-**Citation:** `arXiv:2506.14276 [cs.AI]` (Jack Cole, Mohamed Osman)
 
-MindsAI ARC Prize 2026 (ARC-AGI-2) working repository. This repo contains the solution code and research tooling used to iterate on the competition entry.
+Personal ARC Prize 2026 (ARC-AGI-2) working repository. This repo contains the solution code and research tooling used to iterate on the competition entry.
 
 ## About
 
-This repository contains our team's working setup for the ARC Prize 2026 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure fluid intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning. We originated innovative techniques for ARC including TTT (aka TTFT) and AIRV (aka augmented inference) and refined them over multiple competition cycles. Yu Sun et. al. (2020) originated TTT: Sun, Y., Wang, X., Liu, Z., Miller, J., Efros, A. A., & Hardt, M. (2020, July 1). Test-time training with self-supervision for generalization under distribution shifts [Preprint]. arXiv. https://doi.org/10.48550/arXiv.1909.13231 Jack Cole first conceived of using TTFT for ARC in 2022 using a retriever-based system ([presentation](https://youtu.be/-3Hb7DOzYxg)). Mohamed Osman contemporaneously worked on the idea without pretraining.
+This repository contains my working setup for the ARC Prize 2026 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure fluid intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning. The current workflow emphasizes test-time training (TTT/TTFT), augmented inference (AIRV), ensembling, and iterative data generation.
 
 ## Methods
 
@@ -31,7 +28,7 @@ Our solution uses multiple techniques:
 
 ### Core Files
 - `src/main.py` - Main entry point that orchestrates the entire pipeline
-- `notebooks/mindsai-tufa-2026-kaggle.ipynb` - Primary Kaggle notebook with configuration overrides
+- `notebooks/arc-2026-kaggle.ipynb` - Primary Kaggle notebook with configuration overrides
 - `requirements.txt` - Python dependencies
 
 ### Modules Directory (`src/modules/`)
@@ -82,7 +79,7 @@ On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. Reactivate 
 ### Usage
 
 #### Kaggle Environment
-Use the `notebooks/mindsai-tufa-2026-kaggle.ipynb` notebook:
+Use the `notebooks/arc-2026-kaggle.ipynb` notebook:
 1. Copies code from Kaggle dataset
 2. Applies configuration overrides
 3. Executes the main solution pipeline
@@ -227,7 +224,7 @@ You can now bootstrap pretraining directly from [mindware/arc-agi-mega](https://
 
 - `arc_source`: choose `"arc_mindsai"` (default) to stream CSV prompts already formatted for Codet5, or `"arc_json"` to reconstruct canonical ARC puzzles and regenerate prompts locally.
 - `non_arc_fraction`: float in `[0,1]` (or percentage string like `"25"`). `0.25` means 25 % of samples come from the `non_arc_mindsai` split.
-- `arc_json.apply_augs`: when `True`, ARC JSON puzzles go through the full MindsAI augmentation framework (mixup/combine included). Reversibility is irrelevant during pretraining, so feel free to crank `variants_per_task` or set `task_pool_size` to expose even more diversity.
+- `arc_json.apply_augs`: when `True`, ARC JSON puzzles go through the full augmentation framework used in this repo (mixup/combine included). Reversibility is irrelevant during pretraining, so feel free to crank `variants_per_task` or set `task_pool_size` to expose even more diversity.
 - `streaming`/`shuffle_buffer_size`: control HuggingFace’s streaming iterator. Set `streaming=False` if you want to rely on local caching instead.
 - Directory overrides such as `arc_mindsai.data_dir` and `arc_json.data_dir` default to `data/<split>/<partition>`; change them when mirroring the dataset elsewhere.
 
@@ -416,7 +413,7 @@ arc2026/
 │   ├── NEAR_MISS_ANALYSIS.md         # Near miss analysis report
 │   ├── agents.md                     # AI agent quickstart guide
 │   └── [additional documentation files]
-├── notebooks/mindsai-tufa-2026-kaggle.ipynb    # Kaggle solution notebook
+├── notebooks/arc-2026-kaggle.ipynb             # Kaggle solution notebook
 ├── scripts/                        # Utility scripts
 │   ├── setup_kaggle.py
 │   ├── upload_to_kaggle.py
@@ -523,9 +520,7 @@ The scoring visualization system provides comprehensive HTML reports for analyzi
 ![Detailed Task Analysis](docs/images/Screenshot%20from%202025-11-04%2016-17-40.png "Example Item Classification with Pixel Error Highlighting")
 
 ## Contributions:
-Jack Cole contributed nearly all of the code for this solution (some data pipeline and augmentation remnants of Michael Hodel are present).  The pretraining dataset compilation known as RE-ARC-2 was contributed by Dries Smit. Michael Hodel's past work on RE-ARC Train and Eval were an important contribution to the training data.  Some utility functions written by Michael from 2024 are included. Dries Smit and Isaiah Pressman worked on ideas in the refinement domain. Both produced some promising models, but lab priorities shifted limiting their development.  Some Dries' ideas were incorporated into the pretraining formula for strengthening the base model and percentage of a refinement style task is used during TTT with one of the model checkpoints. Mohamed contributed in the idea space in previous years and in communicating the ideas this year.
-
-I would also like to thank Matteo Batelic for his contribution of previous ideas (2022/2023). Although it didn't work as originally conceived and used in the field, his suggestion of Test-Time Augmentation contributed to the development of AIRV.  This was the form of TTA that I developed that did work powerfully.  Mohamed Osman and I developed TTFT contemporaneously starting in 2022.  His single-item idea did not prove useful, but my pretraining and group-wise TTFT ended up being the right formula.  Long-term, his single item idea still has merit for exploring the limits of what can be learned without pretraining. Our discussions and sharing of ideas was very fruitful. His willingness to contribute thoughts and ideas as well as his ability to communicate about our work has been invaluable.  Phung Cheng Fei contributed to the project in 2022/2023. He brought a lot of enthusiasm, curiosity, and brought a lot of pertinent thoughts and literature to the team.  He also contributed to the original TPU training code.
+This repository is maintained by Jack Cole.
 
 ### Acknowledgements
 
