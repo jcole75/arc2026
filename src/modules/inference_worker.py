@@ -53,7 +53,15 @@ apply_t5gemma_config_patch("inference_worker")
 
 try:
     from . import config
-    from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
+    from .grid_utils import (
+        grid_to_multiline_string,
+        grid_to_string,
+        is_grid,
+        makeprompt,
+        output_prefix,
+        output_to_grid,
+        prompt_style_uses_compact_suffix,
+    )
     from .refine_utils import ensure_general_prompt_prefix
     from .span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from .trm import (
@@ -71,7 +79,15 @@ try:
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import config
-    from grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
+    from grid_utils import (
+        grid_to_multiline_string,
+        grid_to_string,
+        is_grid,
+        makeprompt,
+        output_prefix,
+        output_to_grid,
+        prompt_style_uses_compact_suffix,
+    )
     from refine_utils import ensure_general_prompt_prefix
     from span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from trm import (
@@ -2206,6 +2222,9 @@ def _extract_expected_output(task: dict, prompt_style: str = "legacy") -> tuple[
                 if prompt_style == "arc_diffusion":
                     rows = [row for row in grid_to_string(target).split(" ") if row]
                     text_repr = "\n".join(rows) if rows else None
+                elif prompt_style == "nvarc_chat":
+                    rows = grid_to_multiline_string(target)
+                    text_repr = f"{rows}<|im_end|>" if rows else None
                 else:
                     text_repr = f"{output_prefix(target)}{grid_to_string(target)}"
                 return text_repr, target
@@ -2251,7 +2270,11 @@ def _collect_inference_payloads(
         for index, task in enumerate(mixed_tasks):
             prompt_raw = makeprompt(task, style=prompt_style)
             prompt_prefixed = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip()
-            prompt = prompt_prefixed if prompt_style == "arc_diffusion" else f"{prompt_prefixed} "
+            prompt = (
+                prompt_prefixed
+                if prompt_style_uses_compact_suffix(prompt_style)
+                else f"{prompt_prefixed} "
+            )
             if not prompt or "[prompt_error]" in prompt:
                 continue
             expected_text, expected_grid = _extract_expected_output(task, prompt_style=prompt_style)

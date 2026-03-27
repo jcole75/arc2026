@@ -30,7 +30,7 @@ from .data_loader import load_data
 from .dataset_generator import make_datasets, prep_ttt_dataset
 from .distributed_executor import predict_distributed, train_distributed
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
-from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid
+from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid, prompt_style_uses_compact_suffix
 from .pretraining_loader import PretrainingLoadError, load_pretraining_records
 from .refine_utils import (
     build_refine_prompt,
@@ -1198,7 +1198,11 @@ def refine_after_vote_enhancement(
             continue
         prompt_raw = makeprompt(task, style=prompt_format)
         prompt_prefixed = ensure_general_prompt_prefix(prompt_raw, prompt_general_prefix, prompt_refine_prefix).rstrip()
-        prompt = prompt_prefixed if prompt_format == "arc_diffusion" else f"{prompt_prefixed} "
+        prompt = (
+            prompt_prefixed
+            if prompt_style_uses_compact_suffix(prompt_format)
+            else f"{prompt_prefixed} "
+        )
         uniques: list[list[int]] = []
         for grid in predictions:
             if is_grid(grid) and grid not in uniques:

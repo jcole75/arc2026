@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from .. import env as env_mod
+from ..model_common import (
+    MIN_VOTES_AMBIGUOUS,
+    MIN_VOTES_SINGLE_PRED,
+    Z_SCORE_THRESHOLD,
+)
+
+
+def _iter_candidate_roots(candidate: str | None):
+    if not candidate:
+        return
+    root = Path(candidate)
+    yield root
+    if not root.is_dir():
+        return
+    try:
+        for child in root.iterdir():
+            if child.is_dir():
+                yield child
+    except OSError:
+        return
+
+
+def _resolve_model_path() -> str:
+    env_override = (
+        os.environ.get("NVARC_MODEL_PATH")
+        or os.environ.get("QWEN3_4B_GRIDS15_SFT139_PATH")
+    )
+    candidates = [
+        env_override,
+        "/media/jcole75/Acer/arc2026-models/nvarc/qwen3_4b_grids15_sft139",
+        "/media/jcole75/Seagate Expansion Drive/arc2026-models/nvarc/qwen3_4b_grids15_sft139",
+        "/media/jcole75/NetworkDisk/arc2026-models/nvarc/qwen3_4b_grids15_sft139",
+        "/kaggle/input/qwen3_4b_grids15_sft139",
+        "/kaggle/input/qwen3_4b_grids15_sft139/transformers/bfloat16/1",
+        "/kaggle/input/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
+        "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/transformers/bfloat16/1",
+        "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
+    ]
+    for candidate in candidates:
+        for root in _iter_candidate_roots(candidate):
+            config_path = root / "config.json"
+            if config_path.is_file():
+                return str(config_path.parent)
+    return str(candidates[1])
+
+
+MODEL_PATH = _resolve_model_path()
+DEFAULT_ACTIVE = False
+
+MODEL_CONFIG: dict[str, Any] = {
+    "general": {
+        "model_type": "causal_lm",
+        "airv_enabled": True,
+        "ttt_enabled": True,
+        "prompt_format": "nvarc_chat",
+        "output_label": "",
+        "max_length": 3072,
+        "max_input_length": 3072,
+        "max_target_length": 1000,
+        "max_generation_length": 1000,
+        "enable_token_filtering": True,
+        "bitsandbytes": {
+            "enabled": True,
+            "allow_training": True,
+            "load_in_4bit": True,
+            "compute_dtype": "float16",
+            "quant_type": "nf4",
+            "use_double_quant": True,
+            "low_cpu_mem_usage": True,
+        },
+    },
+    "training": {
+        "self_ensemble_count": env_mod.SE,
+        "task_group_size": env_mod.GROUP_SIZE,
+        "model_averaging": False,
+        "learning_rate": 2e-5,
+        "weight_decay": 0.0,
+        "num_train_epochs": 1,
+        "train_batch_size": 1,
+        "per_device_train_batch_size": 1,
+        "gradient_accumulation_steps": 1,
+        "gradient_checkpointing": True,
+        "use_bf16": False,
+        "use_fp16": False,
+        "max_length": 3072,
+        "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+        "logging_steps": 10,
+        "warmup_ratio": 0.1,
+        "dataloader_num_workers": 0,
+        "save_steps": 2000,
+        "save_strategy": "no",
+        "use_torch_compile": False,
+        "lora": {
+            "enabled": True,
+            "r": 64,
+            "alpha": 64,
+            "dropout": 0.0,
+            "bias": "none",
+            "task_type": "causal_lm",
+            "target_modules": [
+                "q_proj",
+                "k_proj",
+                "v_proj",
+                "o_proj",
+                "gate_proj",
+                "up_proj",
+                "down_proj",
+            ],
+        },
+    },
+    "inference": {
+        "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
+        if env_mod.TEST_MODE
+        else env_mod.GLOBAL_INF_SAMPLES,
+        "eval_batch_size": 1,
+        "num_beams": 4,
+        "num_return_sequences": 4,
+        "top_k": 50,
+        "top_p": 0.95,
+        "temperature": 0.0,
+        "max_length": 3072,
+        "max_generation_length": 1000,
+        "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
+        "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
+        "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
+        "use_mixed_precision_inference": True,
+        "preview_interval_batches": 5,
+        "preview_max_samples": 1,
+        "preview_show_terminal_grid": True,
+        "preview_snippet_chars": 160,
+        "oom_reduction_factor": 0.5,
+        "min_batch_size": 1,
+        "max_oom_retries": 5,
+    },
+    "ensembling": {
+        "enable_self_ensemble": True,
+        "enable_model_ensemble": True,
+        "enable_run_tracking": True,
+        "iterative_ensemble_mode": False,
+        "airv_last_cycle_only": False,
+    },
+}

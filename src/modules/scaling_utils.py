@@ -24,7 +24,7 @@ from .config import USE_FLAX, USE_TPU
 from .data_loader import load_data
 from .dataset_generator import make_datasets
 from .distributed_executor import predict_distributed
-from .grid_utils import makeprompt
+from .grid_utils import makeprompt, prompt_style_uses_compact_suffix
 from .refine_utils import ensure_general_prompt_prefix
 from .scaling_logging import (
     SCALING_CSV_COLUMNS,
@@ -264,7 +264,11 @@ def _estimate_inference_token_stats(
             try:
                 prompt_raw = makeprompt(task, style=prompt_format)
                 prompt_prefixed = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip()
-                prompt = prompt_prefixed if prompt_format == "arc_diffusion" else f"{prompt_prefixed} "
+                prompt = (
+                    prompt_prefixed
+                    if prompt_style_uses_compact_suffix(prompt_format)
+                    else f"{prompt_prefixed} "
+                )
             except Exception:
                 prompt = ""
             total_prompts += 1

@@ -11,6 +11,7 @@ import sys
 from export_kaggle_notebook import (
     DEFAULT_KERNEL_ID,
     DEFAULT_MODEL_AND_DATASET_SOURCES,
+    DEFAULT_MODEL_SOURCES,
     DEFAULT_NOTEBOOK,
     export_kernel_bundle,
     load_dataset_id,
@@ -83,7 +84,7 @@ def main() -> int:
         competition_sources=args.competition_sources or [DEFAULT_COMPETITION_SOURCE],
         dataset_sources=args.dataset_sources or ([] if args.no_default_datasets else [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]),
         kernel_sources=args.kernel_sources or [],
-        model_sources=args.model_sources or [],
+        model_sources=args.model_sources or list(DEFAULT_MODEL_SOURCES),
         machine_shape=args.machine_shape,
         enable_gpu=not args.cpu and not args.tpu,
         enable_tpu=args.tpu,

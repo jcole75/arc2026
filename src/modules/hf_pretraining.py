@@ -11,7 +11,14 @@ try:
 except ImportError:  # pragma: no cover - handled by caller
     load_dataset = None  # type: ignore
 
-from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix
+from .grid_utils import (
+    grid_to_multiline_string,
+    grid_to_string,
+    is_grid,
+    makeprompt,
+    output_prefix,
+    prompt_style_uses_compact_suffix,
+)
 from .augmentation_framework import get_n_augs_flexible
 from .transformations import (
     GEOM_FUNCTIONS,
@@ -341,11 +348,19 @@ class ArcJsonFormatter:
                 if not _valid_example(test_example):
                     continue
                 prompt_task = {"train": train_examples, "test": [{"input": test_example["input"]}]}
-                prompt = makeprompt(prompt_task, style=self.prompt_format).rstrip() + " "
+                prompt_base = makeprompt(prompt_task, style=self.prompt_format).rstrip()
+                prompt = (
+                    prompt_base
+                    if prompt_style_uses_compact_suffix(self.prompt_format)
+                    else f"{prompt_base} "
+                )
                 target_grid = test_example.get("output")
                 if not is_grid(target_grid):
                     continue
-                target = " " + output_prefix(target_grid) + grid_to_string(target_grid) + "."
+                if self.prompt_format == "nvarc_chat":
+                    target = f"{grid_to_multiline_string(target_grid)}<|im_end|>"
+                else:
+                    target = " " + output_prefix(target_grid) + grid_to_string(target_grid) + "."
                 record = {
                     "prompt": prompt,
                     "correct_answer": target,

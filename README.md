@@ -281,6 +281,7 @@ paths if you maintain custom modules elsewhere. Available per-model configs in t
 - `codet5_large_v3` - CodeT5 Large v3 model with updated focal loss parameters
 - `codet5_large_v3_b200` - CodeT5 Large v3 variant tuned for batch-200 style runs
 - `codet5_large_ar_refine` - ARC CodeT5 Large with auto-regressive refinement
+- `nvarc_qwen3_4b` - Qwen3 4B causal-LM configuration using the NVARC chat prompt format
 
 The default configuration in `.env.example` uses `MODEL_CONFIG_MODULES=codet5_660m,codet5_660m_scr` to load the Hugging Face CodeT5 660M models that correspond to the Kaggle competition models.
 

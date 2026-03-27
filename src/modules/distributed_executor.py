@@ -36,7 +36,7 @@ else:
 
 import traceback
 
-from .grid_utils import makeprompt
+from .grid_utils import makeprompt, prompt_style_uses_compact_suffix
 from .refine_utils import ensure_general_prompt_prefix
 
 
@@ -636,7 +636,11 @@ def predict_distributed_flax(
                 for i, task in enumerate(tasks):
                     prompt_raw = makeprompt(task, style=prompt_format)
                     prompt_prefixed = ensure_general_prompt_prefix(prompt_raw, general_prefix, refine_prefix).rstrip()
-                    prompt = prompt_prefixed if prompt_format == "arc_diffusion" else f"{prompt_prefixed} "
+                    prompt = (
+                        prompt_prefixed
+                        if prompt_style_uses_compact_suffix(prompt_format)
+                        else f"{prompt_prefixed} "
+                    )
                     dec = str(decs[i] if i < len(decs) else {})
                     data.append({"prompt": prompt, "task_key": key, "decoder": dec})
         if not data:

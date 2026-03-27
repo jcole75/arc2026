@@ -23,6 +23,9 @@ DEFAULT_MODEL_AND_DATASET_SOURCES = [
     "jcole75/codet5-large-v3",
     "jcole75/arc-1-5-json",
 ]
+DEFAULT_MODEL_SOURCES = [
+    "sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
+]
 
 
 def load_dataset_id() -> str:
@@ -166,7 +169,7 @@ def main() -> int:
         competition_sources=competition_sources,
         dataset_sources=dataset_sources,
         kernel_sources=args.kernel_sources or [],
-        model_sources=args.model_sources or [],
+        model_sources=args.model_sources or list(DEFAULT_MODEL_SOURCES),
         machine_shape=args.machine_shape,
         enable_gpu=not args.cpu and not args.tpu,
         enable_tpu=args.tpu,

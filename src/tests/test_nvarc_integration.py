@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+import importlib
+from pathlib import Path
+import sys
+
+try:
+    from src.modules.grid_utils import makeprompt, output_to_grid
+except ModuleNotFoundError:  # pragma: no cover - path fallback for direct invocation
+    project_root = Path(__file__).resolve().parents[2]
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+    from src.modules.grid_utils import makeprompt, output_to_grid
+
+
+def test_makeprompt_nvarc_chat_format():
+    task = {
+        "train": [
+            {"input": [[1, 2], [3, 4]], "output": [[4, 3], [2, 1]]},
+        ],
+        "test": [
+            {"input": [[5, 6], [7, 8]]},
+        ],
+    }
+
+    prompt = makeprompt(task, style="nvarc_chat")
+
+    expected = (
+        "<|im_start|>user\n12\n34<|im_end|><|im_start|>assistant\n43\n21<|im_end|>"
+        "<|im_start|>user\n56\n78<|im_end|><|im_start|>assistant\n"
+    )
+    assert prompt == expected
+
+
+def test_output_to_grid_truncates_chat_sentinels():
+    text = "43\n21<|im_end|><|im_start|>user\n999\n999"
+    assert output_to_grid(text) == [[4, 3], [2, 1]]
+
+
+def test_nvarc_model_config_resolves_env_override(tmp_path, monkeypatch):
+    config_dir = tmp_path / "nvarc-model"
+    config_dir.mkdir()
+    (config_dir / "config.json").write_text("{}")
+
+    monkeypatch.setenv("NVARC_MODEL_PATH", str(config_dir))
+    monkeypatch.delenv("QWEN3_4B_GRIDS15_SFT139_PATH", raising=False)
+
+    module = importlib.import_module("src.modules.config.model_configs.nvarc_qwen3_4b")
+    module = importlib.reload(module)
+
+    assert module.MODEL_PATH == str(config_dir)

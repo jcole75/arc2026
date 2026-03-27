@@ -40,7 +40,14 @@ from transformers import AutoTokenizer
 from . import config
 from .augmentation_framework import get_n_augs_flexible
 from .config import SYMBOL_ENCODING, debug_print, verbose_print
-from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix
+from .grid_utils import (
+    grid_to_multiline_string,
+    grid_to_string,
+    is_grid,
+    makeprompt,
+    output_prefix,
+    prompt_style_uses_compact_suffix,
+)
 from .refine_utils import ensure_general_prompt_prefix
 from .power_sampling import PowerSampler, PowerSamplingSettings, estimate_task_weight
 
@@ -105,7 +112,7 @@ def make_datasets(
     def _format_prompt(raw: str) -> str:
         prefixed = ensure_general_prompt_prefix(raw, prompt_general_prefix, prompt_refine_prefix)
         formatted = prefixed.rstrip()
-        if prompt_style == "arc_diffusion":
+        if prompt_style_uses_compact_suffix(prompt_style):
             return formatted
         return formatted + " "
 
@@ -279,6 +286,8 @@ def make_datasets(
                                 if row
                             ]
                             target_str = "\n".join(rows)
+                        elif prompt_style == "nvarc_chat":
+                            target_str = f"{grid_to_multiline_string(held_out_example['output'])}<|im_end|>"
                         else:
                             target_str = (
                                 " "

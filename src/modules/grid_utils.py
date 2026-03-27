@@ -138,6 +138,17 @@ def _grid_rows_to_strings(grid: list[list[int]]) -> list[str]:
         return []
 
 
+def grid_to_multiline_string(grid: list[list[int]]) -> str:
+    """Return a grid as newline-delimited compact rows."""
+    rows = _grid_rows_to_strings(grid)
+    return "\n".join(rows) if rows else ""
+
+
+def prompt_style_uses_compact_suffix(style: str | None) -> bool:
+    """Return True for prompt styles that should not receive a trailing space."""
+    return str(style or "").lower() in {"arc_diffusion", "nvarc_chat"}
+
+
 def format_grid_display(grid: list[list[int]]) -> str:
     """Formats grid for human-readable display with newlines and visual separation."""
     if not is_grid(grid):
@@ -168,7 +179,8 @@ def output_prefix(grid):
 
 def makeprompt(task: dict, style: str = "legacy") -> str:
     """Generates prompt string for a task."""
-    if str(style or "").lower() == "arc_diffusion":
+    style_name = str(style or "").lower()
+    if style_name == "arc_diffusion":
         try:
             train_examples = task.get("train", [])
             if not isinstance(train_examples, list):
@@ -205,6 +217,43 @@ def makeprompt(task: dict, style: str = "legacy") -> str:
             while lines and lines[-1] == "":
                 lines.pop()
             return "\n".join(lines).strip()
+        except Exception:
+            return "[prompt_error]"
+
+    if style_name == "nvarc_chat":
+        try:
+            train_examples = task.get("train", [])
+            if not isinstance(train_examples, list):
+                train_examples = []
+
+            segments: list[str] = []
+            valid_count = 0
+            for example in train_examples:
+                if not isinstance(example, dict) or not is_grid(example.get("input")) or not is_grid(example.get("output")):
+                    continue
+                user_grid = grid_to_multiline_string(example["input"])
+                assistant_grid = grid_to_multiline_string(example["output"])
+                if not user_grid or not assistant_grid:
+                    continue
+                valid_count += 1
+                segments.append(f"<|im_start|>user\n{user_grid}<|im_end|><|im_start|>assistant\n{assistant_grid}<|im_end|>")
+
+            if valid_count == 0:
+                return "[no_valid_train_examples]"
+
+            test_examples = task.get("test", [])
+            if not (isinstance(test_examples, list) and test_examples):
+                return "[no_test_data]"
+            test_example = test_examples[0]
+            if not isinstance(test_example, dict) or not is_grid(test_example.get("input")):
+                return "[missing_input]"
+
+            test_grid = grid_to_multiline_string(test_example["input"])
+            if not test_grid:
+                return "[invalid_grid]"
+
+            segments.append(f"<|im_start|>user\n{test_grid}<|im_end|><|im_start|>assistant\n")
+            return "".join(segments)
         except Exception:
             return "[prompt_error]"
 
@@ -251,6 +300,12 @@ def makeprompt(task: dict, style: str = "legacy") -> str:
 
 def output_to_string(output: str) -> str:
     """Extracts grid string from model output."""
+    raw_output = "" if output is None else str(output)
+    for sentinel in ("<|im_end|>", "<|im_start|>", "<|endoftext|>", "</s>"):
+        if sentinel in raw_output:
+            raw_output = raw_output.split(sentinel, 1)[0]
+    output = raw_output
+
     # First decode any letter symbols back to digits for robust parsing
     output = decode_symbols_in_text(output)
 
