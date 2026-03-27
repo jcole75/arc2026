@@ -30,6 +30,12 @@ NUMERIC_STACK_PACKAGES = (
 )
 DEFAULT_VENDOR_ROOT = Path("/tmp/arc2026_runtime_vendor")
 
+TORCH_WHEEL_PATTERNS = (
+    "torch-2.5.1*cu118-*.whl",
+    "torchvision-0.20.1*cu118-*.whl",
+    "torchaudio-2.5.1*cu118-*.whl",
+)
+
 
 def is_competition_rerun() -> bool:
     rerun_value = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()
@@ -118,6 +124,16 @@ def resolve_wheelhouse_root(owner: str | None = None) -> Path | None:
         if any(item.suffix == ".whl" for item in candidate.iterdir() if item.is_file()):
             return candidate
     return None
+
+
+def resolve_wheelhouse_torch_wheels(wheelhouse_root: Path) -> list[Path] | None:
+    wheels: list[Path] = []
+    for pattern in TORCH_WHEEL_PATTERNS:
+        matches = sorted(wheelhouse_root.glob(pattern))
+        if not matches:
+            return None
+        wheels.append(matches[-1])
+    return wheels
 
 
 def _pythonpath_with_vendor(vendor_root: Path | None) -> str:
@@ -222,6 +238,7 @@ def ensure_pascal_runtime(
 
     if wheelhouse_root is not None:
         print(f"Installing Kaggle runtime stack from wheelhouse: {wheelhouse_root}", flush=True)
+        torch_wheels = resolve_wheelhouse_torch_wheels(wheelhouse_root)
         torch_cmd = [
             sys.executable,
             "-m",
@@ -235,8 +252,20 @@ def ensure_pascal_runtime(
             "--no-index",
             "--find-links",
             str(wheelhouse_root),
-            *TORCH_PACKAGES,
         ]
+        if torch_wheels is None:
+            print(
+                "Wheelhouse torch wheels were not resolved by filename; falling back to package specs.",
+                flush=True,
+            )
+            torch_cmd.extend(TORCH_PACKAGES)
+        else:
+            print(
+                "Resolved wheelhouse torch wheels: "
+                + ", ".join(wheel.name for wheel in torch_wheels),
+                flush=True,
+            )
+            torch_cmd.extend(str(wheel) for wheel in torch_wheels)
         numeric_cmd = [
             sys.executable,
             "-m",
