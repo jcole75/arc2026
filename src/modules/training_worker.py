@@ -3993,6 +3993,12 @@ def main():
     p.add_argument("--focal_gamma_start", type=float, default=2.0)
     p.add_argument("--focal_gamma_end", type=float, default=2.0)
     p.add_argument("--focal_dice_weight", type=float, default=0.0)
+    p.add_argument("--tversky_alpha", type=float, default=0.7)
+    p.add_argument("--tversky_beta", type=float, default=0.3)
+    p.add_argument("--tversky_gamma", type=float, default=(4.0 / 3.0))
+    p.add_argument("--ghm_bins", type=int, default=30)
+    p.add_argument("--ghm_momentum", type=float, default=0.75)
+    p.add_argument("--cb_beta", type=float, default=0.999)
     # PolyLoss parameters
     p.add_argument("--poly_epsilon", type=float, default=0.0)
     p.add_argument("--poly_degree", type=int, default=1)
@@ -4390,13 +4396,15 @@ def main():
                     self.focal_gamma_start = args.focal_gamma_start
                     self.focal_gamma_end = args.focal_gamma_end
                     self.focal_dice_weight = args.focal_dice_weight
-                    self.tversky_alpha = args.tversky_alpha
-                    self.tversky_beta = args.tversky_beta
-                    self.tversky_gamma = args.tversky_gamma
-                    self.ghm_bins = args.ghm_bins
-                    self.ghm_momentum = args.ghm_momentum
-                    self.ghm = GradientHarmonizer(bins=self.ghm_bins, momentum=self.ghm_momentum)
-                    self.cb_beta = args.cb_beta
+                    self.tversky_alpha = float(getattr(args, "tversky_alpha", 0.7))
+                    self.tversky_beta = float(getattr(args, "tversky_beta", 0.3))
+                    self.tversky_gamma = float(getattr(args, "tversky_gamma", 4.0 / 3.0))
+                    self.ghm_bins = int(getattr(args, "ghm_bins", 30))
+                    self.ghm_momentum = float(getattr(args, "ghm_momentum", 0.75))
+                    self.ghm = None
+                    if self.loss_variant == "ghm":
+                        self.ghm = GradientHarmonizer(bins=self.ghm_bins, momentum=self.ghm_momentum)
+                    self.cb_beta = float(getattr(args, "cb_beta", 0.999))
                     self.eos_weight = args.eos_weight
                     self.position_weight_scheme = args.position_weight_scheme
                     self.position_weight_max = args.position_weight_max
