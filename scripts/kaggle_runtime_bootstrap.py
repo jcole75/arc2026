@@ -7,6 +7,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -136,6 +137,22 @@ def resolve_wheelhouse_torch_wheels(wheelhouse_root: Path) -> list[Path] | None:
     return wheels
 
 
+def _restore_wheel_filename(wheel_name: str) -> str:
+    return re.sub(r"-(\d+(?:\.\d+)+)(cu118)-", r"-\1+\2-", wheel_name, count=1)
+
+
+def materialize_installable_wheels(wheels: list[Path], destination: Path) -> list[Path]:
+    destination.mkdir(parents=True, exist_ok=True)
+    materialized: list[Path] = []
+    for wheel in wheels:
+        restored_name = _restore_wheel_filename(wheel.name)
+        target = destination / restored_name
+        if wheel.resolve() != target.resolve():
+            shutil.copy2(wheel, target)
+        materialized.append(target)
+    return materialized
+
+
 def _pythonpath_with_vendor(vendor_root: Path | None) -> str:
     path_parts: list[str] = []
     if vendor_root is not None:
@@ -260,12 +277,21 @@ def ensure_pascal_runtime(
             )
             torch_cmd.extend(TORCH_PACKAGES)
         else:
+            staged_wheels = materialize_installable_wheels(
+                torch_wheels,
+                vendor_root.parent / "arc2026_runtime_wheels",
+            )
             print(
                 "Resolved wheelhouse torch wheels: "
                 + ", ".join(wheel.name for wheel in torch_wheels),
                 flush=True,
             )
-            torch_cmd.extend(str(wheel) for wheel in torch_wheels)
+            print(
+                "Staged installable torch wheels: "
+                + ", ".join(wheel.name for wheel in staged_wheels),
+                flush=True,
+            )
+            torch_cmd.extend(str(wheel) for wheel in staged_wheels)
         numeric_cmd = [
             sys.executable,
             "-m",
