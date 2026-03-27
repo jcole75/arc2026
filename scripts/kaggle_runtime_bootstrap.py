@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Bootstrap the Kaggle runtime for ARC Prize 2026 notebooks."""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+DEFAULT_COMPETITION_SLUG = "arc-prize-2026-arc-agi-2"
+DEFAULT_MODEL_CONFIG_MODULES = "codet5_large,codet5_large_v3"
+DEFAULT_WHEELHOUSE_DATASET_ID = "jcole75/arc2026-p100-wheelhouse"
+DEFAULT_WHEELHOUSE_SLUG = "arc2026-p100-wheelhouse"
+DEFAULT_REQUIRED_ARCH = "sm_60"
+
+TORCH_PACKAGES = (
+    "torch==2.5.1+cu118",
+    "torchvision==0.20.1+cu118",
+    "torchaudio==2.5.1+cu118",
+)
+NUMERIC_STACK_PACKAGES = (
+    "numpy==2.2.2",
+    "scipy==1.15.3",
+    "scikit-learn==1.7.2",
+)
+DEFAULT_VENDOR_ROOT = Path("/tmp/arc2026_runtime_vendor")
+
+
+def is_competition_rerun() -> bool:
+    rerun_value = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()
+    return rerun_value in {"1", "true", "t", "yes", "y"}
+
+
+def resolve_owner() -> str:
+    return (os.getenv("ARC_KAGGLE_DATASET_OWNER") or os.getenv("KAGGLE_USERNAME") or "jcole75").strip()
+
+
+def resolve_competition_data_path(
+    slug: str = DEFAULT_COMPETITION_SLUG,
+    *,
+    rerun: bool | None = None,
+) -> str:
+    effective_rerun = is_competition_rerun() if rerun is None else bool(rerun)
+    split = "arc-agi_test_challenges.json" if effective_rerun else "arc-agi_evaluation_challenges.json"
+    candidates = [
+        Path("/kaggle/input") / slug / split,
+        Path("/kaggle/input/competitions") / slug / split,
+    ]
+    resolved = next((candidate for candidate in candidates if candidate.exists()), candidates[-1])
+    return str(resolved)
+
+
+def configure_environment() -> dict[str, Any]:
+    rerun = is_competition_rerun()
+    owner = resolve_owner()
+
+    os.environ["TEST_MODE"] = os.getenv("TEST_MODE", "false" if rerun else "true")
+    os.environ["DETECT_TEST_MODE_ID"] = os.getenv("DETECT_TEST_MODE_ID", "false")
+    os.environ["TOTAL_TIME_HOURS"] = os.getenv("TOTAL_TIME_HOURS", "12" if rerun else "0.5")
+
+    os.environ["TEST_MODE_NUM_TASKS"] = os.getenv("TEST_MODE_NUM_TASKS", "20")
+    os.environ["TEST_MODE_TTT_ITEMS"] = os.getenv("TEST_MODE_TTT_ITEMS", "60")
+    os.environ["TEST_MODE_INFERENCE_ITEMS"] = os.getenv("TEST_MODE_INFERENCE_ITEMS", "60")
+
+    os.environ["GLOBAL_TTT_ENABLED"] = os.getenv("GLOBAL_TTT_ENABLED", "true")
+    os.environ["USE_TPU"] = os.getenv("USE_TPU", "false")
+    os.environ["ARC_TORCH_OPTIMIZER"] = os.getenv("ARC_TORCH_OPTIMIZER", "adamw")
+
+    os.environ["SAVE_STEPS"] = os.getenv("SAVE_STEPS", "2000")
+    os.environ["GLOBAL_TTT_SAMPLES"] = os.getenv("GLOBAL_TTT_SAMPLES", "45000")
+    os.environ["GLOBAL_INF_SAMPLES"] = os.getenv("GLOBAL_INF_SAMPLES", "10000")
+    os.environ["SE"] = os.getenv("SE", "1")
+    os.environ["PRESERVE_FINETUNED_MODEL"] = os.getenv("PRESERVE_FINETUNED_MODEL", "false")
+    os.environ["SYMBOL_ENCODING_ENABLED"] = os.getenv("SYMBOL_ENCODING_ENABLED", "false")
+    os.environ["SYMBOL_ENCODING_SCHEME"] = os.getenv("SYMBOL_ENCODING_SCHEME", "letters")
+    os.environ["MODEL_CONFIG_MODULES"] = os.getenv("MODEL_CONFIG_MODULES", DEFAULT_MODEL_CONFIG_MODULES)
+    os.environ["ARC_DATA_PATH"] = os.getenv("ARC_DATA_PATH", resolve_competition_data_path(rerun=rerun))
+
+    return {
+        "owner": owner,
+        "is_competition_rerun": rerun,
+        "data_path": os.environ["ARC_DATA_PATH"],
+        "model_config_modules": os.environ["MODEL_CONFIG_MODULES"],
+        "test_mode": os.environ["TEST_MODE"],
+    }
+
+
+def _run_command(cmd: list[str]) -> None:
+    printable = " ".join(cmd)
+    print(f"[runtime-bootstrap] {printable}", flush=True)
+    subprocess.check_call(cmd)
+
+
+def resolve_wheelhouse_root(owner: str | None = None) -> Path | None:
+    effective_owner = (owner or resolve_owner()).strip() or "jcole75"
+    dataset_id = os.getenv("ARC_KAGGLE_WHEELHOUSE_DATASET", DEFAULT_WHEELHOUSE_DATASET_ID)
+    if "/" in dataset_id:
+        dataset_owner, slug = dataset_id.split("/", 1)
+    else:
+        dataset_owner = effective_owner
+        slug = dataset_id or DEFAULT_WHEELHOUSE_SLUG
+    candidates = [
+        Path("/kaggle/input") / slug,
+        Path("/kaggle/input/datasets") / effective_owner / slug,
+        Path("/kaggle/input/datasets") / dataset_owner / slug,
+    ]
+    for candidate in candidates:
+        if not candidate.exists():
+            continue
+        wheelhouse_dir = candidate / "wheelhouse"
+        if wheelhouse_dir.exists():
+            return wheelhouse_dir
+        if any(item.suffix == ".whl" for item in candidate.iterdir() if item.is_file()):
+            return candidate
+    return None
+
+
+def _pythonpath_with_vendor(vendor_root: Path | None) -> str:
+    path_parts: list[str] = []
+    if vendor_root is not None:
+        path_parts.append(str(vendor_root))
+    existing = os.environ.get("PYTHONPATH", "").strip()
+    if existing:
+        path_parts.append(existing)
+    return os.pathsep.join(path_parts)
+
+
+def _torch_runtime_summary(vendor_root: Path | None = None) -> dict[str, Any]:
+    probe = """
+import json
+
+import torch
+
+arch_list = list(getattr(torch.cuda, "get_arch_list", lambda: [])() or [])
+device = "no cuda"
+capability = None
+if torch.cuda.is_available():
+    device = torch.cuda.get_device_name(0)
+    capability = list(torch.cuda.get_device_capability(0))
+
+print(json.dumps({
+    "torch": torch.__version__,
+    "cuda": getattr(torch.version, "cuda", None),
+    "arch_list": arch_list,
+    "device": device,
+    "capability": capability,
+}))
+"""
+    env = os.environ.copy()
+    pythonpath = _pythonpath_with_vendor(vendor_root)
+    if pythonpath:
+        env["PYTHONPATH"] = pythonpath
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
+    )
+    stdout = result.stdout.strip().splitlines()
+    if not stdout:
+        raise RuntimeError("Torch runtime probe produced no output.")
+    summary = json.loads(stdout[-1])
+    capability = summary.get("capability")
+    if isinstance(capability, list):
+        summary["capability"] = tuple(capability)
+    return summary
+
+
+def torch_has_required_arch(required_arch: str = DEFAULT_REQUIRED_ARCH, vendor_root: Path | None = None) -> bool:
+    try:
+        summary = _torch_runtime_summary(vendor_root)
+    except Exception:
+        return False
+    return required_arch in set(summary["arch_list"])
+
+
+def _activate_vendor_runtime(vendor_root: Path) -> None:
+    vendor_str = str(vendor_root)
+    if vendor_str not in sys.path:
+        sys.path.insert(0, vendor_str)
+    os.environ["PYTHONPATH"] = _pythonpath_with_vendor(vendor_root)
+    importlib.invalidate_caches()
+
+
+def ensure_pascal_runtime(
+    *,
+    owner: str | None = None,
+    required_arch: str = DEFAULT_REQUIRED_ARCH,
+    allow_internet: bool | None = None,
+) -> dict[str, Any]:
+    vendor_root = Path(os.getenv("ARC_KAGGLE_VENDOR_ROOT", str(DEFAULT_VENDOR_ROOT)))
+
+    if vendor_root.exists() and torch_has_required_arch(required_arch, vendor_root):
+        _activate_vendor_runtime(vendor_root)
+        summary = _torch_runtime_summary(vendor_root)
+        print(
+            f"Runtime already supports {required_arch}: torch={summary['torch']} "
+            f"cuda={summary['cuda']} archs={summary['arch_list']}",
+            flush=True,
+        )
+        return {"changed": False, "install_source": str(vendor_root), **summary}
+
+    effective_owner = owner or resolve_owner()
+    wheelhouse_root = resolve_wheelhouse_root(effective_owner)
+    internet_allowed = (not is_competition_rerun()) if allow_internet is None else bool(allow_internet)
+
+    if wheelhouse_root is None and not internet_allowed:
+        raise FileNotFoundError(
+            "P100 wheelhouse dataset not mounted and internet installs are unavailable for this run."
+        )
+
+    if vendor_root.exists():
+        print(f"Removing stale vendor runtime: {vendor_root}", flush=True)
+        shutil.rmtree(vendor_root)
+    vendor_root.mkdir(parents=True, exist_ok=True)
+
+    if wheelhouse_root is not None:
+        print(f"Installing Kaggle runtime stack from wheelhouse: {wheelhouse_root}", flush=True)
+        torch_cmd = [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--no-cache-dir",
+            "--upgrade",
+            "--ignore-installed",
+            "--target",
+            str(vendor_root),
+            "--no-index",
+            "--find-links",
+            str(wheelhouse_root),
+            *TORCH_PACKAGES,
+        ]
+        numeric_cmd = [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--no-cache-dir",
+            "--upgrade",
+            "--ignore-installed",
+            "--target",
+            str(vendor_root),
+            "--no-index",
+            "--find-links",
+            str(wheelhouse_root),
+            *NUMERIC_STACK_PACKAGES,
+        ]
+        install_source = str(wheelhouse_root)
+    else:
+        print("Installing Kaggle runtime stack from PyTorch/PyPI indexes.", flush=True)
+        torch_cmd = [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--no-cache-dir",
+            "--upgrade",
+            "--ignore-installed",
+            "--target",
+            str(vendor_root),
+            *TORCH_PACKAGES,
+            "--index-url",
+            "https://download.pytorch.org/whl/cu118",
+        ]
+        numeric_cmd = [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--no-cache-dir",
+            "--upgrade",
+            "--ignore-installed",
+            "--target",
+            str(vendor_root),
+            *NUMERIC_STACK_PACKAGES,
+        ]
+        install_source = "internet"
+
+    _run_command(torch_cmd)
+    _run_command(numeric_cmd)
+    _activate_vendor_runtime(vendor_root)
+
+    summary = _torch_runtime_summary(vendor_root)
+    if required_arch not in set(summary["arch_list"]):
+        raise RuntimeError(
+            f"Installed runtime still lacks {required_arch}. "
+            f"torch={summary['torch']} cuda={summary['cuda']} archs={summary['arch_list']}"
+        )
+
+    print(
+        f"Installed compatible runtime: torch={summary['torch']} cuda={summary['cuda']} "
+        f"device={summary['device']} capability={summary['capability']}",
+        flush=True,
+    )
+    return {"changed": True, "install_source": install_source, **summary}

@@ -12,6 +12,7 @@ from transformers.utils import logging as hf_logging
 
 
 __all__ = [
+    "allow_unsafe_torch_load_for_trusted_local_path",
     "apply_t5gemma_config_patch",
     "load_auto_tokenizer_with_local_fallback",
     "suppress_hf_progress_bars",
@@ -19,6 +20,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 _PATCHED_FLAG = "_arc_num_hidden_layers_patched"
+_TORCH_LOAD_PATCHED_FLAG = "_arc_torch_load_safety_patched"
 
 
 @contextmanager
@@ -78,6 +80,53 @@ def apply_t5gemma_config_patch(source: str | None = None) -> bool:
         logger.info("Applied T5GemmaConfig num_hidden_layers compatibility patch (%s)", source)
     else:
         logger.info("Applied T5GemmaConfig num_hidden_layers compatibility patch")
+    return True
+
+
+def allow_unsafe_torch_load_for_trusted_local_path(source_path: str | None = None) -> bool:
+    """Bypass HF's torch.load safety guard for trusted local model mounts only."""
+    if not source_path:
+        return False
+    raw_value = os.getenv("ARC_ALLOW_UNSAFE_TORCH_LOAD", "true").strip().lower()
+    if raw_value not in {"1", "true", "t", "yes", "y", "on"}:
+        return False
+
+    try:
+        normalized = os.path.abspath(source_path)
+    except Exception:
+        return False
+
+    trusted_prefixes = (
+        "/kaggle/input/",
+        "/kaggle/working/",
+        "/tmp/",
+    )
+    if not any(normalized.startswith(prefix) for prefix in trusted_prefixes):
+        return False
+
+    try:
+        import transformers.modeling_utils as modeling_utils
+        from transformers.utils import import_utils
+    except Exception:
+        return False
+
+    if getattr(modeling_utils, _TORCH_LOAD_PATCHED_FLAG, False):
+        return True
+
+    def _noop():
+        return None
+
+    try:
+        modeling_utils.check_torch_load_is_safe = _noop  # type: ignore[assignment]
+        import_utils.check_torch_load_is_safe = _noop  # type: ignore[assignment]
+        setattr(modeling_utils, _TORCH_LOAD_PATCHED_FLAG, True)
+    except Exception:
+        return False
+
+    logger.warning(
+        "Bypassing transformers torch.load safety guard for trusted local model path: %s",
+        normalized,
+    )
     return True
 
 

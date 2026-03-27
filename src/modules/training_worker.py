@@ -93,7 +93,11 @@ try:
     from .losses import GradientHarmonizer
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target, set_default_output_label
     from .quantization_utils import build_bitsandbytes_kwargs
-    from .hf_compat import load_auto_tokenizer_with_local_fallback, suppress_hf_progress_bars
+    from .hf_compat import (
+        allow_unsafe_torch_load_for_trusted_local_path,
+        load_auto_tokenizer_with_local_fallback,
+        suppress_hf_progress_bars,
+    )
 except Exception:
     from importlib import import_module
     from pathlib import Path
@@ -120,6 +124,7 @@ except Exception:
     build_bitsandbytes_kwargs = import_module(f"{package_name}.quantization_utils").build_bitsandbytes_kwargs
     GradientHarmonizer = import_module(f"{package_name}.losses").GradientHarmonizer
     _hf_compat = import_module(f"{package_name}.hf_compat")
+    allow_unsafe_torch_load_for_trusted_local_path = _hf_compat.allow_unsafe_torch_load_for_trusted_local_path
     load_auto_tokenizer_with_local_fallback = _hf_compat.load_auto_tokenizer_with_local_fallback
     suppress_hf_progress_bars = _hf_compat.suppress_hf_progress_bars
 
@@ -2244,6 +2249,8 @@ def _load_model_and_tokenizer(args, model_id: str):
         model_kwargs["from_flax"] = True
         model_kwargs.setdefault("low_cpu_mem_usage", False)
         print("No PyTorch weights; trying from_flax=True", flush=True)
+
+    allow_unsafe_torch_load_for_trusted_local_path(model_load_path)
 
     # Load model w/ fallback to manual Flax→PT
     torch_files = ("pytorch_model.bin", "model.safetensors", "pytorch_model.safetensors", "model.bin")

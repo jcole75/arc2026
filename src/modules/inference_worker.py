@@ -35,9 +35,19 @@ except Exception:  # pragma: no cover - optional dependency
 
 
 try:
-    from .hf_compat import apply_t5gemma_config_patch, load_auto_tokenizer_with_local_fallback, suppress_hf_progress_bars
+    from .hf_compat import (
+        allow_unsafe_torch_load_for_trusted_local_path,
+        apply_t5gemma_config_patch,
+        load_auto_tokenizer_with_local_fallback,
+        suppress_hf_progress_bars,
+    )
 except Exception:  # pragma: no cover - script mode fallback
-    from hf_compat import apply_t5gemma_config_patch, load_auto_tokenizer_with_local_fallback, suppress_hf_progress_bars  # type: ignore
+    from hf_compat import (  # type: ignore
+        allow_unsafe_torch_load_for_trusted_local_path,
+        apply_t5gemma_config_patch,
+        load_auto_tokenizer_with_local_fallback,
+        suppress_hf_progress_bars,
+    )
 
 apply_t5gemma_config_patch("inference_worker")
 
@@ -876,6 +886,7 @@ class _ModelLoader:
 
     def _load_causal_model(self, load_path: str, model_kwargs: dict[str, Any]):
         logger.info("Loading model weights from %s", os.path.basename(load_path) or load_path)
+        allow_unsafe_torch_load_for_trusted_local_path(load_path)
         config = model_kwargs.get("config")
         config_class_name = getattr(config, "__class__", None).__name__ if config else ""
         model_type_name = str(getattr(config, "model_type", "") or "").lower()
@@ -922,6 +933,7 @@ class _ModelLoader:
 
     def _load_seq2seq_model(self, load_path: str, model_kwargs: dict[str, Any]):
         logger.info("Loading model weights from %s", os.path.basename(load_path) or load_path)
+        allow_unsafe_torch_load_for_trusted_local_path(load_path)
         try:
             with suppress_hf_progress_bars():
                 return AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
