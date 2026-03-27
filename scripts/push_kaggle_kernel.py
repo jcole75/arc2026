@@ -39,6 +39,20 @@ def parse_args() -> argparse.Namespace:
         dest="dataset_sources",
         help="Dataset source id in owner/slug form. Repeat for multiple sources.",
     )
+    parser.add_argument(
+        "--kernel-source",
+        action="append",
+        dest="kernel_sources",
+        help="Kernel source id in owner/slug form. Repeat for multiple sources.",
+    )
+    parser.add_argument(
+        "--model-source",
+        action="append",
+        dest="model_sources",
+        help="Model source id in owner/model/framework/instance/version form. Repeat for multiple sources.",
+    )
+    parser.add_argument("--machine-shape", default=None, help="Optional Kaggle machine shape override.")
+    parser.add_argument("--no-default-datasets", action="store_true", help="Do not attach the default code/model datasets.")
     parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
     parser.add_argument("--tpu", action="store_true", help="Enable TPU in kernel metadata.")
     parser.add_argument("--offline", action="store_true", help="Disable internet access in kernel metadata.")
@@ -67,7 +81,10 @@ def main() -> int:
         kernel_id=args.kernel_id,
         title=args.title,
         competition_sources=args.competition_sources or [DEFAULT_COMPETITION_SOURCE],
-        dataset_sources=args.dataset_sources or [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES],
+        dataset_sources=args.dataset_sources or ([] if args.no_default_datasets else [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]),
+        kernel_sources=args.kernel_sources or [],
+        model_sources=args.model_sources or [],
+        machine_shape=args.machine_shape,
         enable_gpu=not args.cpu and not args.tpu,
         enable_tpu=args.tpu,
         enable_internet=not args.offline,

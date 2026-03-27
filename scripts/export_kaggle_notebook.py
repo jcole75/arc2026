@@ -60,6 +60,9 @@ def export_kernel_bundle(
     title: str,
     competition_sources: list[str],
     dataset_sources: list[str],
+    kernel_sources: list[str],
+    model_sources: list[str],
+    machine_shape: str | None,
     enable_gpu: bool,
     enable_tpu: bool,
     enable_internet: bool,
@@ -96,9 +99,11 @@ def export_kernel_bundle(
         "enable_internet": "true" if enable_internet else "false",
         "dataset_sources": dataset_sources,
         "competition_sources": competition_sources,
-        "kernel_sources": [],
-        "model_sources": [],
+        "kernel_sources": kernel_sources,
+        "model_sources": model_sources,
     }
+    if machine_shape:
+        metadata["machine_shape"] = machine_shape
     (bundle_path / "kernel-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     return bundle_path
 
@@ -121,6 +126,20 @@ def parse_args() -> argparse.Namespace:
         dest="dataset_sources",
         help="Dataset source id in owner/slug form. Repeat for multiple sources.",
     )
+    parser.add_argument(
+        "--kernel-source",
+        action="append",
+        dest="kernel_sources",
+        help="Kernel source id in owner/slug form. Repeat for multiple sources.",
+    )
+    parser.add_argument(
+        "--model-source",
+        action="append",
+        dest="model_sources",
+        help="Model source id in owner/model/framework/instance/version form. Repeat for multiple sources.",
+    )
+    parser.add_argument("--machine-shape", default=None, help="Optional Kaggle machine shape override.")
+    parser.add_argument("--no-default-datasets", action="store_true", help="Do not attach the default code/model datasets.")
     parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
     parser.add_argument("--tpu", action="store_true", help="Enable TPU in kernel metadata.")
     parser.add_argument("--offline", action="store_true", help="Disable internet access in kernel metadata.")
@@ -135,7 +154,9 @@ def main() -> int:
         print(f"❌ Source not found: {source}")
         return 1
 
-    dataset_sources = args.dataset_sources or [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]
+    dataset_sources = args.dataset_sources or []
+    if not args.no_default_datasets and not dataset_sources:
+        dataset_sources = [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]
     competition_sources = args.competition_sources or [DEFAULT_COMPETITION_SOURCE]
     bundle_path = export_kernel_bundle(
         source=source,
@@ -144,6 +165,9 @@ def main() -> int:
         title=args.title,
         competition_sources=competition_sources,
         dataset_sources=dataset_sources,
+        kernel_sources=args.kernel_sources or [],
+        model_sources=args.model_sources or [],
+        machine_shape=args.machine_shape,
         enable_gpu=not args.cpu and not args.tpu,
         enable_tpu=args.tpu,
         enable_internet=not args.offline,
