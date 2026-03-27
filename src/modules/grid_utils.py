@@ -128,20 +128,27 @@ def grid_to_string(grid: list[list[int]]) -> str:
         return ""
 
 
-def _grid_rows_to_strings(grid: list[list[int]]) -> list[str]:
+def _grid_rows_to_strings(grid: list[list[int]], *, encode_symbols: bool = True) -> list[str]:
     """Return each row as a compact string (without spaces between cells)."""
     if not is_grid(grid):
         return []
     try:
-        return ["".join(_encode_symbol(cell) for cell in row) for row in grid]
+        if encode_symbols:
+            return ["".join(_encode_symbol(cell) for cell in row) for row in grid]
+        return ["".join(str(int(cell)) for cell in row) for row in grid]
     except Exception:
         return []
 
 
-def grid_to_multiline_string(grid: list[list[int]]) -> str:
+def grid_to_multiline_string(grid: list[list[int]], *, encode_symbols: bool = True) -> str:
     """Return a grid as newline-delimited compact rows."""
-    rows = _grid_rows_to_strings(grid)
+    rows = _grid_rows_to_strings(grid, encode_symbols=encode_symbols)
     return "\n".join(rows) if rows else ""
+
+
+def grid_to_nvarc_string(grid: list[list[int]]) -> str:
+    """Return a grid using the exact raw-digit newline format from the NVARC notebook."""
+    return grid_to_multiline_string(grid, encode_symbols=False)
 
 
 def prompt_style_uses_compact_suffix(style: str | None) -> bool:
@@ -231,8 +238,8 @@ def makeprompt(task: dict, style: str = "legacy") -> str:
             for example in train_examples:
                 if not isinstance(example, dict) or not is_grid(example.get("input")) or not is_grid(example.get("output")):
                     continue
-                user_grid = grid_to_multiline_string(example["input"])
-                assistant_grid = grid_to_multiline_string(example["output"])
+                user_grid = grid_to_nvarc_string(example["input"])
+                assistant_grid = grid_to_nvarc_string(example["output"])
                 if not user_grid or not assistant_grid:
                     continue
                 valid_count += 1
@@ -248,7 +255,7 @@ def makeprompt(task: dict, style: str = "legacy") -> str:
             if not isinstance(test_example, dict) or not is_grid(test_example.get("input")):
                 return "[missing_input]"
 
-            test_grid = grid_to_multiline_string(test_example["input"])
+            test_grid = grid_to_nvarc_string(test_example["input"])
             if not test_grid:
                 return "[invalid_grid]"
 

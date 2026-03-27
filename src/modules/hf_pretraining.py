@@ -12,7 +12,7 @@ except ImportError:  # pragma: no cover - handled by caller
     load_dataset = None  # type: ignore
 
 from .grid_utils import (
-    grid_to_multiline_string,
+    grid_to_nvarc_string,
     grid_to_string,
     is_grid,
     makeprompt,
@@ -358,7 +358,7 @@ class ArcJsonFormatter:
                 if not is_grid(target_grid):
                     continue
                 if self.prompt_format == "nvarc_chat":
-                    target = f"{grid_to_multiline_string(target_grid)}<|im_end|>"
+                    target = f"{grid_to_nvarc_string(target_grid)}<|im_end|>"
                 else:
                     target = " " + output_prefix(target_grid) + grid_to_string(target_grid) + "."
                 record = {

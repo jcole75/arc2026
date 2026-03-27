@@ -2961,8 +2961,53 @@ def _prep_dream(args, tokenizer):
 
 
 def _prep_causal(args, tokenizer):
+    def _find_subsequence(tokens: list[int], pattern: list[int], start: int = 0) -> int:
+        limit = len(tokens) - len(pattern) + 1
+        for idx in range(start, max(limit, start)):
+            if tokens[idx : idx + len(pattern)] == pattern:
+                return idx
+        return -1
+
+    def _build_nvarc_labels(token_ids: list[int], assistant_prefix: list[int], im_end: list[int]) -> list[int]:
+        labels = [-100] * len(token_ids)
+        pos = 0
+        kept_tokens = 0
+        while True:
+            start = _find_subsequence(token_ids, assistant_prefix, pos)
+            if start < 0:
+                break
+            content_start = start + len(assistant_prefix)
+            end = _find_subsequence(token_ids, im_end, content_start)
+            if end < 0:
+                break
+            content_end = end + len(im_end)
+            labels[content_start:content_end] = token_ids[content_start:content_end]
+            kept_tokens += content_end - content_start
+            pos = content_end
+        if kept_tokens == 0:
+            raise RuntimeError("No assistant completion tokens found in NVARC training example.")
+        return labels
+
     def fn(ex):
         inp, tgt = ex["prompt"], ex["correct_answer"]
+        if getattr(args, "prompt_style", "").lower() == "nvarc_chat":
+            texts: list[str] = []
+            for p, t in zip(inp, tgt, strict=False):
+                prompt_text = p if isinstance(p, str) else ("" if p is None else str(p))
+                target_text = t if isinstance(t, str) else ("" if t is None else str(t))
+                texts.append(f"{prompt_text}{target_text}")
+
+            model_in = tokenizer(texts, max_length=args.max_length, truncation=True, padding=False)
+            assistant_prefix = tokenizer.encode("<|im_start|>assistant\n", add_special_tokens=False)
+            im_end = tokenizer.encode("<|im_end|>", add_special_tokens=False)
+            if not assistant_prefix or not im_end:
+                raise RuntimeError("Could not resolve Qwen assistant or im_end token sequences.")
+            model_in["labels"] = [
+                _build_nvarc_labels(ids, assistant_prefix, im_end) for ids in model_in["input_ids"]
+            ]
+            model_in["is_refine"] = [0] * len(texts)
+            return model_in
+
         texts, plen, flags = [], [], []
         for p, t in zip(inp, tgt, strict=False):
             combo, pfx, is_ref = prepare_causal_prompt_with_target(p, t)

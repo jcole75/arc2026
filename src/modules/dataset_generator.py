@@ -41,7 +41,7 @@ from . import config
 from .augmentation_framework import get_n_augs_flexible
 from .config import SYMBOL_ENCODING, debug_print, verbose_print
 from .grid_utils import (
-    grid_to_multiline_string,
+    grid_to_nvarc_string,
     grid_to_string,
     is_grid,
     makeprompt,
@@ -287,7 +287,7 @@ def make_datasets(
                             ]
                             target_str = "\n".join(rows)
                         elif prompt_style == "nvarc_chat":
-                            target_str = f"{grid_to_multiline_string(held_out_example['output'])}<|im_end|>"
+                            target_str = f"{grid_to_nvarc_string(held_out_example['output'])}<|im_end|>"
                         else:
                             target_str = (
                                 " "

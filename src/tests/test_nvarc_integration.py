@@ -32,6 +32,29 @@ def test_makeprompt_nvarc_chat_format():
     assert prompt == expected
 
 
+def test_makeprompt_nvarc_chat_ignores_symbol_encoding(monkeypatch):
+    import src.modules.grid_utils as grid_utils
+
+    monkeypatch.setitem(grid_utils.SYMBOL_ENCODING, "enabled", True)
+    monkeypatch.setitem(grid_utils.SYMBOL_ENCODING, "scheme", "letters")
+
+    task = {
+        "train": [
+            {"input": [[1, 2]], "output": [[3, 4]]},
+        ],
+        "test": [
+            {"input": [[5, 6]]},
+        ],
+    }
+
+    prompt = grid_utils.makeprompt(task, style="nvarc_chat")
+    assert "12" in prompt
+    assert "34" in prompt
+    assert "56" in prompt
+    assert "bc" not in prompt
+    assert "de" not in prompt
+
+
 def test_output_to_grid_truncates_chat_sentinels():
     text = "43\n21<|im_end|><|im_start|>user\n999\n999"
     assert output_to_grid(text) == [[4, 3], [2, 1]]

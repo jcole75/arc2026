@@ -54,7 +54,7 @@ apply_t5gemma_config_patch("inference_worker")
 try:
     from . import config
     from .grid_utils import (
-        grid_to_multiline_string,
+        grid_to_nvarc_string,
         grid_to_string,
         is_grid,
         makeprompt,
@@ -80,7 +80,7 @@ except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import config
     from grid_utils import (
-        grid_to_multiline_string,
+        grid_to_nvarc_string,
         grid_to_string,
         is_grid,
         makeprompt,
@@ -2223,7 +2223,7 @@ def _extract_expected_output(task: dict, prompt_style: str = "legacy") -> tuple[
                     rows = [row for row in grid_to_string(target).split(" ") if row]
                     text_repr = "\n".join(rows) if rows else None
                 elif prompt_style == "nvarc_chat":
-                    rows = grid_to_multiline_string(target)
+                    rows = grid_to_nvarc_string(target)
                     text_repr = f"{rows}<|im_end|>" if rows else None
                 else:
                     text_repr = f"{output_prefix(target)}{grid_to_string(target)}"
