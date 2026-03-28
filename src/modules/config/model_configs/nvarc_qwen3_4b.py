@@ -47,6 +47,24 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
+def _env_optimizer(name: str, default: str) -> str:
+    raw = _env_lookup(name)
+    text = str(raw or default).strip().lower()
+    if text == "adamw_torch":
+        return "adamw"
+    if text in {"adamw", "muon", "adamuon", "adafactor"}:
+        return text
+    return default
+
+
+def _env_scheduler(name: str, default: str) -> str:
+    raw = _env_lookup(name)
+    text = str(raw or default).strip().lower()
+    if text in {"linear", "cosine", "cosine_with_restarts", "polynomial", "constant", "constant_with_warmup", "inverse_sqrt", "reduce_lr_on_plateau"}:
+        return text
+    return default
+
+
 def _iter_candidate_roots(candidate: str | None):
     if not candidate:
         return
@@ -115,13 +133,15 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 2e-5,
-        "weight_decay": 0.0,
+        "learning_rate": _env_float("NVARC_LEARNING_RATE", 2e-5),
+        "weight_decay": _env_float("NVARC_WEIGHT_DECAY", 0.0),
+        "optimizer": _env_optimizer("NVARC_OPTIM", "adamw"),
+        "lr_scheduler_type": _env_scheduler("NVARC_LR_SCHEDULER_TYPE", "cosine"),
         "num_train_epochs": 1,
         "train_batch_size": 1,
         "per_device_train_batch_size": 1,
         "gradient_accumulation_steps": 1,
-        "gradient_checkpointing": True,
+        "gradient_checkpointing": _env_bool("NVARC_USE_GRADIENT_CHECKPOINTING", True),
         "use_bf16": False,
         "use_fp16": False,
         "max_length": 3072,
@@ -132,6 +152,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "save_steps": 2000,
         "save_strategy": "no",
         "use_torch_compile": False,
+        "label_smoothing": 0.0,
+        "loss_variant": "standard",
         "early_stopping": {
             "enabled": _env_bool("NVARC_EARLY_STOP_ENABLED", True),
             "accuracy_pct_target": _env_float("NVARC_EARLY_STOP_ACCURACY", 100.0),
@@ -139,9 +161,9 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "lora": {
             "enabled": True,
-            "r": 64,
-            "alpha": 64,
-            "dropout": 0.0,
+            "r": _env_int("NVARC_LORA_R", 64),
+            "alpha": _env_float("NVARC_LORA_ALPHA", 64.0),
+            "dropout": _env_float("NVARC_LORA_DROPOUT", 0.0),
             "bias": "none",
             "task_type": "causal_lm",
             "target_modules": [

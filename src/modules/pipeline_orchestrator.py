@@ -32,11 +32,11 @@ from .dataset_generator import make_datasets, prep_ttt_dataset
 from .distributed_executor import predict_distributed, train_distributed
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid, prompt_style_uses_compact_suffix
-from .giotti import (
-    GiottiSettings,
-    build_giotti_inference_payload,
-    build_giotti_ttt_items,
-    is_giotti_enabled,
+from .giotto import (
+    GiottoSettings,
+    build_giotto_inference_payload,
+    build_giotto_ttt_items,
+    is_giotto_enabled,
 )
 from .pretraining_loader import PretrainingLoadError, load_pretraining_records
 from .refine_utils import (
@@ -1347,12 +1347,14 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
     settings["prompt_refine_prefix"] = refine_prefix
     settings["prompt_format"] = prompt_format
     inference_block = model_settings.get("inference") if isinstance(model_settings, dict) else {}
-    giotti_cfg = inference_block.get("giotti") if isinstance(inference_block, dict) else None
-    if isinstance(giotti_cfg, dict) and giotti_cfg:
-        settings["giotti"] = copy.deepcopy(giotti_cfg)
-        settings["giotti_enabled"] = bool(giotti_cfg.get("enabled"))
-        settings["disable_task_sharding"] = bool(giotti_cfg.get("disable_task_sharding", True))
-        settings["force_single_worker"] = bool(giotti_cfg.get("force_single_worker", True))
+    giotto_cfg = None
+    if isinstance(inference_block, dict):
+        giotto_cfg = inference_block.get("giotto") or inference_block.get("giotti")
+    if isinstance(giotto_cfg, dict) and giotto_cfg:
+        settings["giotto"] = copy.deepcopy(giotto_cfg)
+        settings["giotto_enabled"] = bool(giotto_cfg.get("enabled"))
+        settings["disable_task_sharding"] = bool(giotto_cfg.get("disable_task_sharding", True))
+        settings["force_single_worker"] = bool(giotto_cfg.get("force_single_worker", True))
 
     solutions_path = get_solutions_path(config.DATA_PATH)
     if solutions_path:
@@ -3015,7 +3017,7 @@ def _build_train_args(
         for k in [
             "learning_rate", "weight_decay", "num_train_epochs", "gradient_accumulation_steps",
             "logging_steps", "dataloader_num_workers", "trainable_layer_patterns", "label_smoothing",
-            "loss_variant", "focal_gamma", "focal_alpha", "eos_weight", "position_weight_scheme",
+            "loss_variant", "optimizer", "lr_scheduler_type", "focal_gamma", "focal_alpha", "eos_weight", "position_weight_scheme",
             "position_weight_max", "per_device_eval_batch_size", "pretraining_objective",
             "pretraining_objective_settings",
         ] if mc.get(k, "training") is not None
@@ -3266,8 +3268,8 @@ def _sanitize_task_dirname(task_key: str) -> str:
     return sanitized[:120] or "task"
 
 
-def _build_giotti_reload_path(task_key: str, run_num: int) -> str:
-    root = f"{config.RELOAD_PATH}_giotti"
+def _build_giotto_reload_path(task_key: str, run_num: int) -> str:
+    root = f"{config.RELOAD_PATH}_giotto"
     return os.path.join(root, f"run_{run_num + 1}", _sanitize_task_dirname(task_key))
 
 
@@ -3276,9 +3278,9 @@ def _task_seed(task_key: str, run_num: int, extra: int = 0) -> int:
     return int((run_num + 1) * 100_003 + base + extra)
 
 
-def _run_giotti_task_ttt(
+def _run_giotto_task_ttt(
     mc: ModelContext,
-    giotti_settings: GiottiSettings,
+    giotto_settings: GiottoSettings,
     task_key: str,
     run_num: int,
     train_ds,
@@ -3292,11 +3294,11 @@ def _run_giotti_task_ttt(
         enable_tf=False,
         phase="ttt",
     )
-    reload_path = _build_giotti_reload_path(task_key, run_num)
+    reload_path = _build_giotto_reload_path(task_key, run_num)
     os.makedirs(os.path.dirname(reload_path), exist_ok=True)
     batch_size = int(args.get("per_device_train_batch_size", 1) or 1)
     grad_accum = int(args.get("gradient_accumulation_steps", 1) or 1)
-    attempts = max(1, giotti_settings.oom_retries + 1)
+    attempts = max(1, giotto_settings.oom_retries + 1)
     last_error: Exception | None = None
     for attempt_idx in range(attempts):
         args["per_device_train_batch_size"] = batch_size
@@ -3318,7 +3320,7 @@ def _run_giotti_task_ttt(
             next_batch = max(1, batch_size // 2)
             grad_accum = max(1, grad_accum * 2)
             print(
-                f"[Giotti] OOM during task-local TTT for {task_key}; "
+                f"[Giotto] OOM during task-local TTT for {task_key}; "
                 f"retrying with batch_size={next_batch}, grad_accum={grad_accum}"
             )
             batch_size = next_batch
@@ -3328,7 +3330,7 @@ def _run_giotti_task_ttt(
     return mc.model_path, None
 
 
-def _run_giotti_mode(
+def _run_giotto_mode(
     runtime,
     tasks,
     state,
@@ -3339,11 +3341,11 @@ def _run_giotti_mode(
     current_model_settings: dict[str, Any],
     active_task_keys: list[str],
 ) -> list[str]:
-    giotti_settings = GiottiSettings.from_model_settings(mc.settings)
+    giotto_settings = GiottoSettings.from_model_settings(mc.settings)
     print(
-        f"\n🎯 Giotti Mode: {len(active_task_keys)} task(s), "
-        f"{giotti_settings.generation_num_views} augmented views, "
-        f"beam={giotti_settings.generation_beam_size}"
+        f"\n🎯 Giotto Mode: {len(active_task_keys)} task(s), "
+        f"{giotto_settings.generation_num_views} augmented views, "
+        f"beam={giotto_settings.generation_beam_size}"
     )
     run_logger = runtime.run_logger
     session_logger = runtime.session_logger
@@ -3353,8 +3355,8 @@ def _run_giotti_mode(
 
     for run_num in range(mc.self_ensemble_runs):
         if (time.time() - start_time + config.BUFFER_TIME) >= config.TOTAL_TIME:
-            print(f"Time limit during Giotti run {run_num + 1}. Stopping.", file=sys.stderr)
-            break
+                print(f"Time limit during Giotto run {run_num + 1}. Stopping.", file=sys.stderr)
+                break
 
         state.per_run_predictions[model_idx][run_num] = {k: [] for k in all_task_keys_for_submission}
         run_start = time.time()
@@ -3370,14 +3372,14 @@ def _run_giotti_mode(
 
         for task_pos, task_key in enumerate(list(active_task_keys), start=1):
             if (time.time() - start_time + config.BUFFER_TIME) >= config.TOTAL_TIME:
-                print(f"Time limit during Giotti task {task_key}. Stopping.", file=sys.stderr)
+                print(f"Time limit during Giotto task {task_key}. Stopping.", file=sys.stderr)
                 break
             task = all_task_data.get(task_key)
             if not isinstance(task, dict):
                 continue
-            print(f"[Giotti] Task {task_pos}/{len(active_task_keys)}: {task_key}")
+            print(f"[Giotto] Task {task_pos}/{len(active_task_keys)}: {task_key}")
             task_seed = _task_seed(task_key, run_num)
-            ttt_items = build_giotti_ttt_items(task, giotti_settings, task_key=task_key, seed=task_seed)
+            ttt_items = build_giotto_ttt_items(task, giotto_settings, task_key=task_key, seed=task_seed)
             run_stats["ttt_items"] += len(ttt_items)
             train_ds = _prep_ttt_dataset(ttt_items)
             model_for_run = mc.model_path
@@ -3392,11 +3394,11 @@ def _run_giotti_mode(
                 }
             else:
                 if train_ds is not None and len(train_ds) > 0:
-                    model_for_run, _task_metrics = _run_giotti_task_ttt(mc, giotti_settings, task_key, run_num, train_ds)
+                    model_for_run, _task_metrics = _run_giotto_task_ttt(mc, giotto_settings, task_key, run_num, train_ds)
                 inf_payload = {
-                    task_key: build_giotti_inference_payload(
+                    task_key: build_giotto_inference_payload(
                         task,
-                        giotti_settings,
+                        giotto_settings,
                         seed=_task_seed(task_key, run_num, extra=1_000_003),
                     )
                 }
@@ -3435,7 +3437,7 @@ def _run_giotti_mode(
                     {
                         "model": mc.model_basename,
                         "run": run_num + 1,
-                        "stage": "giotti_post_scoring",
+                        "stage": "giotto_post_scoring",
                         "filtered_correct": filt.get("filtered_correct", 0),
                         "filtered_total": filt.get("filtered_total", 0),
                         "remaining_correct": filt.get("remaining_correct", 0),
@@ -4704,11 +4706,11 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
 
     # ---- Optional task grouping ----
     model_task_groups, _grouping_total = _prepare_task_groups(active_task_keys, mc.task_group_size)
-    giotti_mode_enabled = is_giotti_enabled(current_model_settings)
+    giotto_mode_enabled = is_giotto_enabled(current_model_settings)
 
     # ---- Execution modes ----
-    if giotti_mode_enabled:
-        active_task_keys = _run_giotti_mode(
+    if giotto_mode_enabled:
+        active_task_keys = _run_giotto_mode(
             runtime,
             tasks,
             state,

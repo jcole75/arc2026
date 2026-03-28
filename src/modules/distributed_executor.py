@@ -460,6 +460,8 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "gradient_accumulation_steps",
         "learning_rate",
         "weight_decay",
+        "optimizer",
+        "lr_scheduler_type",
         "warmup_ratio",
         "save_steps",
         "save_strategy",
@@ -821,6 +823,8 @@ def predict_distributed_gpu(
         raise RuntimeError(f"PyTorch CUDA inference unavailable: {runtime_issue}")
     world_size = torch.cuda.device_count() if torch else 0
     num_workers = max(1, world_size)
+    if settings.get("force_single_worker"):
+        num_workers = 1
     print(f"Detected up to {num_workers} GPU worker(s) for {os.path.basename(model_path)}. Total keys: {len(keys)}")
     _print_inference_runtime_overview(settings, num_workers)
     elapsed = time.time() - START_TIME
@@ -858,13 +862,15 @@ def predict_distributed_gpu(
         return max(cost_candidates) if cost_candidates else 1
 
     work_items = []
+    disable_task_sharding = bool(settings.get("disable_task_sharding"))
+
     for key in valid_keys:
         base = infer_data[key]
         base_cost = max(1, _estimate_task_cost(key))
         tasks_list = list(base.get("tasks") or [])
         decs_list = list(base.get("decs") or [])
 
-        if num_workers > 1 and len(tasks_list) > 1:
+        if num_workers > 1 and len(tasks_list) > 1 and not disable_task_sharding:
             shard_count = min(num_workers, len(tasks_list))
             shard_size = max(1, math.ceil(len(tasks_list) / shard_count))
             for shard_idx in range(shard_count):

@@ -90,6 +90,30 @@ def test_nvarc_model_config_enables_notebook_dfs(monkeypatch):
     assert inference_cfg["eval_batch_size"] == 16
 
 
+def test_nvarc_model_config_matches_notebook_training_defaults(monkeypatch):
+    monkeypatch.setenv("NVARC_LEARNING_RATE", "2e-5")
+    monkeypatch.setenv("NVARC_WEIGHT_DECAY", "0.0")
+    monkeypatch.setenv("NVARC_OPTIM", "adamw_torch")
+    monkeypatch.setenv("NVARC_LR_SCHEDULER_TYPE", "cosine")
+    monkeypatch.setenv("NVARC_LORA_R", "64")
+    monkeypatch.setenv("NVARC_LORA_ALPHA", "64")
+    monkeypatch.setenv("NVARC_LORA_DROPOUT", "0.0")
+
+    module = importlib.import_module("src.modules.config.model_configs.nvarc_qwen3_4b")
+    module = importlib.reload(module)
+
+    training_cfg = module.MODEL_CONFIG["training"]
+    assert training_cfg["learning_rate"] == 2e-5
+    assert training_cfg["weight_decay"] == 0.0
+    assert training_cfg["optimizer"] == "adamw"
+    assert training_cfg["lr_scheduler_type"] == "cosine"
+    assert training_cfg["label_smoothing"] == 0.0
+    assert training_cfg["loss_variant"] == "standard"
+    assert training_cfg["lora"]["r"] == 64
+    assert training_cfg["lora"]["alpha"] == 64.0
+    assert training_cfg["lora"]["dropout"] == 0.0
+
+
 def test_prepare_prompt_task_trims_nvarc_examples_to_fit():
     class FakeTokenizer:
         def encode(self, text, add_special_tokens=False):

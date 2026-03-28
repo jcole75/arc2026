@@ -3947,6 +3947,21 @@ def main():
     env_opt = (_env_str("ARC_TORCH_OPTIMIZER") or _env_str("ARC_OPTIMIZER") or "adamw").lower()
     env_opt = env_opt if env_opt in {"adamw", "muon", "adamuon", "adafactor"} else "adamw"
     p.add_argument("--optimizer", type=str, default=env_opt, choices=["adamw", "muon", "adamuon", "adafactor"])
+    p.add_argument(
+        "--lr_scheduler_type",
+        type=str,
+        default="linear",
+        choices=[
+            "linear",
+            "cosine",
+            "cosine_with_restarts",
+            "polynomial",
+            "constant",
+            "constant_with_warmup",
+            "inverse_sqrt",
+            "reduce_lr_on_plateau",
+        ],
+    )
     p.add_argument("--muon_learning_rate", type=float, default=_env_float("ARC_TORCH_MUON_LR"))
     p.add_argument("--muon_momentum", type=float, default=_env_float("ARC_TORCH_MUON_MOMENTUM") or 0.95)
     p.add_argument(
@@ -4373,6 +4388,7 @@ def main():
             learning_rate=args.learning_rate,
             weight_decay=args.weight_decay,
             warmup_ratio=args.warmup_ratio,
+            lr_scheduler_type=args.lr_scheduler_type,
             per_device_train_batch_size=args.per_device_train_batch_size,
             per_device_eval_batch_size=args.per_device_eval_batch_size,
             gradient_accumulation_steps=args.gradient_accumulation_steps,
