@@ -3120,6 +3120,126 @@ def _prep_causal(args, tokenizer):
     return fn
 
 
+def _truncate_preview_text(text: Any, max_chars: int) -> str:
+    raw = "" if text is None else str(text)
+    if max_chars <= 0 or len(raw) <= max_chars:
+        return raw
+    omitted = len(raw) - max_chars
+    return f"{raw[:max_chars]}\n...[truncated {omitted} chars]"
+
+
+def _format_preview_block(title: str, text: Any, max_chars: int) -> str:
+    raw = "" if text is None else str(text)
+    body = _truncate_preview_text(raw, max_chars)
+    line = "-" * 80
+    return f"{title} ({len(raw)} chars)\n{line}\n{body}\n{line}"
+
+
+def _decode_supervised_label_text(
+    *,
+    args,
+    tokenizer,
+    label_tokenizer,
+    input_ids: list[int],
+    labels: list[int],
+) -> str:
+    kept = [token for token, label in zip(input_ids, labels, strict=False) if label != -100]
+    if not kept:
+        return ""
+    decoder = tokenizer if args.is_causal_lm else label_tokenizer
+    try:
+        return decoder.decode(kept, skip_special_tokens=False)
+    except Exception:
+        return ""
+
+
+def _print_train_sample_preview(train_ds, preprocess, args, tokenizer, label_tokenizer) -> None:
+    sample_count = int(getattr(args, "preview_train_samples", 0) or 0)
+    if sample_count <= 0 or _local_rank() not in (0, -1):
+        return
+
+    max_chars = int(getattr(args, "preview_train_chars", 4000) or 4000)
+    count = min(sample_count, len(train_ds))
+    if count <= 0:
+        return
+
+    column_names = list(getattr(train_ds, "column_names", []) or [])
+    prompt_style = str(getattr(args, "prompt_style", "") or "").lower()
+    print(f"[Train Preview] Showing {count} sample(s) with prompt_style={prompt_style or 'legacy'}", flush=True)
+
+    for idx in range(count):
+        row = train_ds[idx]
+        batched = {name: [row[name]] for name in column_names if name in row}
+        prompt = row.get("prompt")
+        target = row.get("correct_answer")
+        print(f"[Train Preview {idx + 1}/{count}] row_index={idx}", flush=True)
+
+        if prompt is not None:
+            print(_format_preview_block("RAW PROMPT", prompt, max_chars), flush=True)
+        if target is not None:
+            print(_format_preview_block("RAW TARGET", target, max_chars), flush=True)
+        if "chosen" in row:
+            print(_format_preview_block("RAW CHOSEN", row.get("chosen"), max_chars), flush=True)
+        if "rejected" in row:
+            print(_format_preview_block("RAW REJECTED", row.get("rejected"), max_chars), flush=True)
+
+        if args.is_causal_lm and prompt is not None and target is not None:
+            prompt_text = prompt if isinstance(prompt, str) else ("" if prompt is None else str(prompt))
+            target_text = target if isinstance(target, str) else ("" if target is None else str(target))
+            if prompt_style == "nvarc_chat":
+                combined_text = f"{prompt_text}{target_text}"
+                prefix_text = prompt_text
+                is_refine = False
+            else:
+                combined_text, prefix_text, is_refine = prepare_causal_prompt_with_target(prompt_text, target_text)
+            print(
+                f"[Train Preview {idx + 1}/{count}] is_refine={is_refine} prompt_style={prompt_style or 'legacy'}",
+                flush=True,
+            )
+            print(_format_preview_block("COMBINED TRAINING TEXT", combined_text, max_chars), flush=True)
+            print(_format_preview_block("MASKED PREFIX / UNSUPERVISED PART", prefix_text, max_chars), flush=True)
+
+        try:
+            processed = preprocess(batched)
+        except Exception as exc:
+            print(f"[Train Preview {idx + 1}/{count}] preprocess failed: {exc}", flush=True)
+            continue
+
+        input_rows = processed.get("input_ids") or []
+        label_rows = processed.get("labels") or []
+        if not input_rows:
+            print(f"[Train Preview {idx + 1}/{count}] example was filtered out during preprocessing.", flush=True)
+            continue
+
+        input_ids = input_rows[0]
+        labels = label_rows[0] if label_rows else []
+        supervised_tokens = sum(1 for label in labels if label != -100) if labels else 0
+        print(
+            f"[Train Preview {idx + 1}/{count}] tokenized_input_tokens={len(input_ids)} "
+            f"supervised_tokens={supervised_tokens}",
+            flush=True,
+        )
+
+        try:
+            decoded_input = tokenizer.decode(input_ids, skip_special_tokens=False)
+        except Exception:
+            decoded_input = ""
+        if decoded_input:
+            print(_format_preview_block("TOKENIZER-DECODED INPUT", decoded_input, max_chars), flush=True)
+
+        if labels:
+            supervised_text = _decode_supervised_label_text(
+                args=args,
+                tokenizer=tokenizer,
+                label_tokenizer=label_tokenizer,
+                input_ids=input_ids,
+                labels=labels,
+            )
+            if supervised_text:
+                print(_format_preview_block("SUPERVISED LABEL TEXT", supervised_text, max_chars), flush=True)
+        print("", flush=True)
+
+
 # ---------- DPO (TTRL) helpers ----------
 def _prep_dpo(args, tokenizer, label_tokenizer):
     """Preprocess (prompt, chosen, rejected) into encoder/decoder features for DPO."""
@@ -4093,6 +4213,8 @@ def main():
     p.add_argument("--log_dir", type=str, default=None)
     p.add_argument("--run_id", type=str, default=None)
     p.add_argument("--metrics_output", type=str, default=None)
+    p.add_argument("--preview_train_samples", type=int, default=_env_int("ARC_TRAIN_PREVIEW_SAMPLES", 0) or 0)
+    p.add_argument("--preview_train_chars", type=int, default=_env_int("ARC_TRAIN_PREVIEW_CHARS", 4000) or 4000)
     p.add_argument("--is_causal_lm", action="store_true")
     p.add_argument("--model_type", type=str, default="seq2seq", choices=["seq2seq", "causal_lm"])
     p.add_argument("--max_length", type=int, default=4096)
@@ -4312,6 +4434,7 @@ def main():
             preprocess = _prep_ul2(args, tokenizer)
         else:
             preprocess = _prep_seq2seq(args, tokenizer, label_tokenizer)
+        _print_train_sample_preview(train_ds, preprocess, args, tokenizer, label_tokenizer)
         rm_cols = [c for c in ("prompt", "correct_answer", "chosen", "rejected") if c in train_ds.column_names]
         token_train = train_ds.map(preprocess, batched=True, remove_columns=rm_cols, desc="Preprocess Train")
         token_eval = (
