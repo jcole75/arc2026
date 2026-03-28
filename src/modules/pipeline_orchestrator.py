@@ -1342,6 +1342,8 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
     settings.update(_collect_refine_settings(model_settings))
     general_prefix, refine_prefix = _get_prompt_prefixes_for_model(model_path)
     general_settings = model_settings.get("general", {}) if isinstance(model_settings, dict) else {}
+    if isinstance(general_settings, dict) and general_settings:
+        settings["general_settings_override"] = copy.deepcopy(general_settings)
     prompt_format = str((general_settings or {}).get("prompt_format") or "legacy")
     settings["prompt_general_prefix"] = general_prefix
     settings["prompt_refine_prefix"] = refine_prefix

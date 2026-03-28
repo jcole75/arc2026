@@ -42,12 +42,26 @@ try:
         load_auto_tokenizer_with_local_fallback,
         suppress_hf_progress_bars,
     )
+    from .unsloth_compat import (
+        load_unsloth_causal_model,
+        prepare_unsloth_for_inference,
+        unsloth_available,
+        unsloth_requested,
+        unsloth_unavailable_reason,
+    )
 except Exception:  # pragma: no cover - script mode fallback
     from hf_compat import (  # type: ignore
         allow_unsafe_torch_load_for_trusted_local_path,
         apply_t5gemma_config_patch,
         load_auto_tokenizer_with_local_fallback,
         suppress_hf_progress_bars,
+    )
+    from unsloth_compat import (  # type: ignore
+        load_unsloth_causal_model,
+        prepare_unsloth_for_inference,
+        unsloth_available,
+        unsloth_requested,
+        unsloth_unavailable_reason,
     )
 
 apply_t5gemma_config_patch("inference_worker")
@@ -720,6 +734,7 @@ def get_model(
     tokenizer_dropout_enabled=False,
     tokenizer_dropout_rate=0.1,
     attn_implementation=None,
+    general_settings_override=None,
 ):
     loader = _ModelLoader(
         model_path=model_path,
@@ -730,6 +745,7 @@ def get_model(
         tokenizer_dropout_enabled=tokenizer_dropout_enabled,
         tokenizer_dropout_rate=tokenizer_dropout_rate,
         attn_implementation=attn_implementation,
+        general_settings_override=general_settings_override,
     )
     return loader.load()
 
@@ -746,6 +762,7 @@ class _ModelLoader:
         tokenizer_dropout_enabled: bool,
         tokenizer_dropout_rate: float,
         attn_implementation: str | None,
+        general_settings_override: dict[str, Any] | None,
     ) -> None:
         self.model_path = model_path
         self.rank = rank
@@ -756,7 +773,7 @@ class _ModelLoader:
         self.tokenizer_dropout_rate = tokenizer_dropout_rate
         self.attn_implementation = attn_implementation
         self.settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
-        self.general_settings = self.settings.get("general", {}) or {}
+        self.general_settings = copy.deepcopy(general_settings_override) if isinstance(general_settings_override, dict) else (self.settings.get("general", {}) or {})
         self.force_cpu = str(os.environ.get("ARC_FORCE_CPU_INFERENCE", "")).strip().lower() in (
             "1",
             "true",
@@ -770,6 +787,7 @@ class _ModelLoader:
         self.prompt_format = str(self.general_settings.get("prompt_format") or "legacy").lower()
         self._prompt_tokens_added = False
         self._quantization_info: dict[str, Any] | None = None
+        self._using_unsloth = False
         bb_cfg = self.general_settings.get("bitsandbytes") if isinstance(self.general_settings, dict) else None
         self._quantization_requested = bool(isinstance(bb_cfg, dict) and bb_cfg.get("enabled"))
 
@@ -912,6 +930,32 @@ class _ModelLoader:
         model_type_name = str(getattr(config, "model_type", "") or "").lower()
         is_coda = bool(config) and ("coda" in model_type_name or "coda" in config_class_name.lower())
         is_dream = bool(config) and ("dream" in model_type_name or "dream" in config_class_name.lower())
+        use_unsloth = unsloth_requested(
+            self.general_settings,
+            is_causal_lm=True,
+            is_coda_model=is_coda,
+            is_dream_model=is_dream,
+        )
+        if use_unsloth and model_kwargs.get("from_flax"):
+            logger.info("Unsloth fast backend skipped for %s because the model requires a Flax bridge.", load_path)
+            use_unsloth = False
+        if use_unsloth and not unsloth_available():
+            logger.info("Unsloth fast backend requested for %s but unavailable: %s", load_path, unsloth_unavailable_reason())
+            use_unsloth = False
+        if use_unsloth:
+            try:
+                logger.info("Using Unsloth fast causal loader for %s", load_path)
+                model, _ = load_unsloth_causal_model(
+                    load_path,
+                    general_settings=self.general_settings,
+                    max_seq_length=int(self.general_settings.get("max_length") or 4096),
+                    load_in_4bit=bool((self.general_settings.get("bitsandbytes") or {}).get("load_in_4bit")),
+                    use_gradient_checkpointing=False,
+                )
+                self._using_unsloth = True
+                return model
+            except Exception as exc:
+                logger.info("Unsloth fast causal load failed for %s; falling back to Transformers. Error: %s", load_path, exc)
         if is_coda or is_dream:
             from transformers import AutoModel
 
@@ -1027,6 +1071,12 @@ class _ModelLoader:
         model = self._place_model_on_device(model_kwargs, model)
         cfg = getattr(model, "config", None)
         _coerce_generation_config(cfg)
+        if self._using_unsloth:
+            try:
+                model = prepare_unsloth_for_inference(model)
+            except Exception as exc:
+                logger.info("Unsloth inference preparation failed for %s: %s", self.model_path, exc)
+                self._using_unsloth = False
         if self.use_torch_compile and hasattr(torch, "compile"):
             with suppress(Exception):
                 compiled = torch.compile(model, mode="reduce-overhead")
@@ -2860,6 +2910,7 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             worker_settings.get("tokenizer_dropout_enabled", False),
             worker_settings.get("tokenizer_dropout_rate", 0.1),
             attn_impl,
+            worker_settings.get("general_settings_override"),
         )
         _update_worker_model_flags(model, worker_settings)
 

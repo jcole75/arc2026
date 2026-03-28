@@ -98,6 +98,14 @@ try:
         load_auto_tokenizer_with_local_fallback,
         suppress_hf_progress_bars,
     )
+    from .unsloth_compat import (
+        apply_unsloth_lora,
+        load_unsloth_causal_model,
+        prepare_unsloth_for_training,
+        unsloth_available,
+        unsloth_requested,
+        unsloth_unavailable_reason,
+    )
 except Exception:
     from importlib import import_module
     from pathlib import Path
@@ -127,6 +135,13 @@ except Exception:
     allow_unsafe_torch_load_for_trusted_local_path = _hf_compat.allow_unsafe_torch_load_for_trusted_local_path
     load_auto_tokenizer_with_local_fallback = _hf_compat.load_auto_tokenizer_with_local_fallback
     suppress_hf_progress_bars = _hf_compat.suppress_hf_progress_bars
+    _unsloth_compat = import_module(f"{package_name}.unsloth_compat")
+    apply_unsloth_lora = _unsloth_compat.apply_unsloth_lora
+    load_unsloth_causal_model = _unsloth_compat.load_unsloth_causal_model
+    prepare_unsloth_for_training = _unsloth_compat.prepare_unsloth_for_training
+    unsloth_available = _unsloth_compat.unsloth_available
+    unsloth_requested = _unsloth_compat.unsloth_requested
+    unsloth_unavailable_reason = _unsloth_compat.unsloth_unavailable_reason
 
     _trm = import_module(f"{package_name}.trm")
     TrmModule = _trm.TrmModule
@@ -1972,6 +1987,38 @@ def _apply_lora_if_enabled(model, args):
         return model
     if not getattr(args, "use_lora", False):
         return model
+
+    if getattr(args, "use_unsloth", False):
+        target_modules = _normalize_lora_list(getattr(args, "lora_target_modules", None))
+        modules_to_save = _normalize_lora_list(getattr(args, "lora_modules_to_save", None))
+        layers_to_transform = _normalize_lora_layers(getattr(args, "lora_layers_to_transform", None))
+        rank_pattern = _parse_lora_rank_pattern(getattr(args, "lora_rank_pattern", None))
+        layers_pattern = getattr(args, "lora_layers_pattern", None)
+        try:
+            print(
+                "Applying Unsloth LoRA adapters: "
+                f"r={int(getattr(args, 'lora_r', 8))}, alpha={float(getattr(args, 'lora_alpha', 16))}, "
+                f"dropout={float(getattr(args, 'lora_dropout', 0.0))}, "
+                f"target_modules={target_modules or 'auto'}",
+                flush=True,
+            )
+            return apply_unsloth_lora(
+                model,
+                general_settings=getattr(args, "_general_settings", None),
+                r=int(getattr(args, "lora_r", 8)),
+                lora_alpha=float(getattr(args, "lora_alpha", 16)),
+                lora_dropout=float(getattr(args, "lora_dropout", 0.0)),
+                bias=str(getattr(args, "lora_bias", "none")),
+                target_modules=target_modules,
+                modules_to_save=modules_to_save,
+                use_gradient_checkpointing=bool(getattr(args, "use_gradient_checkpointing", False)),
+                seed=int(getattr(args, "seed", 42)),
+                layers_to_transform=layers_to_transform,
+                layers_pattern=layers_pattern,
+                rank_pattern=rank_pattern,
+            )
+        except Exception as exc:
+            print(f"Unsloth LoRA apply failed ({exc}). Falling back to standard PEFT path.", flush=True)
     try:
         from peft import LoraConfig, TaskType, get_peft_model, prepare_model_for_kbit_training  # type: ignore
     except ImportError as exc:
@@ -2161,6 +2208,7 @@ def _load_model_and_tokenizer(args, model_id: str):
         if token and token.startswith("<") and token.endswith(">") and token not in prompt_special_tokens:
             prompt_special_tokens.append(token)
 
+    args._general_settings = general_settings
     model_kwargs = {"trust_remote_code": True}
     if attn_impl:
         model_kwargs["attn_implementation"] = attn_impl
@@ -2292,6 +2340,24 @@ def _load_model_and_tokenizer(args, model_id: str):
         _retie_embeddings(mdl)
         return mdl
 
+    use_unsloth = unsloth_requested(
+        general_settings,
+        is_causal_lm=bool(getattr(args, "is_causal_lm", False)),
+        is_coda_model=bool(args.is_coda_model),
+        is_dream_model=bool(args.is_dream_model),
+    )
+    if use_unsloth and model_kwargs.get("from_flax"):
+        print("Unsloth fast backend skipped because the model requires a Flax bridge.", flush=True)
+        use_unsloth = False
+    if use_unsloth and device_map_used:
+        print("Unsloth fast backend skipped because device_map/model-parallel loading is configured.", flush=True)
+        use_unsloth = False
+    if use_unsloth and not unsloth_available():
+        print(f"Unsloth fast backend requested but unavailable: {unsloth_unavailable_reason()}", flush=True)
+        use_unsloth = False
+    args.use_unsloth = use_unsloth
+
+    unsloth_tokenizer = None
     if args.is_coda_model:
         try:
             with suppress_hf_progress_bars():
@@ -2301,19 +2367,35 @@ def _load_model_and_tokenizer(args, model_id: str):
             raise
     elif args.is_causal_lm:
         load_as_automodel = getattr(args, "is_dream_model", False)
-        try:
-            if load_as_automodel:
-                with suppress_hf_progress_bars():
-                    model = AutoModel.from_pretrained(model_load_path, **model_kwargs)
-            else:
-                with suppress_hf_progress_bars():
-                    model = AutoModelForCausalLM.from_pretrained(model_load_path, **model_kwargs)
-        except Exception as e:
-            if load_as_automodel:
-                raise
-            model = (
-                _manual_flax_causal() if (model_kwargs.get("from_flax") and not has_torch) else (_ for _ in ()).throw(e)
-            )
+        model = None
+        if use_unsloth and not load_as_automodel:
+            try:
+                print("Using Unsloth fast causal loader for training.", flush=True)
+                model, unsloth_tokenizer = load_unsloth_causal_model(
+                    model_load_path,
+                    general_settings=general_settings,
+                    max_seq_length=int(getattr(args, "max_length", 4096)),
+                    load_in_4bit=bool(getattr(args, "bitsandbytes_is_4bit", False)),
+                    use_gradient_checkpointing=bool(getattr(args, "use_gradient_checkpointing", False)),
+                )
+            except Exception as unsloth_err:
+                print(f"Unsloth fast causal load failed ({unsloth_err}). Falling back to Transformers.", flush=True)
+                args.use_unsloth = False
+                model = None
+        if model is None:
+            try:
+                if load_as_automodel:
+                    with suppress_hf_progress_bars():
+                        model = AutoModel.from_pretrained(model_load_path, **model_kwargs)
+                else:
+                    with suppress_hf_progress_bars():
+                        model = AutoModelForCausalLM.from_pretrained(model_load_path, **model_kwargs)
+            except Exception as e:
+                if load_as_automodel:
+                    raise
+                model = (
+                    _manual_flax_causal() if (model_kwargs.get("from_flax") and not has_torch) else (_ for _ in ()).throw(e)
+                )
     else:
         try:
             with suppress_hf_progress_bars():
@@ -2353,6 +2435,13 @@ def _load_model_and_tokenizer(args, model_id: str):
     model = _apply_lora_if_enabled(model, args)
 
     _ensure_generation_config_compat(model)
+    if getattr(args, "use_unsloth", False):
+        try:
+            model = prepare_unsloth_for_training(model)
+            print("Enabled Unsloth fast training mode.", flush=True)
+        except Exception as exc:
+            print(f"Unsloth training preparation failed ({exc}). Continuing without fast training mode.", flush=True)
+            args.use_unsloth = False
 
     # Tokenizers: optional SP dropout for encoder side; deterministic copy for labels if needed
     sp = (
@@ -2362,7 +2451,10 @@ def _load_model_and_tokenizer(args, model_id: str):
     )
     tokenizer_source = tokenizer_preferred_path
     try:
-        tok = _load_tokenizer_with_fallback(tokenizer_source, **sp)
+        if unsloth_tokenizer is not None and not sp:
+            tok = unsloth_tokenizer
+        else:
+            tok = _load_tokenizer_with_fallback(tokenizer_source, **sp)
     except Exception as tok_err:
         if adapter_path:
             print(

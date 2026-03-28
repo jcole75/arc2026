@@ -112,6 +112,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "causal_lm",
         "airv_enabled": True,
         "ttt_enabled": True,
+        "fast_backend": str(_env_lookup("NVARC_FAST_BACKEND") or "unsloth").strip().lower(),
         "prompt_format": "nvarc_chat",
         "output_label": "",
         "max_length": 3072,
@@ -127,6 +128,11 @@ MODEL_CONFIG: dict[str, Any] = {
             "quant_type": "nf4",
             "use_double_quant": True,
             "low_cpu_mem_usage": True,
+        },
+        "unsloth": {
+            "use_rslora": _env_bool("NVARC_UNSLOTH_USE_RSLORA", True),
+            "temporary_location": str(_env_lookup("NVARC_UNSLOTH_TEMP") or "/tmp/unsloth_offload"),
+            "local_files_only": True,
         },
     },
     "training": {

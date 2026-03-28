@@ -114,6 +114,20 @@ def test_nvarc_model_config_matches_notebook_training_defaults(monkeypatch):
     assert training_cfg["lora"]["dropout"] == 0.0
 
 
+def test_nvarc_model_config_enables_unsloth_backend(monkeypatch):
+    monkeypatch.setenv("NVARC_FAST_BACKEND", "unsloth")
+    monkeypatch.setenv("NVARC_UNSLOTH_USE_RSLORA", "true")
+    monkeypatch.setenv("NVARC_UNSLOTH_TEMP", "/tmp/unsloth_offload")
+
+    module = importlib.import_module("src.modules.config.model_configs.nvarc_qwen3_4b")
+    module = importlib.reload(module)
+
+    general_cfg = module.MODEL_CONFIG["general"]
+    assert general_cfg["fast_backend"] == "unsloth"
+    assert general_cfg["unsloth"]["use_rslora"] is True
+    assert general_cfg["unsloth"]["temporary_location"] == "/tmp/unsloth_offload"
+
+
 def test_prepare_prompt_task_trims_nvarc_examples_to_fit():
     class FakeTokenizer:
         def encode(self, text, add_special_tokens=False):
