@@ -507,8 +507,9 @@ class TrmContext:
 
 
 def timeout_handler(*_):
-    print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Inference timeout, exiting.")
-    sys.exit(1)
+    rank = os.getenv("LOCAL_RANK", "N/A")
+    print(f"[Rank {rank}] Inference timeout, preserving partial outputs.", flush=True)
+    raise TimeoutError(f"[Rank {rank}] Inference timeout")
 
 
 def setup_timeout(seconds: int | float | None):
@@ -2435,6 +2436,7 @@ def _execute_inference_batches(
     worker_settings: dict[str, Any],
     rank: int,
     trm_context: TrmContext | None = None,
+    batch_callback=None,
 ) -> dict[tuple[str, int], list[str]]:
     texts_map: dict[tuple[str, int], list[str]] = {}
     refine_mode = str(worker_settings.get("refine_mode", "none")).lower()
@@ -2549,6 +2551,8 @@ def _execute_inference_batches(
         for idx, payload in enumerate(payloads):
             key = (payload["base_key"], payload["out_index"])
             texts_map[key] = texts_batch[idx] if idx < len(texts_batch) else [""]
+        if batch_callback is not None:
+            batch_callback(payloads, texts_batch)
     return texts_map
 
 
@@ -2571,6 +2575,23 @@ def _assemble_predictions(
     return worker_predictions_map
 
 
+def _append_batch_predictions(
+    worker_predictions_map: dict[str, list[dict[str, Any]]],
+    payloads: list[dict[str, Any]],
+    texts_batch: list[list[str]],
+) -> None:
+    for idx, payload in enumerate(payloads):
+        base_key = payload["base_key"]
+        texts = texts_batch[idx] if idx < len(texts_batch) else [""]
+        worker_predictions_map.setdefault(base_key, []).append(
+            {
+                "prompt": payload["prompt"],
+                "texts": texts,
+                "decoder": payload["decoder"],
+            }
+        )
+
+
 def _build_worker_failure_payload(exc: Exception, rank: int) -> dict[str, Any]:
     return {
         "__worker_failure__": True,
@@ -2581,8 +2602,26 @@ def _build_worker_failure_payload(exc: Exception, rank: int) -> dict[str, Any]:
     }
 
 
+def _publish_worker_predictions(
+    return_dict_mp,
+    rank: int,
+    worker_predictions_map: dict[str, list[dict[str, Any]]],
+    *,
+    completed: bool = False,
+    failure: Exception | None = None,
+) -> None:
+    payload: dict[str, Any] = {
+        "__predictions__": dict(worker_predictions_map),
+        "__worker_complete__": bool(completed),
+    }
+    if failure is not None:
+        payload.update(_build_worker_failure_payload(failure, rank))
+    return_dict_mp[rank] = payload
+
+
 def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_worker, worker_settings, return_dict_mp):
     setup_timeout(int(worker_settings.get("timeout", 3600)))
+    worker_predictions_map: dict[str, list[dict[str, Any]]] = {}
     try:
         _configure_cuda_device(rank)
         attn_impl = _resolve_attention_impl(model_path_for_worker)
@@ -2640,6 +2679,10 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             return_dict_mp[rank] = {}
             return
 
+        def _publish_batch(payloads: list[dict[str, Any]], texts_batch: list[list[str]]) -> None:
+            _append_batch_predictions(worker_predictions_map, payloads, texts_batch)
+            _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map)
+
         all_items = list(zip(registry, prompts_global, strict=False))
         batches = _build_batches_global(all_items, use_dynamic, max_tok_batch, eval_bs)
 
@@ -2658,15 +2701,16 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             worker_settings,
             rank,
             trm_context=trm_context,
+            batch_callback=_publish_batch,
         )
 
         worker_predictions_map = _assemble_predictions(registry, texts_map)
         logger.info(f"[Rank {rank}] Inference complete for {len(worker_predictions_map)} task keys.")
-        return_dict_mp[rank] = worker_predictions_map
+        _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map, completed=True)
 
     except Exception as exc:
         logger.error(f"[Rank {rank}] CRITICAL: {exc}", exc_info=True)
-        return_dict_mp[rank] = _build_worker_failure_payload(exc, rank)
+        _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map, failure=exc)
     finally:
         signal.alarm(0)
         if torch.cuda.is_available():

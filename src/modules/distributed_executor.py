@@ -907,18 +907,36 @@ def predict_distributed_gpu(
     for i in range(num_workers):
         print(f"Rank {i}: {len(data_per_rank[i])} tasks (est load {load_per_rank[i]})")
 
+    def _extract_worker_predictions_and_meta(out: Any) -> tuple[dict[str, list[dict[str, Any]]] | None, dict[str, Any]]:
+        if not isinstance(out, dict):
+            return None, {}
+        if "__predictions__" in out:
+            predictions = out.get("__predictions__")
+            meta = {k: v for k, v in out.items() if isinstance(k, str) and k.startswith("__")}
+            if not isinstance(predictions, dict):
+                predictions = {}
+            return predictions, meta
+        predictions = {k: v for k, v in out.items() if not (isinstance(k, str) and k.startswith("__"))}
+        meta = {k: v for k, v in out.items() if isinstance(k, str) and k.startswith("__")}
+        return predictions, meta
+
     try:
         from . import inference_worker
 
         with mp.Manager() as manager:
             shared_dict = manager.dict()
-            mp.spawn(
-                inference_worker.predict_worker,
-                args=(num_workers, data_per_rank, model_path, settings, shared_dict),
-                nprocs=num_workers,
-                join=True,
-                daemon=False,
-            )
+            spawn_exc: Exception | None = None
+            try:
+                mp.spawn(
+                    inference_worker.predict_worker,
+                    args=(num_workers, data_per_rank, model_path, settings, shared_dict),
+                    nprocs=num_workers,
+                    join=True,
+                    daemon=False,
+                )
+            except Exception as exc:
+                spawn_exc = exc
+                print(f"⚠️ GPU inference worker exited early: {exc}")
 
             results = {}
             failed = 0
@@ -931,19 +949,13 @@ def predict_distributed_gpu(
                     details.append(f"Worker {i}: Complete failure")
                     print(f"🔴 Worker {i} failed completely")
                     continue
-                if not isinstance(out, dict):
+                predictions, meta = _extract_worker_predictions_and_meta(out)
+                if predictions is None:
                     failed += 1
                     details.append(f"Worker {i}: Invalid type {type(out)}")
                     print(f"🔴 Worker {i} invalid type: {type(out)}")
                     continue
-                if "__worker_failure__" in out:
-                    failed += 1
-                    err_type = out.get("__error_type__", "Unknown")
-                    msg = out.get("__error_message__", "Unknown")
-                    details.append(f"Worker {i}: {err_type} - {msg}")
-                    print(f"🔴 Worker {i} failure: {err_type} - {msg}")
-                    continue
-                if not out:
+                if not predictions and "__worker_failure__" not in meta:
                     empty += 1
                     details.append(f"Worker {i}: Empty dict")
                     print(f"⚠️ Worker {i} empty dict")
@@ -951,14 +963,31 @@ def predict_distributed_gpu(
 
                 task_count = 0
                 empty_task = 0
-                for k, v in out.items():
+                prediction_rows = 0
+                for k, v in predictions.items():
                     if isinstance(v, list):
                         results.setdefault(k, []).extend(v)
                         task_count += 1
+                        prediction_rows += len(v)
                         if not v:
                             empty_task += 1
                     else:
                         print(f"🔴 Worker {i} task {k}: Expected list, got {type(v)}")
+                if "__worker_failure__" in meta:
+                    failed += 1
+                    err_type = meta.get("__error_type__", "Unknown")
+                    msg = meta.get("__error_message__", "Unknown")
+                    if task_count > 0 or prediction_rows > 0:
+                        details.append(
+                            f"Worker {i}: {err_type} - {msg} (preserved {prediction_rows} predictions across {task_count} task keys)"
+                        )
+                        print(
+                            f"🔴 Worker {i} failure: {err_type} - {msg} "
+                            f"(preserved {prediction_rows} predictions across {task_count} task keys)"
+                        )
+                    else:
+                        details.append(f"Worker {i}: {err_type} - {msg}")
+                        print(f"🔴 Worker {i} failure: {err_type} - {msg}")
                 if empty_task:
                     details.append(f"Worker {i}: {empty_task}/{task_count} empty tasks")
                     print(f"⚠️ Worker {i}: {empty_task}/{task_count} empty tasks")
@@ -976,6 +1005,11 @@ def predict_distributed_gpu(
             for k in keys:
                 results.setdefault(k, [])
             total = sum(len(v) for v in results.values())
+            if spawn_exc is not None:
+                if total > 0:
+                    print("⚠️ Returning partial GPU inference results after worker interruption.")
+                else:
+                    raise RuntimeError(f"GPU inference failed before any predictions were returned: {spawn_exc}") from spawn_exc
             print(f"GPU inference complete. Total results: {total} across {len(results)} tasks")
             return results
     except Exception as e:
