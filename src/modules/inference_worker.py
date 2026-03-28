@@ -6,6 +6,7 @@ import copy
 import glob
 import logging
 import math
+import numpy as np
 import os
 import re
 import signal
@@ -90,7 +91,7 @@ try:
         trm_generate,
         trm_decoder_generate,
     )
-    from .transformations import mix_augms
+    from .transformations import apply_decoder_description, mix_augms
     from .quantization_utils import build_bitsandbytes_kwargs
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -117,7 +118,7 @@ except Exception:
         trm_generate,
         trm_decoder_generate,
     )
-    from transformations import mix_augms
+    from transformations import apply_decoder_description, mix_augms
     from quantization_utils import build_bitsandbytes_kwargs
 
 try:
@@ -1359,6 +1360,442 @@ def _decode_nvarc_notebook_tokens(tokenizer, token_ids: list[int], im_end_id: in
     return tokenizer.decode(decoded_tokens, skip_special_tokens=False).strip()
 
 
+_NVARC_NOTEBOOK_SCORE_CACHE: dict[tuple[str, tuple[tuple[int, ...], ...]], tuple[float, ...]] = {}
+
+
+def _nvarc_grid_key(grid: list[list[int]]) -> tuple[tuple[int, ...], ...]:
+    return tuple(tuple(int(cell) for cell in row) for row in grid)
+
+
+def _nvarc_format_query(task: dict[str, Any]) -> str:
+    pieces: list[str] = []
+    for example in task.get("train", []) or []:
+        if not (isinstance(example, dict) and is_grid(example.get("input")) and is_grid(example.get("output"))):
+            continue
+        pieces.append(
+            f"<|im_start|>user\n{grid_to_nvarc_string(example['input'])}"
+            f"<|im_end|><|im_start|>assistant\n{grid_to_nvarc_string(example['output'])}<|im_end|>"
+        )
+    test_examples = task.get("test", []) or []
+    if test_examples:
+        test_example = test_examples[0]
+        if isinstance(test_example, dict) and is_grid(test_example.get("input")):
+            pieces.append(
+                f"<|im_start|>user\n{grid_to_nvarc_string(test_example['input'])}"
+                "<|im_end|><|im_start|>assistant\n"
+            )
+    return "".join(pieces)
+
+
+def _nvarc_format_reply(grid: list[list[int]]) -> str:
+    return f"{grid_to_nvarc_string(grid)}<|im_end|>"
+
+
+def _nvarc_parse_candidate_text(text: str, *, limit_rows: int = 30) -> list[list[int]] | None:
+    if not text:
+        return None
+    try:
+        rows: list[list[int]] = []
+        for line in str(text).strip().splitlines():
+            row = [int(ch) for ch in line if ch.isdigit()]
+            if row:
+                rows.append(row)
+        if not rows:
+            return None
+        rows = rows[: max(1, int(limit_rows))]
+        return rows if is_grid(rows) else None
+    except Exception:
+        return None
+
+
+def _nvarc_transform_grid(
+    grid: list[list[int]],
+    *,
+    transpose: bool = False,
+    rot_quarter_turns: int = 0,
+    permutation: list[int] | None = None,
+) -> list[list[int]]:
+    arr = np.asarray(grid, dtype=int)
+    if transpose:
+        arr = np.swapaxes(arr, 0, 1)
+    rot_k = int(rot_quarter_turns) % 4
+    if rot_k:
+        arr = np.rot90(arr, k=rot_k)
+    if permutation is not None:
+        arr = np.asarray(permutation, dtype=int)[arr]
+    return arr.astype(int).tolist()
+
+
+def _nvarc_transform_task(
+    task: dict[str, Any],
+    *,
+    transpose: bool = False,
+    rot_quarter_turns: int = 0,
+    permutation: list[int] | None = None,
+    train_perm: list[int] | None = None,
+) -> dict[str, Any]:
+    train_examples = list(task.get("train", []) or [])
+    if train_perm is not None and train_examples:
+        train_examples = [train_examples[idx] for idx in train_perm if 0 <= idx < len(train_examples)]
+
+    transformed_train: list[dict[str, Any]] = []
+    for example in train_examples:
+        if not isinstance(example, dict):
+            continue
+        transformed_example = dict(example)
+        if is_grid(example.get("input")):
+            transformed_example["input"] = _nvarc_transform_grid(
+                example["input"],
+                transpose=transpose,
+                rot_quarter_turns=rot_quarter_turns,
+                permutation=permutation,
+            )
+        if is_grid(example.get("output")):
+            transformed_example["output"] = _nvarc_transform_grid(
+                example["output"],
+                transpose=transpose,
+                rot_quarter_turns=rot_quarter_turns,
+                permutation=permutation,
+            )
+        transformed_train.append(transformed_example)
+
+    transformed_test: list[dict[str, Any]] = []
+    for example in list(task.get("test", []) or []):
+        if not isinstance(example, dict):
+            continue
+        transformed_example = dict(example)
+        if is_grid(example.get("input")):
+            transformed_example["input"] = _nvarc_transform_grid(
+                example["input"],
+                transpose=transpose,
+                rot_quarter_turns=rot_quarter_turns,
+                permutation=permutation,
+            )
+        if is_grid(example.get("output")):
+            transformed_example["output"] = _nvarc_transform_grid(
+                example["output"],
+                transpose=transpose,
+                rot_quarter_turns=rot_quarter_turns,
+                permutation=permutation,
+            )
+        transformed_test.append(transformed_example)
+
+    return {"train": transformed_train, "test": transformed_test}
+
+
+def _build_nvarc_notebook_scoring_tasks(base_task: dict[str, Any], solution_grid: list[list[int]], *, seed: int) -> list[dict[str, Any]]:
+    test_examples = list(base_task.get("test", []) or [])
+    if not test_examples:
+        return []
+    base_query = {
+        "train": copy.deepcopy(list(base_task.get("train", []) or [])),
+        "test": [{"input": copy.deepcopy(test_examples[0].get("input")), "output": copy.deepcopy(solution_grid)}],
+    }
+
+    orientation_plan = [
+        (False, 0),
+        (True, 0),
+        (False, 1),
+        (True, 1),
+        (False, 2),
+        (True, 2),
+        (False, 3),
+        (True, 3),
+    ]
+    rng = np.random.RandomState(int(seed) % (1024**2))
+    scoring_tasks: list[dict[str, Any]] = []
+    train_count = len(base_query.get("train", []) or [])
+
+    for transpose, rot_quarter_turns in orientation_plan:
+        permutation = rng.permutation(10).astype(int).tolist()
+        train_perm = (
+            rng.permutation(train_count).astype(int).tolist()
+            if train_count > 1
+            else (list(range(train_count)) if train_count == 1 else [])
+        )
+        scoring_tasks.append(
+            _nvarc_transform_task(
+                base_query,
+                transpose=transpose,
+                rot_quarter_turns=rot_quarter_turns,
+                permutation=permutation,
+                train_perm=train_perm,
+            )
+        )
+    return scoring_tasks
+
+
+def _trim_nvarc_scoring_task(task: dict[str, Any], tokenizer, max_query_tokens: int) -> tuple[dict[str, Any], str]:
+    working_task = {
+        "train": copy.deepcopy(list(task.get("train", []) or [])),
+        "test": copy.deepcopy(list(task.get("test", []) or [])),
+    }
+    query_text = _nvarc_format_query(working_task)
+    while len(tokenizer.encode(query_text)) > max_query_tokens and working_task["train"]:
+        working_task["train"] = working_task["train"][1:]
+        query_text = _nvarc_format_query(working_task)
+    return working_task, query_text
+
+
+@torch.no_grad()
+def _nvarc_notebook_calc_scores(
+    queries: list[str],
+    answers: list[str],
+    tokenizer,
+    model,
+    *,
+    device: torch.device,
+    use_mixed_precision: bool,
+) -> list[float]:
+    if not queries or not answers:
+        return []
+
+    batch_query_tokens: list[list[int]] = []
+    batch_answer_tokens: list[list[int]] = []
+    batch_tokens: list[list[int]] = []
+    batch_lengths: list[int] = []
+
+    for query, answer in zip(queries, answers, strict=False):
+        query_tokens = tokenizer.encode(query)
+        answer_tokens = tokenizer.encode(answer)
+        tokens = list(query_tokens) + list(answer_tokens)
+        batch_query_tokens.append(list(query_tokens))
+        batch_answer_tokens.append(list(answer_tokens))
+        batch_tokens.append(tokens)
+        batch_lengths.append(len(tokens))
+
+    if not batch_lengths:
+        return []
+
+    max_len = max(batch_lengths)
+    pad_id = tokenizer.pad_token_id
+    if pad_id is None:
+        pad_id = tokenizer.eos_token_id
+    if pad_id is None:
+        pad_id = 0
+
+    padded_tokens = [tokens + [int(pad_id)] * (max_len - len(tokens)) for tokens in batch_tokens]
+    input_ids = torch.tensor(padded_tokens, device=device, dtype=torch.long)
+
+    with _maybe_autocast(use_mixed_precision):
+        outputs = model(input_ids=input_ids, return_dict=True, use_cache=True)
+    batch_logits = outputs.logits.float().cpu().log_softmax(-1)
+
+    scores: list[float] = []
+    for logits, query_tokens, answer_tokens in zip(
+        batch_logits,
+        batch_query_tokens,
+        batch_answer_tokens,
+        strict=False,
+    ):
+        if not query_tokens or not answer_tokens:
+            scores.append(float("inf"))
+            continue
+        query_length = len(query_tokens)
+        answer_length = len(answer_tokens)
+        answer_logits = logits[query_length - 1 : query_length - 1 + answer_length]
+        if int(answer_logits.size(0)) < answer_length:
+            scores.append(float("inf"))
+            continue
+        token_index = torch.arange(answer_length, dtype=torch.long)
+        answer_ids = torch.tensor(answer_tokens, dtype=torch.long)
+        answer_score = answer_logits[token_index, answer_ids].sum()
+        scores.append(-float(answer_score.item()))
+    return scores
+
+
+def _score_nvarc_notebook_candidate(
+    *,
+    base_key: str,
+    base_task: dict[str, Any],
+    solution_grid: list[list[int]],
+    tokenizer,
+    model,
+    device: torch.device,
+    cfg: GenerationConfig,
+) -> list[float]:
+    cache_key = (str(base_key), _nvarc_grid_key(solution_grid))
+    cached = _NVARC_NOTEBOOK_SCORE_CACHE.get(cache_key)
+    if cached is not None:
+        return list(cached)
+
+    max_length = int(cfg.max_length or cfg.max_input_length or 3072)
+    max_generation_length = int(cfg.max_generation_length or 0)
+    max_query_tokens = max(1, max_length - max(1, max_generation_length))
+    scoring_tasks = _build_nvarc_notebook_scoring_tasks(
+        base_task,
+        solution_grid,
+        seed=hash(str(base_key)) % (1024**2),
+    )
+    if not scoring_tasks:
+        return []
+
+    queries: list[str] = []
+    answers: list[str] = []
+    for scoring_task in scoring_tasks:
+        trimmed_task, query_text = _trim_nvarc_scoring_task(scoring_task, tokenizer, max_query_tokens)
+        test_examples = trimmed_task.get("test", []) or []
+        if not test_examples:
+            continue
+        candidate_output = test_examples[0].get("output")
+        if not is_grid(candidate_output):
+            continue
+        queries.append(query_text)
+        answers.append(_nvarc_format_reply(candidate_output))
+
+    scores: list[float] = []
+    for start in range(0, len(queries), 4):
+        scores.extend(
+            _nvarc_notebook_calc_scores(
+                queries[start : start + 4],
+                answers[start : start + 4],
+                tokenizer,
+                model,
+                device=device,
+                use_mixed_precision=bool(cfg.use_mixed_precision),
+            )
+        )
+
+    if scores:
+        _NVARC_NOTEBOOK_SCORE_CACHE[cache_key] = tuple(float(score) for score in scores)
+    return scores
+
+
+def _rank_nvarc_notebook_candidates(
+    *,
+    base_key: str,
+    base_task: dict[str, Any] | None,
+    decoder: dict[str, Any],
+    beam_records: list[tuple[float, list[int]]],
+    tokenizer,
+    model,
+    device: torch.device,
+    cfg: GenerationConfig,
+    im_end_id: int,
+    candidate_limit: int,
+) -> list[dict[str, Any]]:
+    candidate_records: list[dict[str, Any]] = []
+
+    for beam_score, token_ids in beam_records[: max(1, int(candidate_limit))]:
+        decoded_text = _decode_nvarc_notebook_tokens(tokenizer, token_ids, im_end_id)
+        parsed_grid = _nvarc_parse_candidate_text(decoded_text)
+        base_solution = None
+        if parsed_grid is not None:
+            try:
+                decoded_grid = apply_decoder_description(parsed_grid, decoder)
+                if is_grid(decoded_grid):
+                    base_solution = decoded_grid
+            except Exception:
+                base_solution = None
+
+        score_aug: list[float] = []
+        if base_task and base_solution is not None:
+            try:
+                score_aug = _score_nvarc_notebook_candidate(
+                    base_key=str(base_key),
+                    base_task=base_task,
+                    solution_grid=base_solution,
+                    tokenizer=tokenizer,
+                    model=model,
+                    device=device,
+                    cfg=cfg,
+                )
+            except Exception as exc:
+                logger.warning("NVARC notebook candidate scoring failed for %s: %s", base_key, exc)
+                score_aug = []
+
+        candidate_records.append(
+            {
+                "raw_text": decoded_text,
+                "beam_score": float(beam_score),
+                "score_aug": score_aug,
+                "solution": base_solution,
+            }
+        )
+    return candidate_records
+
+
+def _nvarc_notebook_solution_score(
+    guesses: list[dict[str, Any]],
+    *,
+    selection_algorithm: str,
+) -> float:
+    algo = str(selection_algorithm or "score_kgmon").strip().lower()
+    if algo == "score_full_probmul_3":
+        baseline = 3.0
+        inf_score = sum(baseline - float(g.get("beam_score", baseline)) for g in guesses)
+        aug_score = float(
+            np.mean(
+                [
+                    sum(baseline - float(score) for score in (g.get("score_aug") or []))
+                    if (g.get("score_aug") or [])
+                    else (baseline - float(g.get("beam_score", baseline)))
+                    for g in guesses
+                ]
+            )
+        )
+        return inf_score + aug_score
+
+    inf_score = float(len(guesses))
+    aug_values = [
+        float(np.mean(g.get("score_aug") or [float(g.get("beam_score", 0.0))]))
+        for g in guesses
+    ]
+    aug_score = float(np.mean(aug_values)) if aug_values else float("inf")
+    return inf_score - aug_score
+
+
+def _assemble_predictions_nvarc_notebook(
+    registry: list[dict[str, Any]],
+    texts_map: dict[tuple[str, int], list[str]],
+    worker_settings: dict[str, Any],
+) -> dict[str, list[dict[str, Any]]]:
+    assembled = _assemble_predictions(registry, texts_map)
+    keep = max(1, _safe_int(worker_settings.get("nvarc_notebook_num_guesses", 2), 2))
+    selection_algorithm = str(worker_settings.get("nvarc_notebook_selection_algorithm") or "score_kgmon")
+    by_task: dict[str, dict[tuple[tuple[int, ...], ...], dict[str, Any]]] = defaultdict(dict)
+
+    for entry in registry:
+        base_key = entry.get("base_key")
+        if not base_key:
+            continue
+        for candidate in entry.get("nvarc_candidates") or []:
+            solution = candidate.get("solution")
+            if not is_grid(solution):
+                continue
+            grid_key = _nvarc_grid_key(solution)
+            bucket = by_task[base_key].setdefault(
+                grid_key,
+                {"solution": copy.deepcopy(solution), "guesses": []},
+            )
+            bucket["guesses"].append(candidate)
+
+    for base_key, grouped in by_task.items():
+        if not grouped:
+            continue
+        ranked = sorted(
+            (
+                (
+                    _nvarc_notebook_solution_score(bucket["guesses"], selection_algorithm=selection_algorithm),
+                    bucket["solution"],
+                )
+                for bucket in grouped.values()
+            ),
+            key=lambda item: item[0],
+            reverse=True,
+        )
+        texts = [
+            grid_to_nvarc_string(solution)
+            for _, solution in ranked[:keep]
+            if is_grid(solution)
+        ]
+        if not texts:
+            continue
+        assembled[base_key] = [{"prompt": "[nvarc_notebook_rerank]", "texts": texts, "decoder": {}}]
+
+    return assembled
+
+
 def _nvarc_notebook_turbo_dfs(
     model,
     logits: torch.Tensor,
@@ -1490,6 +1927,17 @@ def multipredict_nvarc_notebook_dfs(
     prob_floor = max(min(float(prob_floor), 0.999999), 1e-8)
     max_score = -math.log(prob_floor)
     nrs = max(1, int(cfg.num_return_sequences))
+    rerank_candidate_limit = nrs
+    if payloads_for_batch:
+        with suppress(Exception):
+            rerank_candidate_limit = max(
+                nrs,
+                max(
+                    int(payload.get("nvarc_notebook_rerank_candidates", nrs) or nrs)
+                    for payload in payloads_for_batch
+                    if isinstance(payload, dict)
+                ),
+            )
 
     try:
         with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
@@ -1511,9 +1959,37 @@ def multipredict_nvarc_notebook_dfs(
                     pad_id=token_spec["pad_id"],
                 )
                 for local_batch_idx, beams in suffixes.items():
+                    sorted_beams = sorted(beams, key=lambda item: item[0])
+                    payload = (
+                        payloads_for_batch[group_batch_ids[local_batch_idx]]
+                        if payloads_for_batch and group_batch_ids[local_batch_idx] < len(payloads_for_batch)
+                        else None
+                    )
+                    candidate_records: list[dict[str, Any]] = []
+                    if (
+                        isinstance(payload, dict)
+                        and payload.get("nvarc_notebook_rerank_enabled")
+                        and payload.get("base_task")
+                    ):
+                        candidate_records = _rank_nvarc_notebook_candidates(
+                            base_key=str(payload.get("base_key") or ""),
+                            base_task=payload.get("base_task"),
+                            decoder=payload.get("decoder") or {},
+                            beam_records=sorted_beams,
+                            tokenizer=tokenizer,
+                            model=model,
+                            device=device,
+                            cfg=cfg,
+                            im_end_id=token_spec["im_end_id"],
+                            candidate_limit=payload.get("nvarc_notebook_rerank_candidates") or rerank_candidate_limit,
+                        )
+                        payload["nvarc_candidates"] = candidate_records
                     decoded_rows = [
+                        candidate.get("raw_text", "")
+                        for candidate in candidate_records[:nrs]
+                    ] if candidate_records else [
                         _decode_nvarc_notebook_tokens(tokenizer, token_ids, token_spec["im_end_id"])
-                        for _, token_ids in sorted(beams, key=lambda item: item[0])[:nrs]
+                        for _, token_ids in sorted_beams[:nrs]
                     ]
                     while len(decoded_rows) < nrs:
                         decoded_rows.append("")
@@ -2526,6 +3002,8 @@ def _collect_inference_payloads(
     general_prefix = str(worker_settings.get("prompt_general_prefix") or "")
     refine_prefix = str(worker_settings.get("prompt_refine_prefix") or general_prefix)
     prompt_style = str(worker_settings.get("prompt_format") or "legacy").lower()
+    nvarc_rerank_enabled = bool(worker_settings.get("nvarc_notebook_rerank_enabled", False))
+    nvarc_rerank_candidates = _safe_int(worker_settings.get("nvarc_notebook_rerank_candidates", 2), 2)
     items = infer_data.items()
     iterator = tqdm.tqdm(items, desc="Rank 0 Collect", unit="task") if rank == 0 else items
     for task_key, task_data in iterator:
@@ -2563,6 +3041,11 @@ def _collect_inference_payloads(
                     "display": display_key,
                     "expected_text": expected_text,
                     "expected_grid": expected_grid,
+                    "base_task": task_data.get("base_task"),
+                    "nvarc_notebook_rerank_enabled": bool(
+                        nvarc_rerank_enabled and prompt_style == "nvarc_chat"
+                    ),
+                    "nvarc_notebook_rerank_candidates": nvarc_rerank_candidates,
                 }
             )
             prompts_global.append(prompt)
@@ -2997,7 +3480,13 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             batch_callback=_publish_batch,
         )
 
-        worker_predictions_map = _assemble_predictions(registry, texts_map)
+        if (
+            str(worker_settings.get("prompt_format") or "legacy").lower() == "nvarc_chat"
+            and bool(worker_settings.get("nvarc_notebook_rerank_enabled", False))
+        ):
+            worker_predictions_map = _assemble_predictions_nvarc_notebook(registry, texts_map, worker_settings)
+        else:
+            worker_predictions_map = _assemble_predictions(registry, texts_map)
         logger.info(f"[Rank {rank}] Inference complete for {len(worker_predictions_map)} task keys.")
         _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map, completed=True)
 

@@ -112,7 +112,14 @@ def make_datasets(
 ) -> tuple[list, dict, dict]:
     """Generates TTT and inference datasets with token length filtering."""
     ttt_items = []
-    inference_data_dict = {key: {"tasks": [], "decs": []} for key in keys}
+    inference_data_dict = {
+        key: {
+            "tasks": [],
+            "decs": [],
+            "base_task": train_data.get(key),
+        }
+        for key in keys
+    }
 
     # Report symbol encoding status
     try:

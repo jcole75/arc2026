@@ -7,12 +7,20 @@ import sys
 try:
     from src.modules.dataset_generator import _prepare_prompt_task
     from src.modules.grid_utils import makeprompt, output_to_grid
+    from src.modules.inference_worker import (
+        _assemble_predictions_nvarc_notebook,
+        _build_nvarc_notebook_scoring_tasks,
+    )
 except ModuleNotFoundError:  # pragma: no cover - path fallback for direct invocation
     project_root = Path(__file__).resolve().parents[2]
     if str(project_root) not in sys.path:
         sys.path.insert(0, str(project_root))
     from src.modules.dataset_generator import _prepare_prompt_task
     from src.modules.grid_utils import makeprompt, output_to_grid
+    from src.modules.inference_worker import (  # type: ignore
+        _assemble_predictions_nvarc_notebook,
+        _build_nvarc_notebook_scoring_tasks,
+    )
 
 
 def test_makeprompt_nvarc_chat_format():
@@ -154,3 +162,62 @@ def test_prepare_prompt_task_trims_nvarc_examples_to_fit():
     assert len(trimmed_task["train"]) == 1
     assert raw_prompt == formatted_prompt
     assert prompt_tokens <= max_input_tokens
+
+
+def test_build_nvarc_notebook_scoring_tasks_matches_notebook_count():
+    task = {
+        "train": [
+            {"input": [[1, 2]], "output": [[3, 4]]},
+            {"input": [[5, 6]], "output": [[7, 8]]},
+        ],
+        "test": [{"input": [[9, 0]]}],
+    }
+
+    scoring_tasks = _build_nvarc_notebook_scoring_tasks(task, [[1, 1], [2, 2]], seed=123)
+
+    assert len(scoring_tasks) == 8
+    assert all("train" in scored and "test" in scored for scored in scoring_tasks)
+    assert all(len(scored["test"]) == 1 for scored in scoring_tasks)
+    assert all("output" in scored["test"][0] for scored in scoring_tasks)
+
+
+def test_assemble_predictions_nvarc_notebook_orders_by_kgmon_score():
+    registry = [
+        {
+            "base_key": "task_1",
+            "out_index": 0,
+            "prompt": "ignored",
+            "decoder": {},
+            "nvarc_candidates": [
+                {
+                    "solution": [[1, 1], [1, 1]],
+                    "beam_score": 0.2,
+                    "score_aug": [0.5, 0.4],
+                },
+                {
+                    "solution": [[2, 2], [2, 2]],
+                    "beam_score": 0.1,
+                    "score_aug": [1.8, 1.6],
+                },
+                {
+                    "solution": [[1, 1], [1, 1]],
+                    "beam_score": 0.3,
+                    "score_aug": [0.6, 0.4],
+                },
+            ],
+        }
+    ]
+
+    assembled = _assemble_predictions_nvarc_notebook(
+        registry,
+        {},
+        {
+            "nvarc_notebook_num_guesses": 2,
+            "nvarc_notebook_selection_algorithm": "score_kgmon",
+        },
+    )
+
+    assert "task_1" in assembled
+    texts = assembled["task_1"][0]["texts"]
+    assert texts[0] == "11\n11"
+    assert texts[1] == "22\n22"

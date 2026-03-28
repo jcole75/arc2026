@@ -197,6 +197,12 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_generation_length": 500,
         "generation_mode": str(_env_lookup("NVARC_GENERATION_MODE") or "nvarc_notebook_dfs").strip().lower(),
         "dfs_min_prob": _env_float("NVARC_NOTEBOOK_DFS_MIN_PROB", 0.2),
+        "nvarc_notebook_rerank_enabled": _env_bool("NVARC_NOTEBOOK_RERANK_ENABLED", True),
+        "nvarc_notebook_rerank_candidates": _env_int("NVARC_NOTEBOOK_RERANK_CANDIDATES", 4),
+        "nvarc_notebook_num_guesses": _env_int("NVARC_NOTEBOOK_NUM_GUESSES", 2),
+        "nvarc_notebook_selection_algorithm": str(
+            _env_lookup("NVARC_NOTEBOOK_SELECTION_ALGORITHM") or "score_kgmon"
+        ).strip().lower(),
         "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
