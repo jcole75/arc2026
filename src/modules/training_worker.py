@@ -930,6 +930,14 @@ class RefineMetricsMixin:
             base_token_total=0.0,
             trm_token_correct=0.0,
             trm_token_total=0.0,
+            nvarc_support_loss_sum=0.0,
+            nvarc_support_loss_weight=0.0,
+            nvarc_support_token_correct=0.0,
+            nvarc_support_token_total=0.0,
+            nvarc_final_answer_loss_sum=0.0,
+            nvarc_final_answer_loss_weight=0.0,
+            nvarc_final_answer_token_correct=0.0,
+            nvarc_final_answer_token_total=0.0,
         )
 
     def _accum(self, inputs: dict, w: torch.Tensor, weighted: torch.Tensor, preds: torch.Tensor, labels: torch.Tensor):
@@ -960,6 +968,27 @@ class RefineMetricsMixin:
         self._rt["refine_token_total"] += float((token_totals * rm).sum().item())
         self._rt["base_token_correct"] += float((correct_totals * bm).sum().item())
         self._rt["base_token_total"] += float((token_totals * bm).sum().item())
+
+        final_mask = inputs.get("nvarc_final_mask")
+        if final_mask is not None:
+            try:
+                fm = torch.as_tensor(final_mask, device=labels.device, dtype=torch.bool)
+                if fm.shape != labels.shape:
+                    raise ValueError("nvarc_final_mask shape mismatch")
+                final_valid = valid & fm
+                support_valid = valid & ~fm
+                support_weights = w.detach()[support_valid]
+                final_weights = w.detach()[final_valid]
+                self._rt["nvarc_support_loss_sum"] += float(weighted.detach()[support_valid].sum().item())
+                self._rt["nvarc_support_loss_weight"] += float(support_weights.sum().item())
+                self._rt["nvarc_support_token_correct"] += float(correct[support_valid].sum().item())
+                self._rt["nvarc_support_token_total"] += float(support_valid.sum().item())
+                self._rt["nvarc_final_answer_loss_sum"] += float(weighted.detach()[final_valid].sum().item())
+                self._rt["nvarc_final_answer_loss_weight"] += float(final_weights.sum().item())
+                self._rt["nvarc_final_answer_token_correct"] += float(correct[final_valid].sum().item())
+                self._rt["nvarc_final_answer_token_total"] += float(final_valid.sum().item())
+            except Exception:
+                pass
 
     def _accum_trm(self, logits: torch.Tensor, labels: torch.Tensor) -> None:
         stats = getattr(self, "_rt", None)
@@ -1011,6 +1040,22 @@ class RefineMetricsMixin:
             logs["trm_accuracy_pct"] = 100.0 * (
                 stats["trm_token_correct"] / max(stats["trm_token_total"], 1e-8)
             )
+        if stats.get("nvarc_support_loss_weight", 0.0) > 0:
+            logs["nvarc_support_loss"] = stats["nvarc_support_loss_sum"] / max(
+                stats["nvarc_support_loss_weight"], 1e-8
+            )
+            logs["nvarc_support_accuracy_pct"] = 100.0 * (
+                stats["nvarc_support_token_correct"] / max(stats["nvarc_support_token_total"], 1e-8)
+            )
+            logs["nvarc_support_tokens"] = int(round(stats["nvarc_support_token_total"]))
+        if stats.get("nvarc_final_answer_loss_weight", 0.0) > 0:
+            logs["nvarc_final_answer_loss"] = stats["nvarc_final_answer_loss_sum"] / max(
+                stats["nvarc_final_answer_loss_weight"], 1e-8
+            )
+            logs["nvarc_final_answer_accuracy_pct"] = 100.0 * (
+                stats["nvarc_final_answer_token_correct"] / max(stats["nvarc_final_answer_token_total"], 1e-8)
+            )
+            logs["nvarc_final_answer_tokens"] = int(round(stats["nvarc_final_answer_token_total"]))
         self._reset_runtime_stats()
         return logs
 
@@ -3060,10 +3105,16 @@ def _prep_causal(args, tokenizer):
                 return idx
         return -1
 
-    def _build_nvarc_labels(token_ids: list[int], assistant_prefix: list[int], im_end: list[int]) -> list[int]:
+    def _build_nvarc_labels(
+        token_ids: list[int],
+        assistant_prefix: list[int],
+        im_end: list[int],
+    ) -> tuple[list[int], list[int]]:
         labels = [-100] * len(token_ids)
+        final_mask = [0] * len(token_ids)
         pos = 0
         kept_tokens = 0
+        assistant_spans: list[tuple[int, int]] = []
         while True:
             start = _find_subsequence(token_ids, assistant_prefix, pos)
             if start < 0:
@@ -3074,11 +3125,14 @@ def _prep_causal(args, tokenizer):
                 break
             content_end = end + len(im_end)
             labels[content_start:content_end] = token_ids[content_start:content_end]
+            assistant_spans.append((content_start, content_end))
             kept_tokens += content_end - content_start
             pos = content_end
         if kept_tokens == 0:
             raise RuntimeError("No assistant completion tokens found in NVARC training example.")
-        return labels
+        final_start, final_end = assistant_spans[-1]
+        final_mask[final_start:final_end] = [1] * (final_end - final_start)
+        return labels, final_mask
 
     def fn(ex):
         inp, tgt = ex["prompt"], ex["correct_answer"]
@@ -3094,9 +3148,14 @@ def _prep_causal(args, tokenizer):
             im_end = tokenizer.encode("<|im_end|>", add_special_tokens=False)
             if not assistant_prefix or not im_end:
                 raise RuntimeError("Could not resolve Qwen assistant or im_end token sequences.")
-            model_in["labels"] = [
-                _build_nvarc_labels(ids, assistant_prefix, im_end) for ids in model_in["input_ids"]
-            ]
+            label_rows: list[list[int]] = []
+            final_masks: list[list[int]] = []
+            for ids in model_in["input_ids"]:
+                labels, final_mask = _build_nvarc_labels(ids, assistant_prefix, im_end)
+                label_rows.append(labels)
+                final_masks.append(final_mask)
+            model_in["labels"] = label_rows
+            model_in["nvarc_final_mask"] = final_masks
             model_in["is_refine"] = [0] * len(texts)
             return model_in
 
@@ -3142,8 +3201,17 @@ def _decode_supervised_label_text(
     label_tokenizer,
     input_ids: list[int],
     labels: list[int],
+    include_mask: list[int] | None = None,
 ) -> str:
-    kept = [token for token, label in zip(input_ids, labels, strict=False) if label != -100]
+    kept: list[int] = []
+    for idx, (token, label) in enumerate(zip(input_ids, labels, strict=False)):
+        if label == -100:
+            continue
+        if include_mask is not None:
+            keep_flag = include_mask[idx] if idx < len(include_mask) else 0
+            if not keep_flag:
+                continue
+        kept.append(token)
     if not kept:
         return ""
     decoder = tokenizer if args.is_causal_lm else label_tokenizer
@@ -3237,6 +3305,30 @@ def _print_train_sample_preview(train_ds, preprocess, args, tokenizer, label_tok
             )
             if supervised_text:
                 print(_format_preview_block("SUPERVISED LABEL TEXT", supervised_text, max_chars), flush=True)
+            final_mask_rows = processed.get("nvarc_final_mask") or []
+            final_mask = final_mask_rows[0] if final_mask_rows else []
+            if final_mask:
+                final_text = _decode_supervised_label_text(
+                    args=args,
+                    tokenizer=tokenizer,
+                    label_tokenizer=label_tokenizer,
+                    input_ids=input_ids,
+                    labels=labels,
+                    include_mask=final_mask,
+                )
+                support_mask = [0 if idx < len(final_mask) and final_mask[idx] else 1 for idx in range(len(labels))]
+                support_text = _decode_supervised_label_text(
+                    args=args,
+                    tokenizer=tokenizer,
+                    label_tokenizer=label_tokenizer,
+                    input_ids=input_ids,
+                    labels=labels,
+                    include_mask=support_mask,
+                )
+                if support_text:
+                    print(_format_preview_block("SUPPORT ASSISTANT LABEL TEXT", support_text, max_chars), flush=True)
+                if final_text:
+                    print(_format_preview_block("FINAL ANSWER LABEL TEXT", final_text, max_chars), flush=True)
         print("", flush=True)
 
 
@@ -3736,6 +3828,8 @@ class DataCollatorForCausalLM:
         ids = [f["input_ids"] for f in feats]
         labels = [f["labels"] for f in feats]
         flags = [f.get("is_refine", 0) for f in feats]
+        final_masks = [f.get("nvarc_final_mask") for f in feats]
+        has_final_masks = any(mask is not None for mask in final_masks)
         batch = self.tokenizer.pad(
             {"input_ids": ids},
             padding=True,
@@ -3746,6 +3840,12 @@ class DataCollatorForCausalLM:
         lab = [row + [-100] * (L - len(row)) for row in labels]
         batch["labels"] = torch.tensor(lab, dtype=torch.long)
         batch["is_refine"] = torch.tensor(flags, dtype=torch.float32)
+        if has_final_masks:
+            padded_final_masks = []
+            for row in final_masks:
+                mask_row = list(row) if row is not None else []
+                padded_final_masks.append(mask_row + [0] * (L - len(mask_row)))
+            batch["nvarc_final_mask"] = torch.tensor(padded_final_masks, dtype=torch.float32)
         return batch
 
 
@@ -4110,6 +4210,10 @@ class StdoutMetricsCallback(TrainerCallback):
         refine_frac = logs.get("refine_frac")
         refine_loss = logs.get("refine_loss")
         base_loss = logs.get("base_loss")
+        nvarc_support_loss = logs.get("nvarc_support_loss")
+        nvarc_support_accuracy = logs.get("nvarc_support_accuracy_pct")
+        nvarc_final_loss = logs.get("nvarc_final_answer_loss")
+        nvarc_final_accuracy = logs.get("nvarc_final_answer_accuracy_pct")
 
         pieces: list[str] = [f"[Train][{self.model_name}] step={step}"]
         epoch_s = self._fmt_float(epoch, digits=4)
@@ -4133,6 +4237,18 @@ class StdoutMetricsCallback(TrainerCallback):
         base_loss_s = self._fmt_float(base_loss)
         if base_loss_s is not None:
             pieces.append(f"base_loss={base_loss_s}")
+        nvarc_support_loss_s = self._fmt_float(nvarc_support_loss)
+        if nvarc_support_loss_s is not None:
+            pieces.append(f"support_loss={nvarc_support_loss_s}")
+        nvarc_support_acc_s = self._fmt_float(nvarc_support_accuracy, digits=5)
+        if nvarc_support_acc_s is not None:
+            pieces.append(f"support_acc%={nvarc_support_acc_s}")
+        nvarc_final_loss_s = self._fmt_float(nvarc_final_loss)
+        if nvarc_final_loss_s is not None:
+            pieces.append(f"final_loss={nvarc_final_loss_s}")
+        nvarc_final_acc_s = self._fmt_float(nvarc_final_accuracy, digits=5)
+        if nvarc_final_acc_s is not None:
+            pieces.append(f"final_acc%={nvarc_final_acc_s}")
         eval_loss_s = self._fmt_float(eval_loss)
         if eval_loss_s is not None:
             pieces.append(f"eval_loss={eval_loss_s}")
