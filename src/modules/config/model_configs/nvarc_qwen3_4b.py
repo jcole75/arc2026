@@ -12,6 +12,41 @@ from ..model_common import (
 )
 
 
+def _env_lookup(name: str) -> Any:
+    env_map = getattr(env_mod, "_ENV", {}) if hasattr(env_mod, "_ENV") else {}
+    return os.environ.get(name, env_map.get(name))
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = _env_lookup(name)
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if text in {"1", "true", "yes", "on", "enabled"}:
+        return True
+    if text in {"0", "false", "no", "off", "disabled"}:
+        return False
+    return default
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = _env_lookup(name)
+    try:
+        return int(raw) if raw is not None else default
+    except Exception:
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = _env_lookup(name)
+    try:
+        return float(raw) if raw is not None else default
+    except Exception:
+        return default
+
+
 def _iter_candidate_roots(candidate: str | None):
     if not candidate:
         return
@@ -97,6 +132,11 @@ MODEL_CONFIG: dict[str, Any] = {
         "save_steps": 2000,
         "save_strategy": "no",
         "use_torch_compile": False,
+        "early_stopping": {
+            "enabled": _env_bool("NVARC_EARLY_STOP_ENABLED", True),
+            "accuracy_pct_target": _env_float("NVARC_EARLY_STOP_ACCURACY", 100.0),
+            "warmup_steps": _env_int("NVARC_EARLY_STOP_WARMUP_STEPS", 100),
+        },
         "lora": {
             "enabled": True,
             "r": 64,
