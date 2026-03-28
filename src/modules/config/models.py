@@ -260,6 +260,7 @@ def get_ensemble_settings(model_path: str | None = None) -> dict[str, Any]:
         "enable_model_ensemble": True,
         "enable_run_tracking": False,
         "iterative_ensemble_mode": False,
+        "reuse_finetuned_base_between_groups": True,
         # Ensure this option is surfaced to callers when present in model config
         "airv_last_cycle_only": False,
     }

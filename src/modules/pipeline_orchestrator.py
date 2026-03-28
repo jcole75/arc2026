@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from contextlib import suppress
 import csv
 from dataclasses import dataclass, field
@@ -31,6 +32,12 @@ from .dataset_generator import make_datasets, prep_ttt_dataset
 from .distributed_executor import predict_distributed, train_distributed
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid, prompt_style_uses_compact_suffix
+from .giotti import (
+    GiottiSettings,
+    build_giotti_inference_payload,
+    build_giotti_ttt_items,
+    is_giotti_enabled,
+)
 from .pretraining_loader import PretrainingLoadError, load_pretraining_records
 from .refine_utils import (
     build_refine_prompt,
@@ -1339,6 +1346,13 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
     settings["prompt_general_prefix"] = general_prefix
     settings["prompt_refine_prefix"] = refine_prefix
     settings["prompt_format"] = prompt_format
+    inference_block = model_settings.get("inference") if isinstance(model_settings, dict) else {}
+    giotti_cfg = inference_block.get("giotti") if isinstance(inference_block, dict) else None
+    if isinstance(giotti_cfg, dict) and giotti_cfg:
+        settings["giotti"] = copy.deepcopy(giotti_cfg)
+        settings["giotti_enabled"] = bool(giotti_cfg.get("enabled"))
+        settings["disable_task_sharding"] = bool(giotti_cfg.get("disable_task_sharding", True))
+        settings["force_single_worker"] = bool(giotti_cfg.get("force_single_worker", True))
 
     solutions_path = get_solutions_path(config.DATA_PATH)
     if solutions_path:
@@ -2958,6 +2972,9 @@ def _summarize_model_context(model_idx: int, total_models: int, mc: ModelContext
     )
     if mc.ensemble.get("iterative_ensemble_mode", False):
         print(f" Iterative Ensemble Mode: ENABLED (fine-tuned reuse at {config.RELOAD_PATH})")
+    if mc.task_group_size and mc.task_group_size > 0:
+        reuse_ft = bool(mc.ensemble.get("reuse_finetuned_base_between_groups", True))
+        print(f" Reuse Fine-Tuned Base Between Groups: {reuse_ft}")
     if mc.is_causal:
         print(f" Max Length: {mc.get('max_length', 'general', 4096)}")
     else:
@@ -3242,6 +3259,213 @@ def _maybe_apply_refine_training_to_ttt(ttt_items: list, model_path_for_config: 
     if DISABLE_REFINEMENT:
         return ttt_items
     return apply_refine_training(ttt_items, model_path_for_config)
+
+
+def _sanitize_task_dirname(task_key: str) -> str:
+    sanitized = re.sub(r"[^A-Za-z0-9._-]+", "_", str(task_key or "task"))
+    return sanitized[:120] or "task"
+
+
+def _build_giotti_reload_path(task_key: str, run_num: int) -> str:
+    root = f"{config.RELOAD_PATH}_giotti"
+    return os.path.join(root, f"run_{run_num + 1}", _sanitize_task_dirname(task_key))
+
+
+def _task_seed(task_key: str, run_num: int, extra: int = 0) -> int:
+    base = sum((idx + 1) * ord(ch) for idx, ch in enumerate(str(task_key or "")))
+    return int((run_num + 1) * 100_003 + base + extra)
+
+
+def _run_giotti_task_ttt(
+    mc: ModelContext,
+    giotti_settings: GiottiSettings,
+    task_key: str,
+    run_num: int,
+    train_ds,
+) -> tuple[str, dict[str, Any] | None]:
+    allowed_columns = {"prompt", "correct_answer"}
+    extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
+    train_ds_core = train_ds.remove_columns(extra_columns) if extra_columns else train_ds
+    args = _build_train_args(
+        mc,
+        seed=_task_seed(task_key, run_num, extra=17),
+        enable_tf=False,
+        phase="ttt",
+    )
+    reload_path = _build_giotti_reload_path(task_key, run_num)
+    os.makedirs(os.path.dirname(reload_path), exist_ok=True)
+    batch_size = int(args.get("per_device_train_batch_size", 1) or 1)
+    grad_accum = int(args.get("gradient_accumulation_steps", 1) or 1)
+    attempts = max(1, giotti_settings.oom_retries + 1)
+    last_error: Exception | None = None
+    for attempt_idx in range(attempts):
+        args["per_device_train_batch_size"] = batch_size
+        args["gradient_accumulation_steps"] = grad_accum
+        if os.path.exists(reload_path):
+            cleanup_directories([reload_path])
+        try:
+            metrics = train_distributed(mc.model_path, train_ds_core, reload_path, args)
+            if _directory_has_model_weights(reload_path):
+                return reload_path, metrics
+            return mc.model_path, metrics
+        except Exception as exc:
+            last_error = exc
+            lowered = str(exc).lower()
+            if "out of memory" not in lowered and "oom" not in lowered:
+                raise
+            if batch_size <= 1 or attempt_idx >= attempts - 1:
+                raise
+            next_batch = max(1, batch_size // 2)
+            grad_accum = max(1, grad_accum * 2)
+            print(
+                f"[Giotti] OOM during task-local TTT for {task_key}; "
+                f"retrying with batch_size={next_batch}, grad_accum={grad_accum}"
+            )
+            batch_size = next_batch
+            _safe_gpu_clear()
+    if last_error is not None:
+        raise last_error
+    return mc.model_path, None
+
+
+def _run_giotti_mode(
+    runtime,
+    tasks,
+    state,
+    mc: ModelContext,
+    *,
+    model_idx: int,
+    logged_model_idx: int,
+    current_model_settings: dict[str, Any],
+    active_task_keys: list[str],
+) -> list[str]:
+    giotti_settings = GiottiSettings.from_model_settings(mc.settings)
+    print(
+        f"\n🎯 Giotti Mode: {len(active_task_keys)} task(s), "
+        f"{giotti_settings.generation_num_views} augmented views, "
+        f"beam={giotti_settings.generation_beam_size}"
+    )
+    run_logger = runtime.run_logger
+    session_logger = runtime.session_logger
+    all_task_data = tasks.all_task_data
+    all_task_keys_for_submission = tasks.submission_keys
+    start_time = runtime.start_time
+
+    for run_num in range(mc.self_ensemble_runs):
+        if (time.time() - start_time + config.BUFFER_TIME) >= config.TOTAL_TIME:
+            print(f"Time limit during Giotti run {run_num + 1}. Stopping.", file=sys.stderr)
+            break
+
+        state.per_run_predictions[model_idx][run_num] = {k: [] for k in all_task_keys_for_submission}
+        run_start = time.time()
+        run_stats = {
+            "start_time": run_start,
+            "ttt_items": 0,
+            "inference_items": 0,
+            "active_tasks_before": len(active_task_keys),
+            "raw_outputs": 0,
+            "parsed_outputs": 0,
+            "valid_outputs": 0,
+        }
+
+        for task_pos, task_key in enumerate(list(active_task_keys), start=1):
+            if (time.time() - start_time + config.BUFFER_TIME) >= config.TOTAL_TIME:
+                print(f"Time limit during Giotti task {task_key}. Stopping.", file=sys.stderr)
+                break
+            task = all_task_data.get(task_key)
+            if not isinstance(task, dict):
+                continue
+            print(f"[Giotti] Task {task_pos}/{len(active_task_keys)}: {task_key}")
+            task_seed = _task_seed(task_key, run_num)
+            ttt_items = build_giotti_ttt_items(task, giotti_settings, task_key=task_key, seed=task_seed)
+            run_stats["ttt_items"] += len(ttt_items)
+            train_ds = _prep_ttt_dataset(ttt_items)
+            model_for_run = mc.model_path
+            if mc.model_basename.startswith("local-dummy"):
+                raw_pred = {
+                    task_key: [
+                        {
+                            "texts": ["5 2 2 01 01 10", "5 2 2 01 10 01"],
+                            "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}},
+                        }
+                    ]
+                }
+            else:
+                if train_ds is not None and len(train_ds) > 0:
+                    model_for_run, _task_metrics = _run_giotti_task_ttt(mc, giotti_settings, task_key, run_num, train_ds)
+                inf_payload = {
+                    task_key: build_giotti_inference_payload(
+                        task,
+                        giotti_settings,
+                        seed=_task_seed(task_key, run_num, extra=1_000_003),
+                    )
+                }
+                run_stats["inference_items"] += len(inf_payload[task_key].get("tasks", []))
+                raw_pred = _infer_for_payload(model_for_run, inf_payload, mc)
+            _accumulate_ttrl_candidates_for_raw_pred(state, model_path=mc.model_path, raw_pred=raw_pred)
+            delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
+            for key in ("raw_outputs", "parsed_outputs", "valid_outputs"):
+                run_stats[key] += int(delta.get(key, 0))
+            if model_for_run != mc.model_path and os.path.exists(model_for_run):
+                if not config.PRESERVE_FINETUNED_MODEL:
+                    cleanup_directories([model_for_run])
+            _safe_gpu_clear()
+
+        print("Updating submission…")
+        make_submission(state.aggregated_predictions, all_task_keys_for_submission, config.SUBMISSION_PATH)
+        _score_and_log(
+            runtime,
+            mc,
+            tasks,
+            state,
+            run_logger,
+            run_num,
+            run_stats,
+            skip_visuals=False,
+        )
+        if active_task_keys:
+            active_task_keys, filt = _filter_active_tasks(state, active_task_keys, current_model_settings)
+            if filt:
+                state.global_filter_stats["total_filtering_calls"] += 1
+                state.global_filter_stats["total_tasks_filtered"] = filt.get("filtered_total", 0)
+                state.global_filter_stats["total_correct_filtered"] = filt.get("filtered_correct", 0)
+                state.global_filter_stats["total_remaining_tasks"] = filt.get("remaining_total", 0)
+                state.global_filter_stats["total_correct_remaining"] = filt.get("remaining_correct", 0)
+                state.global_filter_stats["filtering_history"].append(
+                    {
+                        "model": mc.model_basename,
+                        "run": run_num + 1,
+                        "stage": "giotti_post_scoring",
+                        "filtered_correct": filt.get("filtered_correct", 0),
+                        "filtered_total": filt.get("filtered_total", 0),
+                        "remaining_correct": filt.get("remaining_correct", 0),
+                        "remaining_total": filt.get("remaining_total", 0),
+                        "current_threshold": filt.get("current_threshold"),
+                        "optimal_threshold": filt.get("optimal_threshold"),
+                    }
+                )
+        run_dur = time.time() - run_start
+        run_stats["duration"] = run_dur
+        run_stats["active_tasks_after"] = len(active_task_keys)
+        run_logger.log_model_run(logged_model_idx, run_num + 1, run_stats)
+        session_logger.log_run_completion(
+            run_stats.get("score", 0),
+            {
+                "model": mc.model_basename,
+                "run_number": run_num + 1,
+                "duration": run_dur,
+                "solved_tasks": run_stats.get("solved_tasks", 0),
+                "total_tasks": run_stats.get("total_tasks", 0),
+                "active_tasks_remaining": len(active_task_keys),
+            },
+        )
+        print(
+            f"Run {run_num + 1} complete in {run_dur:.1f}s | "
+            f"elapsed {time.time() - start_time:.1f}s | active remaining {len(active_task_keys)}"
+        )
+
+    run_logger.log_model_end(logged_model_idx)
+    return active_task_keys
 
 
 def _resolve_mini_lr_grid_config(mc: ModelContext) -> dict[str, Any] | None:
@@ -4480,9 +4704,21 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
 
     # ---- Optional task grouping ----
     model_task_groups, _grouping_total = _prepare_task_groups(active_task_keys, mc.task_group_size)
+    giotti_mode_enabled = is_giotti_enabled(current_model_settings)
 
     # ---- Execution modes ----
-    if (
+    if giotti_mode_enabled:
+        active_task_keys = _run_giotti_mode(
+            runtime,
+            tasks,
+            state,
+            mc,
+            model_idx=model_idx,
+            logged_model_idx=logged_model_idx,
+            current_model_settings=current_model_settings,
+            active_task_keys=active_task_keys,
+        )
+    elif (
         mc.model_averaging
         and mc.ttt_enabled
         and mc.self_ensemble_runs > 1
@@ -4701,7 +4937,21 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
 
             # Iterative ensemble support: choose start model
             iterative_ens = mc.ensemble.get("iterative_ensemble_mode", False)
-            if iterative_ens and mc.task_group_size and mc.task_group_size > 0:
+            reuse_finetuned_between_groups = bool(mc.ensemble.get("reuse_finetuned_base_between_groups", True))
+
+            def _prepare_fresh_group_reload_dir(start_model_path: str) -> None:
+                if os.path.exists(config.RELOAD_PATH):
+                    print(f"🔧 Resetting fine-tuned directory before run {run_num + 1}: {config.RELOAD_PATH}")
+                    cleanup_directories([config.RELOAD_PATH])
+                os.makedirs(config.RELOAD_PATH, exist_ok=True)
+                with open(os.path.join(config.RELOAD_PATH, "BASE_MODEL_SOURCE.txt"), "w") as fh:
+                    fh.write(f"run={run_num + 1}\nbase_model_path={start_model_path}\n")
+
+            if mc.task_group_size and mc.task_group_size > 0 and not reuse_finetuned_between_groups:
+                start_model = mc.model_path
+                _prepare_fresh_group_reload_dir(start_model)
+                print(f"🔄 Resetting to ORIGINAL base for grouped run {run_num + 1}: {start_model}")
+            elif iterative_ens and mc.task_group_size and mc.task_group_size > 0:
                 # Alternate between base and fine-tuned
                 if not hasattr(_process_single_model, "_alt_state"):
                     _process_single_model._alt_state = {"next_use_original": True}  # type: ignore[attr-defined]
@@ -4709,12 +4959,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 if alt["next_use_original"] or not os.path.exists(config.RELOAD_PATH):
                     start_model = mc.model_path
                     alt["next_use_original"] = False
-                    if os.path.exists(config.RELOAD_PATH) and not config.PRESERVE_FINETUNED_MODEL:
-                        print(f"🔧 Cleaning stale fine-tuned directory: {config.RELOAD_PATH}")
-                        cleanup_directories([config.RELOAD_PATH])
-                    os.makedirs(config.RELOAD_PATH, exist_ok=True)
-                    with open(os.path.join(config.RELOAD_PATH, "BASE_MODEL_SOURCE.txt"), "w") as fh:
-                        fh.write(f"run={run_num + 1}\nbase_model_path={start_model}\n")
+                    _prepare_fresh_group_reload_dir(start_model)
                 else:
                     start_model = config.RELOAD_PATH
                     alt["next_use_original"] = True
