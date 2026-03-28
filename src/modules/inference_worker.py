@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from collections import defaultdict
 from contextlib import suppress, contextmanager
 from dataclasses import dataclass, replace
 import copy
@@ -53,6 +54,7 @@ apply_t5gemma_config_patch("inference_worker")
 
 try:
     from . import config
+    from .giotto import run_giotto_task_inference
     from .grid_utils import (
         grid_to_nvarc_string,
         grid_to_string,
@@ -79,6 +81,7 @@ try:
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import config
+    from giotto import run_giotto_task_inference  # type: ignore
     from grid_utils import (
         grid_to_nvarc_string,
         grid_to_string,
@@ -1267,6 +1270,219 @@ def multipredict_causal_lm(
     return [decoded[i * nrs : (i + 1) * nrs] for i in range(len(prompts_for_batch))]
 
 
+def _resolve_nvarc_notebook_token_spec(tokenizer) -> dict[str, Any] | None:
+    def _single_token_id(text: str) -> int | None:
+        token_ids = tokenizer.encode(text, add_special_tokens=False)
+        if len(token_ids) != 1:
+            return None
+        return int(token_ids[0])
+
+    digit_token_ids: list[int] = []
+    for digit in "0123456789":
+        token_id = _single_token_id(digit)
+        if token_id is None:
+            return None
+        digit_token_ids.append(token_id)
+
+    newline_id = _single_token_id("\n")
+    im_end_id = _single_token_id("<|im_end|>")
+    if newline_id is None or im_end_id is None:
+        return None
+
+    pad_id = tokenizer.pad_token_id
+    if pad_id is None:
+        pad_id = im_end_id
+
+    return {
+        "candidate_token_ids": tuple(digit_token_ids + [int(newline_id), int(im_end_id)]),
+        "im_end_id": int(im_end_id),
+        "pad_id": int(pad_id),
+    }
+
+
+def _decode_nvarc_notebook_tokens(tokenizer, token_ids: list[int], im_end_id: int) -> str:
+    decoded_tokens = list(token_ids)
+    if decoded_tokens and int(decoded_tokens[-1]) == int(im_end_id):
+        decoded_tokens = decoded_tokens[:-1]
+    if not decoded_tokens:
+        return ""
+    return tokenizer.decode(decoded_tokens, skip_special_tokens=False).strip()
+
+
+def _nvarc_notebook_turbo_dfs(
+    model,
+    logits: torch.Tensor,
+    *,
+    max_new_tokens: int,
+    max_score: float,
+    scores: list[float],
+    pos: int,
+    cache,
+    candidate_token_ids: tuple[int, ...],
+    im_end_id: int,
+    pad_id: int,
+) -> dict[int, list[tuple[float, list[int]]]]:
+    batch_size = int(logits.size(0))
+    if batch_size <= 0 or max_new_tokens <= 0:
+        return {}
+
+    nll = torch.tensor(scores, dtype=torch.float32).view(batch_size, 1) - logits.float().cpu().log_softmax(-1)
+    suffixes: dict[int, list[tuple[float, list[int]]]] = defaultdict(list)
+    candidates: dict[int, list[tuple[float, int]]] = {}
+
+    for row_idx in range(batch_size):
+        row_candidates: list[tuple[float, int]] = []
+        for token_id in candidate_token_ids:
+            score = float(nll[row_idx, int(token_id)].item())
+            if score >= max_score:
+                continue
+            if int(token_id) == int(im_end_id):
+                suffixes[row_idx].append((score, [int(token_id)]))
+            elif max_new_tokens > 1:
+                row_candidates.append((score, int(token_id)))
+        row_candidates.sort(key=lambda item: item[0])
+        candidates[row_idx] = row_candidates
+
+    while True:
+        batch_tokens: list[int] = []
+        batch_scores: list[float] = []
+        num_alive = 0
+
+        for row_idx in range(batch_size):
+            if not candidates[row_idx]:
+                batch_tokens.append(int(pad_id))
+                batch_scores.append(float("inf"))
+                continue
+            score, token_id = candidates[row_idx].pop(0)
+            batch_tokens.append(int(token_id))
+            batch_scores.append(float(score))
+            num_alive += 1
+
+        if num_alive == 0:
+            break
+
+        next_input_ids = torch.tensor(batch_tokens, device=logits.device, dtype=torch.long).view(-1, 1)
+        position_ids = torch.full((batch_size, 1), int(pos), device=logits.device, dtype=torch.long)
+        outputs = model(
+            input_ids=next_input_ids,
+            position_ids=position_ids,
+            past_key_values=cache,
+            return_dict=True,
+            use_cache=True,
+        )
+        next_suffixes = _nvarc_notebook_turbo_dfs(
+            model,
+            outputs.logits[:, -1],
+            max_new_tokens=max_new_tokens - 1,
+            max_score=max_score,
+            scores=batch_scores,
+            pos=pos + 1,
+            cache=outputs.past_key_values,
+            candidate_token_ids=candidate_token_ids,
+            im_end_id=im_end_id,
+            pad_id=pad_id,
+        )
+        for row_idx, beams in next_suffixes.items():
+            for score, suffix_tokens in beams:
+                suffixes[row_idx].append((score, [batch_tokens[row_idx], *suffix_tokens]))
+
+    return suffixes
+
+
+def multipredict_nvarc_notebook_dfs(
+    model,
+    tokenizer,
+    device,
+    prompts_for_batch,
+    *,
+    generation: GenerationConfig | None = None,
+    payloads_for_batch: list[dict[str, Any]] | None = None,
+):
+    if not prompts_for_batch:
+        return []
+
+    cfg = generation or GenerationConfig()
+    token_spec = _resolve_nvarc_notebook_token_spec(tokenizer)
+    if token_spec is None:
+        logger.warning("NVARC notebook DFS unavailable for this tokenizer; falling back to generic DFS.")
+        fallback_cfg = replace(cfg, generation_mode="dfs", dfs_min_prob=cfg.dfs_min_prob or 0.2)
+        return multipredict_dfs(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=fallback_cfg,
+            payloads_for_batch=payloads_for_batch,
+        )
+
+    encoded_prompts: list[list[int]] = []
+    for prompt in prompts_for_batch:
+        try:
+            prompt_ids = tokenizer(prompt, truncation=True, max_length=cfg.max_input_length, add_special_tokens=False)[
+                "input_ids"
+            ]
+        except Exception as exc:
+            logger.error(f"Tokenize fail (nvarc_notebook_dfs): {exc}")
+            empty = [""] * int(cfg.num_return_sequences)
+            return [empty for _ in prompts_for_batch]
+        if not prompt_ids:
+            encoded_prompts.append([])
+            continue
+        encoded_prompts.append([int(tok) for tok in prompt_ids])
+
+    outputs_by_prompt: list[list[str]] = [[""] * int(cfg.num_return_sequences) for _ in prompts_for_batch]
+    grouped_prompts: dict[int, list[tuple[int, list[int]]]] = defaultdict(list)
+    for batch_idx, token_ids in enumerate(encoded_prompts):
+        if token_ids:
+            grouped_prompts[len(token_ids)].append((batch_idx, token_ids))
+
+    prob_floor = cfg.dfs_min_prob if cfg.dfs_min_prob is not None else 0.2
+    prob_floor = max(min(float(prob_floor), 0.999999), 1e-8)
+    max_score = -math.log(prob_floor)
+    nrs = max(1, int(cfg.num_return_sequences))
+
+    try:
+        with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+            for group in grouped_prompts.values():
+                group_batch_ids = [batch_idx for batch_idx, _ in group]
+                group_tokens = [token_ids for _, token_ids in group]
+                input_ids = torch.tensor(group_tokens, device=device, dtype=torch.long)
+                model_outputs = model(input_ids=input_ids, return_dict=True, use_cache=True)
+                suffixes = _nvarc_notebook_turbo_dfs(
+                    model,
+                    model_outputs.logits[:, -1],
+                    max_new_tokens=cfg.max_generation_length,
+                    max_score=max_score,
+                    scores=[0.0] * int(input_ids.size(0)),
+                    pos=int(input_ids.size(1)),
+                    cache=model_outputs.past_key_values,
+                    candidate_token_ids=token_spec["candidate_token_ids"],
+                    im_end_id=token_spec["im_end_id"],
+                    pad_id=token_spec["pad_id"],
+                )
+                for local_batch_idx, beams in suffixes.items():
+                    decoded_rows = [
+                        _decode_nvarc_notebook_tokens(tokenizer, token_ids, token_spec["im_end_id"])
+                        for _, token_ids in sorted(beams, key=lambda item: item[0])[:nrs]
+                    ]
+                    while len(decoded_rows) < nrs:
+                        decoded_rows.append("")
+                    outputs_by_prompt[group_batch_ids[local_batch_idx]] = decoded_rows
+    except Exception as exc:
+        logger.warning(f"NVARC notebook DFS failed; falling back to generic DFS. Err: {exc}")
+        fallback_cfg = replace(cfg, generation_mode="dfs", dfs_min_prob=cfg.dfs_min_prob or 0.2)
+        return multipredict_dfs(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=fallback_cfg,
+            payloads_for_batch=payloads_for_batch,
+        )
+
+    return outputs_by_prompt
+
+
 def _dfs_generate_single(
     model,
     tokenizer,
@@ -1550,6 +1766,15 @@ def multipredict(
     cfg = generation or GenerationConfig()
     if cfg.generation_mode == "diffusion":
         return multipredict_coda(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=cfg,
+            payloads_for_batch=payloads_for_batch,
+        )
+    if cfg.generation_mode == "nvarc_notebook_dfs":
+        return multipredict_nvarc_notebook_dfs(
             model,
             tokenizer,
             device,
@@ -1964,7 +2189,7 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         mc_dropout_seed=mc_dropout_seed,
     )
 
-    if generation_mode != "dfs":
+    if generation_mode not in {"dfs", "nvarc_notebook_dfs"}:
         generation.dfs_min_prob = None
         generation.dfs_min_prob_greedy = None
         generation.dfs_max_expansions = None
@@ -2642,6 +2867,23 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         if not infer_data:
             logger.info(f"[Rank {rank}] No tasks assigned.")
             return_dict_mp[rank] = {}
+            return
+
+        if worker_settings.get("giotto_enabled") or worker_settings.get("giotti_enabled"):
+            logger.info(f"[Rank {rank}] Giotto inference enabled for {len(infer_data)} task(s).")
+            for base_key, payload in infer_data.items():
+                result = run_giotto_task_inference(
+                    model,
+                    tokenizer,
+                    device,
+                    base_key,
+                    payload if isinstance(payload, dict) else {},
+                    worker_settings,
+                )
+                worker_predictions_map.setdefault(base_key, []).append(result)
+                _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map)
+            logger.info(f"[Rank {rank}] Giotto inference complete for {len(worker_predictions_map)} task keys.")
+            _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map, completed=True)
             return
 
         generation_cfg, adaptive_cfg = _build_generation_configs(worker_settings)

@@ -72,3 +72,17 @@ def test_nvarc_model_config_resolves_env_override(tmp_path, monkeypatch):
     module = importlib.reload(module)
 
     assert module.MODEL_PATH == str(config_dir)
+
+
+def test_nvarc_model_config_enables_notebook_dfs(monkeypatch):
+    monkeypatch.setenv("NVARC_GENERATION_MODE", "nvarc_notebook_dfs")
+    monkeypatch.setenv("NVARC_NOTEBOOK_DFS_MIN_PROB", "0.2")
+    monkeypatch.setenv("NVARC_EVAL_BATCH_SIZE", "16")
+
+    module = importlib.import_module("src.modules.config.model_configs.nvarc_qwen3_4b")
+    module = importlib.reload(module)
+
+    inference_cfg = module.MODEL_CONFIG["inference"]
+    assert inference_cfg["generation_mode"] == "nvarc_notebook_dfs"
+    assert inference_cfg["dfs_min_prob"] == 0.2
+    assert inference_cfg["eval_batch_size"] == 16

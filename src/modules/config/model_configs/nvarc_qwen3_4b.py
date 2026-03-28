@@ -159,14 +159,16 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 6,
-        "num_beams": 2,
+        "eval_batch_size": _env_int("NVARC_EVAL_BATCH_SIZE", 16),
+        "num_beams": 1,
         "num_return_sequences": 2,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
         "max_length": 2500,
         "max_generation_length": 500,
+        "generation_mode": str(_env_lookup("NVARC_GENERATION_MODE") or "nvarc_notebook_dfs").strip().lower(),
+        "dfs_min_prob": _env_float("NVARC_NOTEBOOK_DFS_MIN_PROB", 0.2),
         "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
