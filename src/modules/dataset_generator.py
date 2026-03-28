@@ -63,6 +63,41 @@ def get_token_count_estimate(text: str, tokenizer=None) -> int:
     return max(1, int(len(text.split()) * 1.3))
 
 
+def _prepare_prompt_task(
+    task: dict,
+    *,
+    prompt_style: str,
+    format_prompt,
+    max_input_tokens: int,
+    tokenizer=None,
+) -> tuple[dict, str, str, int, int]:
+    """Build a prompt-ready task, trimming NVARC train examples to fit like the original notebook."""
+    train_examples = task.get("train", [])
+    test_examples = task.get("test", [])
+    working_task = {
+        "train": list(train_examples) if isinstance(train_examples, list) else [],
+        "test": list(test_examples) if isinstance(test_examples, list) else [],
+    }
+
+    raw_prompt = makeprompt(working_task, style=prompt_style)
+    formatted_prompt = format_prompt(raw_prompt)
+    prompt_tokens = get_token_count_estimate(formatted_prompt, tokenizer)
+    trimmed_examples = 0
+
+    if str(prompt_style or "").lower() != "nvarc_chat":
+        return working_task, raw_prompt, formatted_prompt, prompt_tokens, trimmed_examples
+
+    # Mirror the NVARC notebook's cut_to_len behavior: drop leading train examples until the prompt fits.
+    while prompt_tokens > max_input_tokens and len(working_task["train"]) > 1:
+        working_task["train"] = working_task["train"][1:]
+        trimmed_examples += 1
+        raw_prompt = makeprompt(working_task, style=prompt_style)
+        formatted_prompt = format_prompt(raw_prompt)
+        prompt_tokens = get_token_count_estimate(formatted_prompt, tokenizer)
+
+    return working_task, raw_prompt, formatted_prompt, prompt_tokens, trimmed_examples
+
+
 def make_datasets(
     train_data: dict,
     keys: list[str],
@@ -129,6 +164,10 @@ def make_datasets(
     ttt_filtered_answer = 0
     inference_total_generated = 0
     inference_filtered_prompt = 0
+    ttt_trimmed_prompts = 0
+    ttt_trimmed_examples = 0
+    inference_trimmed_prompts = 0
+    inference_trimmed_examples = 0
 
     if not enable_token_filtering:
         debug_print("Token filtering completely disabled for this model.")
@@ -264,7 +303,22 @@ def make_datasets(
                             "test": [{"input": held_out_example["input"]}],
                         }
 
-                        prompt_str = makeprompt(prompt_gen_task_dict, style=prompt_style)
+                        (
+                            prompt_gen_task_dict,
+                            prompt_str,
+                            prompt_formatted,
+                            prompt_tokens,
+                            trimmed_examples,
+                        ) = _prepare_prompt_task(
+                            prompt_gen_task_dict,
+                            prompt_style=prompt_style,
+                            format_prompt=_format_prompt,
+                            max_input_tokens=max_input_tokens,
+                            tokenizer=tokenizer,
+                        )
+                        if trimmed_examples > 0:
+                            ttt_trimmed_prompts += 1
+                            ttt_trimmed_examples += trimmed_examples
 
                         # Skip TTT items with invalid prompts
                         if (
@@ -296,14 +350,10 @@ def make_datasets(
                                 + "."
                             )
 
-                        # Ensure prompt ends with space and answer starts with space
-                        prompt_formatted = _format_prompt(prompt_str)  # Remove trailing whitespace, add single space
-
                         ttt_total_generated += 1
 
                         # Token length filtering for TTT items when early filtering is enabled
                         if enable_token_filtering:
-                            prompt_tokens = get_token_count_estimate(prompt_formatted, tokenizer)
                             answer_tokens = get_token_count_estimate(target_str, tokenizer)
 
                             if prompt_tokens > max_input_tokens:
@@ -372,12 +422,26 @@ def make_datasets(
                     continue
 
                 # Create the prompt string for filtering
-                prompt_str_for_filtering = _format_prompt(makeprompt(original_task, style=prompt_style))
+                (
+                    trimmed_task,
+                    _raw_prompt,
+                    prompt_str_for_filtering,
+                    prompt_tokens,
+                    trimmed_examples,
+                ) = _prepare_prompt_task(
+                    original_task,
+                    prompt_style=prompt_style,
+                    format_prompt=_format_prompt,
+                    max_input_tokens=max_input_tokens,
+                    tokenizer=tokenizer,
+                )
                 inference_total_generated += 1  # Count before filtering
+                if trimmed_examples > 0:
+                    inference_trimmed_prompts += 1
+                    inference_trimmed_examples += trimmed_examples
 
                 # Token length filtering (only if token filtering is enabled and early filtering is True)
                 if enable_token_filtering:
-                    prompt_tokens = get_token_count_estimate(prompt_str_for_filtering, tokenizer)
                     if prompt_tokens > max_input_tokens:
                         inference_filtered_prompt += 1
                         debug_print(
@@ -386,8 +450,8 @@ def make_datasets(
                         )
                         continue  # inference_data_dict[task_key] will remain with empty tasks/decs
 
-                # For 0-shot, the 'task' is the original task, decoder is identity
-                inference_data_dict[task_key]["tasks"].append(original_task)
+                # For 0-shot, the 'task' is the possibly trimmed original task, decoder is identity
+                inference_data_dict[task_key]["tasks"].append(trimmed_task)
                 inference_data_dict[task_key]["decs"].append({"geom_name": "identity", "colmap_inv": {}})
                 items_added_0_shot += 1
 
@@ -476,14 +540,29 @@ def make_datasets(
                         for aug_idx_loop, (aug, dec) in enumerate(
                             zip(augmented_task_dicts_list, decoder_descs_list, strict=False)
                         ):
-                            pr = _format_prompt(makeprompt(aug, style=prompt_style))
+                            (
+                                trimmed_aug,
+                                raw_prompt,
+                                pr,
+                                prompt_tokens,
+                                trimmed_examples,
+                            ) = _prepare_prompt_task(
+                                aug,
+                                prompt_style=prompt_style,
+                                format_prompt=_format_prompt,
+                                max_input_tokens=max_input_tokens,
+                                tokenizer=tokenizer,
+                            )
                             inference_total_generated += 1
+                            if trimmed_examples > 0:
+                                inference_trimmed_prompts += 1
+                                inference_trimmed_examples += trimmed_examples
 
                             if (
-                                "[prompt_error]" in pr
-                                or "[missing_input]" in pr
-                                or "[no_valid_train_examples]" in pr
-                                or "[no_test_data]" in pr
+                                "[prompt_error]" in raw_prompt
+                                or "[missing_input]" in raw_prompt
+                                or "[no_valid_train_examples]" in raw_prompt
+                                or "[no_test_data]" in raw_prompt
                             ):
                                 debug_print(
                                 "Skipping invalid augmentation for "
@@ -494,7 +573,6 @@ def make_datasets(
 
                             # Token length filtering (only if token filtering is enabled and early filtering is True)
                             if enable_token_filtering:
-                                prompt_tokens = get_token_count_estimate(pr, tokenizer)
                                 if prompt_tokens > max_input_tokens:
                                     inference_filtered_prompt += 1
                                     debug_print(
@@ -504,7 +582,7 @@ def make_datasets(
                                     )
                                     continue
 
-                            valid_aug_tasks.append(aug)
+                            valid_aug_tasks.append(trimmed_aug)
                             valid_decs.append(dec)
 
                         if not valid_aug_tasks and augmented_task_dicts_list:
@@ -581,6 +659,13 @@ def make_datasets(
             )
         else:
             print(f"Inference Generation: {num_inference_augs} items generated (token filtering disabled)")
+
+    if ttt_trimmed_prompts > 0 or inference_trimmed_prompts > 0:
+        print(
+            "NVARC Prompt Trimming: "
+            f"TTT {ttt_trimmed_prompts} prompt(s), {ttt_trimmed_examples} train example(s) dropped; "
+            f"Inference {inference_trimmed_prompts} prompt(s), {inference_trimmed_examples} train example(s) dropped"
+        )
 
     from .config import DEBUG_MODE  # Re-import to ensure it's up-to-date
 

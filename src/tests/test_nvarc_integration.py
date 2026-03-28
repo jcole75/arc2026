@@ -5,11 +5,13 @@ from pathlib import Path
 import sys
 
 try:
+    from src.modules.dataset_generator import _prepare_prompt_task
     from src.modules.grid_utils import makeprompt, output_to_grid
 except ModuleNotFoundError:  # pragma: no cover - path fallback for direct invocation
     project_root = Path(__file__).resolve().parents[2]
     if str(project_root) not in sys.path:
         sys.path.insert(0, str(project_root))
+    from src.modules.dataset_generator import _prepare_prompt_task
     from src.modules.grid_utils import makeprompt, output_to_grid
 
 
@@ -86,3 +88,31 @@ def test_nvarc_model_config_enables_notebook_dfs(monkeypatch):
     assert inference_cfg["generation_mode"] == "nvarc_notebook_dfs"
     assert inference_cfg["dfs_min_prob"] == 0.2
     assert inference_cfg["eval_batch_size"] == 16
+
+
+def test_prepare_prompt_task_trims_nvarc_examples_to_fit():
+    class FakeTokenizer:
+        def encode(self, text, add_special_tokens=False):
+            return list(range(len(text)))
+
+    base_example = {"input": [[1, 2]], "output": [[3, 4]]}
+    task = {
+        "train": [base_example, base_example, base_example, base_example],
+        "test": [{"input": [[5, 6]]}],
+    }
+
+    one_example_prompt = makeprompt({"train": [base_example], "test": task["test"]}, style="nvarc_chat")
+    max_input_tokens = len(one_example_prompt)
+
+    trimmed_task, raw_prompt, formatted_prompt, prompt_tokens, trimmed_examples = _prepare_prompt_task(
+        task,
+        prompt_style="nvarc_chat",
+        format_prompt=lambda text: text,
+        max_input_tokens=max_input_tokens,
+        tokenizer=FakeTokenizer(),
+    )
+
+    assert trimmed_examples == 3
+    assert len(trimmed_task["train"]) == 1
+    assert raw_prompt == formatted_prompt
+    assert prompt_tokens <= max_input_tokens
