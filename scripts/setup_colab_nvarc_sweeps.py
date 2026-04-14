@@ -8,6 +8,10 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
+from urllib.parse import quote
+from urllib.request import urlretrieve
+import zipfile
 
 
 DEFAULT_REPO_URL = "https://github.com/jcole75/arc2026.git"
@@ -24,7 +28,65 @@ def _run(cmd: list[str], *, cwd: Path | None = None) -> None:
     printable = " ".join(str(part) for part in cmd)
     prefix = f"[cwd={cwd}] " if cwd is not None else ""
     print(f"[colab-setup] {prefix}{printable}", flush=True)
-    subprocess.run(cmd, cwd=str(cwd) if cwd is not None else None, check=True)
+    result = subprocess.run(
+        cmd,
+        cwd=str(cwd) if cwd is not None else None,
+        text=True,
+        capture_output=True,
+    )
+    if result.stdout:
+        print(result.stdout.rstrip(), flush=True)
+    if result.stderr:
+        print(result.stderr.rstrip(), file=sys.stderr, flush=True)
+    if result.returncode != 0:
+        raise subprocess.CalledProcessError(result.returncode, cmd, output=result.stdout, stderr=result.stderr)
+
+
+def _workspace_has_repo_contents(workspace: Path) -> bool:
+    return (
+        workspace.is_dir()
+        and (workspace / "src").is_dir()
+        and (workspace / "scripts" / "setup_colab_nvarc_sweeps.py").is_file()
+    )
+
+
+def _remove_path(path: Path) -> None:
+    if not path.exists() and not path.is_symlink():
+        return
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+        return
+    shutil.rmtree(path)
+
+
+def _github_archive_url(repo_url: str, repo_ref: str) -> str:
+    normalized = repo_url.removesuffix(".git").rstrip("/")
+    if not normalized.startswith("https://github.com/"):
+        raise RuntimeError(
+            f"Archive fallback only supports https://github.com/... remotes, got: {repo_url}"
+        )
+    return f"{normalized}/archive/refs/heads/{quote(repo_ref, safe='')}.zip"
+
+
+def _download_repo_archive(repo_url: str, repo_ref: str, workspace: Path) -> None:
+    archive_url = _github_archive_url(repo_url, repo_ref)
+    with tempfile.TemporaryDirectory(prefix="arc2026_colab_") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        archive_path = tmp_root / "repo.zip"
+        extract_root = tmp_root / "extract"
+        print(f"[colab-setup] download fallback: {archive_url}", flush=True)
+        urlretrieve(archive_url, archive_path)
+        extract_root.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(archive_path) as archive:
+            archive.extractall(extract_root)
+        extracted_roots = [path for path in extract_root.iterdir() if path.is_dir()]
+        if len(extracted_roots) != 1:
+            raise RuntimeError(
+                f"Expected exactly one extracted root from {archive_url}, found {len(extracted_roots)}"
+            )
+        workspace.parent.mkdir(parents=True, exist_ok=True)
+        _remove_path(workspace)
+        shutil.move(str(extracted_roots[0]), str(workspace))
 
 
 def _clone_or_update_repo(repo_url: str, repo_ref: str, workspace: Path) -> None:
@@ -34,16 +96,20 @@ def _clone_or_update_repo(repo_url: str, repo_ref: str, workspace: Path) -> None
         _run(["git", "pull", "--ff-only", "origin", repo_ref], cwd=workspace)
         return
 
-    if workspace.exists():
-        if any(workspace.iterdir()):
-            raise RuntimeError(
-                f"Workspace exists but is not a git checkout: {workspace}. "
-                "Remove it or pass an empty --workspace path."
-            )
-    else:
-        workspace.parent.mkdir(parents=True, exist_ok=True)
+    if _workspace_has_repo_contents(workspace):
+        print(f"[colab-setup] using existing non-git workspace: {workspace}", flush=True)
+        return
 
-    _run(["git", "clone", "--branch", repo_ref, "--single-branch", repo_url, str(workspace)])
+    if workspace.exists():
+        print(f"[colab-setup] removing stale workspace before clone: {workspace}", flush=True)
+        _remove_path(workspace)
+    workspace.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        _run(["git", "clone", "--branch", repo_ref, "--single-branch", repo_url, str(workspace)])
+    except subprocess.CalledProcessError:
+        print("[colab-setup] git clone failed, falling back to GitHub branch archive", flush=True)
+        _download_repo_archive(repo_url, repo_ref, workspace)
 
 
 def _copy_tree(src: Path, dst: Path) -> None:

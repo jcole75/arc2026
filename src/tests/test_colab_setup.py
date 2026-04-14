@@ -50,3 +50,38 @@ def test_find_model_root_discovers_nested_config(tmp_path):
 
     resolved = _MODULE._find_model_root(root)
     assert resolved == nested
+
+
+def test_workspace_has_repo_contents_detects_unpacked_repo(tmp_path):
+    workspace = tmp_path / "repo"
+    (workspace / "src").mkdir(parents=True)
+    (workspace / "scripts").mkdir(parents=True)
+    (workspace / "scripts" / "setup_colab_nvarc_sweeps.py").write_text("# stub\n")
+
+    assert _MODULE._workspace_has_repo_contents(workspace) is True
+
+
+def test_clone_or_update_repo_reuses_existing_non_git_workspace(tmp_path):
+    workspace = tmp_path / "repo"
+    (workspace / "src").mkdir(parents=True)
+    (workspace / "scripts").mkdir(parents=True)
+    (workspace / "scripts" / "setup_colab_nvarc_sweeps.py").write_text("# stub\n")
+
+    calls: list[tuple[str, ...]] = []
+
+    def _fake_run(cmd, *, cwd=None):
+        calls.append(tuple(cmd))
+
+    original_run = _MODULE._run
+    try:
+        _MODULE._run = _fake_run
+        _MODULE._clone_or_update_repo("https://github.com/jcole75/arc2026.git", "dev", workspace)
+    finally:
+        _MODULE._run = original_run
+
+    assert calls == []
+
+
+def test_github_archive_url_builds_branch_zip_url():
+    url = _MODULE._github_archive_url("https://github.com/jcole75/arc2026.git", "dev")
+    assert url == "https://github.com/jcole75/arc2026/archive/refs/heads/dev.zip"
