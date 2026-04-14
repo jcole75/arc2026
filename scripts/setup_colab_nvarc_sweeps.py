@@ -22,6 +22,7 @@ DEFAULT_WORKSPACE = Path("/content/arc2026")
 DEFAULT_PERSISTENT_ROOT = Path("/content/drive/MyDrive/arc2026-colab")
 DEFAULT_KAGGLE_JSON = Path("/content/drive/MyDrive/kaggle/kaggle.json")
 DEFAULT_GITHUB_TOKEN_FILE = Path("/content/drive/MyDrive/github/github_pat.txt")
+DEFAULT_REQUIREMENTS_FILE = "requirements.colab-nvarc-sweeps.txt"
 DEFAULT_LOCAL_MODEL_ROOT = Path("/content/arc2026-models/nvarc/qwen3_4b_grids15_sft139")
 DEFAULT_PERSISTENT_MODEL_ROOT = DEFAULT_PERSISTENT_ROOT / "model_cache" / "nvarc" / "qwen3_4b_grids15_sft139"
 SYNC_DIRS = ("test_reports", "logs")
@@ -210,10 +211,20 @@ def _ensure_make_available() -> None:
     _run(["apt-get", "install", "-y", "make"])
 
 
-def _install_python_packages(repo_root: Path) -> None:
+def _resolve_requirements_path(repo_root: Path, requirements_file: str) -> Path:
+    candidate = Path(requirements_file)
+    if not candidate.is_absolute():
+        candidate = repo_root / requirements_file
+    return candidate.resolve()
+
+
+def _install_python_packages(repo_root: Path, requirements_file: str) -> None:
+    requirements_path = _resolve_requirements_path(repo_root, requirements_file)
+    if not requirements_path.is_file():
+        raise FileNotFoundError(f"Requirements file not found: {requirements_path}")
     _run([sys.executable, "-m", "pip", "install", "-U", "pip", "wheel", "setuptools"])
     _run([sys.executable, "-m", "pip", "install", "kaggle"])
-    _run([sys.executable, "-m", "pip", "install", "-r", str(repo_root / "requirements.txt")])
+    _run([sys.executable, "-m", "pip", "install", "-r", str(requirements_path)])
 
 
 def _ensure_kaggle_credentials(kaggle_json: Path) -> None:
@@ -314,6 +325,14 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_PERSISTENT_MODEL_ROOT,
         help="Persistent Drive cache for the downloaded model archive and extracted model files.",
     )
+    parser.add_argument(
+        "--requirements-file",
+        default=DEFAULT_REQUIREMENTS_FILE,
+        help=(
+            "Requirements file to install into the Colab runtime. "
+            "Defaults to the minimal NVARC sweep set rather than the full workstation stack."
+        ),
+    )
     parser.add_argument("--skip-install", action="store_true", help="Skip apt/pip setup.")
     parser.add_argument("--skip-kaggle-auth", action="store_true", help="Skip copying kaggle.json into ~/.kaggle.")
     parser.add_argument("--skip-model-download", action="store_true", help="Skip Kaggle model download/extract.")
@@ -336,11 +355,7 @@ def main() -> int:
     if not str(workspace).startswith("/content/"):
         raise RuntimeError(f"Expected a Colab-local workspace under /content, got: {workspace}")
 
-    if not persistent_root.exists():
-        raise FileNotFoundError(
-            f"Persistent Drive root not found: {persistent_root}. "
-            "Mount Drive first in the notebook."
-        )
+    persistent_root.mkdir(parents=True, exist_ok=True)
 
     _clone_or_update_repo(args.repo_url, args.repo_ref, workspace, github_token=github_token)
 
@@ -349,7 +364,7 @@ def main() -> int:
 
     if not args.skip_install:
         _ensure_make_available()
-        _install_python_packages(workspace)
+        _install_python_packages(workspace, args.requirements_file)
 
     if not args.skip_kaggle_auth:
         _ensure_kaggle_credentials(kaggle_json)

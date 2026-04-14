@@ -132,3 +132,14 @@ def test_clone_or_update_repo_uses_archive_when_token_present(tmp_path):
         _MODULE._download_repo_archive = original_download
 
     assert calls == [("dev", "secret-token")]
+
+
+def test_resolve_requirements_path_defaults_relative_to_repo(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    req = repo_root / "requirements.colab-nvarc-sweeps.txt"
+    req.write_text("torch\n")
+
+    resolved = _MODULE._resolve_requirements_path(repo_root, "requirements.colab-nvarc-sweeps.txt")
+
+    assert resolved == req.resolve()
