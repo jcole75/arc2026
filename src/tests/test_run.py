@@ -22,12 +22,19 @@ print("=" * 70)
 try:
     # Test configuration loading
     print("\n1. Testing configuration loading...")
-    from src.modules.config import DATA_PATH, TEST_MODE, TEST_MODE_NUM_TASKS, TEST_MODE_TTT_ITEMS
+    from src.modules.config import (
+        DATA_PATH,
+        TEST_MODE,
+        TEST_MODE_NUM_TASKS,
+        TEST_MODE_SAMPLE_SEED,
+        TEST_MODE_TTT_ITEMS,
+    )
 
     print("✓ Configuration loaded successfully")
     print(f"  - TEST_MODE: {TEST_MODE}")
     print(f"  - DATA_PATH: {DATA_PATH}")
     print(f"  - TEST_MODE_NUM_TASKS: {TEST_MODE_NUM_TASKS}")
+    print(f"  - TEST_MODE_SAMPLE_SEED: {TEST_MODE_SAMPLE_SEED}")
     print(f"  - TEST_MODE_TTT_ITEMS: {TEST_MODE_TTT_ITEMS}")
 
     # Test data loading
@@ -35,7 +42,7 @@ try:
     from src.modules.data_loader import load_data
 
     # Use config variables directly
-    all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS, random_seed=42)
+    all_task_data = load_data(DATA_PATH, limit=TEST_MODE_NUM_TASKS, random_seed=TEST_MODE_SAMPLE_SEED)
     print("✓ Data loaded successfully")
     print(f"  - Number of tasks loaded: {len(all_task_data)}")
     print(f"  - Task keys: {list(all_task_data.keys())}")

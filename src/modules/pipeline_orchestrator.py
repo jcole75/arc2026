@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 from contextlib import suppress
 import csv
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import gc
 import glob
 import json
@@ -34,10 +34,12 @@ from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid, prompt_style_uses_compact_suffix
 from .giotto import (
     GiottoSettings,
+    _normalize_traversals,
     build_giotto_inference_payload,
     build_giotto_ttt_items,
     is_giotto_enabled,
 )
+from .nvarc_notebook_runner import run_nvarc_notebook_subset
 from .pretraining_loader import PretrainingLoadError, load_pretraining_records
 from .refine_utils import (
     build_refine_prompt,
@@ -104,6 +106,27 @@ def _find_real_task_dir_for_pretrained():
     return resolve_task_log_dir()
 
 
+def _attempted_task_keys_for_scoring(
+    aggregated_predictions: dict[str, list[Any]] | None,
+    scope_keys: list[str] | None = None,
+) -> list[str]:
+    """Return the scoped task keys that currently have predictions."""
+    if not isinstance(aggregated_predictions, dict):
+        return []
+
+    ordered_keys = list(scope_keys) if scope_keys else list(aggregated_predictions.keys())
+    attempted: list[str] = []
+    seen: set[str] = set()
+    for task_key in ordered_keys:
+        if task_key in seen:
+            continue
+        seen.add(task_key)
+        preds_for_task = aggregated_predictions.get(task_key)
+        if isinstance(preds_for_task, list) and preds_for_task:
+            attempted.append(task_key)
+    return attempted
+
+
 # ======================================================================================
 # Small utilities
 # ======================================================================================
@@ -124,6 +147,413 @@ def _safe_gpu_clear() -> None:
     gc.collect()
     if torch and torch.cuda.is_available():
         torch.cuda.empty_cache()
+
+
+_RUNTIME_BUFFER_WARNING_EMITTED = False
+
+
+def _effective_buffer_seconds() -> float:
+    global _RUNTIME_BUFFER_WARNING_EMITTED
+    total = max(0.0, float(config.TOTAL_TIME))
+    requested = max(0.0, float(config.BUFFER_TIME))
+    if total <= 0.0:
+        return 0.0
+    if total <= 2.0 * 60.0 * 60.0:
+        max_safe_buffer = max(30.0, min(total * 0.15, 10.0 * 60.0))
+    else:
+        min_runtime_window = max(5.0 * 60.0, min(total * 0.10, 30.0 * 60.0))
+        max_safe_buffer = max(0.0, total - min_runtime_window)
+    effective = min(requested, max_safe_buffer)
+    if requested > effective and not _RUNTIME_BUFFER_WARNING_EMITTED:
+        _RUNTIME_BUFFER_WARNING_EMITTED = True
+        print(
+            "⚠️ Runtime buffer reduced to preserve execution window: "
+            f"requested={requested:.0f}s effective={effective:.0f}s total={total:.0f}s"
+        )
+    return effective
+
+
+def _global_runtime_deadline(start_time: float) -> float:
+    return float(start_time) + max(0.0, float(config.TOTAL_TIME) - _effective_buffer_seconds())
+
+
+def _effective_runtime_deadline(
+    start_time: float,
+    *,
+    model_deadline: float | None = None,
+    stage_deadline: float | None = None,
+) -> float:
+    deadline = _global_runtime_deadline(start_time)
+    for candidate in (model_deadline, stage_deadline):
+        if candidate is None:
+            continue
+        try:
+            deadline = min(deadline, float(candidate))
+        except Exception:
+            continue
+    return deadline
+
+
+def _remaining_runtime_seconds(
+    start_time: float,
+    *,
+    model_deadline: float | None = None,
+    stage_deadline: float | None = None,
+) -> float:
+    return max(
+        0.0,
+        _effective_runtime_deadline(
+            start_time,
+            model_deadline=model_deadline,
+            stage_deadline=stage_deadline,
+        )
+        - time.time(),
+    )
+
+
+def _time_limit_reached(
+    start_time: float,
+    *,
+    model_deadline: float | None = None,
+    stage_deadline: float | None = None,
+) -> bool:
+    return (
+        _remaining_runtime_seconds(
+            start_time,
+            model_deadline=model_deadline,
+            stage_deadline=stage_deadline,
+        )
+        <= 0.0
+    )
+
+
+def _coerce_optional_seconds(value: Any) -> float | None:
+    try:
+        if value in (None, "", False):
+            return None
+        seconds = float(value)
+    except Exception:
+        return None
+    return max(0.0, seconds)
+
+
+def _configured_model_time_limit_seconds(model_idx: int) -> float | None:
+    per_model_seconds = getattr(config, "MODEL_TIME_LIMITS_SECONDS", []) or []
+    if model_idx < len(per_model_seconds):
+        resolved = _coerce_optional_seconds(per_model_seconds[model_idx])
+        if resolved is not None:
+            return resolved
+    per_model_minutes = getattr(config, "MODEL_TIME_LIMITS_MINUTES", []) or []
+    if model_idx < len(per_model_minutes):
+        resolved = _coerce_optional_seconds(per_model_minutes[model_idx])
+        if resolved is not None:
+            return resolved * 60.0
+    default_minutes = _coerce_optional_seconds(getattr(config, "MODEL_TIME_LIMIT_MINUTES", None))
+    if default_minutes is not None:
+        return default_minutes * 60.0
+    return None
+
+
+def _model_time_weights(total_models: int) -> list[float]:
+    raw = getattr(config, "MODEL_TIME_WEIGHTS", []) or []
+    weights: list[float] = []
+    for idx in range(total_models):
+        try:
+            weight = float(raw[idx]) if idx < len(raw) else 1.0
+        except Exception:
+            weight = 1.0
+        weights.append(max(0.0, weight))
+    if not any(weight > 0.0 for weight in weights):
+        return [1.0] * max(1, total_models)
+    return weights
+
+
+def _resolve_model_runtime_budget(start_time: float, *, model_idx: int, total_models: int) -> dict[str, Any]:
+    remaining_global = _remaining_runtime_seconds(start_time)
+    explicit_seconds = _configured_model_time_limit_seconds(model_idx)
+    proportional_seconds = None
+    weights = _model_time_weights(total_models)
+    if bool(getattr(config, "MODEL_TIME_LIMIT_PROPORTIONAL", False)):
+        remaining_weights = sum(weights[model_idx:])
+        if remaining_weights > 0.0:
+            proportional_seconds = remaining_global * (weights[model_idx] / remaining_weights)
+    effective_seconds = remaining_global
+    for candidate in (explicit_seconds, proportional_seconds):
+        if candidate is not None:
+            effective_seconds = min(effective_seconds, max(0.0, float(candidate)))
+    deadline = None
+    if explicit_seconds is not None or proportional_seconds is not None:
+        deadline = time.time() + max(0.0, effective_seconds)
+    return {
+        "enabled": explicit_seconds is not None or proportional_seconds is not None,
+        "effective_seconds": max(0.0, effective_seconds),
+        "remaining_global_seconds": max(0.0, remaining_global),
+        "explicit_seconds": explicit_seconds,
+        "proportional_seconds": proportional_seconds,
+        "weight": weights[model_idx] if model_idx < len(weights) else 1.0,
+        "weights_remaining": sum(weights[model_idx:]) if model_idx < len(weights) else 1.0,
+        "deadline": deadline,
+    }
+
+
+def _runtime_budget_seconds(
+    start_time: float,
+    *,
+    model_deadline: float | None = None,
+    stage_deadline: float | None = None,
+    reserve_seconds: float = 0.0,
+) -> int | None:
+    remaining = _remaining_runtime_seconds(
+        start_time,
+        model_deadline=model_deadline,
+        stage_deadline=stage_deadline,
+    )
+    if remaining <= 0.0:
+        return None
+    return max(5, int(max(0.0, remaining - max(0.0, reserve_seconds))))
+
+
+def _persist_submission_snapshot(state, all_task_keys_for_submission: list[str], *, reason: str) -> None:
+    if not all_task_keys_for_submission:
+        return
+    print(f"Updating submission ({reason})…")
+    make_submission(state.aggregated_predictions, all_task_keys_for_submission, config.SUBMISSION_PATH)
+
+
+def _record_runtime_error(
+    state,
+    *,
+    bucket: str,
+    model_name: str,
+    run_num: int,
+    task_key: str,
+    stage: str,
+    exc: BaseException,
+) -> None:
+    entry = {
+        "model": model_name,
+        "run": run_num + 1,
+        "task_key": task_key,
+        "stage": stage,
+        "error_type": type(exc).__name__,
+        "message": str(exc),
+        "time_elapsed": time.time() - float(config.START_TIME or time.time()),
+    }
+    state.error_tracker.setdefault(bucket, []).append(entry)
+    state.error_tracker.setdefault("current_run_errors", []).append(entry)
+
+
+def _should_stop_gracefully(exc: BaseException) -> bool:
+    if isinstance(exc, (KeyboardInterrupt, TimeoutError, SystemExit)):
+        return True
+    lowered = str(exc).strip().lower()
+    return any(
+        token in lowered
+        for token in (
+            "timeout",
+            "timed out",
+            "time limit",
+            "preserving partial outputs",
+            "interrupted",
+            "sigterm",
+            "terminated",
+        )
+    )
+
+
+def _is_timeout_like_error(exc: BaseException) -> bool:
+    if isinstance(exc, (TimeoutError, KeyboardInterrupt, SystemExit)):
+        return True
+    lowered = str(exc).strip().lower()
+    return any(
+        token in lowered
+        for token in (
+            "training timeout",
+            "inference timeout",
+            "timed out",
+            "time limit",
+            "timeout",
+        )
+    )
+
+
+def _detect_total_gpu_memory_gb() -> float | None:
+    if not (torch and torch.cuda.is_available()):
+        return None
+    try:
+        return float(torch.cuda.get_device_properties(0).total_memory) / float(1024**3)
+    except Exception:
+        return None
+
+
+def _resolve_giotto_runtime_settings(
+    settings: GiottoSettings,
+    *,
+    model_settings: dict[str, Any],
+    total_time_seconds: float,
+    remaining_time_seconds: float,
+    active_task_count: int,
+    tasks_remaining: int,
+    gpu_memory_gb: float | None,
+) -> tuple[GiottoSettings, dict[str, Any]]:
+    inference_block = model_settings.get("inference") if isinstance(model_settings, dict) else {}
+    giotto_cfg = None
+    if isinstance(inference_block, dict):
+        giotto_cfg = inference_block.get("giotto") or inference_block.get("giotti")
+    adaptive_cfg = giotto_cfg.get("adaptive") if isinstance(giotto_cfg, dict) else None
+    if not isinstance(adaptive_cfg, dict):
+        adaptive_cfg = {}
+    if not bool(adaptive_cfg.get("enabled", True)):
+        return settings, {
+            "profile": "base",
+            "seconds_per_task": remaining_time_seconds / max(tasks_remaining, 1),
+            "remaining_time_seconds": remaining_time_seconds,
+            "tasks_remaining": tasks_remaining,
+        }
+
+    seconds_per_task = remaining_time_seconds / max(tasks_remaining, 1)
+    long_run_hours = float(adaptive_cfg.get("long_run_hours_threshold", 11.0) or 11.0)
+    fast_seconds = float(adaptive_cfg.get("fast_seconds_per_task", 4 * 60) or 4 * 60)
+    balanced_seconds = float(adaptive_cfg.get("balanced_seconds_per_task", 6 * 60) or 6 * 60)
+    max_seconds = float(adaptive_cfg.get("max_seconds_per_task", 15 * 60) or 15 * 60)
+    high_mem_gb = float(adaptive_cfg.get("high_memory_gb", 14.0) or 14.0)
+    allow_heavier_beams = gpu_memory_gb is None or gpu_memory_gb >= high_mem_gb
+    long_run = total_time_seconds >= long_run_hours * 60.0 * 60.0
+
+    profile = "base"
+    profile_cfg: dict[str, Any] = {}
+    if seconds_per_task <= fast_seconds:
+        profile = "fast"
+        profile_cfg = adaptive_cfg.get("fast") if isinstance(adaptive_cfg.get("fast"), dict) else {}
+    elif long_run and seconds_per_task >= max_seconds:
+        profile = "max"
+        profile_cfg = adaptive_cfg.get("max") if isinstance(adaptive_cfg.get("max"), dict) else {}
+    elif long_run and seconds_per_task >= balanced_seconds:
+        profile = "balanced"
+        profile_cfg = adaptive_cfg.get("balanced") if isinstance(adaptive_cfg.get("balanced"), dict) else {}
+
+    if profile == "base":
+        return settings, {
+            "profile": profile,
+            "seconds_per_task": seconds_per_task,
+            "remaining_time_seconds": remaining_time_seconds,
+            "tasks_remaining": tasks_remaining,
+        }
+
+    next_settings = settings
+
+    def _cfg_int(name: str, current: int, *, minimum: int = 1) -> int:
+        raw = profile_cfg.get(name)
+        try:
+            return max(minimum, int(raw)) if raw is not None else current
+        except Exception:
+            return current
+
+    def _cfg_bool(name: str, current: bool) -> bool:
+        raw = profile_cfg.get(name)
+        return bool(raw) if raw is not None else current
+
+    beam_size = _cfg_int("generation_beam_size", settings.generation_beam_size)
+    if beam_size > settings.generation_beam_size and not allow_heavier_beams:
+        beam_size = settings.generation_beam_size
+
+    next_settings = replace(
+        next_settings,
+        generation_num_views=_cfg_int("generation_num_views", settings.generation_num_views),
+        generation_beam_size=beam_size,
+        ttt_train_epochs=_cfg_int("ttt_train_epochs", settings.ttt_train_epochs),
+        ttt_use_all_d4=_cfg_bool("ttt_use_all_d4", settings.ttt_use_all_d4),
+        ttt_color_permutations=_cfg_int("ttt_color_permutations", settings.ttt_color_permutations),
+        ttt_demo_reorders=_cfg_int("ttt_demo_reorders", settings.ttt_demo_reorders),
+        ttt_max_items=_cfg_int("ttt_max_items", settings.ttt_max_items, minimum=0),
+        scoring_use_d4=_cfg_bool("scoring_use_d4", settings.scoring_use_d4),
+        scoring_candidate_limit=_cfg_int(
+            "scoring_candidate_limit",
+            settings.scoring_candidate_limit,
+            minimum=0,
+        ),
+        oom_retries=_cfg_int("oom_retries", settings.oom_retries, minimum=0),
+    )
+
+    scoring_traversals = profile_cfg.get("scoring_traversals")
+    if scoring_traversals is not None:
+        next_settings = replace(next_settings, scoring_traversals=tuple(_normalize_traversals(scoring_traversals)))
+
+    ttt_traversals = profile_cfg.get("ttt_traversals")
+    if ttt_traversals is not None:
+        next_settings = replace(next_settings, ttt_traversals=tuple(_normalize_traversals(ttt_traversals)))
+
+    return next_settings, {
+        "profile": profile,
+        "seconds_per_task": seconds_per_task,
+        "remaining_time_seconds": remaining_time_seconds,
+        "tasks_remaining": tasks_remaining,
+        "gpu_memory_gb": gpu_memory_gb,
+        "active_task_count": active_task_count,
+    }
+
+
+def _build_giotto_inference_overrides(settings: GiottoSettings) -> dict[str, Any]:
+    return {
+        "max_input_length": settings.max_input_length,
+        "max_target_length": settings.max_target_length,
+        "max_generation_length": settings.max_generation_length,
+        "num_beams": settings.generation_beam_size,
+        "num_return_sequences": settings.generation_beam_size,
+        "giotto": {
+            "enabled": settings.enabled,
+            "force_single_worker": settings.force_single_worker,
+            "return_top_k": settings.return_top_k,
+            "oom_retries": settings.oom_retries,
+            "filtering_fallback_enabled": settings.filtering_fallback_enabled,
+            "ttt_train_epochs": settings.ttt_train_epochs,
+            "generation": {
+                "num_views": settings.generation_num_views,
+                "beam_size": settings.generation_beam_size,
+                "traversal": settings.generation_traversal,
+            },
+            "ttt": {
+                "use_all_d4": settings.ttt_use_all_d4,
+                "color_permutations": settings.ttt_color_permutations,
+                "demo_reorders": settings.ttt_demo_reorders,
+                "traversals": list(settings.ttt_traversals),
+            },
+            "scoring": {
+                "use_d4": settings.scoring_use_d4,
+                "traversals": list(settings.scoring_traversals),
+                "candidate_limit": settings.scoring_candidate_limit,
+            },
+        },
+    }
+
+
+def _limit_giotto_ttt_items(
+    ttt_items: list[dict[str, Any]],
+    *,
+    max_items: int,
+    seed: int,
+) -> list[dict[str, Any]]:
+    if max_items <= 0 or len(ttt_items) <= max_items:
+        return ttt_items
+    rng = random.Random(seed)
+    chosen_indices = sorted(rng.sample(range(len(ttt_items)), max_items))
+    return [ttt_items[idx] for idx in chosen_indices]
+
+
+def _estimate_giotto_inference_reserve_seconds(
+    settings: GiottoSettings,
+    *,
+    task_budget_seconds: float,
+) -> float:
+    base_reserve = 25.0
+    view_cost = float(settings.generation_num_views) * 6.0
+    beam_cost = float(settings.generation_beam_size) * 8.0
+    scoring_cost = float(max(1, settings.scoring_candidate_limit or settings.return_top_k)) * 6.0
+    d4_cost = 20.0 if settings.scoring_use_d4 else 0.0
+    estimated = base_reserve + view_cost + beam_cost + scoring_cost + d4_cost
+    min_fraction = task_budget_seconds * 0.35
+    max_fraction = task_budget_seconds * 0.65
+    return max(20.0, min(max_fraction, max(min_fraction, estimated)))
 
 
 def _print_mini_lr_trial_table(trial_records: list[dict[str, Any]], metric_keys: list[str]) -> None:
@@ -372,7 +802,15 @@ def _maybe_generate_mini_lr_chart(
 def _directory_has_model_weights(directory: str | None) -> bool:
     if not directory or not os.path.isdir(directory):
         return False
-    return any(glob.glob(os.path.join(directory, pattern)) for pattern in MODEL_FILE_PATTERNS)
+    if any(glob.glob(os.path.join(directory, pattern)) for pattern in MODEL_FILE_PATTERNS):
+        return True
+    adapter_cfg = os.path.join(directory, "adapter_config.json")
+    if not os.path.isfile(adapter_cfg):
+        return False
+    return any(
+        os.path.exists(os.path.join(directory, candidate))
+        for candidate in ("adapter_model.bin", "adapter_model.safetensors")
+    )
 
 
 def _estimate_global_batch(per_device_bs: int, grad_accum: int) -> int:
@@ -1554,6 +1992,199 @@ def log_empty_output_sample(task_key, aug_idx, text_idx, model_name, mp_inferenc
         print(f"⚠️ Failed to log empty sample: {exc}")
 
 
+def _challenge_id_from_task_key(task_key: str) -> str:
+    head, sep, tail = str(task_key).rpartition("_")
+    return head if sep and tail.isdigit() else str(task_key)
+
+
+def _preview_text(value: Any, max_chars: int = 240) -> str:
+    if value is None:
+        return ""
+    text = value if isinstance(value, str) else json.dumps(value, default=str)
+    text = text.replace("\r", " ").replace("\n", "\\n")
+    if len(text) <= max_chars:
+        return text
+    return text[: max_chars - 3] + "..."
+
+
+def _ensure_task_postprocess_debug(store: dict[str, dict[str, Any]], task_key: str) -> dict[str, Any]:
+    entry = store.setdefault(
+        task_key,
+        {
+            "challenge_id": _challenge_id_from_task_key(task_key),
+            "raw_outputs": 0,
+            "parsed_outputs": 0,
+            "valid_outputs": 0,
+            "zero_length_outputs": 0,
+            "parse_failed_outputs": 0,
+            "invalid_decoded_outputs": 0,
+            "samples": [],
+        },
+    )
+    return entry
+
+
+def _record_task_failure_sample(
+    task_debug: dict[str, Any],
+    *,
+    stage: str,
+    aug_idx: int,
+    text_idx: int,
+    raw_text: Any,
+    prompt: Any,
+    decoder: Any | None = None,
+    parsed: Any | None = None,
+    max_samples: int = 3,
+) -> None:
+    samples = task_debug.setdefault("samples", [])
+    if len(samples) >= max_samples:
+        return
+    sample: dict[str, Any] = {
+        "stage": stage,
+        "augmentation_index": aug_idx,
+        "text_index": text_idx,
+        "raw_text_preview": _preview_text(raw_text),
+        "prompt_preview": _preview_text(prompt),
+    }
+    if decoder is not None:
+        sample["decoder_preview"] = _preview_text(decoder)
+    if parsed is not None:
+        sample["parsed_preview"] = _preview_text(parsed)
+    samples.append(sample)
+
+
+def _build_task_coverage_details(
+    loaded_task_keys: list[str],
+    aggregated_predictions: dict[str, list[Any]],
+    task_postprocess_debug: dict[str, dict[str, Any]],
+    scoring_result: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    scoring = scoring_result if isinstance(scoring_result, dict) else {}
+    task_results = scoring.get("task_results") or []
+    attempted_ids = {str(row.get("task_id")) for row in task_results if isinstance(row, dict) and row.get("attempted")}
+    vote_metadata = scoring.get("vote_metadata") or {}
+
+    per_task: dict[str, dict[str, Any]] = {}
+    for task_key in loaded_task_keys:
+        challenge_id = _challenge_id_from_task_key(task_key)
+        entry = per_task.setdefault(
+            challenge_id,
+            {
+                "task_id": challenge_id,
+                "task_keys": [],
+                "raw_outputs": 0,
+                "parsed_outputs": 0,
+                "valid_outputs": 0,
+                "final_prediction_count": 0,
+                "zero_length_outputs": 0,
+                "parse_failed_outputs": 0,
+                "invalid_decoded_outputs": 0,
+                "vote_metadata_present": False,
+                "notebook_written_prediction_files": 0,
+                "notebook_decoded_prediction_groups": 0,
+                "samples": [],
+            },
+        )
+        entry["task_keys"].append(task_key)
+        debug_entry = task_postprocess_debug.get(task_key) or {}
+        for key in (
+            "raw_outputs",
+            "parsed_outputs",
+            "valid_outputs",
+            "zero_length_outputs",
+            "parse_failed_outputs",
+            "invalid_decoded_outputs",
+        ):
+            entry[key] += int(debug_entry.get(key) or 0)
+        entry["final_prediction_count"] += len(aggregated_predictions.get(task_key) or [])
+        if task_key in vote_metadata:
+            entry["vote_metadata_present"] = True
+        entry["notebook_written_prediction_files"] += int(debug_entry.get("notebook_written_prediction_files") or 0)
+        entry["notebook_decoded_prediction_groups"] += int(debug_entry.get("notebook_decoded_prediction_groups") or 0)
+        for sample in debug_entry.get("samples") or []:
+            if len(entry["samples"]) >= 3:
+                break
+            sample_copy = dict(sample)
+            sample_copy.setdefault("task_key", task_key)
+            entry["samples"].append(sample_copy)
+
+    unattempted_task_ids: list[str] = []
+    unattempted_task_details: list[dict[str, Any]] = []
+    attempted_task_ids: list[str] = []
+    reason_summary: dict[str, int] = {}
+    task_result_map: dict[str, dict[str, Any]] = {}
+    for row in task_results:
+        if not isinstance(row, dict):
+            continue
+        task_id = row.get("task_id")
+        if task_id is None:
+            continue
+        task_result_map[str(task_id)] = row
+    for task_id in sorted(per_task.keys()):
+        detail = per_task[task_id]
+        attempted = task_id in attempted_ids or detail["final_prediction_count"] > 0
+        detail["attempted"] = attempted
+        if attempted:
+            detail["stage"] = "attempted"
+            attempted_task_ids.append(task_id)
+            continue
+        if detail["raw_outputs"] <= 0:
+            if detail["notebook_written_prediction_files"] > 0 or detail["notebook_decoded_prediction_groups"] > 0:
+                stage = "no_notebook_decoded_output"
+            else:
+                stage = "no_notebook_output_files"
+        elif detail["parsed_outputs"] <= 0:
+            stage = "all_parse_failed"
+        elif detail["valid_outputs"] <= 0:
+            stage = "no_valid_prediction"
+        elif detail["final_prediction_count"] <= 0:
+            stage = "no_final_prediction"
+        else:
+            stage = "unattempted_unknown"
+        detail["stage"] = stage
+        unattempted_task_ids.append(task_id)
+        unattempted_task_details.append(detail)
+        reason_summary[stage] = reason_summary.get(stage, 0) + 1
+
+    metric_outcomes: dict[str, Any] = {}
+    for metric_key, metric_name in (
+        ("top1_score", "top1"),
+        ("top2_score", "top2"),
+        ("top_max_score", "top_max"),
+    ):
+        solved_ids: list[str] = []
+        incorrect_ids: list[str] = []
+        for task_id in sorted(per_task.keys()):
+            row = task_result_map.get(task_id)
+            metric_val = None
+            attempted = False
+            if isinstance(row, dict):
+                attempted = bool(row.get("attempted"))
+                try:
+                    metric_val = float(row.get(metric_key))
+                except Exception:
+                    metric_val = None
+            is_fully_correct = attempted and metric_val is not None and metric_val >= 1.0 - 1e-9
+            if is_fully_correct:
+                solved_ids.append(task_id)
+            else:
+                incorrect_ids.append(task_id)
+        metric_outcomes[f"{metric_name}_solved_tasks"] = len(solved_ids)
+        metric_outcomes[f"{metric_name}_solved_task_ids"] = solved_ids
+        metric_outcomes[f"{metric_name}_incorrect_tasks"] = len(incorrect_ids)
+        metric_outcomes[f"{metric_name}_incorrect_task_ids"] = incorrect_ids
+
+    return {
+        "attempted_task_ids": attempted_task_ids,
+        "unattempted_task_ids": unattempted_task_ids,
+        "unattempted_task_details": unattempted_task_details,
+        "unattempted_reason_summary": reason_summary,
+        "incorrect_task_ids": metric_outcomes.get("top2_incorrect_task_ids", []),
+        **metric_outcomes,
+        "per_task": per_task,
+    }
+
+
 def update_augmentation_stats(global_stats: dict, dataset_stats: dict) -> None:
     if not dataset_stats:
         return
@@ -1633,6 +2264,7 @@ def _process_task_predictions(
     ctx: PostprocessContext,
     state: PostprocessState,
 ) -> None:
+    _ensure_task_postprocess_debug(ctx.task_postprocess_debug, task_key)
     final_grids: list[Any] = []
     for aug_idx, aug_res in enumerate(aug_list):
         final_grids.extend(
@@ -1649,6 +2281,35 @@ def _process_augmentation(
     ctx: PostprocessContext,
     state: PostprocessState,
 ) -> list[Any]:
+    task_debug = _ensure_task_postprocess_debug(ctx.task_postprocess_debug, task_key)
+    predecoded_grids = aug_res.get("predecoded_grids")
+    if isinstance(predecoded_grids, list) and predecoded_grids:
+        final_grids: list[Any] = []
+        for grid_idx, grid in enumerate(predecoded_grids):
+            _increment_raw_counts(task_debug, state, counters)
+            counters["total_parsed"] += 1
+            state.run_delta["parsed_outputs"] += 1
+            task_debug["parsed_outputs"] += 1
+            if not is_valid_prediction(grid):
+                task_debug["invalid_decoded_outputs"] += 1
+                _record_task_failure_sample(
+                    task_debug,
+                    stage="invalid_predecoded",
+                    aug_idx=aug_idx,
+                    text_idx=grid_idx,
+                    raw_text=grid,
+                    prompt=aug_res.get("prompt", "PROMPT_NOT_AVAILABLE"),
+                )
+                if config.DEBUG_MODE or config.VERBOSE_LOGGING:
+                    debug_print(
+                        f"Invalid predecoded grid for {task_key} "
+                        f"(aug {aug_idx}, grid {grid_idx})."
+                    )
+                continue
+            _record_valid_prediction(task_debug, counters, state)
+            final_grids.append(copy.deepcopy(grid))
+        return final_grids
+
     texts = aug_res.get("texts", [])
     decoder = aug_res.get("decoder", {})
     prompt = aug_res.get("prompt", "PROMPT_NOT_AVAILABLE")
@@ -1681,18 +2342,21 @@ def _process_single_prediction(
     ctx: PostprocessContext,
     state: PostprocessState,
 ) -> list[Any]:
-    _increment_raw_counts(state, counters)
+    task_debug = _ensure_task_postprocess_debug(ctx.task_postprocess_debug, task_key)
+    _increment_raw_counts(task_debug, state, counters)
     zero_len = len(txt.strip()) == 0
     if zero_len:
         state.empty_delta["zero_length_outputs"] += 1
+        task_debug["zero_length_outputs"] += 1
 
     parsed = output_to_grid(txt)
     if parsed is None:
-        _handle_parse_failure(task_key, aug_idx, text_idx, txt, prompt, zero_len, ctx, state, counters)
+        _handle_parse_failure(task_key, aug_idx, text_idx, txt, prompt, decoder, zero_len, ctx, state, counters)
         return []
 
     counters["total_parsed"] += 1
     state.run_delta["parsed_outputs"] += 1
+    task_debug["parsed_outputs"] += 1
 
     mixc_dec, post_split_decoder = _extract_mixup_chain(decoder)
     if mixc_dec is not None:
@@ -1701,6 +2365,7 @@ def _process_single_prediction(
             parsed,
             mixc_dec,
             post_split_decoder,
+            task_debug,
             counters,
             ctx,
             state,
@@ -1714,6 +2379,9 @@ def _process_single_prediction(
             parsed,
             combine_dec,
             combine_tail,
+            task_debug,
+            txt,
+            prompt,
             counters,
             state,
         )
@@ -1722,17 +2390,29 @@ def _process_single_prediction(
 
     final_grid = apply_decoder_description(parsed, decoder)
     if not is_valid_prediction(final_grid):
+        task_debug["invalid_decoded_outputs"] += 1
+        _record_task_failure_sample(
+            task_debug,
+            stage="invalid_decoded",
+            aug_idx=aug_idx,
+            text_idx=text_idx,
+            raw_text=txt,
+            prompt=prompt,
+            decoder=decoder,
+            parsed=parsed,
+        )
         if config.DEBUG_MODE or config.VERBOSE_LOGGING:
             debug_print(f"Invalid decoded for {task_key} (aug {aug_idx}, text {text_idx}).")
         return []
 
-    _record_valid_prediction(counters, state)
+    _record_valid_prediction(task_debug, counters, state)
     return [final_grid]
 
 
-def _increment_raw_counts(state: PostprocessState, counters: dict[str, Any]) -> None:
+def _increment_raw_counts(task_debug: dict[str, Any], state: PostprocessState, counters: dict[str, Any]) -> None:
     counters["total_raw"] += 1
     state.run_delta["raw_outputs"] += 1
+    task_debug["raw_outputs"] += 1
     mp_key = "with_mp" if state.use_mp else "without_mp"
     state.empty_delta["mixed_precision_correlation"][mp_key] += 1
 
@@ -1743,17 +2423,29 @@ def _handle_parse_failure(
     text_idx: int,
     txt: str,
     prompt: str,
+    decoder: dict[str, Any],
     zero_len: bool,
     ctx: PostprocessContext,
     state: PostprocessState,
     counters: dict[str, Any],
 ) -> None:
+    task_debug = _ensure_task_postprocess_debug(ctx.task_postprocess_debug, task_key)
     state.empty_delta["total_empty_outputs"] += 1
     if not zero_len:
         state.empty_delta["parsing_failed_outputs"] += 1
+        task_debug["parse_failed_outputs"] += 1
     state.empty_delta["by_task"][task_key] = state.empty_delta["by_task"].get(task_key, 0) + 1
     empty_key = "empty_with_mp" if state.use_mp else "empty_without_mp"
     state.empty_delta["mixed_precision_correlation"][empty_key] += 1
+    _record_task_failure_sample(
+        task_debug,
+        stage="zero_length" if zero_len else "parse_failed",
+        aug_idx=aug_idx,
+        text_idx=text_idx,
+        raw_text=txt,
+        prompt=prompt,
+        decoder=decoder,
+    )
 
     if counters.get("empty_samples", 0) < counters.get("max_empty_samples", 0):
         tag = "(AVERAGED)" if ctx.averaged_mode else ""
@@ -1772,6 +2464,7 @@ def _process_mixup_prediction(
     parsed: Any,
     mixc_dec: dict[str, Any],
     post_split_decoder: dict | None,
+    task_debug: dict[str, Any],
     counters: dict[str, Any],
     ctx: PostprocessContext,
     state: PostprocessState,
@@ -1782,14 +2475,15 @@ def _process_mixup_prediction(
     for dest_key, grid in decoded_entries:
         if not is_valid_prediction(grid):
             continue
-        _record_valid_prediction(counters, state)
+        _record_valid_prediction(task_debug, counters, state)
         target_key = dest_key or task_key
         _store_grid_for_task(target_key, grid, ctx, state)
 
 
-def _record_valid_prediction(counters: dict[str, Any], state: PostprocessState) -> None:
+def _record_valid_prediction(task_debug: dict[str, Any], counters: dict[str, Any], state: PostprocessState) -> None:
     counters["total_valid"] += 1
     state.run_delta["valid_outputs"] += 1
+    task_debug["valid_outputs"] += 1
 
 
 def _store_grid_for_task(task_key: str, grid: Any, ctx: PostprocessContext, state: PostprocessState) -> None:
@@ -1922,6 +2616,9 @@ def _process_combine_prediction(
     parsed: Any,
     combine_dec: dict[str, Any],
     post_sequence: list[dict[str, Any]] | None,
+    task_debug: dict[str, Any],
+    raw_text: str,
+    prompt: str,
     counters: dict[str, Any],
     state: PostprocessState,
 ) -> list[Any] | None:
@@ -1938,8 +2635,19 @@ def _process_combine_prediction(
         for grid in decoded_list:
             processed = _apply_decoder_sequence(grid, tail_decoder)
             if not is_valid_prediction(processed):
+                task_debug["invalid_decoded_outputs"] += 1
+                _record_task_failure_sample(
+                    task_debug,
+                    stage="invalid_combine_split",
+                    aug_idx=-1,
+                    text_idx=-1,
+                    raw_text=raw_text,
+                    prompt=prompt,
+                    decoder=combine_dec,
+                    parsed=parsed,
+                )
                 continue
-            _record_valid_prediction(counters, state)
+            _record_valid_prediction(task_debug, counters, state)
             final_candidates.append(processed)
         if final_candidates:
             return final_candidates
@@ -1947,8 +2655,19 @@ def _process_combine_prediction(
     if combined is not None:
         fallback = _apply_decoder_sequence(combined, tail_decoder)
         if is_valid_prediction(fallback):
-            _record_valid_prediction(counters, state)
+            _record_valid_prediction(task_debug, counters, state)
             return [fallback]
+        task_debug["invalid_decoded_outputs"] += 1
+        _record_task_failure_sample(
+            task_debug,
+            stage="invalid_combine_fallback",
+            aug_idx=-1,
+            text_idx=-1,
+            raw_text=raw_text,
+            prompt=prompt,
+            decoder=combine_dec,
+            parsed=parsed,
+        )
         return []
 
     return None
@@ -1970,6 +2689,7 @@ def _scaling_postprocess_wrapper(
         per_run_store=per_run_store,
         per_model_store=per_model_store,
         aggregated_store=aggregated_store,
+        task_postprocess_debug={},
         model_idx=kwargs["model_idx"],
         run_idx=kwargs["run_idx"],
         enable_self_ensemble=kwargs["enable_self_ensemble"],
@@ -1998,6 +2718,7 @@ class PipelineState:
     counters: dict[str, Any]
     global_aug_stats: dict[str, Any]
     global_filter_stats: dict[str, Any]
+    task_postprocess_debug: dict[str, dict[str, Any]]
     per_run_predictions: dict[int, dict[int, dict[str, list[Any]]]]
     per_model_predictions: dict[int, dict[str, list[Any]]]
     model_paths_for_tracking: list[str]
@@ -2022,6 +2743,8 @@ class RuntimeContext:
     device_summary: dict[str, Any] = field(default_factory=dict)
     scaling_collector: ScalingMetricsCollector | None = None
     world_size: int = 1
+    current_model_deadline: float | None = None
+    current_model_budget_info: dict[str, Any] = field(default_factory=dict)
 
 
 def initialize_environment(start_time: float) -> RuntimeContext:
@@ -2058,16 +2781,37 @@ def initialize_environment(start_time: float) -> RuntimeContext:
 
 
 def load_tasks(runtime: RuntimeContext) -> TaskLoadResult:
+    def _challenge_id(task_key: str) -> str:
+        head, sep, tail = str(task_key).rpartition("_")
+        return head if sep and tail.isdigit() else str(task_key)
+
     if config.TEST_MODE:
         print("TEST_MODE: Loading all challenges for submission, subset for processing...")
         all_complete = load_data(config.DATA_PATH, limit=None)
         if config.TEST_MODE_TASK_IDS:
             all_proc = load_data(config.DATA_PATH, task_ids=config.TEST_MODE_TASK_IDS)
         else:
-            all_proc = load_data(config.DATA_PATH, limit=config.TEST_MODE_NUM_TASKS, random_seed=42)
+            all_proc = load_data(
+                config.DATA_PATH,
+                limit=config.TEST_MODE_NUM_TASKS,
+                random_seed=config.TEST_MODE_SAMPLE_SEED,
+            )
         submission_keys = list(all_complete.keys())
         loaded_keys = list(all_proc.keys())
         all_task_data = all_proc
+        sampled_challenges = sorted({_challenge_id(k) for k in loaded_keys})
+        print(
+            "TEST_MODE selection: "
+            f"{len(sampled_challenges)} sampled challenge(s) expanded to {len(loaded_keys)} task key(s)."
+        )
+        if config.TEST_MODE_TASK_IDS:
+            print(f"  • Requested task ids: {', '.join(config.TEST_MODE_TASK_IDS)}")
+        else:
+            print(
+                "  • Sampling config: "
+                f"TEST_MODE_NUM_TASKS={config.TEST_MODE_NUM_TASKS}, "
+                f"TEST_MODE_SAMPLE_SEED={config.TEST_MODE_SAMPLE_SEED}"
+            )
     else:
         all_task_data = load_data(config.DATA_PATH, limit=None)
         submission_keys = loaded_keys = list(all_task_data.keys())
@@ -2107,6 +2851,7 @@ def prepare_initial_state(tasks: TaskLoadResult) -> PipelineState:
             "total_correct_remaining": 0,
             "filtering_history": [],
         },
+        task_postprocess_debug={},
         per_run_predictions={},
         per_model_predictions={},
         model_paths_for_tracking=[],
@@ -2207,6 +2952,35 @@ def _accumulate_ttrl_candidates_for_raw_pred(
                     "candidates": group_candidates,
                 }
             )
+
+
+def _record_nvarc_notebook_runner_metrics(
+    task_postprocess_debug: dict[str, dict[str, Any]],
+    selected_keys: list[str],
+    notebook_metrics: dict[str, Any] | None,
+) -> None:
+    if not isinstance(notebook_metrics, dict):
+        return
+    per_task = notebook_metrics.get("per_task")
+    artifact_dir = notebook_metrics.get("artifact_dir")
+    if not isinstance(per_task, dict):
+        return
+    for task_key in selected_keys:
+        entry = _ensure_task_postprocess_debug(task_postprocess_debug, task_key)
+        metrics = per_task.get(task_key) or {}
+        entry["notebook_written_prediction_files"] = int(metrics.get("written_prediction_files") or 0)
+        entry["notebook_decoded_prediction_groups"] = int(metrics.get("decoded_prediction_groups") or 0)
+        file_examples = metrics.get("written_prediction_file_examples")
+        if isinstance(file_examples, list) and file_examples and not entry.get("samples"):
+            entry["samples"] = [
+                {
+                    "stage": "notebook_output_file",
+                    "task_key": task_key,
+                    "raw_text_preview": _preview_text(name),
+                    "prompt_preview": _preview_text(artifact_dir),
+                }
+                for name in file_examples[:3]
+            ]
 
 
 def _build_ttrl_dpo_pairs(
@@ -2674,6 +3448,7 @@ def _maybe_rerun_inference_after_ttrl(
         per_run_store={},
         per_model_store={},
         aggregated_store=replacement_store,
+        task_postprocess_debug=state.task_postprocess_debug,
         model_idx=0,
         run_idx=0,
         enable_self_ensemble=True,
@@ -2733,10 +3508,11 @@ def _score_snapshot(
     attempted_task_keys: list[str],
 ) -> dict[str, Any] | None:
     run_logger = runtime.run_logger
+    scoring_keys = _attempted_task_keys_for_scoring(state.aggregated_predictions, attempted_task_keys)
     scoring_result = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
-        attempted_task_keys,
+        scoring_keys,
         {"stage": label},
         run_logger.run_data,
         state.aggregated_predictions,
@@ -2776,15 +3552,51 @@ def prepare_scaling(runtime: RuntimeContext) -> None:
 
 
 def process_models(runtime: RuntimeContext, tasks: TaskLoadResult, state: PipelineState) -> None:
+    remaining_at_start = _remaining_runtime_seconds(runtime.start_time)
+    total_models = len(config.MODEL_PATHS)
     print(
-        f"Starting main loop with {len(config.MODEL_PATHS)} model(s). "
+        f"Starting main loop with {total_models} model(s). "
         f"Total tasks loaded: {len(tasks.loaded_keys)}. Test mode: {config.TEST_MODE}."
     )
+    print(
+        "⏱️ Runtime budget: "
+        f"total={float(config.TOTAL_TIME):.0f}s "
+        f"buffer={_effective_buffer_seconds():.0f}s "
+        f"remaining={remaining_at_start:.0f}s"
+    )
     for model_idx, model_path_current in enumerate(config.MODEL_PATHS):
-        if (time.time() - runtime.start_time + config.BUFFER_TIME) >= config.TOTAL_TIME:
-            print("Time limit approaching. Stopping.", file=sys.stderr)
+        model_budget = _resolve_model_runtime_budget(
+            runtime.start_time,
+            model_idx=model_idx,
+            total_models=total_models,
+        )
+        runtime.current_model_deadline = model_budget.get("deadline")
+        runtime.current_model_budget_info = model_budget
+        if model_budget.get("enabled"):
+            print(
+                "⏱️ Model budget: "
+                f"model={model_idx + 1}/{total_models} "
+                f"effective={float(model_budget.get('effective_seconds', 0.0) or 0.0):.0f}s "
+                f"explicit={float(model_budget.get('explicit_seconds', 0.0) or 0.0):.0f}s "
+                f"proportional={float(model_budget.get('proportional_seconds', 0.0) or 0.0):.0f}s "
+                f"remaining_global={float(model_budget.get('remaining_global_seconds', 0.0) or 0.0):.0f}s"
+            )
+        if _time_limit_reached(runtime.start_time, model_deadline=runtime.current_model_deadline):
+            _persist_submission_snapshot(
+                state,
+                tasks.submission_keys,
+                reason=f"before model {model_idx + 1} stop",
+            )
+            print(
+                "Time limit approaching. Stopping. "
+                f"(remaining={_remaining_runtime_seconds(runtime.start_time, model_deadline=runtime.current_model_deadline):.0f}s, "
+                f"buffer={_effective_buffer_seconds():.0f}s, total={float(config.TOTAL_TIME):.0f}s)",
+                file=sys.stderr,
+            )
             break
         _process_single_model(runtime, tasks, state, model_idx, model_path_current)
+        runtime.current_model_deadline = None
+        runtime.current_model_budget_info = {}
 
 # -----------------------------------------------------------------------------
 # Helper data structures
@@ -2820,6 +3632,7 @@ class PostprocessContext:
     per_run_store: dict[int, dict[int, dict[str, list[Any]]]]
     per_model_store: dict[int, dict[str, list[Any]]]
     aggregated_store: dict[str, list[Any]]
+    task_postprocess_debug: dict[str, dict[str, Any]]
     model_idx: int
     run_idx: int
     enable_self_ensemble: bool
@@ -3018,13 +3831,22 @@ def _build_train_args(
     enable_tf: bool,
     phase: str = "train",
 ) -> dict[str, Any]:
+    configured_seed = mc.get("seed", "training")
+    if configured_seed is not None:
+        try:
+            seed = int(configured_seed)
+        except Exception:
+            pass
     args = {
         k: mc.get(k, "training")
         for k in [
             "learning_rate", "weight_decay", "num_train_epochs", "gradient_accumulation_steps",
             "logging_steps", "dataloader_num_workers", "trainable_layer_patterns", "label_smoothing",
-            "loss_variant", "optimizer", "lr_scheduler_type", "focal_gamma", "focal_alpha", "eos_weight", "position_weight_scheme",
-            "position_weight_max", "per_device_eval_batch_size", "pretraining_objective",
+            "loss_variant", "optimizer", "lr_scheduler_type", "focal_gamma", "focal_alpha",
+            "focal_gamma_scaling_enabled", "focal_gamma_start", "focal_gamma_end", "focal_dice_weight",
+            "tversky_alpha", "tversky_beta", "tversky_gamma", "ghm_bins", "ghm_momentum", "cb_beta",
+            "poly_epsilon", "poly_degree", "eos_weight", "position_weight_scheme", "position_weight_max",
+            "per_device_eval_batch_size", "pretraining_objective", "num_processes",
             "pretraining_objective_settings",
         ] if mc.get(k, "training") is not None
     }
@@ -3290,6 +4112,8 @@ def _run_giotto_task_ttt(
     task_key: str,
     run_num: int,
     train_ds,
+    *,
+    runtime_budget_seconds: int | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
     allowed_columns = {"prompt", "correct_answer"}
     extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
@@ -3304,11 +4128,28 @@ def _run_giotto_task_ttt(
     os.makedirs(os.path.dirname(reload_path), exist_ok=True)
     batch_size = int(args.get("per_device_train_batch_size", 1) or 1)
     grad_accum = int(args.get("gradient_accumulation_steps", 1) or 1)
+    max_input_length = int(args.get("max_input_length", giotto_settings.max_input_length) or giotto_settings.max_input_length)
+    max_target_length = int(
+        args.get("max_target_length", giotto_settings.max_target_length) or giotto_settings.max_target_length
+    )
+    args["num_train_epochs"] = int(max(1, giotto_settings.ttt_train_epochs))
+    args["save_adapter_only"] = bool(args.get("use_lora", False))
+    if runtime_budget_seconds is not None:
+        args["runtime_budget_seconds"] = int(max(5, runtime_budget_seconds))
+    use_mixed_precision = bool(args.get("use_mixed_precision", False))
+    use_bf16 = bool(args.get("use_bf16", False))
+    use_fp16 = bool(args.get("use_fp16", False))
     attempts = max(1, giotto_settings.oom_retries + 1)
     last_error: Exception | None = None
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     for attempt_idx in range(attempts):
         args["per_device_train_batch_size"] = batch_size
         args["gradient_accumulation_steps"] = grad_accum
+        args["max_input_length"] = max_input_length
+        args["max_target_length"] = max_target_length
+        args["use_mixed_precision"] = use_mixed_precision
+        args["use_bf16"] = use_bf16
+        args["use_fp16"] = use_fp16
         if os.path.exists(reload_path):
             cleanup_directories([reload_path])
         try:
@@ -3319,17 +4160,44 @@ def _run_giotto_task_ttt(
         except Exception as exc:
             last_error = exc
             lowered = str(exc).lower()
+            if any(token in lowered for token in ("non-finite", "nonfinite", "nan")):
+                if attempt_idx >= attempts - 1:
+                    raise
+                if use_mixed_precision or use_bf16 or use_fp16:
+                    use_mixed_precision = False
+                    use_bf16 = False
+                    use_fp16 = False
+                    print(
+                        f"[Giotto] Non-finite loss during task-local TTT for {task_key}; "
+                        "retrying with full precision."
+                    )
+                    _safe_gpu_clear()
+                    continue
+                raise
             if "out of memory" not in lowered and "oom" not in lowered:
                 raise
-            if batch_size <= 1 or attempt_idx >= attempts - 1:
+            if attempt_idx >= attempts - 1:
                 raise
-            next_batch = max(1, batch_size // 2)
-            grad_accum = max(1, grad_accum * 2)
-            print(
-                f"[Giotto] OOM during task-local TTT for {task_key}; "
-                f"retrying with batch_size={next_batch}, grad_accum={grad_accum}"
-            )
-            batch_size = next_batch
+            if batch_size > 1:
+                next_batch = max(1, batch_size // 2)
+                grad_accum = max(1, grad_accum * 2)
+                print(
+                    f"[Giotto] OOM during task-local TTT for {task_key}; "
+                    f"retrying with batch_size={next_batch}, grad_accum={grad_accum}"
+                )
+                batch_size = next_batch
+            else:
+                next_input = max(1024, max_input_length // 2)
+                next_target = max(256, max_target_length // 2)
+                if next_input == max_input_length and next_target == max_target_length:
+                    raise
+                max_input_length = next_input
+                max_target_length = next_target
+                print(
+                    f"[Giotto] OOM during task-local TTT for {task_key}; "
+                    f"retrying with max_input_length={max_input_length}, "
+                    f"max_target_length={max_target_length}"
+                )
             _safe_gpu_clear()
     if last_error is not None:
         raise last_error
@@ -3358,11 +4226,20 @@ def _run_giotto_mode(
     all_task_data = tasks.all_task_data
     all_task_keys_for_submission = tasks.submission_keys
     start_time = runtime.start_time
+    model_deadline = getattr(runtime, "current_model_deadline", None)
+    gpu_memory_gb = _detect_total_gpu_memory_gb()
+    last_budget_signature: tuple[str, int, int, tuple[str, ...], tuple[str, ...]] | None = None
+    stop_after_run = False
 
     for run_num in range(mc.self_ensemble_runs):
-        if (time.time() - start_time + config.BUFFER_TIME) >= config.TOTAL_TIME:
-                print(f"Time limit during Giotto run {run_num + 1}. Stopping.", file=sys.stderr)
-                break
+        if _time_limit_reached(start_time, model_deadline=model_deadline):
+            _persist_submission_snapshot(
+                state,
+                all_task_keys_for_submission,
+                reason=f"before Giotto run {run_num + 1} stop",
+            )
+            print(f"Time limit during Giotto run {run_num + 1}. Stopping.", file=sys.stderr)
+            break
 
         state.per_run_predictions[model_idx][run_num] = {k: [] for k in all_task_keys_for_submission}
         run_start = time.time()
@@ -3377,50 +4254,212 @@ def _run_giotto_mode(
         }
 
         for task_pos, task_key in enumerate(list(active_task_keys), start=1):
-            if (time.time() - start_time + config.BUFFER_TIME) >= config.TOTAL_TIME:
+            if _time_limit_reached(start_time, model_deadline=model_deadline):
+                _persist_submission_snapshot(
+                    state,
+                    all_task_keys_for_submission,
+                    reason=f"before Giotto task {task_key} stop",
+                )
                 print(f"Time limit during Giotto task {task_key}. Stopping.", file=sys.stderr)
+                stop_after_run = True
                 break
             task = all_task_data.get(task_key)
             if not isinstance(task, dict):
                 continue
+            remaining_time_seconds = _remaining_runtime_seconds(start_time, model_deadline=model_deadline)
+            tasks_remaining = max(1, len(active_task_keys) - task_pos + 1)
+            task_settings, budget_info = _resolve_giotto_runtime_settings(
+                giotto_settings,
+                model_settings=mc.settings,
+                total_time_seconds=float(config.TOTAL_TIME),
+                remaining_time_seconds=remaining_time_seconds,
+                active_task_count=len(active_task_keys),
+                tasks_remaining=tasks_remaining,
+                gpu_memory_gb=gpu_memory_gb,
+            )
+            budget_signature = (
+                str(budget_info.get("profile", "base")),
+                int(task_settings.ttt_train_epochs),
+                int(task_settings.generation_num_views),
+                int(task_settings.generation_beam_size),
+                int(task_settings.ttt_max_items),
+                int(task_settings.scoring_candidate_limit),
+                bool(task_settings.scoring_use_d4),
+                bool(task_settings.ttt_use_all_d4),
+                tuple(task_settings.scoring_traversals),
+                tuple(task_settings.ttt_traversals),
+            )
+            if budget_signature != last_budget_signature:
+                last_budget_signature = budget_signature
+                remaining_h = float(budget_info.get("remaining_time_seconds", 0.0) or 0.0) / 3600.0
+                sec_per_task = float(budget_info.get("seconds_per_task", 0.0) or 0.0)
+                print(
+                    f"[Giotto] Runtime profile={budget_info.get('profile', 'base')} | "
+                    f"remaining={remaining_h:.2f}h | sec/task={sec_per_task:.0f} | "
+                    f"ttt epochs={task_settings.ttt_train_epochs} d4={task_settings.ttt_use_all_d4} "
+                    f"colors={task_settings.ttt_color_permutations} reorders={task_settings.ttt_demo_reorders} "
+                    f"max_items={task_settings.ttt_max_items or 'all'} | "
+                    f"views={task_settings.generation_num_views} | beam={task_settings.generation_beam_size} | "
+                    f"score d4={task_settings.scoring_use_d4} limit={task_settings.scoring_candidate_limit or 'all'} "
+                    f"traversals={','.join(task_settings.scoring_traversals)}"
+                )
             print(f"[Giotto] Task {task_pos}/{len(active_task_keys)}: {task_key}")
             task_seed = _task_seed(task_key, run_num)
-            ttt_items = build_giotto_ttt_items(task, giotto_settings, task_key=task_key, seed=task_seed)
-            run_stats["ttt_items"] += len(ttt_items)
-            train_ds = _prep_ttt_dataset(ttt_items)
+            task_budget_seconds = max(
+                5.0,
+                min(
+                    remaining_time_seconds,
+                    float(budget_info.get("seconds_per_task", remaining_time_seconds) or remaining_time_seconds),
+                ),
+            )
+            task_deadline = time.time() + task_budget_seconds
+            inference_reserve_seconds = _estimate_giotto_inference_reserve_seconds(
+                task_settings,
+                task_budget_seconds=task_budget_seconds,
+            )
+            ttt_budget_seconds = max(0.0, task_budget_seconds - inference_reserve_seconds)
+            task_stage = "ttt"
             model_for_run = mc.model_path
-            if mc.model_basename.startswith("local-dummy"):
-                raw_pred = {
-                    task_key: [
-                        {
-                            "texts": ["5 2 2 01 01 10", "5 2 2 01 10 01"],
-                            "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}},
-                        }
-                    ]
-                }
-            else:
-                if train_ds is not None and len(train_ds) > 0:
-                    model_for_run, _task_metrics = _run_giotto_task_ttt(mc, giotto_settings, task_key, run_num, train_ds)
-                inf_payload = {
-                    task_key: build_giotto_inference_payload(
-                        task,
-                        giotto_settings,
-                        seed=_task_seed(task_key, run_num, extra=1_000_003),
+            try:
+                ttt_items = build_giotto_ttt_items(task, task_settings, task_key=task_key, seed=task_seed)
+                limited_ttt_items = _limit_giotto_ttt_items(
+                    ttt_items,
+                    max_items=int(task_settings.ttt_max_items),
+                    seed=task_seed + 7919,
+                )
+                if len(limited_ttt_items) != len(ttt_items):
+                    print(
+                        f"[Giotto] Capped TTT items for {task_key}: {len(ttt_items)} -> {len(limited_ttt_items)}",
+                        file=sys.stderr,
                     )
-                }
-                run_stats["inference_items"] += len(inf_payload[task_key].get("tasks", []))
-                raw_pred = _infer_for_payload(model_for_run, inf_payload, mc)
-            _accumulate_ttrl_candidates_for_raw_pred(state, model_path=mc.model_path, raw_pred=raw_pred)
-            delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
-            for key in ("raw_outputs", "parsed_outputs", "valid_outputs"):
-                run_stats[key] += int(delta.get(key, 0))
-            if model_for_run != mc.model_path and os.path.exists(model_for_run):
-                if not config.PRESERVE_FINETUNED_MODEL:
-                    cleanup_directories([model_for_run])
-            _safe_gpu_clear()
+                ttt_items = limited_ttt_items
+                run_stats["ttt_items"] += len(ttt_items)
+                train_ds = _prep_ttt_dataset(ttt_items)
+                if mc.model_basename.startswith("local-dummy"):
+                    raw_pred = {
+                        task_key: [
+                            {
+                                "texts": ["5 2 2 01 01 10", "5 2 2 01 10 01"],
+                                "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}},
+                            }
+                        ]
+                    }
+                else:
+                    if train_ds is not None and len(train_ds) > 0 and ttt_budget_seconds >= 10.0:
+                        ttt_deadline = time.time() + ttt_budget_seconds
+                        try:
+                            model_for_run, _task_metrics = _run_giotto_task_ttt(
+                                mc,
+                                task_settings,
+                                task_key,
+                                run_num,
+                                train_ds,
+                                runtime_budget_seconds=_runtime_budget_seconds(
+                                    start_time,
+                                    model_deadline=model_deadline,
+                                    stage_deadline=ttt_deadline,
+                                ),
+                            )
+                        except BaseException as exc:
+                            if not _is_timeout_like_error(exc):
+                                raise
+                            _record_runtime_error(
+                                state,
+                                bucket="training_errors",
+                                model_name=mc.model_basename,
+                                run_num=run_num,
+                                task_key=task_key,
+                                stage="giotto_ttt_timeout_fallback",
+                                exc=exc,
+                            )
+                            print(
+                                f"[Giotto] Task-local TTT timed out for {task_key}; "
+                                "falling back to base-model inference.",
+                                file=sys.stderr,
+                            )
+                            model_for_run = mc.model_path
+                            _safe_gpu_clear()
+                    elif train_ds is not None and len(train_ds) > 0:
+                        print(
+                            f"[Giotto] Skipping task-local TTT for {task_key}; "
+                            f"budget reserved for inference ({task_budget_seconds:.0f}s total, "
+                            f"{inference_reserve_seconds:.0f}s inference reserve).",
+                            file=sys.stderr,
+                        )
+                    task_stage = "inference"
+                    if _time_limit_reached(start_time, model_deadline=model_deadline, stage_deadline=task_deadline):
+                        raise TimeoutError(f"[Giotto] Task budget exhausted before inference for {task_key}")
+                    inf_payload = {
+                        task_key: build_giotto_inference_payload(
+                            task,
+                            task_settings,
+                            seed=_task_seed(task_key, run_num, extra=1_000_003),
+                        )
+                    }
+                    run_stats["inference_items"] += len(inf_payload[task_key].get("tasks", []))
+                    raw_pred = _infer_for_payload(
+                        model_for_run,
+                        inf_payload,
+                        mc,
+                        settings_override=_build_giotto_inference_overrides(task_settings),
+                        runtime_budget_seconds=_runtime_budget_seconds(
+                            start_time,
+                            model_deadline=model_deadline,
+                            stage_deadline=task_deadline,
+                        ),
+                    )
+                _accumulate_ttrl_candidates_for_raw_pred(state, model_path=mc.model_path, raw_pred=raw_pred)
+                delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
+                for key in ("raw_outputs", "parsed_outputs", "valid_outputs"):
+                    run_stats[key] += int(delta.get(key, 0))
+                _persist_submission_snapshot(
+                    state,
+                    all_task_keys_for_submission,
+                    reason=f"Giotto task {task_key} complete",
+                )
+            except BaseException as exc:
+                bucket = "training_errors" if task_stage == "ttt" else "inference_errors"
+                _record_runtime_error(
+                    state,
+                    bucket=bucket,
+                    model_name=mc.model_basename,
+                    run_num=run_num,
+                    task_key=task_key,
+                    stage=f"giotto_{task_stage}",
+                    exc=exc,
+                )
+                _persist_submission_snapshot(
+                    state,
+                    all_task_keys_for_submission,
+                    reason=f"Giotto task {task_key} {task_stage} error",
+                )
+                if task_stage == "ttt" and _is_timeout_like_error(exc):
+                    print(
+                        f"[Giotto] TTT budget exhausted for {task_key}; keeping current answers and continuing.",
+                        file=sys.stderr,
+                    )
+                    traceback.print_exc(file=sys.stderr)
+                    continue
+                if _should_stop_gracefully(exc):
+                    print(
+                        f"[Giotto] Graceful stop during {task_stage} for {task_key}: {exc}",
+                        file=sys.stderr,
+                    )
+                    stop_after_run = True
+                    break
+                print(
+                    f"[Giotto] Task {task_key} failed during {task_stage}: {exc}. "
+                    "Keeping current answers and continuing.",
+                    file=sys.stderr,
+                )
+                traceback.print_exc(file=sys.stderr)
+            finally:
+                if model_for_run != mc.model_path and os.path.exists(model_for_run):
+                    if not config.PRESERVE_FINETUNED_MODEL:
+                        cleanup_directories([model_for_run])
+                _safe_gpu_clear()
 
-        print("Updating submission…")
-        make_submission(state.aggregated_predictions, all_task_keys_for_submission, config.SUBMISSION_PATH)
+        _persist_submission_snapshot(state, all_task_keys_for_submission, reason=f"Giotto run {run_num + 1} complete")
         _score_and_log(
             runtime,
             mc,
@@ -3471,6 +4510,8 @@ def _run_giotto_mode(
             f"Run {run_num + 1} complete in {run_dur:.1f}s | "
             f"elapsed {time.time() - start_time:.1f}s | active remaining {len(active_task_keys)}"
         )
+        if stop_after_run:
+            break
 
     run_logger.log_model_end(logged_model_idx)
     return active_task_keys
@@ -4107,6 +5148,12 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
         enable_tf=mc.get("enable_token_filtering", "general", True),
         phase="ttt",
     )
+    runtime_budget_seconds = _runtime_budget_seconds(
+        runtime.start_time,
+        model_deadline=getattr(runtime, "current_model_deadline", None),
+    )
+    if runtime_budget_seconds is not None:
+        args["runtime_budget_seconds"] = runtime_budget_seconds
     # Save strategy
     save_default = mc.get("save_steps", "training", None)
     save_steps = _determine_save_steps(len(train_ds), args, save_default)
@@ -4225,12 +5272,24 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
         _safe_gpu_clear()
 
 
-def _infer_for_payload(model_for_run: str, inf_payload: dict[str, Any], mc: ModelContext) -> dict[str, Any]:
+def _infer_for_payload(
+    model_for_run: str,
+    inf_payload: dict[str, Any],
+    mc: ModelContext,
+    *,
+    settings_override: dict[str, Any] | None = None,
+    runtime_budget_seconds: int | None = None,
+) -> dict[str, Any]:
     if not inf_payload:
         print("No inference data; skipping inference.")
         return {}
     print(f"Running inference on {len(inf_payload)} active tasks…")
     settings = build_inference_settings(mc.settings, mc.model_path, mc.airv_enabled)
+    if isinstance(settings_override, dict) and settings_override:
+        settings = config.deep_update(copy.deepcopy(settings), copy.deepcopy(settings_override))
+    if runtime_budget_seconds is not None:
+        settings["runtime_budget_seconds"] = int(max(5, runtime_budget_seconds))
+        settings["timeout"] = int(max(5, runtime_budget_seconds))
     if mc.is_coda:
         mode = settings.get("generation_mode")
         if isinstance(mode, str) and mode.strip().lower() == "diffusion":
@@ -4266,6 +5325,7 @@ def _postprocess_and_aggregate(
         per_run_store=state.per_run_predictions,
         per_model_store=state.per_model_predictions,
         aggregated_store=state.aggregated_predictions,
+        task_postprocess_debug=state.task_postprocess_debug,
         model_idx=model_idx,
         run_idx=run_num,
         enable_self_ensemble=mc.ensemble["enable_self_ensemble"],
@@ -4300,10 +5360,11 @@ def _score_and_log(
         "unparseable_outputs": state.counters["total_raw"] - state.counters["total_parsed"],
         "run_info": f"Model {mc.model_basename}, Run {run_num + 1}/{mc.self_ensemble_runs}",
     }
+    scoring_keys = _attempted_task_keys_for_scoring(state.aggregated_predictions, tasks.loaded_keys)
     inter = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
-        tasks.loaded_keys,
+        scoring_keys,
         run_aug_meta,
         run_logger.run_data,
         state.aggregated_predictions,
@@ -4614,6 +5675,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
     device_summary = runtime.device_summary
     world_size = runtime.world_size
     start_time = runtime.start_time
+    model_deadline = getattr(runtime, "current_model_deadline", None)
 
     per_run_predictions = state.per_run_predictions
     per_model_predictions = state.per_model_predictions
@@ -4739,7 +5801,12 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
 
         print(f"\n=== TTT Training Phase ({mc.self_ensemble_runs} iterations) ===")
         for run_num in range(mc.self_ensemble_runs):
-            if (time.time() - start_time + config.BUFFER_TIME) >= config.TOTAL_TIME:
+            if _time_limit_reached(start_time, model_deadline=model_deadline):
+                _persist_submission_snapshot(
+                    state,
+                    all_task_keys_for_submission,
+                    reason=f"before {mc.model_basename} averaging run {run_num + 1} stop",
+                )
                 print(f"Time limit during TTT run {run_num + 1}. Stopping.", file=sys.stderr)
                 break
             if model_task_groups and run_num < len(model_task_groups):
@@ -4781,6 +5848,9 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 if hasattr(run_logger, "run_id"):
                     args["run_id"] = run_logger.run_id
                 try:
+                    model_budget_seconds = _runtime_budget_seconds(start_time, model_deadline=model_deadline)
+                    if model_budget_seconds is not None:
+                        args["runtime_budget_seconds"] = model_budget_seconds
                     metrics = train_distributed(mc.model_path, train_ds, run_output_path, args)
                     if metrics:
                         last_ttft_train_metrics = metrics
@@ -4852,10 +5922,19 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         }
         if inf_payload:
             print("Running inference on averaged/best model…")
-            raw_pred = _infer_for_payload(model_for_infer, inf_payload, mc)
+            raw_pred = _infer_for_payload(
+                model_for_infer,
+                inf_payload,
+                mc,
+                runtime_budget_seconds=_runtime_budget_seconds(start_time, model_deadline=model_deadline),
+            )
             run_delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, 0, averaged_mode=True)
             run_stats.update(run_delta)
-            make_submission(state.aggregated_predictions, all_task_keys_for_submission, config.SUBMISSION_PATH)
+            _persist_submission_snapshot(
+                state,
+                all_task_keys_for_submission,
+                reason=f"{mc.model_basename} averaging inference complete",
+            )
             active_task_keys, filt = _filter_active_tasks(state, active_task_keys, current_model_settings)
             if filt:
                 global_filter_stats.update({
@@ -4901,7 +5980,12 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
 
         for s_idx, selector in enumerate(schedule):
             run_num = s_idx
-            if (time.time() - start_time + config.BUFFER_TIME) >= config.TOTAL_TIME:
+            if _time_limit_reached(start_time, model_deadline=model_deadline):
+                _persist_submission_snapshot(
+                    state,
+                    all_task_keys_for_submission,
+                    reason=f"before {mc.model_basename} run {run_num + 1} stop",
+                )
                 print(f"Time limit during run {run_num + 1} for {mc.model_basename}. Stopping.", file=sys.stderr)
                 break
 
@@ -4943,6 +6027,8 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 "valid_outputs": 0,
             }
 
+            use_nvarc_notebook_runner = bool(mc.get("use_notebook_runner", "general", False))
+
             # Iterative ensemble support: choose start model
             iterative_ens = mc.ensemble.get("iterative_ensemble_mode", False)
             reuse_finetuned_between_groups = bool(mc.ensemble.get("reuse_finetuned_base_between_groups", True))
@@ -4955,7 +6041,11 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 with open(os.path.join(config.RELOAD_PATH, "BASE_MODEL_SOURCE.txt"), "w") as fh:
                     fh.write(f"run={run_num + 1}\nbase_model_path={start_model_path}\n")
 
-            if mc.task_group_size and mc.task_group_size > 0 and not reuse_finetuned_between_groups:
+            if use_nvarc_notebook_runner:
+                # The notebook-faithful runner fine-tunes in memory and does not persist a reloadable checkpoint.
+                # Reusing RELOAD_PATH here can accidentally pick up stale adapters from a different model family.
+                start_model = mc.model_path
+            elif mc.task_group_size and mc.task_group_size > 0 and not reuse_finetuned_between_groups:
                 start_model = mc.model_path
                 _prepare_fresh_group_reload_dir(start_model)
                 print(f"🔄 Resetting to ORIGINAL base for grouped run {run_num + 1}: {start_model}")
@@ -5008,52 +6098,91 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                         airv_only_logged = True
                 except Exception as exc:
                     print(f"⚠️ AIRV-only scaling phase failed: {exc}")
-
-            # TTT
-            train_ds = _prep_ttt_dataset(ttt_items)
-            ttft_train_metrics = None
-            if mc.ttt_enabled and train_ds and not mc.model_basename.startswith("local-dummy"):
-                ok, ttft_train_metrics = _run_ttt(mc, runtime, run_logger, run_num, train_ds)
-                if ok:
-                    if ttft_train_metrics:
-                        last_ttft_train_metrics = ttft_train_metrics
-                    model_for_run = config.RELOAD_PATH
-                    if mc.scaling_enabled_for_model and scaling_collector is not None and not ttft_only_logged:
-                        try:
-                            run_scaling_inference_phase(
-                                "ttft_only", model_for_run, mc.settings, all_task_data,
-                                all_task_keys_for_submission, active_task_keys, scaling_collector, run_logger,
-                                repo_state, device_summary, world_size, airv_enabled=False, data_path=config.DATA_PATH,
-                                get_setting=mc.get, build_inference_settings_fn=build_inference_settings,
-                                postprocess_fn=_scaling_postprocess_wrapper, extra_metrics=ttft_train_metrics,
-                                ttft_task_rows=build_ttft_task_rows(ttt_items, ttft_train_metrics),
-                                ood_panel_info=ood_panel_info,
-                            )
-                            ttft_only_logged = True
-                        except Exception as exc:
-                            print(f"⚠️ TTFT-only scaling phase failed: {exc}")
-            _safe_gpu_clear()
-
-            # Inference
-            inf_payload = {k: v for k, v in inf_data.items() if k in active_task_keys and v.get("tasks")}
-            if inf_payload:
-                if mc.model_basename.startswith("local-dummy"):
-                    raw_pred = {
-                        k: [
-                            {
-                                "texts": ["5 2 2 01 01 10", "5 2 2 01 10 01"],
-                                "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}},
-                            }
-                        ]
-                        for k in inf_payload
-                    }
-                else:
-                    raw_pred = _infer_for_payload(model_for_run, inf_payload, mc)
+            if use_nvarc_notebook_runner and not mc.model_basename.startswith("local-dummy"):
+                print("Using notebook-faithful NVARC in-memory runner for this run.")
+                notebook_end_time = _effective_runtime_deadline(
+                    runtime.start_time,
+                    model_deadline=model_deadline,
+                )
+                notebook_settings = copy.deepcopy(mc.settings)
+                notebook_general = notebook_settings.get("general")
+                if not isinstance(notebook_general, dict):
+                    notebook_general = {}
+                    notebook_settings["general"] = notebook_general
+                notebook_general["ttt_enabled"] = bool(mc.ttt_enabled)
+                raw_pred, ttft_train_metrics = run_nvarc_notebook_subset(
+                    model_path=start_model,
+                    all_task_data=all_task_data,
+                    selected_keys=list(cur_run_keys),
+                    settings=notebook_settings,
+                    run_id=run_logger.run_id,
+                    run_num=run_num,
+                    end_time=notebook_end_time,
+                )
+                _record_nvarc_notebook_runner_metrics(
+                    state.task_postprocess_debug,
+                    list(cur_run_keys),
+                    (ttft_train_metrics or {}).get("nvarc_notebook_runner"),
+                )
+                if ttft_train_metrics:
+                    last_ttft_train_metrics = ttft_train_metrics
                 _accumulate_ttrl_candidates_for_raw_pred(state, model_path=model_path_current, raw_pred=raw_pred)
                 run_delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
                 run_stats.update(run_delta)
             else:
-                print("No inference data; skipping inference.")
+                # TTT
+                train_ds = _prep_ttt_dataset(ttt_items)
+                ttft_train_metrics = None
+                if mc.ttt_enabled and train_ds and not mc.model_basename.startswith("local-dummy"):
+                    ok, ttft_train_metrics = _run_ttt(mc, runtime, run_logger, run_num, train_ds)
+                    if ok:
+                        if ttft_train_metrics:
+                            last_ttft_train_metrics = ttft_train_metrics
+                        model_for_run = config.RELOAD_PATH
+                        if mc.scaling_enabled_for_model and scaling_collector is not None and not ttft_only_logged:
+                            try:
+                                run_scaling_inference_phase(
+                                    "ttft_only", model_for_run, mc.settings, all_task_data,
+                                    all_task_keys_for_submission, active_task_keys, scaling_collector, run_logger,
+                                    repo_state, device_summary, world_size, airv_enabled=False, data_path=config.DATA_PATH,
+                                    get_setting=mc.get, build_inference_settings_fn=build_inference_settings,
+                                    postprocess_fn=_scaling_postprocess_wrapper, extra_metrics=ttft_train_metrics,
+                                    ttft_task_rows=build_ttft_task_rows(ttt_items, ttft_train_metrics),
+                                    ood_panel_info=ood_panel_info,
+                                )
+                                ttft_only_logged = True
+                            except Exception as exc:
+                                print(f"⚠️ TTFT-only scaling phase failed: {exc}")
+                _safe_gpu_clear()
+
+                # Inference
+                inf_payload = {k: v for k, v in inf_data.items() if k in active_task_keys and v.get("tasks")}
+                if inf_payload:
+                    if mc.model_basename.startswith("local-dummy"):
+                        raw_pred = {
+                            k: [
+                                {
+                                    "texts": ["5 2 2 01 01 10", "5 2 2 01 10 01"],
+                                    "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}},
+                                }
+                            ]
+                            for k in inf_payload
+                        }
+                    else:
+                        raw_pred = _infer_for_payload(
+                            model_for_run,
+                            inf_payload,
+                            mc,
+                            runtime_budget_seconds=_runtime_budget_seconds(
+                                start_time,
+                                model_deadline=model_deadline,
+                            ),
+                        )
+                    _accumulate_ttrl_candidates_for_raw_pred(state, model_path=model_path_current, raw_pred=raw_pred)
+                    run_delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
+                    run_stats.update(run_delta)
+                else:
+                    print("No inference data; skipping inference.")
 
             # Cleanup fine-tuned model if not needed
             grouped_alt = (
@@ -5069,8 +6198,11 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                     print(f"🔒 PRESERVE_FINETUNED_MODEL=True; keeping {config.RELOAD_PATH}")
 
             # Write submission
-            print("Updating submission…")
-            make_submission(state.aggregated_predictions, all_task_keys_for_submission, config.SUBMISSION_PATH)
+            _persist_submission_snapshot(
+                state,
+                all_task_keys_for_submission,
+                reason=f"{mc.model_basename} run {run_num + 1} complete",
+            )
 
             # Score + filter
             _score_and_log(
@@ -5123,9 +6255,11 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 },
             )
             elapsed = time.time() - start_time
+            model_remaining = _remaining_runtime_seconds(start_time, model_deadline=model_deadline)
             print(
                 f"Run {run_num + 1} complete in {run_dur:.1f}s | "
-                f"elapsed {elapsed:.1f}s | active remaining {len(active_task_keys)}"
+                f"elapsed {elapsed:.1f}s | model remaining {model_remaining:.1f}s | "
+                f"active remaining {len(active_task_keys)}"
             )
 
         run_logger.log_model_end(logged_model_idx)
@@ -5141,10 +6275,11 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         "model_info": f"After all runs for {mc.model_basename}",
     }
     run_log_data = run_logger.run_data
+    scoring_keys = _attempted_task_keys_for_scoring(state.aggregated_predictions, all_task_keys_loaded)
     mres = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
-        all_task_keys_loaded,
+        scoring_keys,
         model_aug_meta,
         run_log_data,
         state.aggregated_predictions,
@@ -5260,6 +6395,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         except Exception as exc:
             print(f"⚠️ Scaling metrics finalize failed: {exc}")
 
+    _persist_submission_snapshot(state, all_task_keys_for_submission, reason=f"model {mc.model_basename} complete")
     tasks.active_keys = active_task_keys
 
 
@@ -5402,6 +6538,8 @@ def _generate_submission_metadata(
         "total_tasks_loaded": len(tasks.loaded_keys),
         "active_tasks_remaining": len(tasks.active_keys),
         "tasks_processed": len(tasks.loaded_keys) - len(tasks.active_keys),
+        "loaded_task_keys": list(tasks.loaded_keys),
+        "loaded_challenge_ids": sorted({str(key).rsplit("_", 1)[0] for key in tasks.loaded_keys}),
     }
     run_logger.log_overall_stats(overall_stats)
     run_logger.log_task_stats(task_stats)
@@ -5462,16 +6600,24 @@ def _score_submission_and_update_progress(
     last_solved = state.last_solved
     progress_log = state.progress_log
 
+    scoring_keys = _attempted_task_keys_for_scoring(aggregated_predictions, all_task_keys_loaded)
     scoring_result = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
-        all_task_keys_loaded,
+        scoring_keys,
         aug_meta,
         run_logger.run_data,
         aggregated_predictions,
         granular_scoring_data=granular_data,
         skip_visuals=bool(scaling_collector),
     )
+    task_coverage = _build_task_coverage_details(
+        all_task_keys_loaded,
+        aggregated_predictions,
+        state.task_postprocess_debug,
+        scoring_result,
+    )
+    run_logger.log_task_coverage(task_coverage)
 
     if scoring_result:
         if refine_stage_info:

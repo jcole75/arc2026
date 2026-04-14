@@ -1,0 +1,399 @@
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+RUNTIME_PACKAGES = [
+    'unsloth==2026.4.2',
+    'unsloth_zoo==2026.4.2',
+    'trl==0.24.0',
+    'peft==0.18.1',
+    'transformers==5.3.0',
+    'accelerate==1.13.0',
+    'datasets==4.3.0',
+    'huggingface_hub==1.8.0',
+    'hf_transfer==0.1.9',
+    'hf_xet==1.4.2',
+    'sentencepiece==0.2.1',
+    'safetensors==0.7.0',
+    'tokenizers==0.22.2',
+    'bitsandbytes==0.49.2',
+    'torchao==0.16.0',
+    'cut_cross_entropy==25.1.1',
+    'tyro==1.0.11',
+    'docstring_parser==0.17.0',
+    'typer==0.24.1',
+    'msgspec==0.20.0',
+    'wheel==0.46.3',
+    'pydantic==2.12.5',
+    'pydantic_core==2.41.5',
+    'annotated_types==0.7.0',
+    'typing_inspection==0.4.2',
+    'nest_asyncio==1.6.0',
+    'diffusers==0.37.1',
+    'anyio==4.13.0',
+    'httpcore==1.0.9',
+    'h11==0.16.0',
+    'importlib_metadata==8.7.0',
+    'zipp==3.23.0',
+    'dill==0.4.0',
+    'multiprocess==0.70.16',
+    'fsspec==2025.9.0',
+    'xxhash==3.6.0',
+    'requests==2.33.0',
+    'pandas==3.0.1',
+]
+OPTIONAL_T4_PACKAGES = ['xformers==0.0.28.post3']
+MODERN_T4_TORCH_PACKAGES = [
+    'torch==2.8.0+cu128',
+    'torchvision==0.23.0+cu128',
+    'torchaudio==2.8.0+cu128',
+]
+VLLM_RUNTIME_PACKAGE = 'vllm==0.10.2'
+VLLM_DEP_PACKAGES = [
+    'cachetools==7.0.5',
+    'blake3==1.0.8',
+    'diskcache==5.6.3',
+    'cloudpickle==3.1.2',
+    'depyf==0.19.0',
+    'astor==0.8.1',
+    'einops==0.8.2',
+    'fastapi==0.135.3',
+    'frozendict==2.4.6',
+    'gguf==0.18.0',
+    'lark==1.2.2',
+    'llguidance==0.7.30',
+    'lm_format_enforcer==0.11.3',
+    'mistral_common==1.11.0',
+    'nvidia_ml_py==13.595.45',
+    'openai==2.30.0',
+    'openai_harmony==0.0.8',
+    'opencv_python_headless==4.13.0.92',
+    'outlines_core==0.2.11',
+    'partial_json_parser==0.2.1.1.post7',
+    'prometheus_client==0.24.1',
+    'prometheus_fastapi_instrumentator==7.1.0',
+    'py_cpuinfo==9.0.0',
+    'pyzmq==27.1.0',
+    'ray==2.54.1',
+    'tiktoken==0.12.0',
+    'uvicorn==0.43.0',
+    'watchfiles==1.1.1',
+    'python_json_logger==4.1.0',
+    'ninja==1.13.0',
+    'pybase64==1.4.3',
+    'cbor2==5.9.0',
+    'setproctitle==1.3.7',
+    'numba==0.61.2',
+    'scipy==1.16.2',
+    'xgrammar==0.1.23',
+]
+VLLM_NODEPS_PACKAGES = [
+    'compressed-tensors==0.11.0',
+    'xformers==0.0.32.post1',
+]
+FLASH_ATTN_WHEEL = "flash_attn-2.8.3+cu128torch2.8-cp312-cp312-linux_x86_64.whl"
+
+
+def run(cmd, check=True):
+    print('+', ' '.join(shlex.quote(str(part)) for part in cmd))
+    return subprocess.run(cmd, check=check)
+
+
+def detect_gpu():
+    try:
+        output = subprocess.check_output(
+            ['nvidia-smi', '--query-gpu=name,compute_cap', '--format=csv,noheader'],
+            text=True,
+        ).strip().splitlines()
+    except Exception as exc:
+        print(f'Could not query nvidia-smi: {exc}')
+        return '', ''
+    if not output:
+        return '', ''
+    parts = [part.strip() for part in output[0].split(',', 1)]
+    if len(parts) == 1:
+        return parts[0], ''
+    return parts[0], parts[1]
+
+
+def find_dataset_root(slug: str) -> Path | None:
+    for candidate in [Path('/kaggle/input') / slug, Path('/kaggle/input/datasets/jcole75') / slug]:
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def find_dataset_roots(*slugs: str) -> list[Path]:
+    roots: list[Path] = []
+    seen: set[Path] = set()
+    for slug in slugs:
+        if not slug:
+            continue
+        root = find_dataset_root(slug)
+        if root is None or root in seen:
+            continue
+        roots.append(root)
+        seen.add(root)
+    return roots
+
+
+def restore_plus_wheel(src: Path) -> Path:
+    fixed_name = (
+        src.name
+        .replace('2.5.1cu118', '2.5.1+cu118')
+        .replace('0.20.1cu118', '0.20.1+cu118')
+        .replace('2.8.0cu128', '2.8.0+cu128')
+        .replace('0.23.0cu128', '0.23.0+cu128')
+        .replace('2.8.3cu128torch2.8', '2.8.3+cu128torch2.8')
+    )
+    if fixed_name == src.name:
+        return src
+    dst_dir = Path(tempfile.mkdtemp(prefix='nvarc-wheel-fix-'))
+    dst = dst_dir / fixed_name
+    shutil.copy2(src, dst)
+    return dst
+
+
+def _normalize_wheel_roots(root_or_roots: Path | list[Path]) -> list[Path]:
+    if isinstance(root_or_roots, list):
+        return root_or_roots
+    return [root_or_roots]
+
+
+def get_wheelhouse_roots(root: Path) -> list[Path]:
+    overlay_slug = os.environ.get('NVARC_WHEELHOUSE_OVERLAY_DATASET', 'arc2026-nvarc-wheelhouse-overlay')
+    roots: list[Path] = []
+    overlay_root = find_dataset_root(overlay_slug)
+    if overlay_root is not None and overlay_root != root:
+        roots.append(overlay_root)
+    roots.append(root)
+    return roots
+
+
+def require_wheel(root_or_roots: Path | list[Path], pattern: str) -> Path:
+    roots = _normalize_wheel_roots(root_or_roots)
+    for root in roots:
+        matches = sorted(root.glob(pattern))
+        if matches:
+            return matches[-1]
+    searched = ', '.join(str(root) for root in roots)
+    raise FileNotFoundError(f'No wheel matching {pattern} under [{searched}]')
+
+
+def install_explicit_wheels(root_or_roots: Path | list[Path], package_names: list[str]):
+    roots = _normalize_wheel_roots(root_or_roots)
+    wheel_paths = []
+    for requirement in package_names:
+        pkg = requirement.split('==', 1)[0].replace('-', '_')
+        version = requirement.split('==', 1)[1]
+        patterns = [f'{pkg}-{version}-*.whl']
+        if '+' in version:
+            patterns.append(f"{pkg}-{version.replace('+', '')}-*.whl")
+        wheel = None
+        for root in roots:
+            for pattern in patterns:
+                matches = sorted(root.glob(pattern))
+                if matches:
+                    wheel = matches[-1]
+                    break
+            if wheel is not None:
+                break
+        if wheel is None:
+            searched = ', '.join(str(root) for root in roots)
+            raise FileNotFoundError(f'No wheel matching {patterns} under [{searched}]')
+        wheel_paths.append(str(restore_plus_wheel(wheel)))
+    cmd = [sys.executable, '-m', 'pip', 'install', '--upgrade', '--no-deps', '--no-cache-dir', '--no-index']
+    for root in roots:
+        cmd.extend(['--find-links', str(root)])
+    cmd.extend(wheel_paths)
+    run(cmd)
+
+
+def install_resolved_packages(root_or_roots: Path | list[Path], package_names: list[str]):
+    roots = _normalize_wheel_roots(root_or_roots)
+    cmd = [sys.executable, '-m', 'pip', 'install', '--upgrade', '--no-cache-dir', '--no-index']
+    for root in roots:
+        cmd.extend(['--find-links', str(root)])
+    cmd.extend(package_names)
+    run(cmd)
+
+
+def maybe_install_vllm(root: Path | list[Path] | None, needs_pascal_stack: bool, allow_internet: bool):
+    requested_backend = os.environ.get('NVARC_GLOBAL_INFERENCE_BACKEND', 'unsloth').strip().lower()
+    if requested_backend != 'vllm':
+        return
+    gpu_name, compute_cap = detect_gpu()
+    if compute_cap and compute_cap.startswith('6.'):
+        print(f'vLLM backend requested on unsupported Pascal GPU ({gpu_name} / cc {compute_cap}); skipping vLLM install.')
+        os.environ['NVARC_GLOBAL_INFERENCE_BACKEND'] = 'unsloth'
+        return
+    print(f'Installing optional vLLM runtime ({VLLM_RUNTIME_PACKAGE})...')
+    try:
+        if root is not None:
+            roots = get_wheelhouse_roots(root) if isinstance(root, Path) else _normalize_wheel_roots(root)
+            install_resolved_packages(roots, VLLM_DEP_PACKAGES)
+            install_explicit_wheels(roots, VLLM_NODEPS_PACKAGES)
+            install_explicit_wheels(roots, [VLLM_RUNTIME_PACKAGE])
+            return
+        if allow_internet:
+            run([sys.executable, '-m', 'pip', 'install', '--upgrade', '--no-cache-dir', VLLM_RUNTIME_PACKAGE])
+            return
+        raise FileNotFoundError('vLLM backend requested, but the NVARC wheelhouse is unavailable and internet installs are disabled.')
+    except Exception as exc:
+        print(f'WARNING: optional vLLM install failed ({type(exc).__name__}: {exc}). Falling back to Unsloth inference backend.')
+        os.environ['NVARC_GLOBAL_INFERENCE_BACKEND'] = 'unsloth'
+
+
+def install_from_wheelhouse(root: Path, needs_pascal_stack: bool, allow_internet: bool):
+    print(f'Using NVARC wheelhouse: {root}')
+    roots = get_wheelhouse_roots(root)
+    if len(roots) > 1:
+        print(f'Using NVARC wheelhouse overlay: {roots[0]}')
+    if needs_pascal_stack:
+        p100_slug = os.environ.get('NVARC_P100_WHEELHOUSE_DATASET', 'arc2026-p100-wheelhouse')
+        p100_root = find_dataset_root(p100_slug)
+        if p100_root is None:
+            if not allow_internet:
+                raise FileNotFoundError(f'P100 wheelhouse dataset not mounted: {p100_slug}')
+            print('P100 wheelhouse missing; falling back to internet for Pascal torch stack...')
+            run([
+                sys.executable, '-m', 'pip', 'install', '--no-cache-dir', '--force-reinstall',
+                'torch==2.5.1+cu118', 'torchvision==0.20.1+cu118', 'torchaudio==2.5.1+cu118',
+                '--index-url', 'https://download.pytorch.org/whl/cu118',
+            ])
+        else:
+            # Gather all torch, nvidia, and triton wheels from the P100 wheelhouse
+            patterns = ['torch-*.whl', 'torchvision-*.whl', 'torchaudio-*.whl', 'nvidia_*.whl', 'triton-*.whl']
+            wheels_to_install = []
+            for pattern in patterns:
+                for w in p100_root.glob(pattern):
+                    wheels_to_install.append(str(restore_plus_wheel(w)))
+            
+            if not wheels_to_install:
+                raise FileNotFoundError(f'No torch or nvidia wheels found in P100 wheelhouse: {p100_root}')
+                
+            print(f'Installing P100 stack wheels: {[Path(w).name for w in wheels_to_install]}')
+            run([
+                sys.executable, '-m', 'pip', 'install', '--upgrade', '--no-deps', '--no-cache-dir', '--no-index',
+                '--find-links', str(p100_root), *wheels_to_install,
+            ])
+        install_explicit_wheels(roots, RUNTIME_PACKAGES)
+    else:
+        requested_backend = os.environ.get('NVARC_GLOBAL_INFERENCE_BACKEND', 'unsloth').strip().lower()
+        use_modern_torch_stack = requested_backend == 'vllm' or os.environ.get('NVARC_FORCE_MODERN_TORCH_STACK', '0') == '1'
+        if use_modern_torch_stack:
+            print('Installing modern non-Pascal torch runtime from NVARC wheelhouse...')
+            install_explicit_wheels(roots, MODERN_T4_TORCH_PACKAGES)
+
+        if use_modern_torch_stack:
+            # vLLM on T4 should only pull the exact cu12 runtime wheels paired with torch 2.8.0+cu128.
+            patterns = ['nvidia_*_cu12-*.whl', 'triton-*.whl']
+            extra_wheels = []
+            for wheel_root in roots:
+                for pattern in patterns:
+                    for w in wheel_root.glob(pattern):
+                        extra_wheels.append(str(restore_plus_wheel(w)))
+            if extra_wheels:
+                print(f'Installing extra runtime wheels: {[Path(w).name for w in extra_wheels]}')
+                cmd = [sys.executable, '-m', 'pip', 'install', '--upgrade', '--no-deps', '--no-cache-dir', '--no-index']
+                for wheel_root in roots:
+                    cmd.extend(['--find-links', str(wheel_root)])
+                cmd.extend(extra_wheels)
+                run(cmd)
+            install_explicit_wheels(roots, RUNTIME_PACKAGES)
+        else:
+            try:
+                install_explicit_wheels(roots, [*RUNTIME_PACKAGES, *OPTIONAL_T4_PACKAGES])
+            except FileNotFoundError:
+                install_explicit_wheels(roots, RUNTIME_PACKAGES)
+                print('Optional xformers wheel not found in wheelhouse; continuing without it.')
+        
+        if use_modern_torch_stack:
+            flash_attn = restore_plus_wheel(require_wheel(roots, 'flash_attn-2.8.3*cp312*linux_x86_64.whl'))
+            cmd = [sys.executable, '-m', 'pip', 'install', '--upgrade', '--no-cache-dir', '--no-deps', '--no-index']
+            for wheel_root in roots:
+                cmd.extend(['--find-links', str(wheel_root)])
+            cmd.append(str(flash_attn))
+            run(cmd)
+        else:
+            print('Skipping flash-attn install for non-vLLM path; keeping system torch stack intact.')
+
+
+def install_nvarc_runtime():
+    import importlib
+    gpu_name, compute_cap = detect_gpu()
+    print(f"Detected GPU: {gpu_name or 'unknown'} | compute capability: {compute_cap or 'unknown'}")
+
+    # Set PYTHONPATH to include our local modules and the polyfill
+    nvarc_dir = str(Path(__file__).parent.resolve())
+    current_pp = os.environ.get('PYTHONPATH', '')
+    if nvarc_dir not in current_pp:
+        os.environ['PYTHONPATH'] = f"{nvarc_dir}{os.pathsep}{current_pp}" if current_pp else nvarc_dir
+    
+    # We use a trick: we want the polyfill to run whenever any process starts.
+    # While we can't easily use site-packages, we can try to make it an automatic import.
+    # For now, we'll rely on it being imported in starter.py and solver.py.
+
+    run([sys.executable, '-m', 'pip', 'uninstall', '-y', 'tensorflow'], check=False)
+
+    needs_pascal_stack = compute_cap.startswith('6.')
+    allow_internet = os.environ.get('NVARC_ALLOW_INTERNET_INSTALL', '0') == '1'
+    wheelhouse_slug = os.environ.get('NVARC_WHEELHOUSE_DATASET', 'arc2026-nvarc-wheelhouse')
+    wheelhouse_root = find_dataset_root(wheelhouse_slug)
+
+    requested_backend = os.environ.get('NVARC_GLOBAL_INFERENCE_BACKEND', 'unsloth').strip().lower()
+    use_modern_torch_stack = (not needs_pascal_stack) and (
+        requested_backend == 'vllm' or os.environ.get('NVARC_FORCE_MODERN_TORCH_STACK', '0') == '1'
+    )
+
+    if needs_pascal_stack:
+        run([
+            sys.executable, '-m', 'pip', 'uninstall', '-y',
+            'flash-attn', 'xformers', 'bitsandbytes', 'torch', 'torchvision', 'torchaudio', 'triton'
+        ], check=False)
+    else:
+        uninstall_targets = ['flash-attn']
+        if use_modern_torch_stack:
+            uninstall_targets.extend(['xformers', 'bitsandbytes', 'torch', 'torchvision', 'torchaudio', 'triton'])
+        run([sys.executable, '-m', 'pip', 'uninstall', '-y', *uninstall_targets], check=False)
+
+    if wheelhouse_root is not None:
+        install_from_wheelhouse(wheelhouse_root, needs_pascal_stack=needs_pascal_stack, allow_internet=allow_internet)
+        maybe_install_vllm(wheelhouse_root, needs_pascal_stack=needs_pascal_stack, allow_internet=allow_internet)
+    elif allow_internet:
+        if needs_pascal_stack:
+            print('Installing Pascal-compatible PyTorch runtime for P100 from the internet...')
+            run([
+                sys.executable, '-m', 'pip', 'install', '--no-cache-dir', '--force-reinstall',
+                'torch==2.5.1+cu118', 'torchvision==0.20.1+cu118', 'torchaudio==2.5.1+cu118',
+                '--index-url', 'https://download.pytorch.org/whl/cu118',
+            ])
+            run([sys.executable, '-m', 'pip', 'install', '--upgrade', '--no-cache-dir', 'unsloth[cu118-torch251]'])
+        else:
+            print('Installing standard Unsloth + flash-attn runtime from the internet...')
+            run([sys.executable, '-m', 'pip', 'install', '--upgrade', '--no-cache-dir', 'unsloth'])
+            run([
+                sys.executable, '-m', 'pip', 'install', '--upgrade', '--no-cache-dir', '--no-deps',
+                'https://github.com/mjun0812/flash-attention-prebuild-wheels/releases/download/v0.7.16/' + FLASH_ATTN_WHEEL,
+            ])
+            maybe_install_vllm(None, needs_pascal_stack=needs_pascal_stack, allow_internet=allow_internet)
+    else:
+        raise FileNotFoundError(
+            f'NVARC wheelhouse dataset not mounted: {wheelhouse_slug}. Attach the dataset or set NVARC_ALLOW_INTERNET_INSTALL=1.'
+        )
+
+    importlib.invalidate_caches()
+    import torch
+    for i in range(1, 8):
+        attr = f'int{i}'
+        if not hasattr(torch, attr):
+            setattr(torch, attr, torch.int8)
+    print('torch:', torch.__version__)
+    print('cuda:', torch.version.cuda)
+    print('arch list:', torch.cuda.get_arch_list() if torch.cuda.is_available() else [])
+    print('device:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'no cuda')
+    print('capability:', torch.cuda.get_device_capability(0) if torch.cuda.is_available() else None)

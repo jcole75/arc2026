@@ -8,6 +8,7 @@ from ..model_common import (
     MIN_VOTES_AMBIGUOUS,
     MIN_VOTES_SINGLE_PRED,
     Z_SCORE_THRESHOLD,
+    apply_unsloth_config_defaults,
 )
 
 
@@ -207,3 +208,5 @@ MODEL_CONFIG: dict[str, Any] = {
         "airv_last_cycle_only": False,
     },
 }
+
+apply_unsloth_config_defaults(MODEL_CONFIG, env_mod)

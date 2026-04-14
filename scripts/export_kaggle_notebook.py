@@ -40,6 +40,14 @@ def load_dataset_id() -> str:
     return DEFAULT_DATASET_ID
 
 
+def resolve_model_sources(model_sources: list[str] | None, no_default_models: bool) -> list[str]:
+    if model_sources:
+        return model_sources
+    if no_default_models:
+        return []
+    return list(DEFAULT_MODEL_SOURCES)
+
+
 def strip_notebook_outputs(source_path: Path) -> dict[str, Any]:
     notebook = json.loads(source_path.read_text())
     for cell in notebook.get("cells", []):
@@ -48,6 +56,10 @@ def strip_notebook_outputs(source_path: Path) -> dict[str, Any]:
             cell["outputs"] = []
     kaggle_meta = notebook.setdefault("metadata", {}).get("kaggle")
     if isinstance(kaggle_meta, dict):
+        # Source notebooks can carry stale UI-only accelerator selections from a
+        # previous interactive edit session. The pushed kernel metadata controls
+        # the actual runtime request, so strip notebook-level accelerator hints.
+        kaggle_meta.pop("accelerator", None)
         kaggle_meta["dataSources"] = []
         kaggle_meta["isInternetEnabled"] = False
         kaggle_meta["isGpuEnabled"] = True
@@ -141,6 +153,7 @@ def parse_args() -> argparse.Namespace:
         dest="model_sources",
         help="Model source id in owner/model/framework/instance/version form. Repeat for multiple sources.",
     )
+    parser.add_argument("--no-default-models", action="store_true", help="Do not attach the default model sources.")
     parser.add_argument("--machine-shape", default=None, help="Optional Kaggle machine shape override.")
     parser.add_argument("--no-default-datasets", action="store_true", help="Do not attach the default code/model datasets.")
     parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
@@ -169,7 +182,7 @@ def main() -> int:
         competition_sources=competition_sources,
         dataset_sources=dataset_sources,
         kernel_sources=args.kernel_sources or [],
-        model_sources=args.model_sources or list(DEFAULT_MODEL_SOURCES),
+        model_sources=resolve_model_sources(args.model_sources, args.no_default_models),
         machine_shape=args.machine_shape,
         enable_gpu=not args.cpu and not args.tpu,
         enable_tpu=args.tpu,

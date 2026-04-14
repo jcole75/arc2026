@@ -8,7 +8,7 @@ from typing import Any
 
 # Timing and logging toggles
 START_TIME = time.time()
-TOTAL_TIME = 999 * 60 * 60  # 12 hours
+TOTAL_TIME = 12 * 60 * 60
 BUFFER_TIME = 15 * 60  # 15 minutes
 
 DEBUG_MODE = False
@@ -221,8 +221,21 @@ def _get_int(env_name: str, default: int) -> int:
         return default
 
 
+def _get_optional_float(env_name: str, default: float | None = None) -> float | None:
+    raw = _lookup_env(env_name)
+    if raw is None:
+        return default
+    try:
+        if isinstance(raw, str) and raw.strip().lower() in ("", "none"):
+            return default
+        return float(raw)
+    except Exception:
+        return default
+
+
 TEST_MODE = _get_bool("TEST_MODE", False)
 TEST_MODE_NUM_TASKS = _get_int("TEST_MODE_NUM_TASKS", 10)
+TEST_MODE_SAMPLE_SEED = _get_int("TEST_MODE_SAMPLE_SEED", 42)
 # Parse explicit task IDs only if provided; otherwise leave empty to use count-based selection
 _ids_raw = os.environ.get("TEST_MODE_TASK_IDS", _ENV.get("TEST_MODE_TASK_IDS"))
 if isinstance(_ids_raw, str) and _ids_raw.strip():
@@ -233,6 +246,7 @@ else:
     TEST_MODE_TASK_IDS = []
 TEST_MODE_TTT_ITEMS = _get_int("TEST_MODE_TTT_ITEMS", 200)
 TEST_MODE_INFERENCE_ITEMS = _get_int("TEST_MODE_INFERENCE_ITEMS", 200)
+CONFIDENCE_FILTER_USE_SOLUTIONS = _get_bool("CONFIDENCE_FILTER_USE_SOLUTIONS", False)
 
 TEST_SIZE = 0.0
 GLOBAL_TTT_ENABLED = _get_bool("GLOBAL_TTT_ENABLED", True)
@@ -320,6 +334,31 @@ try:
         BUFFER_TIME = int(float(_buffer_minutes) * 60)
 except Exception:
     pass
+
+
+def _parse_float_list(raw: Any) -> list[float]:
+    if raw in (None, "", []):
+        return []
+    if isinstance(raw, str):
+        parts = [part.strip() for part in raw.replace(";", ",").split(",") if part.strip()]
+    elif isinstance(raw, (list, tuple, set)):
+        parts = [str(item).strip() for item in raw if str(item).strip()]
+    else:
+        parts = [str(raw).strip()] if str(raw).strip() else []
+    parsed: list[float] = []
+    for part in parts:
+        try:
+            parsed.append(float(part))
+        except Exception:
+            continue
+    return parsed
+
+
+MODEL_TIME_LIMIT_MINUTES = _get_optional_float("MODEL_TIME_LIMIT_MINUTES", None)
+MODEL_TIME_LIMITS_MINUTES = _parse_float_list(_lookup_env("MODEL_TIME_LIMITS_MINUTES"))
+MODEL_TIME_LIMITS_SECONDS = _parse_float_list(_lookup_env("MODEL_TIME_LIMITS_SECONDS"))
+MODEL_TIME_LIMIT_PROPORTIONAL = _get_bool("MODEL_TIME_LIMIT_PROPORTIONAL", False)
+MODEL_TIME_WEIGHTS = _parse_float_list(_lookup_env("MODEL_TIME_WEIGHTS"))
 
 
 def debug_print(*args, **kwargs):

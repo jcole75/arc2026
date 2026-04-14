@@ -104,9 +104,9 @@ def get_data_path() -> str:
 
     # 3) Local files shipped with repo
     local_candidates = [
+        "./data/arc-agi-1-5_challenges.json",
         "./data/arc-agi-2_training_challenges.json",
         "./data/arc-agi-2_evaluation_challenges.json",
-        "./data/arc-agi-1-5_challenges.json",
         "./data/arc-agi-1_training_challenges.json",
         "./data/arc-agi-1_evaluation_challenges.json",
     ]

@@ -10,6 +10,7 @@ apply the appropriate activation internally.
 from __future__ import annotations
 
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
 
 
@@ -126,6 +127,181 @@ def focal_tversky_loss_multiclass(
     """Multi-class Focal Tversky loss averaged over batch and classes."""
     ti = tversky_index_multiclass(y_true, y_pred, alpha=alpha, beta=beta, eps=eps, from_logits=from_logits)
     return torch.pow(1.0 - ti, 1.0 / gamma).mean()
+
+
+def token_ce_loss(logits, labels, label_smoothing: float = 0.0):
+    vocab_size = logits.size(-1)
+    criterion = nn.CrossEntropyLoss(
+        ignore_index=-100,
+        reduction="none",
+        label_smoothing=float(label_smoothing),
+    )
+    return criterion(logits.view(-1, vocab_size), labels.view(-1)).view_as(labels)
+
+
+def token_focal_loss(logits, labels, gamma: float = 2.0, alpha: float | None = 0.25):
+    batch_size, seq_len, vocab_size = logits.shape
+    log_probs = F.log_softmax(logits, dim=-1)
+    labels_clamped = labels.clamp(min=0)
+    gathered = log_probs.view(-1, vocab_size).gather(1, labels_clamped.view(-1, 1)).view(batch_size, seq_len)
+    ignored = labels.eq(-100)
+    gathered = gathered.masked_fill(ignored, 0.0)
+    pt = gathered.exp().clamp(min=1e-8, max=1.0)
+    modulation = (1.0 - pt) ** float(gamma)
+    if alpha is not None:
+        modulation = modulation * float(alpha)
+    return (-modulation * gathered).masked_fill(ignored, 0.0)
+
+
+def token_poly_focal_loss(
+    logits,
+    labels,
+    gamma: float = 2.0,
+    alpha: float | None = 0.25,
+    poly_epsilon: float = 1.0,
+    poly_degree: int = 1,
+    eps: float = 1e-8,
+):
+    batch_size, seq_len, vocab_size = logits.shape
+    log_probs = F.log_softmax(logits, dim=-1)
+    labels_clamped = labels.clamp(min=0)
+    valid = labels.ne(-100)
+
+    log_pt = log_probs.view(-1, vocab_size).gather(1, labels_clamped.view(-1, 1)).view(batch_size, seq_len)
+    log_pt = log_pt.masked_fill(~valid, 0.0)
+    pt = log_pt.exp().clamp(min=eps, max=1.0)
+
+    focal_weight = torch.pow(1.0 - pt, float(gamma))
+    if alpha is not None:
+        focal_weight = focal_weight * float(alpha)
+    focal_term = -focal_weight * log_pt
+
+    poly_term = torch.zeros_like(focal_term)
+    if float(poly_epsilon) > 0.0 and int(poly_degree) >= 1:
+        one_minus_pt = 1.0 - pt
+        for degree in range(1, int(poly_degree) + 1):
+            poly_term = poly_term + torch.pow(one_minus_pt, degree)
+        poly_term = float(poly_epsilon) * poly_term
+
+    return (focal_term + poly_term).masked_fill(~valid, 0.0)
+
+
+def token_loss_weights(labels, proc_or_tok=None, eos_weight: float = 1.0, pos_scheme: str = "none", pos_max: float = 1.0):
+    with torch.no_grad():
+        device = labels.device
+        batch_size, seq_len = labels.shape
+        weights = torch.ones((batch_size, seq_len), device=device)
+        ignored = labels.eq(-100)
+        weights = weights.masked_fill(ignored, 0.0)
+        if pos_scheme != "none" and pos_max and pos_max > 1.0:
+            valid = labels.ne(-100)
+            lengths = valid.sum(1).clamp(min=1)
+            positions = torch.arange(seq_len, device=device).unsqueeze(0).expand(batch_size, seq_len)
+            norm = (lengths - 1).clamp(min=1).unsqueeze(1).expand_as(positions)
+            frac = (positions / norm).clamp(0, 1)
+            pos_weights = (
+                (1.0 + (float(pos_max) - 1.0) * frac)
+                if pos_scheme == "linear"
+                else (float(pos_max) ** frac if pos_scheme == "exp" else 1.0)
+            )
+            weights = torch.where(valid, weights * pos_weights, weights)
+        eos_id = getattr(proc_or_tok, "eos_token_id", None)
+        if eos_weight and eos_weight != 1.0 and eos_id is not None:
+            weights = torch.where(labels.eq(eos_id), weights * float(eos_weight), weights)
+        return weights
+
+
+def scaled_focal_gamma(
+    *,
+    focal_gamma: float = 2.0,
+    focal_gamma_scaling_enabled: bool = False,
+    focal_gamma_start: float = 2.0,
+    focal_gamma_end: float = 2.0,
+    initial_lr: float | None = None,
+    current_lr: float | None = None,
+) -> float:
+    if not focal_gamma_scaling_enabled:
+        return float(focal_gamma)
+    if initial_lr is None or current_lr is None:
+        return float(focal_gamma)
+    initial_lr_value = float(initial_lr)
+    if initial_lr_value == 0.0:
+        return float(focal_gamma)
+    lr_ratio = float(current_lr) / initial_lr_value
+    return float(focal_gamma_start) + (float(focal_gamma_end) - float(focal_gamma_start)) * lr_ratio
+
+
+def compute_seq2seq_loss(
+    logits,
+    labels,
+    *,
+    loss_variant: str = "standard",
+    label_smoothing: float = 0.0,
+    focal_gamma: float = 2.0,
+    focal_alpha: float | None = 0.25,
+    focal_gamma_scaling_enabled: bool = False,
+    focal_gamma_start: float = 2.0,
+    focal_gamma_end: float = 2.0,
+    focal_dice_weight: float = 0.0,
+    poly_epsilon: float = 0.0,
+    poly_degree: int = 1,
+    eos_weight: float = 1.0,
+    position_weight_scheme: str = "none",
+    position_weight_max: float = 1.0,
+    proc_or_tok=None,
+    initial_lr: float | None = None,
+    current_lr: float | None = None,
+):
+    if not torch.isfinite(logits).all():
+        raise FloatingPointError("Non-finite logits encountered during seq2seq loss computation.")
+
+    variant = str(loss_variant or "standard").lower()
+    gamma = scaled_focal_gamma(
+        focal_gamma=focal_gamma,
+        focal_gamma_scaling_enabled=focal_gamma_scaling_enabled,
+        focal_gamma_start=focal_gamma_start,
+        focal_gamma_end=focal_gamma_end,
+        initial_lr=initial_lr,
+        current_lr=current_lr,
+    )
+    if variant == "poly_focal":
+        per_token = token_poly_focal_loss(
+            logits,
+            labels,
+            gamma=gamma,
+            alpha=focal_alpha,
+            poly_epsilon=poly_epsilon,
+            poly_degree=poly_degree,
+        )
+    elif variant == "focal":
+        per_token = token_focal_loss(logits, labels, gamma=gamma, alpha=focal_alpha)
+    else:
+        per_token = token_ce_loss(logits, labels, label_smoothing=label_smoothing)
+    if not torch.isfinite(per_token).all():
+        raise FloatingPointError("Non-finite per-token loss encountered during seq2seq loss computation.")
+
+    weights = token_loss_weights(
+        labels,
+        proc_or_tok,
+        eos_weight=eos_weight,
+        pos_scheme=position_weight_scheme,
+        pos_max=position_weight_max,
+    )
+    loss = (per_token * weights).sum() / torch.clamp(weights.sum(), min=1.0)
+    if not torch.isfinite(loss).all():
+        raise FloatingPointError("Non-finite loss encountered during seq2seq loss computation.")
+
+    if variant in {"focal", "poly_focal"} and float(focal_dice_weight) > 0.0:
+        log_probs = F.log_softmax(logits, dim=-1)
+        pt = log_probs.exp().view(-1, logits.size(-1)).gather(1, labels.clamp(min=0).view(-1, 1)).view_as(labels)
+        pt = pt.masked_fill(labels.eq(-100), 0.0)
+        valid = labels.ne(-100)
+        intersection = pt.sum()
+        union = pt.sum() + valid.sum()
+        dice = 1.0 - (2.0 * intersection + 1.0) / (union + 1.0 + 1e-6)
+        loss = loss + float(focal_dice_weight) * dice
+
+    return loss
 
 
 class GradientHarmonizer(torch.nn.Module):

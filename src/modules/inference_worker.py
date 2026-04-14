@@ -4,6 +4,7 @@ from contextlib import suppress, contextmanager
 from dataclasses import dataclass, replace
 import copy
 import glob
+import json
 import logging
 import math
 import numpy as np
@@ -21,6 +22,16 @@ warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers")
 warnings.filterwarnings("ignore", message=".*copying from a non-meta parameter.*assign=True.*", category=UserWarning)
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+
+# Import Unsloth compatibility before transformers/peft so Unsloth can patch
+# the runtime when the optional dependency is installed.
+try:  # noqa: E402 - optional dependency
+    from . import unsloth_compat as _unsloth_compat
+except Exception:  # pragma: no cover - script mode fallback
+    try:
+        import unsloth_compat as _unsloth_compat  # type: ignore
+    except Exception:
+        _unsloth_compat = None
 
 import torch  # noqa: E402
 from torch.cuda import empty_cache  # noqa: E402
@@ -43,13 +54,6 @@ try:
         load_auto_tokenizer_with_local_fallback,
         suppress_hf_progress_bars,
     )
-    from .unsloth_compat import (
-        load_unsloth_causal_model,
-        prepare_unsloth_for_inference,
-        unsloth_available,
-        unsloth_requested,
-        unsloth_unavailable_reason,
-    )
 except Exception:  # pragma: no cover - script mode fallback
     from hf_compat import (  # type: ignore
         allow_unsafe_torch_load_for_trusted_local_path,
@@ -57,15 +61,19 @@ except Exception:  # pragma: no cover - script mode fallback
         load_auto_tokenizer_with_local_fallback,
         suppress_hf_progress_bars,
     )
-    from unsloth_compat import (  # type: ignore
-        load_unsloth_causal_model,
-        prepare_unsloth_for_inference,
-        unsloth_available,
-        unsloth_requested,
-        unsloth_unavailable_reason,
-    )
 
 apply_t5gemma_config_patch("inference_worker")
+
+if _unsloth_compat is None:  # pragma: no cover - defensive fallback
+    raise ImportError("Unable to import unsloth_compat helper module")
+
+load_unsloth_causal_model = _unsloth_compat.load_unsloth_causal_model
+load_unsloth_model = _unsloth_compat.load_unsloth_model
+prepare_unsloth_for_inference = _unsloth_compat.prepare_unsloth_for_inference
+resolve_unsloth_max_seq_length = _unsloth_compat.resolve_unsloth_max_seq_length
+unsloth_available = _unsloth_compat.unsloth_available
+unsloth_requested = _unsloth_compat.unsloth_requested
+unsloth_unavailable_reason = _unsloth_compat.unsloth_unavailable_reason
 
 try:
     from . import config
@@ -141,6 +149,77 @@ _MP_DISABLED_MODELS: set[int] = set()
 
 
 _SPECIAL_TOKEN_PATTERN = re.compile(r"<\|[^>]+?\|>")
+
+
+def _directory_has_model_weights(path: str) -> bool:
+    if not path or not os.path.isdir(path):
+        return False
+    direct_files = (
+        "pytorch_model.bin",
+        "model.safetensors",
+        "pytorch_model.safetensors",
+        "model.bin",
+    )
+    if any(os.path.exists(os.path.join(path, name)) for name in direct_files):
+        return True
+    if glob.glob(os.path.join(path, "model-*.safetensors")):
+        return True
+    if os.path.exists(os.path.join(path, "model.safetensors.index.json")):
+        return True
+    if glob.glob(os.path.join(path, "pytorch_model-*.bin")):
+        return True
+    return os.path.exists(os.path.join(path, "pytorch_model.bin.index.json"))
+
+
+def _resolve_peft_adapter_source(path: str) -> tuple[str | None, dict[str, Any] | None]:
+    if not path or not os.path.isdir(path):
+        return None, None
+    adapter_cfg_path = os.path.join(path, "adapter_config.json")
+    if not os.path.isfile(adapter_cfg_path):
+        return None, None
+    if _directory_has_model_weights(path):
+        return None, None
+    has_adapter_weights = any(
+        os.path.exists(os.path.join(path, candidate))
+        for candidate in ("adapter_model.bin", "adapter_model.safetensors")
+    )
+    if not has_adapter_weights:
+        return None, None
+    try:
+        with open(adapter_cfg_path, "r") as f:
+            adapter_cfg = json.load(f)
+    except Exception as exc:
+        logger.warning("Adapter config read warn (%s): %s", path, exc)
+        return None, None
+    base_model = adapter_cfg.get("base_model_name_or_path")
+    if not base_model or not str(base_model).strip():
+        logger.warning("Adapter config missing base_model_name_or_path at %s", adapter_cfg_path)
+        return None, None
+    return str(base_model).strip(), adapter_cfg
+
+
+def _retie_seq2seq_embeddings(model) -> bool:
+    repaired = False
+    try:
+        if hasattr(model, "tie_weights"):
+            model.tie_weights()
+        shared = getattr(model, "shared", None)
+        for emb in (
+            getattr(getattr(model, "encoder", None), "embed_tokens", None),
+            getattr(getattr(model, "decoder", None), "embed_tokens", None),
+        ):
+            if emb is None or getattr(getattr(emb, "weight", None), "is_meta", False):
+                continue
+            if (
+                shared is not None
+                and not getattr(shared.weight, "is_meta", False)
+                and emb.weight.data_ptr() != shared.weight.data_ptr()
+            ):
+                emb.weight = shared.weight
+                repaired = True
+    except Exception as exc:
+        logger.warning("Seq2seq embedding repair failed: %s", exc)
+    return repaired
 
 
 @contextmanager
@@ -789,6 +868,8 @@ class _ModelLoader:
         self._prompt_tokens_added = False
         self._quantization_info: dict[str, Any] | None = None
         self._using_unsloth = False
+        self._adapter_path: str | None = None
+        self._adapter_config: dict[str, Any] | None = None
         bb_cfg = self.general_settings.get("bitsandbytes") if isinstance(self.general_settings, dict) else None
         self._quantization_requested = bool(isinstance(bb_cfg, dict) and bb_cfg.get("enabled"))
 
@@ -811,12 +892,23 @@ class _ModelLoader:
     # ---- path & tokenizer -------------------------------------------------
 
     def _resolve_load_path(self) -> str:
+        base_model_path, adapter_cfg = _resolve_peft_adapter_source(self.model_path)
+        if base_model_path:
+            self._adapter_path = self.model_path
+            self._adapter_config = adapter_cfg or {}
+            logger.info(
+                "Detected PEFT adapter checkpoint at %s; base model -> %s",
+                self._adapter_path,
+                base_model_path,
+            )
+            return base_model_path
         return self.model_path
 
     def _initialize_tokenizer(self, load_path: str):
         sampling = self.tokenizer_dropout_enabled and self.tokenizer_dropout_rate > 0
         extra = {"enable_sampling": True, "alpha": float(self.tokenizer_dropout_rate)} if sampling else {}
-        tokenizer = load_auto_tokenizer_with_local_fallback(load_path, **extra)
+        tokenizer_source = self._adapter_path or load_path
+        tokenizer = load_auto_tokenizer_with_local_fallback(tokenizer_source, **extra)
         special_tokens = self._collect_prompt_special_tokens()
         if special_tokens:
             tokens_to_add = [tok for tok in special_tokens if tok not in tokenizer.get_vocab()]
@@ -875,7 +967,7 @@ class _ModelLoader:
         if not os.path.isdir(load_path):
             return
         has_direct, has_sharded = self._weight_presence_flags(load_path)
-        if load_path == self.model_path and (has_direct or has_sharded):
+        if has_direct or has_sharded:
             return
         kwargs["from_flax"] = True
         kwargs.setdefault("low_cpu_mem_usage", False)
@@ -904,6 +996,7 @@ class _ModelLoader:
     def _create_model(self, load_path: str, model_kwargs: dict[str, Any], tokenizer):
         if self.is_causal_lm:
             model = self._load_causal_model(load_path, model_kwargs)
+            model = self._attach_lora_adapter_if_needed(model)
             if tokenizer.pad_token is None:
                 tokenizer.pad_token = tokenizer.eos_token
             diffusion_enabled = bool(
@@ -911,7 +1004,33 @@ class _ModelLoader:
             )
             tokenizer.padding_side = "right" if diffusion_enabled else "left"
             return model
-        return self._load_seq2seq_model(load_path, model_kwargs)
+        model = self._load_seq2seq_model(load_path, model_kwargs)
+        return self._attach_lora_adapter_if_needed(model)
+
+    def _attach_lora_adapter_if_needed(self, model):
+        if not self._adapter_path:
+            return model
+        try:
+            from peft import PeftModel  # type: ignore
+
+            with suppress_hf_progress_bars():
+                model = PeftModel.from_pretrained(model, self._adapter_path, is_trainable=False)
+            logger.info("Loaded LoRA adapters from %s for inference.", self._adapter_path)
+            prompt_style = str(self.general_settings.get("prompt_format") or "").strip().lower()
+            if prompt_style == "nvarc_chat" and self._using_unsloth:
+                logger.info(
+                    "Keeping LoRA adapters unmerged on the Unsloth-backed model for notebook-faithful NVARC inference."
+                )
+            elif prompt_style == "nvarc_chat" and hasattr(model, "merge_and_unload"):
+                model = model.merge_and_unload()
+                self._using_unsloth = False
+                logger.info(
+                    "Merged LoRA adapters into the base model for notebook-faithful NVARC inference."
+                )
+        except Exception as exc:
+            logger.warning("Adapter load failed (%s): %s", self._adapter_path, exc)
+            raise
+        return model
 
     def _resize_token_embeddings_if_needed(self, model, tokenizer) -> None:
         if not getattr(self, "_prompt_tokens_added", False):
@@ -933,10 +1052,11 @@ class _ModelLoader:
         is_dream = bool(config) and ("dream" in model_type_name or "dream" in config_class_name.lower())
         use_unsloth = unsloth_requested(
             self.general_settings,
-            is_causal_lm=True,
+            model_type="causal_lm",
             is_coda_model=is_coda,
             is_dream_model=is_dream,
         )
+        prompt_style = str(self.general_settings.get("prompt_format") or "").strip().lower()
         if use_unsloth and model_kwargs.get("from_flax"):
             logger.info("Unsloth fast backend skipped for %s because the model requires a Flax bridge.", load_path)
             use_unsloth = False
@@ -946,9 +1066,10 @@ class _ModelLoader:
         if use_unsloth:
             try:
                 logger.info("Using Unsloth fast causal loader for %s", load_path)
-                model, _ = load_unsloth_causal_model(
+                model, _ = load_unsloth_model(
                     load_path,
                     general_settings=self.general_settings,
+                    model_type="causal_lm",
                     max_seq_length=int(self.general_settings.get("max_length") or 4096),
                     load_in_4bit=bool((self.general_settings.get("bitsandbytes") or {}).get("load_in_4bit")),
                     use_gradient_checkpointing=False,
@@ -999,9 +1120,44 @@ class _ModelLoader:
     def _load_seq2seq_model(self, load_path: str, model_kwargs: dict[str, Any]):
         logger.info("Loading model weights from %s", os.path.basename(load_path) or load_path)
         allow_unsafe_torch_load_for_trusted_local_path(load_path)
+        use_unsloth = unsloth_requested(
+            self.general_settings,
+            model_type="seq2seq",
+            is_coda_model=False,
+            is_dream_model=False,
+        )
+        if use_unsloth and model_kwargs.get("from_flax"):
+            logger.info("Unsloth fast backend skipped for %s because the model requires a Flax bridge.", load_path)
+            use_unsloth = False
+        if use_unsloth and not unsloth_available():
+            logger.info("Unsloth fast backend requested for %s but unavailable: %s", load_path, unsloth_unavailable_reason())
+            use_unsloth = False
+        if use_unsloth:
+            try:
+                resolved_max_seq_length = resolve_unsloth_max_seq_length(
+                    self.general_settings,
+                    model_type="seq2seq",
+                    fallback=int(self.general_settings.get("max_input_length") or 4096),
+                )
+                logger.info("Using Unsloth fast seq2seq loader for %s", load_path)
+                logger.info("Unsloth seq2seq max_seq_length=%s for %s", resolved_max_seq_length, load_path)
+                model, _ = load_unsloth_model(
+                    load_path,
+                    general_settings=self.general_settings,
+                    model_type="seq2seq",
+                    max_seq_length=resolved_max_seq_length,
+                    load_in_4bit=bool((self.general_settings.get("bitsandbytes") or {}).get("load_in_4bit")),
+                    use_gradient_checkpointing=False,
+                )
+                self._using_unsloth = True
+                if _retie_seq2seq_embeddings(model):
+                    logger.info("Repaired encoder/decoder token embeddings from shared.weight after model load for %s", load_path)
+                return model
+            except Exception as exc:
+                logger.info("Unsloth fast seq2seq load failed for %s; falling back to Transformers. Error: %s", load_path, exc)
         try:
             with suppress_hf_progress_bars():
-                return AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
+                model = AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
         except Exception as exc:
             logger.info(
                 "PyTorch checkpoint load failed for %s; attempting Flax fallback. Error: %s",
@@ -1017,7 +1173,7 @@ class _ModelLoader:
             if config is None:
                 raise
             try:
-                return self._manual_from_flax(
+                model = self._manual_from_flax(
                     load_fn=lambda p: __import__("transformers").FlaxAutoModelForSeq2SeqLM.from_pretrained(p),
                     build_fn=lambda cfg: AutoModelForSeq2SeqLM.from_config(cfg),
                     load_path=load_path,
@@ -1025,6 +1181,9 @@ class _ModelLoader:
                 )
             except Exception as manual_err:
                 raise exc from manual_err
+        if _retie_seq2seq_embeddings(model):
+            logger.info("Repaired encoder/decoder token embeddings from shared.weight after model load for %s", load_path)
+        return model
 
     def _manual_from_flax(self, *, load_fn, build_fn, load_path: str, config):
         os.environ.setdefault("ACCELERATE_DISABLE_DEVICE_MAP", "1")
@@ -1426,6 +1585,25 @@ def _nvarc_transform_grid(
     return arr.astype(int).tolist()
 
 
+def _nvarc_inverse_grid(
+    grid: list[list[int]],
+    *,
+    transpose: bool = False,
+    rot_quarter_turns: int = 0,
+    permutation: list[int] | None = None,
+) -> list[list[int]]:
+    arr = np.asarray(grid, dtype=int)
+    if permutation is not None:
+        inverse = np.argsort(np.asarray(permutation, dtype=int))
+        arr = inverse[arr]
+    rot_k = int(rot_quarter_turns) % 4
+    if rot_k:
+        arr = np.rot90(arr, k=(4 - rot_k) % 4)
+    if transpose:
+        arr = np.swapaxes(arr, 0, 1)
+    return arr.astype(int).tolist()
+
+
 def _nvarc_transform_task(
     task: dict[str, Any],
     *,
@@ -1508,21 +1686,26 @@ def _build_nvarc_notebook_scoring_tasks(base_task: dict[str, Any], solution_grid
 
     for transpose, rot_quarter_turns in orientation_plan:
         permutation = rng.permutation(10).astype(int).tolist()
-        train_perm = (
-            rng.permutation(train_count).astype(int).tolist()
-            if train_count > 1
-            else (list(range(train_count)) if train_count == 1 else [])
-        )
         scoring_tasks.append(
             _nvarc_transform_task(
                 base_query,
                 transpose=transpose,
                 rot_quarter_turns=rot_quarter_turns,
                 permutation=permutation,
-                train_perm=train_perm,
             )
         )
-    return scoring_tasks
+    train_perms = [
+        (
+            rng.permutation(train_count).astype(int).tolist()
+            if train_count > 1
+            else (list(range(train_count)) if train_count == 1 else [])
+        )
+        for _ in range(len(scoring_tasks))
+    ]
+    return [
+        _nvarc_transform_task(task, train_perm=train_perm)
+        for task, train_perm in zip(scoring_tasks, train_perms, strict=False)
+    ]
 
 
 def _trim_nvarc_scoring_task(task: dict[str, Any], tokenizer, max_query_tokens: int) -> tuple[dict[str, Any], str]:
@@ -1682,7 +1865,15 @@ def _rank_nvarc_notebook_candidates(
         base_solution = None
         if parsed_grid is not None:
             try:
-                decoded_grid = apply_decoder_description(parsed_grid, decoder)
+                if isinstance(decoder, dict) and decoder.get("type") == "nvarc_notebook_inverse":
+                    decoded_grid = _nvarc_inverse_grid(
+                        parsed_grid,
+                        transpose=bool(decoder.get("transpose", False)),
+                        rot_quarter_turns=int(decoder.get("rot_quarter_turns", 0) or 0),
+                        permutation=decoder.get("permutation"),
+                    )
+                else:
+                    decoded_grid = apply_decoder_description(parsed_grid, decoder)
                 if is_grid(decoded_grid):
                     base_solution = decoded_grid
             except Exception:
@@ -1789,9 +1980,21 @@ def _assemble_predictions_nvarc_notebook(
             for _, solution in ranked[:keep]
             if is_grid(solution)
         ]
-        if not texts:
+        grids = [
+            copy.deepcopy(solution)
+            for _, solution in ranked[:keep]
+            if is_grid(solution)
+        ]
+        if not texts or not grids:
             continue
-        assembled[base_key] = [{"prompt": "[nvarc_notebook_rerank]", "texts": texts, "decoder": {}}]
+        assembled[base_key] = [
+            {
+                "prompt": "[nvarc_notebook_rerank]",
+                "texts": texts,
+                "decoder": {},
+                "predecoded_grids": grids,
+            }
+        ]
 
     return assembled
 
@@ -1889,6 +2092,9 @@ def multipredict_nvarc_notebook_dfs(
         return []
 
     cfg = generation or GenerationConfig()
+    if cfg.use_mixed_precision:
+        logger.info("Disabling mixed-precision autocast for NVARC notebook DFS to avoid Unsloth dtype mismatches.")
+        cfg = replace(cfg, use_mixed_precision=False)
     token_spec = _resolve_nvarc_notebook_token_spec(tokenizer)
     if token_spec is None:
         logger.warning("NVARC notebook DFS unavailable for this tokenizer; falling back to generic DFS.")
@@ -1942,58 +2148,60 @@ def multipredict_nvarc_notebook_dfs(
     try:
         with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
             for group in grouped_prompts.values():
-                group_batch_ids = [batch_idx for batch_idx, _ in group]
-                group_tokens = [token_ids for _, token_ids in group]
-                input_ids = torch.tensor(group_tokens, device=device, dtype=torch.long)
-                model_outputs = model(input_ids=input_ids, return_dict=True, use_cache=True)
-                suffixes = _nvarc_notebook_turbo_dfs(
-                    model,
-                    model_outputs.logits[:, -1],
-                    max_new_tokens=cfg.max_generation_length,
-                    max_score=max_score,
-                    scores=[0.0] * int(input_ids.size(0)),
-                    pos=int(input_ids.size(1)),
-                    cache=model_outputs.past_key_values,
-                    candidate_token_ids=token_spec["candidate_token_ids"],
-                    im_end_id=token_spec["im_end_id"],
-                    pad_id=token_spec["pad_id"],
-                )
-                for local_batch_idx, beams in suffixes.items():
-                    sorted_beams = sorted(beams, key=lambda item: item[0])
-                    payload = (
-                        payloads_for_batch[group_batch_ids[local_batch_idx]]
-                        if payloads_for_batch and group_batch_ids[local_batch_idx] < len(payloads_for_batch)
-                        else None
+                for start in range(0, len(group), 4):
+                    sub_group = group[start : start + 4]
+                    group_batch_ids = [batch_idx for batch_idx, _ in sub_group]
+                    group_tokens = [token_ids for _, token_ids in sub_group]
+                    input_ids = torch.tensor(group_tokens, device=device, dtype=torch.long)
+                    model_outputs = model(input_ids=input_ids, return_dict=True, use_cache=True)
+                    suffixes = _nvarc_notebook_turbo_dfs(
+                        model,
+                        model_outputs.logits[:, -1],
+                        max_new_tokens=cfg.max_generation_length,
+                        max_score=max_score,
+                        scores=[0.0] * int(input_ids.size(0)),
+                        pos=int(input_ids.size(1)),
+                        cache=model_outputs.past_key_values,
+                        candidate_token_ids=token_spec["candidate_token_ids"],
+                        im_end_id=token_spec["im_end_id"],
+                        pad_id=token_spec["pad_id"],
                     )
-                    candidate_records: list[dict[str, Any]] = []
-                    if (
-                        isinstance(payload, dict)
-                        and payload.get("nvarc_notebook_rerank_enabled")
-                        and payload.get("base_task")
-                    ):
-                        candidate_records = _rank_nvarc_notebook_candidates(
-                            base_key=str(payload.get("base_key") or ""),
-                            base_task=payload.get("base_task"),
-                            decoder=payload.get("decoder") or {},
-                            beam_records=sorted_beams,
-                            tokenizer=tokenizer,
-                            model=model,
-                            device=device,
-                            cfg=cfg,
-                            im_end_id=token_spec["im_end_id"],
-                            candidate_limit=payload.get("nvarc_notebook_rerank_candidates") or rerank_candidate_limit,
+                    for local_batch_idx, beams in suffixes.items():
+                        sorted_beams = sorted(beams, key=lambda item: item[0])
+                        payload = (
+                            payloads_for_batch[group_batch_ids[local_batch_idx]]
+                            if payloads_for_batch and group_batch_ids[local_batch_idx] < len(payloads_for_batch)
+                            else None
                         )
-                        payload["nvarc_candidates"] = candidate_records
-                    decoded_rows = [
-                        candidate.get("raw_text", "")
-                        for candidate in candidate_records[:nrs]
-                    ] if candidate_records else [
-                        _decode_nvarc_notebook_tokens(tokenizer, token_ids, token_spec["im_end_id"])
-                        for _, token_ids in sorted_beams[:nrs]
-                    ]
-                    while len(decoded_rows) < nrs:
-                        decoded_rows.append("")
-                    outputs_by_prompt[group_batch_ids[local_batch_idx]] = decoded_rows
+                        candidate_records: list[dict[str, Any]] = []
+                        if (
+                            isinstance(payload, dict)
+                            and payload.get("nvarc_notebook_rerank_enabled")
+                            and payload.get("base_task")
+                        ):
+                            candidate_records = _rank_nvarc_notebook_candidates(
+                                base_key=str(payload.get("base_key") or ""),
+                                base_task=payload.get("base_task"),
+                                decoder=payload.get("decoder") or {},
+                                beam_records=sorted_beams,
+                                tokenizer=tokenizer,
+                                model=model,
+                                device=device,
+                                cfg=cfg,
+                                im_end_id=token_spec["im_end_id"],
+                                candidate_limit=payload.get("nvarc_notebook_rerank_candidates") or rerank_candidate_limit,
+                            )
+                            payload["nvarc_candidates"] = candidate_records
+                        decoded_rows = [
+                            candidate.get("raw_text", "")
+                            for candidate in candidate_records[:nrs]
+                        ] if candidate_records else [
+                            _decode_nvarc_notebook_tokens(tokenizer, token_ids, token_spec["im_end_id"])
+                            for _, token_ids in sorted_beams[:nrs]
+                        ]
+                        while len(decoded_rows) < nrs:
+                            decoded_rows.append("")
+                        outputs_by_prompt[group_batch_ids[local_batch_idx]] = decoded_rows
     except Exception as exc:
         logger.warning(f"NVARC notebook DFS failed; falling back to generic DFS. Err: {exc}")
         fallback_cfg = replace(cfg, generation_mode="dfs", dfs_min_prob=cfg.dfs_min_prob or 0.2)
@@ -3013,12 +3221,15 @@ def _collect_inference_payloads(
             f"{base_key}#shard{shard_idx}" if shard_idx is not None and base_key != task_key else task_key
         )
         aug_tasks, decs = task_data.get("tasks", []), task_data.get("decs", [])
-        mixed_tasks, mixed_decs = mix_augms(
-            aug_tasks,
-            decs,
-            worker_settings.get("expand_factor", 0.0),
-            worker_settings.get("prune_factor", 0.0),
-        )
+        if prompt_style == "nvarc_chat":
+            mixed_tasks, mixed_decs = list(aug_tasks), list(decs)
+        else:
+            mixed_tasks, mixed_decs = mix_augms(
+                aug_tasks,
+                decs,
+                worker_settings.get("expand_factor", 0.0),
+                worker_settings.get("prune_factor", 0.0),
+            )
         if not mixed_tasks:
             continue
         for index, task in enumerate(mixed_tasks):
@@ -3118,9 +3329,16 @@ def _build_trm_context(
             raise ValueError("TRM decoder enabled but could not infer vocab_size; check model config.")
         decoder_state_path = os.path.join(model_path, "trm_decoder_state.pt")
         if not os.path.exists(decoder_state_path):
-            raise FileNotFoundError(
-                f"TRM decoder enabled but `{decoder_state_path}` not found. Train TRM decoder or disable TRM."
+            logger.warning(
+                "TRM decoder requested but `%s` not found. Skipping TRM for this run.",
+                decoder_state_path,
             )
+            if rank == 0:
+                print(
+                    f"[Rank 0] TRM decoder requested but `{decoder_state_path}` not found; skipping TRM.",
+                    flush=True,
+                )
+            return TrmContext(enabled=False)
 
         trm_decoder_loaded = load_trm_decoder(
             model_path,
@@ -3154,9 +3372,13 @@ def _build_trm_context(
     # Use original attention-based TRM module
     trm_state_path = os.path.join(model_path, "trm_state.pt")
     if not os.path.exists(trm_state_path):
-        raise FileNotFoundError(
-            f"TRM enabled but `{trm_state_path}` not found. Train TRM or disable TRM."
+        logger.warning(
+            "TRM requested but `%s` not found. Skipping TRM for this run.",
+            trm_state_path,
         )
+        if rank == 0:
+            print(f"[Rank 0] TRM requested but `{trm_state_path}` not found; skipping TRM.", flush=True)
+        return TrmContext(enabled=False)
     trm_loaded = load_trm(model_path, device=device, hidden_size=int(hidden_size))
     if trm_loaded is None:
         raise RuntimeError(f"TRM enabled but failed to load `{trm_state_path}`.")
@@ -3182,6 +3404,15 @@ def _build_trm_context(
     )
 
 
+def _format_eta_seconds(total_seconds: float) -> str:
+    seconds = max(0, int(round(float(total_seconds))))
+    minutes, sec = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours > 0:
+        return f"{hours:d}:{minutes:02d}:{sec:02d}"
+    return f"{minutes:02d}:{sec:02d}"
+
+
 def _execute_inference_batches(
     batches: list[list[tuple[dict[str, Any], str]]],
     model,
@@ -3199,12 +3430,24 @@ def _execute_inference_batches(
     texts_map: dict[tuple[str, int], list[str]] = {}
     refine_mode = str(worker_settings.get("refine_mode", "none")).lower()
     use_tqdm = bool(rank == 0 and getattr(sys.stderr, "isatty", lambda: False)())
+    total_batches = len(batches)
+    total_prompts = sum(len(batch) for batch in batches)
+    completed_prompts = 0
+    inference_start_time = time.time()
     iterator = enumerate(batches, start=1)
     if use_tqdm:
-        iterator = tqdm.tqdm(iterator, total=len(batches), desc="Global batches", unit="batch")
+        iterator = tqdm.tqdm(iterator, total=total_batches, desc="Global batches", unit="batch")
     for batch_idx, batch in iterator:
         payloads = [payload for (payload, _) in batch]
         prompts = [prompt for (_, prompt) in batch]
+        batch_prompt_count = len(prompts)
+        batch_start_time = time.time()
+        if rank == 0 and not use_tqdm:
+            print(
+                f"[Rank 0] Inference batch {batch_idx}/{total_batches} starting "
+                f"(batch_prompts={batch_prompt_count}, completed={completed_prompts}/{total_prompts})",
+                flush=True,
+            )
         trm_only = bool(
             trm_context is not None
             and trm_context.enabled
@@ -3311,6 +3554,24 @@ def _execute_inference_batches(
             texts_map[key] = texts_batch[idx] if idx < len(texts_batch) else [""]
         if batch_callback is not None:
             batch_callback(payloads, texts_batch)
+        completed_prompts += batch_prompt_count
+        if rank == 0:
+            elapsed_s = max(0.0, time.time() - inference_start_time)
+            batch_elapsed_s = max(0.0, time.time() - batch_start_time)
+            prompts_remaining = max(0, total_prompts - completed_prompts)
+            eta_s = 0.0
+            if completed_prompts > 0 and prompts_remaining > 0:
+                eta_s = elapsed_s * (prompts_remaining / completed_prompts)
+            status_line = (
+                f"[Rank 0] Inference progress: batch {batch_idx}/{total_batches}, "
+                f"prompts {completed_prompts}/{total_prompts}, "
+                f"batch_time={batch_elapsed_s:.1f}s, elapsed={_format_eta_seconds(elapsed_s)}, "
+                f"eta={_format_eta_seconds(eta_s)}"
+            )
+            if use_tqdm:
+                tqdm.tqdm.write(status_line)
+            else:
+                print(status_line, flush=True)
     return texts_map
 
 
@@ -3444,6 +3705,8 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
                     )
                 elif trm_context.enabled:
                     print("[Rank 0] TRM enabled.", flush=True)
+                else:
+                    print("[Rank 0] TRM requested but weights are unavailable; skipping TRM.", flush=True)
 
         eval_bs = int(worker_settings.get("eval_batch_size", 16))
         use_dynamic = bool(worker_settings.get("use_dynamic_batching", False))

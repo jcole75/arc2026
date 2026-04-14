@@ -11,6 +11,7 @@ def detect_list_parameters(model_settings: dict[str, Any]) -> dict[str, dict[str
     list_parameters: dict[str, dict[str, dict[str, list[Any]]]] = {}
     # Some model config fields are intrinsically lists (collections) and should not be swept.
     DO_NOT_SWEEP_FULL_KEYS = {
+        "general.notes",
         "ensembling.iterative_ensemble_mode",
         "scaling.phase_order",
         "training.lora.target_modules",

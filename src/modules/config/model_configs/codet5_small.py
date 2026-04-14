@@ -8,6 +8,35 @@ from ..model_common import (
     MIN_VOTES_AMBIGUOUS,
     MIN_VOTES_SINGLE_PRED,
     Z_SCORE_THRESHOLD,
+    apply_unsloth_config_defaults,
+)
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if text in {"1", "true", "yes", "on", "enabled"}:
+        return True
+    if text in {"0", "false", "no", "off", "disabled"}:
+        return False
+    return default
+
+
+def _env_str(name: str, default: str) -> str:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    if raw is None:
+        return default
+    text = str(raw).strip()
+    return text or default
+
+
+_CODET5_TRM_ENABLED = _env_bool("ARC_CODET5_TRM_ENABLED", False)
+_CODET5_REFINE_MODE = _env_str(
+    "ARC_CODET5_REFINE_MODE",
+    "latent" if _CODET5_TRM_ENABLED else "none",
 )
 
 
@@ -19,6 +48,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
+        "use_notebook_runner": _env_bool("NVARC_USE_NOTEBOOK_RUNNER", False),
         "max_input_length": 3200,
         "max_target_length": 800,
         "max_generation_length": 800,
@@ -164,7 +194,7 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         # TRM (Tiny Recursive Model) training (deep supervision; trains encoder + TRM module)
         "trm": {
-            "enabled": True,
+            "enabled": _CODET5_TRM_ENABLED,
             "n_sup": 16,  # Training outer steps (deep supervision; analogous to inference max_steps).
             "n_latent": 2,  # Inner TRM updates per supervision step.
             "num_heads": 8,
@@ -251,10 +281,10 @@ MODEL_CONFIG: dict[str, Any] = {
         # - span: only span corruption refinement
         # - latent: TRM inference pass (x/y/z recursion)
         # - both: TRM pass THEN span refinement (two-stage)
-        "refine_mode": "latent",
+        "refine_mode": _CODET5_REFINE_MODE,
         # TRM (Tiny Recursive Model) inference
         "trm": {
-            "enabled": True,
+            "enabled": _CODET5_TRM_ENABLED,
             "max_steps": 4,
             "n_latent": 2,
             "use_halt": False,
@@ -359,3 +389,5 @@ MODEL_CONFIG: dict[str, Any] = {
         },
     },
 }
+
+apply_unsloth_config_defaults(MODEL_CONFIG, env_mod)

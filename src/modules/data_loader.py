@@ -4,7 +4,7 @@ Handles loading and preprocessing of challenge data
 """
 
 import json
-from random import sample, seed
+import random
 import sys
 
 from .grid_utils import is_grid
@@ -34,27 +34,35 @@ def load_data(
         base_ids = set()
         full_ids = set()
         for tid in task_ids:
+            tid = str(tid).strip()
+            if not tid:
+                continue
             if tid in all_challenge_ids:
                 base_ids.add(tid)
-            elif tid in [f"{cid}_{i}" for cid in all_challenge_ids for i in range(100)]:
+            elif "_" in tid and tid.rsplit("_", 1)[0] in all_challenge_ids:
                 full_ids.add(tid)
-            elif "_" in tid:
-                base_ids.add(tid.split("_")[0])
             else:
                 base_ids.add(tid)
-        sampled_challenge_ids = [cid for cid in base_ids if cid in all_challenge_ids]
+        full_id_base_ids = {tid.rsplit("_", 1)[0] for tid in full_ids}
+        sampled_challenge_ids = sorted({cid for cid in base_ids | full_id_base_ids if cid in all_challenge_ids})
         print(f"Limiting to {len(sampled_challenge_ids)} challenges based on {len(task_ids)} specified task IDs.")
     elif limit is not None and limit > 0:
-        # Set random seed for reproducible sampling if provided
-        if random_seed is not None:
-            seed(random_seed)
-        # Sample at challenge level, not task level
+        # Sample at challenge level, not task level. Use a local RNG so data
+        # loading stays deterministic without mutating global random state.
         num_challenges_to_sample = min(limit, len(all_challenge_ids))
-        sampled_challenge_ids = sample(all_challenge_ids, num_challenges_to_sample)
-        print(
-            "Limiting to "
-            f"{num_challenges_to_sample} randomly sampled challenges from {len(all_challenge_ids)} available."
-        )
+        rng = random.Random(random_seed) if random_seed is not None else random
+        sampled_challenge_ids = sorted(rng.sample(all_challenge_ids, num_challenges_to_sample))
+        if random_seed is not None:
+            print(
+                "Limiting to "
+                f"{num_challenges_to_sample} deterministically sampled challenges "
+                f"from {len(all_challenge_ids)} available (seed={random_seed})."
+            )
+        else:
+            print(
+                "Limiting to "
+                f"{num_challenges_to_sample} randomly sampled challenges from {len(all_challenge_ids)} available."
+            )
     else:
         sampled_challenge_ids = all_challenge_ids
 

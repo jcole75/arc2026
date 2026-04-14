@@ -9,7 +9,7 @@ Minimal, dependency-light implementation: pure string templates.
 from __future__ import annotations
 
 import datetime
-import html
+import html as html_lib
 import json
 import math
 import time
@@ -31,6 +31,128 @@ def ensure_report_dir(path: str = REPORT_DIR) -> str:
     return path
 
 
+def _extract_task_coverage_details(data: dict[str, Any]) -> dict[str, Any]:
+    existing = data.get("task_coverage")
+    if isinstance(existing, dict) and existing and {
+        "top1_solved_tasks",
+        "top2_solved_tasks",
+        "top_max_solved_tasks",
+        "incorrect_task_ids",
+    }.issubset(existing.keys()):
+        return existing
+
+    task_stats = data.get("task_stats") or {}
+    scoring = data.get("scoring_results") or {}
+    task_results = scoring.get("task_results") or []
+    vote_metadata = scoring.get("vote_metadata") or {}
+
+    loaded_task_keys = task_stats.get("loaded_task_keys")
+    if not isinstance(loaded_task_keys, list):
+        loaded_task_keys = []
+    loaded_challenge_ids = task_stats.get("loaded_challenge_ids")
+    if not isinstance(loaded_challenge_ids, list):
+        loaded_challenge_ids = sorted({str(key).rsplit("_", 1)[0] for key in loaded_task_keys})
+
+    attempted_ids: list[str] = []
+    unattempted_detail_map: dict[str, dict[str, Any]] = {}
+    scored_task_ids: set[str] = set()
+    for row in task_results:
+        if not isinstance(row, dict):
+            continue
+        task_id = row.get("task_id")
+        if task_id is None:
+            continue
+        task_id_str = str(task_id)
+        scored_task_ids.add(task_id_str)
+        if row.get("attempted"):
+            attempted_ids.append(task_id_str)
+            continue
+        unattempted_detail_map[task_id_str] = {
+            "task_id": task_id_str,
+            "max_attempts_used": row.get("max_attempts_used"),
+            "pixel_accuracy_top2": row.get("pixel_accuracy_top2"),
+        }
+
+    vote_task_ids = {
+        str(task_key).rsplit("_", 1)[0]
+        for task_key in vote_metadata.keys()
+        if isinstance(task_key, str)
+    }
+
+    unattempted_task_ids: list[str] = []
+    unattempted_task_details: list[dict[str, Any]] = []
+    unattempted_reason_summary: dict[str, int] = {}
+    task_result_map: dict[str, dict[str, Any]] = {}
+    for row in task_results:
+        if not isinstance(row, dict):
+            continue
+        task_id = row.get("task_id")
+        if task_id is None:
+            continue
+        task_result_map[str(task_id)] = row
+    for task_id in loaded_challenge_ids:
+        task_id_str = str(task_id)
+        if task_id_str in attempted_ids:
+            continue
+        detail = dict(unattempted_detail_map.get(task_id_str) or {"task_id": task_id_str})
+        if task_id_str not in scored_task_ids:
+            reason = "missing_task_result"
+        elif task_id_str not in vote_task_ids:
+            reason = "no_final_prediction"
+        else:
+            reason = "vote_metadata_present_but_unattempted"
+        detail["reason"] = reason
+        detail["vote_metadata_present"] = task_id_str in vote_task_ids
+        unattempted_task_ids.append(task_id_str)
+        unattempted_task_details.append(detail)
+        unattempted_reason_summary[reason] = unattempted_reason_summary.get(reason, 0) + 1
+
+    metric_outcomes: dict[str, Any] = {}
+    metric_aliases = {
+        "top1_score": "top1",
+        "top2_score": "top2",
+        "top_max_score": "top_max",
+    }
+    for metric_key, metric_name in metric_aliases.items():
+        solved_ids: list[str] = []
+        incorrect_ids: list[str] = []
+        for task_id in loaded_challenge_ids:
+            task_id_str = str(task_id)
+            row = task_result_map.get(task_id_str)
+            metric_val = None
+            attempted = False
+            if isinstance(row, dict):
+                attempted = bool(row.get("attempted"))
+                try:
+                    metric_val = float(row.get(metric_key))
+                except Exception:
+                    metric_val = None
+            is_fully_correct = attempted and metric_val is not None and metric_val >= 1.0 - 1e-9
+            if is_fully_correct:
+                solved_ids.append(task_id_str)
+            else:
+                incorrect_ids.append(task_id_str)
+        metric_outcomes[f"{metric_name}_solved_tasks"] = len(solved_ids)
+        metric_outcomes[f"{metric_name}_solved_task_ids"] = solved_ids
+        metric_outcomes[f"{metric_name}_incorrect_tasks"] = len(incorrect_ids)
+        metric_outcomes[f"{metric_name}_incorrect_task_ids"] = incorrect_ids
+
+    derived = {
+        "attempted_task_ids": sorted(set(attempted_ids)),
+        "unattempted_task_ids": unattempted_task_ids,
+        "unattempted_task_details": unattempted_task_details,
+        "unattempted_reason_summary": unattempted_reason_summary,
+        "incorrect_task_ids": metric_outcomes.get("top2_incorrect_task_ids", []),
+        **metric_outcomes,
+    }
+    if isinstance(existing, dict) and existing:
+        merged = dict(existing)
+        for key, value in derived.items():
+            merged[key] = value
+        return merged
+    return derived
+
+
 # ---------------------------------------------------------------------------
 # Simple index builder for test report directories
 # ---------------------------------------------------------------------------
@@ -48,7 +170,7 @@ def write_reports_index(output_dir: str, title: str = "Augmentation Reports") ->
         items = (
             "\n".join(f'<li><a href="{name}">{name}</a></li>' for name in files) or "<li><em>No reports found</em></li>"
         )
-        html = f"""
+        index_html = f"""
         <!DOCTYPE html>
         <html>
         <head>
@@ -72,7 +194,7 @@ def write_reports_index(output_dir: str, title: str = "Augmentation Reports") ->
         """
         index_path = os.path.join(output_dir, "index.html")
         with open(index_path, "w", encoding="utf-8") as fh:
-            fh.write(html)
+            fh.write(index_html)
         return index_path
     except Exception:
         # Fallback: best-effort empty index
@@ -297,6 +419,18 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
             pixel1 = score_dict.get("pixel_acc_top1")
             pixel2 = score_dict.get("pixel_acc_top2")
             num_cases = score_dict.get("num_test_cases")
+            attempted_tasks = score_dict.get("attempted_tasks", num_cases)
+            total_cases = score_dict.get("total_tasks")
+            loaded_tasks = score_dict.get("loaded_tasks")
+            unattempted_tasks = score_dict.get("unattempted_tasks")
+            top1_solved_tasks = score_dict.get("top1_solved_tasks")
+            top2_solved_tasks = score_dict.get("top2_solved_tasks")
+            top_max_solved_tasks = score_dict.get("top_max_solved_tasks")
+            incorrect_task_ids = score_dict.get("incorrect_task_ids")
+            unattempted_task_ids = score_dict.get("unattempted_task_ids")
+            unattempted_task_details = score_dict.get("unattempted_task_details")
+            unattempted_reason_summary = score_dict.get("unattempted_reason_summary")
+            attempted_percentage = score_dict.get("attempted_percentage")
             avg_pos = score_dict.get("avg_correct_position")
             median_pos = score_dict.get("median_correct_position")
 
@@ -305,6 +439,98 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
                 pos_str = f"<div>AvgPos: {avg_pos:.2f}</div>"
                 if median_pos is not None:
                     pos_str += f"<div>MedPos: {median_pos:.1f}</div>"
+            case_str = f"<div>Cases: {num_cases}</div>"
+            if loaded_tasks is not None:
+                case_str = f"<div>Loaded: {loaded_tasks}</div><div>Attempted: {attempted_tasks}</div>"
+                if unattempted_tasks is not None:
+                    case_str += f"<div>Unattempted: {unattempted_tasks}</div>"
+                if top1_solved_tasks is not None:
+                    case_str += f"<div>Top-1 Solved: {top1_solved_tasks}</div>"
+                if top2_solved_tasks is not None:
+                    case_str += f"<div>Top-2 Solved: {top2_solved_tasks}</div>"
+                if top_max_solved_tasks is not None:
+                    case_str += f"<div>Top-Max Solved: {top_max_solved_tasks}</div>"
+                if total_cases is not None and attempted_percentage is not None:
+                    case_str += (
+                        f"<div>Coverage: {attempted_percentage:.1f}% of file</div>"
+                    )
+                if isinstance(unattempted_reason_summary, dict) and unattempted_reason_summary:
+                    reason_bits = ", ".join(
+                        f"{html_lib.escape(str(reason))}={count}"
+                        for reason, count in sorted(unattempted_reason_summary.items())
+                    )
+                    case_str += f"<div>Unattempted Reasons: {reason_bits}</div>"
+                if isinstance(unattempted_task_ids, list) and unattempted_task_ids:
+                    task_id_list = ", ".join(html_lib.escape(str(task_id)) for task_id in unattempted_task_ids)
+                    case_str += (
+                        "<details style='margin-top:4px;'>"
+                        "<summary>Unattempted IDs</summary>"
+                        f"<div style='margin-top:4px;white-space:normal;word-break:break-word;'><code>{task_id_list}</code></div>"
+                        "</details>"
+                    )
+                if isinstance(incorrect_task_ids, list) and incorrect_task_ids:
+                    incorrect_list = ", ".join(html_lib.escape(str(task_id)) for task_id in incorrect_task_ids)
+                    case_str += (
+                        "<details style='margin-top:4px;'>"
+                        "<summary>Incorrect IDs (Top-2)</summary>"
+                        f"<div style='margin-top:4px;white-space:normal;word-break:break-word;'><code>{incorrect_list}</code></div>"
+                        "</details>"
+                    )
+                if isinstance(unattempted_task_details, list) and unattempted_task_details:
+                    detail_chunks: list[str] = []
+                    for detail in unattempted_task_details:
+                        if not isinstance(detail, dict):
+                            continue
+                        task_id = html_lib.escape(str(detail.get("task_id") or "?"))
+                        stage = html_lib.escape(str(detail.get("stage") or detail.get("reason") or "unknown"))
+                        counts = (
+                            f"raw={detail.get('raw_outputs', 0)}, "
+                            f"parsed={detail.get('parsed_outputs', 0)}, "
+                            f"valid={detail.get('valid_outputs', 0)}, "
+                            f"final={detail.get('final_prediction_count', 0)}"
+                        )
+                        sample_html = ""
+                        samples = detail.get("samples")
+                        if isinstance(samples, list) and samples:
+                            sample_lines: list[str] = []
+                            for sample in samples[:2]:
+                                if not isinstance(sample, dict):
+                                    continue
+                                sample_lines.append(
+                                    "\n".join(
+                                        [
+                                            f"stage={sample.get('stage', '')}",
+                                            f"task_key={sample.get('task_key', '')}",
+                                            f"raw={sample.get('raw_text_preview', '')}",
+                                            f"parsed={sample.get('parsed_preview', '')}",
+                                            f"decoder={sample.get('decoder_preview', '')}",
+                                        ]
+                                    )
+                                )
+                            if sample_lines:
+                                sample_html = (
+                                    "<details style='margin:4px 0 0 12px;'>"
+                                    "<summary>Examples</summary>"
+                                    + "".join(
+                                        f"<pre style='white-space:pre-wrap;word-break:break-word;'>"
+                                        f"{html_lib.escape(line)}</pre>"
+                                        for line in sample_lines
+                                    )
+                                    + "</details>"
+                                )
+                        detail_chunks.append(f"<div><strong>{task_id}</strong>: {stage} ({counts}){sample_html}</div>")
+                    if detail_chunks:
+                        case_str += (
+                            "<details style='margin-top:4px;'>"
+                            "<summary>Unattempted Diagnostics</summary>"
+                            + "".join(detail_chunks)
+                            + "</details>"
+                        )
+            elif total_cases is not None and attempted_percentage is not None:
+                case_str = (
+                    f"<div>Cases: {num_cases}/{total_cases}</div>"
+                    f"<div>Coverage: {attempted_percentage:.1f}%</div>"
+                )
             score_str = (
                 f"""
             <div class='score-details'>
@@ -313,7 +539,7 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
                 <div>TopMax: {top_max:.3f}</div>
                 <div>Pixel1: {pixel1:.3f}</div>
                 <div>Pixel2: {pixel2:.3f}</div>
-                <div>Cases: {num_cases}</div>
+                {case_str}
                 {pos_str}
             </div>
             """
@@ -341,7 +567,7 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
         sub_html = f"<div class='sub-id'>{' · '.join(sub_bits)}</div>" if sub_bits else ""
         run_title_value = c.get('run_title')
         if run_title_value:
-            safe_title = html.escape(str(run_title_value))
+            safe_title = html_lib.escape(str(run_title_value))
             sub_html += f"<div class='sub-id'>{safe_title}</div>"
         rows_html.append(f"""
         <tr class='{status_class}'>
@@ -729,7 +955,7 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
         .replace("__PAIR_JSON__", pairwise_json)
     )
 
-    html = f"""<!DOCTYPE html>
+    report_html = f"""<!DOCTYPE html>
 <html lang='en'>
 <head>
 <meta charset='UTF-8'/>
@@ -834,17 +1060,17 @@ footer {{ margin-top:40px; text-align:center; font-size:0.75em; color:#777; }}
   <footer>Implicit Grid Search Report · {timestamp}</footer>
 {script_block}
 </body></html>"""
-    return html
+    return report_html
 
 
 def write_reports(title: str, run_id: str, combinations: list[dict[str, Any]], output_prefix: str) -> dict[str, str]:
     ensure_report_dir()
-    html = build_html_report(title, run_id, combinations, output_prefix)
+    report_html = build_html_report(title, run_id, combinations, output_prefix)
     # Include run_id in filenames to avoid overwriting and improve traceability
     html_path = os.path.join(REPORT_DIR, f"{output_prefix}_{run_id}.html")
     json_path = os.path.join(REPORT_DIR, f"{output_prefix}_{run_id}.json")
     with open(html_path, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(report_html)
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(
             {
@@ -1022,12 +1248,15 @@ def extract_scoring_summary_from_latest_run(
         scoring = data.get('scoring_results') or {}
         overall = scoring.get('overall_stats') or data.get('overall_stats')
         augmentation_stats = scoring.get("augmentation_stats")
+        task_coverage = _extract_task_coverage_details(data)
         submission_path = (data.get('submission_path')
                            or data.get('config', {}).get('SUBMISSION_PATH')
                            or data.get('SUBMISSION_PATH'))
         if overall:
             return {
                 'overall_stats': overall,
+                'task_stats': data.get('task_stats') or {},
+                'task_coverage': task_coverage,
                 'augmentation_stats': augmentation_stats,
                 'run_id': data.get('run_id'),
                 'run_title': data.get('run_title'),

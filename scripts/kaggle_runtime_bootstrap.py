@@ -36,11 +36,12 @@ TORCH_WHEEL_PATTERNS = (
     "torchvision-0.20.1*cu118-*.whl",
     "torchaudio-2.5.1*cu118-*.whl",
 )
+TRUEISH = {"1", "true", "t", "yes", "y", "on"}
 
 
 def is_competition_rerun() -> bool:
     rerun_value = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()
-    return rerun_value in {"1", "true", "t", "yes", "y"}
+    return rerun_value in TRUEISH
 
 
 def resolve_owner() -> str:
@@ -68,11 +69,15 @@ def configure_environment() -> dict[str, Any]:
 
     os.environ["TEST_MODE"] = os.getenv("TEST_MODE", "false" if rerun else "true")
     os.environ["DETECT_TEST_MODE_ID"] = os.getenv("DETECT_TEST_MODE_ID", "false")
-    os.environ["TOTAL_TIME_HOURS"] = os.getenv("TOTAL_TIME_HOURS", "12" if rerun else "0.5")
+    if "TOTAL_TIME_HOURS" not in os.environ and "TOTAL_TIME_MINUTES" not in os.environ:
+        os.environ["TOTAL_TIME_HOURS"] = "12" if rerun else "1.0"
+    os.environ["BUFFER_TIME_MINUTES"] = os.getenv("BUFFER_TIME_MINUTES", "15" if rerun else "2")
+    os.environ["MODEL_TIME_LIMIT_PROPORTIONAL"] = os.getenv("MODEL_TIME_LIMIT_PROPORTIONAL", "false")
 
-    os.environ["TEST_MODE_NUM_TASKS"] = os.getenv("TEST_MODE_NUM_TASKS", "20")
-    os.environ["TEST_MODE_TTT_ITEMS"] = os.getenv("TEST_MODE_TTT_ITEMS", "60")
-    os.environ["TEST_MODE_INFERENCE_ITEMS"] = os.getenv("TEST_MODE_INFERENCE_ITEMS", "60")
+    os.environ["TEST_MODE_NUM_TASKS"] = os.getenv("TEST_MODE_NUM_TASKS", "2")
+    os.environ["TEST_MODE_SAMPLE_SEED"] = os.getenv("TEST_MODE_SAMPLE_SEED", "42")
+    os.environ["TEST_MODE_TTT_ITEMS"] = os.getenv("TEST_MODE_TTT_ITEMS", "40")
+    os.environ["TEST_MODE_INFERENCE_ITEMS"] = os.getenv("TEST_MODE_INFERENCE_ITEMS", "40")
 
     os.environ["GLOBAL_TTT_ENABLED"] = os.getenv("GLOBAL_TTT_ENABLED", "true")
     os.environ["USE_TPU"] = os.getenv("USE_TPU", "false")
@@ -355,3 +360,42 @@ def ensure_pascal_runtime(
         flush=True,
     )
     return {"changed": True, "install_source": install_source, **summary}
+
+
+def ensure_notebook_runtime(
+    *,
+    owner: str | None = None,
+    allow_internet: bool | None = None,
+) -> dict[str, Any]:
+    requested_backend = os.getenv("NVARC_GLOBAL_INFERENCE_BACKEND", "").strip().lower()
+    force_pascal = os.getenv("ARC_KAGGLE_FORCE_PASCAL_RUNTIME", "").strip().lower() in TRUEISH
+    prefer_system = os.getenv("ARC_KAGGLE_PREFER_SYSTEM_RUNTIME", "").strip().lower()
+    if not prefer_system:
+        prefer_system_runtime = requested_backend == "vllm"
+    else:
+        prefer_system_runtime = prefer_system in TRUEISH
+
+    if not force_pascal and prefer_system_runtime:
+        try:
+            summary = _torch_runtime_summary(None)
+            capability = summary.get("capability")
+            if isinstance(capability, tuple) and capability and int(capability[0]) >= 7:
+                print(
+                    "Using system Kaggle runtime for modern GPU notebook: "
+                    f"torch={summary['torch']} cuda={summary['cuda']} archs={summary['arch_list']}",
+                    flush=True,
+                )
+                return {"changed": False, "install_source": "system", **summary}
+            print(
+                "System runtime does not look like a modern GPU stack; "
+                f"falling back to Pascal bootstrap. capability={capability}",
+                flush=True,
+            )
+        except Exception as exc:
+            print(
+                "System runtime probe failed; falling back to Pascal bootstrap. "
+                f"Err: {exc}",
+                flush=True,
+            )
+
+    return ensure_pascal_runtime(owner=owner, allow_internet=allow_internet)

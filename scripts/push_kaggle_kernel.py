@@ -11,15 +11,29 @@ import sys
 from export_kaggle_notebook import (
     DEFAULT_KERNEL_ID,
     DEFAULT_MODEL_AND_DATASET_SOURCES,
-    DEFAULT_MODEL_SOURCES,
     DEFAULT_NOTEBOOK,
     export_kernel_bundle,
     load_dataset_id,
+    resolve_model_sources,
 )
 from upload_to_kaggle import PROJECT_ROOT, ensure_kaggle_cli, setup_kaggle_credentials
 
 DEFAULT_TITLE = "ARC Prize 2026 - Jack Cole"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
+
+
+def _kernels_push_supports_accelerator() -> bool:
+    try:
+        result = subprocess.run(
+            ["kaggle", "kernels", "push", "-h"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except subprocess.CalledProcessError:
+        return False
+    help_text = f"{result.stdout}\n{result.stderr}"
+    return "--accelerator" in help_text
 
 
 def parse_args() -> argparse.Namespace:
@@ -52,6 +66,7 @@ def parse_args() -> argparse.Namespace:
         dest="model_sources",
         help="Model source id in owner/model/framework/instance/version form. Repeat for multiple sources.",
     )
+    parser.add_argument("--no-default-models", action="store_true", help="Do not attach the default model sources.")
     parser.add_argument("--machine-shape", default=None, help="Optional Kaggle machine shape override.")
     parser.add_argument("--no-default-datasets", action="store_true", help="Do not attach the default code/model datasets.")
     parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
@@ -84,7 +99,7 @@ def main() -> int:
         competition_sources=args.competition_sources or [DEFAULT_COMPETITION_SOURCE],
         dataset_sources=args.dataset_sources or ([] if args.no_default_datasets else [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]),
         kernel_sources=args.kernel_sources or [],
-        model_sources=args.model_sources or list(DEFAULT_MODEL_SOURCES),
+        model_sources=resolve_model_sources(args.model_sources, args.no_default_models),
         machine_shape=args.machine_shape,
         enable_gpu=not args.cpu and not args.tpu,
         enable_tpu=args.tpu,
@@ -92,11 +107,21 @@ def main() -> int:
         is_private=not args.public,
     )
 
+    metadata_file = bundle_path / "kernel-metadata.json"
+    if metadata_file.exists():
+        print(f"\n--- kernel-metadata.json ---\n{metadata_file.read_text()}----------------------------\n")
+
     cmd = ["kaggle", "kernels", "push", "-p", str(bundle_path)]
     if args.timeout is not None:
         cmd.extend(["-t", str(args.timeout)])
     if args.accelerator:
-        cmd.extend(["--accelerator", args.accelerator])
+        if _kernels_push_supports_accelerator():
+            cmd.extend(["--accelerator", args.accelerator])
+        else:
+            print(
+                "⚠️ Installed Kaggle CLI does not support `kernels push --accelerator`; "
+                "skipping accelerator flag and relying on kernel metadata instead."
+            )
 
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)

@@ -1,7 +1,7 @@
 # Makefile for ARC Prize 2026 Solution
 # Provides common development and deployment commands
 
-.PHONY: help install test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle export-kaggle-notebook push-kaggle-kernel serve scaling-menu
+.PHONY: help install install-unsloth test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle export-kaggle-notebook push-kaggle-kernel push-nvarc-qwen-global-smoke serve scaling-menu grid-nvarc-qwen-single-task-lr-lora grid-nvarc-qwen-single-task-followup grid-nvarc-qwen-single-task-inference grid-nvarc-qwen-single-task-joint setup-colab-nvarc-sweeps
 
 # Default target
 help:
@@ -13,6 +13,7 @@ help:
 	@echo "  setup-legacy     Create legacy seq2seq environment (transformers 4.26.0)"
 	@echo "  setup-dual-envs  Create both modern and legacy environments"
 	@echo "  install          Install Python dependencies"
+	@echo "  install-unsloth  Install optional Unsloth stack without replacing torch"
 	@echo ""
 	@echo "Development Commands:"
 	@echo "  run              Run the main solution (production mode)"
@@ -39,6 +40,33 @@ help:
 	@echo "  logs          View recent run logs and generate leaderboard"
 	@echo "  implicit-grid Run implicit list-based grid search with reporting"
 	@echo "                Usage: make implicit-grid [MAX=N] [REPEAT=N] [TITLE=\"Custom Title\"]"
+	@echo "  grid-nvarc-qwen Compare NVARC notebook runner vs internal pipeline"
+	@echo "                Usage: make grid-nvarc-qwen [DRY=1] [MAX=N] [REPEAT=N] [TASKS=10] [SAMPLE_SEED=42] [MAX_SEQ_LENGTH=4096] [TRAIN_AUGS=1] [EVAL_AUGS=1] [AUG_MODES=nvarc,generic] [GROUP_SIZES=all,1]"
+	@echo "  grid-nvarc-qwen-decode Compare internal decode modes: beam, beam+rerank, DFS, DFS+rerank"
+	@echo "                Usage: make grid-nvarc-qwen-decode [DRY=1] [MAX=N] [TASK_IDS=task_18,task_31] [TASKS=10] [GROUP_SIZES=all] [MODES=beam,beam_rerank,dfs,dfs_rerank]"
+	@echo "  grid-nvarc-qwen-single-task-lr-lora Run the original single-task notebook worker with an LR/LoRA sweep"
+	@echo "                Defaults to the ARC 1.5 hard cluster; override with TASK_IDS=..."
+	@echo "                Usage: make grid-nvarc-qwen-single-task-lr-lora [DRY=1] [MAX=N] [LRS=8e-6,2e-5,5e-5] [LORA_PAIRS=16:32,32:64,64:128]"
+	@echo "  grid-nvarc-qwen-single-task-followup Run the curated follow-up single-task sweep"
+	@echo "                Includes local memory-safe r256/a32 embed+bf16 variants and nearby profiles"
+	@echo "                Defaults to notebook-faithful MAX_SEQ_LENGTH=3072 for the heavy r256 profiles"
+	@echo "                Usage: make grid-nvarc-qwen-single-task-followup [DRY=1] [MAX=N] [REPEAT=N] [RESUME_REPORT=test_reports/a.json,test_reports/b.json] [MAX_SEQ_LENGTH=3072]"
+	@echo "  grid-nvarc-qwen-single-task-inference Run the single-task notebook inference sweep with best training pinned"
+	@echo "                Sweeps dfs_min_prob, num_guesses, and notebook selection mode on the ARC 1.5 hard cluster"
+	@echo "                Usage: make grid-nvarc-qwen-single-task-inference [DRY=1] [MAX=N] [REPEAT=N] [RESUME_REPORT=test_reports/a.json] [MAX_SEQ_LENGTH=3072]"
+	@echo "  grid-nvarc-qwen-single-task-joint Run the narrow joint train+inference sweep on the expanded ARC 1.5 hard cluster"
+	@echo "                Auto-skips exact baseline combos already covered by the earlier single-task inference sweep"
+	@echo "                Usage: make grid-nvarc-qwen-single-task-joint [DRY=1] [MAX=N] [REPEAT=N] [RESUME_REPORT=test_reports/a.json] [MAX_SEQ_LENGTH=3072]"
+	@echo "  setup-colab-nvarc-sweeps Bootstrap a Colab runtime for NVARC Qwen sweeps"
+	@echo "                Usage: make setup-colab-nvarc-sweeps ARGS=\"--repo-ref main\""
+	@echo "  grid-nvarc-qwen-notebook-vllm Compare notebook-global vLLM raw candidates vs NVARC rerank"
+	@echo "                Usage: make grid-nvarc-qwen-notebook-vllm [DRY=1] [MAX=2] [TASKS=20] [GROUP_SIZES=all] [MODES=raw_vllm,nvarc_rerank] [RERANK_AUG_LIMIT=0] [RERANK_SCORE_BATCH=16]"
+	@echo "  grid-nvarc-qwen-hard-vs-control Compare the known hard task cluster vs a deterministic control slice"
+	@echo "                Usage: make grid-nvarc-qwen-hard-vs-control [DRY=1] [MAX=N] [GROUP_SIZES=all] [AUG_MODES=nvarc] [CONTROL_SEED=42]"
+	@echo "  grid-codet5-nvarc Compare codet5_small standard pipeline vs NVARC notebook runner"
+	@echo "                Usage: make grid-codet5-nvarc [DRY=1] [MAX=2] [REPEAT=N] [TEST=1] [TASKS=N]"
+	@echo "  grid-codet5-nvarc-grouped Run codet5_small with the grouped NVARC notebook runner"
+	@echo "                Usage: make grid-codet5-nvarc-grouped [DRY=1] [MAX=N] [TASKS=20] [SAMPLE_SEED=42] [TASK_IDS=task_18,task_31] [TRAIN_AUGS=8] [EVAL_AUGS=2] [GROUP_SIZES=all,1]"
 	@echo ""
 	@echo "Scaling Experiments:"
 	@echo "  scaling-menu  Launch interactive scaling workflow menu"
@@ -47,6 +75,7 @@ help:
 	@echo "  upload-kaggle         Upload the private code dataset to Kaggle"
 	@echo "  export-kaggle-notebook Export a notebook/kernel bundle into dist/kaggle-kernels"
 	@echo "  push-kaggle-kernel    Export and push a Kaggle notebook/kernel bundle"
+	@echo "  push-nvarc-qwen-global-smoke Push the fast Kaggle smoke notebook for global vLLM env checks"
 	@echo "  clean         Clean temporary files and caches"
 
 # Setup virtual environment
@@ -60,6 +89,14 @@ install:
 	@echo "Installing Python dependencies..."
 	pip install -r requirements.txt
 	@echo "Dependencies installed successfully"
+
+install-unsloth:
+	@echo "Installing optional Unsloth stack without changing the base torch build..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		.venv/bin/python3 -m pip install --no-deps --upgrade peft==0.18.1 trl==0.24.0 unsloth-zoo==2026.4.2 unsloth==2026.4.2 vllm==0.10.2; \
+	else \
+		python3 -m pip install --no-deps --upgrade peft==0.18.1 trl==0.24.0 unsloth-zoo==2026.4.2 unsloth==2026.4.2 vllm==0.10.2; \
+	fi
 
 # Setup modern LLM environment (transformers 4.56.1+) using uv
 setup-modern:
@@ -95,10 +132,10 @@ run:
 	@echo "Running ARC Prize 2026 Solution (Production Mode)..."
 	@if [ -f ".venv/bin/python3" ]; then \
 		echo "Using virtual environment with compatible transformers version..."; \
-		bash -c "source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && .venv/bin/python3 -m src.main"; \
+		bash -c 'source .venv/bin/activate && bash scripts/run_with_preserved_env.sh run .venv/bin/python3'; \
 	else \
 		echo "Virtual environment not found. Using system Python..."; \
-		bash -c "set -a && [ -f .env ] && source .env && set +a && python3 -m src.main"; \
+		bash scripts/run_with_preserved_env.sh run python3; \
 	fi
 
 # Run solution in test mode
@@ -106,10 +143,10 @@ run-test:
 	@echo "Running ARC Prize 2026 Solution (Test Mode)..."
 	@if [ -f ".venv/bin/python3" ]; then \
 		echo "Using virtual environment with compatible transformers version..."; \
-		bash -c "source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && TEST_MODE=true .venv/bin/python3 -m src.main"; \
+		bash -c 'source .venv/bin/activate && bash scripts/run_with_preserved_env.sh test .venv/bin/python3'; \
 	else \
 		echo "Virtual environment not found. Using system Python..."; \
-		bash -c "set -a && [ -f .env ] && source .env && set +a && TEST_MODE=true python3 -m src.main"; \
+		bash scripts/run_with_preserved_env.sh test python3; \
 	fi
 
 # Run with modern LLM environment (transformers 4.56.1+)
@@ -233,6 +270,20 @@ push-kaggle-kernel:
 		echo "Kaggle kernel push script not found. Check scripts/ directory."; \
 	fi
 
+push-nvarc-qwen:
+	@if [ -f "scripts/push_nvarc_qwen_kernel.py" ]; then \
+		python scripts/push_nvarc_qwen_kernel.py $(ARGS); \
+	else \
+		echo "NVARC Qwen push script not found. Check scripts/ directory."; \
+	fi
+
+push-nvarc-qwen-global-smoke:
+	@if [ -f "scripts/push_nvarc_qwen_global_smoke_kernel.py" ]; then \
+		python scripts/push_nvarc_qwen_global_smoke_kernel.py $(ARGS); \
+	else \
+		echo "NVARC Qwen global smoke push script not found. Check scripts/ directory."; \
+	fi
+
 # Clean temporary files
 clean:
 	@echo "Cleaning temporary files..."
@@ -320,11 +371,395 @@ implicit-grid:
 	@echo "Example: make implicit-grid MAX=10 REPEAT=3 TITLE=\"Tokenizer Dropout Experiment\" RUN_TITLE=\"LoRA Sweep {combo_id}\""
 	@if [ -f ".venv/bin/python3" ]; then \
 		echo "Using virtual environment with compatible transformers version..."; \
-		bash -c "source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && .venv/bin/python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),) $(if $(TITLE),--title \"$(TITLE)\",) $(if $(RUN_TITLE),--run-title \"$(RUN_TITLE)\",)"; \
+		bash -c 'saved_model_config_modules="$(MODEL_CONFIG_MODULES)"; saved_model_paths="$(MODEL_PATHS)"; saved_giotto_path="$(GIOTTO_LONGT5_MODEL_PATH)"; saved_giotto_path_alt="$(GIOTTO_MODEL_PATH)"; saved_giotto_legacy_path="$(GIOTTI_LONGT5_MODEL_PATH)"; saved_giotto_legacy_path_alt="$(GIOTTI_MODEL_PATH)"; saved_arc_data_path="$(ARC_DATA_PATH)"; saved_data_path="$(DATA_PATH)"; source .venv/bin/activate && set -a && [ -f .env ] && source .env && set +a && [ -n "$$saved_model_config_modules" ] && export MODEL_CONFIG_MODULES="$$saved_model_config_modules"; [ -n "$$saved_model_paths" ] && export MODEL_PATHS="$$saved_model_paths"; [ -n "$$saved_arc_data_path" ] && export ARC_DATA_PATH="$$saved_arc_data_path"; [ -n "$$saved_data_path" ] && export DATA_PATH="$$saved_data_path"; giotto_path="$$saved_giotto_path"; [ -z "$$giotto_path" ] && giotto_path="$$saved_giotto_legacy_path"; giotto_path_alt="$$saved_giotto_path_alt"; [ -z "$$giotto_path_alt" ] && giotto_path_alt="$$saved_giotto_legacy_path_alt"; [ -n "$$giotto_path" ] && export GIOTTO_LONGT5_MODEL_PATH="$$giotto_path"; [ -n "$$giotto_path_alt" ] && export GIOTTO_MODEL_PATH="$$giotto_path_alt"; .venv/bin/python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),) $(if $(TITLE),--title "$(TITLE)",) $(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",)'; \
 	else \
 		echo "Virtual environment not found. Using system Python..."; \
-		bash -c "set -a && [ -f .env ] && source .env && set +a && python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),) $(if $(TITLE),--title \"$(TITLE)\",) $(if $(RUN_TITLE),--run-title \"$(RUN_TITLE)\",)"; \
+		bash -c 'saved_model_config_modules="$(MODEL_CONFIG_MODULES)"; saved_model_paths="$(MODEL_PATHS)"; saved_giotto_path="$(GIOTTO_LONGT5_MODEL_PATH)"; saved_giotto_path_alt="$(GIOTTO_MODEL_PATH)"; saved_giotto_legacy_path="$(GIOTTI_LONGT5_MODEL_PATH)"; saved_giotto_legacy_path_alt="$(GIOTTI_MODEL_PATH)"; saved_arc_data_path="$(ARC_DATA_PATH)"; saved_data_path="$(DATA_PATH)"; set -a && [ -f .env ] && source .env && set +a && [ -n "$$saved_model_config_modules" ] && export MODEL_CONFIG_MODULES="$$saved_model_config_modules"; [ -n "$$saved_model_paths" ] && export MODEL_PATHS="$$saved_model_paths"; [ -n "$$saved_arc_data_path" ] && export ARC_DATA_PATH="$$saved_arc_data_path"; [ -n "$$saved_data_path" ] && export DATA_PATH="$$saved_data_path"; giotto_path="$$saved_giotto_path"; [ -z "$$giotto_path" ] && giotto_path="$$saved_giotto_legacy_path"; giotto_path_alt="$$saved_giotto_path_alt"; [ -z "$$giotto_path_alt" ] && giotto_path_alt="$$saved_giotto_legacy_path_alt"; [ -n "$$giotto_path" ] && export GIOTTO_LONGT5_MODEL_PATH="$$giotto_path"; [ -n "$$giotto_path_alt" ] && export GIOTTO_MODEL_PATH="$$giotto_path_alt"; python3 -m src.main_implicit_grid_search --report-prefix implicit_grid_search_report $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),) $(if $(TITLE),--title "$(TITLE)",) $(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",)'; \
 	fi
+
+grid-nvarc-qwen:
+	@echo "Running NVARC Qwen grid search..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash scripts/run_with_preserved_env.sh test .venv/bin/python3 scripts/nvarc_qwen_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs "$(TRAIN_AUGS)",) \
+			$(if $(EVAL_AUGS),--eval-augs "$(EVAL_AUGS)",) \
+			$(if $(DFS),--dfs-min-prob "$(DFS)",) \
+			$(if $(AUG_MODES),--internal-aug-modes "$(AUG_MODES)",) \
+			$(if $(GROUP_SIZES),--group-sizes "$(GROUP_SIZES)",) \
+			$(if $(RERANK),--rerank-candidates "$(RERANK)",); \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash scripts/run_with_preserved_env.sh test python3 scripts/nvarc_qwen_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs "$(TRAIN_AUGS)",) \
+			$(if $(EVAL_AUGS),--eval-augs "$(EVAL_AUGS)",) \
+			$(if $(DFS),--dfs-min-prob "$(DFS)",) \
+			$(if $(AUG_MODES),--internal-aug-modes "$(AUG_MODES)",) \
+			$(if $(GROUP_SIZES),--group-sizes "$(GROUP_SIZES)",) \
+			$(if $(RERANK),--rerank-candidates "$(RERANK)",); \
+	fi
+
+grid-nvarc-qwen-decode:
+	@echo "Running NVARC Qwen internal decode-mode grid search..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash scripts/run_with_preserved_env.sh test .venv/bin/python3 scripts/nvarc_qwen_decode_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(GROUP_SIZES),--group-sizes "$(GROUP_SIZES)",) \
+			$(if $(MODES),--decode-modes "$(MODES)",) \
+			$(if $(BEAM_SIZE),--beam-size $(BEAM_SIZE),) \
+			$(if $(RETURN_SEQS),--return-sequences $(RETURN_SEQS),) \
+			$(if $(RERANK),--rerank-candidates $(RERANK),) \
+			$(if $(DFS),--dfs-min-prob $(DFS),); \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash scripts/run_with_preserved_env.sh test python3 scripts/nvarc_qwen_decode_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(GROUP_SIZES),--group-sizes "$(GROUP_SIZES)",) \
+			$(if $(MODES),--decode-modes "$(MODES)",) \
+			$(if $(BEAM_SIZE),--beam-size $(BEAM_SIZE),) \
+			$(if $(RETURN_SEQS),--return-sequences $(RETURN_SEQS),) \
+			$(if $(RERANK),--rerank-candidates $(RERANK),) \
+			$(if $(DFS),--dfs-min-prob $(DFS),); \
+	fi
+
+grid-nvarc-qwen-single-task-lr-lora:
+	@echo "Running NVARC Qwen legacy single-task LR/LoRA grid search..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash scripts/run_with_preserved_env.sh test .venv/bin/python3 scripts/nvarc_qwen_single_task_lr_lora_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(LRS),--learning-rates "$(LRS)",) \
+			$(if $(LORA_PAIRS),--lora-pairs "$(LORA_PAIRS)",) \
+			$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
+			$(if $(ALLOW_REPEATS),--allow-repeats,); \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash scripts/run_with_preserved_env.sh test python3 scripts/nvarc_qwen_single_task_lr_lora_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(LRS),--learning-rates "$(LRS)",) \
+			$(if $(LORA_PAIRS),--lora-pairs "$(LORA_PAIRS)",) \
+			$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
+			$(if $(ALLOW_REPEATS),--allow-repeats,); \
+	fi
+
+grid-nvarc-qwen-single-task-followup:
+		@echo "Running NVARC Qwen follow-up single-task profile search..."
+		@if [ -f ".venv/bin/python3" ]; then \
+			echo "Using virtual environment with compatible transformers version..."; \
+			bash scripts/run_with_preserved_env.sh test .venv/bin/python3 scripts/nvarc_qwen_single_task_followup_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+				$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+				$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+				$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+				$(if $(RESUME_REPORT),--resume-report "$(RESUME_REPORT)",) \
+				$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
+				$(if $(ALLOW_REPEATS),--allow-repeats,); \
+		else \
+			echo "Virtual environment not found. Using system Python..."; \
+			bash scripts/run_with_preserved_env.sh test python3 scripts/nvarc_qwen_single_task_followup_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+				$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+				$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+				$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+				$(if $(RESUME_REPORT),--resume-report "$(RESUME_REPORT)",) \
+				$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
+				$(if $(ALLOW_REPEATS),--allow-repeats,); \
+		fi
+
+grid-nvarc-qwen-single-task-inference:
+	@echo "Running NVARC Qwen single-task inference sweep..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash scripts/run_with_preserved_env.sh test .venv/bin/python3 scripts/nvarc_qwen_single_task_inference_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(RESUME_REPORT),--resume-report "$(RESUME_REPORT)",) \
+			$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
+			$(if $(ALLOW_REPEATS),--allow-repeats,); \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash scripts/run_with_preserved_env.sh test python3 scripts/nvarc_qwen_single_task_inference_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(RESUME_REPORT),--resume-report "$(RESUME_REPORT)",) \
+			$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
+			$(if $(ALLOW_REPEATS),--allow-repeats,); \
+	fi
+
+grid-nvarc-qwen-single-task-joint:
+	@echo "Running NVARC Qwen single-task joint train+inference sweep..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash scripts/run_with_preserved_env.sh test .venv/bin/python3 scripts/nvarc_qwen_single_task_joint_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(RESUME_REPORT),--resume-report "$(RESUME_REPORT)",) \
+			$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
+			$(if $(ALLOW_REPEATS),--allow-repeats,); \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash scripts/run_with_preserved_env.sh test python3 scripts/nvarc_qwen_single_task_joint_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(RESUME_REPORT),--resume-report "$(RESUME_REPORT)",) \
+			$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
+			$(if $(ALLOW_REPEATS),--allow-repeats,); \
+	fi
+
+setup-colab-nvarc-sweeps:
+	@echo "Bootstrapping Colab runtime for NVARC sweeps..."
+	@python3 scripts/setup_colab_nvarc_sweeps.py $(ARGS)
+
+grid-nvarc-qwen-notebook-vllm:
+	@echo "Running NVARC Qwen notebook-global vLLM grid search..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash scripts/run_with_preserved_env.sh test .venv/bin/python3 scripts/nvarc_qwen_notebook_vllm_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(GROUP_SIZES),--group-sizes "$(GROUP_SIZES)",) \
+			$(if $(MODES),--modes "$(MODES)",) \
+			$(if $(NUM_GUESSES),--num-guesses $(NUM_GUESSES),) \
+			$(if $(RERANK),--rerank-candidates $(RERANK),) \
+			$(if $(RERANK_AUG_LIMIT),--rerank-aug-limit $(RERANK_AUG_LIMIT),) \
+			$(if $(RERANK_SCORE_BATCH),--rerank-score-batch-size $(RERANK_SCORE_BATCH),); \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash scripts/run_with_preserved_env.sh test python3 scripts/nvarc_qwen_notebook_vllm_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
+			$(if $(GROUP_SIZES),--group-sizes "$(GROUP_SIZES)",) \
+			$(if $(MODES),--modes "$(MODES)",) \
+			$(if $(NUM_GUESSES),--num-guesses $(NUM_GUESSES),) \
+			$(if $(RERANK),--rerank-candidates $(RERANK),) \
+			$(if $(RERANK_AUG_LIMIT),--rerank-aug-limit $(RERANK_AUG_LIMIT),) \
+			$(if $(RERANK_SCORE_BATCH),--rerank-score-batch-size $(RERANK_SCORE_BATCH),); \
+	fi
+
+grid-nvarc-qwen-hard-vs-control:
+	@echo "Running NVARC Qwen hard-vs-control comparison..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash scripts/run_with_preserved_env.sh test .venv/bin/python3 scripts/nvarc_qwen_hard_vs_control.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(REPORT_PREFIX_BASE),--report-prefix-base "$(REPORT_PREFIX_BASE)",) \
+			$(if $(TITLE),--title-base "$(TITLE)",) \
+			$(if $(TASK_IDS),--hard-task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--sampled-universe-size $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(CONTROL_SEED),--control-seed $(CONTROL_SEED),) \
+			$(if $(CONTROL_SIZE),--control-size $(CONTROL_SIZE),) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs "$(TRAIN_AUGS)",) \
+			$(if $(EVAL_AUGS),--eval-augs "$(EVAL_AUGS)",) \
+			$(if $(DFS),--dfs-min-prob "$(DFS)",) \
+			$(if $(AUG_MODES),--internal-aug-modes "$(AUG_MODES)",) \
+			$(if $(GROUP_SIZES),--group-sizes "$(GROUP_SIZES)",) \
+			$(if $(RERANK),--rerank-candidates "$(RERANK)",); \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash scripts/run_with_preserved_env.sh test python3 scripts/nvarc_qwen_hard_vs_control.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(REPORT_PREFIX_BASE),--report-prefix-base "$(REPORT_PREFIX_BASE)",) \
+			$(if $(TITLE),--title-base "$(TITLE)",) \
+			$(if $(TASK_IDS),--hard-task-ids "$(TASK_IDS)",) \
+			$(if $(TASKS),--sampled-universe-size $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(CONTROL_SEED),--control-seed $(CONTROL_SEED),) \
+			$(if $(CONTROL_SIZE),--control-size $(CONTROL_SIZE),) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(TRAIN_AUGS),--train-augs "$(TRAIN_AUGS)",) \
+			$(if $(EVAL_AUGS),--eval-augs "$(EVAL_AUGS)",) \
+			$(if $(DFS),--dfs-min-prob "$(DFS)",) \
+			$(if $(AUG_MODES),--internal-aug-modes "$(AUG_MODES)",) \
+			$(if $(GROUP_SIZES),--group-sizes "$(GROUP_SIZES)",) \
+			$(if $(RERANK),--rerank-candidates "$(RERANK)",); \
+	fi
+
+grid-codet5-nvarc:
+	@echo "Running CodeT5 Small standard-vs-NVARC grid search..."
+	@PYTHONPATH=. bash -c 'set -a && [ -f .env ] && source .env && set +a; [ -n "$(TASKS)" ] && export TEST_MODE_NUM_TASKS=$(TASKS) || true; [ -n "$(TEST)" ] && export TEST_MODE=true || true; python3 scripts/codet5_nvarc_grid_search.py $(if $(DRY),--dry-run,) $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),)'
+
+grid-codet5-nvarc-grouped:
+	@echo "Running CodeT5 Small grouped NVARC notebook grid search..."
+	@PYTHONPATH=. bash -c 'set -a && [ -f .env ] && source .env && set +a; python3 scripts/codet5_nvarc_grouped_grid_search.py $(if $(DRY),--dry-run,) $(if $(MAX),--max-combinations $(MAX),) $(if $(REPEAT),--repeat $(REPEAT),) $(if $(TASKS),--num-tasks $(TASKS),) $(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) $(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) $(if $(TRAIN_AUGS),--train-augs "$(TRAIN_AUGS)",) $(if $(EVAL_AUGS),--eval-augs "$(EVAL_AUGS)",) $(if $(GROUP_SIZES),--group-sizes "$(GROUP_SIZES)",)'
 
 # Scaling experiment menu entry point
 scaling-menu:

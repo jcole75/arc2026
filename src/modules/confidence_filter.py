@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterable
 
 import numpy as np
 
-from .config import MIN_VOTES_AMBIGUOUS, MIN_VOTES_SINGLE_PRED, Z_SCORE_THRESHOLD
+from .config import CONFIDENCE_FILTER_USE_SOLUTIONS, MIN_VOTES_AMBIGUOUS, MIN_VOTES_SINGLE_PRED, Z_SCORE_THRESHOLD
 from .grid_utils import is_valid_prediction
 from .scoring import get_solutions_path, load_solutions
 
@@ -261,7 +261,7 @@ def apply_confidence_filter(
     # Optional: load solutions for accuracy stats & colored displays
     filter_stats = None
     solutions = None
-    if data_path:
+    if data_path and CONFIDENCE_FILTER_USE_SOLUTIONS:
         spath = get_solutions_path(data_path)
         if spath:
             solutions = load_solutions(spath)

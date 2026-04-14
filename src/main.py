@@ -4,6 +4,12 @@
 import sys
 import time
 
+# Import unsloth_compat before any other modules to apply patches early
+try:
+    from .modules import unsloth_compat as _
+except Exception:
+    pass
+
 from .modules.config import SUBMISSION_PATH
 from .modules.pipeline_orchestrator import (
     finalize_pipeline,

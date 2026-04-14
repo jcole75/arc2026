@@ -106,6 +106,17 @@ def _resolve_model_path() -> str:
 
 MODEL_PATH = _resolve_model_path()
 DEFAULT_ACTIVE = False
+_DEFAULT_MAX_LENGTH = _env_int("NVARC_MAX_SEQ_LENGTH", 3072)
+# Match the original notebook's QwenFormatter.max_new_tokens() budget.
+_DEFAULT_MAX_GENERATION_LENGTH = _env_int("NVARC_MAX_GENERATION_LENGTH", 931)
+_DEFAULT_MAX_INPUT_LENGTH = _env_int(
+    "NVARC_MAX_INPUT_LENGTH",
+    max(256, _DEFAULT_MAX_LENGTH - _DEFAULT_MAX_GENERATION_LENGTH),
+)
+_DEFAULT_MAX_TARGET_LENGTH = _env_int(
+    "NVARC_MAX_TARGET_LENGTH",
+    _DEFAULT_MAX_GENERATION_LENGTH,
+)
 
 MODEL_CONFIG: dict[str, Any] = {
     "general": {
@@ -113,12 +124,15 @@ MODEL_CONFIG: dict[str, Any] = {
         "airv_enabled": True,
         "ttt_enabled": True,
         "fast_backend": str(_env_lookup("NVARC_FAST_BACKEND") or "unsloth").strip().lower(),
+        # The notebook-faithful runner is currently the stable high-performing path for this model.
+        "use_notebook_runner": _env_bool("NVARC_USE_NOTEBOOK_RUNNER", True),
+        "enable_embed_lora": _env_bool("NVARC_ENABLE_EMBED_LORA", False),
         "prompt_format": "nvarc_chat",
         "output_label": "",
-        "max_length": 3072,
-        "max_input_length": 2500,
-        "max_target_length": 500,
-        "max_generation_length": 500,
+        "max_length": _DEFAULT_MAX_LENGTH,
+        "max_input_length": _DEFAULT_MAX_INPUT_LENGTH,
+        "max_target_length": _DEFAULT_MAX_TARGET_LENGTH,
+        "max_generation_length": _DEFAULT_MAX_GENERATION_LENGTH,
         "enable_token_filtering": True,
         "bitsandbytes": {
             "enabled": True,
@@ -137,23 +151,27 @@ MODEL_CONFIG: dict[str, Any] = {
     },
     "training": {
         "self_ensemble_count": env_mod.SE,
-        "task_group_size": env_mod.GROUP_SIZE,
+        "task_group_size": _env_int("NVARC_TASK_GROUP_SIZE", 1),
         "model_averaging": False,
-        "learning_rate": _env_float("NVARC_LEARNING_RATE", 2e-5),
+        "learning_rate": _env_float("NVARC_LEARNING_RATE", 5e-6),
         "weight_decay": _env_float("NVARC_WEIGHT_DECAY", 0.0),
         "optimizer": _env_optimizer("NVARC_OPTIM", "adamw"),
         "lr_scheduler_type": _env_scheduler("NVARC_LR_SCHEDULER_TYPE", "cosine"),
         "num_train_epochs": 1,
-        "train_batch_size": 1,
+        "train_batch_size": _env_int("NVARC_TRAIN_BATCH_SIZE", 1),
         "per_device_train_batch_size": 1,
-        "gradient_accumulation_steps": 1,
+        "gradient_accumulation_steps": _env_int("NVARC_GRADIENT_ACCUMULATION_STEPS", 1),
+        "num_processes": _env_int("NVARC_TRAIN_NUM_PROCESSES", 0) or None,
+        "seed": _env_int("NVARC_SEED", 42),
         "gradient_checkpointing": _env_bool("NVARC_USE_GRADIENT_CHECKPOINTING", True),
+        "nvarc_use_notebook_aug_counts": _env_bool("NVARC_USE_NOTEBOOK_AUG_COUNTS", True),
+        "nvarc_notebook_train_augs": _env_int("NVARC_TRAIN_AUGS", 8),
         "use_bf16": False,
         "use_fp16": False,
-        "max_length": 3072,
+        "max_length": _DEFAULT_MAX_LENGTH,
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         "logging_steps": 10,
-        "warmup_ratio": 0.1,
+        "warmup_ratio": 0.0,
         "dataloader_num_workers": 0,
         "save_steps": 2000,
         "save_strategy": "no",
@@ -168,7 +186,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "lora": {
             "enabled": True,
             "r": _env_int("NVARC_LORA_R", 64),
-            "alpha": _env_float("NVARC_LORA_ALPHA", 64.0),
+            "alpha": _env_float("NVARC_LORA_ALPHA", 128.0),
             "dropout": _env_float("NVARC_LORA_DROPOUT", 0.0),
             "bias": "none",
             "task_type": "causal_lm",
@@ -193,20 +211,28 @@ MODEL_CONFIG: dict[str, Any] = {
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
-        "max_length": 2500,
-        "max_generation_length": 500,
+        "max_length": _DEFAULT_MAX_LENGTH,
+        "max_generation_length": _DEFAULT_MAX_GENERATION_LENGTH,
         "generation_mode": str(_env_lookup("NVARC_GENERATION_MODE") or "nvarc_notebook_dfs").strip().lower(),
         "dfs_min_prob": _env_float("NVARC_NOTEBOOK_DFS_MIN_PROB", 0.2),
         "nvarc_notebook_rerank_enabled": _env_bool("NVARC_NOTEBOOK_RERANK_ENABLED", True),
         "nvarc_notebook_rerank_candidates": _env_int("NVARC_NOTEBOOK_RERANK_CANDIDATES", 4),
+        "nvarc_notebook_rerank_aug_limit": _env_int("NVARC_NOTEBOOK_RERANK_AUG_LIMIT", 0),
+        "nvarc_notebook_rerank_score_batch_size": _env_int("NVARC_NOTEBOOK_RERANK_SCORE_BATCH_SIZE", 16),
         "nvarc_notebook_num_guesses": _env_int("NVARC_NOTEBOOK_NUM_GUESSES", 2),
+        "nvarc_notebook_global_inference_backend": str(
+            _env_lookup("NVARC_GLOBAL_INFERENCE_BACKEND") or "vllm"
+        ).strip().lower(),
         "nvarc_notebook_selection_algorithm": str(
             _env_lookup("NVARC_NOTEBOOK_SELECTION_ALGORITHM") or "score_kgmon"
         ).strip().lower(),
+        "nvarc_use_notebook_aug_counts": _env_bool("NVARC_USE_NOTEBOOK_AUG_COUNTS", True),
+        "nvarc_notebook_eval_augs": _env_int("NVARC_EVAL_AUGS", 2),
+        "disable_unsloth_import": _env_bool("NVARC_DISABLE_UNSLOTH_INFERENCE_IMPORT", False),
         "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
-        "use_mixed_precision_inference": True,
+        "use_mixed_precision_inference": _env_bool("NVARC_USE_MIXED_PRECISION_INFERENCE", False),
         "preview_interval_batches": 5,
         "preview_max_samples": 1,
         "preview_show_terminal_grid": True,

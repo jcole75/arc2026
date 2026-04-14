@@ -17,6 +17,8 @@ DEFAULT_ACCELERATOR = "NvidiaTeslaT4"
 DEFAULT_MACHINE_SHAPE = "NvidiaTeslaT4"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
 DEFAULT_MODEL_SOURCE = "sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1"
+DEFAULT_NVARC_WHEELHOUSE_DATASET = "jcole75/arc2026-nvarc-wheelhouse"
+DEFAULT_P100_WHEELHOUSE_DATASET = "jcole75/arc2026-p100-wheelhouse"
 
 
 def parse_args() -> argparse.Namespace:
@@ -47,6 +49,10 @@ def main() -> int:
         DEFAULT_COMPETITION_SOURCE,
         "--model-source",
         DEFAULT_MODEL_SOURCE,
+        "--dataset-source",
+        DEFAULT_NVARC_WHEELHOUSE_DATASET,
+        "--dataset-source",
+        DEFAULT_P100_WHEELHOUSE_DATASET,
         "--machine-shape",
         DEFAULT_MACHINE_SHAPE,
         "--no-default-datasets",

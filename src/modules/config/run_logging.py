@@ -131,6 +131,7 @@ class RunLogger:
             "test_mode": env_mod.TEST_MODE,
             "config": {
                 "test_mode_num_tasks": env_mod.TEST_MODE_NUM_TASKS,
+                "test_mode_sample_seed": env_mod.TEST_MODE_SAMPLE_SEED,
                 "test_mode_ttt_items": env_mod.TEST_MODE_TTT_ITEMS,
                 "test_mode_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS,
                 "global_ttt_enabled": env_mod.GLOBAL_TTT_ENABLED,
@@ -143,6 +144,7 @@ class RunLogger:
             },
             "models": [],
             "task_stats": {},
+            "task_coverage": {},
             "overall_stats": {},
             "scoring_results": {},
             "session": {},
@@ -343,6 +345,10 @@ class RunLogger:
 
     def log_task_stats(self, task_stats: dict[str, Any]):
         self.data["task_stats"] = task_stats
+        self._save()
+
+    def log_task_coverage(self, task_coverage: dict[str, Any]):
+        self.data["task_coverage"] = task_coverage
         self._save()
 
     def log_overall_stats(self, overall_stats: dict[str, Any]):

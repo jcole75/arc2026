@@ -20,6 +20,7 @@ import copy
 import importlib
 import json
 import os
+import sys
 import time
 import traceback
 from typing import Any
@@ -48,6 +49,72 @@ def _format_run_title(template: str, metadata: dict[str, Any]) -> str:
         return template
 
 
+def _reset_runtime_state_for_grid_search() -> None:
+    fresh_start = time.time()
+    try:
+        config_mod._env.START_TIME = fresh_start
+    except Exception:
+        pass
+    config_mod.START_TIME = fresh_start
+
+    # Some worker helpers import these values by name at module import time, so update
+    # already-imported modules in place before each combination starts.
+    for module_name in (
+        "src.modules.distributed_executor",
+        "src.modules.pipeline_orchestrator",
+        "src.modules.config.run_logging",
+    ):
+        module = importlib.import_module(module_name) if module_name in sys.modules else None
+        if module is None:
+            continue
+        if hasattr(module, "START_TIME"):
+            setattr(module, "START_TIME", fresh_start)
+        if hasattr(module, "TOTAL_TIME"):
+            setattr(module, "TOTAL_TIME", config_mod.TOTAL_TIME)
+        if hasattr(module, "BUFFER_TIME"):
+            setattr(module, "BUFFER_TIME", config_mod.BUFFER_TIME)
+
+
+def _extract_grid_score_from_stats(cached_stats: dict[str, Any]) -> dict[str, Any]:
+    """Normalize scoring stats for grid-search reporting.
+
+    Grid-search comparisons should use attempted-task metrics so a constrained
+    test run is not diluted by the full solution file coverage. Fall back to
+    legacy overall metrics if attempted-task fields are unavailable.
+    """
+    attempted_tasks = cached_stats.get("attempted_tasks")
+    total_tasks = cached_stats.get("total_tasks")
+
+    if attempted_tasks is not None:
+        return {
+            "top1_score": cached_stats.get("attempted_top1_score", 0.0),
+            "top2_score": cached_stats.get("attempted_top2_score", 0.0),
+            "top_max_score": cached_stats.get("attempted_top_max_score", 0.0),
+            "pixel_acc_top1": cached_stats.get("attempted_pixel_accuracy_top1", 0.0),
+            "pixel_acc_top2": cached_stats.get("attempted_pixel_accuracy_top2", 0.0),
+            "num_test_cases": attempted_tasks,
+            "attempted_tasks": attempted_tasks,
+            "total_tasks": total_tasks,
+            "attempted_percentage": cached_stats.get("attempted_percentage"),
+            "avg_correct_position": cached_stats.get("average_correct_answer_position"),
+            "median_correct_position": cached_stats.get("median_correct_answer_position"),
+        }
+
+    return {
+        "top1_score": cached_stats.get("overall_top1_score", 0.0),
+        "top2_score": cached_stats.get("overall_top2_score", 0.0),
+        "top_max_score": cached_stats.get("overall_top_max_score", 0.0),
+        "pixel_acc_top1": cached_stats.get("overall_pixel_accuracy_top1", 0.0),
+        "pixel_acc_top2": cached_stats.get("overall_pixel_accuracy_top2", 0.0),
+        "num_test_cases": total_tasks or 0,
+        "attempted_tasks": total_tasks or 0,
+        "total_tasks": total_tasks,
+        "attempted_percentage": None,
+        "avg_correct_position": cached_stats.get("average_correct_answer_position"),
+        "median_correct_position": cached_stats.get("median_correct_answer_position"),
+    }
+
+
 def run_single_combination(
     expanded_settings: dict[str, Any],
     combination_id: int,
@@ -57,11 +124,16 @@ def run_single_combination(
     """Run one configuration combination, returning metadata dict."""
     # Backup original
     original = copy.deepcopy(config_mod.MODEL_SETTINGS)
+    original_model_paths = list(getattr(config_mod, "MODEL_PATHS", []))
     original_aug = copy.deepcopy(config_mod.AUGMENTATION_CONFIG)
     original_title = getattr(config_mod, "RUN_TITLE", None)
+    original_model_paths_env = os.environ.get("MODEL_PATHS")
     config_mod.MODEL_SETTINGS.clear()
     for k, v in expanded_settings.items():
         config_mod.MODEL_SETTINGS[k] = v
+    if hasattr(config_mod, "MODEL_PATHS"):
+        config_mod.MODEL_PATHS[:] = list(expanded_settings.keys())
+    os.environ["MODEL_PATHS"] = ",".join(str(path) for path in expanded_settings.keys())
     if aug_settings is not None:
         # Mutate in place to preserve references held by other modules
         config_mod.AUGMENTATION_CONFIG.clear()
@@ -88,7 +160,9 @@ def run_single_combination(
     score = None
     ttrl = None
     submission_path = None
+    task_stats_for_run: dict[str, Any] | None = None
     try:
+        _reset_runtime_state_for_grid_search()
         # Reload main to ensure fresh globals inside main module if needed
         main_module = importlib.import_module("src.main")
         importlib.reload(main_module)
@@ -101,16 +175,7 @@ def run_single_combination(
         # Get scores directly from config (set by scoring module during pipeline run)
         cached_stats = getattr(config_mod, "_LAST_OVERALL_STATS", None)
         if cached_stats:
-            score = {
-                "top1_score": cached_stats.get("overall_top1_score", 0.0),
-                "top2_score": cached_stats.get("overall_top2_score", 0.0),
-                "top_max_score": cached_stats.get("overall_top_max_score", 0.0),
-                "pixel_acc_top1": cached_stats.get("overall_pixel_accuracy_top1", 0.0),
-                "pixel_acc_top2": cached_stats.get("overall_pixel_accuracy_top2", 0.0),
-                "num_test_cases": cached_stats.get("total_tasks", 0),
-                "avg_correct_position": cached_stats.get("average_correct_answer_position"),
-                "median_correct_position": cached_stats.get("median_correct_answer_position"),
-            }
+            score = _extract_grid_score_from_stats(cached_stats)
             # Clear for next run
             config_mod._LAST_OVERALL_STATS = None
 
@@ -124,6 +189,48 @@ def run_single_combination(
             run_meta_run_title = log_summary.get("run_title") or run_meta_run_title
             submission_path = log_summary.get("submission_path", submission_path)
             augmentation_stats = log_summary.get("augmentation_stats")
+            task_stats = log_summary.get("task_stats")
+            task_coverage = log_summary.get("task_coverage")
+            if isinstance(task_stats, dict):
+                task_stats_for_run = task_stats
+                if isinstance(score, dict):
+                    loaded_tasks = task_stats.get("total_tasks_loaded")
+                    attempted_tasks = int(score.get("attempted_tasks") or score.get("num_test_cases") or 0)
+                    if loaded_tasks is not None:
+                        score["loaded_tasks"] = loaded_tasks
+                        score["unattempted_tasks"] = max(0, int(loaded_tasks) - attempted_tasks)
+                    loaded_task_keys = task_stats.get("loaded_task_keys")
+                    if isinstance(loaded_task_keys, list):
+                        score["loaded_task_keys"] = list(loaded_task_keys)
+                    loaded_challenge_ids = task_stats.get("loaded_challenge_ids")
+                    if isinstance(loaded_challenge_ids, list):
+                        score["loaded_challenge_ids"] = list(loaded_challenge_ids)
+                    score["top1_solved_tasks"] = int(round(float(score.get("top1_score") or 0.0) * attempted_tasks))
+                    score["top2_solved_tasks"] = int(round(float(score.get("top2_score") or 0.0) * attempted_tasks))
+                    score["top_max_solved_tasks"] = int(round(float(score.get("top_max_score") or 0.0) * attempted_tasks))
+            if isinstance(task_coverage, dict) and isinstance(score, dict):
+                for key in (
+                    "attempted_task_ids",
+                    "unattempted_task_ids",
+                    "unattempted_task_details",
+                    "unattempted_reason_summary",
+                    "incorrect_task_ids",
+                    "top1_solved_tasks",
+                    "top1_solved_task_ids",
+                    "top1_incorrect_tasks",
+                    "top1_incorrect_task_ids",
+                    "top2_solved_tasks",
+                    "top2_solved_task_ids",
+                    "top2_incorrect_tasks",
+                    "top2_incorrect_task_ids",
+                    "top_max_solved_tasks",
+                    "top_max_solved_task_ids",
+                    "top_max_incorrect_tasks",
+                    "top_max_incorrect_task_ids",
+                ):
+                    value = task_coverage.get(key)
+                    if value is not None:
+                        score[key] = value
             if isinstance(augmentation_stats, dict):
                 ttrl_stats = augmentation_stats.get("ttrl_after_vote")
                 if isinstance(ttrl_stats, dict):
@@ -141,10 +248,16 @@ def run_single_combination(
         config_mod.MODEL_SETTINGS.clear()
         for k, v in original.items():
             config_mod.MODEL_SETTINGS[k] = v
+        if hasattr(config_mod, "MODEL_PATHS"):
+            config_mod.MODEL_PATHS[:] = original_model_paths
         # Restore augmentation config
         config_mod.AUGMENTATION_CONFIG.clear()
         for k, v in original_aug.items():
             config_mod.AUGMENTATION_CONFIG[k] = v
+        if original_model_paths_env is None:
+            os.environ.pop("MODEL_PATHS", None)
+        else:
+            os.environ["MODEL_PATHS"] = original_model_paths_env
         if run_title is not None:
             if original_title is not None:
                 config_mod.RUN_TITLE = original_title
@@ -160,6 +273,7 @@ def run_single_combination(
         "score": score,
         "ttrl_after_vote": ttrl,
         "submission_path": submission_path,
+        "task_stats": task_stats_for_run,
         "error": error,
         "run_id": run_meta_run_id,
         "run_title": run_meta_run_title,
@@ -326,7 +440,14 @@ def main():
             f"{scores.get('pixel_acc_top2', 0):.4f} | "
             f"Pixel Acc (Top-1): {scores.get('pixel_acc_top1', 0):.4f}"
         )
-        print(f"   Test Cases: {scores.get('num_test_cases', 0)} | Params: {best['parameters_used']}")
+        num_cases = scores.get("num_test_cases", 0)
+        total_cases = scores.get("total_tasks")
+        attempted_percentage = scores.get("attempted_percentage")
+        if total_cases and attempted_percentage is not None:
+            case_summary = f"{num_cases}/{total_cases} attempted ({attempted_percentage:.1f}%)"
+        else:
+            case_summary = str(num_cases)
+        print(f"   Test Cases: {case_summary} | Params: {best['parameters_used']}")
         if best.get('run_title'):
             print(f"   Run Title: {best['run_title']}")
         if best.get('run_id'):

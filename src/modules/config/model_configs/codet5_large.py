@@ -8,6 +8,7 @@ from ..model_common import (
     MIN_VOTES_AMBIGUOUS,
     MIN_VOTES_SINGLE_PRED,
     Z_SCORE_THRESHOLD,
+    apply_unsloth_config_defaults,
 )
 
 
@@ -19,9 +20,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "max_input_length": 2900,
-        "max_target_length": 600,
-        "max_generation_length": 600,
+        "max_input_length": 2100,
+        "max_target_length": 550,
+        "max_generation_length": 550,
         "enable_token_filtering": True,
         "tokenizer_dropout": {
             "train": {"enabled": True, "rate": 0.2, "apply_to_labels": False},
@@ -37,7 +38,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
-        "use_bf16": True,
+        "use_bf16": False,
         "use_fp16": False,
         "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
         "mini_lr_grid": {
@@ -116,7 +117,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_swp": False,
         "swp_scale": 0.1,
         "swp_step_interval": 1,
-        "swp_apply_at_start": True,
+        "swp_apply_at_start": False,
         "refine": {
             "enabled": False,
             "mode": "span_corruption",
@@ -141,9 +142,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 5 if not env_mod.USE_FLAX else 9,
-        "num_beams": 4,
-        "num_return_sequences": 4,
+        "eval_batch_size": 7 if not env_mod.USE_FLAX else 9,
+        "num_beams": 2,
+        "num_return_sequences": 2,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
@@ -201,3 +202,5 @@ MODEL_CONFIG: dict[str, Any] = {
         "airv_last_cycle_only": False,
     },
 }
+
+apply_unsloth_config_defaults(MODEL_CONFIG, env_mod)

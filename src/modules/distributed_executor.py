@@ -1,4 +1,5 @@
 import ast
+from collections import deque
 import heapq
 import json
 import math
@@ -40,6 +41,52 @@ from .grid_utils import makeprompt, prompt_style_uses_compact_suffix
 from .refine_utils import ensure_general_prompt_prefix
 
 
+def _effective_runtime_buffer_seconds() -> float:
+    total = max(0.0, float(TOTAL_TIME))
+    requested = max(0.0, float(BUFFER_TIME))
+    if total <= 0.0:
+        return 0.0
+    if total <= 2.0 * 60.0 * 60.0:
+        max_safe_buffer = max(30.0, min(total * 0.15, 10.0 * 60.0))
+    else:
+        min_runtime_window = max(5.0 * 60.0, min(total * 0.10, 30.0 * 60.0))
+        max_safe_buffer = max(0.0, total - min_runtime_window)
+    return min(requested, max_safe_buffer)
+
+
+def _remaining_runtime_seconds() -> float:
+    elapsed = max(0.0, time.time() - float(START_TIME))
+    return max(0.0, float(TOTAL_TIME) - elapsed - _effective_runtime_buffer_seconds())
+
+
+def _compute_subprocess_timeout(*, min_seconds: int, reserve_seconds: int) -> int:
+    available = _remaining_runtime_seconds()
+    if available <= 5.0:
+        return 5
+    if available > float(min_seconds + reserve_seconds):
+        return max(min_seconds, int(available - float(reserve_seconds)))
+    return max(5, int(available - 5.0))
+
+
+def _coerce_timeout_limit(value: Any) -> int | None:
+    try:
+        if value in (None, "", False):
+            return None
+        resolved = int(float(value))
+    except Exception:
+        return None
+    return max(5, resolved)
+
+
+def _apply_timeout_caps(timeout: int, *limits: Any) -> int:
+    effective = max(5, int(timeout))
+    for limit in limits:
+        resolved = _coerce_timeout_limit(limit)
+        if resolved is not None:
+            effective = min(effective, resolved)
+    return max(5, effective)
+
+
 def get_torch_cuda_runtime_issue() -> str | None:
     if torch is None:
         return None
@@ -68,6 +115,30 @@ def get_torch_cuda_runtime_issue() -> str | None:
     except Exception:
         return None
     return None
+
+
+def _single_process_cuda_visible_devices(
+    *,
+    num_processes: int,
+    detected_gpu_count: int,
+    current_visible_devices: str | None,
+) -> str | None:
+    """Restrict single-process training to one visible GPU.
+
+    `accelerate --num_processes 1` does not hide extra GPUs by itself. When
+    multiple devices remain visible, Transformers may infer `n_gpu > 1` inside
+    the worker and inflate the effective train batch size despite a
+    per-device batch of 1. Returning a narrowed `CUDA_VISIBLE_DEVICES` keeps the
+    subprocess semantics aligned with the requested single-process run.
+    """
+    if int(num_processes or 0) != 1 or int(detected_gpu_count or 0) <= 1:
+        return None
+    raw = str(current_visible_devices or "").strip()
+    if raw:
+        parts = [part.strip() for part in raw.split(",") if part.strip()]
+        if parts:
+            return parts[0]
+    return "0"
 
 
 def _get_prompt_prefixes(model_path: str) -> tuple[str, str]:
@@ -133,6 +204,7 @@ def _print_inference_runtime_overview(settings: dict[str, Any], num_workers: int
     print(f"  • Per-device batch size: {eval_bs}")
     print(f"  • Gradient accumulation: {grad_accum}")
     print(f"  • Global batch size: {global_batch} (workers={world})")
+    print(f"  • Worker timeout: {max(1, _coerce_int(settings.get('timeout'), 0) or 0)}s")
     print(f"  • Precision: {precision_desc}")
     if use_dynamic:
         token_desc = str(max_tokens) if max_tokens is not None else "auto"
@@ -179,8 +251,8 @@ def train_distributed_flax(
 ) -> dict[str, Any] | None:
     device_label = target_device.upper()
     print(f"Launching Flax training on {device_label} for {os.path.basename(model_path)}...")
-    elapsed = time.time() - START_TIME
-    timeout = max(300, TOTAL_TIME - elapsed - BUFFER_TIME - 60)
+    timeout = _compute_subprocess_timeout(min_seconds=300, reserve_seconds=30)
+    timeout = _apply_timeout_caps(timeout, train_args.get("runtime_budget_seconds"), train_args.get("timeout"))
 
     # Convert to CSV
     train_csv = os.path.join("/kaggle/working", "tpu_train_data.csv")
@@ -380,9 +452,20 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
     world_size = torch.cuda.device_count() if torch else 0
     num_procs = train_args.get("num_processes", world_size or 1)
     print(f"Launching training on {num_procs} GPU process(es) for {os.path.basename(model_path)}...")
-    elapsed = time.time() - START_TIME
-    timeout = max(300, TOTAL_TIME - elapsed - BUFFER_TIME - 120)
-    train_args["timeout"] = int(max(240, timeout - 60))
+    forced_visible_devices = _single_process_cuda_visible_devices(
+        num_processes=int(num_procs or 1),
+        detected_gpu_count=int(world_size or 0),
+        current_visible_devices=os.environ.get("CUDA_VISIBLE_DEVICES"),
+    )
+    if forced_visible_devices is not None:
+        print(
+            "Restricting single-process training visibility to "
+            f"CUDA_VISIBLE_DEVICES={forced_visible_devices} "
+            f"(detected {world_size} GPUs on host)."
+        )
+    timeout = _compute_subprocess_timeout(min_seconds=300, reserve_seconds=30)
+    timeout = _apply_timeout_caps(timeout, train_args.get("runtime_budget_seconds"), train_args.get("timeout"))
+    train_args["timeout"] = int(max(30, timeout - 15))
 
     if os.path.exists(TRAIN_DATA_DISK_PATH):
         shutil.rmtree(TRAIN_DATA_DISK_PATH, ignore_errors=True)
@@ -417,12 +500,16 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "1",
         "--machine_rank",
         "0",
+        "--dynamo_backend",
+        "no",
         ]
     )
 
     if train_args.get("use_mixed_precision"):
         mp_setting = "bf16" if (train_args.get("use_bf16") or torch.cuda.is_bf16_supported()) else "fp16"
-        cmd.extend(["--mixed_precision", mp_setting])
+    else:
+        mp_setting = "no"
+    cmd.extend(["--mixed_precision", mp_setting])
 
     cmd.extend(
         [script, "--model_path", model_path, "--train_data_path", TRAIN_DATA_DISK_PATH, "--reload_path", reload_path]
@@ -433,6 +520,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "use_mixed_precision",
         "use_bf16",
         "use_fp16",
+        "save_adapter_only",
         "use_torch_compile",
         "tokenizer_dropout_enabled",
         "tokenizer_dropout_apply_to_labels",
@@ -554,9 +642,12 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
             "TOKENIZERS_PARALLELISM": "false",
         }
     )
+    if forced_visible_devices is not None:
+        env["CUDA_VISIBLE_DEVICES"] = forced_visible_devices
 
     process = None
     metrics_data: dict[str, Any] | None = None
+    output_tail: deque[str] = deque(maxlen=80)
     try:
         process = subprocess.Popen(
             cmd,
@@ -569,11 +660,14 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
             universal_newlines=True,
         )
         for line in iter(process.stdout.readline, ""):
+            output_tail.append(line.rstrip("\n"))
             print(line, end="", flush=True)
         process.stdout.close()
         process.wait(timeout=timeout)
         if process.returncode != 0:
-            raise RuntimeError(f"Training failed with code {process.returncode}")
+            tail = "\n".join(output_tail).strip()
+            detail = f"\nRecent output:\n{tail}" if tail else ""
+            raise RuntimeError(f"Training failed with code {process.returncode}.{detail}")
         print("Training completed.")
     except subprocess.TimeoutExpired as err:
         print(f"Training timed out after {timeout}s.")
@@ -626,8 +720,8 @@ def predict_distributed_flax(
 ) -> dict[str, list[dict[str, Any]]]:
     device_label = target_device.upper()
     print(f"Launching Flax inference on {device_label} for {os.path.basename(model_path)}... Total keys: {len(keys)}")
-    elapsed = time.time() - START_TIME
-    timeout = max(120, TOTAL_TIME - elapsed - BUFFER_TIME - 60)
+    timeout = _compute_subprocess_timeout(min_seconds=120, reserve_seconds=15)
+    timeout = _apply_timeout_caps(timeout, settings.get("runtime_budget_seconds"), settings.get("timeout"))
     input_csv = "/kaggle/working/tpu_inference_input.csv"
     output_csv = "/kaggle/working/tpu_inference_output.csv"
 
@@ -825,11 +919,15 @@ def predict_distributed_gpu(
     num_workers = max(1, world_size)
     if settings.get("force_single_worker"):
         num_workers = 1
+    timeout = _compute_subprocess_timeout(min_seconds=120, reserve_seconds=15)
+    timeout = _apply_timeout_caps(timeout, settings.get("runtime_budget_seconds"), settings.get("timeout"))
+    try:
+        requested_timeout = int(settings.get("timeout", timeout))
+    except Exception:
+        requested_timeout = timeout
+    settings["timeout"] = max(5, min(requested_timeout, int(timeout)))
     print(f"Detected up to {num_workers} GPU worker(s) for {os.path.basename(model_path)}. Total keys: {len(keys)}")
     _print_inference_runtime_overview(settings, num_workers)
-    elapsed = time.time() - START_TIME
-    timeout = max(120, TOTAL_TIME - elapsed - BUFFER_TIME - 60)
-    settings["timeout"] = settings.get("timeout", int(timeout))
 
     valid_keys = [k for k in keys if k in infer_data]
     if not valid_keys:
@@ -925,6 +1023,11 @@ def predict_distributed_gpu(
         predictions = {k: v for k, v in out.items() if not (isinstance(k, str) and k.startswith("__"))}
         meta = {k: v for k, v in out.items() if isinstance(k, str) and k.startswith("__")}
         return predictions, meta
+
+    disable_unsloth_import = bool(settings.get("disable_unsloth_import"))
+    previous_unsloth_import_flag = os.environ.get("ARC_DISABLE_UNSLOTH_IMPORT")
+    if disable_unsloth_import:
+        os.environ["ARC_DISABLE_UNSLOTH_IMPORT"] = "1"
 
     try:
         from . import inference_worker
@@ -1022,3 +1125,9 @@ def predict_distributed_gpu(
         print(f"GPU inference error: {e}")
         traceback.print_exc(file=sys.stderr)
         raise RuntimeError(f"GPU inference failed: {e}") from e
+    finally:
+        if disable_unsloth_import:
+            if previous_unsloth_import_flag is None:
+                os.environ.pop("ARC_DISABLE_UNSLOTH_IMPORT", None)
+            else:
+                os.environ["ARC_DISABLE_UNSLOTH_IMPORT"] = previous_unsloth_import_flag

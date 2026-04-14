@@ -32,6 +32,16 @@ warnings.filterwarnings("ignore", message=r"Trainer\\.tokenizer is now deprecate
 warnings.filterwarnings("ignore", message=".*copying from a non-meta parameter.*assign=True.*", category=UserWarning)
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 
+# Import Unsloth compatibility before transformers/peft so Unsloth can patch
+# the runtime when the optional dependency is installed.
+try:  # noqa: E402 - optional dependency
+    from . import unsloth_compat as _unsloth_compat
+except Exception:  # pragma: no cover - script mode fallback
+    try:
+        import unsloth_compat as _unsloth_compat  # type: ignore
+    except Exception:
+        _unsloth_compat = None
+
 import statistics  # noqa: E402
 
 try:
@@ -90,21 +100,21 @@ try:
         trm_forward_train,
         trm_decoder_forward_train,
     )
-    from .losses import GradientHarmonizer
+    from .losses import (
+        GradientHarmonizer,
+        compute_seq2seq_loss,
+        scaled_focal_gamma as _scaled_focal_gamma,
+        token_ce_loss as _token_ce_loss,
+        token_focal_loss as _token_focal_loss,
+        token_loss_weights as _token_weights,
+        token_poly_focal_loss as _token_poly_focal_loss,
+    )
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target, set_default_output_label
     from .quantization_utils import build_bitsandbytes_kwargs
     from .hf_compat import (
         allow_unsafe_torch_load_for_trusted_local_path,
         load_auto_tokenizer_with_local_fallback,
         suppress_hf_progress_bars,
-    )
-    from .unsloth_compat import (
-        apply_unsloth_lora,
-        load_unsloth_causal_model,
-        prepare_unsloth_for_training,
-        unsloth_available,
-        unsloth_requested,
-        unsloth_unavailable_reason,
     )
 except Exception:
     from importlib import import_module
@@ -130,18 +140,18 @@ except Exception:
     set_default_output_label = _refine_utils.set_default_output_label
 
     build_bitsandbytes_kwargs = import_module(f"{package_name}.quantization_utils").build_bitsandbytes_kwargs
-    GradientHarmonizer = import_module(f"{package_name}.losses").GradientHarmonizer
+    _losses = import_module(f"{package_name}.losses")
+    GradientHarmonizer = _losses.GradientHarmonizer
+    compute_seq2seq_loss = _losses.compute_seq2seq_loss
+    _scaled_focal_gamma = _losses.scaled_focal_gamma
+    _token_ce_loss = _losses.token_ce_loss
+    _token_focal_loss = _losses.token_focal_loss
+    _token_weights = _losses.token_loss_weights
+    _token_poly_focal_loss = _losses.token_poly_focal_loss
     _hf_compat = import_module(f"{package_name}.hf_compat")
     allow_unsafe_torch_load_for_trusted_local_path = _hf_compat.allow_unsafe_torch_load_for_trusted_local_path
     load_auto_tokenizer_with_local_fallback = _hf_compat.load_auto_tokenizer_with_local_fallback
     suppress_hf_progress_bars = _hf_compat.suppress_hf_progress_bars
-    _unsloth_compat = import_module(f"{package_name}.unsloth_compat")
-    apply_unsloth_lora = _unsloth_compat.apply_unsloth_lora
-    load_unsloth_causal_model = _unsloth_compat.load_unsloth_causal_model
-    prepare_unsloth_for_training = _unsloth_compat.prepare_unsloth_for_training
-    unsloth_available = _unsloth_compat.unsloth_available
-    unsloth_requested = _unsloth_compat.unsloth_requested
-    unsloth_unavailable_reason = _unsloth_compat.unsloth_unavailable_reason
 
     _trm = import_module(f"{package_name}.trm")
     TrmModule = _trm.TrmModule
@@ -152,6 +162,18 @@ except Exception:
     save_trm_decoder = _trm.save_trm_decoder
     trm_forward_train = _trm.trm_forward_train
     trm_decoder_forward_train = _trm.trm_decoder_forward_train
+
+if _unsloth_compat is None:  # pragma: no cover - defensive fallback
+    raise ImportError("Unable to import unsloth_compat helper module")
+
+apply_unsloth_lora = _unsloth_compat.apply_unsloth_lora
+load_unsloth_causal_model = _unsloth_compat.load_unsloth_causal_model
+load_unsloth_model = _unsloth_compat.load_unsloth_model
+prepare_unsloth_for_training = _unsloth_compat.prepare_unsloth_for_training
+resolve_unsloth_max_seq_length = _unsloth_compat.resolve_unsloth_max_seq_length
+unsloth_available = _unsloth_compat.unsloth_available
+unsloth_requested = _unsloth_compat.unsloth_requested
+unsloth_unavailable_reason = _unsloth_compat.unsloth_unavailable_reason
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -652,103 +674,16 @@ def _mk_muon_groups(trainer, groups: list[dict[str, Any]]):
 
 
 # ---------- loss helpers ----------
-def _token_ce_loss(logits, labels, label_smoothing=0.0):
-    V = logits.size(-1)
-    f = nn.CrossEntropyLoss(ignore_index=-100, reduction="none", label_smoothing=label_smoothing)
-    return f(logits.view(-1, V), labels.view(-1)).view_as(labels)
-
-
-def _token_focal_loss(logits, labels, gamma=2.0, alpha=0.25):
-    B, T, V = logits.shape
-    lp = torch.nn.functional.log_softmax(logits, dim=-1)
-    lab = labels.clamp(min=0)
-    lp = lp.view(-1, V).gather(1, lab.view(-1, 1)).view(B, T)
-    ign = labels.eq(-100)
-    lp = lp.masked_fill(ign, 0.0)
-    p = lp.exp().clamp(min=1e-8, max=1)
-    mod = (1 - p) ** float(gamma)
-    if alpha is not None:
-        mod = mod * float(alpha)
-    out = -mod * lp
-    return out.masked_fill(ign, 0.0)
-
-
-def _token_poly_focal_loss(
-    logits,
-    labels,
-    gamma: float = 2.0,
-    alpha: float | None = 0.25,
-    poly_epsilon: float = 1.0,
-    poly_degree: int = 1,
-    eps: float = 1e-8,
-):
-    """Polynomial (PolyLoss) extension to focal loss.
-
-    PolyLoss improves upon standard cross-entropy by adding polynomial terms that
-    adjust the loss curve. Combined with focal modulation, it provides finer control
-    over the loss landscape.
-
-    Loss: L = focal_loss + ε * Σ_{j=1}^{n} (1 - p_t)^j
-
-    Args:
-        logits: (B, T, V) raw logits
-        labels: (B, T) target token ids (-100 for padding)
-        gamma: focal gamma for focusing
-        alpha: scaling factor (None to disable)
-        poly_epsilon: weight for polynomial terms
-        poly_degree: number of polynomial terms (1 = linear, 2 = quadratic, etc.)
-        eps: numerical stability constant
-    """
-    B, T, V = logits.shape
-    log_probs = torch.nn.functional.log_softmax(logits, dim=-1)
-    labels_clamped = labels.clamp(min=0)
-    valid = labels.ne(-100)
-
-    log_pt = log_probs.view(-1, V).gather(1, labels_clamped.view(-1, 1)).view(B, T)
-    log_pt = log_pt.masked_fill(~valid, 0.0)
-    pt = log_pt.exp().clamp(min=eps, max=1.0)
-
-    # Focal term
-    focal_weight = torch.pow(1.0 - pt, gamma)
-    if alpha is not None:
-        focal_weight = focal_weight * float(alpha)
-    focal_term = -focal_weight * log_pt
-
-    # Polynomial terms: ε * Σ (1 - p_t)^j for j in 1..n
-    poly_term = torch.zeros_like(focal_term)
-    if poly_epsilon > 0 and poly_degree >= 1:
-        one_minus_pt = 1.0 - pt
-        for j in range(1, poly_degree + 1):
-            poly_term = poly_term + torch.pow(one_minus_pt, j)
-        poly_term = poly_epsilon * poly_term
-
-    loss = (focal_term + poly_term).masked_fill(~valid, 0.0)
-    return loss
-
-
-def _token_weights(labels, proc_or_tok, eos_weight=1.0, pos_scheme="none", pos_max=1.0):
-    with torch.no_grad():
-        dev = labels.device
-        B, T = labels.shape
-        w = torch.ones((B, T), device=dev)
-        ign = labels.eq(-100)
-        w = w.masked_fill(ign, 0.0)
-        if pos_scheme != "none" and pos_max and pos_max > 1.0:
-            valid = labels.ne(-100)
-            L = valid.sum(1).clamp(min=1)
-            pos = torch.arange(T, device=dev).unsqueeze(0).expand(B, T)
-            norm = (L - 1).clamp(min=1).unsqueeze(1).expand_as(pos)
-            frac = (pos / norm).clamp(0, 1)
-            wpos = (
-                (1.0 + (pos_max - 1.0) * frac)
-                if pos_scheme == "linear"
-                else (pos_max**frac if pos_scheme == "exp" else 1.0)
-            )
-            w = torch.where(valid, w * wpos, w)
-        eos_id = getattr(proc_or_tok, "eos_token_id", None)
-        if eos_weight and eos_weight != 1.0 and eos_id is not None:
-            w = torch.where(labels.eq(eos_id), w * float(eos_weight), w)
-        return w
+def _shift_causal_lm_tensors(logits, labels, *extra_tensors):
+    shift_logits = logits[:, :-1, :].contiguous()
+    shift_labels = labels[:, 1:].contiguous()
+    shifted_extra = []
+    for tensor in extra_tensors:
+        if isinstance(tensor, torch.Tensor) and tensor.dim() >= 2 and tensor.size(1) == labels.size(1):
+            shifted_extra.append(tensor[:, 1:].contiguous())
+        else:
+            shifted_extra.append(tensor)
+    return shift_logits, shift_labels, tuple(shifted_extra)
 
 
 class LearningRateResetCallback(TrainerCallback):
@@ -1240,12 +1175,15 @@ class EnhancedSeq2SeqTrainer(
         self._reset_mixup_stats()
 
     def _get_scaled_focal_gamma(self) -> float:
-        if not self.focal_gamma_scaling_enabled:
-            return self.focal_gamma
-        current_lr = self.optimizer.param_groups[0]['lr'] if self.optimizer else self.initial_lr
-        lr_ratio = current_lr / self.initial_lr
-        # Linear interpolation from start to end as LR decreases
-        return self.focal_gamma_start + (self.focal_gamma_end - self.focal_gamma_start) * lr_ratio
+        current_lr = self.optimizer.param_groups[0]["lr"] if self.optimizer else self.initial_lr
+        return _scaled_focal_gamma(
+            focal_gamma=self.focal_gamma,
+            focal_gamma_scaling_enabled=self.focal_gamma_scaling_enabled,
+            focal_gamma_start=self.focal_gamma_start,
+            focal_gamma_end=self.focal_gamma_end,
+            initial_lr=self.initial_lr,
+            current_lr=current_lr,
+        )
 
     def _reset_mixup_stats(self) -> None:
         self._mixup_stats = {
@@ -1531,9 +1469,35 @@ class EnhancedSeq2SeqTrainer(
                     keep["decoder_input_ids"] = shift(labels)
         out = model(**{k: v for k, v in keep.items() if k != "labels"})
         logits = out.logits
+        if not torch.isfinite(logits).all():
+            raise FloatingPointError("Non-finite logits encountered during seq2seq loss computation.")
         if labels is None:
             return super().compute_loss(model, keep, return_outputs)
         preds = logits.argmax(dim=-1)
+        proc = getattr(self, "processing_class", None) or getattr(self, "_tokenizer", None) or self.__dict__.get(
+            "tokenizer"
+        )
+        current_lr = self.optimizer.param_groups[0]["lr"] if self.optimizer else self.initial_lr
+        loss = compute_seq2seq_loss(
+            logits,
+            labels,
+            loss_variant=self.loss_variant,
+            label_smoothing=self.label_smoothing,
+            focal_gamma=self.focal_gamma,
+            focal_alpha=self.focal_alpha,
+            focal_gamma_scaling_enabled=self.focal_gamma_scaling_enabled,
+            focal_gamma_start=self.focal_gamma_start,
+            focal_gamma_end=self.focal_gamma_end,
+            focal_dice_weight=self.focal_dice_weight,
+            poly_epsilon=self.poly_epsilon,
+            poly_degree=self.poly_degree,
+            eos_weight=self.eos_weight,
+            position_weight_scheme=self.position_weight_scheme,
+            position_weight_max=self.position_weight_max,
+            proc_or_tok=proc,
+            initial_lr=self.initial_lr,
+            current_lr=current_lr,
+        )
 
         # Compute per-token loss based on variant
         if self.loss_variant == "poly_focal":
@@ -1550,25 +1514,12 @@ class EnhancedSeq2SeqTrainer(
         else:
             # standard CE
             per_tok = _token_ce_loss(logits, labels, self.label_smoothing)
+        if not torch.isfinite(per_tok).all():
+            raise FloatingPointError("Non-finite per-token loss encountered during seq2seq loss computation.")
 
         # Apply token weights (EOS, positional)
-        proc = getattr(self, "processing_class", None) or getattr(self, "_tokenizer", None) or self.__dict__.get("tokenizer")
         w = _token_weights(labels, proc, self.eos_weight, self.position_weight_scheme, self.position_weight_max)
         weighted = per_tok * w
-        loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
-
-        # Add Dice term if configured (applies to focal and poly_focal)
-        if self.loss_variant in {"focal", "poly_focal"} and self.focal_dice_weight > 0:
-            log_probs = torch.nn.functional.log_softmax(logits, dim=-1)
-            pt = log_probs.exp().view(-1, logits.size(-1)).gather(
-                1, labels.clamp(min=0).view(-1, 1)
-            ).view_as(labels)
-            pt = pt.masked_fill(labels.eq(-100), 0.0)
-            valid = labels.ne(-100)
-            intersection = pt.sum()
-            union = pt.sum() + valid.sum()
-            dice = 1.0 - (2.0 * intersection + 1.0) / (union + 1.0 + 1e-6)
-            loss = loss + self.focal_dice_weight * dice
 
         if model.training:
             with suppress(Exception):
@@ -1815,6 +1766,8 @@ class EnhancedSeq2SeqTrainer(
         self._update_token_counters(inputs)
         with self.compute_loss_context_manager():
             loss = self.compute_loss(model, inputs)
+        if not torch.isfinite(loss).all():
+            raise FloatingPointError(f"Non-finite loss encountered during training_step: {loss.detach().float().item()}")
         if self.args.n_gpu > 1:
             loss = loss.mean()
         if self.args.gradient_accumulation_steps > 1 and not self.deepspeed:
@@ -1824,16 +1777,11 @@ class EnhancedSeq2SeqTrainer(
             for p in model.parameters():
                 if p.grad is not None:
                     p.grad.add_(torch.randn_like(p.grad) * self.gradient_noise_scale)
-        if self.max_grad_norm > 0:
-            # Apply gradient clipping
-            if hasattr(self.accelerator, "clip_grad_norm_"):
-                self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
-            else:
-                torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
         return loss.detach() / self.args.gradient_accumulation_steps
 
 
-def _retie_embeddings(m):
+def _retie_embeddings(m) -> bool:
+    repaired = False
     try:
         if hasattr(m, "tie_weights"):
             m.tie_weights()
@@ -1850,8 +1798,10 @@ def _retie_embeddings(m):
                 and emb.weight.data_ptr() != shared.weight.data_ptr()
             ):
                 emb.weight = shared.weight
+                repaired = True
     except Exception as e:
         print(f"Retie embeddings warn: {e}", flush=True)
+    return repaired
 
 
 _MODEL_FILE_PATTERNS = (
@@ -2040,6 +1990,16 @@ def _apply_lora_if_enabled(model, args):
         rank_pattern = _parse_lora_rank_pattern(getattr(args, "lora_rank_pattern", None))
         layers_pattern = getattr(args, "lora_layers_pattern", None)
         try:
+            from peft import TaskType  # type: ignore
+        except ImportError:
+            TaskType = None  # type: ignore[assignment]
+        task_type = getattr(args, "lora_task_type", None)
+        if task_type and TaskType is not None and not hasattr(task_type, "value"):
+            raw = str(task_type).strip().upper()
+            task_type = TaskType[raw]
+        elif task_type is None and TaskType is not None:
+            task_type = TaskType.CAUSAL_LM if getattr(args, "is_causal_lm", False) else TaskType.SEQ_2_SEQ_LM
+        try:
             print(
                 "Applying Unsloth LoRA adapters: "
                 f"r={int(getattr(args, 'lora_r', 8))}, alpha={float(getattr(args, 'lora_alpha', 16))}, "
@@ -2050,6 +2010,7 @@ def _apply_lora_if_enabled(model, args):
             return apply_unsloth_lora(
                 model,
                 general_settings=getattr(args, "_general_settings", None),
+                model_type=str(getattr(args, "model_type", "seq2seq")),
                 r=int(getattr(args, "lora_r", 8)),
                 lora_alpha=float(getattr(args, "lora_alpha", 16)),
                 lora_dropout=float(getattr(args, "lora_dropout", 0.0)),
@@ -2058,12 +2019,14 @@ def _apply_lora_if_enabled(model, args):
                 modules_to_save=modules_to_save,
                 use_gradient_checkpointing=bool(getattr(args, "use_gradient_checkpointing", False)),
                 seed=int(getattr(args, "seed", 42)),
+                task_type=task_type,
                 layers_to_transform=layers_to_transform,
                 layers_pattern=layers_pattern,
                 rank_pattern=rank_pattern,
             )
         except Exception as exc:
             print(f"Unsloth LoRA apply failed ({exc}). Falling back to standard PEFT path.", flush=True)
+            setattr(args, "use_unsloth", False)
     try:
         from peft import LoraConfig, TaskType, get_peft_model, prepare_model_for_kbit_training  # type: ignore
     except ImportError as exc:
@@ -2206,6 +2169,43 @@ def _apply_lora_if_enabled(model, args):
     except Exception as count_err:
         print(f"LoRA param accounting warn: {count_err}", flush=True)
     return model
+
+
+def _sanitize_unsloth_training_args(args):
+    """Disable known-unsafe combinations for Unsloth-backed DDP training."""
+    if not getattr(args, "use_unsloth", False):
+        return args
+    if not bool(getattr(args, "use_gradient_checkpointing", False)):
+        return args
+    try:
+        world_size = max(1, int(os.environ.get("WORLD_SIZE", "1") or 1))
+    except Exception:
+        world_size = 1
+    if world_size > 1:
+        setattr(args, "use_gradient_checkpointing", False)
+        print(
+            "Disabling gradient checkpointing for Unsloth multi-GPU training "
+            f"(WORLD_SIZE={world_size}) to avoid DDP reentrant-backward failures.",
+            flush=True,
+        )
+    return args
+
+
+def _set_model_gradient_checkpointing(model, enabled: bool) -> None:
+    """Synchronize checkpointing state across wrapper models and decoder layers."""
+    toggle_name = "gradient_checkpointing_enable" if enabled else "gradient_checkpointing_disable"
+    toggle = getattr(model, toggle_name, None)
+    if callable(toggle):
+        try:
+            toggle()
+        except Exception:
+            pass
+    for module in model.modules():
+        if hasattr(module, "gradient_checkpointing"):
+            try:
+                module.gradient_checkpointing = bool(enabled)
+            except Exception:
+                pass
 
 
 def _load_model_and_tokenizer(args, model_id: str):
@@ -2387,7 +2387,7 @@ def _load_model_and_tokenizer(args, model_id: str):
 
     use_unsloth = unsloth_requested(
         general_settings,
-        is_causal_lm=bool(getattr(args, "is_causal_lm", False)),
+        model_type=str(getattr(args, "model_type", "")),
         is_coda_model=bool(args.is_coda_model),
         is_dream_model=bool(args.is_dream_model),
     )
@@ -2401,6 +2401,7 @@ def _load_model_and_tokenizer(args, model_id: str):
         print(f"Unsloth fast backend requested but unavailable: {unsloth_unavailable_reason()}", flush=True)
         use_unsloth = False
     args.use_unsloth = use_unsloth
+    _sanitize_unsloth_training_args(args)
 
     unsloth_tokenizer = None
     if args.is_coda_model:
@@ -2415,13 +2416,15 @@ def _load_model_and_tokenizer(args, model_id: str):
         model = None
         if use_unsloth and not load_as_automodel:
             try:
-                print("Using Unsloth fast causal loader for training.", flush=True)
-                model, unsloth_tokenizer = load_unsloth_causal_model(
+                print("Using Unsloth fast loader for causal training.", flush=True)
+                model, unsloth_tokenizer = load_unsloth_model(
                     model_load_path,
                     general_settings=general_settings,
+                    model_type="causal_lm",
                     max_seq_length=int(getattr(args, "max_length", 4096)),
                     load_in_4bit=bool(getattr(args, "bitsandbytes_is_4bit", False)),
                     use_gradient_checkpointing=bool(getattr(args, "use_gradient_checkpointing", False)),
+                    full_finetuning=not getattr(args, "use_lora", False),
                 )
             except Exception as unsloth_err:
                 print(f"Unsloth fast causal load failed ({unsloth_err}). Falling back to Transformers.", flush=True)
@@ -2442,16 +2445,44 @@ def _load_model_and_tokenizer(args, model_id: str):
                     _manual_flax_causal() if (model_kwargs.get("from_flax") and not has_torch) else (_ for _ in ()).throw(e)
                 )
     else:
-        try:
-            with suppress_hf_progress_bars():
-                model = AutoModelForSeq2SeqLM.from_pretrained(model_load_path, **model_kwargs)
-        except Exception as e:
-            model = (
-                _manual_flax_seq2seq()
-                if (model_kwargs.get("from_flax") and not has_torch)
-                else (_ for _ in ()).throw(e)
-            )
-    if need_retie:
+        model = None
+        if use_unsloth:
+            try:
+                resolved_max_seq_length = resolve_unsloth_max_seq_length(
+                    general_settings,
+                    model_type="seq2seq",
+                    fallback=int(getattr(args, "max_input_length", 4096) or 4096),
+                )
+                print("Using Unsloth fast loader for seq2seq training.", flush=True)
+                print(f"Unsloth seq2seq max_seq_length={resolved_max_seq_length}", flush=True)
+                model, unsloth_tokenizer = load_unsloth_model(
+                    model_load_path,
+                    general_settings=general_settings,
+                    model_type="seq2seq",
+                    max_seq_length=resolved_max_seq_length,
+                    load_in_4bit=bool(getattr(args, "bitsandbytes_is_4bit", False)),
+                    use_gradient_checkpointing=bool(getattr(args, "use_gradient_checkpointing", False)),
+                    full_finetuning=not getattr(args, "use_lora", False),
+                )
+            except Exception as unsloth_err:
+                print(f"Unsloth fast seq2seq load failed ({unsloth_err}). Falling back to Transformers.", flush=True)
+                args.use_unsloth = False
+                model = None
+        if model is None:
+            try:
+                with suppress_hf_progress_bars():
+                    model = AutoModelForSeq2SeqLM.from_pretrained(model_load_path, **model_kwargs)
+            except Exception as e:
+                model = (
+                    _manual_flax_seq2seq()
+                    if (model_kwargs.get("from_flax") and not has_torch)
+                    else (_ for _ in ()).throw(e)
+                )
+    if not args.is_causal_lm:
+        retied = _retie_embeddings(model)
+        if retied:
+            print("Repaired encoder/decoder token embeddings from shared.weight after model load.", flush=True)
+    elif need_retie:
         _retie_embeddings(model)
 
     if hasattr(model, "config") and getattr(model.config, "use_cache", None):
@@ -2552,6 +2583,8 @@ def _load_model_and_tokenizer(args, model_id: str):
     if tokens_added:
         try:
             model.resize_token_embeddings(len(tok))
+            if not args.is_causal_lm:
+                _retie_embeddings(model)
         except Exception as resize_err:
             print(f"Token embedding resize warn: {resize_err}", flush=True)
 
@@ -4316,6 +4349,8 @@ def main():
     p.add_argument("--tokenizer_dropout_apply_to_labels", action="store_true", help="Apply tokenizer dropout to labels as well (when enabled)")
     p.add_argument("--dataloader_num_workers", type=int, default=0)
     p.add_argument("--use_bf16", action="store_true")
+    p.add_argument("--use_fp16", action="store_true")
+    p.add_argument("--save_adapter_only", action="store_true")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--label_smoothing", type=float, default=0.1)
     p.add_argument("--max_grad_norm", type=float, default=1.0)
@@ -4488,13 +4523,16 @@ def main():
             )
 
         # gradient checkpointing (non-reentrant for DDP)
-        if args.use_gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):
-            model.gradient_checkpointing_enable()
+        if args.use_gradient_checkpointing:
+            _set_model_gradient_checkpointing(model, True)
             if hasattr(model, "encoder"):
                 model.encoder.gradient_checkpointing = True
             if hasattr(model, "decoder"):
                 model.decoder.gradient_checkpointing = True
             print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Enabled non-reentrant gradient checkpointing.", flush=True)
+        else:
+            _set_model_gradient_checkpointing(model, False)
+            print(f"[Rank {os.getenv('LOCAL_RANK', 'N/A')}] Gradient checkpointing disabled.", flush=True)
 
         # datasets
         from datasets import load_from_disk
@@ -4559,8 +4597,10 @@ def main():
             else eval_ds.map(preprocess, batched=True, remove_columns=rm_cols, desc="Preprocess Eval")
         )
 
-        bf16_ok = args.use_bf16 or (args.use_mixed_precision and torch.cuda.is_bf16_supported())
-        fp16_ok = args.use_mixed_precision and not bf16_ok
+        prefer_fp16 = bool(getattr(args, "use_fp16", False))
+        bf16_requested = bool(getattr(args, "use_bf16", False))
+        bf16_ok = bf16_requested or (args.use_mixed_precision and torch.cuda.is_bf16_supported() and not prefer_fp16)
+        fp16_ok = prefer_fp16 or (args.use_mixed_precision and not bf16_ok)
         if dpo_active:
             collator = DataCollatorForDPO(tokenizer, pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None)
         elif getattr(args, "is_coda_model", False):
@@ -4765,6 +4805,23 @@ def main():
         setattr(training_args, "save_optimizer", bool(getattr(args, "save_optimizer", True)))
         setattr(training_args, "bitsandbytes_is_4bit", bool(getattr(args, "bitsandbytes_is_4bit", False)))
         setattr(training_args, "bitsandbytes_is_8bit", bool(getattr(args, "bitsandbytes_is_8bit", False)))
+        try:
+            visible_devices = os.environ.get("CUDA_VISIBLE_DEVICES")
+            trainer_n_gpu = int(getattr(training_args, "n_gpu", 1) or 1)
+            resolved_train_batch = int(getattr(training_args, "train_batch_size", 0) or 0)
+            visible_gpu_count = int(torch.cuda.device_count()) if torch.cuda.is_available() else 0
+            print(
+                "TRAINING_ARGS_RESOLVED: "
+                f"per_device_train_batch_size={int(training_args.per_device_train_batch_size)} "
+                f"gradient_accumulation_steps={int(training_args.gradient_accumulation_steps)} "
+                f"train_batch_size={resolved_train_batch} "
+                f"n_gpu={trainer_n_gpu} "
+                f"visible_gpu_count={visible_gpu_count} "
+                f"CUDA_VISIBLE_DEVICES={visible_devices if visible_devices is not None else '<unset>'}",
+                flush=True,
+            )
+        except Exception as train_args_log_err:
+            print(f"TRAINING_ARGS_RESOLVED logging warn: {train_args_log_err}", flush=True)
 
         # Build trainer (causal variant reuses CE/focal logic via small subclass)
         if args.is_causal_lm:
@@ -4980,6 +5037,11 @@ def main():
                     labels = inputs.get("labels")
                     if labels is None:
                         return super().compute_loss(model, inputs, return_outputs)
+                    final_mask = inputs.get("nvarc_final_mask")
+                    logits, labels, shifted_extra = _shift_causal_lm_tensors(logits, labels, final_mask)
+                    if logits.size(1) == 0 or labels.size(1) == 0:
+                        raise ValueError("Causal LM loss received sequences too short for next-token supervision.")
+                    shifted_final_mask = shifted_extra[0] if shifted_extra else None
                     preds = logits.argmax(dim=-1)
                     if self.loss_variant in {"tversky", "focal_tversky"}:
                         gamma = self.tversky_gamma if self.loss_variant == "focal_tversky" else None
@@ -5009,7 +5071,11 @@ def main():
                         loss = weighted.sum() / torch.clamp(w.sum(), min=1.0)
                         if model.training:
                             with suppress(Exception):
-                                self._accum(inputs, w, weighted, preds.detach(), labels.detach())
+                                metric_inputs = inputs
+                                if shifted_final_mask is not None:
+                                    metric_inputs = dict(inputs)
+                                    metric_inputs["nvarc_final_mask"] = shifted_final_mask
+                                self._accum(metric_inputs, w, weighted, preds.detach(), labels.detach())
                     if return_outputs:
                         out.loss = loss
                         return (loss, out)
@@ -5021,6 +5087,10 @@ def main():
                     self._update_token_counters(inputs)
                     with self.compute_loss_context_manager():
                         loss = self.compute_loss(model, inputs)
+                    if not torch.isfinite(loss).all():
+                        raise FloatingPointError(
+                            f"Non-finite loss encountered during training_step: {loss.detach().float().item()}"
+                        )
                     if self.args.n_gpu > 1:
                         loss = loss.mean()
                     if self.args.gradient_accumulation_steps > 1 and not self.deepspeed:
@@ -5030,11 +5100,6 @@ def main():
                         for p in model.parameters():
                             if p.grad is not None:
                                 p.grad.add_(torch.randn_like(p.grad) * self.gradient_noise_scale)
-                    if self.max_grad_norm > 0:
-                        if hasattr(self.accelerator, "clip_grad_norm_"):
-                            self.accelerator.clip_grad_norm_(model.parameters(), self.max_grad_norm)
-                        else:
-                            torch.nn.utils.clip_grad_norm_(model.parameters(), self.max_grad_norm)
                     return loss.detach() / self.args.gradient_accumulation_steps
 
                 def optimizer_step(
@@ -5262,7 +5327,12 @@ def main():
 
         # Save (rank 0 handled by HF)
         print(f"Saving final model to {args.reload_path} ...", flush=True)
-        if getattr(args, "use_lora", False):
+        prompt_style = str(getattr(args, "prompt_style", "") or "").lower()
+        save_adapter_only = bool(
+            getattr(args, "use_lora", False)
+            and (getattr(args, "save_adapter_only", False) or prompt_style == "nvarc_chat")
+        )
+        if getattr(args, "use_lora", False) and not save_adapter_only:
             try:
                 from peft import PeftModel  # type: ignore
 
@@ -5274,6 +5344,8 @@ def main():
                     _ensure_generation_config_compat(trainer.model)
             except Exception as merge_err:
                 print(f"LoRA merge warn: {merge_err}", flush=True)
+        elif save_adapter_only:
+            print("Saving LoRA adapter checkpoint without merge for adapter-based reload.", flush=True)
         trainer.save_model()
         if getattr(trainer, "is_world_process_zero", lambda: True)():
             tokenizer.save_pretrained(args.reload_path)

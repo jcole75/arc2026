@@ -7,12 +7,9 @@ import json
 import logging
 import os
 
-from transformers import AutoTokenizer, PreTrainedTokenizerFast
-from transformers.utils import logging as hf_logging
-
-
 __all__ = [
     "allow_unsafe_torch_load_for_trusted_local_path",
+    "apply_tokenizer_specials_compat_patch",
     "apply_t5gemma_config_patch",
     "load_auto_tokenizer_with_local_fallback",
     "suppress_hf_progress_bars",
@@ -20,12 +17,26 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 _PATCHED_FLAG = "_arc_num_hidden_layers_patched"
+_TOKENIZER_SPECIALS_PATCHED_FLAG = "_arc_tokenizer_specials_patched"
 _TORCH_LOAD_PATCHED_FLAG = "_arc_torch_load_safety_patched"
+
+
+def _get_hf_logging():
+    from transformers.utils import logging as hf_logging
+
+    return hf_logging
+
+
+def _get_tokenizer_classes():
+    from transformers import AutoTokenizer, PreTrainedTokenizerFast
+
+    return AutoTokenizer, PreTrainedTokenizerFast
 
 
 @contextmanager
 def suppress_hf_progress_bars():
     """Temporarily suppress HF/transformers progress bars during model loads."""
+    hf_logging = _get_hf_logging()
     try:
         was_enabled = hf_logging.is_progress_bar_enabled()
     except Exception:
@@ -80,6 +91,105 @@ def apply_t5gemma_config_patch(source: str | None = None) -> bool:
         logger.info("Applied T5GemmaConfig num_hidden_layers compatibility patch (%s)", source)
     else:
         logger.info("Applied T5GemmaConfig num_hidden_layers compatibility patch")
+    return True
+
+
+def apply_tokenizer_specials_compat_patch(source: str | None = None) -> bool:
+    """Backfill tokenizer special-token properties expected by vLLM on older HF builds."""
+    try:
+        from transformers.tokenization_utils import PreTrainedTokenizer
+        from transformers.tokenization_utils_base import PreTrainedTokenizerBase
+    except Exception:
+        if source:
+            logger.debug("Tokenizer base classes unavailable; skipping tokenizer patch (%s)", source)
+        else:
+            logger.debug("Tokenizer base classes unavailable; skipping tokenizer patch")
+        return False
+
+    patch_targets = [PreTrainedTokenizerBase, PreTrainedTokenizer]
+    try:
+        from transformers.tokenization_utils_base import SpecialTokensMixin
+    except Exception:
+        SpecialTokensMixin = None
+    if SpecialTokensMixin is not None:
+        patch_targets.append(SpecialTokensMixin)
+    try:
+        from transformers.models.qwen2.tokenization_qwen2 import Qwen2Tokenizer
+    except Exception:
+        Qwen2Tokenizer = None
+    if Qwen2Tokenizer is not None:
+        patch_targets.append(Qwen2Tokenizer)
+
+    seen_targets: set[type] = set()
+    deduped_targets: list[type] = []
+    for target in patch_targets:
+        if target in seen_targets:
+            continue
+        seen_targets.add(target)
+        deduped_targets.append(target)
+
+    patched = False
+    patched_names: list[str] = []
+
+    for target in deduped_targets:
+        target_patched = False
+
+        if not hasattr(target, "special_tokens_map_extended"):
+
+            @property
+            def _special_tokens_map_extended(self):
+                set_attr = {}
+                special_tokens_attributes = getattr(self, "SPECIAL_TOKENS_ATTRIBUTES", ()) or ()
+                special_tokens_map = getattr(self, "_special_tokens_map", {}) or {}
+                for attr in special_tokens_attributes:
+                    attr_value = special_tokens_map.get(attr)
+                    if attr_value:
+                        set_attr[attr] = attr_value
+                extra_special_tokens = list(getattr(self, "_extra_special_tokens", []) or [])
+                if extra_special_tokens:
+                    set_attr["additional_special_tokens"] = extra_special_tokens
+                return set_attr
+
+            setattr(target, "special_tokens_map_extended", _special_tokens_map_extended)
+            target_patched = True
+
+        if not hasattr(target, "all_special_tokens_extended"):
+
+            @property
+            def _all_special_tokens_extended(self):
+                all_tokens = []
+                seen = set()
+                for value in self.special_tokens_map_extended.values():
+                    if isinstance(value, (list, tuple)):
+                        tokens_to_add = [token for token in value if str(token) not in seen]
+                    else:
+                        tokens_to_add = [value] if str(value) not in seen else []
+                    seen.update(map(str, tokens_to_add))
+                    all_tokens.extend(tokens_to_add)
+                return all_tokens
+
+            setattr(target, "all_special_tokens_extended", _all_special_tokens_extended)
+            target_patched = True
+
+        setattr(target, _TOKENIZER_SPECIALS_PATCHED_FLAG, True)
+        if target_patched:
+            patched = True
+            patched_names.append(getattr(target, "__name__", repr(target)))
+
+    if not patched:
+        return False
+
+    if source:
+        logger.info(
+            "Applied tokenizer special-token compatibility patch (%s) to %s",
+            source,
+            ", ".join(patched_names),
+        )
+    else:
+        logger.info(
+            "Applied tokenizer special-token compatibility patch to %s",
+            ", ".join(patched_names),
+        )
     return True
 
 
@@ -151,6 +261,7 @@ def _normalize_token_value(value):
 
 
 def _build_pretrained_tokenizer_fast(tokenizer_source: str, *, alpha: float | None = None):
+    _, PreTrainedTokenizerFast = _get_tokenizer_classes()
     tokenizer_json = os.path.join(tokenizer_source, "tokenizer.json")
     tokenizer_config = _load_json_if_exists(os.path.join(tokenizer_source, "tokenizer_config.json"))
     special_tokens_map = _load_json_if_exists(os.path.join(tokenizer_source, "special_tokens_map.json"))
@@ -185,6 +296,7 @@ def _build_pretrained_tokenizer_fast(tokenizer_source: str, *, alpha: float | No
 
 
 def load_auto_tokenizer_with_local_fallback(tokenizer_source: str, **kwargs):
+    AutoTokenizer, _ = _get_tokenizer_classes()
     tokenizer_json = os.path.join(tokenizer_source, "tokenizer.json")
     spiece_model = os.path.join(tokenizer_source, "spiece.model")
     tokenizer_config = _load_json_if_exists(os.path.join(tokenizer_source, "tokenizer_config.json"))

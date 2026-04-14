@@ -62,6 +62,11 @@ if _mp_raw:
 START_TIME = _env.START_TIME
 TOTAL_TIME = _env.TOTAL_TIME
 BUFFER_TIME = _env.BUFFER_TIME
+MODEL_TIME_LIMIT_MINUTES = _env.MODEL_TIME_LIMIT_MINUTES
+MODEL_TIME_LIMITS_MINUTES = _env.MODEL_TIME_LIMITS_MINUTES
+MODEL_TIME_LIMITS_SECONDS = _env.MODEL_TIME_LIMITS_SECONDS
+MODEL_TIME_LIMIT_PROPORTIONAL = _env.MODEL_TIME_LIMIT_PROPORTIONAL
+MODEL_TIME_WEIGHTS = _env.MODEL_TIME_WEIGHTS
 DEBUG_MODE = _env.DEBUG_MODE
 VERBOSE_LOGGING = _env.VERBOSE_LOGGING
 USE_TPU = _env.USE_TPU
@@ -74,9 +79,11 @@ IS_SKYPILOT = _env.IS_SKYPILOT
 
 TEST_MODE = _env.TEST_MODE
 TEST_MODE_NUM_TASKS = _env.TEST_MODE_NUM_TASKS
+TEST_MODE_SAMPLE_SEED = _env.TEST_MODE_SAMPLE_SEED
 TEST_MODE_TASK_IDS = _env.TEST_MODE_TASK_IDS
 TEST_MODE_TTT_ITEMS = _env.TEST_MODE_TTT_ITEMS
 TEST_MODE_INFERENCE_ITEMS = _env.TEST_MODE_INFERENCE_ITEMS
+CONFIDENCE_FILTER_USE_SOLUTIONS = _env.CONFIDENCE_FILTER_USE_SOLUTIONS
 TEST_SIZE = _env.TEST_SIZE
 GLOBAL_TTT_ENABLED = _env.GLOBAL_TTT_ENABLED
 EXPAND_FACTOR = _env.EXPAND_FACTOR
@@ -152,10 +159,15 @@ def apply_notebook_config(
     if notebook_config:
         _env.TEST_MODE = notebook_config.get("TEST_MODE", _env.TEST_MODE)
         _env.TEST_MODE_NUM_TASKS = notebook_config.get("TEST_MODE_NUM_TASKS", _env.TEST_MODE_NUM_TASKS)
+        _env.TEST_MODE_SAMPLE_SEED = notebook_config.get("TEST_MODE_SAMPLE_SEED", _env.TEST_MODE_SAMPLE_SEED)
         _env.TEST_MODE_TASK_IDS = notebook_config.get("TEST_MODE_TASK_IDS", _env.TEST_MODE_TASK_IDS)
         _env.TEST_MODE_TTT_ITEMS = notebook_config.get("TEST_MODE_TTT_ITEMS", _env.TEST_MODE_TTT_ITEMS)
         _env.TEST_MODE_INFERENCE_ITEMS = notebook_config.get(
             "TEST_MODE_INFERENCE_ITEMS", _env.TEST_MODE_INFERENCE_ITEMS
+        )
+        _env.CONFIDENCE_FILTER_USE_SOLUTIONS = notebook_config.get(
+            "CONFIDENCE_FILTER_USE_SOLUTIONS",
+            _env.CONFIDENCE_FILTER_USE_SOLUTIONS,
         )
         _env.GLOBAL_TTT_ENABLED = notebook_config.get("GLOBAL_TTT_ENABLED", _env.GLOBAL_TTT_ENABLED)
         _env.EXPAND_FACTOR = notebook_config.get("EXPAND_FACTOR", _env.EXPAND_FACTOR)
@@ -172,6 +184,16 @@ def apply_notebook_config(
             _env.TOTAL_TIME = int(notebook_config["TOTAL_TIME_MINUTES"] * 60)
         if "BUFFER_TIME_MINUTES" in notebook_config:
             _env.BUFFER_TIME = int(notebook_config["BUFFER_TIME_MINUTES"] * 60)
+        if "MODEL_TIME_LIMIT_MINUTES" in notebook_config:
+            _env.MODEL_TIME_LIMIT_MINUTES = notebook_config["MODEL_TIME_LIMIT_MINUTES"]
+        if "MODEL_TIME_LIMITS_MINUTES" in notebook_config:
+            _env.MODEL_TIME_LIMITS_MINUTES = list(notebook_config["MODEL_TIME_LIMITS_MINUTES"])
+        if "MODEL_TIME_LIMITS_SECONDS" in notebook_config:
+            _env.MODEL_TIME_LIMITS_SECONDS = list(notebook_config["MODEL_TIME_LIMITS_SECONDS"])
+        if "MODEL_TIME_LIMIT_PROPORTIONAL" in notebook_config:
+            _env.MODEL_TIME_LIMIT_PROPORTIONAL = notebook_config["MODEL_TIME_LIMIT_PROPORTIONAL"]
+        if "MODEL_TIME_WEIGHTS" in notebook_config:
+            _env.MODEL_TIME_WEIGHTS = list(notebook_config["MODEL_TIME_WEIGHTS"])
         if notebook_config.get("RESET_START_TIME"):
             _env.START_TIME = time.time()
 
@@ -213,9 +235,11 @@ def apply_notebook_config(
         {
             "TEST_MODE": _env.TEST_MODE,
             "TEST_MODE_NUM_TASKS": _env.TEST_MODE_NUM_TASKS,
+            "TEST_MODE_SAMPLE_SEED": _env.TEST_MODE_SAMPLE_SEED,
             "TEST_MODE_TASK_IDS": _env.TEST_MODE_TASK_IDS,
             "TEST_MODE_TTT_ITEMS": _env.TEST_MODE_TTT_ITEMS,
             "TEST_MODE_INFERENCE_ITEMS": _env.TEST_MODE_INFERENCE_ITEMS,
+            "CONFIDENCE_FILTER_USE_SOLUTIONS": _env.CONFIDENCE_FILTER_USE_SOLUTIONS,
             "GLOBAL_TTT_ENABLED": _env.GLOBAL_TTT_ENABLED,
             "EXPAND_FACTOR": _env.EXPAND_FACTOR,
             "PRUNE_FACTOR": _env.PRUNE_FACTOR,
@@ -226,6 +250,11 @@ def apply_notebook_config(
             "USE_FLAX": _env.USE_FLAX,
             "TOTAL_TIME": _env.TOTAL_TIME,
             "BUFFER_TIME": _env.BUFFER_TIME,
+            "MODEL_TIME_LIMIT_MINUTES": _env.MODEL_TIME_LIMIT_MINUTES,
+            "MODEL_TIME_LIMITS_MINUTES": _env.MODEL_TIME_LIMITS_MINUTES,
+            "MODEL_TIME_LIMITS_SECONDS": _env.MODEL_TIME_LIMITS_SECONDS,
+            "MODEL_TIME_LIMIT_PROPORTIONAL": _env.MODEL_TIME_LIMIT_PROPORTIONAL,
+            "MODEL_TIME_WEIGHTS": _env.MODEL_TIME_WEIGHTS,
             "START_TIME": _env.START_TIME,
             "MODEL_PATHS": _models.MODEL_PATHS,
             "DATA_PATH": _paths.DATA_PATH,

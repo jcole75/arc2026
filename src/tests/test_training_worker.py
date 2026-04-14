@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import types
+from enum import Enum
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
@@ -27,7 +28,11 @@ from src.modules.training_worker import (
     MAX_SIGNAL_SECONDS,
     EnhancedSeq2SeqTrainer,
     DataCollatorForUL2Objective,
+    _apply_lora_if_enabled,
     _normalize_muon_exclusions,
+    _set_model_gradient_checkpointing,
+    _sanitize_unsloth_training_args,
+    _shift_causal_lm_tensors,
     setup_timeout,
     timeout_handler,
 )
@@ -110,6 +115,12 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         trainer.loss_variant = (overrides.get("loss_variant", "standard") or "standard").lower()
         trainer.focal_gamma = overrides.get("focal_gamma", 2.0)
         trainer.focal_alpha = overrides.get("focal_alpha")
+        trainer.focal_gamma_scaling_enabled = overrides.get("focal_gamma_scaling_enabled", False)
+        trainer.focal_gamma_start = overrides.get("focal_gamma_start", 2.0)
+        trainer.focal_gamma_end = overrides.get("focal_gamma_end", 2.0)
+        trainer.focal_dice_weight = overrides.get("focal_dice_weight", 0.0)
+        trainer.poly_epsilon = overrides.get("poly_epsilon", 0.0)
+        trainer.poly_degree = overrides.get("poly_degree", 1)
         trainer.eos_weight = overrides.get("eos_weight", 1.0)
         trainer.position_weight_scheme = (overrides.get("position_weight_scheme", "none") or "none").lower()
         trainer.position_weight_max = overrides.get("position_weight_max", 1.0)
@@ -117,7 +128,10 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         trainer.muon_learning_rate = overrides.get("muon_learning_rate")
         trainer.muon_momentum = overrides.get("muon_momentum", 0.95)
         trainer.muon_exclude_keywords = _normalize_muon_exclusions(overrides.get("muon_exclude_keywords"))
-        EnhancedSeq2SeqTrainer._reset_refine_tracker(trainer)
+        trainer.trm_lr_mult = float(overrides.get("trm_lr_mult", 1.0))
+        trainer.initial_lr = float(trainer.args.learning_rate)
+        EnhancedSeq2SeqTrainer._reset_runtime_stats(trainer)
+        trainer._reset_mixup_stats()
         trainer.get_decay_parameter_names = Mock(return_value={"encoder.layer.0.weight"})
         return trainer
 
@@ -212,8 +226,18 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
     def test_optimizer_creation_muon_missing_dependency(self):
         """Muon optimizer should raise informative error when package is absent."""
         trainer = self._make_trainer(optimizer_choice="muon")
-        with self.assertRaises(ImportError):
-            trainer.create_optimizer()
+        import builtins
+
+        real_import = builtins.__import__
+
+        def _missing_muon(name, *args, **kwargs):
+            if name == "muon":
+                raise ImportError("forced missing muon for test")
+            return real_import(name, *args, **kwargs)
+
+        with patch("builtins.__import__", side_effect=_missing_muon):
+            with self.assertRaises(ImportError):
+                trainer.create_optimizer()
 
     def test_optimizer_creation_adafactor(self):
         """Adafactor optimizer should be created when requested."""
@@ -260,6 +284,123 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         scheduler = trainer.create_scheduler(1000, real_optimizer)
         self.assertIsNotNone(scheduler)
 
+
+class TestLoraFallback(unittest.TestCase):
+    def test_unsloth_lora_fallback_disables_unsloth_fast_training(self):
+        class FakeTaskType(Enum):
+            CAUSAL_LM = "CAUSAL_LM"
+            SEQ_2_SEQ_LM = "SEQ_2_SEQ_LM"
+
+        class FakeLoraConfig:
+            def __init__(self, **kwargs):
+                self.r = kwargs["r"]
+                self.lora_alpha = kwargs["lora_alpha"]
+                self.lora_dropout = kwargs["lora_dropout"]
+
+        fake_peft = types.SimpleNamespace(
+            LoraConfig=FakeLoraConfig,
+            TaskType=FakeTaskType,
+            get_peft_model=lambda model, config: model,
+            prepare_model_for_kbit_training=lambda model, **kwargs: model,
+        )
+
+        args = types.SimpleNamespace(
+            _lora_loaded_from_adapter=False,
+            use_lora=True,
+            use_unsloth=True,
+            lora_target_modules=["q_proj"],
+            lora_modules_to_save=None,
+            lora_layers_to_transform=None,
+            lora_rank_pattern=None,
+            lora_layers_pattern=None,
+            lora_task_type="causal_lm",
+            _general_settings={"fast_backend": "unsloth"},
+            model_type="causal_lm",
+            lora_r=8,
+            lora_alpha=16.0,
+            lora_dropout=0.0,
+            lora_bias="none",
+            use_gradient_checkpointing=False,
+            seed=42,
+            bitsandbytes_is_4bit=False,
+            is_causal_lm=True,
+            lora_scaling=None,
+            lora_init_lora_weights=None,
+            lora_use_dora=False,
+        )
+        model = types.SimpleNamespace()
+
+        with patch.dict("sys.modules", {"peft": fake_peft}):
+            with patch("src.modules.training_worker.apply_unsloth_lora", side_effect=RuntimeError("boom")):
+                result = _apply_lora_if_enabled(model, args)
+
+        self.assertIs(result, model)
+        self.assertFalse(args.use_unsloth)
+
+
+class TestUnslothDdpSanitization(unittest.TestCase):
+    def test_disables_gradient_checkpointing_for_unsloth_ddp(self):
+        args = types.SimpleNamespace(use_unsloth=True, use_gradient_checkpointing=True)
+        with patch.dict(os.environ, {"WORLD_SIZE": "2"}, clear=False):
+            _sanitize_unsloth_training_args(args)
+        self.assertFalse(args.use_gradient_checkpointing)
+
+    def test_keeps_gradient_checkpointing_for_single_gpu_unsloth(self):
+        args = types.SimpleNamespace(use_unsloth=True, use_gradient_checkpointing=True)
+        with patch.dict(os.environ, {"WORLD_SIZE": "1"}, clear=False):
+            _sanitize_unsloth_training_args(args)
+        self.assertTrue(args.use_gradient_checkpointing)
+
+
+class TestGradientCheckpointingToggle(unittest.TestCase):
+    def test_disables_gradient_checkpointing_flags_across_modules(self):
+        class Leaf(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.gradient_checkpointing = True
+
+        class Root(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.gradient_checkpointing = True
+                self.child = Leaf()
+                self.disable_calls = 0
+
+            def gradient_checkpointing_disable(self):
+                self.disable_calls += 1
+
+        model = Root()
+        _set_model_gradient_checkpointing(model, False)
+        self.assertEqual(model.disable_calls, 1)
+        self.assertFalse(model.gradient_checkpointing)
+        self.assertFalse(model.child.gradient_checkpointing)
+
+
+class TestCausalLmAlignment(unittest.TestCase):
+    def test_shift_causal_lm_tensors_matches_next_token_supervision(self):
+        logits = torch.randn(2, 4, 7)
+        labels = torch.tensor(
+            [
+                [5, 1, 2, -100],
+                [3, 4, -100, -100],
+            ]
+        )
+        final_mask = torch.tensor(
+            [
+                [0.0, 0.0, 1.0, 1.0],
+                [0.0, 1.0, 1.0, 0.0],
+            ]
+        )
+
+        shifted_logits, shifted_labels, (shifted_final_mask,) = _shift_causal_lm_tensors(
+            logits,
+            labels,
+            final_mask,
+        )
+
+        self.assertEqual(tuple(shifted_logits.shape), (2, 3, 7))
+        self.assertTrue(torch.equal(shifted_labels, labels[:, 1:]))
+        self.assertTrue(torch.equal(shifted_final_mask, final_mask[:, 1:]))
 
 class _UL2StubTokenizer:
     def __init__(self):
