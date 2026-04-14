@@ -32,14 +32,17 @@ def test_write_env_script_contains_required_exports(tmp_path):
     repo_root.mkdir()
     model_root = tmp_path / "model"
     persistent_root = tmp_path / "drive"
+    persistent_model_root = persistent_root / "model_cache" / "nvarc" / "qwen"
 
-    env_script = _MODULE._write_env_script(repo_root, model_root, persistent_root)
+    env_script = _MODULE._write_env_script(repo_root, model_root, persistent_root, persistent_model_root)
     text = env_script.read_text()
 
     assert 'export NVARC_MODEL_PATH="' in text
     assert str(model_root) in text
     assert 'export NVARC_UNSLOTH_TEMP="/content/unsloth_offload"' in text
     assert 'export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"' in text
+    assert 'export ARC2026_COLAB_PERSISTENT_MODEL_ROOT="' in text
+    assert str(persistent_model_root) in text
 
 
 def test_find_model_root_discovers_nested_config(tmp_path):

@@ -267,7 +267,12 @@ def _sync_dir(src: Path, dst: Path, *, force: bool) -> None:
     shutil.copytree(src, dst, dirs_exist_ok=True)
 
 
-def _write_env_script(repo_root: Path, local_model_root: Path, persistent_root: Path) -> Path:
+def _write_env_script(
+    repo_root: Path,
+    local_model_root: Path,
+    persistent_root: Path,
+    persistent_model_root: Path,
+) -> Path:
     script_path = repo_root / "colab_env.sh"
     lines = [
         "#!/usr/bin/env bash",
@@ -278,6 +283,7 @@ def _write_env_script(repo_root: Path, local_model_root: Path, persistent_root: 
         'export HF_HOME="/content/.cache/huggingface"',
         'export TRANSFORMERS_CACHE="/content/.cache/huggingface"',
         f'export ARC2026_COLAB_PERSISTENT_ROOT="{persistent_root}"',
+        f'export ARC2026_COLAB_PERSISTENT_MODEL_ROOT="{persistent_model_root}"',
         "",
     ]
     script_path.write_text("\n".join(lines))
@@ -383,14 +389,16 @@ def main() -> int:
     if not args.skip_model_sync and persistent_model_actual_root is not None:
         _sync_dir(persistent_model_actual_root, local_model_root, force=args.force_model_sync)
 
-    env_script = _write_env_script(workspace, local_model_root, persistent_root)
+    env_script = _write_env_script(workspace, local_model_root, persistent_root, persistent_model_root)
     print("")
     print("Colab sweep bootstrap complete.")
     print(f"Workspace: {workspace}")
-    print(f"Reports: {workspace / 'test_reports'}")
-    print(f"Logs: {workspace / 'logs'}")
+    print(f"Reports symlink: {workspace / 'test_reports'} -> {persistent_root / 'test_reports'}")
+    print(f"Logs symlink: {workspace / 'logs'} -> {persistent_root / 'logs'}")
     print(f"Persistent model cache: {persistent_model_root}")
-    print(f"Active model path: {local_model_root}")
+    print(f"Active local model copy: {local_model_root}")
+    print("Model handling: bootstrap downloads/extracts into the persistent cache only when missing,")
+    print("then syncs that cached model into the local /content path for the active runtime.")
     print(f"Env script: {env_script}")
     print("")
     print("Dry run:")
