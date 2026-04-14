@@ -4,13 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 from urllib.parse import quote
-from urllib.request import urlretrieve
+from urllib.request import Request, urlopen, urlretrieve
 import zipfile
 
 
@@ -19,13 +21,20 @@ DEFAULT_REPO_REF = "main"
 DEFAULT_WORKSPACE = Path("/content/arc2026")
 DEFAULT_PERSISTENT_ROOT = Path("/content/drive/MyDrive/arc2026-colab")
 DEFAULT_KAGGLE_JSON = Path("/content/drive/MyDrive/kaggle/kaggle.json")
+DEFAULT_GITHUB_TOKEN_FILE = Path("/content/drive/MyDrive/github/github_pat.txt")
 DEFAULT_LOCAL_MODEL_ROOT = Path("/content/arc2026-models/nvarc/qwen3_4b_grids15_sft139")
 DEFAULT_PERSISTENT_MODEL_ROOT = DEFAULT_PERSISTENT_ROOT / "model_cache" / "nvarc" / "qwen3_4b_grids15_sft139"
 SYNC_DIRS = ("test_reports", "logs")
 
 
-def _run(cmd: list[str], *, cwd: Path | None = None) -> None:
-    printable = " ".join(str(part) for part in cmd)
+def _run(
+    cmd: list[str],
+    *,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    display_cmd: list[str] | None = None,
+) -> None:
+    printable = " ".join(str(part) for part in (display_cmd or cmd))
     prefix = f"[cwd={cwd}] " if cwd is not None else ""
     print(f"[colab-setup] {prefix}{printable}", flush=True)
     result = subprocess.run(
@@ -33,6 +42,7 @@ def _run(cmd: list[str], *, cwd: Path | None = None) -> None:
         cwd=str(cwd) if cwd is not None else None,
         text=True,
         capture_output=True,
+        env=env,
     )
     if result.stdout:
         print(result.stdout.rstrip(), flush=True)
@@ -68,14 +78,49 @@ def _github_archive_url(repo_url: str, repo_ref: str) -> str:
     return f"{normalized}/archive/refs/heads/{quote(repo_ref, safe='')}.zip"
 
 
-def _download_repo_archive(repo_url: str, repo_ref: str, workspace: Path) -> None:
-    archive_url = _github_archive_url(repo_url, repo_ref)
+def _resolve_github_token(explicit_token: str | None, token_file: Path | None) -> str | None:
+    token = (explicit_token or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if token:
+        return token
+    if token_file is not None and token_file.is_file():
+        file_token = token_file.read_text().strip()
+        if file_token:
+            return file_token
+    return None
+
+
+def _git_auth_env(github_token: str | None) -> dict[str, str] | None:
+    if not github_token:
+        return None
+    basic = base64.b64encode(f"x-access-token:{github_token}".encode("utf-8")).decode("ascii")
+    env = os.environ.copy()
+    env["GIT_HTTP_EXTRAHEADER"] = f"AUTHORIZATION: basic {basic}"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _download_repo_archive(repo_url: str, repo_ref: str, workspace: Path, github_token: str | None = None) -> None:
+    archive_url = _github_archive_url(repo_url, repo_ref) if not github_token else (
+        f"{repo_url.removesuffix('.git').rstrip('/').replace('https://github.com/', 'https://api.github.com/repos/')}/zipball/{quote(repo_ref, safe='')}"
+    )
     with tempfile.TemporaryDirectory(prefix="arc2026_colab_") as tmp_dir:
         tmp_root = Path(tmp_dir)
         archive_path = tmp_root / "repo.zip"
         extract_root = tmp_root / "extract"
         print(f"[colab-setup] download fallback: {archive_url}", flush=True)
-        urlretrieve(archive_url, archive_path)
+        if github_token:
+            request = Request(
+                archive_url,
+                headers={
+                    "Authorization": f"Bearer {github_token}",
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": "arc2026-colab-bootstrap",
+                },
+            )
+            with urlopen(request) as response, archive_path.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+        else:
+            urlretrieve(archive_url, archive_path)
         extract_root.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(archive_path) as archive:
             archive.extractall(extract_root)
@@ -89,12 +134,21 @@ def _download_repo_archive(repo_url: str, repo_ref: str, workspace: Path) -> Non
         shutil.move(str(extracted_roots[0]), str(workspace))
 
 
-def _clone_or_update_repo(repo_url: str, repo_ref: str, workspace: Path) -> None:
+def _clone_or_update_repo(repo_url: str, repo_ref: str, workspace: Path, github_token: str | None = None) -> None:
+    git_env = _git_auth_env(github_token)
     if (workspace / ".git").is_dir():
-        _run(["git", "fetch", "--all", "--tags"], cwd=workspace)
-        _run(["git", "checkout", repo_ref], cwd=workspace)
-        _run(["git", "pull", "--ff-only", "origin", repo_ref], cwd=workspace)
-        return
+        try:
+            _run(["git", "fetch", "--all", "--tags"], cwd=workspace, env=git_env, display_cmd=["git", "fetch", "--all", "--tags"])
+            _run(["git", "checkout", repo_ref], cwd=workspace, env=git_env, display_cmd=["git", "checkout", repo_ref])
+            _run(["git", "pull", "--ff-only", "origin", repo_ref], cwd=workspace, env=git_env, display_cmd=["git", "pull", "--ff-only", "origin", repo_ref])
+            return
+        except subprocess.CalledProcessError:
+            if not github_token:
+                raise
+            print("[colab-setup] git update failed, replacing workspace with authenticated archive", flush=True)
+            _remove_path(workspace)
+            _download_repo_archive(repo_url, repo_ref, workspace, github_token=github_token)
+            return
 
     if _workspace_has_repo_contents(workspace):
         print(f"[colab-setup] using existing non-git workspace: {workspace}", flush=True)
@@ -104,6 +158,11 @@ def _clone_or_update_repo(repo_url: str, repo_ref: str, workspace: Path) -> None
         print(f"[colab-setup] removing stale workspace before clone: {workspace}", flush=True)
         _remove_path(workspace)
     workspace.parent.mkdir(parents=True, exist_ok=True)
+
+    if github_token:
+        print("[colab-setup] using authenticated archive bootstrap for private repo access", flush=True)
+        _download_repo_archive(repo_url, repo_ref, workspace, github_token=github_token)
+        return
 
     try:
         _run(["git", "clone", "--branch", repo_ref, "--single-branch", repo_url, str(workspace)])
@@ -233,6 +292,17 @@ def parse_args() -> argparse.Namespace:
         help="Path to kaggle.json inside Drive.",
     )
     parser.add_argument(
+        "--github-token",
+        default="",
+        help="Optional GitHub token for private repo access. If omitted, GITHUB_TOKEN/GH_TOKEN or --github-token-file are used.",
+    )
+    parser.add_argument(
+        "--github-token-file",
+        type=Path,
+        default=DEFAULT_GITHUB_TOKEN_FILE,
+        help="Optional file containing a GitHub token for private repo access.",
+    )
+    parser.add_argument(
         "--local-model-root",
         type=Path,
         default=DEFAULT_LOCAL_MODEL_ROOT,
@@ -258,8 +328,10 @@ def main() -> int:
     workspace = args.workspace.expanduser().resolve()
     persistent_root = args.persistent_root.expanduser().resolve()
     kaggle_json = args.kaggle_json.expanduser().resolve()
+    github_token_file = args.github_token_file.expanduser().resolve()
     persistent_model_root = args.persistent_model_root.expanduser().resolve()
     local_model_root = args.local_model_root.expanduser().resolve()
+    github_token = _resolve_github_token(args.github_token, github_token_file)
 
     if not str(workspace).startswith("/content/"):
         raise RuntimeError(f"Expected a Colab-local workspace under /content, got: {workspace}")
@@ -270,7 +342,7 @@ def main() -> int:
             "Mount Drive first in the notebook."
         )
 
-    _clone_or_update_repo(args.repo_url, args.repo_ref, workspace)
+    _clone_or_update_repo(args.repo_url, args.repo_ref, workspace, github_token=github_token)
 
     for relative in SYNC_DIRS:
         _ensure_persistent_symlink(workspace, persistent_root, relative)

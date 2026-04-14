@@ -85,3 +85,50 @@ def test_clone_or_update_repo_reuses_existing_non_git_workspace(tmp_path):
 def test_github_archive_url_builds_branch_zip_url():
     url = _MODULE._github_archive_url("https://github.com/jcole75/arc2026.git", "dev")
     assert url == "https://github.com/jcole75/arc2026/archive/refs/heads/dev.zip"
+
+
+def test_resolve_github_token_prefers_explicit_value(tmp_path, monkeypatch):
+    token_file = tmp_path / "github_pat.txt"
+    token_file.write_text("file-token\n")
+    monkeypatch.setenv("GITHUB_TOKEN", "env-token")
+
+    resolved = _MODULE._resolve_github_token("explicit-token", token_file)
+
+    assert resolved == "explicit-token"
+
+
+def test_resolve_github_token_reads_file_when_env_missing(tmp_path, monkeypatch):
+    token_file = tmp_path / "github_pat.txt"
+    token_file.write_text("file-token\n")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+
+    resolved = _MODULE._resolve_github_token("", token_file)
+
+    assert resolved == "file-token"
+
+
+def test_clone_or_update_repo_uses_archive_when_token_present(tmp_path):
+    workspace = tmp_path / "repo"
+    calls: list[tuple[str, str | None]] = []
+
+    def _fake_download(repo_url, repo_ref, target, github_token=None):
+        calls.append((repo_ref, github_token))
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "src").mkdir(exist_ok=True)
+        (target / "scripts").mkdir(exist_ok=True)
+        (target / "scripts" / "setup_colab_nvarc_sweeps.py").write_text("# stub\n")
+
+    original_download = _MODULE._download_repo_archive
+    try:
+        _MODULE._download_repo_archive = _fake_download
+        _MODULE._clone_or_update_repo(
+            "https://github.com/jcole75/arc2026.git",
+            "dev",
+            workspace,
+            github_token="secret-token",
+        )
+    finally:
+        _MODULE._download_repo_archive = original_download
+
+    assert calls == [("dev", "secret-token")]
