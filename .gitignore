@@ -151,6 +151,13 @@ kaggle_credentials.json
 dataset-metadata.json
 test_submission*.json
 
+# Local notebook and pretraining scratch outputs
+.gemini/
+data/pretraining/
+notebooks-full/
+pretraining_visualizations/
+unsloth_compiled_cache/
+
 # IDE files
 .vscode/
 .idea/
