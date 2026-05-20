@@ -252,7 +252,22 @@ class RunLogger:
 
         modified_files = repo_state.get("modified_files") or []
         untracked_files = repo_state.get("untracked_files") or []
-        if modified_files or untracked_files:
+        enable_changes_archive = str(os.environ.get("ARC_ENABLE_GIT_CHANGES_ARCHIVE", "")).strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
+        legacy_skip_changes_archive = str(os.environ.get("ARC_SKIP_GIT_CHANGES_ARCHIVE", "")).strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
+        skip_changes_archive = legacy_skip_changes_archive or not enable_changes_archive
+        if skip_changes_archive:
+            repo_store["uncommitted_archive_skipped"] = True
+        elif modified_files or untracked_files:
             archive_path = snapshot_dir / "uncommitted_changes.tar.gz"
             if create_changes_archive(archive_path, list(dict.fromkeys(modified_files)), list(dict.fromkeys(untracked_files))):
                 repo_store["uncommitted_archive_path"] = str(archive_path)

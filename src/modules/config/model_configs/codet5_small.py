@@ -33,14 +33,40 @@ def _env_str(name: str, default: str) -> str:
     return text or default
 
 
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    try:
+        return int(raw)
+    except Exception:
+        return default
+
+
+def _env_optional_positive_int(name: str) -> int | None:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    try:
+        parsed = int(raw)
+    except Exception:
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    try:
+        return float(raw)
+    except Exception:
+        return default
+
+
 _CODET5_TRM_ENABLED = _env_bool("ARC_CODET5_TRM_ENABLED", False)
 _CODET5_REFINE_MODE = _env_str(
     "ARC_CODET5_REFINE_MODE",
     "latent" if _CODET5_TRM_ENABLED else "none",
 )
+_CODET5_MAX_SUPPORT_PAIRS = _env_optional_positive_int("CODET5_MAX_SUPPORT_PAIRS")
 
 
-MODEL_PATH = "/kaggle/input/codet5_small" #"model_fine_tuned"
+MODEL_PATH = _env_str("CODET5_SMALL_MODEL_PATH", "/kaggle/input/codet5_small") #"model_fine_tuned"
 DEFAULT_ACTIVE = True
 
 MODEL_CONFIG: dict[str, Any] = {
@@ -48,7 +74,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
-        "use_notebook_runner": _env_bool("NVARC_USE_NOTEBOOK_RUNNER", False),
+        "prompt_format": _env_str("CODET5_PROMPT_FORMAT", "legacy"),
+        "use_notebook_runner": _env_bool("CODET5_USE_NOTEBOOK_RUNNER", False),
         "max_input_length": 3200,
         "max_target_length": 800,
         "max_generation_length": 800,
@@ -78,7 +105,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "gradient_checkpointing": False,
         "use_bf16": True,
         "use_fp16": False,
-        "train_batch_size": 1 if not env_mod.USE_FLAX else 12,  # 5 for lora 3 for full fine-tuning
+        "train_batch_size": 3 if not env_mod.USE_FLAX else 12,  # 5 for lora 3 for full fine-tuning
         # "_grid_zip_groups": [
         #     [
         #         "focal_gamma_start",
@@ -111,6 +138,8 @@ MODEL_CONFIG: dict[str, Any] = {
             "modules_to_save": ["lm_head"],
         },
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+        "max_support_pairs": _env_optional_positive_int("CODET5_TTT_MAX_SUPPORT_PAIRS")
+        or _CODET5_MAX_SUPPORT_PAIRS,
         "logging_steps": 10,
         "warmup_ratio": 0.1,
         "dataloader_num_workers": 0,
@@ -216,6 +245,20 @@ MODEL_CONFIG: dict[str, Any] = {
             "enabled": False,
             "accuracy_pct_target": 99.0,
         },
+        # Self-TTT: generate labels on held-out augmented TTT prompts, then run a light
+        # pseudo-label fine-tuning stage either before or after the normal TTFT stage.
+        # label_source="target" is the random-extra-TTT control: randomly select the
+        # same configured self-TTT items, skip generation, and train on known labels.
+        "self_ttt": {
+            "enabled": _env_bool("CODET5_SELF_TTT_ENABLED", True),
+            "label_source": _env_str("CODET5_SELF_TTT_LABEL_SOURCE", "target"),
+            "position": _env_str("CODET5_SELF_TTT_POSITION", "after"),
+            "target_total_items": _env_int("CODET5_SELF_TTT_ITEMS", 200 if env_mod.TEST_MODE else 200),
+            "items_per_task": _env_int("CODET5_SELF_TTT_ITEMS_PER_TASK", 2),
+            "allow_incorrect_answers": _env_bool("CODET5_SELF_TTT_ALLOW_INCORRECT", False),
+            "learning_rate": 4e-6,
+            "num_train_epochs": 1,
+        },
         # TTRL (after-vote preference fine-tuning) using DPO.
         # Builds (prompt, chosen, rejected) pairs from per-prompt beam sets using vote outcomes:
         #  - chosen: candidate whose decoded grid has the highest vote count (top-1 mode)
@@ -257,7 +300,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 20, # 25 if not using TRM
+        "max_support_pairs": _env_optional_positive_int("CODET5_INFERENCE_MAX_SUPPORT_PAIRS")
+        or _CODET5_MAX_SUPPORT_PAIRS,
+        "eval_batch_size": _env_int("CODET5_EVAL_BATCH_SIZE", 100), # 25 if not using TRM  -> can do higher with unsloth
         # zip groups
         # "_grid_zip_groups": [["num_beams", "num_return_sequences"]],
         "num_beams": 4,
@@ -275,7 +320,12 @@ MODEL_CONFIG: dict[str, Any] = {
         # - standard: normal HF generate; beams/sampling/top-k/top-p as configured.
         # - dfs: depth-first search decoder (uses dfs_* thresholds; falls back to standard if it prunes everything).
         # - diffusion: CoDA-style diffusion decoding (uses diffusion_*/coda_quality_*; falls back if missing).
-        "generation_mode": ["standard"],  # "dfs"
+        # - nvarc_notebook_dfs: local NVARC-style constrained DFS + kgmon rerank.
+        "generation_mode": _env_str("CODET5_GENERATION_MODE", "standard"),
+        "nvarc_notebook_dfs_fallback_mode": _env_str(
+            "CODET5_NVARC_NOTEBOOK_DFS_FALLBACK_MODE",
+            "standard",
+        ).strip().lower(),
         # Refinement mode: "none", "span", "latent", "both"
         # - none: no refinement
         # - span: only span corruption refinement
@@ -298,14 +348,34 @@ MODEL_CONFIG: dict[str, Any] = {
         "dfs_min_prob_greedy": 0.10,
         "dfs_max_expansions": 50,
         "dfs_suppress_tokens": [],
+        "nvarc_notebook_rerank_enabled": _env_bool("CODET5_NVARC_NOTEBOOK_RERANK_ENABLED", False),
+        "nvarc_notebook_rerank_candidates": _env_int("CODET5_NVARC_NOTEBOOK_RERANK_CANDIDATES", 4),
+        "nvarc_notebook_num_guesses": _env_int("CODET5_NVARC_NOTEBOOK_NUM_GUESSES", 2),
+        "nvarc_notebook_rerank_emit_candidates": _env_int(
+            "CODET5_NVARC_NOTEBOOK_RERANK_EMIT_CANDIDATES",
+            _env_int("CODET5_NVARC_NOTEBOOK_NUM_GUESSES", 2),
+        ),
+        "nvarc_notebook_selection_algorithm": _env_str(
+            "CODET5_NVARC_NOTEBOOK_SELECTION_ALGORITHM",
+            "score_kgmon",
+        ).strip().lower(),
+        "nvarc_notebook_rerank_score_mode": _env_str(
+            "CODET5_NVARC_NOTEBOOK_RERANK_SCORE_MODE",
+            "full",
+        ).strip().lower(),
+        "symbolic_filters": {
+            "enabled": _env_bool("CODET5_SYMBOLIC_FILTERS_ENABLED", False),
+            "fallback_enabled": _env_bool("CODET5_SYMBOLIC_FILTERS_FALLBACK_ENABLED", False),
+            "rules": _env_str("CODET5_SYMBOLIC_FILTER_RULES", "zero_violation"),
+        },
         "z_score_filtering_threshold": 99999, #Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
-        "use_mixed_precision_inference": True,
-        "preview_interval_batches": 1,
-        "preview_max_samples": 2,
-        "preview_show_terminal_grid": True,
-        "preview_snippet_chars": 160,
+        "use_mixed_precision_inference": _env_bool("CODET5_USE_MIXED_PRECISION_INFERENCE", True),
+        "preview_interval_batches": _env_int("CODET5_PREVIEW_INTERVAL_BATCHES", 1),
+        "preview_max_samples": _env_int("CODET5_PREVIEW_MAX_SAMPLES", 2),
+        "preview_show_terminal_grid": _env_bool("CODET5_PREVIEW_SHOW_TERMINAL_GRID", True),
+        "preview_snippet_chars": _env_int("CODET5_PREVIEW_SNIPPET_CHARS", 160),
         # Diverse beam search settings
         "use_diverse_beam_search": False,  # Disabled for this model (num_beams=1)
         "diverse_num_groups": 2,
@@ -332,6 +402,16 @@ MODEL_CONFIG: dict[str, Any] = {
                 "max_swap_ratio": 0.02,  # keep caps low for safety
                 "min_second_share": 0.25,
             },
+        },
+        "consensus_synthesis": {
+            "enabled": _env_bool("CODET5_CONSENSUS_SYNTHESIS_ENABLED", False),
+            "qwen_top_k": _env_int("CODET5_CONSENSUS_QWEN_TOP_K", 4),
+            "codet5_top_k": _env_int("CODET5_CONSENSUS_CODET5_TOP_K", 16),
+            "qwen_weight_mode": "rank",
+            "codet5_weight_mode": "votes",
+            "codet5_min_agreement": _env_float("CODET5_CONSENSUS_CODET5_MIN_AGREEMENT", 0.90),
+            "codet5_margin": _env_float("CODET5_CONSENSUS_CODET5_MARGIN", -0.05),
+            "min_group_size": _env_int("CODET5_CONSENSUS_MIN_GROUP_SIZE", 2),
         },
         "refine": {
             "during": {
@@ -371,6 +451,12 @@ MODEL_CONFIG: dict[str, Any] = {
         "enable_run_tracking": True,
         "iterative_ensemble_mode": False,  # False: all at once; True: iterative until convergence
         "airv_last_cycle_only": False,
+        # Distinct-data mode: pre-generate enough TTT + inference items once,
+        # then split without replacement across ensemble runs.
+        # Tested via implicit-grid with [False, True] sweep.
+        "use_distinct_ensemble_items": False,
+        # Over-generate multiplier to keep enough unique items after dedupe/filtering.
+        "ensemble_item_pool_overage": 2.0,
     },
     "scaling": {
         "enabled_default": False,

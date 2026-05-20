@@ -29,17 +29,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.modules.nvarc_qwen_task_clusters import ARC_15_NOTEBOOK_RUNNER_HARD_TASK_IDS_CSV
-
-
-DEFAULT_HARD_TASK_IDS = ARC_15_NOTEBOOK_RUNNER_HARD_TASK_IDS_CSV
+DEFAULT_HARD_TASK_IDS = "task_18,task_31,task_32,task_53,task_62"
 DEFAULT_JOINT_MAX_SEQ_LENGTH = 3072
 INFERENCE_SWEEP_REPORT_PREFIX = "nvarc_qwen_single_task_inference_grid_search_report_"
 
-JOINT_PROFILES: list[dict[str, Any]] = [
+JOINT_BASE_PROFILES: list[dict[str, Any]] = [
     {
-        "name": "r64_lr5e-6_kgmon_p025_g2",
-        "learning_rate": 5e-6,
+        "name": "r64_kgmon_p025_g2",
         "lora_r": 64,
         "lora_alpha": 128.0,
         "dfs_min_prob": 0.25,
@@ -48,8 +44,7 @@ JOINT_PROFILES: list[dict[str, Any]] = [
         "rerank_enabled": True,
     },
     {
-        "name": "r64_lr5e-6_fullprob_p020_g2",
-        "learning_rate": 5e-6,
+        "name": "r64_fullprob_p020_g2",
         "lora_r": 64,
         "lora_alpha": 128.0,
         "dfs_min_prob": 0.20,
@@ -58,8 +53,7 @@ JOINT_PROFILES: list[dict[str, Any]] = [
         "rerank_enabled": True,
     },
     {
-        "name": "r64_lr5e-6_fullprob_p025_g2",
-        "learning_rate": 5e-6,
+        "name": "r64_fullprob_p025_g2",
         "lora_r": 64,
         "lora_alpha": 128.0,
         "dfs_min_prob": 0.25,
@@ -68,50 +62,9 @@ JOINT_PROFILES: list[dict[str, Any]] = [
         "rerank_enabled": True,
     },
     {
-        "name": "r64_lr5e-6_beamonly_p015_g3",
-        "learning_rate": 5e-6,
+        "name": "r64_beamonly_p015_g3",
         "lora_r": 64,
         "lora_alpha": 128.0,
-        "dfs_min_prob": 0.15,
-        "num_guesses": 3,
-        "selection_algorithm": "score_beam_only_probmul_3",
-        "rerank_enabled": False,
-    },
-    {
-        "name": "r128_lr8e-6_kgmon_p025_g2",
-        "learning_rate": 8e-6,
-        "lora_r": 128,
-        "lora_alpha": 64.0,
-        "dfs_min_prob": 0.25,
-        "num_guesses": 2,
-        "selection_algorithm": "score_kgmon",
-        "rerank_enabled": True,
-    },
-    {
-        "name": "r128_lr8e-6_fullprob_p020_g2",
-        "learning_rate": 8e-6,
-        "lora_r": 128,
-        "lora_alpha": 64.0,
-        "dfs_min_prob": 0.20,
-        "num_guesses": 2,
-        "selection_algorithm": "score_full_probmul_3",
-        "rerank_enabled": True,
-    },
-    {
-        "name": "r128_lr8e-6_fullprob_p025_g2",
-        "learning_rate": 8e-6,
-        "lora_r": 128,
-        "lora_alpha": 64.0,
-        "dfs_min_prob": 0.25,
-        "num_guesses": 2,
-        "selection_algorithm": "score_full_probmul_3",
-        "rerank_enabled": True,
-    },
-    {
-        "name": "r128_lr8e-6_beamonly_p015_g3",
-        "learning_rate": 8e-6,
-        "lora_r": 128,
-        "lora_alpha": 64.0,
         "dfs_min_prob": 0.15,
         "num_guesses": 3,
         "selection_algorithm": "score_beam_only_probmul_3",
@@ -125,6 +78,36 @@ PARAM_ITEM_RE = re.compile(r"<strong>([^<]+)</strong>=<code>([^<]*)</code>")
 
 def _parse_task_id_list(raw: str) -> list[str]:
     return [part.strip() for part in str(raw or "").split(",") if part.strip()]
+
+
+def _parse_float_list(raw: str, *, default: float = 5e-6) -> list[float]:
+    values: list[float] = []
+    for token in str(raw or "").split(","):
+        text = token.strip()
+        if not text:
+            continue
+        try:
+            values.append(float(text))
+        except ValueError as exc:
+            raise ValueError(f"Could not parse float from {text!r}") from exc
+    if not values:
+        return [default]
+    return values
+
+
+def _parse_int_list(raw: str, *, default: int = 8) -> list[int]:
+    values: list[int] = []
+    for token in str(raw or "").split(","):
+        text = token.strip()
+        if not text:
+            continue
+        try:
+            values.append(int(text))
+        except ValueError as exc:
+            raise ValueError(f"Could not parse int from {text!r}") from exc
+    if not values:
+        return [default]
+    return values
 
 
 def _arc_1_5_data_path() -> str:
@@ -234,7 +217,30 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--sample-seed", type=int, default=42, help="TEST_MODE_SAMPLE_SEED override")
     parser.add_argument("--ttt-items", type=int, default=200, help="TEST_MODE_TTT_ITEMS override")
     parser.add_argument("--inference-items", type=int, default=200, help="TEST_MODE_INFERENCE_ITEMS override")
-    parser.add_argument("--train-augs", type=int, default=8, help="Notebook-style NVARC train aug count")
+    parser.add_argument(
+        "--train-augs",
+        default="8,4",
+        help=(
+            "Comma-separated notebook-style NVARC train aug counts for grid sweep. "
+            "Example: 4,8."
+        ),
+    )
+    parser.add_argument(
+        "--gradient-accumulation-steps",
+        default="1",
+        help=(
+            "Comma-separated notebook-style gradient-accumulation step values for grid sweep. "
+            "Example: 1,2."
+        ),
+    )
+    parser.add_argument(
+        "--learning-rates",
+        default="5e-6,8e-6",
+        help=(
+            "Comma-separated learning-rate values for grid sweep. "
+            "Example: 5e-6,8e-6,1e-5."
+        ),
+    )
     parser.add_argument("--eval-augs", type=int, default=2, help="Notebook-style NVARC eval aug count")
     parser.add_argument(
         "--max-seq-length",
@@ -292,31 +298,37 @@ def _profile_key(
     learning_rate: Any,
     lora_r: Any,
     lora_alpha: Any,
+    gradient_accumulation_steps: Any,
     dfs_min_prob: Any,
     num_guesses: Any,
     selection_algorithm: Any,
     rerank_enabled: Any,
-) -> tuple[str, int, str, str, int, str, bool]:
+    train_augs: Any,
+) -> tuple[str, int, str, int, str, int, str, bool, int]:
     return (
         _norm_float(learning_rate),
         int(lora_r),
         _norm_float(lora_alpha),
+        int(gradient_accumulation_steps),
         _norm_float(dfs_min_prob),
         int(num_guesses),
         _selection_name(selection_algorithm),
         _boolish(rerank_enabled, True),
+        int(train_augs),
     )
 
 
-def _profile_key_from_profile(profile: dict[str, Any]) -> tuple[str, int, str, str, int, str, bool]:
+def _profile_key_from_profile(profile: dict[str, Any]) -> tuple[str, int, str, int, str, int, str, bool, int]:
     return _profile_key(
         learning_rate=profile["learning_rate"],
         lora_r=profile["lora_r"],
         lora_alpha=profile["lora_alpha"],
+        gradient_accumulation_steps=profile["gradient_accumulation_steps"],
         dfs_min_prob=profile["dfs_min_prob"],
         num_guesses=profile["num_guesses"],
         selection_algorithm=profile["selection_algorithm"],
         rerank_enabled=profile["rerank_enabled"],
+        train_augs=profile["train_augs"],
     )
 
 
@@ -326,38 +338,46 @@ def _normalized_report_params(report_path: Path, params: dict[str, Any]) -> dict
         normalized.setdefault("training.learning_rate", 5e-6)
         normalized.setdefault("training.lora.r", 64)
         normalized.setdefault("training.lora.alpha", 128.0)
+    normalized.setdefault("training.gradient_accumulation_steps", 1)
+    normalized.setdefault("training.nvarc_notebook_train_augs", 8)
     return normalized
 
 
-def _combo_profile_key(combo: dict[str, Any]) -> tuple[str, int, str, str, int, str, bool] | None:
+def _combo_profile_key(combo: dict[str, Any]) -> tuple[str, int, str, int, str, int, str, bool, int] | None:
     params = combo.get("parameters_used", {}) if isinstance(combo, dict) else {}
     if not isinstance(params, dict):
         params = {}
     learning_rate = params.get("training.learning_rate")
     lora_r = params.get("training.lora.r")
     lora_alpha = params.get("training.lora.alpha")
+    gradient_accumulation_steps = params.get("training.gradient_accumulation_steps")
     dfs_min_prob = params.get("inference.dfs_min_prob")
     num_guesses = params.get("inference.nvarc_notebook_num_guesses")
     selection_algorithm = params.get("inference.nvarc_notebook_selection_algorithm")
     rerank_enabled = params.get("inference.nvarc_notebook_rerank_enabled")
+    train_augs = params.get("training.nvarc_notebook_train_augs")
     if (
         learning_rate is None
         or lora_r is None
         or lora_alpha is None
+        or gradient_accumulation_steps is None
         or dfs_min_prob is None
         or num_guesses is None
         or selection_algorithm is None
         or rerank_enabled is None
+        or train_augs is None
     ):
         return None
     return _profile_key(
         learning_rate=learning_rate,
         lora_r=lora_r,
         lora_alpha=lora_alpha,
+        gradient_accumulation_steps=gradient_accumulation_steps,
         dfs_min_prob=dfs_min_prob,
         num_guesses=num_guesses,
         selection_algorithm=selection_algorithm,
         rerank_enabled=rerank_enabled,
+        train_augs=train_augs,
     )
 
 
@@ -523,38 +543,58 @@ def _resolve_report_artifact_paths(raw_paths: list[str]) -> list[Path]:
     return resolved
 
 
+def _default_train_augs_from_args() -> int:
+    if isinstance(DEFAULT_TRAIN_AUGS, list) and DEFAULT_TRAIN_AUGS:
+        return int(DEFAULT_TRAIN_AUGS[0])
+    return 8
+
+
+def _default_gradient_accumulation_steps_from_args() -> int:
+    if isinstance(DEFAULT_GRADIENT_ACCUMULATION_STEPS, list) and DEFAULT_GRADIENT_ACCUMULATION_STEPS:
+        return int(DEFAULT_GRADIENT_ACCUMULATION_STEPS[0])
+    return 1
+
+
 def find_completed_profiles_in_artifacts(
     report_paths: list[Path],
-) -> dict[tuple[str, int, str, str, int, str, bool], list[str]]:
-    completed: dict[tuple[str, int, str, str, int, str, bool], list[str]] = defaultdict(list)
+) -> dict[tuple[str, int, str, int, str, int, str, bool, int], list[str]]:
+    completed: dict[tuple[str, int, str, int, str, int, str, bool, int], list[str]] = defaultdict(list)
     for report_path in report_paths:
         for params in _iter_artifact_combo_params(report_path, success_only=True):
             normalized = _normalized_report_params(report_path, params)
             learning_rate = normalized.get("training.learning_rate")
             lora_r = normalized.get("training.lora.r")
             lora_alpha = normalized.get("training.lora.alpha")
+            gradient_accumulation_steps = normalized.get(
+                "training.gradient_accumulation_steps", _default_gradient_accumulation_steps_from_args()
+            )
             dfs_min_prob = normalized.get("inference.dfs_min_prob")
             num_guesses = normalized.get("inference.nvarc_notebook_num_guesses")
             selection_algorithm = normalized.get("inference.nvarc_notebook_selection_algorithm")
             rerank_enabled = normalized.get("inference.nvarc_notebook_rerank_enabled")
+            train_augs = normalized.get("training.nvarc_notebook_train_augs", _default_train_augs_from_args())
             if (
                 learning_rate is None
                 or lora_r is None
                 or lora_alpha is None
+                or gradient_accumulation_steps is None
                 or dfs_min_prob is None
                 or num_guesses is None
                 or selection_algorithm is None
                 or rerank_enabled is None
+                or train_augs is None
             ):
                 continue
             key = _profile_key(
                 learning_rate=learning_rate,
                 lora_r=lora_r,
                 lora_alpha=lora_alpha,
+                gradient_accumulation_steps=gradient_accumulation_steps,
                 dfs_min_prob=dfs_min_prob,
                 num_guesses=num_guesses,
                 selection_algorithm=selection_algorithm,
                 rerank_enabled=rerank_enabled,
+                train_augs=train_augs,
             )
             completed[key].append(report_path.name)
     return dict(completed)
@@ -563,38 +603,46 @@ def find_completed_profiles_in_artifacts(
 def find_duplicate_profiles(
     profiles: list[dict[str, Any]],
     reports_dir: Path,
-) -> dict[tuple[str, int, str, str, int, str, bool], list[str]]:
+) -> dict[tuple[str, int, str, int, str, int, str, bool, int], list[str]]:
     planned = {_profile_key_from_profile(profile) for profile in profiles}
     if not planned:
         return {}
 
-    duplicates: dict[tuple[str, int, str, str, int, str, bool], list[str]] = defaultdict(list)
+    duplicates: dict[tuple[str, int, str, int, str, int, str, bool, int], list[str]] = defaultdict(list)
     for report_path, params in _iter_report_combo_params(reports_dir):
         learning_rate = params.get("training.learning_rate")
         lora_r = params.get("training.lora.r")
         lora_alpha = params.get("training.lora.alpha")
+        gradient_accumulation_steps = params.get(
+            "training.gradient_accumulation_steps", _default_gradient_accumulation_steps_from_args()
+        )
         dfs_min_prob = params.get("inference.dfs_min_prob")
         num_guesses = params.get("inference.nvarc_notebook_num_guesses")
         selection_algorithm = params.get("inference.nvarc_notebook_selection_algorithm")
         rerank_enabled = params.get("inference.nvarc_notebook_rerank_enabled")
+        train_augs = params.get("training.nvarc_notebook_train_augs")
         if (
             learning_rate is None
             or lora_r is None
             or lora_alpha is None
+            or gradient_accumulation_steps is None
             or dfs_min_prob is None
             or num_guesses is None
             or selection_algorithm is None
             or rerank_enabled is None
+            or train_augs is None
         ):
             continue
         key = _profile_key(
             learning_rate=learning_rate,
             lora_r=lora_r,
             lora_alpha=lora_alpha,
+            gradient_accumulation_steps=gradient_accumulation_steps,
             dfs_min_prob=dfs_min_prob,
             num_guesses=num_guesses,
             selection_algorithm=selection_algorithm,
             rerank_enabled=rerank_enabled,
+            train_augs=train_augs,
         )
         if key not in planned:
             continue
@@ -603,6 +651,12 @@ def find_duplicate_profiles(
 
 
 ARGS, UNKNOWN = _build_parser().parse_known_args()
+try:
+    DEFAULT_LEARNING_RATES = _parse_float_list(ARGS.learning_rates)
+    DEFAULT_TRAIN_AUGS = _parse_int_list(ARGS.train_augs)
+    DEFAULT_GRADIENT_ACCUMULATION_STEPS = _parse_int_list(ARGS.gradient_accumulation_steps)
+except ValueError as exc:
+    raise SystemExit(str(exc))
 SELECTED_TASK_IDS, TASK_ID_SOURCE, TASK_DATA_PATH = resolve_test_mode_task_ids(ARGS.task_ids)
 
 os.environ["MODEL_CONFIG_MODULES"] = "nvarc_qwen3_4b"
@@ -626,11 +680,16 @@ def _select_profiles(
     args: argparse.Namespace,
 ) -> tuple[
     list[dict[str, Any]],
-    dict[tuple[str, int, str, str, int, str, bool], list[str]],
+    dict[tuple[str, int, str, int, str, int, str, bool, int], list[str]],
     list[Path],
-    dict[tuple[str, int, str, str, int, str, bool], list[str]],
+    dict[tuple[str, int, str, int, str, int, str, bool, int], list[str]],
 ]:
-    profiles = list(JOINT_PROFILES)
+    learning_rates = _parse_float_list(args.learning_rates)
+    train_augs = _parse_int_list(args.train_augs)
+    gradient_accumulation_steps = _parse_int_list(args.gradient_accumulation_steps)
+    profiles = _build_joint_profiles(
+        learning_rates=learning_rates, train_augs=train_augs, gradient_accumulation_steps=gradient_accumulation_steps
+    )
     resume_artifacts = _resolve_report_artifact_paths(args.resume_report)
     if args.resume_report and not resume_artifacts:
         raise SystemExit(
@@ -653,7 +712,12 @@ def _select_profiles(
 
 def setup_grid(args: argparse.Namespace, profiles: list[dict[str, Any]] | None = None) -> None:
     if profiles is None:
-        profiles = list(JOINT_PROFILES)
+        learning_rates = _parse_float_list(args.learning_rates)
+        train_augs = _parse_int_list(args.train_augs)
+        gradient_accumulation_steps = _parse_int_list(args.gradient_accumulation_steps)
+        profiles = _build_joint_profiles(
+            learning_rates=learning_rates, train_augs=train_augs, gradient_accumulation_steps=gradient_accumulation_steps
+        )
         if args.max_combinations is not None:
             profiles = profiles[: args.max_combinations]
     if not profiles:
@@ -692,7 +756,10 @@ def setup_grid(args: argparse.Namespace, profiles: list[dict[str, Any]] | None =
         training["task_group_size"] = 1
         training["self_ensemble_count"] = 1
         training["nvarc_use_notebook_aug_counts"] = True
-        training["nvarc_notebook_train_augs"] = int(args.train_augs)
+        training["nvarc_notebook_train_augs"] = _value_or_list([profile["train_augs"] for profile in profiles])
+        training["gradient_accumulation_steps"] = _value_or_list(
+            [profile["gradient_accumulation_steps"] for profile in profiles]
+        )
         training["learning_rate"] = _value_or_list([profile["learning_rate"] for profile in profiles])
         training["gradient_checkpointing"] = True
         training["use_bf16"] = False
@@ -723,10 +790,12 @@ def setup_grid(args: argparse.Namespace, profiles: list[dict[str, Any]] | None =
                 "training.learning_rate",
                 "training.lora.r",
                 "training.lora.alpha",
+                "training.gradient_accumulation_steps",
                 "inference.dfs_min_prob",
                 "inference.nvarc_notebook_num_guesses",
                 "inference.nvarc_notebook_selection_algorithm",
                 "inference.nvarc_notebook_rerank_enabled",
+                "training.nvarc_notebook_train_augs",
             ]
         ]
 
@@ -743,25 +812,53 @@ def _combo_label(combo: dict[str, Any]) -> str:
     learning_rate = params.get("training.learning_rate")
     lora_r = params.get("training.lora.r")
     lora_alpha = params.get("training.lora.alpha")
+    gradient_accumulation_steps = params.get("training.gradient_accumulation_steps")
     dfs_min_prob = params.get("inference.dfs_min_prob")
     num_guesses = params.get("inference.nvarc_notebook_num_guesses")
     selection_algorithm = params.get("inference.nvarc_notebook_selection_algorithm")
     rerank_enabled = params.get("inference.nvarc_notebook_rerank_enabled")
+    train_augs = params.get("training.nvarc_notebook_train_augs")
     if (
         learning_rate is None
         or lora_r is None
         or lora_alpha is None
+        or gradient_accumulation_steps is None
         or dfs_min_prob is None
         or num_guesses is None
         or selection_algorithm is None
         or rerank_enabled is None
+        or train_augs is None
     ):
         return "joint_profile"
     return (
         f"lr{_norm_float(learning_rate)}_r{int(lora_r)}_a{_norm_float(lora_alpha)}_"
+        f"grad{int(gradient_accumulation_steps)}_"
         f"p{_norm_float(dfs_min_prob)}_g{int(num_guesses)}_"
-        f"{_selection_name(selection_algorithm)}_rerank{int(_boolish(rerank_enabled, True))}"
+        f"{_selection_name(selection_algorithm)}_rerank{int(_boolish(rerank_enabled, True))}_"
+        f"augs{int(train_augs)}"
     )
+
+
+def _build_joint_profiles(
+    *,
+    learning_rates: list[float],
+    train_augs: list[int],
+    gradient_accumulation_steps: list[int],
+) -> list[dict[str, Any]]:
+    profiles: list[dict[str, Any]] = []
+    for base in JOINT_BASE_PROFILES:
+        for lr in learning_rates:
+            for ttt_augs in train_augs:
+                for grad_steps in gradient_accumulation_steps:
+                    profile = dict(base)
+                    profile["learning_rate"] = lr
+                    profile["train_augs"] = int(ttt_augs)
+                    profile["gradient_accumulation_steps"] = int(grad_steps)
+                    profile["name"] = (
+                        f"{base['name']}_lr{_norm_float(lr)}_aug{ttt_augs}_grad{grad_steps}"
+                    )
+                    profiles.append(profile)
+    return profiles
 
 
 def main() -> None:
@@ -785,7 +882,7 @@ def main() -> None:
         "Test-mode overrides: "
         f"num_tasks={args.num_tasks}, sample_seed={args.sample_seed}, "
         f"ttt_items={args.ttt_items}, inference_items={args.inference_items}, "
-        f"train_augs={args.train_augs}, eval_augs={args.eval_augs}, "
+        f"train_augs={args.train_augs}, grad_accum_steps={args.gradient_accumulation_steps}, eval_augs={args.eval_augs}, "
         f"max_seq_length={args.max_seq_length}"
     )
     if completed:
@@ -795,20 +892,22 @@ def main() -> None:
             f"{', '.join(path.name for path in resume_artifacts)}"
         )
         for key, source_files in sorted(completed.items()):
-            lr, lora_r, lora_alpha, dfs_min_prob, num_guesses, selection_algorithm, rerank_enabled = key
+            lr, lora_r, lora_alpha, grad_steps, dfs_min_prob, num_guesses, selection_algorithm, rerank_enabled, train_augs = key
             print(
                 f"  completed lr={lr}, r={lora_r}, alpha={lora_alpha}, dfs_min_prob={dfs_min_prob}, "
-                f"num_guesses={num_guesses}, selection={selection_algorithm}, rerank={int(rerank_enabled)} "
+                f"num_guesses={num_guesses}, grad_acc={grad_steps}, selection={selection_algorithm}, "
+                f"rerank={int(rerank_enabled)}, train_augs={train_augs}, "
                 f"from {', '.join(sorted(set(source_files)))}"
             )
     if duplicates:
         message = "Found" if args.allow_repeats else "Skipping"
         print(f"{message} {len(duplicates)} already-covered joint baseline combination(s) in {_reports_dir(args.reports_dir)}:")
         for key, file_names in sorted(duplicates.items()):
-            lr, lora_r, lora_alpha, dfs_min_prob, num_guesses, selection_algorithm, rerank_enabled = key
+            lr, lora_r, lora_alpha, grad_steps, dfs_min_prob, num_guesses, selection_algorithm, rerank_enabled, train_augs = key
             print(
                 f"  lr={lr}, r={lora_r}, alpha={lora_alpha}, dfs_min_prob={dfs_min_prob}, "
-                f"num_guesses={num_guesses}, selection={selection_algorithm}, rerank={int(rerank_enabled)} "
+                f"num_guesses={num_guesses}, grad_acc={grad_steps}, selection={selection_algorithm}, rerank={int(rerank_enabled)}, "
+                f"train_augs={train_augs}, "
                 f"already appears in: {', '.join(sorted(set(file_names)))}"
             )
     print("Profiles to run:")
@@ -817,7 +916,8 @@ def main() -> None:
             f"  {profile['name']}: lr={profile['learning_rate']:.0e}, r={profile['lora_r']}, "
             f"alpha={int(profile['lora_alpha'])}, dfs_min_prob={profile['dfs_min_prob']:.2f}, "
             f"num_guesses={profile['num_guesses']}, selection={profile['selection_algorithm']}, "
-            f"rerank={int(profile['rerank_enabled'])}"
+            f"rerank={int(profile['rerank_enabled'])}, grad_acc={profile['gradient_accumulation_steps']}, "
+            f"train_augs={profile['train_augs']}"
         )
     if not profiles:
         print("\nNo remaining joint combinations to run.")

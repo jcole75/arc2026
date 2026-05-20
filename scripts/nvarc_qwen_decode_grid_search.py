@@ -73,6 +73,30 @@ def _parse_decode_mode_list(raw: str) -> list[str]:
     return parsed
 
 
+def _parse_rerank_score_mode_list(raw: str) -> list[str]:
+    aliases = {
+        "full": "full",
+        "legacy": "full",
+        "model": "full",
+        "generation": "generation",
+        "generated": "generation",
+        "reuse_generation": "generation",
+        "reuse_inference": "generation",
+        "observed": "generation",
+        "beam": "generation",
+        "fast": "generation",
+    }
+    parsed: list[str] = []
+    for value in _parse_csv_list(raw, str):
+        normalized = aliases.get(value.strip().lower())
+        if normalized is None:
+            raise ValueError(
+                f"Unsupported rerank score mode '{value}'. Expected one of: full, generation."
+            )
+        parsed.append(normalized)
+    return parsed
+
+
 def _value_or_list(values: list[Any]) -> Any:
     return values[0] if len(values) == 1 else values
 
@@ -129,6 +153,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="dfs_min_prob value for DFS-based modes",
     )
     parser.add_argument(
+        "--rerank-score-modes",
+        default="full,generation",
+        help="Comma-separated KGmon score modes to sweep for DFS rerank mode: full,generation.",
+    )
+    parser.add_argument(
         "--max-seq-length",
         type=int,
         default=4096,
@@ -158,6 +187,7 @@ from src.modules.config.grid_search import GRID_ZIP_KEY
 def setup_grid(args: argparse.Namespace) -> None:
     group_sizes = _parse_group_size_list(args.group_sizes)
     decode_modes = _parse_decode_mode_list(args.decode_modes)
+    rerank_score_modes = _parse_rerank_score_mode_list(args.rerank_score_modes)
 
     mode_specs: dict[str, dict[str, Any]] = {
         "beam": {
@@ -167,6 +197,7 @@ def setup_grid(args: argparse.Namespace) -> None:
             "rerank_enabled": False,
             "rerank_candidates": max(1, min(int(args.beam_size), int(args.return_sequences))),
             "dfs_min_prob": None,
+            "rerank_score_mode": "none",
         },
         "beam_rerank": {
             "generation_mode": "standard",
@@ -183,6 +214,7 @@ def setup_grid(args: argparse.Namespace) -> None:
             "rerank_enabled": False,
             "rerank_candidates": max(1, int(args.return_sequences)),
             "dfs_min_prob": float(args.dfs_min_prob),
+            "rerank_score_mode": "none",
         },
         "dfs_rerank": {
             "generation_mode": "nvarc_notebook_dfs",
@@ -193,7 +225,20 @@ def setup_grid(args: argparse.Namespace) -> None:
             "dfs_min_prob": float(args.dfs_min_prob),
         },
     }
-    specs = [mode_specs[mode] for mode in decode_modes]
+    specs: list[dict[str, Any]] = []
+    for mode in decode_modes:
+        base_spec = dict(mode_specs[mode])
+        if not base_spec.get("rerank_enabled"):
+            specs.append(base_spec)
+            continue
+        if base_spec.get("generation_mode") != "nvarc_notebook_dfs":
+            base_spec["rerank_score_mode"] = "full"
+            specs.append(base_spec)
+            continue
+        for rerank_score_mode in rerank_score_modes:
+            spec = dict(base_spec)
+            spec["rerank_score_mode"] = rerank_score_mode
+            specs.append(spec)
 
     for model_path, settings in CFG.MODEL_SETTINGS.items():
         print(f"Setting up decode grid for model: {model_path}")
@@ -221,26 +266,41 @@ def setup_grid(args: argparse.Namespace) -> None:
 
         inference["nvarc_use_notebook_aug_counts"] = True
         inference["nvarc_notebook_eval_augs"] = int(args.eval_augs)
-        inference["generation_mode"] = [spec["generation_mode"] for spec in specs]
-        inference["num_beams"] = [spec["num_beams"] for spec in specs]
-        inference["num_return_sequences"] = [spec["num_return_sequences"] for spec in specs]
-        inference["nvarc_notebook_rerank_enabled"] = [spec["rerank_enabled"] for spec in specs]
-        inference["nvarc_notebook_rerank_candidates"] = [spec["rerank_candidates"] for spec in specs]
-        inference["dfs_min_prob"] = [spec["dfs_min_prob"] for spec in specs]
+        if len(specs) == 1:
+            spec = specs[0]
+            inference["generation_mode"] = spec["generation_mode"]
+            inference["num_beams"] = spec["num_beams"]
+            inference["num_return_sequences"] = spec["num_return_sequences"]
+            inference["nvarc_notebook_rerank_enabled"] = spec["rerank_enabled"]
+            inference["nvarc_notebook_rerank_candidates"] = spec["rerank_candidates"]
+            inference["nvarc_notebook_rerank_score_mode"] = spec["rerank_score_mode"]
+            inference["dfs_min_prob"] = spec["dfs_min_prob"]
+        else:
+            inference["generation_mode"] = [spec["generation_mode"] for spec in specs]
+            inference["num_beams"] = [spec["num_beams"] for spec in specs]
+            inference["num_return_sequences"] = [spec["num_return_sequences"] for spec in specs]
+            inference["nvarc_notebook_rerank_enabled"] = [spec["rerank_enabled"] for spec in specs]
+            inference["nvarc_notebook_rerank_candidates"] = [spec["rerank_candidates"] for spec in specs]
+            inference["nvarc_notebook_rerank_score_mode"] = [spec["rerank_score_mode"] for spec in specs]
+            inference["dfs_min_prob"] = [spec["dfs_min_prob"] for spec in specs]
         inference["temperature"] = 0.0
         inference["max_length"] = max_seq_length
         inference["disable_unsloth_import"] = False
 
-        settings[GRID_ZIP_KEY] = [
-            [
-                "inference.generation_mode",
-                "inference.num_beams",
-                "inference.num_return_sequences",
-                "inference.nvarc_notebook_rerank_enabled",
-                "inference.nvarc_notebook_rerank_candidates",
-                "inference.dfs_min_prob",
+        if len(specs) == 1:
+            settings.pop(GRID_ZIP_KEY, None)
+        else:
+            settings[GRID_ZIP_KEY] = [
+                [
+                    "inference.generation_mode",
+                    "inference.num_beams",
+                    "inference.num_return_sequences",
+                    "inference.nvarc_notebook_rerank_enabled",
+                    "inference.nvarc_notebook_rerank_candidates",
+                    "inference.nvarc_notebook_rerank_score_mode",
+                    "inference.dfs_min_prob",
+                ]
             ]
-        ]
 
         settings["general"] = general
         settings["training"] = training
@@ -269,6 +329,10 @@ def _combo_label(combo: dict[str, object]) -> str:
         "inference.nvarc_notebook_rerank_candidates",
         inference_cfg.get("nvarc_notebook_rerank_candidates", 0),
     )
+    rerank_score_mode = params.get(
+        "inference.nvarc_notebook_rerank_score_mode",
+        inference_cfg.get("nvarc_notebook_rerank_score_mode", "full"),
+    )
     dfs_min_prob = params.get("inference.dfs_min_prob", inference_cfg.get("dfs_min_prob"))
     task_group_size = params.get("training.task_group_size", training_cfg.get("task_group_size"))
     group_label = "all_tasks" if task_group_size in (None, "", 0) else f"group_{task_group_size}"
@@ -279,6 +343,7 @@ def _combo_label(combo: dict[str, object]) -> str:
         mode_label = f"beam_{num_beams}"
     if rerank_enabled:
         mode_label += f"+rerank_{rerank_candidates}"
+        mode_label += f"_{rerank_score_mode}"
     else:
         mode_label += "+raw"
 
@@ -296,7 +361,7 @@ def main() -> None:
         "Test-mode overrides: "
         f"num_tasks={ARGS.num_tasks}, sample_seed={ARGS.sample_seed}, "
         f"ttt_items={ARGS.ttt_items}, inference_items={ARGS.inference_items}, "
-        f"max_seq_length={ARGS.max_seq_length}"
+        f"max_seq_length={ARGS.max_seq_length}, rerank_score_modes={ARGS.rerank_score_modes}"
     )
 
     setup_grid(ARGS)

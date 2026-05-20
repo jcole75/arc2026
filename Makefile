@@ -1,7 +1,7 @@
 # Makefile for ARC Prize 2026 Solution
 # Provides common development and deployment commands
 
-.PHONY: help install install-unsloth test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle export-kaggle-notebook push-kaggle-kernel push-nvarc-qwen-global-smoke serve scaling-menu grid-nvarc-qwen-single-task-lr-lora grid-nvarc-qwen-single-task-followup grid-nvarc-qwen-single-task-inference grid-nvarc-qwen-single-task-joint setup-colab-nvarc-sweeps
+.PHONY: help install install-unsloth test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle export-kaggle-notebook push-kaggle-kernel push-nvarc-qwen-global-smoke serve scaling-menu grid-nvarc-qwen-single-task-lr-lora grid-nvarc-qwen-single-task-followup grid-nvarc-qwen-single-task-inference grid-nvarc-qwen-single-task-joint grid-nvarc-architects-compare setup-colab-nvarc-sweeps
 
 # Default target
 help:
@@ -43,7 +43,7 @@ help:
 	@echo "  grid-nvarc-qwen Compare NVARC notebook runner vs internal pipeline"
 	@echo "                Usage: make grid-nvarc-qwen [DRY=1] [MAX=N] [REPEAT=N] [TASKS=10] [SAMPLE_SEED=42] [MAX_SEQ_LENGTH=4096] [TRAIN_AUGS=1] [EVAL_AUGS=1] [AUG_MODES=nvarc,generic] [GROUP_SIZES=all,1]"
 	@echo "  grid-nvarc-qwen-decode Compare internal decode modes: beam, beam+rerank, DFS, DFS+rerank"
-	@echo "                Usage: make grid-nvarc-qwen-decode [DRY=1] [MAX=N] [TASK_IDS=task_18,task_31] [TASKS=10] [GROUP_SIZES=all] [MODES=beam,beam_rerank,dfs,dfs_rerank]"
+	@echo "                Usage: make grid-nvarc-qwen-decode [DRY=1] [MAX=N] [TASK_IDS=task_18,task_31] [TASKS=10] [GROUP_SIZES=all] [MODES=beam,beam_rerank,dfs,dfs_rerank] [RERANK_SCORE_MODES=full,generation]"
 	@echo "  grid-nvarc-qwen-single-task-lr-lora Run the original single-task notebook worker with an LR/LoRA sweep"
 	@echo "                Defaults to the ARC 1.5 hard cluster; override with TASK_IDS=..."
 	@echo "                Usage: make grid-nvarc-qwen-single-task-lr-lora [DRY=1] [MAX=N] [LRS=8e-6,2e-5,5e-5] [LORA_PAIRS=16:32,32:64,64:128]"
@@ -56,11 +56,13 @@ help:
 	@echo "                Usage: make grid-nvarc-qwen-single-task-inference [DRY=1] [MAX=N] [REPEAT=N] [RESUME_REPORT=test_reports/a.json] [MAX_SEQ_LENGTH=3072]"
 	@echo "  grid-nvarc-qwen-single-task-joint Run the narrow joint train+inference sweep on the expanded ARC 1.5 hard cluster"
 	@echo "                Auto-skips exact baseline combos already covered by the earlier single-task inference sweep"
-	@echo "                Usage: make grid-nvarc-qwen-single-task-joint [DRY=1] [MAX=N] [REPEAT=N] [RESUME_REPORT=test_reports/a.json] [MAX_SEQ_LENGTH=3072]"
+	@echo "                Usage: make grid-nvarc-qwen-single-task-joint [DRY=1] [MAX=N] [REPEAT=N] [LEARNING_RATES=5e-6,8e-6] [TRAIN_AUGS=8,4] [GRADIENT_ACCUMULATION_STEPS=1,2] [RESUME_REPORT=test_reports/a.json] [MAX_SEQ_LENGTH=3072]"
+	@echo "  grid-nvarc-architects-compare Compare NVARC Qwen, ARChitects 2025, and both as an ensemble"
+	@echo "                Usage: make grid-nvarc-architects-compare [DRY=1] [MAX=3] [REPEAT=N] [VARIANTS=qwen,architects,ensemble] [TASK_IDS=task_18,task_31] [SAMPLE_TASKS=1] [TASKS=20]"
 	@echo "  setup-colab-nvarc-sweeps Bootstrap a Colab runtime for NVARC Qwen sweeps"
 	@echo "                Usage: make setup-colab-nvarc-sweeps ARGS=\"--repo-ref main\""
 	@echo "  grid-nvarc-qwen-notebook-vllm Compare notebook-global vLLM raw candidates vs NVARC rerank"
-	@echo "                Usage: make grid-nvarc-qwen-notebook-vllm [DRY=1] [MAX=2] [TASKS=20] [GROUP_SIZES=all] [MODES=raw_vllm,nvarc_rerank] [RERANK_AUG_LIMIT=0] [RERANK_SCORE_BATCH=16]"
+	@echo "                Usage: make grid-nvarc-qwen-notebook-vllm [DRY=1] [MAX=2] [TASKS=20] [GROUP_SIZES=all] [MODES=raw_vllm,nvarc_rerank] [RERANK_SCORE_MODES=full,generation] [RERANK_AUG_LIMIT=0] [RERANK_SCORE_BATCH=16]"
 	@echo "  grid-nvarc-qwen-hard-vs-control Compare the known hard task cluster vs a deterministic control slice"
 	@echo "                Usage: make grid-nvarc-qwen-hard-vs-control [DRY=1] [MAX=N] [GROUP_SIZES=all] [AUG_MODES=nvarc] [CONTROL_SEED=42]"
 	@echo "  grid-codet5-nvarc Compare codet5_small standard pipeline vs NVARC notebook runner"
@@ -423,6 +425,58 @@ grid-nvarc-qwen:
 			$(if $(RERANK),--rerank-candidates "$(RERANK)",); \
 	fi
 
+grid-nvarc-architects-compare:
+	@echo "Running NVARC Qwen vs ARChitects 2025 model comparison..."
+	@if [ -f ".venv/bin/python3" ]; then \
+		echo "Using virtual environment with compatible transformers version..."; \
+		bash scripts/run_with_preserved_env.sh $(if $(FULL),run,test) .venv/bin/python3 scripts/nvarc_architects_model_compare_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(VARIANTS),--variants "$(VARIANTS)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(SAMPLE_TASKS),--sample-tasks,) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(NVARC_TRAIN_AUGS),--nvarc-train-augs $(NVARC_TRAIN_AUGS),) \
+			$(if $(NVARC_EVAL_AUGS),--nvarc-eval-augs $(NVARC_EVAL_AUGS),) \
+			$(if $(ARCHITECTS_TRAIN_AUGS),--architects-train-augs $(ARCHITECTS_TRAIN_AUGS),) \
+			$(if $(ARCHITECTS_INFER_AUGS),--architects-infer-augs $(ARCHITECTS_INFER_AUGS),) \
+			$(if $(ARCHITECTS_MIN_PROB),--architects-min-prob $(ARCHITECTS_MIN_PROB),) \
+			$(if $(QWEN_MAX_SEQ_LENGTH),--qwen-max-seq-length $(QWEN_MAX_SEQ_LENGTH),) \
+			$(if $(ARCHITECTS_MAX_SEQ_LENGTH),--architects-max-seq-length $(ARCHITECTS_MAX_SEQ_LENGTH),) \
+			$(if $(FULL),--full-run,); \
+	else \
+		echo "Virtual environment not found. Using system Python..."; \
+		bash scripts/run_with_preserved_env.sh $(if $(FULL),run,test) python3 scripts/nvarc_architects_model_compare_grid_search.py \
+			$(if $(DRY),--dry-run,) \
+			$(if $(MAX),--max-combinations $(MAX),) \
+			$(if $(REPEAT),--repeat $(REPEAT),) \
+			$(if $(TITLE),--title "$(TITLE)",) \
+			$(if $(REPORT_PREFIX),--report-prefix "$(REPORT_PREFIX)",) \
+			$(if $(RUN_TITLE),--run-title "$(RUN_TITLE)",) \
+			$(if $(VARIANTS),--variants "$(VARIANTS)",) \
+			$(if $(TASK_IDS),--task-ids "$(TASK_IDS)",) \
+			$(if $(SAMPLE_TASKS),--sample-tasks,) \
+			$(if $(TASKS),--num-tasks $(TASKS),) \
+			$(if $(SAMPLE_SEED),--sample-seed $(SAMPLE_SEED),) \
+			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
+			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(NVARC_TRAIN_AUGS),--nvarc-train-augs $(NVARC_TRAIN_AUGS),) \
+			$(if $(NVARC_EVAL_AUGS),--nvarc-eval-augs $(NVARC_EVAL_AUGS),) \
+			$(if $(ARCHITECTS_TRAIN_AUGS),--architects-train-augs $(ARCHITECTS_TRAIN_AUGS),) \
+			$(if $(ARCHITECTS_INFER_AUGS),--architects-infer-augs $(ARCHITECTS_INFER_AUGS),) \
+			$(if $(ARCHITECTS_MIN_PROB),--architects-min-prob $(ARCHITECTS_MIN_PROB),) \
+			$(if $(QWEN_MAX_SEQ_LENGTH),--qwen-max-seq-length $(QWEN_MAX_SEQ_LENGTH),) \
+			$(if $(ARCHITECTS_MAX_SEQ_LENGTH),--architects-max-seq-length $(ARCHITECTS_MAX_SEQ_LENGTH),) \
+			$(if $(FULL),--full-run,); \
+	fi
+
 grid-nvarc-qwen-decode:
 	@echo "Running NVARC Qwen internal decode-mode grid search..."
 	@if [ -f ".venv/bin/python3" ]; then \
@@ -447,6 +501,7 @@ grid-nvarc-qwen-decode:
 			$(if $(BEAM_SIZE),--beam-size $(BEAM_SIZE),) \
 			$(if $(RETURN_SEQS),--return-sequences $(RETURN_SEQS),) \
 			$(if $(RERANK),--rerank-candidates $(RERANK),) \
+			$(if $(RERANK_SCORE_MODES),--rerank-score-modes "$(RERANK_SCORE_MODES)",) \
 			$(if $(DFS),--dfs-min-prob $(DFS),); \
 	else \
 		echo "Virtual environment not found. Using system Python..."; \
@@ -470,6 +525,7 @@ grid-nvarc-qwen-decode:
 			$(if $(BEAM_SIZE),--beam-size $(BEAM_SIZE),) \
 			$(if $(RETURN_SEQS),--return-sequences $(RETURN_SEQS),) \
 			$(if $(RERANK),--rerank-candidates $(RERANK),) \
+			$(if $(RERANK_SCORE_MODES),--rerank-score-modes "$(RERANK_SCORE_MODES)",) \
 			$(if $(DFS),--dfs-min-prob $(DFS),); \
 	fi
 
@@ -624,7 +680,9 @@ grid-nvarc-qwen-single-task-joint:
 			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
 			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
 			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(LEARNING_RATES),--learning-rates "$(LEARNING_RATES)",) \
 			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(GRADIENT_ACCUMULATION_STEPS),--gradient-accumulation-steps "$(GRADIENT_ACCUMULATION_STEPS)",) \
 			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
 			$(if $(RESUME_REPORT),--resume-report "$(RESUME_REPORT)",) \
 			$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
@@ -644,7 +702,9 @@ grid-nvarc-qwen-single-task-joint:
 			$(if $(MAX_SEQ_LENGTH),--max-seq-length $(MAX_SEQ_LENGTH),) \
 			$(if $(TTT_ITEMS),--ttt-items $(TTT_ITEMS),) \
 			$(if $(INF_ITEMS),--inference-items $(INF_ITEMS),) \
+			$(if $(LEARNING_RATES),--learning-rates "$(LEARNING_RATES)",) \
 			$(if $(TRAIN_AUGS),--train-augs $(TRAIN_AUGS),) \
+			$(if $(GRADIENT_ACCUMULATION_STEPS),--gradient-accumulation-steps "$(GRADIENT_ACCUMULATION_STEPS)",) \
 			$(if $(EVAL_AUGS),--eval-augs $(EVAL_AUGS),) \
 			$(if $(RESUME_REPORT),--resume-report "$(RESUME_REPORT)",) \
 			$(if $(REPORTS_DIR),--reports-dir "$(REPORTS_DIR)",) \
@@ -679,6 +739,7 @@ grid-nvarc-qwen-notebook-vllm:
 			$(if $(NUM_GUESSES),--num-guesses $(NUM_GUESSES),) \
 			$(if $(RERANK),--rerank-candidates $(RERANK),) \
 			$(if $(RERANK_AUG_LIMIT),--rerank-aug-limit $(RERANK_AUG_LIMIT),) \
+			$(if $(RERANK_SCORE_MODES),--rerank-score-modes "$(RERANK_SCORE_MODES)",) \
 			$(if $(RERANK_SCORE_BATCH),--rerank-score-batch-size $(RERANK_SCORE_BATCH),); \
 	else \
 		echo "Virtual environment not found. Using system Python..."; \
@@ -702,6 +763,7 @@ grid-nvarc-qwen-notebook-vllm:
 			$(if $(NUM_GUESSES),--num-guesses $(NUM_GUESSES),) \
 			$(if $(RERANK),--rerank-candidates $(RERANK),) \
 			$(if $(RERANK_AUG_LIMIT),--rerank-aug-limit $(RERANK_AUG_LIMIT),) \
+			$(if $(RERANK_SCORE_MODES),--rerank-score-modes "$(RERANK_SCORE_MODES)",) \
 			$(if $(RERANK_SCORE_BATCH),--rerank-score-batch-size $(RERANK_SCORE_BATCH),); \
 	fi
 

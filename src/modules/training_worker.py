@@ -113,6 +113,7 @@ try:
     from .quantization_utils import build_bitsandbytes_kwargs
     from .hf_compat import (
         allow_unsafe_torch_load_for_trusted_local_path,
+        apply_t5gemma_config_patch,
         load_auto_tokenizer_with_local_fallback,
         suppress_hf_progress_bars,
     )
@@ -150,6 +151,7 @@ except Exception:
     _token_poly_focal_loss = _losses.token_poly_focal_loss
     _hf_compat = import_module(f"{package_name}.hf_compat")
     allow_unsafe_torch_load_for_trusted_local_path = _hf_compat.allow_unsafe_torch_load_for_trusted_local_path
+    apply_t5gemma_config_patch = _hf_compat.apply_t5gemma_config_patch
     load_auto_tokenizer_with_local_fallback = _hf_compat.load_auto_tokenizer_with_local_fallback
     suppress_hf_progress_bars = _hf_compat.suppress_hf_progress_bars
 
@@ -165,6 +167,8 @@ except Exception:
 
 if _unsloth_compat is None:  # pragma: no cover - defensive fallback
     raise ImportError("Unable to import unsloth_compat helper module")
+
+apply_t5gemma_config_patch("training_worker")
 
 apply_unsloth_lora = _unsloth_compat.apply_unsloth_lora
 load_unsloth_causal_model = _unsloth_compat.load_unsloth_causal_model
@@ -1783,7 +1787,31 @@ class EnhancedSeq2SeqTrainer(
 def _retie_embeddings(m) -> bool:
     repaired = False
     try:
-        if hasattr(m, "tie_weights"):
+        shared = getattr(m, "shared", None)
+        lm_head = getattr(m, "lm_head", None)
+        skip_full_tie = False
+        if (
+            shared is not None
+            and lm_head is not None
+            and hasattr(shared, "weight")
+            and hasattr(lm_head, "weight")
+            and not getattr(shared.weight, "is_meta", False)
+            and not getattr(lm_head.weight, "is_meta", False)
+            and shared.weight.data_ptr() != lm_head.weight.data_ptr()
+        ):
+            same_values = False
+            if tuple(shared.weight.shape) == tuple(lm_head.weight.shape):
+                try:
+                    same_values = bool(torch.equal(shared.weight.detach(), lm_head.weight.detach()))
+                except Exception:
+                    same_values = False
+            if not same_values:
+                skip_full_tie = True
+                print(
+                    "Retie embeddings: preserving distinct lm_head.weight and shared.weight.",
+                    flush=True,
+                )
+        if not skip_full_tie and hasattr(m, "tie_weights"):
             m.tie_weights()
         shared = getattr(m, "shared", None)
         for emb in [

@@ -2,6 +2,7 @@
 from collections import defaultdict
 from contextlib import suppress, contextmanager
 from dataclasses import dataclass, replace
+from functools import lru_cache
 import copy
 import glob
 import json
@@ -37,6 +38,7 @@ import torch  # noqa: E402
 from torch.cuda import empty_cache  # noqa: E402
 import tqdm  # noqa: E402
 from transformers import AutoConfig, AutoModelForCausalLM, AutoModelForSeq2SeqLM, AutoTokenizer  # noqa: E402
+from transformers.modeling_outputs import BaseModelOutput  # noqa: E402
 try:  # noqa: E402 - optional when converting Flax checkpoints into PyTorch
     from transformers.modeling_flax_pytorch_utils import (  # type: ignore
         load_flax_checkpoint_in_pytorch_model,
@@ -88,6 +90,7 @@ try:
         prompt_style_uses_compact_suffix,
     )
     from .refine_utils import ensure_general_prompt_prefix
+    from .symbolic_filters import passes_symbolic_filters
     from .span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from .trm import (
         TrmModule,
@@ -115,6 +118,7 @@ except Exception:
         prompt_style_uses_compact_suffix,
     )
     from refine_utils import ensure_general_prompt_prefix
+    from symbolic_filters import passes_symbolic_filters  # type: ignore
     from span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from trm import (
         TrmModule,
@@ -201,7 +205,28 @@ def _resolve_peft_adapter_source(path: str) -> tuple[str | None, dict[str, Any] 
 def _retie_seq2seq_embeddings(model) -> bool:
     repaired = False
     try:
-        if hasattr(model, "tie_weights"):
+        shared = getattr(model, "shared", None)
+        lm_head = getattr(model, "lm_head", None)
+        skip_full_tie = False
+        if (
+            shared is not None
+            and lm_head is not None
+            and hasattr(shared, "weight")
+            and hasattr(lm_head, "weight")
+            and not getattr(shared.weight, "is_meta", False)
+            and not getattr(lm_head.weight, "is_meta", False)
+            and shared.weight.data_ptr() != lm_head.weight.data_ptr()
+        ):
+            same_values = False
+            if tuple(shared.weight.shape) == tuple(lm_head.weight.shape):
+                try:
+                    same_values = bool(torch.equal(shared.weight.detach(), lm_head.weight.detach()))
+                except Exception:
+                    same_values = False
+            if not same_values:
+                skip_full_tie = True
+                logger.info("Preserving distinct lm_head.weight and shared.weight.")
+        if not skip_full_tie and hasattr(model, "tie_weights"):
             model.tie_weights()
         shared = getattr(model, "shared", None)
         for emb in (
@@ -293,6 +318,7 @@ class GenerationConfig:
     temperature: float = 1.0
     max_generation_length: int = 600
     max_input_length: int = 2048
+    generation_use_cache: bool | None = None
     use_mixed_precision: bool = False
     use_diverse_beam_search: bool = False
     diverse_num_groups: int = 2
@@ -300,7 +326,9 @@ class GenerationConfig:
     model_type: str = "seq2seq"
     is_causal_lm: bool = False
     max_length: int = 4096
+    prompt_format: str = "legacy"
     generation_mode: str = "standard"
+    nvarc_notebook_dfs_fallback_mode: str = "standard"
     diffusion_steps: int | None = None
     diffusion_eps: float | None = None
     diffusion_alg: str | None = None
@@ -656,6 +684,53 @@ def _truthy(v) -> bool:
     return v if isinstance(v, bool) else (str(v).strip().lower() in ("1", "true", "yes", "on"))
 
 
+def _symbolic_filter_config(worker_settings: dict[str, Any]) -> tuple[bool, bool, Any]:
+    raw = worker_settings.get("symbolic_filters")
+    if not isinstance(raw, dict):
+        raw = worker_settings.get("symbolic_filtering")
+    cfg = raw if isinstance(raw, dict) else {}
+    enabled = _truthy(cfg.get("enabled", worker_settings.get("symbolic_filters_enabled", False)))
+    fallback_enabled = _truthy(
+        cfg.get(
+            "fallback_enabled",
+            cfg.get("filtering_fallback_enabled", worker_settings.get("symbolic_filters_fallback_enabled", False)),
+        )
+    )
+    rules = cfg.get("rules", worker_settings.get("symbolic_filter_rules"))
+    return enabled, fallback_enabled, rules
+
+
+def _safe_optional_bool(value: Any) -> bool | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if not text:
+        return None
+    if text in {"1", "true", "yes", "on", "enabled"}:
+        return True
+    if text in {"0", "false", "no", "off", "disabled"}:
+        return False
+    return None
+
+
+def _resolve_torch_dtype_name(value: Any) -> torch.dtype | None:
+    if isinstance(value, torch.dtype):
+        return value
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower()
+    aliases = {
+        "bf16": "bfloat16",
+        "fp16": "float16",
+        "fp32": "float32",
+    }
+    text = aliases.get(text, text)
+    candidate = getattr(torch, text, None)
+    return candidate if isinstance(candidate, torch.dtype) else None
+
+
 # =============================== Model load ===============================
 def _coerce_generation_config(cfg) -> None:
     """Ensure HF configs expose attributes expected by modern generation helpers."""
@@ -920,6 +995,10 @@ class _ModelLoader:
 
     def _collect_prompt_special_tokens(self) -> list[str]:
         tokens: list[str] = []
+        if self.prompt_format == "nvarc_chat":
+            for marker in ("<|im_start|>", "<|im_end|>"):
+                if marker and marker not in tokens:
+                    tokens.append(marker)
         for prefix in (self.prompt_general_prefix, self.prompt_refine_prefix):
             trimmed = str(prefix or "").strip()
             if not trimmed:
@@ -947,6 +1026,10 @@ class _ModelLoader:
                 f"[Quantization] Loading {self.model_path} with bitsandbytes ({mode}).",
                 flush=True,
             )
+        else:
+            dtype = _resolve_torch_dtype_name(self.general_settings.get("torch_dtype"))
+            if dtype is not None:
+                kwargs["torch_dtype"] = dtype
         # Explicitly prevent device_map to ensure model stays on single device unless quantization overrode it
         # This prevents accelerate from automatically distributing the model across GPUs
         if "device_map" not in kwargs:
@@ -1093,6 +1176,8 @@ class _ModelLoader:
             with suppress_hf_progress_bars():
                 return AutoModelForCausalLM.from_pretrained(load_path, **model_kwargs)
         except Exception as exc:
+            if is_gpu_oom_error(exc):
+                raise
             logger.info(
                 "PyTorch checkpoint load failed for %s; attempting Flax fallback. Error: %s",
                 load_path,
@@ -1209,9 +1294,8 @@ class _ModelLoader:
                 load_flax_weights_in_pytorch_model(model, payload)
             finally:
                 del flax_model
-        if hasattr(model, "tie_weights"):
-            with suppress(Exception):
-                model.tie_weights()
+        with suppress(Exception):
+            _retie_seq2seq_embeddings(model)
         return model
 
     def _discover_flax_checkpoint(self, load_path: str) -> str | None:
@@ -1420,6 +1504,176 @@ def multipredict_coda(
     return decoded_batches
 
 
+def _iter_model_wrappers(model):
+    stack = [model]
+    seen: set[int] = set()
+    while stack:
+        current = stack.pop()
+        if current is None:
+            continue
+        current_id = id(current)
+        if current_id in seen:
+            continue
+        seen.add(current_id)
+        yield current
+        for attr in ("base_model", "model", "module"):
+            child = getattr(current, attr, None)
+            if child is not None and child is not current:
+                stack.append(child)
+
+
+def _is_t5gemma2_sliding_decoder_model(model) -> bool:
+    for obj in _iter_model_wrappers(model):
+        class_name = obj.__class__.__name__.lower()
+        module_name = obj.__class__.__module__.lower()
+        name_or_path = str(getattr(obj, "name_or_path", "") or "").lower()
+        config_obj = getattr(obj, "config", None)
+        config_name = config_obj.__class__.__name__.lower() if config_obj is not None else ""
+        model_type = str(getattr(config_obj, "model_type", "") or "").lower()
+        looks_like_t5gemma2 = (
+            "t5gemma2" in model_type
+            or "t5gemma2" in config_name
+            or "t5gemma2" in class_name
+            or "t5gemma2" in module_name
+            or "t5gemma-2-" in name_or_path
+        )
+        if not looks_like_t5gemma2:
+            continue
+        decoder_cfg = getattr(config_obj, "decoder", None)
+        if getattr(decoder_cfg, "sliding_window", None):
+            return True
+        if "t5gemma2" in model_type or "t5gemma2" in config_name or "t5gemma2" in module_name:
+            return True
+    return False
+
+
+def _resolve_generation_use_cache(model, cfg: GenerationConfig) -> bool | None:
+    if cfg.generation_use_cache is not None:
+        return bool(cfg.generation_use_cache)
+    if _is_t5gemma2_sliding_decoder_model(model):
+        return False
+    return None
+
+
+def _resolve_decoder_start_token_id(model, tokenizer) -> int:
+    for obj in _iter_model_wrappers(model):
+        generation_config = getattr(obj, "generation_config", None)
+        for cfg_obj in (generation_config, getattr(obj, "config", None)):
+            if cfg_obj is None:
+                continue
+            for attr in ("decoder_start_token_id", "bos_token_id"):
+                token_id = getattr(cfg_obj, attr, None)
+                if token_id is not None:
+                    return int(token_id)
+            decoder_cfg = getattr(cfg_obj, "decoder", None)
+            if decoder_cfg is not None:
+                for attr in ("decoder_start_token_id", "bos_token_id"):
+                    token_id = getattr(decoder_cfg, attr, None)
+                    if token_id is not None:
+                        return int(token_id)
+    if getattr(tokenizer, "bos_token_id", None) is not None:
+        return int(tokenizer.bos_token_id)
+    if getattr(tokenizer, "pad_token_id", None) is not None:
+        return int(tokenizer.pad_token_id)
+    if getattr(tokenizer, "eos_token_id", None) is not None:
+        return int(tokenizer.eos_token_id)
+    return 0
+
+
+def _filter_logits_for_sampling(logits: torch.Tensor, cfg: GenerationConfig) -> torch.Tensor:
+    scores = logits / max(float(cfg.temperature or 1.0), 1e-6)
+    if cfg.top_k and cfg.top_k > 0 and cfg.top_k < scores.shape[-1]:
+        threshold = torch.topk(scores, int(cfg.top_k), dim=-1).values[..., -1, None]
+        scores = scores.masked_fill(scores < threshold, float("-inf"))
+    if cfg.top_p and 0.0 < cfg.top_p < 1.0:
+        sorted_scores, sorted_indices = torch.sort(scores, descending=True, dim=-1)
+        cumulative_probs = torch.softmax(sorted_scores, dim=-1).cumsum(dim=-1)
+        sorted_remove = cumulative_probs > float(cfg.top_p)
+        sorted_remove[..., 1:] = sorted_remove[..., :-1].clone()
+        sorted_remove[..., 0] = False
+        remove = torch.zeros_like(scores, dtype=torch.bool)
+        remove.scatter_(dim=-1, index=sorted_indices, src=sorted_remove)
+        scores = scores.masked_fill(remove, float("-inf"))
+    return scores
+
+
+def _manual_t5gemma2_generate(
+    model,
+    tokenizer,
+    input_ids: torch.Tensor,
+    attention_mask: torch.Tensor,
+    cfg: GenerationConfig,
+) -> list[list[str]]:
+    batch_size = int(input_ids.shape[0])
+    nrs = max(1, int(cfg.num_return_sequences))
+    if nrs > 1:
+        input_ids = input_ids.repeat_interleave(nrs, dim=0)
+        attention_mask = attention_mask.repeat_interleave(nrs, dim=0)
+
+    device = input_ids.device
+    total_batch = int(input_ids.shape[0])
+    start_id = _resolve_decoder_start_token_id(model, tokenizer)
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+    if pad_id is None:
+        pad_id = start_id
+    eos_id = tokenizer.eos_token_id
+
+    decoder_input_ids = torch.full((total_batch, 1), int(start_id), dtype=torch.long, device=device)
+    generated = decoder_input_ids
+    unfinished = torch.ones(total_batch, dtype=torch.bool, device=device)
+    encoder_outputs = None
+    past_key_values = None
+    do_sample = bool(cfg.temperature and cfg.temperature > 0)
+
+    for _ in range(max(1, int(cfg.max_generation_length))):
+        step_input_ids = generated[:, -1:] if past_key_values is not None else generated
+        model_kwargs = {
+            "attention_mask": attention_mask,
+            "decoder_input_ids": step_input_ids,
+            "decoder_attention_mask": None,
+            "past_key_values": past_key_values,
+            "use_cache": True,
+            "return_dict": True,
+        }
+        if encoder_outputs is None:
+            model_kwargs["input_ids"] = input_ids
+        else:
+            model_kwargs["encoder_outputs"] = encoder_outputs
+        with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+            try:
+                outputs = model(**model_kwargs, logits_to_keep=1)
+            except TypeError:
+                outputs = model(**model_kwargs)
+
+        if encoder_outputs is None and getattr(outputs, "encoder_last_hidden_state", None) is not None:
+            encoder_outputs = BaseModelOutput(last_hidden_state=outputs.encoder_last_hidden_state)
+        past_key_values = getattr(outputs, "past_key_values", None)
+
+        logits = outputs.logits[:, -1, :].float()
+        if do_sample:
+            scores = _filter_logits_for_sampling(logits, cfg)
+            probs = torch.softmax(scores, dim=-1)
+            probs = torch.nan_to_num(probs, nan=0.0, posinf=0.0, neginf=0.0)
+            row_sums = probs.sum(dim=-1, keepdim=True)
+            bad_rows = row_sums.squeeze(-1) <= 0
+            if bool(bad_rows.any()):
+                probs[bad_rows] = torch.softmax(logits[bad_rows], dim=-1)
+                row_sums = probs.sum(dim=-1, keepdim=True)
+            next_tokens = torch.multinomial(probs / row_sums.clamp_min(1e-12), num_samples=1).squeeze(-1)
+        else:
+            next_tokens = torch.argmax(logits, dim=-1)
+
+        next_tokens = torch.where(unfinished, next_tokens, torch.full_like(next_tokens, int(pad_id)))
+        generated = torch.cat([generated, next_tokens[:, None]], dim=-1)
+        if eos_id is not None:
+            unfinished = unfinished & next_tokens.ne(int(eos_id))
+            if not bool(unfinished.any()):
+                break
+
+    decoded = tokenizer.batch_decode(generated, skip_special_tokens=True)
+    return [decoded[i * nrs : (i + 1) * nrs] for i in range(batch_size)]
+
+
 def multipredict_causal_lm(
     model,
     tokenizer,
@@ -1458,6 +1712,8 @@ def multipredict_causal_lm(
         "eos_token_id": tokenizer.eos_token_id,
         "num_return_sequences": int(cfg.num_return_sequences),
     }
+    if cfg.generation_use_cache is not None:
+        gen_kwargs["use_cache"] = bool(cfg.generation_use_cache)
     if cfg.num_beams > 1:
         gen_kwargs.update(num_beams=int(cfg.num_beams), do_sample=False, early_stopping=True)
     else:
@@ -1470,7 +1726,7 @@ def multipredict_causal_lm(
             gen_kwargs["top_p"] = float(cfg.top_p)
 
     with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
-        sequences = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
+        sequences = model.generate(input_ids=input_ids, attention_mask=attention_mask, **gen_kwargs)
     if hasattr(sequences, "sequences"):
         sequences = sequences.sequences
     prompt_length = input_ids.shape[1]
@@ -1482,20 +1738,38 @@ def multipredict_causal_lm(
 
 def _resolve_nvarc_notebook_token_spec(tokenizer) -> dict[str, Any] | None:
     def _single_token_id(text: str) -> int | None:
-        token_ids = tokenizer.encode(text, add_special_tokens=False)
+        try:
+            token_ids = tokenizer.encode(text, add_special_tokens=False)
+        except Exception as exc:
+            logger.debug("NVARC notebook DFS token probe skipped %r: %s", text, exc)
+            return None
         if len(token_ids) != 1:
             return None
         return int(token_ids[0])
 
-    digit_token_ids: list[int] = []
-    for digit in "0123456789":
-        token_id = _single_token_id(digit)
-        if token_id is None:
-            return None
-        digit_token_ids.append(token_id)
+    def _collect_digit_token_ids() -> list[int]:
+        ids: list[int] = []
+        for digit in "0123456789":
+            token_id = _single_token_id(digit)
+            if token_id is not None:
+                ids.append(token_id)
+            token_id = _single_token_id(f" {digit}")
+            if token_id is not None and token_id not in ids:
+                ids.append(token_id)
+        return ids
+
+    digit_token_ids = _collect_digit_token_ids()
+    if not digit_token_ids:
+        return None
 
     newline_id = _single_token_id("\n")
     im_end_id = _single_token_id("<|im_end|>")
+    if im_end_id is None:
+        eos_token_id = getattr(tokenizer, "eos_token_id", None)
+        if eos_token_id is None:
+            return None
+        im_end_id = int(eos_token_id)
+        logger.debug("NVARC token spec fallback using EOS token id %s as the sequence end token.", im_end_id)
     if newline_id is None or im_end_id is None:
         return None
 
@@ -1504,10 +1778,52 @@ def _resolve_nvarc_notebook_token_spec(tokenizer) -> dict[str, Any] | None:
         pad_id = im_end_id
 
     return {
-        "candidate_token_ids": tuple(digit_token_ids + [int(newline_id), int(im_end_id)]),
+        "constraint_mode": "nvarc_grid",
+        "candidate_token_ids": tuple(dict.fromkeys(list(digit_token_ids) + [int(newline_id), int(im_end_id)])),
+        "digit_token_ids": tuple(dict.fromkeys(digit_token_ids)),
+        "newline_id": int(newline_id),
         "im_end_id": int(im_end_id),
         "pad_id": int(pad_id),
     }
+
+
+_NVARC_GRID_MAX_DIM = 30
+_NVARC_GRID_STATE_UNKNOWN_WIDTH = 0
+_NVARC_GRID_STATE = tuple[int, int, int]
+
+
+def _nvarc_grid_state_can_end(state: _NVARC_GRID_STATE) -> bool:
+    completed_rows, current_width, expected_width = state
+    if current_width == 0:
+        return completed_rows > 0
+    if completed_rows >= _NVARC_GRID_MAX_DIM:
+        return False
+    return expected_width == _NVARC_GRID_STATE_UNKNOWN_WIDTH or current_width == expected_width
+
+
+def _nvarc_grid_state_advance(
+    state: _NVARC_GRID_STATE,
+    token_id: int,
+    *,
+    digit_token_ids: frozenset[int],
+    newline_id: int,
+) -> _NVARC_GRID_STATE | None:
+    completed_rows, current_width, expected_width = state
+    if int(token_id) in digit_token_ids:
+        if completed_rows >= _NVARC_GRID_MAX_DIM or current_width >= _NVARC_GRID_MAX_DIM:
+            return None
+        if expected_width != _NVARC_GRID_STATE_UNKNOWN_WIDTH and current_width >= expected_width:
+            return None
+        return (completed_rows, current_width + 1, expected_width)
+
+    if int(token_id) == int(newline_id):
+        if current_width <= 0 or completed_rows >= _NVARC_GRID_MAX_DIM:
+            return None
+        if expected_width != _NVARC_GRID_STATE_UNKNOWN_WIDTH and current_width != expected_width:
+            return None
+        return (completed_rows + 1, 0, expected_width or current_width)
+
+    return None
 
 
 def _decode_nvarc_notebook_tokens(tokenizer, token_ids: list[int], im_end_id: int) -> str:
@@ -1517,6 +1833,330 @@ def _decode_nvarc_notebook_tokens(tokenizer, token_ids: list[int], im_end_id: in
     if not decoded_tokens:
         return ""
     return tokenizer.decode(decoded_tokens, skip_special_tokens=False).strip()
+
+
+_LEGACY_DFS_STATUS_INVALID = 0
+_LEGACY_DFS_STATUS_PREFIX = 1
+_LEGACY_DFS_STATUS_TERMINAL = 2
+_LEGACY_DFS_MAX_DIM = 30
+_LEGACY_DFS_MAX_SIZE = _LEGACY_DFS_MAX_DIM * _LEGACY_DFS_MAX_DIM + _LEGACY_DFS_MAX_DIM - 1
+
+
+@lru_cache(maxsize=None)
+def _positive_int_prefixes(max_value: int) -> frozenset[str]:
+    prefixes: set[str] = set()
+    for value in range(1, int(max_value) + 1):
+        text = str(value)
+        for end in range(1, len(text) + 1):
+            prefixes.add(text[:end])
+    return frozenset(prefixes)
+
+
+def _legacy_positive_int_field_status(text: str, max_value: int, *, complete: bool) -> bool:
+    if not text or not text.isdigit():
+        return False
+    if complete:
+        if len(text) > 1 and text.startswith("0"):
+            return False
+        try:
+            value = int(text)
+        except Exception:
+            return False
+        return 1 <= value <= int(max_value)
+    return text in _positive_int_prefixes(int(max_value))
+
+
+def _legacy_output_first_seen_colors(rows: list[str]) -> str:
+    seen: list[str] = []
+    for row in rows:
+        for ch in row:
+            if ch not in seen:
+                seen.append(ch)
+    return "".join(seen)
+
+
+def _legacy_output_body_is_valid(body: str) -> bool:
+    fields = body.split()
+    if len(fields) < 5:
+        return False
+    size_s, height_s, width_s, colors, *rows = fields
+    if not (
+        _legacy_positive_int_field_status(size_s, _LEGACY_DFS_MAX_SIZE, complete=True)
+        and _legacy_positive_int_field_status(height_s, _LEGACY_DFS_MAX_DIM, complete=True)
+        and _legacy_positive_int_field_status(width_s, _LEGACY_DFS_MAX_DIM, complete=True)
+    ):
+        return False
+    size = int(size_s)
+    height = int(height_s)
+    width = int(width_s)
+    if size != width * height + height - 1:
+        return False
+    if len(rows) != height:
+        return False
+    if not colors or not colors.isdigit() or len(colors) > 10 or len(set(colors)) != len(colors):
+        return False
+    for row in rows:
+        if not row.isdigit() or len(row) != width:
+            return False
+    return colors == _legacy_output_first_seen_colors(rows)
+
+
+@lru_cache(maxsize=200000)
+def _legacy_output_prefix_status(text: str) -> int:
+    if not text:
+        return _LEGACY_DFS_STATUS_PREFIX
+    if re.search(r"[^0-9 .]", text):
+        return _LEGACY_DFS_STATUS_INVALID
+
+    if "." in text:
+        stripped = text.strip()
+        if text.count(".") != 1 or not stripped.endswith("."):
+            return _LEGACY_DFS_STATUS_INVALID
+        body = stripped[:-1].strip()
+        return _LEGACY_DFS_STATUS_TERMINAL if _legacy_output_body_is_valid(body) else _LEGACY_DFS_STATUS_INVALID
+
+    stripped = text.strip()
+    if not stripped:
+        return _LEGACY_DFS_STATUS_PREFIX
+
+    ends_with_space = text[-1].isspace()
+    fields = stripped.split()
+    complete_count = len(fields) if ends_with_space else max(0, len(fields) - 1)
+    partial = "" if ends_with_space else fields[-1]
+
+    parsed_size: int | None = None
+    parsed_height: int | None = None
+    parsed_width: int | None = None
+    completed_rows: list[str] = []
+
+    for field_idx, field in enumerate(fields[:complete_count]):
+        if field_idx == 0:
+            if not _legacy_positive_int_field_status(field, _LEGACY_DFS_MAX_SIZE, complete=True):
+                return _LEGACY_DFS_STATUS_INVALID
+            parsed_size = int(field)
+        elif field_idx == 1:
+            if not _legacy_positive_int_field_status(field, _LEGACY_DFS_MAX_DIM, complete=True):
+                return _LEGACY_DFS_STATUS_INVALID
+            parsed_height = int(field)
+        elif field_idx == 2:
+            if not _legacy_positive_int_field_status(field, _LEGACY_DFS_MAX_DIM, complete=True):
+                return _LEGACY_DFS_STATUS_INVALID
+            parsed_width = int(field)
+            if parsed_size is not None and parsed_height is not None:
+                if parsed_size != parsed_width * parsed_height + parsed_height - 1:
+                    return _LEGACY_DFS_STATUS_INVALID
+        elif field_idx == 3:
+            if not field.isdigit() or len(field) > 10 or len(set(field)) != len(field):
+                return _LEGACY_DFS_STATUS_INVALID
+        else:
+            if parsed_height is not None and len(completed_rows) >= parsed_height:
+                return _LEGACY_DFS_STATUS_INVALID
+            if parsed_width is None or not field.isdigit() or len(field) != parsed_width:
+                return _LEGACY_DFS_STATUS_INVALID
+            completed_rows.append(field)
+
+    partial_idx = complete_count
+    if partial:
+        if partial_idx == 0:
+            if not _legacy_positive_int_field_status(partial, _LEGACY_DFS_MAX_SIZE, complete=False):
+                return _LEGACY_DFS_STATUS_INVALID
+        elif partial_idx == 1:
+            if not _legacy_positive_int_field_status(partial, _LEGACY_DFS_MAX_DIM, complete=False):
+                return _LEGACY_DFS_STATUS_INVALID
+        elif partial_idx == 2:
+            if not _legacy_positive_int_field_status(partial, _LEGACY_DFS_MAX_DIM, complete=False):
+                return _LEGACY_DFS_STATUS_INVALID
+        elif partial_idx == 3:
+            if not partial.isdigit() or len(partial) > 10 or len(set(partial)) != len(partial):
+                return _LEGACY_DFS_STATUS_INVALID
+        else:
+            if parsed_height is not None and len(completed_rows) >= parsed_height:
+                return _LEGACY_DFS_STATUS_INVALID
+            if parsed_width is None or not partial.isdigit() or len(partial) > parsed_width:
+                return _LEGACY_DFS_STATUS_INVALID
+
+    return _LEGACY_DFS_STATUS_PREFIX
+
+
+def _token_piece_text_for_legacy_dfs(tokenizer, token_id: int) -> str | None:
+    try:
+        token = tokenizer.convert_ids_to_tokens([int(token_id)])[0]
+    except Exception:
+        token = None
+    if token is not None:
+        if token in set(getattr(tokenizer, "all_special_tokens", []) or []):
+            return None
+        piece = str(token).replace("Ġ", " ").replace("▁", " ")
+        if re.fullmatch(r"(?: | ?[0-9]{1,30}| ?\.)", piece or ""):
+            return piece
+    try:
+        decoded = tokenizer.decode([int(token_id)], skip_special_tokens=False)
+    except Exception:
+        return None
+    if decoded in set(getattr(tokenizer, "all_special_tokens", []) or []):
+        return None
+    return decoded if re.fullmatch(r"(?: | ?[0-9]{1,30}| ?\.)", decoded or "") else None
+
+
+def _resolve_legacy_notebook_token_spec(tokenizer) -> dict[str, Any] | None:
+    eos_token_id = getattr(tokenizer, "eos_token_id", None)
+    if eos_token_id is None:
+        return None
+    pad_id = tokenizer.pad_token_id
+    if pad_id is None:
+        pad_id = eos_token_id
+
+    token_text_by_id: dict[int, str] = {}
+    candidate_ids: list[int] = []
+    try:
+        vocab_size = int(len(tokenizer))
+    except Exception:
+        vocab_size = int(getattr(tokenizer, "vocab_size", 0) or 0)
+    for token_id in range(max(0, vocab_size)):
+        if int(token_id) in {int(eos_token_id), int(pad_id)}:
+            continue
+        piece = _token_piece_text_for_legacy_dfs(tokenizer, token_id)
+        if piece is None:
+            continue
+        token_text_by_id[int(token_id)] = piece
+        candidate_ids.append(int(token_id))
+
+    if not candidate_ids:
+        return None
+
+    candidate_ids.append(int(eos_token_id))
+    return {
+        "constraint_mode": "legacy",
+        "candidate_token_ids": tuple(dict.fromkeys(candidate_ids)),
+        "digit_token_ids": tuple(),
+        "newline_id": None,
+        "im_end_id": int(eos_token_id),
+        "pad_id": int(pad_id),
+        "token_text_by_id": token_text_by_id,
+    }
+
+
+def _decode_constrained_notebook_tokens(tokenizer, token_ids: list[int], token_spec: dict[str, Any]) -> str:
+    if str(token_spec.get("constraint_mode") or "nvarc_grid") == "legacy":
+        return tokenizer.decode(list(token_ids), skip_special_tokens=True).strip()
+    return _decode_nvarc_notebook_tokens(tokenizer, token_ids, int(token_spec["im_end_id"]))
+
+
+def _constrained_dfs_initial_state(token_spec: dict[str, Any]) -> Any:
+    if str(token_spec.get("constraint_mode") or "nvarc_grid") == "legacy":
+        return ""
+    return (0, 0, _NVARC_GRID_STATE_UNKNOWN_WIDTH)
+
+
+def _constrained_dfs_advance(
+    state: Any,
+    token_id: int,
+    *,
+    token_spec: dict[str, Any],
+    digit_token_ids: frozenset[int] | None = None,
+    newline_id: int | None = None,
+) -> tuple[Any, bool] | None:
+    mode = str(token_spec.get("constraint_mode") or "nvarc_grid")
+    end_id = int(token_spec["im_end_id"])
+    token_id = int(token_id)
+    if mode == "legacy":
+        text = str(state or "")
+        if token_id == end_id:
+            return (text, True) if _legacy_output_prefix_status(text) == _LEGACY_DFS_STATUS_TERMINAL else None
+        piece = (token_spec.get("token_text_by_id") or {}).get(token_id)
+        if piece is None:
+            return None
+        next_text = f"{text}{piece}"
+        status = _legacy_output_prefix_status(next_text)
+        if status == _LEGACY_DFS_STATUS_INVALID:
+            return None
+        return next_text, False
+
+    if token_id == end_id:
+        return (state, True) if _nvarc_grid_state_can_end(state) else None
+    next_state = _nvarc_grid_state_advance(
+        state,
+        token_id,
+        digit_token_ids=digit_token_ids or frozenset(),
+        newline_id=int(newline_id),
+    )
+    if next_state is None:
+        return None
+    return next_state, False
+
+
+def _constrained_dfs_state_is_terminal(state: Any, token_spec: dict[str, Any]) -> bool:
+    if str(token_spec.get("constraint_mode") or "nvarc_grid") == "legacy":
+        return _legacy_output_prefix_status(str(state or "")) == _LEGACY_DFS_STATUS_TERMINAL
+    return False
+
+
+def _normalize_nvarc_notebook_dfs_fallback_mode(raw: Any) -> str:
+    mode = str(raw or "standard").strip().lower()
+    aliases = {
+        "batched": "standard",
+        "generate": "standard",
+        "hf": "standard",
+        "serial_dfs": "dfs",
+        "generic_dfs": "dfs",
+        "off": "none",
+        "disabled": "none",
+        "empty": "none",
+    }
+    return aliases.get(mode, mode if mode in {"standard", "dfs", "none"} else "standard")
+
+
+def _nvarc_notebook_dfs_prompts_look_compatible(prompts_for_batch: list[str]) -> bool:
+    sample = [str(prompt or "") for prompt in prompts_for_batch[: min(4, len(prompts_for_batch))]]
+    return bool(sample) and all("<|im_start|>assistant" in prompt for prompt in sample)
+
+
+def _nvarc_notebook_fallback_predict(
+    model,
+    tokenizer,
+    device,
+    prompts_for_batch,
+    *,
+    cfg: GenerationConfig,
+    payloads_for_batch: list[dict[str, Any]] | None,
+    reason: str,
+):
+    mode = _normalize_nvarc_notebook_dfs_fallback_mode(
+        getattr(cfg, "nvarc_notebook_dfs_fallback_mode", "standard")
+    )
+    nrs = max(1, int(getattr(cfg, "num_return_sequences", 1) or 1))
+    if mode == "none":
+        logger.warning("NVARC notebook DFS unavailable (%s); returning empty rows.", reason)
+        return [[""] * nrs for _ in prompts_for_batch]
+    if mode == "dfs":
+        logger.warning("NVARC notebook DFS unavailable (%s); falling back to generic DFS.", reason)
+        fallback_cfg = replace(cfg, generation_mode="dfs", dfs_min_prob=cfg.dfs_min_prob or 0.2)
+        return multipredict_dfs(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=fallback_cfg,
+            payloads_for_batch=payloads_for_batch,
+        )
+
+    logger.warning("NVARC notebook DFS unavailable (%s); falling back to standard batched generation.", reason)
+    fallback_cfg = replace(
+        cfg,
+        generation_mode="standard",
+        dfs_min_prob=None,
+        dfs_min_prob_greedy=None,
+        dfs_max_expansions=None,
+        dfs_suppress_tokens=None,
+    )
+    return multipredict(
+        model,
+        tokenizer,
+        device,
+        prompts_for_batch,
+        generation=fallback_cfg,
+        payloads_for_batch=payloads_for_batch,
+    )
 
 
 _NVARC_NOTEBOOK_SCORE_CACHE: dict[tuple[str, tuple[tuple[int, ...], ...]], tuple[float, ...]] = {}
@@ -1565,6 +2205,62 @@ def _nvarc_parse_candidate_text(text: str, *, limit_rows: int = 30) -> list[list
         return rows if is_grid(rows) else None
     except Exception:
         return None
+
+
+def _nvarc_grid_shape(grid: Any) -> tuple[int, int] | None:
+    if not is_grid(grid):
+        return None
+    rows = len(grid)
+    cols = len(grid[0]) if rows else 0
+    if rows <= 0 or cols <= 0:
+        return None
+    return int(rows), int(cols)
+
+
+def _estimate_nvarc_notebook_output_token_cap(task: dict[str, Any]) -> int | None:
+    shapes: list[tuple[int, int]] = []
+    same_shape_train = True
+    for example in task.get("train", []) or []:
+        if not isinstance(example, dict):
+            continue
+        input_shape = _nvarc_grid_shape(example.get("input"))
+        output_shape = _nvarc_grid_shape(example.get("output"))
+        if input_shape is not None and output_shape is not None and input_shape != output_shape:
+            same_shape_train = False
+        elif input_shape is None or output_shape is None:
+            same_shape_train = False
+        if output_shape is not None:
+            shapes.append(output_shape)
+    test_input_shapes: list[tuple[int, int]] = []
+    for example in task.get("test", []) or []:
+        if not isinstance(example, dict):
+            continue
+        input_shape = _nvarc_grid_shape(example.get("input"))
+        if input_shape is not None:
+            test_input_shapes.append(input_shape)
+            shapes.append(input_shape)
+    if not shapes:
+        return None
+
+    if same_shape_train and test_input_shapes:
+        row_cap = max(rows for rows, _ in test_input_shapes)
+        col_cap = max(cols for _, cols in test_input_shapes)
+    else:
+        output_shapes = [
+            _nvarc_grid_shape(example.get("output"))
+            for example in task.get("train", []) or []
+            if isinstance(example, dict)
+        ]
+        output_shapes = [shape for shape in output_shapes if shape is not None]
+        if output_shapes and len(set(output_shapes)) == 1:
+            row_cap, col_cap = output_shapes[0]
+        else:
+            max_rows = max(rows for rows, _ in shapes)
+            max_cols = max(cols for _, cols in shapes)
+            row_cap = min(_NVARC_GRID_MAX_DIM, max(max_rows + 1, int(math.ceil(max_rows * 1.15))))
+            col_cap = min(_NVARC_GRID_MAX_DIM, max(max_cols + 1, int(math.ceil(max_cols * 1.15))))
+    # digits + optional row separators/trailing newline + end token
+    return max(16, int(row_cap * col_cap + row_cap + 1))
 
 
 def _nvarc_transform_grid(
@@ -1729,9 +2425,50 @@ def _nvarc_notebook_calc_scores(
     *,
     device: torch.device,
     use_mixed_precision: bool,
+    cfg: GenerationConfig,
 ) -> list[float]:
     if not queries or not answers:
         return []
+
+    is_encoder_decoder = bool(getattr(model.config, "is_encoder_decoder", False))
+    max_length = int(cfg.max_length or cfg.max_input_length or 3072)
+    max_generation_length = int(cfg.max_generation_length or 0)
+    max_query_tokens = max(1, max_length - max(1, max_generation_length))
+    max_answer_tokens = max(1, max_generation_length if max_generation_length > 0 else max(cfg.max_target_length, 64))
+
+    if is_encoder_decoder:
+        encoder_inputs = tokenizer(
+            queries,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=max_query_tokens,
+        )
+        target_inputs = tokenizer(
+            answers,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=max_answer_tokens,
+        )
+        model_inputs = {key: value.to(device) for key, value in encoder_inputs.items()}
+        labels = target_inputs["input_ids"].to(device)
+        pad_id = tokenizer.pad_token_id
+        if pad_id is None:
+            pad_id = tokenizer.eos_token_id
+        if pad_id is None:
+            pad_id = 0
+        labels = labels.masked_fill(labels.eq(int(pad_id)), -100)
+
+        with _maybe_autocast(use_mixed_precision):
+            outputs = model(**model_inputs, labels=labels, return_dict=True)
+        logits = outputs.logits.float()
+        log_probs = logits.log_softmax(dim=-1)
+        safe_labels = labels.masked_fill(labels.eq(-100), 0)
+        gathered = log_probs.gather(-1, safe_labels.unsqueeze(-1)).squeeze(-1)
+        mask = labels.ne(-100)
+        token_scores = gathered.masked_fill(~mask, 0.0)
+        return [float(-score.item()) for score in token_scores.sum(dim=-1).detach().cpu()]
 
     batch_query_tokens: list[list[int]] = []
     batch_answer_tokens: list[list[int]] = []
@@ -1836,12 +2573,39 @@ def _score_nvarc_notebook_candidate(
                 model,
                 device=device,
                 use_mixed_precision=bool(cfg.use_mixed_precision),
+                cfg=cfg,
             )
         )
 
     if scores:
         _NVARC_NOTEBOOK_SCORE_CACHE[cache_key] = tuple(float(score) for score in scores)
     return scores
+
+
+def _normalize_nvarc_rerank_score_mode(value: Any) -> str:
+    text = str(value or "full").strip().lower()
+    if text in {"generation", "generated", "reuse_generation", "reuse_inference", "observed", "beam", "fast"}:
+        return "generation"
+    if text in {"none", "off", "disabled"}:
+        return "none"
+    return "full"
+
+
+def _nvarc_use_generation_score_rerank(*, selection_algorithm: Any, score_mode: Any) -> bool:
+    return (
+        str(selection_algorithm or "score_kgmon").strip().lower() == "score_kgmon"
+        and _normalize_nvarc_rerank_score_mode(score_mode) == "generation"
+    )
+
+
+def _nvarc_observed_score_aug(value: Any) -> list[float]:
+    try:
+        score = float(value)
+    except (TypeError, ValueError):
+        return []
+    if not np.isfinite(score):
+        return []
+    return [score]
 
 
 def _rank_nvarc_notebook_candidates(
@@ -1854,14 +2618,27 @@ def _rank_nvarc_notebook_candidates(
     model,
     device: torch.device,
     cfg: GenerationConfig,
-    im_end_id: int,
+    token_spec: dict[str, Any],
     candidate_limit: int,
+    selection_algorithm: str,
+    rerank_score_mode: str,
+    symbolic_filters_enabled: bool = False,
+    symbolic_filter_rules: Any = None,
 ) -> list[dict[str, Any]]:
     candidate_records: list[dict[str, Any]] = []
+    valid_candidate_limit = max(1, int(candidate_limit))
+    scan_limit = max(valid_candidate_limit, valid_candidate_limit * 4)
+    use_generation_score_rerank = _nvarc_use_generation_score_rerank(
+        selection_algorithm=selection_algorithm,
+        score_mode=rerank_score_mode,
+    )
 
-    for beam_score, token_ids in beam_records[: max(1, int(candidate_limit))]:
-        decoded_text = _decode_nvarc_notebook_tokens(tokenizer, token_ids, im_end_id)
-        parsed_grid = _nvarc_parse_candidate_text(decoded_text)
+    for beam_score, token_ids in beam_records[:scan_limit]:
+        decoded_text = _decode_constrained_notebook_tokens(tokenizer, token_ids, token_spec)
+        if str(token_spec.get("constraint_mode") or "nvarc_grid") == "legacy":
+            parsed_grid = output_to_grid(decoded_text)
+        else:
+            parsed_grid = _nvarc_parse_candidate_text(decoded_text)
         base_solution = None
         if parsed_grid is not None:
             try:
@@ -1879,8 +2656,19 @@ def _rank_nvarc_notebook_candidates(
             except Exception:
                 base_solution = None
 
+        if base_solution is None:
+            continue
+        if symbolic_filters_enabled and not passes_symbolic_filters(
+            base_task,
+            base_solution,
+            rules=symbolic_filter_rules,
+        ):
+            continue
+
         score_aug: list[float] = []
-        if base_task and base_solution is not None:
+        if use_generation_score_rerank:
+            score_aug = _nvarc_observed_score_aug(beam_score)
+        elif base_task:
             try:
                 score_aug = _score_nvarc_notebook_candidate(
                     base_key=str(base_key),
@@ -1903,6 +2691,91 @@ def _rank_nvarc_notebook_candidates(
                 "solution": base_solution,
             }
         )
+        if len(candidate_records) >= valid_candidate_limit:
+            break
+    return candidate_records
+
+
+def _rank_nvarc_candidate_texts(
+    *,
+    base_key: str,
+    base_task: dict[str, Any] | None,
+    decoder: dict[str, Any],
+    text_records: list[tuple[float, str]],
+    tokenizer,
+    model,
+    device: torch.device,
+    cfg: GenerationConfig,
+    candidate_limit: int,
+    selection_algorithm: str,
+    rerank_score_mode: str,
+    symbolic_filters_enabled: bool = False,
+    symbolic_filter_rules: Any = None,
+) -> list[dict[str, Any]]:
+    candidate_records: list[dict[str, Any]] = []
+    valid_candidate_limit = max(1, int(candidate_limit))
+    use_generation_score_rerank = _nvarc_use_generation_score_rerank(
+        selection_algorithm=selection_algorithm,
+        score_mode=rerank_score_mode,
+    )
+    prompt_format = str(getattr(cfg, "prompt_format", "") or "").strip().lower()
+
+    for beam_score, decoded_text in text_records:
+        parsed_grid = output_to_grid(decoded_text) if prompt_format in {"", "legacy"} else _nvarc_parse_candidate_text(decoded_text)
+        base_solution = None
+        if parsed_grid is not None:
+            try:
+                if isinstance(decoder, dict) and decoder.get("type") == "nvarc_notebook_inverse":
+                    decoded_grid = _nvarc_inverse_grid(
+                        parsed_grid,
+                        transpose=bool(decoder.get("transpose", False)),
+                        rot_quarter_turns=int(decoder.get("rot_quarter_turns", 0) or 0),
+                        permutation=decoder.get("permutation"),
+                    )
+                else:
+                    decoded_grid = apply_decoder_description(parsed_grid, decoder)
+                if is_grid(decoded_grid):
+                    base_solution = decoded_grid
+            except Exception:
+                base_solution = None
+
+        if base_solution is None:
+            continue
+        if symbolic_filters_enabled and not passes_symbolic_filters(
+            base_task,
+            base_solution,
+            rules=symbolic_filter_rules,
+        ):
+            continue
+
+        score_aug: list[float] = []
+        if use_generation_score_rerank:
+            score_aug = _nvarc_observed_score_aug(beam_score)
+        elif base_task:
+            try:
+                score_aug = _score_nvarc_notebook_candidate(
+                    base_key=str(base_key),
+                    base_task=base_task,
+                    solution_grid=base_solution,
+                    tokenizer=tokenizer,
+                    model=model,
+                    device=device,
+                    cfg=cfg,
+                )
+            except Exception as exc:
+                logger.warning("CodeT5 candidate scoring failed for %s: %s", base_key, exc)
+                score_aug = []
+
+        candidate_records.append(
+            {
+                "raw_text": decoded_text,
+                "beam_score": float(beam_score),
+                "score_aug": score_aug,
+                "solution": base_solution,
+            }
+        )
+        if len(candidate_records) >= valid_candidate_limit:
+            break
     return candidate_records
 
 
@@ -1941,49 +2814,105 @@ def _assemble_predictions_nvarc_notebook(
     texts_map: dict[tuple[str, int], list[str]],
     worker_settings: dict[str, Any],
 ) -> dict[str, list[dict[str, Any]]]:
-    assembled = _assemble_predictions(registry, texts_map)
-    keep = max(1, _safe_int(worker_settings.get("nvarc_notebook_num_guesses", 2), 2))
+    symbolic_filters_enabled, symbolic_fallback_enabled, symbolic_filter_rules = _symbolic_filter_config(worker_settings)
+    raw_assembled = _assemble_predictions(registry, texts_map)
+    assembled = copy.deepcopy(raw_assembled) if (not symbolic_filters_enabled or symbolic_fallback_enabled) else {}
+    num_guesses = max(1, _safe_int(worker_settings.get("nvarc_notebook_num_guesses", 2), 2))
+    emit_candidate_limit = _safe_int(
+        worker_settings.get("nvarc_notebook_rerank_emit_candidates", num_guesses),
+        num_guesses,
+    )
     selection_algorithm = str(worker_settings.get("nvarc_notebook_selection_algorithm") or "score_kgmon")
     by_task: dict[str, dict[tuple[tuple[int, ...], ...], dict[str, Any]]] = defaultdict(dict)
+
+    def _add_solution(
+        base_key: str,
+        solution: Any,
+        guess: dict[str, Any],
+        base_task: dict[str, Any] | None,
+    ) -> None:
+        if not is_grid(solution):
+            return
+        if symbolic_filters_enabled and not passes_symbolic_filters(
+            base_task,
+            solution,
+            rules=symbolic_filter_rules,
+        ):
+            return
+        grid_key = _nvarc_grid_key(solution)
+        bucket = by_task[base_key].setdefault(
+            grid_key,
+            {"solution": copy.deepcopy(solution), "guesses": []},
+        )
+        bucket["guesses"].append(guess)
 
     for entry in registry:
         base_key = entry.get("base_key")
         if not base_key:
             continue
-        for candidate in entry.get("nvarc_candidates") or []:
+        base_task = entry.get("base_task")
+        nvarc_candidates = entry.get("nvarc_candidates") or []
+        for candidate in nvarc_candidates:
             solution = candidate.get("solution")
-            if not is_grid(solution):
-                continue
-            grid_key = _nvarc_grid_key(solution)
-            bucket = by_task[base_key].setdefault(
-                grid_key,
-                {"solution": copy.deepcopy(solution), "guesses": []},
-            )
-            bucket["guesses"].append(candidate)
+            _add_solution(str(base_key), solution, candidate, base_task)
+        if symbolic_filters_enabled and not nvarc_candidates:
+            out_index = entry.get("out_index")
+            decoder = entry.get("decoder") or {}
+            for text in texts_map.get((base_key, out_index), []) or []:
+                parsed = output_to_grid(text)
+                if parsed is None:
+                    continue
+                try:
+                    solution = apply_decoder_description(parsed, decoder)
+                except Exception:
+                    continue
+                _add_solution(
+                    str(base_key),
+                    solution,
+                    {
+                        "raw_text": text,
+                        "beam_score": 0.0,
+                        "score_aug": [],
+                        "solution": solution,
+                        "source": "raw_symbolic_filter",
+                    },
+                    base_task,
+                )
 
     for base_key, grouped in by_task.items():
         if not grouped:
             continue
         ranked = sorted(
             (
-                (
-                    _nvarc_notebook_solution_score(bucket["guesses"], selection_algorithm=selection_algorithm),
-                    bucket["solution"],
-                )
+                {
+                    "score": _nvarc_notebook_solution_score(
+                        bucket["guesses"],
+                        selection_algorithm=selection_algorithm,
+                    ),
+                    "solution": bucket["solution"],
+                    "guesses": copy.deepcopy(bucket["guesses"]),
+                }
                 for bucket in grouped.values()
             ),
-            key=lambda item: item[0],
+            key=lambda item: item["score"],
             reverse=True,
         )
-        texts = [
-            grid_to_nvarc_string(solution)
-            for _, solution in ranked[:keep]
-            if is_grid(solution)
-        ]
-        grids = [
-            copy.deepcopy(solution)
-            for _, solution in ranked[:keep]
-            if is_grid(solution)
+        keep = len(ranked) if emit_candidate_limit <= 0 else min(
+            len(ranked),
+            max(num_guesses, emit_candidate_limit),
+        )
+        selected_ranked = [item for item in ranked if is_grid(item["solution"])][:keep]
+        texts = [grid_to_nvarc_string(item["solution"]) for item in selected_ranked]
+        grids = [copy.deepcopy(item["solution"]) for item in selected_ranked]
+        candidate_metadata = [
+            {
+                "selection_rank": rank_idx,
+                "selection_score": float(item["score"]),
+                "selection_algorithm": selection_algorithm,
+                "effective_votes": len(item["guesses"]),
+                "samples": item["guesses"],
+            }
+            for rank_idx, item in enumerate(selected_ranked, start=1)
         ]
         if not texts or not grids:
             continue
@@ -1993,10 +2922,130 @@ def _assemble_predictions_nvarc_notebook(
                 "texts": texts,
                 "decoder": {},
                 "predecoded_grids": grids,
+                "predecoded_candidate_metadata": candidate_metadata,
             }
         ]
 
     return assembled
+
+
+def _nvarc_notebook_allowed_tokens(
+    generated_tokens: list[int],
+    *,
+    token_spec: dict[str, Any],
+    max_new_tokens: int,
+) -> list[int]:
+    digit_token_ids = frozenset(int(token_id) for token_id in (token_spec.get("digit_token_ids") or ()))
+    newline_raw = token_spec.get("newline_id")
+    newline_id = None if newline_raw is None else int(newline_raw)
+    end_id = int(token_spec["im_end_id"])
+    state: Any = _constrained_dfs_initial_state(token_spec)
+    finished = False
+
+    for token_id in generated_tokens:
+        advanced = _constrained_dfs_advance(
+            state,
+            int(token_id),
+            token_spec=token_spec,
+            digit_token_ids=digit_token_ids,
+            newline_id=newline_id,
+        )
+        if advanced is None:
+            return [end_id]
+        state, finished = advanced
+        if finished:
+            return [end_id]
+
+    if len(generated_tokens) >= max_new_tokens:
+        return [end_id]
+
+    allowed: list[int] = []
+    for token_id in token_spec["candidate_token_ids"]:
+        token_id = int(token_id)
+        advanced = _constrained_dfs_advance(
+            state,
+            token_id,
+            token_spec=token_spec,
+            digit_token_ids=digit_token_ids,
+            newline_id=newline_id,
+        )
+        if advanced is None:
+            continue
+        _next_state, is_end = advanced
+        if is_end:
+            if token_id == end_id:
+                allowed.append(token_id)
+            continue
+        if len(generated_tokens) >= max_new_tokens - 1:
+            continue
+        allowed.append(token_id)
+
+    return allowed or [end_id]
+
+
+def _nvarc_notebook_generate_beams(
+    model,
+    input_ids: torch.Tensor,
+    attention_mask: torch.Tensor,
+    *,
+    token_spec: dict[str, Any],
+    row_token_budgets: list[int],
+    beam_limit: int,
+) -> dict[int, list[tuple[float, list[int]]]]:
+    batch_size = int(input_ids.size(0))
+    if batch_size <= 0:
+        return {}
+
+    prompt_length = int(input_ids.size(1))
+    row_token_budgets = [max(1, int(value)) for value in row_token_budgets[:batch_size]]
+    if len(row_token_budgets) < batch_size:
+        row_token_budgets.extend([max(row_token_budgets or [1])] * (batch_size - len(row_token_budgets)))
+    max_new_tokens = max(row_token_budgets)
+    # Unsloth's tuple-style KV cache does not support beam reorder_cache here.
+    # Diversity still comes from the notebook AIRV views; keep this path greedy.
+    num_sequences = 1
+
+    def _prefix_allowed_tokens(batch_id: int, beam_input_ids: torch.Tensor) -> list[int]:
+        local_batch_id = int(batch_id) % batch_size
+        generated = [int(token_id) for token_id in beam_input_ids[prompt_length:].detach().cpu().tolist()]
+        return _nvarc_notebook_allowed_tokens(
+            generated,
+            token_spec=token_spec,
+            max_new_tokens=row_token_budgets[local_batch_id],
+        )
+
+    outputs = model.generate(
+        input_ids=input_ids,
+        attention_mask=attention_mask,
+        max_new_tokens=int(max_new_tokens),
+        num_beams=1,
+        num_return_sequences=num_sequences,
+        do_sample=False,
+        early_stopping=False,
+        length_penalty=0.0,
+        pad_token_id=int(token_spec["pad_id"]),
+        eos_token_id=int(token_spec["im_end_id"]),
+        return_dict_in_generate=True,
+        output_scores=True,
+        use_cache=True,
+        prefix_allowed_tokens_fn=_prefix_allowed_tokens,
+    )
+    sequences = outputs.sequences
+    sequence_scores = getattr(outputs, "sequences_scores", None)
+
+    suffixes: dict[int, list[tuple[float, list[int]]]] = defaultdict(list)
+    for row_idx in range(batch_size):
+        start = row_idx * num_sequences
+        end = start + num_sequences
+        for seq_idx, seq in enumerate(sequences[start:end]):
+            generated = [int(token_id) for token_id in seq[prompt_length:].detach().cpu().tolist()]
+            if sequence_scores is not None:
+                raw_score = float(sequence_scores[start + seq_idx].detach().cpu().item())
+                score = -raw_score if np.isfinite(raw_score) else float(seq_idx)
+            else:
+                score = float(seq_idx)
+            suffixes[row_idx].append((score, generated))
+    return suffixes
 
 
 def _nvarc_notebook_turbo_dfs(
@@ -2009,57 +3058,150 @@ def _nvarc_notebook_turbo_dfs(
     pos: int,
     cache,
     candidate_token_ids: tuple[int, ...],
+    digit_token_ids: tuple[int, ...],
+    newline_id: int | None,
     im_end_id: int,
     pad_id: int,
+    token_spec: dict[str, Any] | None = None,
+    is_encoder_decoder: bool = False,
+    encoder_kwargs: dict[str, Any] | None = None,
+    decoder_attention_mask: torch.Tensor | None = None,
+    beam_limit: int | None = None,
+    states: list[Any] | None = None,
+    remaining_tokens: list[int] | None = None,
 ) -> dict[int, list[tuple[float, list[int]]]]:
     batch_size = int(logits.size(0))
     if batch_size <= 0 or max_new_tokens <= 0:
         return {}
 
+    beam_limit = max(1, int(beam_limit)) if beam_limit is not None else None
+    digit_token_id_set = frozenset(int(token_id) for token_id in digit_token_ids)
+    if token_spec is None:
+        token_spec = {
+            "constraint_mode": "nvarc_grid",
+            "candidate_token_ids": candidate_token_ids,
+            "digit_token_ids": digit_token_ids,
+            "newline_id": newline_id,
+            "im_end_id": im_end_id,
+            "pad_id": pad_id,
+        }
+    if states is None or len(states) != batch_size:
+        states = [_constrained_dfs_initial_state(token_spec) for _ in range(batch_size)]
+    if remaining_tokens is None or len(remaining_tokens) != batch_size:
+        remaining_tokens = [int(max_new_tokens)] * batch_size
+    else:
+        remaining_tokens = [max(0, min(int(max_new_tokens), int(value))) for value in remaining_tokens]
+    if not any(value > 0 for value in remaining_tokens):
+        return {}
     nll = torch.tensor(scores, dtype=torch.float32).view(batch_size, 1) - logits.float().cpu().log_softmax(-1)
     suffixes: dict[int, list[tuple[float, list[int]]]] = defaultdict(list)
-    candidates: dict[int, list[tuple[float, int]]] = {}
+    candidates: dict[int, list[tuple[float, int, Any]]] = {}
+
+    def _trim_finished(row_idx: int) -> None:
+        if beam_limit is not None and len(suffixes[row_idx]) > beam_limit:
+            suffixes[row_idx] = sorted(suffixes[row_idx], key=lambda item: item[0])[:beam_limit]
+
+    def _finished_cutoff(row_idx: int) -> float | None:
+        if beam_limit is None or len(suffixes[row_idx]) < beam_limit:
+            return None
+        return max(float(score) for score, _ in suffixes[row_idx])
 
     for row_idx in range(batch_size):
-        row_candidates: list[tuple[float, int]] = []
+        state = states[row_idx]
+        row_remaining = int(remaining_tokens[row_idx])
+        if row_remaining <= 0:
+            candidates[row_idx] = []
+            continue
+        row_candidates: list[tuple[float, int, Any]] = []
         for token_id in candidate_token_ids:
             score = float(nll[row_idx, int(token_id)].item())
             if score >= max_score:
                 continue
-            if int(token_id) == int(im_end_id):
+            advanced = _constrained_dfs_advance(
+                state,
+                int(token_id),
+                token_spec=token_spec,
+                digit_token_ids=digit_token_id_set,
+                newline_id=newline_id,
+            )
+            if advanced is None:
+                continue
+            next_state, is_end = advanced
+            if is_end:
                 suffixes[row_idx].append((score, [int(token_id)]))
-            elif max_new_tokens > 1:
-                row_candidates.append((score, int(token_id)))
+                _trim_finished(row_idx)
+            elif row_remaining > 1:
+                if _constrained_dfs_state_is_terminal(next_state, token_spec):
+                    suffixes[row_idx].append((score, [int(token_id)]))
+                    _trim_finished(row_idx)
+                    continue
+                row_candidates.append((score, int(token_id), next_state))
         row_candidates.sort(key=lambda item: item[0])
+        cutoff = _finished_cutoff(row_idx)
+        if cutoff is not None:
+            row_candidates = [item for item in row_candidates if item[0] < cutoff]
         candidates[row_idx] = row_candidates
 
     while True:
         batch_tokens: list[int] = []
         batch_scores: list[float] = []
+        batch_states: list[_NVARC_GRID_STATE] = []
+        batch_remaining_tokens: list[int] = []
         num_alive = 0
 
         for row_idx in range(batch_size):
+            cutoff = _finished_cutoff(row_idx)
+            if cutoff is not None and candidates[row_idx] and candidates[row_idx][0][0] >= cutoff:
+                candidates[row_idx] = []
             if not candidates[row_idx]:
                 batch_tokens.append(int(pad_id))
                 batch_scores.append(float("inf"))
+                batch_states.append(states[row_idx])
+                batch_remaining_tokens.append(0)
                 continue
-            score, token_id = candidates[row_idx].pop(0)
+            score, token_id, next_state = candidates[row_idx].pop(0)
             batch_tokens.append(int(token_id))
             batch_scores.append(float(score))
+            batch_states.append(next_state)
+            batch_remaining_tokens.append(max(0, int(remaining_tokens[row_idx]) - 1))
             num_alive += 1
 
         if num_alive == 0:
             break
 
         next_input_ids = torch.tensor(batch_tokens, device=logits.device, dtype=torch.long).view(-1, 1)
-        position_ids = torch.full((batch_size, 1), int(pos), device=logits.device, dtype=torch.long)
-        outputs = model(
-            input_ids=next_input_ids,
-            position_ids=position_ids,
-            past_key_values=cache,
-            return_dict=True,
-            use_cache=True,
-        )
+        if is_encoder_decoder:
+            if decoder_attention_mask is None:
+                decoder_attention_mask = torch.ones(
+                    (batch_size, 1),
+                    device=logits.device,
+                    dtype=torch.long,
+                )
+            else:
+                decoder_attention_mask = torch.cat(
+                    [decoder_attention_mask, torch.ones((batch_size, 1), device=logits.device, dtype=decoder_attention_mask.dtype)],
+                    dim=1,
+                )
+            outputs = model(
+                decoder_input_ids=next_input_ids,
+                decoder_attention_mask=decoder_attention_mask.clone(),
+                past_key_values=cache,
+                return_dict=True,
+                use_cache=True,
+                **(encoder_kwargs or {}),
+            )
+            next_mask = decoder_attention_mask
+        else:
+            position_ids = torch.full((batch_size, 1), int(pos), device=logits.device, dtype=torch.long)
+            outputs = model(
+                input_ids=next_input_ids,
+                position_ids=position_ids,
+                past_key_values=cache,
+                return_dict=True,
+                use_cache=True,
+            )
+            next_mask = position_ids[:, -1:]
+
         next_suffixes = _nvarc_notebook_turbo_dfs(
             model,
             outputs.logits[:, -1],
@@ -2069,12 +3211,22 @@ def _nvarc_notebook_turbo_dfs(
             pos=pos + 1,
             cache=outputs.past_key_values,
             candidate_token_ids=candidate_token_ids,
+            digit_token_ids=digit_token_ids,
+            newline_id=newline_id,
             im_end_id=im_end_id,
             pad_id=pad_id,
+            token_spec=token_spec,
+            is_encoder_decoder=is_encoder_decoder,
+            encoder_kwargs=encoder_kwargs,
+            decoder_attention_mask=next_mask if is_encoder_decoder else None,
+            beam_limit=beam_limit,
+            states=batch_states,
+            remaining_tokens=batch_remaining_tokens,
         )
         for row_idx, beams in next_suffixes.items():
             for score, suffix_tokens in beams:
                 suffixes[row_idx].append((score, [batch_tokens[row_idx], *suffix_tokens]))
+            _trim_finished(row_idx)
 
     return suffixes
 
@@ -2095,17 +3247,33 @@ def multipredict_nvarc_notebook_dfs(
     if cfg.use_mixed_precision:
         logger.info("Disabling mixed-precision autocast for NVARC notebook DFS to avoid Unsloth dtype mismatches.")
         cfg = replace(cfg, use_mixed_precision=False)
-    token_spec = _resolve_nvarc_notebook_token_spec(tokenizer)
-    if token_spec is None:
-        logger.warning("NVARC notebook DFS unavailable for this tokenizer; falling back to generic DFS.")
-        fallback_cfg = replace(cfg, generation_mode="dfs", dfs_min_prob=cfg.dfs_min_prob or 0.2)
-        return multipredict_dfs(
+    prompt_format = str(getattr(cfg, "prompt_format", "") or "").strip().lower()
+    prompts_look_nvarc_chat = _nvarc_notebook_dfs_prompts_look_compatible(prompts_for_batch)
+    if prompt_format == "nvarc_chat" or prompts_look_nvarc_chat:
+        token_spec = _resolve_nvarc_notebook_token_spec(tokenizer)
+        constraint_mode = "nvarc_grid"
+    elif prompt_format in {"", "legacy"}:
+        token_spec = _resolve_legacy_notebook_token_spec(tokenizer)
+        constraint_mode = "legacy"
+    else:
+        return _nvarc_notebook_fallback_predict(
             model,
             tokenizer,
             device,
             prompts_for_batch,
-            generation=fallback_cfg,
+            cfg=cfg,
             payloads_for_batch=payloads_for_batch,
+            reason=f"prompt_format={prompt_format or 'unknown'} is not supported by constrained DFS",
+        )
+    if token_spec is None:
+        return _nvarc_notebook_fallback_predict(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            cfg=cfg,
+            payloads_for_batch=payloads_for_batch,
+            reason=f"tokenizer does not expose compatible {constraint_mode} tokens",
         )
 
     encoded_prompts: list[list[int]] = []
@@ -2124,10 +3292,24 @@ def multipredict_nvarc_notebook_dfs(
         encoded_prompts.append([int(tok) for tok in prompt_ids])
 
     outputs_by_prompt: list[list[str]] = [[""] * int(cfg.num_return_sequences) for _ in prompts_for_batch]
-    grouped_prompts: dict[int, list[tuple[int, list[int]]]] = defaultdict(list)
+    prompt_token_budgets: list[int] = []
+    for batch_idx in range(len(encoded_prompts)):
+        payload_budget = None
+        if payloads_for_batch and batch_idx < len(payloads_for_batch):
+            payload_budget = payloads_for_batch[batch_idx].get("nvarc_notebook_max_new_tokens")
+        prompt_token_budgets.append(
+            max(
+                1,
+                min(
+                    int(cfg.max_generation_length),
+                    _safe_int(payload_budget, int(cfg.max_generation_length)),
+                ),
+            )
+        )
+    grouped_prompts: dict[tuple[int, int], list[tuple[int, list[int]]]] = defaultdict(list)
     for batch_idx, token_ids in enumerate(encoded_prompts):
         if token_ids:
-            grouped_prompts[len(token_ids)].append((batch_idx, token_ids))
+            grouped_prompts[(len(token_ids), prompt_token_budgets[batch_idx])].append((batch_idx, token_ids))
 
     prob_floor = cfg.dfs_min_prob if cfg.dfs_min_prob is not None else 0.2
     prob_floor = max(min(float(prob_floor), 0.999999), 1e-8)
@@ -2144,28 +3326,84 @@ def multipredict_nvarc_notebook_dfs(
                     if isinstance(payload, dict)
                 ),
             )
+    dfs_beam_limit = max(nrs, min(max(int(rerank_candidate_limit) * 2, nrs), 8))
 
     try:
         with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+            is_encoder_decoder = bool(getattr(model.config, "is_encoder_decoder", False))
+            start_token_id = None
+            if is_encoder_decoder:
+                start_token_id = getattr(model.config, "decoder_start_token_id", None)
+                if start_token_id is None:
+                    start_token_id = getattr(model.config, "bos_token_id", None)
+                if start_token_id is None and tokenizer.pad_token_id is not None:
+                    start_token_id = tokenizer.pad_token_id
+                if start_token_id is None:
+                    start_token_id = tokenizer.eos_token_id
+                if start_token_id is None:
+                    start_token_id = 0
+                start_token_id = int(start_token_id)
+
             for group in grouped_prompts.values():
                 for start in range(0, len(group), 4):
                     sub_group = group[start : start + 4]
                     group_batch_ids = [batch_idx for batch_idx, _ in sub_group]
                     group_tokens = [token_ids for _, token_ids in sub_group]
+                    row_token_budgets: list[int] = []
+                    for batch_idx in group_batch_ids:
+                        row_token_budgets.append(prompt_token_budgets[batch_idx])
                     input_ids = torch.tensor(group_tokens, device=device, dtype=torch.long)
-                    model_outputs = model(input_ids=input_ids, return_dict=True, use_cache=True)
-                    suffixes = _nvarc_notebook_turbo_dfs(
-                        model,
-                        model_outputs.logits[:, -1],
-                        max_new_tokens=cfg.max_generation_length,
-                        max_score=max_score,
-                        scores=[0.0] * int(input_ids.size(0)),
-                        pos=int(input_ids.size(1)),
-                        cache=model_outputs.past_key_values,
-                        candidate_token_ids=token_spec["candidate_token_ids"],
-                        im_end_id=token_spec["im_end_id"],
-                        pad_id=token_spec["pad_id"],
-                    )
+                    attention_mask = torch.ones_like(input_ids, dtype=torch.long)
+                    if is_encoder_decoder:
+                        encoder_outputs = model.get_encoder()(
+                            input_ids=input_ids,
+                            attention_mask=attention_mask,
+                            return_dict=True,
+                        )
+                        decoder_input_ids = torch.full(
+                            (input_ids.size(0), 1),
+                            int(start_token_id),
+                            device=device,
+                            dtype=torch.long,
+                        )
+                        decoder_attn = torch.ones_like(decoder_input_ids)
+                        model_outputs = model(
+                            encoder_outputs=encoder_outputs,
+                            attention_mask=attention_mask,
+                            decoder_input_ids=decoder_input_ids,
+                            decoder_attention_mask=decoder_attn,
+                            use_cache=True,
+                            return_dict=True,
+                        )
+                        suffixes = _nvarc_notebook_turbo_dfs(
+                            model,
+                            model_outputs.logits[:, -1],
+                            max_new_tokens=cfg.max_generation_length,
+                            max_score=max_score,
+                            scores=[0.0] * int(input_ids.size(0)),
+                            pos=1,
+                            cache=model_outputs.past_key_values,
+                            candidate_token_ids=token_spec["candidate_token_ids"],
+                            digit_token_ids=token_spec["digit_token_ids"],
+                            newline_id=token_spec["newline_id"],
+                            im_end_id=token_spec["im_end_id"],
+                            pad_id=token_spec["pad_id"],
+                            token_spec=token_spec,
+                            is_encoder_decoder=True,
+                            encoder_kwargs={"encoder_outputs": encoder_outputs, "attention_mask": attention_mask},
+                            decoder_attention_mask=decoder_attn,
+                            beam_limit=dfs_beam_limit,
+                            remaining_tokens=row_token_budgets,
+                        )
+                    else:
+                        suffixes = _nvarc_notebook_generate_beams(
+                            model,
+                            input_ids,
+                            attention_mask,
+                            token_spec=token_spec,
+                            row_token_budgets=row_token_budgets,
+                            beam_limit=dfs_beam_limit,
+                        )
                     for local_batch_idx, beams in suffixes.items():
                         sorted_beams = sorted(beams, key=lambda item: item[0])
                         payload = (
@@ -2188,30 +3426,48 @@ def multipredict_nvarc_notebook_dfs(
                                 model=model,
                                 device=device,
                                 cfg=cfg,
-                                im_end_id=token_spec["im_end_id"],
+                                token_spec=token_spec,
                                 candidate_limit=payload.get("nvarc_notebook_rerank_candidates") or rerank_candidate_limit,
+                                selection_algorithm=str(
+                                    payload.get("nvarc_notebook_selection_algorithm") or "score_kgmon"
+                                ),
+                                rerank_score_mode=str(
+                                    payload.get("nvarc_notebook_rerank_score_mode") or "full"
+                                ),
+                                symbolic_filters_enabled=bool(payload.get("symbolic_filters_enabled", False)),
+                                symbolic_filter_rules=payload.get("symbolic_filter_rules"),
                             )
                             payload["nvarc_candidates"] = candidate_records
                         decoded_rows = [
                             candidate.get("raw_text", "")
                             for candidate in candidate_records[:nrs]
                         ] if candidate_records else [
-                            _decode_nvarc_notebook_tokens(tokenizer, token_ids, token_spec["im_end_id"])
+                            _decode_constrained_notebook_tokens(tokenizer, token_ids, token_spec)
                             for _, token_ids in sorted_beams[:nrs]
                         ]
                         while len(decoded_rows) < nrs:
                             decoded_rows.append("")
                         outputs_by_prompt[group_batch_ids[local_batch_idx]] = decoded_rows
     except Exception as exc:
-        logger.warning(f"NVARC notebook DFS failed; falling back to generic DFS. Err: {exc}")
-        fallback_cfg = replace(cfg, generation_mode="dfs", dfs_min_prob=cfg.dfs_min_prob or 0.2)
-        return multipredict_dfs(
+        return _nvarc_notebook_fallback_predict(
             model,
             tokenizer,
             device,
             prompts_for_batch,
-            generation=fallback_cfg,
+            cfg=cfg,
             payloads_for_batch=payloads_for_batch,
+            reason=f"decoder failed: {exc}",
+        )
+
+    if all(not any(bool(row_text.strip()) for row_text in rows) for rows in outputs_by_prompt):
+        return _nvarc_notebook_fallback_predict(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            cfg=cfg,
+            payloads_for_batch=payloads_for_batch,
+            reason="constrained decoder returned only empty candidate rows",
         )
 
     return outputs_by_prompt
@@ -2553,14 +3809,43 @@ def multipredict(
 
     max_prompt_length = cfg.max_input_length
 
+    if _is_t5gemma2_sliding_decoder_model(model) and int(cfg.num_beams) <= 1:
+        return _manual_t5gemma2_generate(model, tokenizer, input_ids, attention_mask, cfg)
+
+    standard_rerank_enabled = bool(
+        payloads_for_batch
+        and any(
+            isinstance(payload, dict)
+            and payload.get("nvarc_notebook_rerank_enabled")
+            and payload.get("base_task")
+            for payload in payloads_for_batch
+        )
+    )
+    rerank_candidate_limit = int(cfg.num_return_sequences)
+    if standard_rerank_enabled:
+        with suppress(Exception):
+            rerank_candidate_limit = max(
+                rerank_candidate_limit,
+                max(
+                    int(payload.get("nvarc_notebook_rerank_candidates", rerank_candidate_limit) or rerank_candidate_limit)
+                    for payload in payloads_for_batch or []
+                    if isinstance(payload, dict)
+                ),
+            )
+    generation_return_sequences = max(int(cfg.num_return_sequences), int(rerank_candidate_limit)) if standard_rerank_enabled else int(cfg.num_return_sequences)
+    generation_num_beams = max(int(cfg.num_beams), generation_return_sequences) if standard_rerank_enabled else int(cfg.num_beams)
+
     gen_kwargs = {
         "max_new_tokens": cfg.max_generation_length,
-        "num_beams": int(cfg.num_beams),
-        "num_return_sequences": int(cfg.num_return_sequences),
+        "num_beams": generation_num_beams,
+        "num_return_sequences": generation_return_sequences,
         "pad_token_id": tokenizer.pad_token_id,
         "eos_token_id": tokenizer.eos_token_id,
         "early_stopping": False,
     }
+    generation_use_cache = _resolve_generation_use_cache(model, cfg)
+    if generation_use_cache is not None:
+        gen_kwargs["use_cache"] = bool(generation_use_cache)
     gen_kwargs["do_sample"] = cfg.num_beams <= 1
     if gen_kwargs["do_sample"]:
         if cfg.temperature and cfg.temperature > 0:
@@ -2578,14 +3863,69 @@ def multipredict(
         )
     elif gen_kwargs["num_beams"] > 1:
         gen_kwargs["early_stopping"] = True
+    if standard_rerank_enabled:
+        gen_kwargs["return_dict_in_generate"] = True
+        gen_kwargs["output_scores"] = True
 
     with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
-        sequences = model.generate(input_ids, attention_mask=attention_mask, **gen_kwargs)
-        if hasattr(sequences, "sequences"):
-            sequences = sequences.sequences
+        outputs = model.generate(input_ids=input_ids, attention_mask=attention_mask, **gen_kwargs)
+        sequences = outputs.sequences if hasattr(outputs, "sequences") else outputs
+        sequence_scores = getattr(outputs, "sequences_scores", None)
     decoded = tokenizer.batch_decode(sequences, skip_special_tokens=True)
     nrs = int(cfg.num_return_sequences)
-    return [decoded[i * nrs : (i + 1) * nrs] for i in range(len(prompts_for_batch))]
+    gen_nrs = int(generation_return_sequences)
+    decoded_rows = [decoded[i * gen_nrs : (i + 1) * gen_nrs] for i in range(len(prompts_for_batch))]
+    if not standard_rerank_enabled:
+        return [row[:nrs] for row in decoded_rows]
+
+    score_values: list[float] = []
+    if sequence_scores is not None:
+        score_values = [
+            (
+                -float(score.detach().cpu().item())
+                if hasattr(score, "detach")
+                else -float(score)
+            )
+            for score in sequence_scores
+        ]
+    if len(score_values) < len(decoded):
+        score_values.extend(float(idx) for idx in range(len(score_values), len(decoded)))
+
+    output_rows: list[list[str]] = []
+    symbolic_filters_enabled, _symbolic_fallback_enabled, symbolic_filter_rules = _symbolic_filter_config(
+        payloads_for_batch[0] if payloads_for_batch and isinstance(payloads_for_batch[0], dict) else {}
+    )
+    for batch_idx, row in enumerate(decoded_rows):
+        payload = payloads_for_batch[batch_idx] if payloads_for_batch and batch_idx < len(payloads_for_batch) else None
+        start = batch_idx * gen_nrs
+        text_records = [
+            (float(score_values[start + local_idx]), text)
+            for local_idx, text in enumerate(row)
+            if start + local_idx < len(score_values)
+        ]
+        candidate_records: list[dict[str, Any]] = []
+        if isinstance(payload, dict) and payload.get("nvarc_notebook_rerank_enabled") and payload.get("base_task"):
+            candidate_records = _rank_nvarc_candidate_texts(
+                base_key=str(payload.get("base_key") or ""),
+                base_task=payload.get("base_task"),
+                decoder=payload.get("decoder") or {},
+                text_records=text_records,
+                tokenizer=tokenizer,
+                model=model,
+                device=device,
+                cfg=cfg,
+                candidate_limit=payload.get("nvarc_notebook_rerank_candidates") or rerank_candidate_limit,
+                selection_algorithm=str(payload.get("nvarc_notebook_selection_algorithm") or "score_kgmon"),
+                rerank_score_mode=str(payload.get("nvarc_notebook_rerank_score_mode") or "full"),
+                symbolic_filters_enabled=bool(payload.get("symbolic_filters_enabled", symbolic_filters_enabled)),
+                symbolic_filter_rules=payload.get("symbolic_filter_rules", symbolic_filter_rules),
+            )
+            payload["nvarc_candidates"] = candidate_records
+        selected = [candidate.get("raw_text", "") for candidate in candidate_records[:nrs]] if candidate_records else row[:nrs]
+        while len(selected) < nrs:
+            selected.append("")
+        output_rows.append(selected)
+    return output_rows
 
 
 def multipredict_adaptive(
@@ -2866,11 +4206,16 @@ def _build_batches_global(
     return [all_items[i : i + fixed_bs] for i in range(0, len(all_items), fixed_bs)]
 
 
+def _normalize_generation_mode(raw: Any) -> str:
+    value = raw[0] if isinstance(raw, (list, tuple)) and raw else raw
+    return str(value or "standard").strip().lower()
+
+
 def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, AdaptiveConfig]:
     top_k_raw = worker_settings.get("top_k", 50)
     top_p_raw = worker_settings.get("top_p", 0.95)
     temperature = _safe_float(worker_settings.get("temperature", 0.1), 0.1)
-    generation_mode = str(worker_settings.get("generation_mode", "standard") or "standard").strip().lower()
+    generation_mode = _normalize_generation_mode(worker_settings.get("generation_mode", "standard"))
     presets_raw = worker_settings.get("coda_quality_presets")
     presets_copy = copy.deepcopy(presets_raw) if isinstance(presets_raw, dict) else None
     coda_profile = worker_settings.get("coda_quality_profile")
@@ -2900,6 +4245,7 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         temperature=temperature,
         max_generation_length=_safe_int(worker_settings.get("max_generation_length", 600), 600),
         max_input_length=_safe_int(worker_settings.get("max_input_length", 2048), 2048),
+        generation_use_cache=_safe_optional_bool(worker_settings.get("generation_use_cache")),
         use_mixed_precision=bool(worker_settings.get("use_mixed_precision_inference", False)),
         use_diverse_beam_search=bool(worker_settings.get("use_diverse_beam_search", False)),
         diverse_num_groups=_safe_int(worker_settings.get("diverse_num_groups", 2), 2),
@@ -2907,7 +4253,11 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         model_type=str(worker_settings.get("model_type", "seq2seq")),
         is_causal_lm=bool(worker_settings.get("is_causal_lm", False)),
         max_length=_safe_int(worker_settings.get("max_length", 4096), 4096),
+        prompt_format=str(worker_settings.get("prompt_format") or "legacy").strip().lower(),
         generation_mode=generation_mode,
+        nvarc_notebook_dfs_fallback_mode=_normalize_nvarc_notebook_dfs_fallback_mode(
+            worker_settings.get("nvarc_notebook_dfs_fallback_mode", "standard")
+        ),
         diffusion_steps=_safe_int(worker_settings.get("diffusion_steps"), None),
         diffusion_eps=_safe_float(worker_settings.get("diffusion_eps"), None),
         diffusion_alg=(str(worker_settings.get("diffusion_alg")).strip().lower() if worker_settings.get("diffusion_alg") else None),
@@ -2964,6 +4314,8 @@ def _generation_config_to_kwargs(cfg: GenerationConfig) -> dict[str, Any]:
         "num_return_sequences": 1,
         "early_stopping": False,
     }
+    if cfg.generation_use_cache is not None:
+        kwargs["use_cache"] = bool(cfg.generation_use_cache)
     do_sample = cfg.num_beams <= 1
     kwargs["do_sample"] = do_sample
     if do_sample:
@@ -3212,6 +4564,17 @@ def _collect_inference_payloads(
     prompt_style = str(worker_settings.get("prompt_format") or "legacy").lower()
     nvarc_rerank_enabled = bool(worker_settings.get("nvarc_notebook_rerank_enabled", False))
     nvarc_rerank_candidates = _safe_int(worker_settings.get("nvarc_notebook_rerank_candidates", 2), 2)
+    nvarc_selection_algorithm = str(worker_settings.get("nvarc_notebook_selection_algorithm") or "score_kgmon")
+    nvarc_rerank_score_mode = _normalize_nvarc_rerank_score_mode(
+        worker_settings.get("nvarc_notebook_rerank_score_mode")
+    )
+    symbolic_filters_enabled, symbolic_fallback_enabled, symbolic_filter_rules = _symbolic_filter_config(worker_settings)
+    generation_mode = _normalize_generation_mode(worker_settings.get("generation_mode", "standard"))
+    enable_nvarc_rerank_payload = (
+        nvarc_rerank_enabled
+        and generation_mode in {"standard", "nvarc_notebook_dfs"}
+        and prompt_style in {"nvarc_chat", "legacy", ""}
+    )
     items = infer_data.items()
     iterator = tqdm.tqdm(items, desc="Rank 0 Collect", unit="task") if rank == 0 else items
     for task_key, task_data in iterator:
@@ -3243,6 +4606,9 @@ def _collect_inference_payloads(
             if not prompt or "[prompt_error]" in prompt:
                 continue
             expected_text, expected_grid = _extract_expected_output(task, prompt_style=prompt_style)
+            nvarc_max_new_tokens = None
+            if enable_nvarc_rerank_payload and prompt_style == "nvarc_chat":
+                nvarc_max_new_tokens = _estimate_nvarc_notebook_output_token_cap(task)
             registry.append(
                 {
                     "base_key": base_key,
@@ -3254,9 +4620,15 @@ def _collect_inference_payloads(
                     "expected_grid": expected_grid,
                     "base_task": task_data.get("base_task"),
                     "nvarc_notebook_rerank_enabled": bool(
-                        nvarc_rerank_enabled and prompt_style == "nvarc_chat"
+                        enable_nvarc_rerank_payload,
                     ),
                     "nvarc_notebook_rerank_candidates": nvarc_rerank_candidates,
+                    "nvarc_notebook_selection_algorithm": nvarc_selection_algorithm,
+                    "nvarc_notebook_rerank_score_mode": nvarc_rerank_score_mode,
+                    "nvarc_notebook_max_new_tokens": nvarc_max_new_tokens,
+                    "symbolic_filters_enabled": symbolic_filters_enabled,
+                    "symbolic_filters_fallback_enabled": symbolic_fallback_enabled,
+                    "symbolic_filter_rules": symbolic_filter_rules,
                 }
             )
             prompts_global.append(prompt)
@@ -3578,12 +4950,38 @@ def _execute_inference_batches(
 def _assemble_predictions(
     registry: list[dict[str, Any]],
     texts_map: dict[tuple[str, int], list[str]],
+    worker_settings: dict[str, Any] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
+    symbolic_filters_enabled = False
+    symbolic_fallback_enabled = False
+    symbolic_filter_rules = None
+    if isinstance(worker_settings, dict):
+        symbolic_filters_enabled, symbolic_fallback_enabled, symbolic_filter_rules = _symbolic_filter_config(worker_settings)
+
     worker_predictions_map: dict[str, list[dict[str, Any]]] = {}
     for entry in registry:
         base_key = entry["base_key"]
         out_index = entry["out_index"]
         texts = texts_map.get((base_key, out_index), [""])
+        if symbolic_filters_enabled and not symbolic_fallback_enabled:
+            filtered_texts: list[str] = []
+            decoder = entry.get("decoder") or {}
+            base_task = entry.get("base_task")
+            for text in texts:
+                parsed_grid = output_to_grid(text)
+                if parsed_grid is None:
+                    continue
+                try:
+                    decoded_grid = apply_decoder_description(parsed_grid, decoder)
+                except Exception:
+                    continue
+                if is_grid(decoded_grid) and passes_symbolic_filters(
+                    base_task,
+                    decoded_grid,
+                    rules=symbolic_filter_rules,
+                ):
+                    filtered_texts.append(text)
+            texts = filtered_texts
         worker_predictions_map.setdefault(base_key, []).append(
             {
                 "prompt": entry["prompt"],
@@ -3744,12 +5142,13 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         )
 
         if (
-            str(worker_settings.get("prompt_format") or "legacy").lower() == "nvarc_chat"
+            _normalize_generation_mode(worker_settings.get("generation_mode", "standard"))
+            in {"standard", "nvarc_notebook_dfs"}
             and bool(worker_settings.get("nvarc_notebook_rerank_enabled", False))
         ):
             worker_predictions_map = _assemble_predictions_nvarc_notebook(registry, texts_map, worker_settings)
         else:
-            worker_predictions_map = _assemble_predictions(registry, texts_map)
+            worker_predictions_map = _assemble_predictions(registry, texts_map, worker_settings)
         logger.info(f"[Rank {rank}] Inference complete for {len(worker_predictions_map)} task keys.")
         _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map, completed=True)
 

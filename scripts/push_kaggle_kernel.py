@@ -14,6 +14,8 @@ from export_kaggle_notebook import (
     DEFAULT_NOTEBOOK,
     export_kernel_bundle,
     load_dataset_id,
+    normalize_kernel_accelerator,
+    normalize_notebook_accelerator,
     resolve_model_sources,
 )
 from upload_to_kaggle import PROJECT_ROOT, ensure_kaggle_cli, setup_kaggle_credentials
@@ -91,6 +93,8 @@ def main() -> int:
         print(f"❌ Source not found: {source}")
         return 1
 
+    effective_accelerator = normalize_kernel_accelerator(args.accelerator)
+    effective_machine_shape = normalize_kernel_accelerator(args.machine_shape) or effective_accelerator
     bundle_path = export_kernel_bundle(
         source=source,
         output_dir=(PROJECT_ROOT / args.output_dir).resolve(),
@@ -100,7 +104,8 @@ def main() -> int:
         dataset_sources=args.dataset_sources or ([] if args.no_default_datasets else [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]),
         kernel_sources=args.kernel_sources or [],
         model_sources=resolve_model_sources(args.model_sources, args.no_default_models),
-        machine_shape=args.machine_shape,
+        machine_shape=effective_machine_shape,
+        notebook_accelerator=normalize_notebook_accelerator(effective_accelerator),
         enable_gpu=not args.cpu and not args.tpu,
         enable_tpu=args.tpu,
         enable_internet=not args.offline,
@@ -114,14 +119,15 @@ def main() -> int:
     cmd = ["kaggle", "kernels", "push", "-p", str(bundle_path)]
     if args.timeout is not None:
         cmd.extend(["-t", str(args.timeout)])
-    if args.accelerator:
+    if effective_accelerator:
         if _kernels_push_supports_accelerator():
-            cmd.extend(["--accelerator", args.accelerator])
+            cmd.extend(["--accelerator", effective_accelerator])
         else:
             print(
-                "⚠️ Installed Kaggle CLI does not support `kernels push --accelerator`; "
-                "skipping accelerator flag and relying on kernel metadata instead."
+                "❌ Installed Kaggle CLI does not support `kernels push --accelerator`; "
+                "aborting so the kernel is not pushed with a stale runtime."
             )
+            return 1
 
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)

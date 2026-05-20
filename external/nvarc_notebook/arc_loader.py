@@ -1,4 +1,5 @@
 import json
+import math
 import numpy as np
 
 
@@ -245,6 +246,22 @@ class ArcDataset:
             if key in self.replies: new_replies[new_key] = self.replies[key]
         return self.__class__(queries=new_queries, replies=new_replies, keys=new_keys)
 
+    def limit_train_examples(self, max_count=None):
+        if max_count is None:
+            return self
+        max_count = int(max_count)
+        if max_count < 1:
+            return self
+        queries = {}
+        replies = {}
+        for key in self.keys:
+            query = {k: (list(v) if isinstance(v, list) else v) for k, v in self.queries[key].items()}
+            query["train"] = list(query.get("train", []))[:max_count]
+            queries[key] = query
+            if key in self.replies:
+                replies[key] = self.replies[key]
+        return self.__class__(queries=queries, replies=replies, keys=list(self.keys), is_orig=self.is_orig)
+
     def augment(self, n=1, shfl_keys=False, seed=42):
         np.random.seed(seed)
         d = self
@@ -253,6 +270,43 @@ class ArcDataset:
         d = d.mod(permute_mod, permute_rnd_all_, n=n, shuffle=shfl_keys, keep=False)
         d = d.shuffle_ex()
         return d
+
+    @staticmethod
+    def legacy_geometry_multiplier():
+        return 8
+
+    @classmethod
+    def legacy_aug_count(cls, permute_n):
+        return cls.legacy_geometry_multiplier() * max(0, int(permute_n))
+
+    def augment_count(self, exact_count=None, permute_n=1, shfl_keys=False, seed=42):
+        """Legacy augmentation, optionally truncated to an exact count per source key."""
+        if exact_count is None:
+            return self.augment(n=permute_n, shfl_keys=shfl_keys, seed=seed)
+
+        exact_count = int(exact_count)
+        if exact_count < 1:
+            raise ValueError("exact_count must be None or a positive integer")
+
+        permute_n_needed = max(1, math.ceil(exact_count / self.legacy_geometry_multiplier()))
+        augmented = self.augment(n=permute_n_needed, shfl_keys=shfl_keys, seed=seed)
+
+        counts = {key: 0 for key in self.keys}
+        source_keys = sorted(self.keys, key=len, reverse=True)
+        selected_keys = []
+        for augmented_key in augmented.keys:
+            base_key = next(
+                (key for key in source_keys if augmented_key == key or augmented_key.startswith(f"{key}.")),
+                None,
+            )
+            if base_key is not None and counts[base_key] < exact_count:
+                selected_keys.append(augmented_key)
+                counts[base_key] += 1
+
+        missing = {key: exact_count - count for key, count in counts.items() if count < exact_count}
+        if missing:
+            raise RuntimeError(f"Could not generate requested exact augmentation count for keys: {missing}")
+        return augmented.change_keys(selected_keys)
 
     def get_submission(self, results=None):
         assert self.is_orig==True, 'Must be run on original dataset.'

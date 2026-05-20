@@ -5,23 +5,27 @@ import gc
 import os
 import io
 import json
+import sys
 import time
 import torch
 import numpy as np
 from tqdm import tqdm
 from datasets import Dataset
 from collections import defaultdict
+from functools import partial
 
 from typing import Any, Union
-from transformers import DataCollatorForLanguageModeling
+from transformers import DataCollatorForLanguageModeling, TrainerCallback
 
 import logging
 from contextlib import redirect_stdout, redirect_stderr, suppress
 
-from peft import get_peft_model_state_dict, set_peft_model_state_dict
+from peft import PeftModel, get_peft_model_state_dict, set_peft_model_state_dict
 
 import bz2
 import pickle
+
+print = partial(print, flush=True)
 
 logging.disable(logging.WARNING)
 
@@ -45,6 +49,88 @@ USER_TOKEN_ID = 11
 ASSISTANT_TOKEN_ID = 12
 PAD_ID = 13
 EOS_ID = 15
+
+
+def configure_arc_token_ids(tokenizer):
+    def single_token(text):
+        token_ids = tokenizer.encode(text, add_special_tokens=False)
+        if len(token_ids) != 1:
+            raise RuntimeError(f"ARC token {text!r} encoded to {token_ids}, expected one token.")
+        return int(token_ids[0])
+
+    arc_vocab = {str(digit): single_token(str(digit)) for digit in range(10)}
+    arc_vocab["Ċ"] = single_token("\n")
+    arc_vocab["<|im_end|>"] = single_token("<|im_end|>")
+
+    global ARC_VOCAB, ARC_TOKENS, PAD_ID, EOS_ID
+    ARC_VOCAB = arc_vocab
+    ARC_TOKENS = list(arc_vocab.values())
+    EOS_ID = int(arc_vocab["<|im_end|>"])
+
+    pad_token_id = getattr(tokenizer, "pad_token_id", None)
+    if pad_token_id is None:
+        pad_token_id = getattr(tokenizer, "eos_token_id", None)
+    PAD_ID = int(pad_token_id) if pad_token_id is not None else EOS_ID
+
+    print(
+        "[NVARC notebook] configured ARC token ids: "
+        f"digits={[arc_vocab[str(digit)] for digit in range(10)]}, "
+        f"newline={arc_vocab['Ċ']}, im_end={arc_vocab['<|im_end|>']}, pad={PAD_ID}",
+        flush=True,
+    )
+
+
+def _parse_cuda_arch_sms(supported_arches: set[str]) -> list[int]:
+    sms = []
+    for arch in supported_arches:
+        if not isinstance(arch, str) or not arch.startswith("sm_"):
+            continue
+        suffix = arch.split("_", 1)[1]
+        if suffix.isdigit():
+            sms.append(int(suffix))
+    return sorted(set(sms))
+
+
+def _strict_cuda_arch_check_enabled() -> bool:
+    return os.getenv("NVARC_STRICT_CUDA_ARCH_CHECK", "").strip().lower() in {
+        "1",
+        "true",
+        "t",
+        "yes",
+        "y",
+        "on",
+    }
+
+
+def _validate_cuda_runtime_arch(device_name: str, capability: tuple[int, int], supported_arches: set[str]) -> None:
+    if not supported_arches:
+        return
+    capability_tag = f"sm_{capability[0]}{capability[1]}"
+    if capability_tag in supported_arches:
+        return
+
+    supported_sms = _parse_cuda_arch_sms(supported_arches)
+    strict = _strict_cuda_arch_check_enabled()
+    if strict or not supported_sms:
+        raise RuntimeError(
+            f"PyTorch CUDA runtime does not list exact support for {device_name} ({capability_tag}). "
+            f"Supported arches: {sorted(supported_arches)}"
+        )
+
+    device_sm = int(capability[0]) * 10 + int(capability[1])
+    min_supported = supported_sms[0]
+    if device_sm < min_supported:
+        raise RuntimeError(
+            f"PyTorch CUDA runtime does not support {device_name} ({capability_tag}). "
+            f"Supported arches: {sorted(supported_arches)}"
+        )
+
+    print(
+        f"[NVARC notebook] warning: PyTorch arch list does not include exact {capability_tag} for {device_name}; "
+        f"continuing because the device is within the supported CUDA generation range. "
+        "Set NVARC_STRICT_CUDA_ARCH_CHECK=1 to enforce exact arch matching.",
+        flush=True,
+    )
 
 
 class UnslothFixedTrainer(UnslothTrainer):
@@ -75,9 +161,74 @@ class UnslothFixedTrainer(UnslothTrainer):
         return (loss, outputs) if return_outputs else loss
 
 
+def build_loss_trainer(loss_mode):
+    normalized = str(loss_mode or "standard").strip().lower()
+    if normalized != "selective":
+        return UnslothFixedTrainer
+
+    class SelectiveUnslothFixedTrainer(UnslothFixedTrainer):
+        def compute_loss(self, model, inputs, return_outputs=False, **kwargs):
+            labels = inputs.get("labels")
+            if labels is None:
+                return super().compute_loss(model, inputs, return_outputs=return_outputs, **kwargs)
+            if int(labels.shape[0]) != 1:
+                raise RuntimeError("Selective NVARC loss requires per-device train batch size 1.")
+            label_positions = torch.nonzero(labels[0] != -100, as_tuple=False).flatten()
+            label_positions = label_positions[label_positions > 0]
+            if int(label_positions.numel()) <= 0:
+                raise RuntimeError("Selective NVARC loss found no supervised assistant positions.")
+            model_inputs = {key: value for key, value in inputs.items() if key != "labels"}
+            logit_positions = label_positions - 1
+            targets = labels[0, label_positions].contiguous()
+            outputs = model(**model_inputs, logits_to_keep=logit_positions)
+            logits = outputs["logits"] if isinstance(outputs, dict) else outputs.logits
+            loss = torch.nn.functional.cross_entropy(logits[0].float(), targets, reduction="mean")
+            if hasattr(loss, "clone"):
+                loss = loss.clone()
+            if self.accelerator.num_processes > 1:
+                loss = loss * self.accelerator.num_processes
+            if return_outputs:
+                if isinstance(outputs, dict):
+                    outputs["loss"] = loss
+                else:
+                    outputs.loss = loss
+                return loss, outputs
+            return loss
+
+    return SelectiveUnslothFixedTrainer
+
+
+class RankProgressCallback(TrainerCallback):
+    def __init__(self, rank, label, every_steps=20):
+        self.rank = int(rank)
+        self.label = str(label)
+        self.every_steps = max(1, int(every_steps))
+        self._last_step = -1
+
+    def on_step_end(self, args, state, control, **kwargs):
+        step = int(getattr(state, "global_step", 0) or 0)
+        max_steps = int(getattr(state, "max_steps", 0) or 0)
+        if step <= 0 or step == self._last_step:
+            return control
+        if step % self.every_steps == 0 or (max_steps > 0 and step >= max_steps):
+            sys.__stdout__.write(
+                f"[Rank {self.rank}] training progress {self.label}: step {step}"
+                + (f"/{max_steps}" if max_steps > 0 else "")
+                + "\n"
+            )
+            sys.__stdout__.flush()
+            self._last_step = step
+        return control
+
+
+def _as_tokenizer(tokenizer):
+    return getattr(tokenizer, "tokenizer", tokenizer)
+
+
 class QwenDataCollatorForCompletionOnlyLM(DataCollatorForLanguageModeling):
 
     def __init__(self, tokenizer, mlm=False):
+        tokenizer = _as_tokenizer(tokenizer)
         super().__init__(tokenizer=tokenizer, mlm=mlm)
         self.assistant_prefix = tokenizer.encode("<|im_start|>assistant\n", add_special_tokens=False)
         self.im_end = tokenizer.encode("<|im_end|>", add_special_tokens=False)
@@ -363,8 +514,63 @@ def calc_scores(queries, answers, tokenizer, model):
     return result
 
 
+def _use_generation_score_rerank():
+    if not _rerank_enabled():
+        return False
+    mode = str(os.getenv("NVARC_NOTEBOOK_RERANK_SCORE_MODE", "full") or "full").strip().lower()
+    selection_algorithm = str(
+        os.getenv("NVARC_NOTEBOOK_SELECTION_ALGORITHM", "score_kgmon") or "score_kgmon"
+    ).strip().lower()
+    return (
+        selection_algorithm == "score_kgmon"
+        and mode in {"generation", "generated", "reuse_generation", "reuse_inference", "observed", "beam", "fast"}
+    )
+
+
+def _rerank_enabled():
+    value = str(os.getenv("NVARC_NOTEBOOK_RERANK_ENABLED", "1") or "1").strip().lower()
+    return value not in {"0", "false", "f", "no", "n", "off"}
+
+
 def env_int(name, default):
     return int(os.getenv(name, str(default)))
+
+
+def env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return bool(default)
+    return str(value).strip().lower() in {"1", "true", "t", "yes", "y", "on"}
+
+
+def env_optional_int(name, default=None):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    text = str(value).strip()
+    if not text or text.lower() in {"none", "null", "off", "false"}:
+        return default
+    parsed = int(text)
+    return parsed if parsed > 0 else default
+
+
+def normalize_ttt_dataset_mode(value):
+    mode = str(value or "direct").strip().lower().replace("-", "_")
+    aliases = {
+        "original": "direct",
+        "task": "direct",
+        "task_prompt": "direct",
+        "full_prompt": "direct",
+        "loo": "leave_one_out",
+        "leaveout": "leave_one_out",
+        "leave_one": "leave_one_out",
+        "holdout": "leave_one_out",
+        "hold_one_out": "leave_one_out",
+    }
+    mode = aliases.get(mode, mode)
+    if mode not in {"direct", "leave_one_out"}:
+        raise ValueError(f"Unsupported NVARC_TTT_DATASET_MODE={value!r}; expected direct or leave_one_out.")
+    return mode
 
 
 def build_ttt_dataset(dataset: ArcDataset) -> ArcDataset:
@@ -389,6 +595,38 @@ def build_ttt_dataset(dataset: ArcDataset) -> ArcDataset:
     return ArcDataset(queries=queries, replies=replies, keys=keys)
 
 
+def build_supervised_ttt_dataset(dataset: ArcDataset, mode: str) -> ArcDataset:
+    mode = normalize_ttt_dataset_mode(mode)
+    if mode == "direct":
+        return dataset
+    return build_ttt_dataset(dataset)
+
+
+def merge_prompt_batches(batches, max_batch_size):
+    try:
+        max_batch_size = int(max_batch_size)
+    except (TypeError, ValueError):
+        max_batch_size = 4
+    max_batch_size = max(1, max_batch_size)
+    merged = []
+    current = []
+    for batch in batches:
+        batch = list(batch)
+        if not batch:
+            continue
+        if current and len(current) + len(batch) > max_batch_size:
+            merged.append(current)
+            current = []
+        if len(batch) > max_batch_size:
+            for start in range(0, len(batch), max_batch_size):
+                merged.append(batch[start:start + max_batch_size])
+            continue
+        current.extend(batch)
+    if current:
+        merged.append(current)
+    return merged
+
+
 def worker(rank, queue, end_time):
 
     rerun_mode = os.getenv("KAGGLE_IS_COMPETITION_RERUN")
@@ -396,30 +634,46 @@ def worker(rank, queue, end_time):
     if not torch.cuda.is_available():
         raise RuntimeError("NVARC requires a CUDA GPU per worker.")
 
+    torch.backends.cuda.enable_flash_sdp(True)
+    torch.backends.cuda.enable_mem_efficient_sdp(True)
+    torch.backends.cuda.enable_math_sdp(False)
+
     device_name = torch.cuda.get_device_name(0)
     capability = torch.cuda.get_device_capability(0)
     supported_arches = set(getattr(torch.cuda, "get_arch_list", lambda: [])())
-    capability_tag = f"sm_{capability[0]}{capability[1]}"
-    if capability_tag not in supported_arches:
-        raise RuntimeError(
-            f"PyTorch CUDA runtime does not support {device_name} ({capability_tag}). Supported arches: {sorted(supported_arches)}"
-        )
+    _validate_cuda_runtime_arch(device_name, capability, supported_arches)
 
     use_bf16 = bool(getattr(torch.cuda, "is_bf16_supported", lambda: False)())
     weight_dtype = torch.bfloat16 if use_bf16 else torch.float16
     max_seq_length = env_int("NVARC_MAX_SEQ_LENGTH", 3072)
-    train_aug_count = env_int("NVARC_TRAIN_AUGS", 8)
+    train_aug_count = env_int("NVARC_TRAIN_AUGS", 16)
+    train_aug_exact_count = env_optional_int("NVARC_TRAIN_AUG_EXACT_COUNT", None)
+    max_support_pairs = env_optional_int("NVARC_MAX_SUPPORT_PAIRS", None)
+    max_ttt_prompt_tokens = env_optional_int("NVARC_MAX_TTT_PROMPT_TOKENS", None)
+    max_inference_prompt_tokens = env_optional_int("NVARC_MAX_INFERENCE_PROMPT_TOKENS", None)
     eval_aug_count = env_int("NVARC_EVAL_AUGS", 2)
+    dfs_batch_size = env_int("NVARC_NOTEBOOK_DFS_BATCH_SIZE", env_int("NVARC_EVAL_BATCH_SIZE", 4))
     puzzle_timeout = env_int("NVARC_PUZZLE_TIMEOUT", 1200)
     model_path = os.getenv("NVARC_MODEL_PATH", "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/transformers/bfloat16/1")
     load_in_4bit = os.getenv("NVARC_LOAD_IN_4BIT", "1") == "1"
+    trainable_fp32 = env_bool("NVARC_TRAINABLE_FP32", False)
     use_gradient_checkpointing = os.getenv("NVARC_USE_GRADIENT_CHECKPOINTING", "1") == "1"
     use_mixed_precision = os.getenv("NVARC_USE_MIXED_PRECISION", "0") == "1"
+    attn_implementation_raw = os.getenv("NVARC_ATTN_IMPLEMENTATION", "").strip()
+    attn_implementation = (
+        None
+        if attn_implementation_raw.lower() in {"", "auto", "default", "none"}
+        else attn_implementation_raw
+    )
     lora_r = env_int("NVARC_LORA_R", 64)
     lora_alpha = env_int("NVARC_LORA_ALPHA", 64)
     learning_rate = float(os.getenv("NVARC_LEARNING_RATE", "2e-5"))
+    ttt_max_steps = env_int("NVARC_TTT_MAX_STEPS", -1)
+    ttt_loss_mode = os.getenv("NVARC_TTT_LOSS_MODE", "standard")
+    ttt_dataset_mode = normalize_ttt_dataset_mode(os.getenv("NVARC_TTT_DATASET_MODE", "direct"))
     optim_name = os.getenv("NVARC_OPTIM", "adamw_torch")
     temporary_location = os.getenv("NVARC_UNSLOTH_TEMP", "/kaggle/working/unsloth_offload")
+    global_adapter_path = os.getenv("NVARC_GLOBAL_ADAPTER_PATH", "").strip()
     os.makedirs(temporary_location, exist_ok=True)
     target_modules = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
     if os.getenv("NVARC_ENABLE_EMBED_LORA", "0") == "1":
@@ -428,7 +682,14 @@ def worker(rank, queue, end_time):
     print(
         f"[Rank {rank}] device={device_name} capability={capability} bf16={use_bf16} mixed_precision={use_mixed_precision} "
         f"4bit={load_in_4bit} max_seq_length={max_seq_length} train_augs={train_aug_count} eval_augs={eval_aug_count} "
-        f"lora_r={lora_r} lr={learning_rate} optim={optim_name} grad_ckpt={use_gradient_checkpointing}"
+        f"max_support_pairs={max_support_pairs or 'none'} "
+        f"max_ttt_prompt_tokens={max_ttt_prompt_tokens or 'none'} "
+        f"max_inference_prompt_tokens={max_inference_prompt_tokens or 'none'} "
+        f"dfs_batch_size={dfs_batch_size} "
+        f"lora_r={lora_r} lr={learning_rate} optim={optim_name} grad_ckpt={use_gradient_checkpointing} "
+        f"trainable_fp32={trainable_fp32} ttt_max_steps={ttt_max_steps} loss_mode={ttt_loss_mode} ttt_mode={ttt_dataset_mode} "
+        f"train_aug_exact_count={train_aug_exact_count or 'none'} "
+        f"attn={attn_implementation or 'auto'} global_adapter={global_adapter_path or 'none'}"
     )
 
     peft_params = dict(
@@ -448,7 +709,8 @@ def worker(rank, queue, end_time):
         per_device_eval_batch_size=1,
         per_device_train_batch_size=1,
         gradient_accumulation_steps=1,
-        num_train_epochs=1,
+        num_train_epochs=env_int("NVARC_TTT_NUM_TRAIN_EPOCHS", 1),
+        max_steps=ttt_max_steps,
         warmup_steps=0,
         warmup_ratio=0.1,
         max_grad_norm=1.0,
@@ -470,18 +732,28 @@ def worker(rank, queue, end_time):
         gradient_checkpointing=use_gradient_checkpointing,
     )
 
-    model, tokenizer = FastLanguageModel.from_pretrained(
+    model_kwargs = dict(
         model_name=model_path,
         full_finetuning=False,
         load_in_4bit=load_in_4bit,
         local_files_only=True,
         use_gradient_checkpointing=use_gradient_checkpointing,
         max_seq_length=max_seq_length,
+        dtype=weight_dtype,
     )
+    if attn_implementation is not None:
+        model_kwargs["attn_implementation"] = attn_implementation
+    model, tokenizer = FastLanguageModel.from_pretrained(**model_kwargs)
+    tokenizer = _as_tokenizer(tokenizer)
+    configure_arc_token_ids(tokenizer)
 
-    model = FastLanguageModel.get_peft_model(model, **peft_params)
+    if global_adapter_path:
+        print(f"[Rank {rank}] loading trainable global adapter: {global_adapter_path}")
+        model = PeftModel.from_pretrained(model, global_adapter_path, is_trainable=True)
+    else:
+        model = FastLanguageModel.get_peft_model(model, **peft_params)
 
-    if not load_in_4bit:
+    if not load_in_4bit and trainable_fp32:
         model = model.to(weight_dtype)
         trainable_param_count = 0
         for _, param in model.named_parameters():
@@ -542,15 +814,26 @@ def worker(rank, queue, end_time):
         model = FastLanguageModel.for_training(model)
 
         puzzle_ds = arc_test_set.change_keys([key])
-        ttt_source_ds = build_ttt_dataset(puzzle_ds)
-
-        train_ds = ttt_source_ds.augment(n=train_aug_count, shfl_keys=True, seed=1)
-        train_ds = train_ds.cut_to_len(formatter=formatter, name="text", max_len=max_seq_length)
-        print(f"[Rank {rank}] built {len(train_ds.keys)} supervised TTT examples for {key}")
+        ttt_source_ds = build_supervised_ttt_dataset(puzzle_ds, ttt_dataset_mode)
+        train_ds = ttt_source_ds.augment_count(
+            exact_count=train_aug_exact_count,
+            permute_n=train_aug_count,
+            shfl_keys=True,
+            seed=1,
+        )
+        train_ds = train_ds.limit_train_examples(max_support_pairs)
+        train_max_len = min(max_seq_length, max_ttt_prompt_tokens) if max_ttt_prompt_tokens else max_seq_length
+        train_ds = train_ds.cut_to_len(formatter=formatter, name="text", max_len=train_max_len)
+        print(
+            f"[Rank {rank}] built {len(train_ds.keys)} supervised TTT examples for {key} "
+            f"(mode={ttt_dataset_mode}, train_aug_permute_n={train_aug_count}, "
+            f"exact_count={train_aug_exact_count or 'none'}, max_support_pairs={max_support_pairs or 'none'})"
+        )
 
         with io.StringIO() as buf, redirect_stdout(buf), redirect_stderr(buf):
             
-            trainer = UnslothFixedTrainer(
+            trainer_cls = build_loss_trainer(ttt_loss_mode)
+            trainer = trainer_cls(
                 model=model,
                 tokenizer=tokenizer,
                 data_collator=collator,
@@ -559,6 +842,14 @@ def worker(rank, queue, end_time):
                 max_seq_length=max_seq_length,
                 args=UnslothTrainingArguments(**train_args),
             )
+            if hasattr(trainer, "add_callback"):
+                trainer.add_callback(
+                    RankProgressCallback(
+                        rank,
+                        key,
+                        every_steps=env_int("NVARC_PROGRESS_STEPS", 20),
+                    )
+                )
 
             stats = trainer.train()
 
@@ -581,7 +872,11 @@ def worker(rank, queue, end_time):
         puzzle_ds_multi = puzzle_ds.split_multi_replies()
 
         eval_ds = puzzle_ds_multi.augment(n=eval_aug_count, seed=2)
-        eval_ds = eval_ds.cut_to_len(formatter=formatter, name="input", max_len=max_seq_length-max_new_tokens)
+        eval_ds = eval_ds.limit_train_examples(max_support_pairs)
+        inference_max_len = max_seq_length - max_new_tokens
+        if max_inference_prompt_tokens:
+            inference_max_len = min(inference_max_len, max_inference_prompt_tokens)
+        eval_ds = eval_ds.cut_to_len(formatter=formatter, name="input", max_len=inference_max_len)
 
         test_id_to_subkeys = defaultdict(list)
         for subkey in sorted(eval_ds.keys):
@@ -615,10 +910,17 @@ def worker(rank, queue, end_time):
             for offset in [10, 14]:
                 batch.extend(subkeys[offset:offset+2])
             batches.append(batch)
+        batches = merge_prompt_batches(batches, dfs_batch_size)
 
         with torch.inference_mode():
                 
             known_scores = {}
+            rerank_enabled = _rerank_enabled()
+            use_generation_score_rerank = _use_generation_score_rerank()
+            if not rerank_enabled:
+                print(f"[Rank {rank}] reranking disabled; using DFS beam scores")
+            elif use_generation_score_rerank:
+                print(f"[Rank {rank}] using generation NLLs for KGmon reranking")
 
             for subkeys in batches:
 
@@ -655,7 +957,9 @@ def worker(rank, queue, end_time):
 
                         grid_id = (bk, tuple(map(tuple, solution)))
 
-                        if grid_id in known_scores:
+                        if not rerank_enabled or use_generation_score_rerank:
+                            augmented_scores = [float(beam_score)]
+                        elif grid_id in known_scores:
                             augmented_scores = known_scores[grid_id]
                         else:
                             print(f"[Rank {rank}] scoring {subkey} #{len(decoded_result)}")
@@ -665,7 +969,12 @@ def worker(rank, queue, end_time):
                                 replies={bk: [solution.tolist()]},
                             )
                             aug_dataset = aug_dataset.augment(seed=hash(bk) % 1024**2)
-                            aug_dataset = aug_dataset.cut_to_len(formatter=formatter, name="input", max_len=max_seq_length-max_new_tokens)
+                            aug_dataset = aug_dataset.limit_train_examples(max_support_pairs)
+                            aug_dataset = aug_dataset.cut_to_len(
+                                formatter=formatter,
+                                name="input",
+                                max_len=inference_max_len,
+                            )
                             aug_queries = []
                             aug_answers = []
                             for augmented_sample in aug_dataset.as_list(formatter):

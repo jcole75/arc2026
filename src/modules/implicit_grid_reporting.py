@@ -31,6 +31,23 @@ def ensure_report_dir(path: str = REPORT_DIR) -> str:
     return path
 
 
+def _make_hashable(value: Any) -> Any:
+    if isinstance(value, dict):
+        return tuple(
+            (str(key), _make_hashable(child))
+            for key, child in sorted(value.items(), key=lambda item: str(item[0]))
+        )
+    if isinstance(value, (list, tuple)):
+        return tuple(_make_hashable(child) for child in value)
+    if isinstance(value, set):
+        return tuple(sorted((_make_hashable(child) for child in value), key=repr))
+    try:
+        hash(value)
+        return value
+    except TypeError:
+        return json.dumps(value, sort_keys=True, default=str)
+
+
 def _extract_task_coverage_details(data: dict[str, Any]) -> dict[str, Any]:
     existing = data.get("task_coverage")
     if isinstance(existing, dict) and existing and {
@@ -293,7 +310,7 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
             if r.get("status") != "success":
                 continue
             params = r.get("parameters_used", {}) or {}
-            sig = tuple(sorted(params.items()))
+            sig = tuple(sorted((key, _make_hashable(value)) for key, value in params.items()))
             if params.get("ensembling.enable_self_ensemble") is True:
                 prev = latest_by_signature.get(sig)
                 if prev is None or (r.get("combination_id", -1) > prev.get("combination_id", -1)):

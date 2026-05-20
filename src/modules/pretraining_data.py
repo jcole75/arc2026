@@ -23,6 +23,7 @@ __all__ = [
     "PretrainingDataError",
     "normalize_record",
     "read_records_from_path",
+    "sample_file_records",
     "sample_directory_records",
 ]
 
@@ -182,6 +183,81 @@ def read_records_from_path(path: Path, limit: int | None = None) -> list[dict[st
         if normalized_limit is not None and len(records) >= normalized_limit:
             break
     return records
+
+
+def sample_file_records(
+    path: Path,
+    limit: int | None = None,
+    *,
+    rng: random.Random | None = None,
+    verbose: bool = False,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """
+    Sample records from a single pretraining file with bounded memory.
+
+    When `limit` is set, this uses reservoir sampling so large corpora such as
+    NVARC JSONL shards do not need to be fully materialized before sampling.
+    """
+    if limit is None:
+        records = read_records_from_path(path, None)
+        prng = rng or random.Random()
+        prng.shuffle(records)
+        return records, {
+            "file": str(path),
+            "records_requested": len(records),
+            "records_seen": len(records),
+            "records_loaded": len(records),
+            "sample_mode": "all",
+        }
+    try:
+        normalized_limit = int(limit)
+    except Exception as exc:
+        raise PretrainingDataError(f"Invalid file sampling limit: {limit!r}") from exc
+    if normalized_limit < 0:
+        raise PretrainingDataError(f"File sampling limit must be >= 0 (received {limit!r})")
+    if normalized_limit == 0:
+        return [], {
+            "file": str(path),
+            "records_requested": 0,
+            "records_seen": 0,
+            "records_loaded": 0,
+            "sample_mode": "reservoir",
+        }
+    if not path.exists() or not path.is_file():
+        raise PretrainingDataError(f"Pretraining file not found: {path}")
+
+    format_hint = _determine_format(path)
+    if format_hint == ".csv":
+        iterator = _iter_csv_records(path)
+    elif format_hint == ".json":
+        iterator = _iter_json_records(path)
+    else:
+        iterator = _iter_jsonl_records(path)
+
+    prng = rng or random.Random()
+    reservoir: list[dict[str, Any]] = []
+    seen = 0
+    if verbose:
+        print(f"   -> Reservoir-sampling {path} (limit={normalized_limit})")
+    for record in iterator:
+        seen += 1
+        if len(reservoir) < normalized_limit:
+            reservoir.append(record)
+            continue
+        idx = prng.randrange(seen)
+        if idx < normalized_limit:
+            reservoir[idx] = record
+
+    if not reservoir:
+        raise PretrainingDataError(f"No usable pretraining records found in file: {path}")
+    prng.shuffle(reservoir)
+    return reservoir, {
+        "file": str(path),
+        "records_requested": normalized_limit,
+        "records_seen": seen,
+        "records_loaded": len(reservoir),
+        "sample_mode": "reservoir",
+    }
 
 
 def _collect_directory_files(directory: Path) -> list[Path]:

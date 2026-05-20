@@ -17,6 +17,13 @@ import zipfile
 from .git_utils import create_changes_archive, get_git_commit_info, get_uncommitted_changes, is_git_repository
 
 
+def _env_truthy(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _find_real_task_dir() -> Path | None:
     """Find the real task directory when environment variables fail to resolve."""
     logs_base = Path("/mnt/logs")
@@ -471,8 +478,13 @@ class SessionLogger:
                 git_info_content = json.dumps(self.session_data["git_info"], indent=2)
                 zipf.writestr("git_info.json", git_info_content)
 
-                # Add uncommitted changes archive if available
-                if is_git_repository():
+                # Add uncommitted changes archive only when explicitly enabled. These archives can
+                # be hundreds of MB per run when generated datasets or outputs are untracked.
+                if (
+                    is_git_repository()
+                    and _env_truthy("ARC_ENABLE_GIT_CHANGES_ARCHIVE")
+                    and not _env_truthy("ARC_SKIP_GIT_CHANGES_ARCHIVE")
+                ):
                     modified_files = self.session_data["git_info"].get("modified_files", [])
                     untracked_files = self.session_data["git_info"].get("untracked_files", [])
 

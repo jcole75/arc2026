@@ -56,6 +56,7 @@ EXCLUDE_PATTERNS: tuple[str, ...] = (
     "training_logs",
     "logs_*",
     "model_fine_tuned*",
+    "pretraining",
     "train_dataset_prepared*",
     "dist",
     "build",

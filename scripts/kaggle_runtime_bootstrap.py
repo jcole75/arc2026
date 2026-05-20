@@ -386,12 +386,26 @@ def ensure_notebook_runtime(
                     flush=True,
                 )
                 return {"changed": False, "install_source": "system", **summary}
+            if prefer_system in TRUEISH:
+                print(
+                    "ARC_KAGGLE_PREFER_SYSTEM_RUNTIME is set; keeping system runtime despite "
+                    f"capability={capability}. Later CUDA checks will report any real GPU/runtime issue.",
+                    flush=True,
+                )
+                return {"changed": False, "install_source": "system", **summary}
             print(
                 "System runtime does not look like a modern GPU stack; "
                 f"falling back to Pascal bootstrap. capability={capability}",
                 flush=True,
             )
         except Exception as exc:
+            if prefer_system in TRUEISH:
+                print(
+                    "ARC_KAGGLE_PREFER_SYSTEM_RUNTIME is set; continuing with system runtime after probe failure. "
+                    f"Err: {exc}",
+                    flush=True,
+                )
+                return {"changed": False, "install_source": "system", "probe_error": str(exc)}
             print(
                 "System runtime probe failed; falling back to Pascal bootstrap. "
                 f"Err: {exc}",

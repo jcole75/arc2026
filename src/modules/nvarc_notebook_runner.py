@@ -70,6 +70,86 @@ def _external_dir() -> Path:
     return _repo_root() / "external" / "nvarc_notebook"
 
 
+def _parse_cuda_arch_sms(supported_arches: set[str]) -> list[int]:
+    sms: list[int] = []
+    for arch in supported_arches:
+        if not isinstance(arch, str) or not arch.startswith("sm_"):
+            continue
+        suffix = arch.split("_", 1)[1]
+        if suffix.isdigit():
+            sms.append(int(suffix))
+    return sorted(set(sms))
+
+
+def _strict_cuda_arch_check_enabled() -> bool:
+    return os.getenv("NVARC_STRICT_CUDA_ARCH_CHECK", "").strip().lower() in {
+        "1",
+        "true",
+        "t",
+        "yes",
+        "y",
+        "on",
+    }
+
+
+def _validate_cuda_runtime_arch(device_name: str, capability: tuple[int, int], supported_arches: set[str]) -> None:
+    if not supported_arches:
+        return
+    capability_tag = f"sm_{capability[0]}{capability[1]}"
+    if capability_tag in supported_arches:
+        return
+
+    supported_sms = _parse_cuda_arch_sms(supported_arches)
+    strict = _strict_cuda_arch_check_enabled()
+    if strict or not supported_sms:
+        raise RuntimeError(
+            f"PyTorch CUDA runtime does not list exact support for {device_name} ({capability_tag}). "
+            f"Supported arches: {sorted(supported_arches)}"
+        )
+
+    device_sm = int(capability[0]) * 10 + int(capability[1])
+    min_supported = supported_sms[0]
+    if device_sm < min_supported:
+        raise RuntimeError(
+            f"PyTorch CUDA runtime does not support {device_name} ({capability_tag}). "
+            f"Supported arches: {sorted(supported_arches)}"
+        )
+
+    print(
+        f"[NVARC notebook] warning: PyTorch arch list does not include exact {capability_tag} for {device_name}; "
+        f"continuing because the device is within the supported CUDA generation range. "
+        "Set NVARC_STRICT_CUDA_ARCH_CHECK=1 to enforce exact arch matching.",
+        flush=True,
+    )
+
+
+def _env_truthy(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "t", "yes", "y", "on"}
+
+
+def _seq2seq_cuda_required() -> bool:
+    return not _env_truthy("NVARC_ALLOW_SEQ2SEQ_CPU")
+
+
+def _require_healthy_cuda(label: str) -> torch.device:
+    try:
+        available = bool(torch.cuda.is_available())
+    except Exception as exc:
+        raise RuntimeError(f"{label}: CUDA availability check failed: {exc}") from exc
+    if not available:
+        raise RuntimeError(
+            f"{label}: CUDA is unavailable. CodeT5 notebook runs require CUDA by default; "
+            "set NVARC_ALLOW_SEQ2SEQ_CPU=1 only for an intentional CPU debug run."
+        )
+    try:
+        device = torch.device("cuda")
+        _ = torch.empty((1,), device=device)
+        torch.cuda.synchronize()
+        return device
+    except Exception as exc:
+        raise RuntimeError(f"{label}: CUDA health check failed: {exc}") from exc
+
+
 @contextmanager
 def _sys_path(path: Path) -> Iterator[None]:
     path_str = str(path)
@@ -102,6 +182,49 @@ def _temporary_env(overrides: dict[str, str]) -> Iterator[None]:
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = str(value)
+
+
+def _visible_cuda_device_ids() -> list[str]:
+    raw_visible = os.environ.get("CUDA_VISIBLE_DEVICES", "").strip()
+    if raw_visible:
+        device_ids = [item.strip() for item in raw_visible.split(",") if item.strip()]
+        if device_ids:
+            return device_ids
+    if torch.cuda.is_available():
+        try:
+            return [str(idx) for idx in range(int(torch.cuda.device_count()))]
+        except Exception:
+            return ["0"]
+    return []
+
+
+def _settings_section(settings: dict[str, Any], name: str) -> dict[str, Any]:
+    section = settings.get(name) if isinstance(settings, dict) else {}
+    return section if isinstance(section, dict) else {}
+
+
+def _coerce_positive_int(value: Any) -> int | None:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _resolve_notebook_worker_processes(settings: dict[str, Any], selected_keys: list[str]) -> int:
+    training = _settings_section(settings, "training")
+    inference = _settings_section(settings, "inference")
+    candidates = [
+        inference.get("nvarc_notebook_num_processes"),
+        training.get("num_processes"),
+        os.environ.get("NVARC_NOTEBOOK_NUM_PROCESSES"),
+        os.environ.get("NVARC_NUM_PROCS"),
+    ]
+    requested = next((value for value in (_coerce_positive_int(raw) for raw in candidates) if value), 1)
+    visible_devices = _visible_cuda_device_ids()
+    if not visible_devices or not selected_keys:
+        return 1
+    return max(1, min(int(requested), len(visible_devices), len(selected_keys)))
 
 
 def _import_external_modules() -> tuple[Any, Any, Any]:
@@ -143,6 +266,36 @@ def _resolve_selection_algorithm(arc_decoder, name: str):
             return fn
     fallback = getattr(arc_decoder, "score_kgmon", None)
     return fallback if callable(fallback) else None
+
+
+def _normalize_rerank_score_mode(value: Any) -> str:
+    text = str(value or "full").strip().lower()
+    if text in {"generation", "generated", "reuse_generation", "reuse_inference", "observed", "beam", "fast"}:
+        return "generation"
+    if text in {"none", "off", "disabled"}:
+        return "none"
+    return "full"
+
+
+def _uses_kgmon_selection(value: Any) -> bool:
+    return str(value or "score_kgmon").strip().lower() == "score_kgmon"
+
+
+def _use_generation_score_rerank(inference_settings: dict[str, Any]) -> bool:
+    mode = _normalize_rerank_score_mode(inference_settings.get("nvarc_notebook_rerank_score_mode"))
+    return mode == "generation" and _uses_kgmon_selection(
+        inference_settings.get("nvarc_notebook_selection_algorithm")
+    )
+
+
+def _finite_score_list(value: Any) -> list[float]:
+    try:
+        score = float(value)
+    except (TypeError, ValueError):
+        return []
+    if not np.isfinite(score):
+        return []
+    return [score]
 
 
 def _to_builtin_grid(grid: Any) -> list[list[int]] | None:
@@ -235,8 +388,40 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         unsloth_cfg = {}
 
     max_seq_length = int(general.get("max_length") or 3072)
-    train_augs = int(training.get("nvarc_notebook_train_augs") or 8)
+    train_augs = int(training.get("nvarc_notebook_train_augs") or 16)
+    ttt_dataset_mode = str(
+        training.get("nvarc_notebook_ttt_dataset_mode")
+        or os.environ.get("NVARC_TTT_DATASET_MODE")
+        or "direct"
+    ).strip().lower()
+    train_aug_exact_count = (
+        training.get("nvarc_notebook_train_aug_exact_count")
+        or os.environ.get("NVARC_TRAIN_AUG_EXACT_COUNT")
+        or ""
+    )
+    max_support_pairs = (
+        training.get("nvarc_notebook_max_support_pairs")
+        or os.environ.get("NVARC_MAX_SUPPORT_PAIRS")
+        or ""
+    )
+    max_ttt_prompt_tokens = (
+        training.get("nvarc_notebook_max_ttt_prompt_tokens")
+        or os.environ.get("NVARC_MAX_TTT_PROMPT_TOKENS")
+        or ""
+    )
     eval_augs = int(inference.get("nvarc_notebook_eval_augs") or 2)
+    dfs_batch_size = (
+        inference.get("nvarc_notebook_dfs_batch_size")
+        or os.environ.get("NVARC_NOTEBOOK_DFS_BATCH_SIZE")
+        or inference.get("eval_batch_size")
+        or os.environ.get("NVARC_EVAL_BATCH_SIZE")
+        or ""
+    )
+    max_inference_prompt_tokens = (
+        inference.get("nvarc_notebook_max_inference_prompt_tokens")
+        or os.environ.get("NVARC_MAX_INFERENCE_PROMPT_TOKENS")
+        or ""
+    )
     load_in_4bit = bool(bitsandbytes.get("load_in_4bit", True))
     use_gradient_checkpointing = bool(training.get("gradient_checkpointing", True))
     use_mixed_precision = bool(training.get("use_fp16") or training.get("use_bf16"))
@@ -246,6 +431,7 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         optim_name = "adamw_torch"
     temporary_location = str(unsloth_cfg.get("temporary_location") or "/tmp/unsloth_offload")
     dfs_min_prob = float(inference.get("dfs_min_prob") or 0.2)
+    global_adapter_path = _resolve_global_adapter_path(general, inference)
 
     lora_alpha_value = float(lora.get("alpha") or 64.0)
     if float(lora_alpha_value).is_integer():
@@ -253,26 +439,50 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
     else:
         lora_alpha_str = str(lora_alpha_value)
 
-    return {
+    env = {
         "PYTORCH_CUDA_ALLOC_CONF": os.environ.get("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True"),
         "NVARC_DATA_PATH": str(subset_path),
         "NVARC_OUTPUT_DIR": str(output_dir),
         "NVARC_MODEL_PATH": str(model_path),
         "NVARC_MAX_SEQ_LENGTH": str(max_seq_length),
         "NVARC_TRAIN_AUGS": str(train_augs),
+        "NVARC_TTT_DATASET_MODE": ttt_dataset_mode,
+        "NVARC_MAX_SUPPORT_PAIRS": str(max_support_pairs or ""),
+        "NVARC_MAX_TTT_PROMPT_TOKENS": str(max_ttt_prompt_tokens or ""),
         "NVARC_EVAL_AUGS": str(eval_augs),
+        "NVARC_NOTEBOOK_DFS_BATCH_SIZE": str(dfs_batch_size or ""),
+        "NVARC_MAX_INFERENCE_PROMPT_TOKENS": str(max_inference_prompt_tokens or ""),
         "NVARC_LOAD_IN_4BIT": _bool_env(load_in_4bit, True),
         "NVARC_USE_GRADIENT_CHECKPOINTING": _bool_env(use_gradient_checkpointing, True),
         "NVARC_USE_MIXED_PRECISION": _bool_env(use_mixed_precision, False),
+        "NVARC_TRAINABLE_FP32": _bool_env(bool(general.get("trainable_fp32")), False),
         "NVARC_LORA_R": str(int(lora.get("r") or 64)),
         "NVARC_LORA_ALPHA": lora_alpha_str,
         "NVARC_ENABLE_EMBED_LORA": _bool_env(bool(general.get("enable_embed_lora")), False),
         "NVARC_LEARNING_RATE": str(float(training.get("learning_rate") or 2e-5)),
+        "NVARC_TTT_NUM_TRAIN_EPOCHS": str(int(training.get("num_train_epochs") or 1)),
+        "NVARC_TTT_MAX_STEPS": str(int(training.get("max_steps") or -1)),
+        "NVARC_TTT_LOSS_MODE": str(training.get("loss_mode") or "standard").strip().lower(),
         "NVARC_NOTEBOOK_DFS_MIN_PROB": format(dfs_min_prob, ".12g"),
+        "NVARC_NOTEBOOK_RERANK_ENABLED": _bool_env(
+            bool(inference.get("nvarc_notebook_rerank_enabled", True)),
+            True,
+        ),
+        "NVARC_NOTEBOOK_RERANK_SCORE_MODE": _normalize_rerank_score_mode(
+            inference.get("nvarc_notebook_rerank_score_mode")
+        ),
+        "NVARC_NOTEBOOK_SELECTION_ALGORITHM": str(
+            inference.get("nvarc_notebook_selection_algorithm") or "score_kgmon"
+        ).strip().lower(),
         "NVARC_OPTIM": optim_name,
         "NVARC_UNSLOTH_TEMP": temporary_location,
         "UNSLOTH_DISABLE_STATISTICS": "1",
     }
+    if str(train_aug_exact_count).strip():
+        env["NVARC_TRAIN_AUG_EXACT_COUNT"] = str(train_aug_exact_count).strip()
+    if global_adapter_path is not None:
+        env["NVARC_GLOBAL_ADAPTER_PATH"] = str(global_adapter_path)
+    return env
 
 
 def _decode_output_dir(
@@ -368,7 +578,7 @@ def _collect_output_file_metrics(
         matched_key: str | None = None
         for key in selected_keys:
             prefix = f"{key}_"
-            if name.startswith(prefix):
+            if name == str(key) or name.startswith(prefix) or name.startswith(f"{key}."):
                 matched_key = str(key)
                 break
         if matched_key is None:
@@ -436,6 +646,68 @@ def _build_notebook_key_maps(
             result_key_map[split_key] = split_key
             parent_task_map[split_key] = key
     return result_key_map, parent_task_map
+
+
+def _split_task_item_key(task_key: str) -> tuple[str, int | None]:
+    base, sep, tail = str(task_key).rpartition("_")
+    if sep and tail.isdigit():
+        return base, int(tail)
+    return str(task_key), None
+
+
+def _collapse_itemized_subset_for_notebook(
+    all_task_data: dict[str, Any],
+    selected_keys: list[str],
+) -> tuple[dict[str, Any], list[str], dict[str, str]]:
+    """Rebuild base challenge records from itemized pipeline task keys.
+
+    The main pipeline represents multi-test challenges as ``challenge_0``,
+    ``challenge_1``, ... so generic models can process each item independently.
+    The original NVARC notebook queues the base challenge once, runs one TTT
+    pass, then splits multi-test inference outputs afterward. This adapter
+    preserves that behavior while mapping decoded ``challenge_i`` outputs back
+    to the pipeline's item keys.
+    """
+    grouped: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+
+    for task_key in selected_keys:
+        task = all_task_data.get(task_key)
+        if not isinstance(task, dict):
+            continue
+        base_key, original_test_idx = _split_task_item_key(str(task_key))
+        if base_key not in grouped:
+            grouped[base_key] = {
+                "train": copy.deepcopy(list(task.get("train", []) or [])),
+                "tests": {},
+            }
+            order.append(base_key)
+        tests = grouped[base_key]["tests"]
+        test_examples = list(task.get("test", []) or [])
+        if original_test_idx is None:
+            for idx, test_example in enumerate(test_examples):
+                output_key = str(task_key) if len(test_examples) == 1 else f"{base_key}_{idx}"
+                tests[idx] = (copy.deepcopy(test_example), output_key)
+        elif test_examples:
+            tests[original_test_idx] = (copy.deepcopy(test_examples[0]), str(task_key))
+
+    subset_data: dict[str, Any] = {}
+    result_key_map: dict[str, str] = {}
+    notebook_keys: list[str] = []
+    for base_key in order:
+        entry = grouped[base_key]
+        tests_by_idx = entry.get("tests") or {}
+        if not tests_by_idx:
+            continue
+        ordered_tests = sorted(tests_by_idx.items(), key=lambda item: int(item[0]))
+        subset_data[base_key] = {
+            "train": entry.get("train", []),
+            "test": [copy.deepcopy(test_example) for _, (test_example, _) in ordered_tests],
+        }
+        notebook_keys.append(base_key)
+        for new_idx, (_, (_, output_key)) in enumerate(ordered_tests):
+            result_key_map[f"{base_key}_{new_idx}"] = output_key
+    return subset_data, notebook_keys, result_key_map
 
 
 class _Seq2SeqNotebookFormatter:
@@ -510,6 +782,108 @@ def _build_seq2seq_ttt_dataset(dataset) -> Any:
     return dataset.__class__(queries=queries, replies=replies, keys=keys)
 
 
+def _normalize_notebook_ttt_dataset_mode(value: Any, *, default: str = "leave_one_out") -> str:
+    mode = str(value or default).strip().lower().replace("-", "_")
+    aliases = {
+        "original": "direct",
+        "task": "direct",
+        "task_prompt": "direct",
+        "full_prompt": "direct",
+        "loo": "leave_one_out",
+        "leaveout": "leave_one_out",
+        "leave_one": "leave_one_out",
+        "holdout": "leave_one_out",
+        "hold_one_out": "leave_one_out",
+    }
+    mode = aliases.get(mode, mode)
+    if mode not in {"direct", "leave_one_out"}:
+        return default
+    return mode
+
+
+def _notebook_ttt_dataset_mode(training: dict[str, Any], *, default: str = "leave_one_out") -> str:
+    return _normalize_notebook_ttt_dataset_mode(
+        training.get("nvarc_notebook_ttt_dataset_mode")
+        or os.environ.get("NVARC_TTT_DATASET_MODE"),
+        default=default,
+    )
+
+
+def _notebook_train_aug_exact_count(training: dict[str, Any]) -> int | None:
+    raw = training.get("nvarc_notebook_train_aug_exact_count") or os.environ.get("NVARC_TRAIN_AUG_EXACT_COUNT")
+    try:
+        parsed = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _notebook_max_support_pairs(training: dict[str, Any]) -> int | None:
+    raw = training.get("nvarc_notebook_max_support_pairs") or os.environ.get("NVARC_MAX_SUPPORT_PAIRS")
+    try:
+        parsed = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _notebook_positive_int(value: Any) -> int | None:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _limit_notebook_support_pairs(dataset: Any, max_support_pairs: int | None) -> Any:
+    if not max_support_pairs:
+        return dataset
+    if hasattr(dataset, "limit_train_examples"):
+        return dataset.limit_train_examples(max_support_pairs)
+    return dataset
+
+
+def _merge_notebook_prompt_batches(batches: list[list[str]], max_batch_size: int | None) -> list[list[str]]:
+    if not max_batch_size:
+        return batches
+    max_batch_size = max(1, int(max_batch_size))
+    merged: list[list[str]] = []
+    current: list[str] = []
+    for batch in batches:
+        batch = list(batch)
+        if not batch:
+            continue
+        if current and len(current) + len(batch) > max_batch_size:
+            merged.append(current)
+            current = []
+        if len(batch) > max_batch_size:
+            for start in range(0, len(batch), max_batch_size):
+                merged.append(batch[start : start + max_batch_size])
+            continue
+        current.extend(batch)
+    if current:
+        merged.append(current)
+    return merged
+
+
+def _augment_notebook_ttt_dataset(
+    dataset: Any,
+    *,
+    train_aug_count: int,
+    train_aug_exact_count: int | None,
+    shfl_keys: bool,
+    seed: int,
+) -> Any:
+    if hasattr(dataset, "augment_count"):
+        return dataset.augment_count(
+            exact_count=train_aug_exact_count,
+            permute_n=train_aug_count,
+            shfl_keys=shfl_keys,
+            seed=seed,
+        )
+    return dataset.augment(n=train_aug_count, shfl_keys=shfl_keys, seed=seed)
+
+
 def _autocast_context(device: torch.device, enabled: bool):
     if not enabled or device.type != "cuda":
         return nullcontext()
@@ -566,6 +940,7 @@ def _shift_causal_lm_tensors(logits: torch.Tensor, labels: torch.Tensor) -> tupl
 
 
 def _build_causal_notebook_loss_trainer_class(base_trainer_cls, *, training_settings: dict[str, Any], tokenizer):
+    loss_mode = str(training_settings.get("loss_mode") or "standard").strip().lower()
     loss_variant = str(training_settings.get("loss_variant") or "standard").strip().lower()
     label_smoothing = float(training_settings.get("label_smoothing") or 0.0)
     focal_gamma = float(training_settings.get("focal_gamma") or 2.0)
@@ -599,6 +974,30 @@ def _build_causal_notebook_loss_trainer_class(base_trainer_cls, *, training_sett
                 inputs = prepare_inputs(inputs)
             labels = inputs.get("labels")
             model_inputs = {key: value for key, value in inputs.items() if key != "labels"}
+            if labels is not None and loss_mode == "selective":
+                if int(labels.shape[0]) != 1:
+                    raise RuntimeError("Selective causal notebook loss requires per-device train batch size 1.")
+                label_positions = torch.nonzero(labels[0] != -100, as_tuple=False).flatten()
+                label_positions = label_positions[label_positions > 0]
+                if int(label_positions.numel()) <= 0:
+                    raise RuntimeError("Selective causal notebook loss found no supervised assistant positions.")
+                logit_positions = label_positions - 1
+                targets = labels[0, label_positions].contiguous()
+                outputs = model(**model_inputs, logits_to_keep=logit_positions)
+                logits = outputs["logits"] if isinstance(outputs, dict) else outputs.logits
+                loss = torch.nn.functional.cross_entropy(logits[0].float(), targets, reduction="mean")
+                if hasattr(loss, "clone"):
+                    loss = loss.clone()
+                accelerator = getattr(self, "accelerator", None)
+                if accelerator is not None and getattr(accelerator, "num_processes", 1) > 1:
+                    loss = loss * accelerator.num_processes
+                if return_outputs:
+                    if isinstance(outputs, dict):
+                        outputs["loss"] = loss
+                    else:
+                        outputs.loss = loss
+                    return loss, outputs
+                return loss
             outputs = model(**model_inputs)
             if labels is None:
                 loss = outputs["loss"] if isinstance(outputs, dict) else outputs[0]
@@ -698,6 +1097,7 @@ def _score_causal_notebook_candidate(
     max_input_length: int,
     aug_limit: int = 0,
     score_batch_size: int = 4,
+    max_support_pairs: int | None = None,
 ) -> list[float]:
     aug_queries, aug_answers = _prepare_causal_notebook_score_payload(
         arc_loader=arc_loader,
@@ -707,6 +1107,7 @@ def _score_causal_notebook_candidate(
         solution_grid=solution_grid,
         max_input_length=max_input_length,
         aug_limit=aug_limit,
+        max_support_pairs=max_support_pairs,
     )
 
     augmented_scores: list[float] = []
@@ -732,6 +1133,7 @@ def _prepare_causal_notebook_score_payload(
     solution_grid: Any,
     max_input_length: int,
     aug_limit: int = 0,
+    max_support_pairs: int | None = None,
 ) -> tuple[list[str], list[str]]:
     aug_dataset = arc_loader.ArcDataset(
         keys=[base_key],
@@ -739,6 +1141,7 @@ def _prepare_causal_notebook_score_payload(
         replies={base_key: [np.asarray(solution_grid).tolist()]},
     )
     aug_dataset = aug_dataset.augment(seed=hash(base_key) % 1024**2)
+    aug_dataset = _limit_notebook_support_pairs(aug_dataset, max_support_pairs)
     aug_dataset = aug_dataset.cut_to_len(
         formatter=formatter,
         name="input",
@@ -766,6 +1169,7 @@ def _score_causal_notebook_candidates_batched(
     max_input_length: int,
     aug_limit: int = 0,
     score_batch_size: int = 16,
+    max_support_pairs: int | None = None,
 ) -> dict[Any, list[float]]:
     if not requests:
         return {}
@@ -782,6 +1186,7 @@ def _score_causal_notebook_candidates_batched(
             solution_grid=request["solution_grid"],
             max_input_length=max_input_length,
             aug_limit=aug_limit,
+            max_support_pairs=max_support_pairs,
         )
         start = len(flat_queries)
         flat_queries.extend(aug_queries)
@@ -879,6 +1284,7 @@ def _load_causal_notebook_model(
     load_in_4bit: bool,
     use_gradient_checkpointing: bool,
     peft_params: dict[str, Any] | None,
+    adapter_path: Path | None = None,
 ):
     model, tokenizer = arc_solver.FastLanguageModel.from_pretrained(
         model_name=model_path,
@@ -888,8 +1294,19 @@ def _load_causal_notebook_model(
         use_gradient_checkpointing=use_gradient_checkpointing,
         max_seq_length=max_seq_length,
     )
-    if peft_params:
+    if peft_params and adapter_path is not None:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, str(adapter_path), is_trainable=True)
+    elif peft_params:
         model = arc_solver.FastLanguageModel.get_peft_model(model, **peft_params)
+    elif adapter_path is not None:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, str(adapter_path), is_trainable=False)
+    tokenizer = getattr(tokenizer, "tokenizer", tokenizer)
+    if getattr(tokenizer, "pad_token_id", None) is None and getattr(tokenizer, "eos_token_id", None) is not None:
+        tokenizer.pad_token = tokenizer.eos_token
     return model, tokenizer
 
 
@@ -904,6 +1321,326 @@ def _load_causal_notebook_tokenizer(model_path: str):
     if tokenizer.pad_token_id is None and tokenizer.eos_token_id is not None:
         tokenizer.pad_token = tokenizer.eos_token
     return tokenizer
+
+
+def _resolve_global_adapter_path(general: dict[str, Any], inference: dict[str, Any]) -> Path | None:
+    raw_path = (
+        inference.get("global_adapter_path")
+        or inference.get("adapter_path")
+        or general.get("global_adapter_path")
+        or general.get("adapter_path")
+    )
+    if not raw_path:
+        return None
+    adapter_path = Path(str(raw_path)).expanduser().resolve()
+    if not adapter_path.is_dir():
+        raise FileNotFoundError(f"NVARC notebook global adapter path does not exist: {adapter_path}")
+    return adapter_path
+
+
+def _configure_arc_solver_token_ids(arc_solver, tokenizer) -> None:
+    def single_token(text: str) -> int:
+        token_ids = tokenizer.encode(text, add_special_tokens=False)
+        if len(token_ids) != 1:
+            raise RuntimeError(f"NVARC notebook token {text!r} encoded to {token_ids}, expected one token.")
+        return int(token_ids[0])
+
+    arc_vocab = {str(digit): single_token(str(digit)) for digit in range(10)}
+    arc_vocab["Ċ"] = single_token("\n")
+    arc_vocab["<|im_end|>"] = single_token("<|im_end|>")
+    arc_solver.ARC_VOCAB = arc_vocab
+    arc_solver.ARC_TOKENS = list(arc_vocab.values())
+    arc_solver.EOS_ID = int(arc_vocab["<|im_end|>"])
+    pad_token_id = getattr(tokenizer, "pad_token_id", None)
+    if pad_token_id is None:
+        pad_token_id = getattr(tokenizer, "eos_token_id", None)
+    if pad_token_id is not None:
+        arc_solver.PAD_ID = int(pad_token_id)
+    print(
+        "[NVARC notebook] configured ARC token ids: "
+        f"digits={[arc_vocab[str(digit)] for digit in range(10)]}, "
+        f"newline={arc_vocab['Ċ']}, im_end={arc_vocab['<|im_end|>']}, pad={arc_solver.PAD_ID}",
+        flush=True,
+    )
+
+
+def _valid_arc_shape(shape: Any) -> tuple[int, int] | None:
+    if not isinstance(shape, tuple) or len(shape) != 2:
+        return None
+    try:
+        rows = int(shape[0])
+        cols = int(shape[1])
+    except (TypeError, ValueError):
+        return None
+    if 1 <= rows <= 30 and 1 <= cols <= 30:
+        return rows, cols
+    return None
+
+
+def _append_unique_shape(shapes: list[tuple[int, int]], shape: Any) -> None:
+    valid_shape = _valid_arc_shape(shape)
+    if valid_shape is not None and valid_shape not in shapes:
+        shapes.append(valid_shape)
+
+
+def _shape_forced_candidates_for_subkey(eval_ds, subkey: str, *, max_shapes: int = 8) -> list[tuple[int, int]]:
+    query = eval_ds.queries.get(subkey) or {}
+    train_examples = list(query.get("train") or [])
+    test_examples = list(query.get("test") or [])
+    test_input = test_examples[0].get("input") if test_examples else None
+    test_shape = _valid_arc_shape(tuple(np.asarray(test_input).shape)) if test_input is not None else None
+
+    shapes: list[tuple[int, int]] = []
+    output_shape_counts: dict[tuple[int, int], int] = defaultdict(int)
+    matching_output_shapes: list[tuple[int, int]] = []
+
+    for example in train_examples:
+        input_shape = _valid_arc_shape(tuple(np.asarray(example.get("input")).shape))
+        output_shape = _valid_arc_shape(tuple(np.asarray(example.get("output")).shape))
+        if output_shape is not None:
+            output_shape_counts[output_shape] += 1
+            if input_shape == test_shape and output_shape not in matching_output_shapes:
+                matching_output_shapes.append(output_shape)
+
+    for shape in matching_output_shapes:
+        _append_unique_shape(shapes, shape)
+    if test_shape is not None:
+        _append_unique_shape(shapes, test_shape)
+        _append_unique_shape(shapes, (test_shape[1], test_shape[0]))
+    for shape, _count in sorted(output_shape_counts.items(), key=lambda item: (-item[1], item[0][0] * item[0][1])):
+        _append_unique_shape(shapes, shape)
+    for example in train_examples:
+        _append_unique_shape(shapes, tuple(np.asarray(example.get("input")).shape))
+
+    return shapes[:max_shapes]
+
+
+def _log_prob_for_token(logits: torch.Tensor, token_id: int) -> float:
+    logits = logits.float()
+    log_prob = logits[..., int(token_id)] - torch.logsumexp(logits, dim=-1)
+    return float(log_prob.detach().cpu().item())
+
+
+def _choose_digit_token(logits: torch.Tensor, digit_token_ids: list[int]) -> int:
+    digit_ids = torch.tensor(digit_token_ids, device=logits.device, dtype=torch.long)
+    digit_logits = logits.index_select(-1, digit_ids)
+    best_idx = int(torch.argmax(digit_logits, dim=-1).detach().cpu().item())
+    return int(digit_token_ids[best_idx])
+
+
+def _advance_causal_cache(arc_solver, model, token_id: int, *, cache, pos: int):
+    input_device = arc_solver._resolve_input_device(model)
+    outputs = arc_solver._forward_with_token_inputs(
+        model,
+        torch.tensor([[int(token_id)]], device=input_device, dtype=torch.long),
+        position_ids=torch.full((1, 1), int(pos), device=input_device),
+        past_key_values=cache,
+        use_cache=True,
+    )
+    return outputs.logits[:, -1], outputs.past_key_values
+
+
+def _shape_token_pattern(rows: int, cols: int, *, newline_id: int, eos_id: int) -> list[list[int]]:
+    pattern: list[list[int]] = []
+    for row in range(rows):
+        for _col in range(cols):
+            pattern.append([])
+        if row < rows - 1:
+            pattern.append([newline_id])
+    pattern.append([eos_id])
+    return pattern
+
+
+def _grid_to_notebook_reply_tokens(tokenizer, grid: np.ndarray) -> list[int]:
+    rows = []
+    for row in np.asarray(grid, dtype=int).tolist():
+        rows.append("".join(str(int(cell)) for cell in row))
+    return [int(token_id) for token_id in tokenizer.encode("\n".join(rows) + "<|im_end|>", add_special_tokens=False)]
+
+
+def _large_shape_heuristic_beams(eval_ds, subkey: str, shape: tuple[int, int], tokenizer) -> list[tuple[float, list[int]]]:
+    query = eval_ds.queries.get(subkey) or {}
+    test_examples = list(query.get("test") or [])
+    train_examples = list(query.get("train") or [])
+    rows, cols = shape
+    arrays: list[np.ndarray] = []
+
+    if test_examples:
+        test_input = np.asarray(test_examples[0].get("input"), dtype=int)
+        if test_input.shape == shape:
+            arrays.append(test_input)
+
+    train_output_values: list[int] = []
+    for example in train_examples:
+        output = np.asarray(example.get("output"), dtype=int)
+        if output.ndim == 2:
+            train_output_values.extend(int(value) for value in output.reshape(-1).tolist())
+    if train_output_values:
+        values, counts = np.unique(np.asarray(train_output_values, dtype=int), return_counts=True)
+        fill_color = int(values[int(np.argmax(counts))])
+    else:
+        fill_color = 0
+    arrays.append(np.full((rows, cols), fill_color, dtype=int))
+    if fill_color != 0:
+        arrays.append(np.zeros((rows, cols), dtype=int))
+
+    beams: list[tuple[float, list[int]]] = []
+    seen: set[tuple[tuple[int, ...], ...]] = set()
+    for rank, array in enumerate(arrays):
+        key = tuple(tuple(int(cell) for cell in row) for row in array.tolist())
+        if key in seen:
+            continue
+        seen.add(key)
+        beams.append((0.5 + 0.25 * rank, _grid_to_notebook_reply_tokens(tokenizer, array)))
+    return beams
+
+
+@torch.no_grad()
+def _generate_shape_forced_causal_candidates(
+    *,
+    arc_solver,
+    model,
+    eval_ds,
+    formatter,
+    tokenizer,
+    subkeys: list[str],
+    prefix_tokens: list[list[int]],
+    max_new_tokens: int,
+    num_return_sequences: int,
+    end_time: float,
+) -> list[tuple[int, list[tuple[float, list[int]]]]]:
+    from transformers import LogitsProcessor, LogitsProcessorList
+
+    class ShapeConstraintLogitsProcessor(LogitsProcessor):
+        def __init__(
+            self,
+            *,
+            prompt_len: int,
+            pattern: list[list[int]],
+            digit_token_ids: list[int],
+        ) -> None:
+            self.prompt_len = int(prompt_len)
+            self.pattern = pattern
+            self.digit_token_ids = [int(token_id) for token_id in digit_token_ids]
+
+        def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor) -> torch.FloatTensor:
+            step = int(input_ids.shape[1]) - self.prompt_len
+            if 0 <= step < len(self.pattern):
+                allowed = self.pattern[step] or self.digit_token_ids
+            else:
+                allowed = self.digit_token_ids
+            masked = torch.full_like(scores, -torch.inf)
+            allowed_ids = torch.tensor(allowed, device=scores.device, dtype=torch.long)
+            masked.index_copy_(1, allowed_ids, scores.index_select(1, allowed_ids))
+            return masked
+
+    arc_vocab = getattr(arc_solver, "ARC_VOCAB")
+    digit_token_ids = [int(arc_vocab[str(digit)]) for digit in range(10)]
+    newline_id = int(arc_vocab["Ċ"])
+    eos_id = int(getattr(arc_solver, "EOS_ID"))
+    pad_id = int(getattr(tokenizer, "pad_token_id", None) or getattr(arc_solver, "PAD_ID", eos_id) or eos_id)
+    try:
+        requested_shape_limit = int(os.getenv("NVARC_NOTEBOOK_SHAPE_CANDIDATES", "0") or 0)
+    except (TypeError, ValueError):
+        requested_shape_limit = 0
+    if requested_shape_limit <= 0:
+        requested_shape_limit = int(num_return_sequences) + 1
+    max_shapes = max(1, min(8, requested_shape_limit))
+    try:
+        heuristic_large_shape_cells = int(os.getenv("NVARC_NOTEBOOK_HEURISTIC_LARGE_SHAPE_CELLS", "400") or 400)
+    except (TypeError, ValueError):
+        heuristic_large_shape_cells = 400
+    heuristic_large_shape_cells = max(0, heuristic_large_shape_cells)
+    try:
+        shape_batch_size = int(os.getenv("NVARC_NOTEBOOK_SHAPE_BATCH_SIZE", "8") or 8)
+    except (TypeError, ValueError):
+        shape_batch_size = 8
+    shape_batch_size = max(1, min(32, shape_batch_size))
+    shape_groups: dict[tuple[int, int], list[tuple[int, str, list[int], int]]] = defaultdict(list)
+    beams_by_batch: dict[int, list[tuple[float, list[int]]]] = defaultdict(list)
+    for batch_id, (subkey, tokens) in enumerate(zip(subkeys, prefix_tokens, strict=False)):
+        if time.time() > end_time:
+            raise TimeoutError("Causal notebook runner timeout during shape-forced inference.")
+        shapes = _shape_forced_candidates_for_subkey(eval_ds, subkey, max_shapes=max_shapes)
+        for shape_rank, (rows, cols) in enumerate(shapes):
+            pattern = _shape_token_pattern(rows, cols, newline_id=newline_id, eos_id=eos_id)
+            if len(pattern) > max_new_tokens:
+                continue
+            if heuristic_large_shape_cells and rows * cols > heuristic_large_shape_cells:
+                for beam_score, beam_tokens in _large_shape_heuristic_beams(eval_ds, subkey, (rows, cols), tokenizer):
+                    beams_by_batch[batch_id].append((beam_score + 0.25 * float(shape_rank), beam_tokens))
+            else:
+                shape_groups[(rows, cols)].append((batch_id, subkey, tokens, shape_rank))
+
+    input_device = arc_solver._resolve_input_device(model)
+    for (rows, cols), items in shape_groups.items():
+        if time.time() > end_time:
+            raise TimeoutError("Causal notebook runner timeout during shape-forced inference.")
+        pattern = _shape_token_pattern(rows, cols, newline_id=newline_id, eos_id=eos_id)
+        target_token_count = len(pattern)
+        digit_steps = max(1, sum(1 for allowed in pattern if not allowed))
+        for start in range(0, len(items), shape_batch_size):
+            chunk = items[start : start + shape_batch_size]
+            prompt_len = max(len(tokens) for _batch_id, _subkey, tokens, _shape_rank in chunk)
+            padded_tokens = [
+                [pad_id] * (prompt_len - len(tokens)) + list(tokens)
+                for _batch_id, _subkey, tokens, _shape_rank in chunk
+            ]
+            attention_rows = [
+                [0] * (prompt_len - len(tokens)) + [1] * len(tokens)
+                for _batch_id, _subkey, tokens, _shape_rank in chunk
+            ]
+            input_ids = torch.tensor(padded_tokens, device=input_device, dtype=torch.long)
+            attention_mask = torch.tensor(attention_rows, device=input_device, dtype=torch.long)
+            processor = ShapeConstraintLogitsProcessor(
+                prompt_len=prompt_len,
+                pattern=pattern,
+                digit_token_ids=digit_token_ids,
+            )
+            outputs = model.generate(
+                input_ids=input_ids,
+                attention_mask=attention_mask,
+                max_new_tokens=target_token_count,
+                min_new_tokens=target_token_count,
+                do_sample=False,
+                num_beams=1,
+                use_cache=True,
+                logits_processor=LogitsProcessorList([processor]),
+                eos_token_id=eos_id,
+                pad_token_id=pad_id,
+                return_dict_in_generate=True,
+                output_scores=True,
+            )
+            generated = outputs.sequences[:, prompt_len:].detach().cpu().tolist()
+            for row_idx, (batch_id, _subkey, _tokens, shape_rank) in enumerate(chunk):
+                out_tokens = [int(token_id) for token_id in generated[row_idx]]
+                nll = 0.0
+                for score_tensor, token_id in zip(outputs.scores, out_tokens, strict=False):
+                    score_row = score_tensor[row_idx].float()
+                    nll -= _log_prob_for_token(score_row, token_id)
+                if formatter.convert_tokens_to_array(out_tokens) is not None:
+                    beam_score = (float(nll) / float(digit_steps)) + (0.25 * float(shape_rank))
+                    beams_by_batch[batch_id].append((beam_score, out_tokens))
+
+    result: list[tuple[int, list[tuple[float, list[int]]]]] = []
+    for batch_id in sorted(beams_by_batch):
+        beams = beams_by_batch[batch_id]
+        if beams:
+            beams.sort(key=lambda item: item[0])
+            deduped: list[tuple[float, list[int]]] = []
+            seen_arrays: set[tuple[tuple[int, ...], ...]] = set()
+            for beam_score, beam_tokens in beams:
+                array = formatter.convert_tokens_to_array(beam_tokens)
+                if array is None:
+                    continue
+                key = tuple(tuple(int(cell) for cell in row) for row in np.asarray(array).tolist())
+                if key in seen_arrays:
+                    continue
+                seen_arrays.add(key)
+                deduped.append((beam_score, beam_tokens))
+            result.append((batch_id, deduped))
+
+    return result
 
 
 def _clone_peft_weights(arc_solver, model) -> dict[str, torch.Tensor]:
@@ -1684,7 +2421,9 @@ def _run_seq2seq_notebook_subset(
     max_target_length = int(general.get("max_target_length") or general.get("max_generation_length") or 800)
     max_generation_length = int(general.get("max_generation_length") or max_target_length)
     ttt_enabled = bool(general.get("ttt_enabled", True))
-    train_aug_count = int(training.get("nvarc_notebook_train_augs") or 8)
+    train_aug_count = int(training.get("nvarc_notebook_train_augs") or 16)
+    ttt_dataset_mode = _notebook_ttt_dataset_mode(training)
+    train_aug_exact_count = _notebook_train_aug_exact_count(training)
     eval_aug_count = int(inference.get("nvarc_notebook_eval_augs") or 2)
     target_ttt_items = _positive_limit(training.get("target_total_ttt_items"))
     target_inference_items = _positive_limit(inference.get("target_total_inference_items"))
@@ -1699,12 +2438,23 @@ def _run_seq2seq_notebook_subset(
     puzzle_timeout = configured_puzzle_timeout if configured_group_size == 1 else None
     use_mixed_precision = bool(training.get("use_fp16") or training.get("use_bf16") or inference.get("use_mixed_precision_inference"))
 
-    tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
+    try:
+        tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
+    except KeyError as exc:
+        print(
+            "[NVARC notebook][seq2seq] Fast tokenizer load failed; retrying with use_fast=False "
+            f"({type(exc).__name__}: {exc})",
+            flush=True,
+        )
+        tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True, use_fast=False)
     if tokenizer.pad_token_id is None and tokenizer.eos_token_id is not None:
         tokenizer.pad_token = tokenizer.eos_token
     model = AutoModelForSeq2SeqLM.from_pretrained(model_path, trust_remote_code=True)
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if _seq2seq_cuda_required():
+        device = _require_healthy_cuda("[NVARC notebook][seq2seq] startup")
+    else:
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model.to(device)
     model.eval()
     base_state = _capture_model_state(model)
@@ -1713,7 +2463,7 @@ def _run_seq2seq_notebook_subset(
     print(
         "[NVARC notebook][seq2seq] "
         f"Starting run {run_num + 1} for {len(selected_keys)} task(s) on {device.type}: "
-        f"train_augs={train_aug_count}, eval_augs={eval_aug_count}, "
+        f"train_augs={train_aug_count}, eval_augs={eval_aug_count}, ttt_mode={ttt_dataset_mode}, "
         f"max_input={max_input_length}, max_target={max_target_length}, "
         f"scope_timeout={'disabled' if puzzle_timeout is None else f'{puzzle_timeout}s'}",
         flush=True,
@@ -1733,8 +2483,14 @@ def _run_seq2seq_notebook_subset(
         if device.type == "cuda":
             torch.cuda.empty_cache()
 
-        ttt_source_ds = _build_seq2seq_ttt_dataset(arc_test_set)
-        train_ds = ttt_source_ds.augment(n=train_aug_count, shfl_keys=True, seed=1)
+        ttt_source_ds = arc_test_set if ttt_dataset_mode == "direct" else _build_seq2seq_ttt_dataset(arc_test_set)
+        train_ds = _augment_notebook_ttt_dataset(
+            ttt_source_ds,
+            train_aug_count=train_aug_count,
+            train_aug_exact_count=train_aug_exact_count,
+            shfl_keys=True,
+            seed=1,
+        )
         train_ds = train_ds.cut_to_len(formatter=formatter, name="input", max_len=max_input_length)
         train_ds = _limit_notebook_dataset_keys(
             train_ds,
@@ -1773,6 +2529,8 @@ def _run_seq2seq_notebook_subset(
             f"loss_mean={train_metrics.get('loss_mean') if train_metrics.get('loss_mean') is not None else 'n/a'})",
             flush=True,
         )
+        if device.type == "cuda":
+            _require_healthy_cuda("[NVARC notebook][seq2seq] post-TTT")
 
         eval_start = time.time()
         eval_ds_base = arc_test_set.split_multi_replies()
@@ -1985,24 +2743,40 @@ def _run_causal_combined_notebook_subset(
     device_name = torch.cuda.get_device_name(0)
     capability = torch.cuda.get_device_capability(0)
     supported_arches = set(getattr(torch.cuda, "get_arch_list", lambda: [])())
-    capability_tag = f"sm_{capability[0]}{capability[1]}"
-    if supported_arches and capability_tag not in supported_arches:
-        raise RuntimeError(
-            f"PyTorch CUDA runtime does not support {device_name} ({capability_tag}). Supported arches: {sorted(supported_arches)}"
-        )
+    _validate_cuda_runtime_arch(device_name, capability, supported_arches)
 
     use_bf16 = bool(getattr(torch.cuda, "is_bf16_supported", lambda: False)())
     weight_dtype = torch.bfloat16 if use_bf16 else torch.float16
     max_seq_length = int(general.get("max_length") or 3072)
     ttt_enabled = bool(general.get("ttt_enabled", True))
-    train_aug_count = int(training.get("nvarc_notebook_train_augs") or 8)
+    train_aug_count = int(training.get("nvarc_notebook_train_augs") or 16)
+    ttt_dataset_mode = _notebook_ttt_dataset_mode(training, default="direct")
+    train_aug_exact_count = _notebook_train_aug_exact_count(training)
+    max_support_pairs = _notebook_max_support_pairs(training)
+    max_ttt_prompt_tokens = _notebook_positive_int(
+        training.get("nvarc_notebook_max_ttt_prompt_tokens") or os.getenv("NVARC_MAX_TTT_PROMPT_TOKENS")
+    )
     eval_aug_count = int(inference.get("nvarc_notebook_eval_augs") or 2)
+    max_inference_prompt_tokens = _notebook_positive_int(
+        inference.get("nvarc_notebook_max_inference_prompt_tokens")
+        or os.getenv("NVARC_MAX_INFERENCE_PROMPT_TOKENS")
+    )
+    dfs_batch_size = _notebook_positive_int(
+        inference.get("nvarc_notebook_dfs_batch_size")
+        or os.getenv("NVARC_NOTEBOOK_DFS_BATCH_SIZE")
+        or inference.get("eval_batch_size")
+        or os.getenv("NVARC_EVAL_BATCH_SIZE")
+    )
     target_ttt_items = _positive_limit(training.get("target_total_ttt_items"))
     target_inference_items = _positive_limit(inference.get("target_total_inference_items"))
     load_in_4bit = bool(bitsandbytes.get("load_in_4bit", True))
+    trainable_fp32 = bool(general.get("trainable_fp32", False))
     use_gradient_checkpointing = bool(training.get("gradient_checkpointing", True))
     use_mixed_precision = bool(training.get("use_fp16") or training.get("use_bf16"))
     rerank_enabled = bool(inference.get("nvarc_notebook_rerank_enabled", True))
+    rerank_score_mode = _normalize_rerank_score_mode(inference.get("nvarc_notebook_rerank_score_mode"))
+    generation_score_rerank = bool(rerank_enabled and _use_generation_score_rerank(inference))
+    requires_model_rerank_scoring = bool(rerank_enabled and not generation_score_rerank)
     inference_backend = _normalize_global_inference_backend(
         _resolve_global_inference_backend(settings),
         capability,
@@ -2015,6 +2789,19 @@ def _run_causal_combined_notebook_subset(
     lora_r = int(lora.get("r") or 64)
     lora_alpha_value = float(lora.get("alpha") or 64.0)
     learning_rate = float(training.get("learning_rate") or 2e-5)
+    global_adapter_path = _resolve_global_adapter_path(general, inference)
+    try:
+        dfs_min_prob = float(inference.get("dfs_min_prob") or os.getenv("NVARC_NOTEBOOK_DFS_MIN_PROB") or 0.2)
+    except (TypeError, ValueError):
+        dfs_min_prob = 0.2
+    dfs_min_prob = min(max(dfs_min_prob, 1e-8), 1.0)
+    unsloth_generation_mode = str(
+        inference.get("nvarc_notebook_unsloth_generation_mode")
+        or os.getenv("NVARC_NOTEBOOK_UNSLOTH_GENERATION_MODE")
+        or "shape_forced"
+    ).strip().lower()
+    if unsloth_generation_mode not in {"shape_forced", "dfs"}:
+        unsloth_generation_mode = "shape_forced"
 
     target_modules = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
     if bool(general.get("enable_embed_lora")):
@@ -2037,6 +2824,7 @@ def _run_causal_combined_notebook_subset(
         per_device_train_batch_size=int(training.get("per_device_train_batch_size") or training.get("train_batch_size") or 1),
         gradient_accumulation_steps=int(training.get("gradient_accumulation_steps") or 1),
         num_train_epochs=int(training.get("num_train_epochs") or 1),
+        max_steps=int(training.get("max_steps") or -1),
         warmup_steps=int(training.get("warmup_steps") or 0),
         warmup_ratio=float(training.get("warmup_ratio") or 0.1),
         max_grad_norm=float(training.get("max_grad_norm") or 1.0),
@@ -2060,14 +2848,28 @@ def _run_causal_combined_notebook_subset(
     print(
         "[NVARC notebook][causal_combined] "
         f"Starting run {run_num + 1} for {len(selected_keys)} task(s) on cuda: "
-        f"train_augs={train_aug_count}, eval_augs={eval_aug_count}, max_seq={max_seq_length}, "
-        f"4bit={load_in_4bit}, grad_ckpt={use_gradient_checkpointing}, inference_backend={inference_backend}",
+        f"train_augs={train_aug_count}, eval_augs={eval_aug_count}, ttt_mode={ttt_dataset_mode}, "
+        f"train_aug_exact_count={train_aug_exact_count or 'none'}, "
+        f"max_support_pairs={max_support_pairs or 'none'}, max_seq={max_seq_length}, "
+        f"max_ttt_prompt_tokens={max_ttt_prompt_tokens or 'none'}, "
+        f"max_inference_prompt_tokens={max_inference_prompt_tokens or 'none'}, "
+        f"dfs_batch_size={dfs_batch_size or 'default'}, "
+        f"4bit={load_in_4bit}, trainable_fp32={trainable_fp32}, grad_ckpt={use_gradient_checkpointing}, inference_backend={inference_backend}, "
+        f"rerank_score_mode={rerank_score_mode}, dfs_min_prob={dfs_min_prob:g}, "
+        f"unsloth_generation={unsloth_generation_mode}, "
+        f"global_adapter={str(global_adapter_path) if global_adapter_path is not None else 'none'}",
         flush=True,
     )
+    if global_adapter_path is not None and ttt_enabled:
+        print(
+            "[NVARC notebook][causal_combined] "
+            "global_adapter_path is configured; combined TTT will start from that trainable adapter.",
+            flush=True,
+        )
 
     model = None
     tokenizer = None
-    if ttt_enabled or inference_backend != "vllm" or rerank_enabled:
+    if ttt_enabled or inference_backend != "vllm" or requires_model_rerank_scoring:
         model, tokenizer = _load_causal_notebook_model(
             arc_solver=arc_solver,
             model_path=model_path,
@@ -2075,6 +2877,7 @@ def _run_causal_combined_notebook_subset(
             load_in_4bit=load_in_4bit,
             use_gradient_checkpointing=use_gradient_checkpointing,
             peft_params=peft_params if ttt_enabled else None,
+            adapter_path=global_adapter_path,
         )
     else:
         tokenizer = _load_causal_notebook_tokenizer(model_path)
@@ -2084,7 +2887,7 @@ def _run_causal_combined_notebook_subset(
             flush=True,
         )
 
-    if ttt_enabled and not load_in_4bit:
+    if ttt_enabled and not load_in_4bit and trainable_fp32:
         assert model is not None
         model = model.to(weight_dtype)
         trainable_param_count = 0
@@ -2100,6 +2903,7 @@ def _run_causal_combined_notebook_subset(
             )
 
     assert tokenizer is not None
+    _configure_arc_solver_token_ids(arc_solver, tokenizer)
     default_weights = None
     if ttt_enabled:
         assert model is not None
@@ -2108,7 +2912,7 @@ def _run_causal_combined_notebook_subset(
     collator = arc_solver.QwenDataCollatorForCompletionOnlyLM(tokenizer=tokenizer, mlm=False) if ttt_enabled else None
     formatter = arc_loader.QwenFormatter(tokenizer=tokenizer)
     max_new_tokens = formatter.max_new_tokens()
-    max_score = -np.log(0.2)
+    max_score = -np.log(dfs_min_prob)
 
     start_ts = time.time()
     interrupted = False
@@ -2145,9 +2949,20 @@ def _run_causal_combined_notebook_subset(
             )
             model = arc_solver.FastLanguageModel.for_training(model)
 
-            ttt_source_ds = arc_solver.build_ttt_dataset(arc_test_set)
-            train_ds = ttt_source_ds.augment(n=train_aug_count, shfl_keys=True, seed=1)
-            train_ds = train_ds.cut_to_len(formatter=formatter, name="text", max_len=max_seq_length)
+            if ttt_dataset_mode == "direct":
+                ttt_source_ds = arc_test_set
+            else:
+                ttt_source_ds = arc_solver.build_ttt_dataset(arc_test_set)
+            train_ds = _augment_notebook_ttt_dataset(
+                ttt_source_ds,
+                train_aug_count=train_aug_count,
+                train_aug_exact_count=train_aug_exact_count,
+                shfl_keys=True,
+                seed=1,
+            )
+            train_ds = _limit_notebook_support_pairs(train_ds, max_support_pairs)
+            train_max_len = min(max_seq_length, max_ttt_prompt_tokens) if max_ttt_prompt_tokens else max_seq_length
+            train_ds = train_ds.cut_to_len(formatter=formatter, name="text", max_len=train_max_len)
             train_ds = _limit_notebook_dataset_keys(
                 train_ds,
                 limit=target_ttt_items,
@@ -2222,10 +3037,14 @@ def _run_causal_combined_notebook_subset(
         torch.cuda.reset_peak_memory_stats()
         eval_ds_base = arc_test_set.split_multi_replies()
         eval_ds = eval_ds_base.augment(n=eval_aug_count, seed=2)
+        eval_ds = _limit_notebook_support_pairs(eval_ds, max_support_pairs)
+        inference_max_len = max_seq_length - max_new_tokens
+        if max_inference_prompt_tokens:
+            inference_max_len = min(inference_max_len, max_inference_prompt_tokens)
         eval_ds = eval_ds.cut_to_len(
             formatter=formatter,
             name="input",
-            max_len=max_seq_length - max_new_tokens,
+            max_len=inference_max_len,
         )
         eval_ds = _limit_notebook_dataset_keys(
             eval_ds,
@@ -2234,7 +3053,22 @@ def _run_causal_combined_notebook_subset(
             item_label="combined inference prompts",
             config_path="inference.target_total_inference_items",
         )
-        batches = _build_causal_notebook_batches(eval_ds)
+        if inference_backend != "vllm" and unsloth_generation_mode == "shape_forced":
+            try:
+                shape_prompt_group_size = int(os.getenv("NVARC_NOTEBOOK_SHAPE_PROMPT_GROUP_SIZE", "64") or 64)
+            except (TypeError, ValueError):
+                shape_prompt_group_size = 64
+            shape_prompt_group_size = max(1, min(256, shape_prompt_group_size))
+            eval_keys = list(getattr(eval_ds, "keys", []) or [])
+            batches = [
+                eval_keys[start : start + shape_prompt_group_size]
+                for start in range(0, len(eval_keys), shape_prompt_group_size)
+            ]
+        else:
+            batches = _merge_notebook_prompt_batches(
+                _build_causal_notebook_batches(eval_ds),
+                dfs_batch_size,
+            )
         total_prompts = sum(len(subkeys) for subkeys in batches)
         print(
             "[NVARC notebook][causal_combined] "
@@ -2253,7 +3087,7 @@ def _run_causal_combined_notebook_subset(
         )
         if inference_backend == "vllm":
             tuned_weights: dict[str, torch.Tensor] | None = None
-            adapter_dir: Path | None = None
+            adapter_dir: Path | None = global_adapter_path if not ttt_enabled else None
             if ttt_enabled:
                 assert model is not None
                 tuned_weights = _clone_peft_weights(arc_solver, model)
@@ -2276,29 +3110,29 @@ def _run_causal_combined_notebook_subset(
                 dynamic_ncols=True,
                 disable=total_prompts <= 0,
             ) as inference_pbar:
-                    if flat_subkeys:
-                        if time.time() > end_time:
-                            raise TimeoutError("Causal notebook runner timeout during combined vLLM inference.")
-                        prompt_batches = [
-                            [str(eval_ds.get(subkey, formatter).get("input") or "") for subkey in subkeys]
-                            for subkeys in batches
-                            if subkeys
-                        ]
-                        prompts = [prompt for batch in prompt_batches for prompt in batch]
-                        print(
-                            "[NVARC notebook][causal][vllm] "
-                            f"Dispatching {len(prompts)} prompt(s) across {len(prompt_batches)} internal batch(es); "
-                            "progress updates after generation returns.",
-                            flush=True,
-                        )
-                        generated = _generate_causal_candidates_with_vllm(
-                            model_path=model_path,
-                            adapter_path=adapter_dir,
-                            prompts=prompts,
-                            prompt_batches=prompt_batches,
-                            tokenizer=tokenizer,
-                            num_return_sequences=int(inference.get("nvarc_notebook_num_guesses") or 2),
-                            max_new_tokens=max_new_tokens,
+                if flat_subkeys:
+                    if time.time() > end_time:
+                        raise TimeoutError("Causal notebook runner timeout during combined vLLM inference.")
+                    prompt_batches = [
+                        [str(eval_ds.get(subkey, formatter).get("input") or "") for subkey in subkeys]
+                        for subkeys in batches
+                        if subkeys
+                    ]
+                    prompts = [prompt for batch in prompt_batches for prompt in batch]
+                    print(
+                        "[NVARC notebook][causal][vllm] "
+                        f"Dispatching {len(prompts)} prompt(s) across {len(prompt_batches)} internal batch(es); "
+                        "progress updates after generation returns.",
+                        flush=True,
+                    )
+                    generated = _generate_causal_candidates_with_vllm(
+                        model_path=model_path,
+                        adapter_path=adapter_dir,
+                        prompts=prompts,
+                        prompt_batches=prompt_batches,
+                        tokenizer=tokenizer,
+                        num_return_sequences=int(inference.get("nvarc_notebook_num_guesses") or 2),
+                        max_new_tokens=max_new_tokens,
                         max_model_len=max_seq_length,
                     )
                     for subkey, beam_group in zip(flat_subkeys, generated, strict=False):
@@ -2306,7 +3140,7 @@ def _run_causal_combined_notebook_subset(
                     inference_pbar.update(len(flat_subkeys))
             phase_timings["vllm_inference_seconds"] = time.time() - vllm_phase_start
 
-            if rerank_enabled:
+            if requires_model_rerank_scoring:
                 gc.collect()
                 torch.cuda.empty_cache()
                 print(
@@ -2322,6 +3156,7 @@ def _run_causal_combined_notebook_subset(
                     load_in_4bit=load_in_4bit,
                     use_gradient_checkpointing=False,
                     peft_params=peft_params if ttt_enabled else None,
+                    adapter_path=global_adapter_path,
                 )
                 if ttt_enabled and tuned_weights is not None:
                     arc_solver.set_peft_model_state_dict(
@@ -2333,6 +3168,13 @@ def _run_causal_combined_notebook_subset(
                 gc.collect()
                 torch.cuda.empty_cache()
                 phase_timings["reload_seconds"] = time.time() - reload_phase_start
+            elif rerank_enabled:
+                print(
+                    "[NVARC notebook][causal_combined] "
+                    "Using generation NLLs for KGmon reranking after vLLM generation; skipping model reload and "
+                    "augmented notebook scoring",
+                    flush=True,
+                )
             else:
                 print(
                     "[NVARC notebook][causal_combined] "
@@ -2367,13 +3209,27 @@ def _run_causal_combined_notebook_subset(
                         for subkey in subkeys:
                             data = eval_ds.get(subkey, formatter)
                             tokens.append(tokenizer.encode(data["input"]))
-                        dfs_result = arc_solver.inference_turbo_dfs(
-                            model,
-                            tokens,
-                            max_new_tokens,
-                            max_score,
-                            end_time,
-                        )
+                        if unsloth_generation_mode == "dfs":
+                            dfs_result = arc_solver.inference_turbo_dfs(
+                                model,
+                                tokens,
+                                max_new_tokens,
+                                max_score,
+                                end_time,
+                            )
+                        else:
+                            dfs_result = _generate_shape_forced_causal_candidates(
+                                arc_solver=arc_solver,
+                                model=model,
+                                eval_ds=eval_ds,
+                                formatter=formatter,
+                                tokenizer=tokenizer,
+                                subkeys=subkeys,
+                                prefix_tokens=tokens,
+                                max_new_tokens=max_new_tokens,
+                                num_return_sequences=int(inference.get("nvarc_notebook_num_guesses") or 2),
+                                end_time=end_time,
+                            )
                         for subkey_id, scored_beams in dfs_result:
                             generated_by_subkey[subkeys[subkey_id]] = [
                                 (float(beam_score), list(beam_tokens))
@@ -2419,9 +3275,11 @@ def _run_causal_combined_notebook_subset(
                             "solution": solution,
                             "grid_key": grid_key,
                         }
-                        if grid_key in known_scores:
+                        if generation_score_rerank:
+                            item["score_aug"] = _finite_score_list(beam_score)
+                        elif grid_key in known_scores:
                             item["score_aug"] = list(known_scores[grid_key])
-                        elif rerank_enabled:
+                        elif requires_model_rerank_scoring:
                             pending_score_requests.setdefault(
                                 grid_key,
                                 {
@@ -2456,9 +3314,10 @@ def _run_causal_combined_notebook_subset(
                     tokenizer=tokenizer,
                     model=model,
                     requests=list(pending_score_requests.values()),
-                    max_input_length=max_seq_length - max_new_tokens,
+                    max_input_length=inference_max_len,
                     aug_limit=rerank_aug_limit,
                     score_batch_size=rerank_score_batch_size,
+                    max_support_pairs=max_support_pairs,
                 )
                 for grid_key, augmented_scores in scored_requests.items():
                     known_scores[grid_key] = list(augmented_scores)
@@ -2477,7 +3336,9 @@ def _run_causal_combined_notebook_subset(
                     task_base = str(subkey_payload["task_base"])
                     decoded_result: list[dict[str, Any]] = []
                     for item in subkey_payload["decoded_items"]:
-                        augmented_scores = known_scores.get(item["grid_key"])
+                        augmented_scores = item.get("score_aug")
+                        if augmented_scores is None:
+                            augmented_scores = known_scores.get(item["grid_key"])
                         if rerank_enabled and not augmented_scores:
                             continue
                         decoded_result.append(
@@ -2559,6 +3420,9 @@ def _run_causal_combined_notebook_subset(
         "nvarc_notebook_runner": {
             "runner_mode": "causal_combined",
             "inference_backend": inference_backend,
+            "rerank_score_mode": rerank_score_mode,
+            "generation_score_rerank": generation_score_rerank,
+            "global_adapter_path": str(global_adapter_path) if global_adapter_path is not None else None,
             "selected_task_count": len(selected_keys),
             "elapsed_seconds": elapsed_seconds,
             "artifact_dir": str(artifact_root),
@@ -2600,6 +3464,156 @@ def _run_causal_combined_notebook_subset(
     return raw_pred, metrics
 
 
+def _nvarc_legacy_worker_process(
+    rank: int,
+    env_overrides: dict[str, str],
+    task_queue: Any,
+    end_time: float,
+    barrier_dir: str,
+    device_ids: list[str],
+) -> None:
+    os.environ.update(env_overrides)
+    if rank < len(device_ids):
+        os.environ["CUDA_VISIBLE_DEVICES"] = str(device_ids[rank])
+    torch.set_default_device("cpu")
+
+    barrier_root = Path(barrier_dir)
+    barrier_root.mkdir(parents=True, exist_ok=True)
+    if rank > 0:
+        previous_ready = barrier_root / f"worker{rank - 1}.ready"
+        while not previous_ready.exists():
+            if end_time and time.time() > end_time:
+                raise TimeoutError(f"NVARC worker {rank} timed out waiting for worker {rank - 1} startup.")
+            time.sleep(2)
+
+    with _sys_path(_external_dir()):
+        arc_solver = importlib.import_module("arc_solver")
+
+    (barrier_root / f"worker{rank}.ready").write_text("ok\n")
+    print(
+        f"[NVARC notebook][legacy_mp][Rank {rank}] "
+        f"CUDA_VISIBLE_DEVICES={os.environ.get('CUDA_VISIBLE_DEVICES', '<unset>')} start",
+        flush=True,
+    )
+    arc_solver.worker(rank, task_queue, end_time)
+    print(f"[NVARC notebook][legacy_mp][Rank {rank}] done", flush=True)
+
+
+def _run_causal_legacy_multiprocess_notebook_subset(
+    *,
+    model_path: str,
+    all_task_data: dict[str, Any],
+    selected_keys: list[str],
+    settings: dict[str, Any],
+    run_id: str,
+    run_num: int,
+    end_time: float,
+    worker_processes: int,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    if not selected_keys:
+        return {}, {}
+
+    arc_loader, arc_decoder = _import_external_loader_decoder()
+    artifact_root = _repo_root() / "artifacts" / "nvarc_notebook_runner" / f"{run_id}_run{run_num + 1}"
+    output_dir = artifact_root / "inference_outputs"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    subset_data, notebook_keys, result_key_map = _collapse_itemized_subset_for_notebook(all_task_data, selected_keys)
+    subset_path = artifact_root / "subset_challenges.json"
+    subset_path.write_text(json.dumps(subset_data))
+
+    device_ids = _visible_cuda_device_ids()
+    nprocs = max(1, min(int(worker_processes), len(device_ids), len(notebook_keys)))
+    if nprocs <= 1:
+        raise ValueError("_run_causal_legacy_multiprocess_notebook_subset requires worker_processes > 1")
+
+    env_overrides = _build_runner_env(model_path, settings, subset_path, output_dir)
+    env_overrides["NVARC_NUM_PROCS"] = str(nprocs)
+
+    print(
+        "[NVARC notebook][legacy_mp] "
+        f"Launching {nprocs} worker process(es) for {len(notebook_keys)} notebook puzzle(s) "
+        f"from {len(selected_keys)} selected task item(s); "
+        f"max_seq={env_overrides.get('NVARC_MAX_SEQ_LENGTH')}, devices={device_ids[:nprocs]}",
+        flush=True,
+    )
+
+    start_ts = time.time()
+    worker_exc: BaseException | None = None
+    try:
+        env = os.environ.copy()
+        env.update(env_overrides)
+        env["NVARC_NUM_PROCS"] = str(nprocs)
+        env["NVARC_CUDA_DEVICE_IDS"] = ",".join(device_ids[:nprocs])
+        env.setdefault("NVARC_MAX_PUBLIC_PUZZLES", "0")
+        env.setdefault("PYTHONUNBUFFERED", "1")
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(_external_dir() / "starter.py"),
+                "--end-time",
+                format(float(end_time or 0.0), ".6f"),
+            ],
+            cwd=str(_external_dir()),
+            env=env,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"NVARC starter subprocess exited with code {proc.returncode}")
+    except BaseException as exc:
+        worker_exc = exc
+        print(f"⚠️ Multiprocess NVARC notebook runner interrupted: {type(exc).__name__}: {exc}")
+        if not _is_timeout_like_error(exc):
+            traceback.print_exc()
+
+    elapsed_seconds = time.time() - start_ts
+    raw_pred, decode_metrics = _decode_output_dir(
+        arc_loader=arc_loader,
+        arc_decoder=arc_decoder,
+        output_dir=output_dir,
+        subset_path=subset_path,
+        selected_keys=notebook_keys,
+        settings=settings,
+        result_key_map=result_key_map,
+    )
+    per_task_metrics = _collect_output_file_metrics(
+        output_dir=output_dir,
+        selected_keys=selected_keys,
+        raw_pred=raw_pred,
+    )
+
+    metrics = {
+        "nvarc_notebook_runner": {
+            "runner_mode": "legacy_multiprocess_worker",
+            "worker_processes": nprocs,
+            "selected_task_count": len(selected_keys),
+            "notebook_puzzle_count": len(notebook_keys),
+            "elapsed_seconds": elapsed_seconds,
+            "artifact_dir": str(artifact_root),
+            "per_task": per_task_metrics,
+            **decode_metrics,
+        }
+    }
+    if worker_exc is not None:
+        metrics["nvarc_notebook_runner"].update(
+            {
+                "interrupted": True,
+                "error_type": type(worker_exc).__name__,
+                "error_message": str(worker_exc),
+                "timed_out": _is_timeout_like_error(worker_exc),
+                "partial_predictions_preserved": bool(raw_pred),
+            }
+        )
+        if raw_pred and _is_timeout_like_error(worker_exc):
+            print(
+                "⚠️ Returning partial multiprocess NVARC notebook predictions after timeout/interruption "
+                f"({len(raw_pred)} task keys preserved)."
+            )
+        elif not _is_timeout_like_error(worker_exc):
+            raise worker_exc
+    return raw_pred, metrics
+
+
 def run_nvarc_notebook_subset(
     *,
     model_path: str,
@@ -2630,7 +3644,27 @@ def run_nvarc_notebook_subset(
             run_num=run_num,
             end_time=end_time,
         )
-    if model_type == "causal_lm" and len(selected_keys) > 1:
+    inference_settings = settings.get("inference") if isinstance(settings, dict) else {}
+    if not isinstance(inference_settings, dict):
+        inference_settings = {}
+    force_single_task_worker = bool(inference_settings.get("nvarc_notebook_force_single_task_worker", False))
+    worker_processes = _resolve_notebook_worker_processes(settings, selected_keys)
+    if model_type == "causal_lm" and len(selected_keys) > 1 and worker_processes > 1:
+        print(
+            f"[NVARC notebook] runner_mode=legacy_multiprocess_worker processes={worker_processes}",
+            flush=True,
+        )
+        return _run_causal_legacy_multiprocess_notebook_subset(
+            model_path=model_path,
+            all_task_data=all_task_data,
+            selected_keys=selected_keys,
+            settings=settings,
+            run_id=run_id,
+            run_num=run_num,
+            end_time=end_time,
+            worker_processes=worker_processes,
+        )
+    if model_type == "causal_lm" and len(selected_keys) > 1 and not force_single_task_worker:
         print("[NVARC notebook] runner_mode=causal_combined", flush=True)
         return _run_causal_combined_notebook_subset(
             model_path=model_path,
@@ -2649,14 +3683,13 @@ def run_nvarc_notebook_subset(
     artifact_root.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    subset_data = {key: all_task_data[key] for key in selected_keys if key in all_task_data}
-    result_key_map, _ = _build_notebook_key_maps(subset_data)
+    subset_data, notebook_keys, result_key_map = _collapse_itemized_subset_for_notebook(all_task_data, selected_keys)
     subset_path = artifact_root / "subset_challenges.json"
     subset_path.write_text(json.dumps(subset_data))
 
     env_overrides = _build_runner_env(model_path, settings, subset_path, output_dir)
     task_queue: queue.Queue[str | None] = queue.Queue()
-    for key in selected_keys:
+    for key in notebook_keys:
         if key in subset_data:
             task_queue.put(key)
     task_queue.put(None)
@@ -2678,7 +3711,7 @@ def run_nvarc_notebook_subset(
         arc_decoder=arc_decoder,
         output_dir=output_dir,
         subset_path=subset_path,
-        selected_keys=selected_keys,
+        selected_keys=notebook_keys,
         settings=settings,
         result_key_map=result_key_map,
     )

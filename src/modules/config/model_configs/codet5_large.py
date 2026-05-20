@@ -12,7 +12,49 @@ from ..model_common import (
 )
 
 
-MODEL_PATH = "/kaggle/input/codet5-large"
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if text in {"1", "true", "yes", "on", "enabled"}:
+        return True
+    if text in {"0", "false", "no", "off", "disabled"}:
+        return False
+    return default
+
+
+def _env_str(name: str, default: str) -> str:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    if raw is None:
+        return default
+    text = str(raw).strip()
+    return text or default
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    try:
+        return int(raw)
+    except Exception:
+        return default
+
+
+def _env_optional_positive_int(name: str) -> int | None:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    try:
+        parsed = int(raw)
+    except Exception:
+        return None
+    return parsed if parsed > 0 else None
+
+
+_CODET5_MAX_SUPPORT_PAIRS = _env_optional_positive_int("CODET5_MAX_SUPPORT_PAIRS")
+
+
+MODEL_PATH = _env_str("CODET5_LARGE_MODEL_PATH", "/kaggle/input/codet5-large")
 DEFAULT_ACTIVE = False
 
 MODEL_CONFIG: dict[str, Any] = {
@@ -20,6 +62,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "model_type": "seq2seq",
         "airv_enabled": True,
         "ttt_enabled": True,
+        "prompt_format": _env_str("CODET5_PROMPT_FORMAT", "legacy"),
+        "use_notebook_runner": _env_bool("CODET5_USE_NOTEBOOK_RUNNER", False),
         "max_input_length": 2100,
         "max_target_length": 550,
         "max_generation_length": 550,
@@ -38,8 +82,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
-        "use_bf16": False,
-        "use_fp16": False,
+        "use_bf16": _env_bool("CODET5_USE_BF16_TRAINING", False),
+        "use_fp16": _env_bool("CODET5_USE_FP16_TRAINING", False),
         "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
         "mini_lr_grid": {
             "enabled": False,  # Disable in TEST_MODE if sweep is too slow.
@@ -70,6 +114,8 @@ MODEL_CONFIG: dict[str, Any] = {
         "encoder_layer_numbers_for_training": "all",
         "decoder_layer_numbers_for_training": "all",
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+        "max_support_pairs": _env_optional_positive_int("CODET5_TTT_MAX_SUPPORT_PAIRS")
+        or _CODET5_MAX_SUPPORT_PAIRS,
         "logging_steps": 10,
         "warmup_ratio": 0.0,
         "dataloader_num_workers": 0,
@@ -142,20 +188,47 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": 7 if not env_mod.USE_FLAX else 9,
+        "max_support_pairs": _env_optional_positive_int("CODET5_INFERENCE_MAX_SUPPORT_PAIRS")
+        or _CODET5_MAX_SUPPORT_PAIRS,
+        "eval_batch_size": _env_int("CODET5_EVAL_BATCH_SIZE", 7 if not env_mod.USE_FLAX else 9),
         "num_beams": 2,
         "num_return_sequences": 2,
         "top_k": 50,
         "top_p": 0.95,
         "temperature": 0.0,
+        "generation_mode": _env_str("CODET5_GENERATION_MODE", "standard"),
+        "nvarc_notebook_dfs_fallback_mode": _env_str(
+            "CODET5_NVARC_NOTEBOOK_DFS_FALLBACK_MODE",
+            "standard",
+        ).strip().lower(),
+        "nvarc_notebook_rerank_enabled": _env_bool("CODET5_NVARC_NOTEBOOK_RERANK_ENABLED", False),
+        "nvarc_notebook_rerank_candidates": _env_int("CODET5_NVARC_NOTEBOOK_RERANK_CANDIDATES", 4),
+        "nvarc_notebook_num_guesses": _env_int("CODET5_NVARC_NOTEBOOK_NUM_GUESSES", 2),
+        "nvarc_notebook_rerank_emit_candidates": _env_int(
+            "CODET5_NVARC_NOTEBOOK_RERANK_EMIT_CANDIDATES",
+            _env_int("CODET5_NVARC_NOTEBOOK_NUM_GUESSES", 2),
+        ),
+        "nvarc_notebook_selection_algorithm": _env_str(
+            "CODET5_NVARC_NOTEBOOK_SELECTION_ALGORITHM",
+            "score_kgmon",
+        ).strip().lower(),
+        "nvarc_notebook_rerank_score_mode": _env_str(
+            "CODET5_NVARC_NOTEBOOK_RERANK_SCORE_MODE",
+            "full",
+        ).strip().lower(),
+        "symbolic_filters": {
+            "enabled": _env_bool("CODET5_SYMBOLIC_FILTERS_ENABLED", False),
+            "fallback_enabled": _env_bool("CODET5_SYMBOLIC_FILTERS_FALLBACK_ENABLED", False),
+            "rules": _env_str("CODET5_SYMBOLIC_FILTER_RULES", "zero_violation"),
+        },
         "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
-        "use_mixed_precision_inference": True,
-        "preview_interval_batches": 5,
-        "preview_max_samples": 1,
-        "preview_show_terminal_grid": True,
-        "preview_snippet_chars": 160,
+        "use_mixed_precision_inference": _env_bool("CODET5_USE_MIXED_PRECISION_INFERENCE", True),
+        "preview_interval_batches": _env_int("CODET5_PREVIEW_INTERVAL_BATCHES", 5),
+        "preview_max_samples": _env_int("CODET5_PREVIEW_MAX_SAMPLES", 1),
+        "preview_show_terminal_grid": _env_bool("CODET5_PREVIEW_SHOW_TERMINAL_GRID", True),
+        "preview_snippet_chars": _env_int("CODET5_PREVIEW_SNIPPET_CHARS", 160),
         "use_diverse_beam_search": False,
         "diverse_num_groups": 2,
         "diverse_penalty": 0.6,

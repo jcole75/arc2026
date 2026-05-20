@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the public NVARC Qwen model to a large local drive."""
+"""Download a public NVARC Qwen model to a large local drive."""
 
 from __future__ import annotations
 
@@ -10,12 +10,17 @@ import subprocess
 import tarfile
 
 
-MODEL_INSTANCE_VERSION = "sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1"
+DEFAULT_MODEL_INSTANCE_VERSION = "sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1"
 DEFAULT_TARGET = Path("/media/jcole75/Acer/arc2026-models/nvarc/qwen3_4b_grids15_sft139")
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Download the NVARC model from Kaggle.")
+    parser.add_argument(
+        "--model-instance-version",
+        default=DEFAULT_MODEL_INSTANCE_VERSION,
+        help="Kaggle model instance version, e.g. owner/model/Transformers/bfloat16/1.",
+    )
     parser.add_argument("--target", default=str(DEFAULT_TARGET), help="Target directory for the extracted model files.")
     parser.add_argument("--force", action="store_true", help="Force re-download even if the tarball already exists.")
     parser.add_argument("--skip-extract", action="store_true", help="Download only; do not extract the archive.")
@@ -47,12 +52,14 @@ def main() -> int:
     args = parse_args()
     target = Path(args.target).expanduser().resolve()
     target.mkdir(parents=True, exist_ok=True)
+    model_slug = args.model_instance_version.split("/", 2)[1]
 
     usage = shutil.disk_usage(target)
+    print(f"Model: {args.model_instance_version}")
     print(f"Target: {target}")
     print(f"Free space: {usage.free / (1024 ** 3):.2f} GiB")
 
-    archive_path = target / "qwen3_4b_grids15_sft139.tar.gz"
+    archive_path = target / f"{model_slug}.tar.gz"
     if args.force or not archive_path.exists():
         cmd = [
             "kaggle",
@@ -60,7 +67,7 @@ def main() -> int:
             "instances",
             "versions",
             "download",
-            MODEL_INSTANCE_VERSION,
+            args.model_instance_version,
             "-p",
             str(target),
         ]

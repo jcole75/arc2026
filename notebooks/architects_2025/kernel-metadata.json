@@ -1,0 +1,28 @@
+{
+  "id": "ironbar/the-architects-single-task-ttt",
+  "id_no": 80400647,
+  "title": "The architects single task TTT",
+  "code_file": "the-architects-single-task-ttt.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": false,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "keywords": [],
+  "dataset_sources": [
+    "ironbar/the-architects",
+    "dfranzen/unsloth-2024-9-post4"
+  ],
+  "kernel_sources": [
+    "ironbar/making-wheels-of-necessary-packages-for-vllm"
+  ],
+  "competition_sources": [
+    "arc-prize-2025"
+  ],
+  "model_sources": [
+    "dfranzen/wb55l_nemomini_fulleval/Transformers/default/1"
+  ],
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:d5f66652dfa098a9521987ed589d1c7791b33008c97533fe0ddfc3182d7daad0",
+  "machine_shape": "NvidiaL4"
+}

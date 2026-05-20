@@ -101,3 +101,23 @@ def test_codet5_small_nvarc_pretrain_config_uses_converted_corpus(monkeypatch):
         "/kaggle/input/codet5-small",
         "/kaggle/input/codet5_small",
     }
+
+
+def test_t5gemma2_270m_nvarc_pretrain_config_uses_legacy_file(monkeypatch):
+    monkeypatch.delenv("T5GEMMA2_270M_MODEL_PATH", raising=False)
+    monkeypatch.delenv("T5GEMMA2_270M_NVARC_PRETRAIN_FILE", raising=False)
+    monkeypatch.delenv("T5GEMMA2_270M_NVARC_PRETRAIN_SAMPLE_MODE", raising=False)
+    monkeypatch.delenv("T5GEMMA2_270M_NVARC_PRETRAIN_SUBDIR", raising=False)
+
+    module = importlib.import_module("src.modules.config.model_configs.t5gemma2_270m_nvarc_pretrain")
+    module = importlib.reload(module)
+
+    training_cfg = module.MODEL_CONFIG["training"]
+    inference_cfg = module.MODEL_CONFIG["inference"]
+    assert module.MODEL_PATH == "google/t5gemma-2-270m-270m"
+    assert module.MODEL_CONFIG["general"]["prompt_format"] == "legacy"
+    assert training_cfg["pretrain_dir"] is None
+    assert training_cfg["pretrain_file"] == "data/pretraining/nvarc_augmented_codet5/nvarc_training.jsonl.gz"
+    assert training_cfg["pretraining_sample_mode"] == "reservoir"
+    assert training_cfg["save_adapter_only"] is True
+    assert inference_cfg["generation_use_cache"] is False

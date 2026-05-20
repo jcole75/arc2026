@@ -61,6 +61,30 @@ def _parse_group_size_list(raw: str) -> list[int | None]:
     return parsed
 
 
+def _parse_rerank_score_mode_list(raw: str) -> list[str]:
+    aliases = {
+        "full": "full",
+        "legacy": "full",
+        "model": "full",
+        "generation": "generation",
+        "generated": "generation",
+        "reuse_generation": "generation",
+        "reuse_inference": "generation",
+        "observed": "generation",
+        "beam": "generation",
+        "fast": "generation",
+    }
+    parsed: list[str] = []
+    for value in _parse_csv_list(raw, str):
+        normalized = aliases.get(value.strip().lower())
+        if normalized is None:
+            raise ValueError(
+                f"Unsupported rerank score mode '{value}'. Expected one of: full, generation."
+            )
+        parsed.append(normalized)
+    return parsed
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="NVARC Qwen notebook-global vLLM mode grid search")
     parser.add_argument("--dry-run", action="store_true", help="Show combinations without running them")
@@ -123,6 +147,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Batch size for notebook rerank scoring calls.",
     )
     parser.add_argument(
+        "--rerank-score-modes",
+        default="full,generation",
+        help="Comma-separated KGmon score modes to sweep for rerank mode: full,generation.",
+    )
+    parser.add_argument(
         "--max-seq-length",
         type=int,
         default=4096,
@@ -152,6 +181,7 @@ from src.modules.config.grid_search import GRID_ZIP_KEY
 def setup_grid(args: argparse.Namespace) -> None:
     group_sizes = _parse_group_size_list(args.group_sizes)
     modes = _parse_mode_list(args.modes)
+    rerank_score_modes = _parse_rerank_score_mode_list(args.rerank_score_modes)
 
     specs = []
     for mode in modes:
@@ -162,17 +192,20 @@ def setup_grid(args: argparse.Namespace) -> None:
                     "rerank_enabled": False,
                     "selection_algorithm": "score_beam_only_probmul_3",
                     "rerank_candidates": max(1, int(args.num_guesses)),
+                    "rerank_score_mode": "none",
                 }
             )
         else:
-            specs.append(
-                {
-                    "backend": "vllm",
-                    "rerank_enabled": True,
-                    "selection_algorithm": "score_kgmon",
-                    "rerank_candidates": max(int(args.rerank_candidates), int(args.num_guesses)),
-                }
-            )
+            for rerank_score_mode in rerank_score_modes:
+                specs.append(
+                    {
+                        "backend": "vllm",
+                        "rerank_enabled": True,
+                        "selection_algorithm": "score_kgmon",
+                        "rerank_candidates": max(int(args.rerank_candidates), int(args.num_guesses)),
+                        "rerank_score_mode": rerank_score_mode,
+                    }
+                )
 
     for model_path, settings in CFG.MODEL_SETTINGS.items():
         print(f"Setting up notebook vLLM grid for model: {model_path}")
@@ -204,6 +237,7 @@ def setup_grid(args: argparse.Namespace) -> None:
         inference["nvarc_notebook_rerank_enabled"] = [spec["rerank_enabled"] for spec in specs]
         inference["nvarc_notebook_selection_algorithm"] = [spec["selection_algorithm"] for spec in specs]
         inference["nvarc_notebook_rerank_candidates"] = [spec["rerank_candidates"] for spec in specs]
+        inference["nvarc_notebook_rerank_score_mode"] = [spec["rerank_score_mode"] for spec in specs]
         inference["nvarc_notebook_num_guesses"] = int(args.num_guesses)
         inference["nvarc_notebook_rerank_aug_limit"] = int(args.rerank_aug_limit)
         inference["nvarc_notebook_rerank_score_batch_size"] = int(args.rerank_score_batch_size)
@@ -216,6 +250,7 @@ def setup_grid(args: argparse.Namespace) -> None:
                 "inference.nvarc_notebook_rerank_enabled",
                 "inference.nvarc_notebook_selection_algorithm",
                 "inference.nvarc_notebook_rerank_candidates",
+                "inference.nvarc_notebook_rerank_score_mode",
             ]
         ]
 
@@ -260,10 +295,15 @@ def _combo_label(combo: dict[str, object]) -> str:
         "inference.nvarc_notebook_rerank_score_batch_size",
         inference_cfg.get("nvarc_notebook_rerank_score_batch_size", 16),
     )
+    rerank_score_mode = params.get(
+        "inference.nvarc_notebook_rerank_score_mode",
+        inference_cfg.get("nvarc_notebook_rerank_score_mode", "full"),
+    )
     mode_label = "raw_vllm" if not rerank_enabled else "nvarc_rerank"
     return (
         f"notebook_runner | backend={backend} | mode={mode_label} | scope={group_label}"
         f" | selection={selection_algorithm} | rerank_candidates={rerank_candidates}"
+        f" | rerank_score_mode={rerank_score_mode}"
         f" | rerank_aug_limit={rerank_aug_limit or 'all'} | rerank_score_batch={rerank_score_batch_size}"
     )
 
@@ -280,7 +320,8 @@ def main() -> None:
         f"num_tasks={ARGS.num_tasks}, sample_seed={ARGS.sample_seed}, "
         f"ttt_items={ARGS.ttt_items}, inference_items={ARGS.inference_items}, "
         f"max_seq_length={ARGS.max_seq_length}, rerank_aug_limit={ARGS.rerank_aug_limit}, "
-        f"rerank_score_batch_size={ARGS.rerank_score_batch_size}"
+        f"rerank_score_batch_size={ARGS.rerank_score_batch_size}, "
+        f"rerank_score_modes={ARGS.rerank_score_modes}"
     )
 
     setup_grid(ARGS)

@@ -23,6 +23,8 @@ import os
 import sys
 import time
 import traceback
+from pathlib import Path
+from typing import Iterable
 from typing import Any
 
 from .modules import config as config_mod
@@ -47,6 +49,250 @@ def _format_run_title(template: str, metadata: dict[str, Any]) -> str:
         return template.format_map(_RunTitleSafeDict(metadata))
     except Exception:
         return template
+
+
+def _json_signature(value: Any) -> str:
+    try:
+        return json.dumps(value, sort_keys=True, ensure_ascii=True)
+    except Exception:
+        return repr(value)
+
+
+def _parameters_signature(parameters: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    return tuple(sorted((str(k), _json_signature(v)) for k, v in parameters.items()))
+
+
+def _load_report_rows(report_path: str) -> list[dict[str, Any]]:
+    path = Path(report_path)
+    if not path.exists():
+        raise FileNotFoundError(f"Resume report not found: {report_path}")
+    if path.suffix.lower() not in {".json"}:
+        raise ValueError(f"Only JSON report files are supported for resume mode: {report_path}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"Invalid report format in {report_path}: expected JSON object")
+    rows = data.get("combinations")
+    if rows is None:
+        raise ValueError(f"Invalid report format in {report_path}: missing 'combinations'")
+    if not isinstance(rows, list):
+        raise ValueError(f"Invalid report format in {report_path}: 'combinations' must be a list")
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def _coerce_status_filter(raw: str | None) -> set[str] | None:
+    if raw is None:
+        return None
+    statuses = set()
+    for status in raw.split(","):
+        value = status.strip().lower()
+        if value:
+            statuses.add(value)
+    return statuses or None
+
+
+def _coerce_int(value: Any, default: int) -> int:
+    try:
+        return int(value)
+    except Exception:
+        return default
+
+
+def _coerce_filter_value(raw: str) -> Any:
+    trimmed = raw.strip()
+    if not trimmed:
+        return ""
+    lowered = trimmed.lower()
+    if lowered in {"true", "false", "null", "none"}:
+        if lowered == "true":
+            return True
+        if lowered == "false":
+            return False
+        return None
+
+    if trimmed[0] in "[{\"" or trimmed.isdigit() or (trimmed[0] in "+-" and trimmed[1:].isdigit()):
+        try:
+            return json.loads(trimmed)
+        except Exception:
+            pass
+
+    try:
+        return int(trimmed)
+    except Exception:
+        pass
+
+    try:
+        return float(trimmed)
+    except Exception:
+        return trimmed
+
+
+def _parse_parameter_filters(raw: str | None) -> dict[str, Any]:
+    if raw is None:
+        return {}
+    filters: dict[str, Any] = {}
+    for token in str(raw).split(","):
+        value = token.strip()
+        if not value:
+            continue
+        if "=" not in value:
+            raise ValueError(f"Invalid --resume-parameter-filter token '{value}'. Expected key=value.")
+        key, raw_value = value.split("=", 1)
+        key = key.strip()
+        if not key:
+            raise ValueError(f"Invalid --resume-parameter-filter token '{value}'. Key cannot be empty.")
+        filters[key] = _coerce_filter_value(raw_value)
+    return filters
+
+
+def _row_matches_filters(row: dict[str, Any], parameter_filters: dict[str, Any]) -> bool:
+    if not parameter_filters:
+        return True
+    parameters = row.get("parameters_used")
+    if not isinstance(parameters, dict):
+        return False
+    for key, expected in parameter_filters.items():
+        if key not in parameters:
+            return False
+        if _json_signature(parameters[key]) != _json_signature(expected):
+            return False
+    return True
+
+
+def _parse_int_list(raw: str | None) -> list[int]:
+    if raw is None:
+        return []
+    values: list[int] = []
+    for item in raw.split(","):
+        token = item.strip()
+        if not token:
+            continue
+        values.append(int(token))
+    return values
+
+
+def _iter_model_target_paths(model_settings: dict[str, Any]) -> Iterable[str]:
+    for model_path in list(model_settings.keys()):
+        if isinstance(model_settings.get(model_path), dict):
+            yield model_path
+
+
+def _set_nested(node: dict[str, Any], key_path: list[str], value: Any) -> None:
+    current = node
+    for part in key_path[:-1]:
+        if part not in current or not isinstance(current[part], dict):
+            current[part] = {}
+        current = current[part]
+    current[key_path[-1]] = value
+
+
+def _apply_flat_parameters(
+    model_settings: dict[str, Any],
+    augmentation_config: dict[str, Any],
+    parameters: dict[str, Any],
+) -> None:
+    for full_key, value in parameters.items():
+        parts = str(full_key).split(".")
+        if len(parts) < 2:
+            continue
+        root = parts[0]
+        remainder = parts[1:]
+        applied = False
+        for model_path in _iter_model_target_paths(model_settings):
+            model_cfg = model_settings[model_path]
+            if not isinstance(model_cfg, dict):
+                continue
+            if root in model_cfg:
+                _set_nested(model_cfg, [root] + remainder, value)
+                applied = True
+        if not applied and isinstance(augmentation_config, dict) and root in augmentation_config:
+            section = augmentation_config[root]
+            if not isinstance(section, dict):
+                section = {}
+                augmentation_config[root] = section
+            _set_nested(augmentation_config, [root] + remainder, value)
+
+
+def _select_rows_from_report(
+    rows: list[dict[str, Any]],
+    *,
+    resume_last: int | None,
+    resume_run_ids: str | None,
+    resume_parameter_filters: dict[str, Any],
+    resume_statuses: set[str] | None,
+    resume_base_combination_ids: list[int] | None,
+    resume_indices: list[int] | None,
+) -> list[dict[str, Any]]:
+    selected = list(rows)
+    if resume_last is not None:
+        if resume_last <= 0:
+            raise ValueError("--resume-last must be > 0")
+        selected = selected[-resume_last:]
+    elif resume_run_ids:
+        wanted = {token.strip() for token in resume_run_ids.split(",") if token.strip()}
+        selected = [row for row in selected if str(row.get("run_id")).strip() in wanted]
+    elif resume_base_combination_ids:
+        wanted = set(resume_base_combination_ids)
+        selected = [row for row in selected if int(row.get("base_combination_id", -1)) in wanted]
+    elif resume_indices:
+        wanted = set(resume_indices)
+        selected = [row for idx, row in enumerate(rows) if idx in wanted or row.get("combination_id") in wanted]
+
+    if resume_statuses:
+        selected = [row for row in selected if str(row.get("status", "")).lower() in resume_statuses]
+
+    if resume_parameter_filters:
+        selected = [row for row in selected if _row_matches_filters(row, resume_parameter_filters)]
+
+    return selected
+
+
+def _select_combinations_for_resume(
+    combined: list[dict[str, Any]],
+    rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    signature_to_combo: dict[tuple[tuple[str, str], ...], list[dict[str, Any]]] = {}
+    for combo in combined:
+        signature = _parameters_signature(combo.get("parameters_used", {}))
+        signature_to_combo.setdefault(signature, []).append(combo)
+
+    default_model_settings = copy.deepcopy(config_mod.MODEL_SETTINGS)
+    default_aug = copy.deepcopy(config_mod.AUGMENTATION_CONFIG)
+
+    out: list[dict[str, Any]] = []
+    for run_index, row in enumerate(rows):
+        parameters = row.get("parameters_used", {})
+        if not isinstance(parameters, dict):
+            parameters = {}
+
+        if not parameters:
+            signature = ()
+        else:
+            signature = _parameters_signature(parameters)
+
+        source = signature_to_combo.get(signature)
+        if source:
+            combo = source[0]
+            model_settings = copy.deepcopy(combo["model_settings"])
+            augmentation_config = copy.deepcopy(combo.get("augmentation_config", {}))
+            base_combo_id = _coerce_int(combo.get("combination_id", 0), 0)
+        else:
+            model_settings = copy.deepcopy(default_model_settings)
+            augmentation_config = copy.deepcopy(default_aug)
+            _apply_flat_parameters(model_settings, augmentation_config, parameters)
+            base_combo_id = _coerce_int(row.get("base_combination_id", row.get("combination_id")), 0)
+
+        out.append(
+            {
+                "combination_id": _coerce_int(row.get("combination_id"), base_combo_id),
+                "base_combination_id": _coerce_int(row.get("base_combination_id"), base_combo_id),
+                "model_settings": model_settings,
+                "augmentation_config": augmentation_config,
+                "parameters_used": parameters,
+                "source_run_id": row.get("run_id"),
+                "source_run_index": run_index,
+            }
+        )
+    return out
 
 
 def _reset_runtime_state_for_grid_search() -> None:
@@ -287,6 +533,12 @@ def main():
     )
     ap.add_argument("--max-combinations", type=int, default=None, help="Limit number of combinations")
     ap.add_argument(
+        "--combination-indices",
+        type=str,
+        default=None,
+        help="Comma-separated zero-based combination ids to run after grid expansion.",
+    )
+    ap.add_argument(
         "--repeat",
         type=int,
         default=1,
@@ -304,6 +556,54 @@ def main():
         type=str,
         default="Implicit Grid Search",
         help="Title for the grid search report",
+    )
+    ap.add_argument(
+        "--resume-report",
+        type=str,
+        default=None,
+        help="Path to a previous implicit-grid report JSON file to replay specific rows.",
+    )
+    ap.add_argument(
+        "--resume-last",
+        type=int,
+        default=None,
+        help="Replay only the last N rows from --resume-report.",
+    )
+    ap.add_argument(
+        "--resume-run-ids",
+        type=str,
+        default=None,
+        help="Comma-separated source run_id values to replay from --resume-report.",
+    )
+    ap.add_argument(
+        "--resume-parameter-filters",
+        type=str,
+        default=None,
+        help=(
+            "Comma-separated key=value filters for rows in --resume-report (e.g. "
+            "ensembling.use_distinct_ensemble_items=False)."
+        ),
+    )
+    ap.add_argument(
+        "--resume-status",
+        type=str,
+        default=None,
+        help="Comma-separated statuses to include when replaying rows (e.g. failed).",
+    )
+    ap.add_argument(
+        "--resume-base-combination-ids",
+        type=str,
+        default=None,
+        help="Comma-separated base_combination_id values from the source report to replay.",
+    )
+    ap.add_argument(
+        "--resume-indices",
+        type=str,
+        default=None,
+        help=(
+            "Comma-separated zero-based row indices from the source report to replay. "
+            "Useful for repeating specific rows."
+        ),
     )
     args = ap.parse_args()
 
@@ -330,8 +630,30 @@ def main():
                 }
             )
 
+    selected_combination_indices = _parse_int_list(args.combination_indices)
+    if selected_combination_indices:
+        wanted = set(selected_combination_indices)
+        combined = [combo for combo in combined if int(combo.get("combination_id", -1)) in wanted]
+        if not combined:
+            raise ValueError(f"No combinations matched --combination-indices={args.combination_indices}")
+
     if args.max_combinations is not None:
         combined = combined[: args.max_combinations]
+    if args.resume_report is not None:
+        rows = _load_report_rows(args.resume_report)
+        selected_rows = _select_rows_from_report(
+            rows,
+            resume_last=args.resume_last,
+            resume_run_ids=args.resume_run_ids,
+            resume_parameter_filters=_parse_parameter_filters(args.resume_parameter_filters),
+            resume_statuses=_coerce_status_filter(args.resume_status),
+            resume_base_combination_ids=_parse_int_list(args.resume_base_combination_ids),
+            resume_indices=_parse_int_list(args.resume_indices),
+        )
+        if not selected_rows:
+            raise ValueError("No rows matched resume filters.")
+        print(f"▶ Resume mode active: replaying {len(selected_rows)} row(s) from {args.resume_report}")
+        combined = _select_combinations_for_resume(combined, selected_rows)
 
     run_id = time.strftime("%Y%m%d_%H%M%S")
     repeat_count = args.repeat
@@ -394,6 +716,8 @@ def main():
                 combo["model_settings"], run_id_for_combo, combo["augmentation_config"], run_title=run_title_override
             )
             run_meta["parameters_used"] = params_used
+            if combo.get("source_run_id") is not None:
+                run_meta["source_run_id"] = combo["source_run_id"]
             if run_title_override and not run_meta.get("run_title"):
                 run_meta["run_title"] = run_title_override
             run_meta["base_combination_id"] = cid

@@ -13,6 +13,7 @@ except Exception:  # pragma: no cover - defensive import guard
 from .pretraining_data import (
     PretrainingDataError,
     read_records_from_path,
+    sample_file_records,
     sample_directory_records,
 )
 
@@ -284,21 +285,32 @@ def load_pretraining_records(
         file_path = _resolve_path(pretrain_file)
         if not file_path:
             raise PretrainingLoadError(f"Configured pretraining file not found: {pretrain_file}")
+        sample_mode = str(
+            training_cfg.get("pretraining_sample_mode")
+            or _env_lookup("PRETRAINING_SAMPLE_MODE")
+            or "reservoir"
+        ).strip().lower()
         try:
-            records = read_records_from_path(file_path, None)
+            if sample_mode in {"head", "first", "prefix"}:
+                records = read_records_from_path(file_path, record_limit)
+                rng.shuffle(records)
+                detail = {
+                    "source": "pretrain_file",
+                    "file": str(file_path),
+                    "records_requested": record_limit or len(records),
+                    "records_loaded": len(records),
+                    "sample_mode": "head",
+                }
+            else:
+                records, file_detail = sample_file_records(file_path, record_limit, rng=rng, verbose=verbose)
+                detail = {
+                    "source": "pretrain_file",
+                    **file_detail,
+                }
         except PretrainingDataError as exc:
             raise PretrainingLoadError(str(exc)) from exc
         if not records:
             raise PretrainingLoadError(f"No usable pretraining records found in file: {file_path}")
-        rng.shuffle(records)
-        if record_limit is not None:
-            records = records[:record_limit]
-        meta = {
-            "source": "pretrain_file",
-            "file": str(file_path),
-            "records_requested": record_limit or len(records),
-            "records_loaded": len(records),
-        }
-        return records, meta
+        return records, detail
 
     raise PretrainingLoadError("Config does not specify a pretraining source.")

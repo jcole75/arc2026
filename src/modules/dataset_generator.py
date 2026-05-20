@@ -65,6 +65,27 @@ def get_token_count_estimate(text: str, tokenizer=None) -> int:
     return max(1, int(len(text.split()) * 1.3))
 
 
+def _positive_int_or_none(value: Any) -> int | None:
+    try:
+        parsed = int(value)
+    except Exception:
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _limit_task_support_examples(task: dict, max_support_pairs: int | None) -> tuple[dict, int]:
+    """Return a prompt task with at most max_support_pairs training examples."""
+    limit = _positive_int_or_none(max_support_pairs)
+    if limit is None or not isinstance(task, dict):
+        return task, 0
+    train_examples = task.get("train", [])
+    if not isinstance(train_examples, list) or len(train_examples) <= limit:
+        return task, 0
+    limited_task = dict(task)
+    limited_task["train"] = list(train_examples[:limit])
+    return limited_task, len(train_examples) - limit
+
+
 def _prepare_prompt_task(
     task: dict,
     *,
@@ -393,6 +414,7 @@ def _build_nvarc_notebook_ttt_items(
                         "prompt": formatted_prompt,
                         "target": target_str,
                         "task_key": task_key,
+                        "prompt_task": working_task,
                         "augmentation": {
                             "type": "nvarc_notebook_ttt",
                             "variant": int(variant_idx),
@@ -453,14 +475,26 @@ def make_datasets(
     training_settings: dict[str, Any] = {}
     inference_settings: dict[str, Any] = {}
     nvarc_use_notebook_aug_counts = False
-    nvarc_train_augs = 8
+    nvarc_train_augs = 16
     nvarc_eval_augs = 2
+    nvarc_ttt_dataset_mode = "leave_one_out"
+    max_ttt_support_pairs: int | None = None
+    max_inference_support_pairs: int | None = None
     if model_path:
         try:
             model_settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
             general_settings = model_settings.get("general", {}) or {}
             training_settings = model_settings.get("training", {}) or {}
             inference_settings = model_settings.get("inference", {}) or {}
+            max_ttt_support_pairs = _positive_int_or_none(
+                training_settings.get("max_support_pairs", general_settings.get("max_support_pairs"))
+            )
+            max_inference_support_pairs = _positive_int_or_none(
+                inference_settings.get(
+                    "max_support_pairs",
+                    general_settings.get("max_support_pairs", max_ttt_support_pairs),
+                )
+            )
             prompt_settings = general_settings.get("prompt_settings") or {}
             prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
             prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or prompt_general_prefix)
@@ -473,9 +507,12 @@ def make_datasets(
                     )
                 )
                 try:
-                    nvarc_train_augs = max(1, int(training_settings.get("nvarc_notebook_train_augs", 8) or 8))
+                    nvarc_train_augs = max(1, int(training_settings.get("nvarc_notebook_train_augs", 16) or 16))
                 except Exception:
-                    nvarc_train_augs = 8
+                    nvarc_train_augs = 16
+                nvarc_ttt_dataset_mode = str(
+                    training_settings.get("nvarc_notebook_ttt_dataset_mode") or "leave_one_out"
+                ).strip().lower().replace("-", "_")
                 try:
                     nvarc_eval_augs = max(1, int(inference_settings.get("nvarc_notebook_eval_augs", 2) or 2))
                 except Exception:
@@ -484,6 +521,8 @@ def make_datasets(
             prompt_general_prefix = ""
             prompt_refine_prefix = ""
             prompt_style = "legacy"
+            max_ttt_support_pairs = None
+            max_inference_support_pairs = None
 
     def _count_valid_nvarc_train_examples(task: dict[str, Any] | None) -> int:
         if not isinstance(task, dict):
@@ -496,6 +535,10 @@ def make_datasets(
 
     def _estimate_nvarc_notebook_ttt_total(task: dict[str, Any] | None) -> int:
         valid_train_count = _count_valid_nvarc_train_examples(task)
+        if nvarc_ttt_dataset_mode in {"direct", "original", "task", "task_prompt", "full_prompt"}:
+            if valid_train_count < 1:
+                return 0
+            return 8 * max(1, nvarc_train_augs)
         if valid_train_count < 2:
             return 0
         return valid_train_count * 8 * max(1, nvarc_train_augs)
@@ -535,6 +578,10 @@ def make_datasets(
     ttt_trimmed_examples = 0
     inference_trimmed_prompts = 0
     inference_trimmed_examples = 0
+    ttt_support_limited_prompts = 0
+    ttt_support_limited_examples = 0
+    inference_support_limited_prompts = 0
+    inference_support_limited_examples = 0
 
     if not enable_token_filtering:
         debug_print("Token filtering completely disabled for this model.")
@@ -711,6 +758,13 @@ def make_datasets(
                                 "train": remaining_examples_for_prompt,
                                 "test": [{"input": held_out_example["input"]}],
                             }
+                            prompt_gen_task_dict, dropped_support_examples = _limit_task_support_examples(
+                                prompt_gen_task_dict,
+                                max_ttt_support_pairs,
+                            )
+                            if dropped_support_examples > 0:
+                                ttt_support_limited_prompts += 1
+                                ttt_support_limited_examples += dropped_support_examples
 
                             (
                                 prompt_gen_task_dict,
@@ -800,6 +854,7 @@ def make_datasets(
                                     "prompt": prompt_formatted,
                                     "target": target_str,
                                     "task_key": task_key,
+                                    "prompt_task": prompt_gen_task_dict,
                                     "augmentation": aug_info_cleaned,
                                 }
                             )
@@ -831,6 +886,13 @@ def make_datasets(
                 original_task = train_data.get(task_key)
                 if original_task is None:
                     continue
+                prompt_task, dropped_support_examples = _limit_task_support_examples(
+                    original_task,
+                    max_inference_support_pairs,
+                )
+                if dropped_support_examples > 0:
+                    inference_support_limited_prompts += 1
+                    inference_support_limited_examples += dropped_support_examples
 
                 # Create the prompt string for filtering
                 (
@@ -840,7 +902,7 @@ def make_datasets(
                     prompt_tokens,
                     trimmed_examples,
                 ) = _prepare_prompt_task(
-                    original_task,
+                    prompt_task,
                     prompt_style=prompt_style,
                     format_prompt=_format_prompt,
                     max_input_tokens=max_input_tokens,
@@ -992,6 +1054,13 @@ def make_datasets(
                         for aug_idx_loop, (aug, dec) in enumerate(
                             zip(augmented_task_dicts_list, decoder_descs_list, strict=False)
                         ):
+                            aug, dropped_support_examples = _limit_task_support_examples(
+                                aug,
+                                max_inference_support_pairs,
+                            )
+                            if dropped_support_examples > 0:
+                                inference_support_limited_prompts += 1
+                                inference_support_limited_examples += dropped_support_examples
                             (
                                 trimmed_aug,
                                 raw_prompt,
@@ -1117,6 +1186,21 @@ def make_datasets(
             "NVARC Prompt Trimming: "
             f"TTT {ttt_trimmed_prompts} prompt(s), {ttt_trimmed_examples} train example(s) dropped; "
             f"Inference {inference_trimmed_prompts} prompt(s), {inference_trimmed_examples} train example(s) dropped"
+        )
+
+    if (
+        max_ttt_support_pairs is not None
+        or max_inference_support_pairs is not None
+        or ttt_support_limited_prompts > 0
+        or inference_support_limited_prompts > 0
+    ):
+        print(
+            "Support Pair Limiting: "
+            f"TTT max={max_ttt_support_pairs or 'none'}, "
+            f"{ttt_support_limited_prompts} prompt(s), {ttt_support_limited_examples} train example(s) dropped; "
+            f"Inference max={max_inference_support_pairs or 'none'}, "
+            f"{inference_support_limited_prompts} prompt(s), "
+            f"{inference_support_limited_examples} train example(s) dropped"
         )
 
     from .config import DEBUG_MODE  # Re-import to ensure it's up-to-date

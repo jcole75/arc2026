@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from src.modules.pretraining_data import PretrainingDataError, sample_directory_records
+from src.modules.pretraining_data import PretrainingDataError, sample_directory_records, sample_file_records
 
 
 def _write_csv(path: Path, rows: list[dict[str, str]]) -> None:
@@ -59,7 +59,7 @@ def test_sample_directory_records_supports_csv_gz(tmp_path: Path) -> None:
     assert prompts <= {"flat_1", "flat_2", "gz_1", "gz_2"}
     assert meta["records_requested"] == 3
     assert meta["records_loaded"] == 3
-    assert meta["files_used"] == [str(flat), str(gz)]
+    assert meta["files_used"] == [str(gz), str(flat)]
 
 
 def test_sample_directory_records_respects_shuffled_file_order(tmp_path: Path) -> None:
@@ -98,3 +98,21 @@ def test_sample_directory_records_raises_when_empty(tmp_path: Path) -> None:
     directory.mkdir()
     with pytest.raises(PretrainingDataError):
         sample_directory_records(directory, limit=3)
+
+
+def test_sample_file_records_uses_bounded_reservoir_sampling(tmp_path: Path) -> None:
+    path = tmp_path / "records.jsonl.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        for idx in range(10):
+            handle.write(
+                f'{{"prompt": "p{idx}", "correct_answer": "a{idx}", "row": {idx}}}\n'
+            )
+
+    records, meta = sample_file_records(path, limit=3, rng=random.Random(123))
+
+    assert len(records) == 3
+    assert meta["records_requested"] == 3
+    assert meta["records_seen"] == 10
+    assert meta["records_loaded"] == 3
+    assert meta["sample_mode"] == "reservoir"
+    assert {record["prompt"] for record in records} <= {f"p{idx}" for idx in range(10)}

@@ -40,6 +40,8 @@ from .giotto import (
     is_giotto_enabled,
 )
 from .nvarc_notebook_runner import run_nvarc_notebook_subset
+from .architects_notebook_runner import run_architects_2025_subset
+from .architects_llada_runner import run_architects_llada_subset
 from .pretraining_loader import PretrainingLoadError, load_pretraining_records
 from .refine_utils import (
     build_refine_prompt,
@@ -60,7 +62,7 @@ from .scaling_utils import (
 )
 from .scoring import get_solutions_path, score_if_solutions_available
 from .session_logger import finalize_session_logger, get_session_logger, initialize_session_logger
-from .submission_handler import make_submission, make_submission_with_refinement
+from .submission_handler import make_submission, make_submission_with_consensus, make_submission_with_refinement
 from .transformations import apply_decoder_description
 
 
@@ -317,7 +319,17 @@ def _persist_submission_snapshot(state, all_task_keys_for_submission: list[str],
     if not all_task_keys_for_submission:
         return
     print(f"Updating submission ({reason})…")
-    make_submission(state.aggregated_predictions, all_task_keys_for_submission, config.SUBMISSION_PATH)
+    consensus_cfg = get_nested_setting("consensus_synthesis", "inference", default_value={})
+    if isinstance(consensus_cfg, dict) and consensus_cfg.get("enabled"):
+        make_submission_with_consensus(
+            state.aggregated_predictions,
+            all_task_keys_for_submission,
+            config.SUBMISSION_PATH,
+            consensus_settings=consensus_cfg,
+            solutions_path=get_solutions_path(config.DATA_PATH),
+        )
+    else:
+        make_submission(state.aggregated_predictions, all_task_keys_for_submission, config.SUBMISSION_PATH)
 
 
 def _record_runtime_error(
@@ -1782,6 +1794,19 @@ def build_inference_settings(model_settings: dict, model_path: str, airv_enabled
     general_settings = model_settings.get("general", {}) if isinstance(model_settings, dict) else {}
     if isinstance(general_settings, dict) and general_settings:
         settings["general_settings_override"] = copy.deepcopy(general_settings)
+        if settings.get("disable_unsloth_import"):
+            settings["general_settings_override"]["fast_backend"] = "transformers"
+        if "inference_load_in_4bit" in settings:
+            bnb_cfg = copy.deepcopy(settings["general_settings_override"].get("bitsandbytes") or {})
+            inference_load_in_4bit = bool(settings.get("inference_load_in_4bit"))
+            bnb_cfg["enabled"] = inference_load_in_4bit
+            bnb_cfg["load_in_4bit"] = inference_load_in_4bit
+            if not inference_load_in_4bit:
+                bnb_cfg["load_in_8bit"] = False
+                torch_dtype = str(settings.get("inference_torch_dtype") or "bfloat16").strip()
+                if torch_dtype:
+                    settings["general_settings_override"]["torch_dtype"] = torch_dtype
+            settings["general_settings_override"]["bitsandbytes"] = bnb_cfg
     prompt_format = str((general_settings or {}).get("prompt_format") or "legacy")
     settings["prompt_general_prefix"] = general_prefix
     settings["prompt_refine_prefix"] = refine_prefix
@@ -1812,6 +1837,7 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         "top_p",
         "temperature",
         "max_generation_length",
+        "generation_use_cache",
         "use_mixed_precision_inference",
         "use_diverse_beam_search",
         "diverse_num_groups",
@@ -1830,10 +1856,21 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         "dfs_min_prob_greedy",
         "dfs_max_expansions",
         "dfs_suppress_tokens",
+        "nvarc_notebook_dfs_fallback_mode",
         "nvarc_notebook_rerank_enabled",
         "nvarc_notebook_rerank_candidates",
         "nvarc_notebook_num_guesses",
+        "nvarc_notebook_rerank_emit_candidates",
         "nvarc_notebook_selection_algorithm",
+        "nvarc_notebook_rerank_score_mode",
+        "symbolic_filters",
+        "symbolic_filtering",
+        "symbolic_filters_enabled",
+        "symbolic_filters_fallback_enabled",
+        "symbolic_filter_rules",
+        "disable_unsloth_import",
+        "inference_load_in_4bit",
+        "inference_torch_dtype",
         "mc_dropout",
         "mc_dropout_enabled",
         "mc_dropout_passes",
@@ -2284,6 +2321,9 @@ def _process_augmentation(
     task_debug = _ensure_task_postprocess_debug(ctx.task_postprocess_debug, task_key)
     predecoded_grids = aug_res.get("predecoded_grids")
     if isinstance(predecoded_grids, list) and predecoded_grids:
+        candidate_metadata = aug_res.get("predecoded_candidate_metadata")
+        if not isinstance(candidate_metadata, list):
+            candidate_metadata = []
         final_grids: list[Any] = []
         for grid_idx, grid in enumerate(predecoded_grids):
             _increment_raw_counts(task_debug, state, counters)
@@ -2307,7 +2347,23 @@ def _process_augmentation(
                     )
                 continue
             _record_valid_prediction(task_debug, counters, state)
-            final_grids.append(copy.deepcopy(grid))
+            metadata = candidate_metadata[grid_idx] if grid_idx < len(candidate_metadata) else None
+            metadata = copy.deepcopy(metadata) if isinstance(metadata, dict) else {}
+            metadata.setdefault("model_basename", ctx.model_basename)
+            metadata.setdefault("source_model", ctx.model_basename)
+            metadata.setdefault("source", ctx.model_basename)
+            metadata.setdefault("model_idx", ctx.model_idx)
+            metadata.setdefault("run_idx", ctx.run_idx)
+            metadata.setdefault("selection_rank", grid_idx + 1)
+            metadata.setdefault("selection_score", 0.0)
+            metadata.setdefault("selection_algorithm", "predecoded_grid_order")
+            metadata.setdefault("effective_votes", 1)
+            final_grids.append(
+                {
+                    "final_decoded_grid": copy.deepcopy(grid),
+                    "candidate_metadata": metadata,
+                }
+            )
         return final_grids
 
     texts = aug_res.get("texts", [])
@@ -2406,7 +2462,20 @@ def _process_single_prediction(
         return []
 
     _record_valid_prediction(task_debug, counters, state)
-    return [final_grid]
+    return [
+        {
+            "final_decoded_grid": copy.deepcopy(final_grid),
+            "candidate_metadata": {
+                "model_basename": ctx.model_basename,
+                "model_idx": ctx.model_idx,
+                "run_idx": ctx.run_idx,
+                "selection_rank": text_idx + 1,
+                "selection_score": 0.0,
+                "selection_algorithm": "raw_generation_order",
+                "effective_votes": 1,
+            },
+        }
+    ]
 
 
 def _increment_raw_counts(task_debug: dict[str, Any], state: PostprocessState, counters: dict[str, Any]) -> None:
@@ -3847,7 +3916,7 @@ def _build_train_args(
             "tversky_alpha", "tversky_beta", "tversky_gamma", "ghm_bins", "ghm_momentum", "cb_beta",
             "poly_epsilon", "poly_degree", "eos_weight", "position_weight_scheme", "position_weight_max",
             "per_device_eval_batch_size", "pretraining_objective", "num_processes",
-            "pretraining_objective_settings",
+            "pretraining_objective_settings", "save_adapter_only", "save_optimizer",
         ] if mc.get(k, "training") is not None
     }
     settings_blob = args.get("pretraining_objective_settings")
@@ -4033,10 +4102,68 @@ def _make_ttt_and_infer_datasets(
     *,
     airv_enabled_for_run: bool,
 ) -> tuple[list, dict[str, Any], dict[str, Any]]:
+    target_ttt, target_inf = _resolve_ttt_and_inference_targets(
+        mc,
+        cur_run_keys,
+        airv_enabled_for_run=airv_enabled_for_run,
+    )
+
+    return _make_ttt_and_infer_datasets_with_targets(
+        mc,
+        all_task_data,
+        cur_run_keys,
+        target_ttt,
+        target_inf,
+        airv_enabled_for_run=airv_enabled_for_run,
+    )
+
+
+def _make_ttt_and_infer_datasets_with_targets(
+    mc: ModelContext,
+    all_task_data: dict[str, Any],
+    cur_run_keys: list[str],
+    target_ttt: int,
+    target_inf: int,
+    *,
+    airv_enabled_for_run: bool,
+) -> tuple[list, dict[str, Any], dict[str, Any]]:
+
     enable_tf = mc.get("enable_token_filtering", "general", True)
     max_in = mc.get("max_input_length", "general", 2048)
     max_tg = mc.get("max_target_length", "general", 512)
+    data_for_keys = {k: all_task_data[k] for k in cur_run_keys if k in all_task_data}
+    ttt_items, inf_data, ds_stats = make_datasets(
+        data_for_keys,
+        list(data_for_keys.keys()),
+        target_ttt,
+        target_inf,
+        max_in,
+        max_tg,
+        mc.model_path,
+        airv_enabled_for_model=airv_enabled_for_run,
+        enable_token_filtering=enable_tf,
+        power_sampling_cfg=mc.power_sampling_cfg,
+    )
+    return ttt_items, inf_data, ds_stats
 
+
+def _resolve_ensemble_pool_overage(mc: ModelContext) -> float:
+    raw_overage = mc.ensemble.get("ensemble_item_pool_overage", 2.0)
+    try:
+        overage = float(raw_overage)
+    except Exception:
+        return 2.0
+    if not math.isfinite(overage):
+        return 2.0
+    return max(1.0, overage)
+
+
+def _resolve_ttt_and_inference_targets(
+    mc: ModelContext,
+    cur_run_keys: list[str],
+    *,
+    airv_enabled_for_run: bool,
+) -> tuple[int, int]:
     need_ttt = mc.ttt_enabled
     target_ttt = mc.get("target_total_ttt_items", "training", 0) if need_ttt else 0
     target_inf = mc.get("target_total_inference_items", "inference", 0)
@@ -4056,26 +4183,238 @@ def _make_ttt_and_infer_datasets(
             if collect_total is not None and collect_total > 0 and collect_total != target_inf:
                 if cur_run_keys:
                     collect_total = max(int(collect_total), len(cur_run_keys))
-                print(
-                    f"[TTRL] Using {collect_total} inference items for candidate collection "
-                    f"(base target_total_inference_items={target_inf})."
-                )
                 target_inf = collect_total
+    return target_ttt, target_inf
 
-    data_for_keys = {k: all_task_data[k] for k in cur_run_keys if k in all_task_data}
-    ttt_items, inf_data, ds_stats = make_datasets(
-        data_for_keys,
-        list(data_for_keys.keys()),
-        target_ttt,
-        target_inf,
-        max_in,
-        max_tg,
-        mc.model_path,
-        airv_enabled_for_model=airv_enabled_for_run,
-        enable_token_filtering=enable_tf,
-        power_sampling_cfg=mc.power_sampling_cfg,
-    )
-    return ttt_items, inf_data, ds_stats
+
+def _stable_fingerprint(value: Any) -> str:
+    try:
+        return json.dumps(value, sort_keys=True, default=str)
+    except Exception:
+        return repr(value)
+
+
+def _dedupe_dict_items(items: list[Any]) -> list[Any]:
+    seen: set[str] = set()
+    unique_items: list[Any] = []
+    for item in items:
+        fingerprint = _stable_fingerprint(item)
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        unique_items.append(item)
+    return unique_items
+
+
+def _flatten_inference_payload(
+    inference_data: dict[str, Any],
+) -> list[tuple[str, Any, Any]]:
+    flat: list[tuple[str, Any, Any]] = []
+    for task_key, payload in inference_data.items():
+        tasks = payload.get("tasks", []) if isinstance(payload, dict) else []
+        decs = payload.get("decs", []) if isinstance(payload, dict) else []
+        for aug_task, dec in zip(tasks, decs, strict=False):
+            flat.append((task_key, aug_task, dec))
+    return flat
+
+
+def _dedupe_inference_payload(
+    entries: list[tuple[str, Any, Any]],
+) -> list[tuple[str, Any, Any]]:
+    seen: set[str] = set()
+    unique_entries: list[tuple[str, Any, Any]] = []
+    for task_key, aug_task, dec in entries:
+        fingerprint = _stable_fingerprint((task_key, aug_task, dec))
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        unique_entries.append((task_key, aug_task, dec))
+    return unique_entries
+
+
+def _split_without_replacement(
+    items: list[Any],
+    *,
+    run_count: int,
+    per_run_target: int,
+    rng: random.Random,
+) -> list[list[Any]]:
+    if run_count <= 0:
+        return []
+    if per_run_target <= 0:
+        return [[] for _ in range(run_count)]
+    needed = run_count * per_run_target
+    if not items:
+        return [[] for _ in range(run_count)]
+
+    indices = list(range(len(items)))
+    rng.shuffle(indices)
+    if needed > len(indices):
+        needed = len(indices)
+    selected_indices = indices[:needed]
+    splits: list[list[Any]] = [[] for _ in range(run_count)]
+    cursor = 0
+    for run_idx in range(run_count):
+        if cursor >= len(selected_indices):
+            break
+        take = min(per_run_target, len(selected_indices) - cursor)
+        run_indices = selected_indices[cursor : cursor + take]
+        cursor += take
+        splits[run_idx] = [items[i] for i in run_indices]
+    return splits
+
+
+def _rebuild_inference_payload(
+    all_task_data: dict[str, Any],
+    entries: list[tuple[str, Any, Any]],
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {}
+    for task_key, aug_task, dec in entries:
+        task_payload = payload.setdefault(task_key, {"tasks": [], "decs": [], "base_task": all_task_data.get(task_key)})
+        task_payload["tasks"].append(aug_task)
+        task_payload["decs"].append(dec)
+    return payload
+
+
+def _prepare_distinct_ensemble_run_payloads(
+    mc: ModelContext,
+    all_task_data: dict[str, Any],
+    run_plans: list[tuple[list[str], bool]],
+) -> list[tuple[list[Any], dict[str, Any], dict[str, Any]]]:
+    planned_runs = len(run_plans)
+    prepared: list[tuple[list[Any], dict[str, Any], dict[str, Any]]] = [([], {}, {}) for _ in range(planned_runs)]
+
+    if planned_runs == 0:
+        return prepared
+
+    run_targets: list[tuple[int, int]] = []
+    for cur_run_keys, airv_enabled_for_run in run_plans:
+        target_ttt, target_inf = _resolve_ttt_and_inference_targets(
+            mc,
+            cur_run_keys,
+            airv_enabled_for_run=airv_enabled_for_run,
+        )
+        run_targets.append((target_ttt, target_inf))
+
+    group_map: dict[tuple[tuple[str, ...], bool], list[int]] = {}
+    for run_idx, (cur_run_keys, airv_enabled_for_run) in enumerate(run_plans):
+        key_signature = tuple(sorted({k for k in cur_run_keys if k in all_task_data}))
+        group_map[(key_signature, bool(airv_enabled_for_run))] = group_map.get((key_signature, bool(airv_enabled_for_run)), []) + [
+            run_idx
+        ]
+
+    base_seed = _coerce_int(mc.get("seed", "training"), allow_zero=True) or 0
+    overage = _resolve_ensemble_pool_overage(mc)
+
+    for (key_signature, airv_enabled_for_group), run_indices in group_map.items():
+        run_count = len(run_indices)
+        if run_count == 0:
+            continue
+
+        if not key_signature:
+            for run_idx in run_indices:
+                prepared[run_idx] = ([], {}, {})
+            continue
+
+        ttt_targets = [run_targets[i][0] for i in run_indices]
+        inf_targets = [run_targets[i][1] for i in run_indices]
+        if not ttt_targets or not inf_targets:
+            for run_idx in run_indices:
+                prepared[run_idx] = ([], {}, {})
+            continue
+
+        target_ttt_per_run = max(ttt_targets)
+        target_inf_per_run = max(inf_targets)
+
+        if not all(v == ttt_targets[0] for v in ttt_targets):
+            print(
+                "[Distinct Ensemble] Inconsistent TTT targets within grouped runs; "
+                f"using max target {target_ttt_per_run}"
+            )
+        if not all(v == inf_targets[0] for v in inf_targets):
+            print(
+                "[Distinct Ensemble] Inconsistent inference targets within grouped runs; "
+                f"using max target {target_inf_per_run}"
+            )
+
+        total_ttt_target = target_ttt_per_run * run_count
+        total_inf_target = target_inf_per_run * run_count
+
+        if total_ttt_target <= 0 and total_inf_target <= 0:
+            for run_idx in run_indices:
+                prepared[run_idx] = ([], {}, {})
+            continue
+
+        data_for_keys = {k: all_task_data[k] for k in key_signature if k in all_task_data}
+        generation_ttt_target = int(math.ceil(total_ttt_target * overage)) if total_ttt_target > 0 else 0
+        generation_inf_target = int(math.ceil(total_inf_target * overage)) if total_inf_target > 0 else 0
+        if generation_ttt_target < total_ttt_target:
+            generation_ttt_target = total_ttt_target
+        if generation_inf_target < total_inf_target:
+            generation_inf_target = total_inf_target
+
+        signature_fingerprint = _stable_fingerprint(key_signature)
+        seed_value = base_seed + run_indices[0] + len(signature_fingerprint)
+        rng = random.Random(seed_value)
+
+        ttt_pool, inf_pool_data, ds_stats = _make_ttt_and_infer_datasets_with_targets(
+            mc,
+            data_for_keys,
+            list(key_signature),
+            generation_ttt_target,
+            generation_inf_target,
+            airv_enabled_for_run=airv_enabled_for_group,
+        )
+
+        if target_ttt_per_run > 0 and total_ttt_target > 0 and len(ttt_pool) < total_ttt_target:
+            print(
+                f"[Distinct Ensemble] Run-group has only {len(ttt_pool)} TTT items after generation; "
+                f"requested {total_ttt_target} (target per run={target_ttt_per_run})."
+            )
+
+        flat_inf_pool = _dedupe_inference_payload(_flatten_inference_payload(inf_pool_data))
+        ttt_pool = _dedupe_dict_items(ttt_pool)
+
+        if target_inf_per_run > 0 and total_inf_target > 0 and len(flat_inf_pool) < total_inf_target:
+            print(
+                f"[Distinct Ensemble] Run-group has only {len(flat_inf_pool)} inference payload entries after de-duplication; "
+                f"requested {total_inf_target} (target per run={target_inf_per_run})."
+            )
+
+        ttt_splits = _split_without_replacement(
+            ttt_pool,
+            run_count=run_count,
+            per_run_target=target_ttt_per_run,
+            rng=rng,
+        )
+        inf_splits = _split_without_replacement(
+            flat_inf_pool,
+            run_count=run_count,
+            per_run_target=target_inf_per_run,
+            rng=random.Random(seed_value + 97),
+        )
+
+        for split_pos, run_idx in enumerate(run_indices):
+            ttt_items = ttt_splits[split_pos] if split_pos < len(ttt_splits) else []
+            inf_payload = _rebuild_inference_payload(
+                all_task_data,
+                inf_splits[split_pos] if split_pos < len(inf_splits) else [],
+            )
+            prepared[run_idx] = (ttt_items, inf_payload, ds_stats)
+
+            if target_ttt_per_run > 0 and len(ttt_items) < target_ttt_per_run:
+                print(
+                    f"[Distinct Ensemble] Run {run_idx + 1} received only {len(ttt_items)} distinct TTT items "
+                    f"(target {target_ttt_per_run})."
+                )
+            if target_inf_per_run > 0 and sum(len(v.get("tasks", [])) for v in inf_payload.values()) < target_inf_per_run:
+                print(
+                    f"[Distinct Ensemble] Run {run_idx + 1} received only "
+                    f"{sum(len(v.get('tasks', [])) for v in inf_payload.values())} distinct inference items "
+                    f"(target {target_inf_per_run})."
+                )
+
+    return prepared
 
 
 def _prep_ttt_dataset(ttt_items) -> Any | None:
@@ -4083,6 +4422,554 @@ def _prep_ttt_dataset(ttt_items) -> Any | None:
         return None
     train_ds, _ = prep_ttt_dataset(ttt_items, config.TEST_SIZE)
     return train_ds if len(train_ds) > 0 else None
+
+
+def _paths_equivalent(path_a: str | None, path_b: str | None) -> bool:
+    if not path_a or not path_b:
+        return False
+    try:
+        return os.path.abspath(os.path.realpath(path_a)) == os.path.abspath(os.path.realpath(path_b))
+    except Exception:
+        return str(path_a) == str(path_b)
+
+
+def _resolve_safe_training_output_path(
+    source_model_path: str,
+    desired_output_path: str,
+    *,
+    phase_tag: str,
+) -> tuple[str, bool]:
+    if not _paths_equivalent(source_model_path, desired_output_path):
+        return desired_output_path, False
+    return f"{desired_output_path}_{phase_tag}_tmp", True
+
+
+def _finalize_training_output_path(output_path: str, desired_output_path: str) -> str:
+    if _paths_equivalent(output_path, desired_output_path):
+        return desired_output_path
+    if os.path.exists(desired_output_path):
+        cleanup_directories([desired_output_path])
+    parent = os.path.dirname(desired_output_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    shutil.move(output_path, desired_output_path)
+    return desired_output_path
+
+
+def _get_self_ttt_cfg(mc_or_settings: ModelContext | dict[str, Any]) -> dict[str, Any]:
+    settings = mc_or_settings.settings if isinstance(mc_or_settings, ModelContext) else mc_or_settings
+    if not isinstance(settings, dict):
+        return {}
+    training_cfg = settings.get("training")
+    if not isinstance(training_cfg, dict):
+        return {}
+    for key in ("self_ttt", "pre_ttt"):
+        cfg = training_cfg.get(key)
+        if isinstance(cfg, dict):
+            return cfg
+    return {}
+
+
+def _normalize_self_ttt_positions(raw_value: Any) -> set[str]:
+    if raw_value is None:
+        return set()
+    if isinstance(raw_value, (list, tuple, set)):
+        raw_tokens = [str(item).strip().lower() for item in raw_value if str(item).strip()]
+    else:
+        raw_tokens = re.split(r"[\s,|/+]+", str(raw_value).strip().lower())
+
+    normalized: set[str] = set()
+    for token in raw_tokens:
+        if not token:
+            continue
+        if token in {"both", "all"}:
+            normalized.update({"before", "after"})
+            continue
+        if token in {"pre", "before", "before_ttt", "before-ttt", "pre_ttt", "pre-ttt"}:
+            normalized.add("before")
+            continue
+        if token in {"post", "after", "after_ttt", "after-ttt", "post_ttt", "post-ttt"}:
+            normalized.add("after")
+    return normalized
+
+
+def _self_ttt_stage_enabled(self_ttt_cfg: dict[str, Any], stage: str) -> bool:
+    if not isinstance(self_ttt_cfg, dict) or not _truthy(self_ttt_cfg.get("enabled")):
+        return False
+    positions = _normalize_self_ttt_positions(self_ttt_cfg.get("position", "after"))
+    if not positions:
+        positions = {"after"}
+    return stage in positions
+
+
+def _resolve_self_ttt_target_total(self_ttt_cfg: dict[str, Any], num_tasks: int) -> int:
+    total_items = _coerce_int_value(self_ttt_cfg.get("target_total_items"))
+    items_per_task = _coerce_int_value(self_ttt_cfg.get("items_per_task"))
+    candidates: list[int] = []
+    if total_items is not None and total_items > 0:
+        candidates.append(int(total_items))
+    if items_per_task is not None and items_per_task > 0 and num_tasks > 0:
+        candidates.append(int(items_per_task) * int(num_tasks))
+    if not candidates:
+        return 0
+    return max(0, min(candidates))
+
+
+def _is_self_ttt_seed_item(item: Any) -> bool:
+    return (
+        isinstance(item, dict)
+        and isinstance(item.get("prompt"), str)
+        and bool(item.get("prompt", "").strip())
+        and isinstance(item.get("target"), str)
+        and bool(item.get("target", "").strip())
+        and isinstance(item.get("prompt_task"), dict)
+    )
+
+
+def _select_self_ttt_seed_items(
+    items: list[dict[str, Any]],
+    *,
+    target_total: int,
+    items_per_task: int | None,
+    rng: random.Random,
+) -> list[dict[str, Any]]:
+    if target_total <= 0 or not items:
+        return []
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        if not _is_self_ttt_seed_item(item):
+            continue
+        task_key = str(item.get("task_key") or "")
+        grouped.setdefault(task_key, []).append(item)
+
+    if not grouped:
+        return []
+
+    ordered_keys = list(grouped.keys())
+    rng.shuffle(ordered_keys)
+    for key in ordered_keys:
+        rng.shuffle(grouped[key])
+
+    selected: list[dict[str, Any]] = []
+    per_task_counts: dict[str, int] = {}
+    per_task_limit = None if items_per_task is None or items_per_task <= 0 else int(items_per_task)
+
+    while len(selected) < target_total:
+        progressed = False
+        for task_key in ordered_keys:
+            if len(selected) >= target_total:
+                break
+            if per_task_limit is not None and per_task_counts.get(task_key, 0) >= per_task_limit:
+                continue
+            bucket = grouped.get(task_key) or []
+            if not bucket:
+                continue
+            selected.append(bucket.pop())
+            per_task_counts[task_key] = per_task_counts.get(task_key, 0) + 1
+            progressed = True
+        if not progressed:
+            break
+    return selected
+
+
+def _prepare_self_ttt_seed_items(
+    mc: ModelContext,
+    all_task_data: dict[str, Any],
+    cur_run_keys: list[str],
+    existing_ttt_items: list[Any] | None,
+    *,
+    run_num: int,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    self_ttt_cfg = _get_self_ttt_cfg(mc)
+    target_total = _resolve_self_ttt_target_total(self_ttt_cfg, len(cur_run_keys))
+    items_per_task = _coerce_int_value(self_ttt_cfg.get("items_per_task"))
+    if target_total <= 0:
+        return [], {
+            "requested_items": 0,
+            "selected_items": 0,
+            "available_seed_items": 0,
+        }
+
+    seed_override = _coerce_int(self_ttt_cfg.get("seed"), allow_zero=True)
+    base_seed = _coerce_int(mc.get("seed", "training"), allow_zero=True) or 0
+    rng_seed = int(seed_override if seed_override is not None else base_seed + (run_num + 1) * 1009)
+
+    existing_pool = [
+        item
+        for item in _dedupe_dict_items(list(existing_ttt_items or []))
+        if _is_self_ttt_seed_item(item)
+    ]
+    selected = _select_self_ttt_seed_items(
+        existing_pool,
+        target_total=target_total,
+        items_per_task=items_per_task,
+        rng=random.Random(rng_seed),
+    )
+    if len(selected) >= target_total or not cur_run_keys:
+        return selected, {
+            "requested_items": target_total,
+            "selected_items": len(selected),
+            "available_seed_items": len(existing_pool),
+            "seed_items_source": "existing_ttt_items",
+        }
+
+    dedicated_target = target_total
+    if items_per_task is not None and items_per_task > 0 and cur_run_keys:
+        dedicated_target = max(dedicated_target, int(items_per_task) * len(cur_run_keys))
+
+    generated_pool, _unused_inf_data, generated_stats = _make_ttt_and_infer_datasets_with_targets(
+        mc,
+        all_task_data,
+        cur_run_keys,
+        dedicated_target,
+        0,
+        airv_enabled_for_run=False,
+    )
+    combined_pool = [
+        item
+        for item in _dedupe_dict_items(existing_pool + list(generated_pool or []))
+        if _is_self_ttt_seed_item(item)
+    ]
+    selected = _select_self_ttt_seed_items(
+        combined_pool,
+        target_total=target_total,
+        items_per_task=items_per_task,
+        rng=random.Random(rng_seed + 17),
+    )
+    return selected, {
+        "requested_items": target_total,
+        "selected_items": len(selected),
+        "available_seed_items": len(combined_pool),
+        "available_existing_seed_items": len(existing_pool),
+        "seed_items_source": "existing_plus_generated_ttt_items",
+        "generated_seed_stats": generated_stats,
+    }
+
+
+def _build_self_ttt_inference_payload(
+    seed_items: list[dict[str, Any]],
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    infer_payload: dict[str, Any] = {}
+    seed_map: dict[str, dict[str, Any]] = {}
+    for idx, item in enumerate(seed_items):
+        prompt_task = item.get("prompt_task")
+        if not isinstance(prompt_task, dict):
+            continue
+        pseudo_key = f"__self_ttt__{idx}"
+        infer_payload[pseudo_key] = {
+            "tasks": [prompt_task],
+            "decs": [{}],
+            "base_task": prompt_task,
+        }
+        seed_map[pseudo_key] = item
+    return infer_payload, seed_map
+
+
+def _candidate_text_matches_target(candidate_text: str, target_text: str) -> bool:
+    candidate_grid = output_to_grid(candidate_text)
+    target_grid = output_to_grid(target_text)
+    if candidate_grid is not None and target_grid is not None:
+        return candidate_grid == target_grid
+    return str(candidate_text).strip() == str(target_text).strip()
+
+
+def _select_self_ttt_label_from_candidates(
+    texts: list[str],
+    target_text: str,
+    *,
+    allow_incorrect_answers: bool,
+) -> tuple[str | None, bool]:
+    first_parseable: str | None = None
+    for text in texts or []:
+        candidate = "" if text is None else str(text)
+        if not candidate.strip():
+            continue
+        if _candidate_text_matches_target(candidate, target_text):
+            return candidate, True
+        if first_parseable is None and output_to_grid(candidate) is not None:
+            first_parseable = candidate
+    if allow_incorrect_answers and first_parseable is not None:
+        return first_parseable, False
+    return None, False
+
+
+def _normalize_self_ttt_label_source(raw_value: Any) -> str:
+    value = str(raw_value or "generated").strip().lower()
+    if value in {"target", "targets", "true", "truth", "ground_truth", "ground-truth", "gold", "oracle"}:
+        return "target"
+    return "generated"
+
+
+def _build_self_ttt_target_training_items(
+    seed_items: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    train_items: list[dict[str, Any]] = []
+    stats = {
+        "requested_items": len(seed_items),
+        "items_with_predictions": 0,
+        "kept_items": 0,
+        "correct_items": 0,
+        "incorrect_items": 0,
+        "skipped_no_predictions": 0,
+        "skipped_unusable_predictions": 0,
+        "label_source": "target",
+    }
+
+    for item in seed_items:
+        prompt = str(item.get("prompt") or "")
+        target_text = str(item.get("target") or "")
+        if not prompt.strip() or not target_text.strip():
+            stats["skipped_unusable_predictions"] += 1
+            continue
+        stats["kept_items"] += 1
+        stats["correct_items"] += 1
+        train_items.append(
+            {
+                "prompt": prompt,
+                "target": target_text,
+                "correct_answer": target_text,
+                "task_key": str(item.get("task_key") or ""),
+                "augmentation": item.get("augmentation"),
+                "self_ttt_label_correct": True,
+                "self_ttt_label_source": "target",
+            }
+        )
+
+    return train_items, stats
+
+
+def _build_self_ttt_training_items(
+    seed_map: dict[str, dict[str, Any]],
+    raw_pred: dict[str, Any],
+    *,
+    allow_incorrect_answers: bool,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    train_items: list[dict[str, Any]] = []
+    stats = {
+        "requested_items": len(seed_map),
+        "items_with_predictions": 0,
+        "kept_items": 0,
+        "correct_items": 0,
+        "incorrect_items": 0,
+        "skipped_no_predictions": 0,
+        "skipped_unusable_predictions": 0,
+        "label_source": "generated",
+    }
+
+    for pseudo_key, item in seed_map.items():
+        preds_for_item = raw_pred.get(pseudo_key) or []
+        if not preds_for_item or not isinstance(preds_for_item, list):
+            stats["skipped_no_predictions"] += 1
+            continue
+        aug_res = preds_for_item[0] if isinstance(preds_for_item[0], dict) else {}
+        texts = aug_res.get("texts") or []
+        if texts:
+            stats["items_with_predictions"] += 1
+        label_text, is_correct = _select_self_ttt_label_from_candidates(
+            texts,
+            str(item.get("target") or ""),
+            allow_incorrect_answers=allow_incorrect_answers,
+        )
+        if not label_text:
+            stats["skipped_unusable_predictions"] += 1
+            continue
+        stats["kept_items"] += 1
+        if is_correct:
+            stats["correct_items"] += 1
+        else:
+            stats["incorrect_items"] += 1
+        train_items.append(
+            {
+                "prompt": str(item.get("prompt") or ""),
+                "target": label_text,
+                "correct_answer": label_text,
+                "task_key": str(item.get("task_key") or ""),
+                "augmentation": item.get("augmentation"),
+                "self_ttt_label_correct": bool(is_correct),
+                "self_ttt_label_source": "generated",
+            }
+        )
+
+    return train_items, stats
+
+
+def _apply_self_ttt_train_overrides(args: dict[str, Any], self_ttt_cfg: dict[str, Any]) -> None:
+    override_pairs: list[tuple[str, str, Any]] = [
+        ("learning_rate", "learning_rate", _coerce_float_value),
+        ("weight_decay", "weight_decay", _coerce_float_value),
+        ("warmup_ratio", "warmup_ratio", _coerce_float_value),
+        ("num_train_epochs", "num_train_epochs", _coerce_int_value),
+        ("gradient_accumulation_steps", "gradient_accumulation_steps", _coerce_int_value),
+        ("train_batch_size", "per_device_train_batch_size", _coerce_int_value),
+        ("max_steps", "max_steps", _coerce_int_value),
+        ("logging_steps", "logging_steps", _coerce_int_value),
+    ]
+    for src_key, dest_key, coerce_fn in override_pairs:
+        raw_value = self_ttt_cfg.get(src_key)
+        if raw_value is None:
+            continue
+        resolved = coerce_fn(raw_value)
+        if resolved is None:
+            continue
+        args[dest_key] = resolved
+
+
+def _record_self_ttt_run_stats(run_stats: dict[str, Any], stage: str, info: dict[str, Any] | None) -> None:
+    if not isinstance(run_stats, dict) or not isinstance(info, dict):
+        return
+    prefix = f"self_ttt_{stage}_"
+    run_stats[prefix + "seed_items"] = int(info.get("selected_items") or 0)
+    run_stats[prefix + "requested_items"] = int(info.get("requested_items") or 0)
+    label_stats = info.get("label_stats") or {}
+    if isinstance(label_stats, dict):
+        run_stats[prefix + "train_items"] = int(label_stats.get("kept_items") or 0)
+        run_stats[prefix + "correct_items"] = int(label_stats.get("correct_items") or 0)
+        run_stats[prefix + "incorrect_items"] = int(label_stats.get("incorrect_items") or 0)
+        run_stats[prefix + "label_source"] = str(label_stats.get("label_source") or info.get("label_source") or "")
+    run_stats[prefix + "success"] = bool(info.get("success", False))
+
+
+def _run_self_ttt_stage(
+    mc: ModelContext,
+    runtime: RuntimeContext,
+    run_logger: RunLogger,
+    run_num: int,
+    *,
+    stage: str,
+    source_model_path: str,
+    desired_output_path: str,
+    all_task_data: dict[str, Any],
+    cur_run_keys: list[str],
+    existing_ttt_items: list[Any] | None,
+) -> tuple[bool, str, dict[str, Any]]:
+    self_ttt_cfg = _get_self_ttt_cfg(mc)
+    info: dict[str, Any] = {
+        "enabled": bool(_truthy(self_ttt_cfg.get("enabled"))),
+        "stage": stage,
+        "success": False,
+        "requested_items": 0,
+        "selected_items": 0,
+    }
+    if not _self_ttt_stage_enabled(self_ttt_cfg, stage):
+        return False, source_model_path, info
+
+    seed_items, seed_info = _prepare_self_ttt_seed_items(
+        mc,
+        all_task_data,
+        cur_run_keys,
+        existing_ttt_items,
+        run_num=run_num,
+    )
+    info.update(seed_info)
+    if not seed_items:
+        print(f"Self-TTT ({stage}) skipped: no eligible seed items.")
+        return False, source_model_path, info
+
+    allow_incorrect_answers = bool(self_ttt_cfg.get("allow_incorrect_answers", False))
+    label_source = _normalize_self_ttt_label_source(self_ttt_cfg.get("label_source", "generated"))
+    info["label_source"] = label_source
+    if label_source == "target":
+        print(
+            f"Running Self-TTT ({stage}) target-label control on {len(seed_items)} random item(s) "
+            f"(allow_incorrect_answers ignored)."
+        )
+        train_items, label_stats = _build_self_ttt_target_training_items(seed_items)
+    else:
+        infer_payload, seed_map = _build_self_ttt_inference_payload(seed_items)
+        if not infer_payload:
+            print(f"Self-TTT ({stage}) skipped: could not build inference payload.")
+            return False, source_model_path, info
+
+        print(
+            f"Running Self-TTT ({stage}) generation on {len(infer_payload)} item(s) "
+            f"(allow_incorrect_answers={allow_incorrect_answers})..."
+        )
+        raw_pred = _infer_for_payload(
+            source_model_path,
+            infer_payload,
+            mc,
+            runtime_budget_seconds=_runtime_budget_seconds(
+                runtime.start_time,
+                model_deadline=getattr(runtime, "current_model_deadline", None),
+            ),
+        )
+
+        train_items, label_stats = _build_self_ttt_training_items(
+            seed_map,
+            raw_pred,
+            allow_incorrect_answers=allow_incorrect_answers,
+        )
+    info["label_stats"] = label_stats
+    if not train_items:
+        print(f"Self-TTT ({stage}) skipped: {label_source} label source produced no usable items.")
+        return False, source_model_path, info
+
+    train_ds = _prep_ttt_dataset(train_items)
+    if not train_ds:
+        print(f"Self-TTT ({stage}) skipped: pseudo-labeled dataset is empty.")
+        return False, source_model_path, info
+
+    args = _build_train_args(
+        mc,
+        seed=int(time.time() * 1000) % 100000 + run_num + (0 if stage == "before" else 50_000),
+        enable_tf=mc.get("enable_token_filtering", "general", True),
+        phase="self_ttt",
+    )
+    _apply_self_ttt_train_overrides(args, self_ttt_cfg)
+    runtime_budget_seconds = _runtime_budget_seconds(
+        runtime.start_time,
+        model_deadline=getattr(runtime, "current_model_deadline", None),
+    )
+    if runtime_budget_seconds is not None:
+        args["runtime_budget_seconds"] = runtime_budget_seconds
+    save_default = self_ttt_cfg.get("save_steps", mc.get("save_steps", "training", None))
+    save_steps = _determine_save_steps(len(train_ds), args, save_default)
+    args.update({"save_steps": save_steps, "save_strategy": "steps"})
+    if hasattr(run_logger, "run_id"):
+        args["run_id"] = run_logger.run_id
+
+    allowed_columns = {"prompt", "correct_answer"}
+    extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
+    train_ds_core = train_ds.remove_columns(extra_columns) if extra_columns else train_ds
+    output_path, needs_promote = _resolve_safe_training_output_path(
+        source_model_path,
+        desired_output_path,
+        phase_tag=f"self_ttt_{stage}_run_{run_num + 1}",
+    )
+
+    try:
+        metrics = train_distributed(source_model_path, train_ds_core, output_path, args)
+        if not _directory_has_model_weights(output_path):
+            contents = os.listdir(output_path) if os.path.exists(output_path) else []
+            print(
+                f"Self-TTT ({stage}) completed without model weights at {output_path}. "
+                f"Files: {contents}"
+            )
+            if os.path.exists(output_path) and not _paths_equivalent(output_path, source_model_path):
+                cleanup_directories([output_path])
+            return False, source_model_path, info
+        final_output_path = (
+            _finalize_training_output_path(output_path, desired_output_path)
+            if needs_promote
+            else desired_output_path
+        )
+        info["success"] = True
+        info["metrics"] = metrics
+        info["output_path"] = final_output_path
+        print(
+            f"Self-TTT ({stage}) kept {label_stats.get('kept_items', 0)}/{label_stats.get('requested_items', 0)} "
+            f"{label_source} labels and wrote {final_output_path}"
+        )
+        return True, final_output_path, info
+    except Exception as exc:
+        print(f"Self-TTT ({stage}) failed for {mc.model_basename}: {exc}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        if os.path.exists(output_path) and not _paths_equivalent(output_path, source_model_path):
+            cleanup_directories([output_path])
+        return False, source_model_path, info
+    finally:
+        _safe_gpu_clear()
 
 
 def _maybe_apply_refine_training_to_ttt(ttt_items: list, model_path_for_config: str):
@@ -4826,10 +5713,15 @@ def _run_ttt_mini_lr_grid(
     base_lr: float,
     grid_cfg: dict[str, Any],
     candidates: list[float],
+    *,
+    source_model_path: str | None = None,
+    desired_output_path: str | None = None,
 ) -> tuple[bool, dict[str, Any] | None] | None:
     total = len(candidates)
     if total == 0:
         return None
+    source_model_path = source_model_path or mc.model_path
+    desired_output_path = desired_output_path or config.RELOAD_PATH
     max_steps_raw = grid_cfg.get("max_steps") or grid_cfg.get("train_steps") or grid_cfg.get("steps")
     max_steps_override = _coerce_int_value(max_steps_raw) if max_steps_raw is not None else None
     # Skip grid search if only the base learning rate is present
@@ -4852,7 +5744,7 @@ def _run_ttt_mini_lr_grid(
     print(f"⚙️  Mini LR grid will {mode_label} metric '{metric_keys[0]}' (fallback order preserved).")
     if max_steps_override is not None and max_steps_override > 0:
         print(f"⚙️  Mini LR grid limiting each trial to {max_steps_override} training step(s)")
-    base_reload_path = Path(config.RELOAD_PATH)
+    base_reload_path = Path(desired_output_path)
     trial_records: list[dict[str, Any]] = []
     best_info: dict[str, Any] | None = None
     interpolation_summary: dict[str, Any] | None = None
@@ -4879,7 +5771,7 @@ def _run_ttt_mini_lr_grid(
         status = "success"
         error_text = None
         try:
-            metrics = train_distributed(mc.model_path, train_ds, str(trial_dir), trial_args)
+            metrics = train_distributed(source_model_path, train_ds, str(trial_dir), trial_args)
             if isinstance(metrics, dict):
                 try:
                     available_metric_keys = sorted(str(k) for k in metrics.keys())
@@ -5132,10 +6024,21 @@ def _run_ttt_mini_lr_grid(
     return True, best_metrics, best_info, trial_records
 
 
-def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> tuple[bool, dict[str, Any] | None]:
+def _run_ttt(
+    mc: ModelContext,
+    runtime,
+    run_logger,
+    run_num: int,
+    train_ds,
+    *,
+    source_model_path: str | None = None,
+    desired_output_path: str | None = None,
+) -> tuple[bool, dict[str, Any] | None]:
     if not train_ds:
         print("TTT dataset empty. Skipping fine-tuning.", file=sys.stderr)
         return False, None
+    source_model_path = source_model_path or mc.model_path
+    desired_output_path = desired_output_path or config.RELOAD_PATH
     print(f"Starting TTT with {len(train_ds)} examples…")
     if mc.is_coda:
         _print_phase_marker(mc, "ttt")
@@ -5198,7 +6101,16 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
                         msg_subset += f" (actual: {actual_len})"
                     print(msg_subset)
 
-                grid_result = _run_ttt_mini_lr_grid(mc, grid_train_ds, args, base_lr_value, grid_cfg, candidates)
+                grid_result = _run_ttt_mini_lr_grid(
+                    mc,
+                    grid_train_ds,
+                    args,
+                    base_lr_value,
+                    grid_cfg,
+                    candidates,
+                    source_model_path=source_model_path,
+                    desired_output_path=desired_output_path,
+                )
                 if grid_result is not None:
                     success, metrics, best_info, trial_records = grid_result
                     best_lr = None
@@ -5223,10 +6135,22 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
                             final_args["max_steps"] = args["max_steps"]
                         else:
                             final_args["max_steps"] = -1
+                        safe_output_path, needs_promote = _resolve_safe_training_output_path(
+                            source_model_path,
+                            desired_output_path,
+                            phase_tag=f"ttt_mini_grid_finalize_run_{run_num + 1}",
+                        )
                         final_metrics = None
                         try:
-                            final_metrics = train_distributed(mc.model_path, train_ds_core, config.RELOAD_PATH, final_args)
-                            print("TTT (final) successful. Using:", config.RELOAD_PATH)
+                            final_metrics = train_distributed(
+                                source_model_path,
+                                train_ds_core,
+                                safe_output_path,
+                                final_args,
+                            )
+                            if needs_promote:
+                                _finalize_training_output_path(safe_output_path, desired_output_path)
+                            print("TTT (final) successful. Using:", desired_output_path)
                             if isinstance(mini_metrics, dict):
                                 mini_metrics["finalize_full_run"] = {
                                     "learning_rate": best_lr,
@@ -5251,7 +6175,7 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
                         if best_path.exists():
                             cleanup_directories([str(best_path)])
                     if success:
-                        print("TTT successful. Using:", config.RELOAD_PATH)
+                        print("TTT successful. Using:", desired_output_path)
                     else:
                         print("TTT mini grid search failed to produce a model.", file=sys.stderr)
                     _safe_gpu_clear()
@@ -5259,14 +6183,23 @@ def _run_ttt(mc: ModelContext, runtime, run_logger, run_num: int, train_ds) -> t
     elif raw_grid_cfg:
         print("⚠️  Mini LR grid configured but disabled; skipping sweep.", file=sys.stderr)
 
+    safe_output_path, needs_promote = _resolve_safe_training_output_path(
+        source_model_path,
+        desired_output_path,
+        phase_tag=f"ttt_run_{run_num + 1}",
+    )
     try:
-        metrics = train_distributed(mc.model_path, train_ds_core, config.RELOAD_PATH, args)
-        print("TTT successful. Using:", config.RELOAD_PATH)
+        metrics = train_distributed(source_model_path, train_ds_core, safe_output_path, args)
+        if needs_promote:
+            _finalize_training_output_path(safe_output_path, desired_output_path)
+        print("TTT successful. Using:", desired_output_path)
         return True, metrics
     except Exception as e:
         msg = f"TTT failed for {mc.model_basename}: {e}"
         print(msg, file=sys.stderr)
         traceback.print_exc(file=sys.stderr)
+        if os.path.exists(safe_output_path) and not _paths_equivalent(safe_output_path, source_model_path):
+            cleanup_directories([safe_output_path])
         return False, None
     finally:
         _safe_gpu_clear()
@@ -5610,6 +6543,8 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
     except Exception as exc:  # pragma: no cover - defensive logging
         print(f"❌ Pretraining failed for {mc.model_basename}: {exc}", file=sys.stderr)
         traceback.print_exc(file=sys.stderr)
+        if (training_cfg or {}).get("require_pretraining_success"):
+            raise RuntimeError(f"Required pretraining failed for {mc.model_basename}") from exc
         return mc.model_path
     finally:
         _safe_gpu_clear()
@@ -5828,12 +6763,30 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 airv_enabled_for_run=mc.airv_enabled,
             )
             update_augmentation_stats(global_aug_stats, ds_stats)
+            self_ttt_seed_pool = list(ttt_items or [])
             ttt_items = _maybe_apply_refine_training_to_ttt(ttt_items, mc.model_path)
             if ttt_items:
                 last_ttt_items_for_scaling = ttt_items
             train_ds = _prep_ttt_dataset(ttt_items)
 
             success = False
+            ttt_source_model_path = mc.model_path
+            self_ttt_before_path = f"{run_output_path}_self_ttt_before"
+            if _self_ttt_stage_enabled(_get_self_ttt_cfg(mc), "before"):
+                before_ok, before_model_path, _before_info = _run_self_ttt_stage(
+                    mc,
+                    runtime,
+                    run_logger,
+                    run_num,
+                    stage="before",
+                    source_model_path=ttt_source_model_path,
+                    desired_output_path=self_ttt_before_path,
+                    all_task_data=all_task_data,
+                    cur_run_keys=cur_run_keys,
+                    existing_ttt_items=self_ttt_seed_pool,
+                )
+                if before_ok:
+                    ttt_source_model_path = before_model_path
             if train_ds:
                 args = _build_train_args(
                     mc,
@@ -5851,7 +6804,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                     model_budget_seconds = _runtime_budget_seconds(start_time, model_deadline=model_deadline)
                     if model_budget_seconds is not None:
                         args["runtime_budget_seconds"] = model_budget_seconds
-                    metrics = train_distributed(mc.model_path, train_ds, run_output_path, args)
+                    metrics = train_distributed(ttt_source_model_path, train_ds, run_output_path, args)
                     if metrics:
                         last_ttft_train_metrics = metrics
                     saved = _directory_has_model_weights(run_output_path)
@@ -5867,7 +6820,22 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 finally:
                     _safe_gpu_clear()
 
-            final_model_path = run_output_path if success else mc.model_path
+            final_model_path = run_output_path if success else ttt_source_model_path
+            if _self_ttt_stage_enabled(_get_self_ttt_cfg(mc), "after"):
+                after_ok, after_model_path, _after_info = _run_self_ttt_stage(
+                    mc,
+                    runtime,
+                    run_logger,
+                    run_num,
+                    stage="after",
+                    source_model_path=final_model_path,
+                    desired_output_path=run_output_path,
+                    all_task_data=all_task_data,
+                    cur_run_keys=cur_run_keys,
+                    existing_ttt_items=self_ttt_seed_pool,
+                )
+                if after_ok:
+                    final_model_path = after_model_path
             successful_paths.append(final_model_path)
 
         # Average paths if applicable
@@ -5977,8 +6945,27 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         zero_shot_logged = False
         airv_only_logged = False
         ttft_only_logged = False
+        use_distinct_runs = bool(mc.ensemble.get("use_distinct_ensemble_items", False)) and mc.self_ensemble_runs > 1
 
+        run_plans: list[tuple[list[str], bool]] = []
         for s_idx, selector in enumerate(schedule):
+            run_num = s_idx
+            base_airv = mc.get("airv_enabled", "general", True)
+            iterative_mode = mc.ensemble.get("iterative_ensemble_mode", False)
+            airv_last_only = mc.ensemble.get("airv_last_cycle_only", False) if iterative_mode else False
+            airv_enabled_run = (
+                (run_num == planned_runs - 1 and base_airv)
+                if airv_last_only
+                else base_airv
+            )
+            cur_run_keys = model_task_groups[selector] if model_task_groups else active_task_keys
+            run_plans.append((list(cur_run_keys), bool(airv_enabled_run)))
+
+        precomputed_distinct_runs = None
+        if use_distinct_runs:
+            precomputed_distinct_runs = _prepare_distinct_ensemble_run_payloads(mc, all_task_data, run_plans)
+
+        for s_idx, (cur_run_keys, airv_enabled_run) in enumerate(run_plans):
             run_num = s_idx
             if _time_limit_reached(start_time, model_deadline=model_deadline):
                 _persist_submission_snapshot(
@@ -5989,30 +6976,24 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 print(f"Time limit during run {run_num + 1} for {mc.model_basename}. Stopping.", file=sys.stderr)
                 break
 
-            base_airv = mc.get("airv_enabled", "general", True)
-            iterative_mode = mc.ensemble.get("iterative_ensemble_mode", False)
-            airv_last_only = mc.ensemble.get("airv_last_cycle_only", False) if iterative_mode else False
-            airv_enabled_run = (
-                (run_num == planned_runs - 1 and base_airv)
-                if airv_last_only
-                else base_airv
-            )
-
             run_start = time.time()
-            cur_run_keys = model_task_groups[selector] if model_task_groups else active_task_keys
             per_run_predictions[model_idx][run_num] = {k: [] for k in all_task_keys_for_submission}
             if not cur_run_keys:
                 print("No active tasks. Skipping.", file=sys.stderr)
                 break
 
             # Datasets
-            ttt_items, inf_data, ds_stats = _make_ttt_and_infer_datasets(
-                mc,
-                all_task_data,
-                cur_run_keys,
-                airv_enabled_for_run=airv_enabled_run,
-            )
+            if precomputed_distinct_runs is not None and run_num < len(precomputed_distinct_runs):
+                ttt_items, inf_data, ds_stats = precomputed_distinct_runs[run_num]
+            else:
+                ttt_items, inf_data, ds_stats = _make_ttt_and_infer_datasets(
+                    mc,
+                    all_task_data,
+                    cur_run_keys,
+                    airv_enabled_for_run=airv_enabled_run,
+                )
             update_augmentation_stats(global_aug_stats, ds_stats)
+            self_ttt_seed_pool = list(ttt_items or [])
             ttt_items = _maybe_apply_refine_training_to_ttt(ttt_items, mc.model_path)
             if ttt_items:
                 last_ttt_items_for_scaling = ttt_items
@@ -6027,7 +7008,20 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 "valid_outputs": 0,
             }
 
-            use_nvarc_notebook_runner = bool(mc.get("use_notebook_runner", "general", False))
+            configured_notebook_runner = str(mc.get("notebook_runner", "general", "") or "").strip().lower()
+            use_notebook_runner = bool(mc.get("use_notebook_runner", "general", False))
+            if use_notebook_runner and not configured_notebook_runner:
+                configured_notebook_runner = "nvarc"
+            elif configured_notebook_runner in {
+                "nvarc",
+                "nvarc_qwen",
+                "architects",
+                "architects_2025",
+                "architects2025",
+                "architects_llada",
+                "llada",
+            }:
+                use_notebook_runner = True
 
             # Iterative ensemble support: choose start model
             iterative_ens = mc.ensemble.get("iterative_ensemble_mode", False)
@@ -6041,7 +7035,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 with open(os.path.join(config.RELOAD_PATH, "BASE_MODEL_SOURCE.txt"), "w") as fh:
                     fh.write(f"run={run_num + 1}\nbase_model_path={start_model_path}\n")
 
-            if use_nvarc_notebook_runner:
+            if use_notebook_runner:
                 # The notebook-faithful runner fine-tunes in memory and does not persist a reloadable checkpoint.
                 # Reusing RELOAD_PATH here can accidentally pick up stale adapters from a different model family.
                 start_model = mc.model_path
@@ -6098,8 +7092,16 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                         airv_only_logged = True
                 except Exception as exc:
                     print(f"⚠️ AIRV-only scaling phase failed: {exc}")
-            if use_nvarc_notebook_runner and not mc.model_basename.startswith("local-dummy"):
-                print("Using notebook-faithful NVARC in-memory runner for this run.")
+            if use_notebook_runner and not mc.model_basename.startswith("local-dummy"):
+                if _truthy(_get_self_ttt_cfg(mc).get("enabled")):
+                    print("Self-TTT skipped: notebook-runner mode does not support the external pseudo-label stage.")
+                if configured_notebook_runner in {"architects", "architects_2025", "architects2025"}:
+                    runner_label = "ARChitects 2025"
+                elif configured_notebook_runner in {"architects_llada", "llada"}:
+                    runner_label = "ARChitects LLaDA"
+                else:
+                    runner_label = "NVARC"
+                print(f"Using notebook-faithful {runner_label} in-memory runner for this run.")
                 notebook_end_time = _effective_runtime_deadline(
                     runtime.start_time,
                     model_deadline=model_deadline,
@@ -6110,19 +7112,42 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                     notebook_general = {}
                     notebook_settings["general"] = notebook_general
                 notebook_general["ttt_enabled"] = bool(mc.ttt_enabled)
-                raw_pred, ttft_train_metrics = run_nvarc_notebook_subset(
-                    model_path=start_model,
-                    all_task_data=all_task_data,
-                    selected_keys=list(cur_run_keys),
-                    settings=notebook_settings,
-                    run_id=run_logger.run_id,
-                    run_num=run_num,
-                    end_time=notebook_end_time,
-                )
+                if configured_notebook_runner in {"architects", "architects_2025", "architects2025"}:
+                    raw_pred, ttft_train_metrics = run_architects_2025_subset(
+                        model_path=start_model,
+                        all_task_data=all_task_data,
+                        selected_keys=list(cur_run_keys),
+                        settings=notebook_settings,
+                        run_id=run_logger.run_id,
+                        run_num=run_num,
+                        end_time=notebook_end_time,
+                    )
+                elif configured_notebook_runner in {"architects_llada", "llada"}:
+                    raw_pred, ttft_train_metrics = run_architects_llada_subset(
+                        model_path=start_model,
+                        all_task_data=all_task_data,
+                        selected_keys=list(cur_run_keys),
+                        settings=notebook_settings,
+                        run_id=run_logger.run_id,
+                        run_num=run_num,
+                        end_time=notebook_end_time,
+                    )
+                else:
+                    raw_pred, ttft_train_metrics = run_nvarc_notebook_subset(
+                        model_path=start_model,
+                        all_task_data=all_task_data,
+                        selected_keys=list(cur_run_keys),
+                        settings=notebook_settings,
+                        run_id=run_logger.run_id,
+                        run_num=run_num,
+                        end_time=notebook_end_time,
+                    )
                 _record_nvarc_notebook_runner_metrics(
                     state.task_postprocess_debug,
                     list(cur_run_keys),
-                    (ttft_train_metrics or {}).get("nvarc_notebook_runner"),
+                    (ttft_train_metrics or {}).get("nvarc_notebook_runner")
+                    or (ttft_train_metrics or {}).get("architects_2025_runner")
+                    or (ttft_train_metrics or {}).get("architects_llada_runner"),
                 )
                 if ttft_train_metrics:
                     last_ttft_train_metrics = ttft_train_metrics
@@ -6133,8 +7158,30 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 # TTT
                 train_ds = _prep_ttt_dataset(ttt_items)
                 ttft_train_metrics = None
+                if _self_ttt_stage_enabled(_get_self_ttt_cfg(mc), "before") and not mc.model_basename.startswith("local-dummy"):
+                    before_ok, model_for_run, before_info = _run_self_ttt_stage(
+                        mc,
+                        runtime,
+                        run_logger,
+                        run_num,
+                        stage="before",
+                        source_model_path=model_for_run,
+                        desired_output_path=config.RELOAD_PATH,
+                        all_task_data=all_task_data,
+                        cur_run_keys=cur_run_keys,
+                        existing_ttt_items=self_ttt_seed_pool,
+                    )
+                    _record_self_ttt_run_stats(run_stats, "before", before_info)
                 if mc.ttt_enabled and train_ds and not mc.model_basename.startswith("local-dummy"):
-                    ok, ttft_train_metrics = _run_ttt(mc, runtime, run_logger, run_num, train_ds)
+                    ok, ttft_train_metrics = _run_ttt(
+                        mc,
+                        runtime,
+                        run_logger,
+                        run_num,
+                        train_ds,
+                        source_model_path=model_for_run,
+                        desired_output_path=config.RELOAD_PATH,
+                    )
                     if ok:
                         if ttft_train_metrics:
                             last_ttft_train_metrics = ttft_train_metrics
@@ -6153,6 +7200,20 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                                 ttft_only_logged = True
                             except Exception as exc:
                                 print(f"⚠️ TTFT-only scaling phase failed: {exc}")
+                if _self_ttt_stage_enabled(_get_self_ttt_cfg(mc), "after") and not mc.model_basename.startswith("local-dummy"):
+                    after_ok, model_for_run, after_info = _run_self_ttt_stage(
+                        mc,
+                        runtime,
+                        run_logger,
+                        run_num,
+                        stage="after",
+                        source_model_path=model_for_run,
+                        desired_output_path=config.RELOAD_PATH,
+                        all_task_data=all_task_data,
+                        cur_run_keys=cur_run_keys,
+                        existing_ttt_items=self_ttt_seed_pool,
+                    )
+                    _record_self_ttt_run_stats(run_stats, "after", after_info)
                 _safe_gpu_clear()
 
                 # Inference
@@ -6502,8 +7563,18 @@ def _generate_submission_metadata(
     model_paths_for_tracking = state.model_paths_for_tracking
     run_logger = runtime.run_logger
 
+    consensus_cfg = get_nested_setting("consensus_synthesis", "inference", default_value={})
     vote_refine_cfg = get_nested_setting("vote_refinement", "inference", default_value={})
-    if isinstance(vote_refine_cfg, dict) and vote_refine_cfg.get("enabled"):
+    if isinstance(consensus_cfg, dict) and consensus_cfg.get("enabled"):
+        print("Consensus synthesis enabled; generating agreement-gated consensus attempt_2.")
+        make_submission_with_consensus(
+            aggregated_predictions,
+            tasks.submission_keys,
+            config.SUBMISSION_PATH,
+            consensus_settings=consensus_cfg,
+            solutions_path=get_solutions_path(config.DATA_PATH),
+        )
+    elif isinstance(vote_refine_cfg, dict) and vote_refine_cfg.get("enabled"):
         print("Vote refinement enabled; generating refined attempt_2 alongside base submission.")
         make_submission_with_refinement(
             aggregated_predictions,

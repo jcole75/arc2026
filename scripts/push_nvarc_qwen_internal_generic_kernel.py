@@ -11,10 +11,10 @@ import sys
 from upload_to_kaggle import PROJECT_ROOT
 
 DEFAULT_SOURCE = "notebooks/nvarc-qwen-internal-generic-kaggle.ipynb"
-DEFAULT_KERNEL_ID = "jcole75/nvarc-qwen-internal-generic-arc-2026"
-DEFAULT_TITLE = "NVARC Qwen Internal Generic ARC 2026"
-DEFAULT_ACCELERATOR = "NvidiaTeslaT4"
-DEFAULT_MACHINE_SHAPE = "NvidiaTeslaT4"
+DEFAULT_KERNEL_ID = "jcole75/nvarc-qwen-arc-2026"
+DEFAULT_TITLE = "NVARC Qwen ARC 2026"
+DEFAULT_ACCELERATOR = "NvidiaL4"
+DEFAULT_MACHINE_SHAPE = "NvidiaL4"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
 DEFAULT_MODEL_SOURCE = "sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1"
 DEFAULT_CODE_DATASET = "jcole75/arc2026-solution-code"

@@ -27,6 +27,7 @@ try:
         _build_seq2seq_batches,
         _build_training_deadline_callback,
         _prepare_causal_notebook_score_payload,
+        _validate_cuda_runtime_arch,
         _resolve_vllm_runtime_settings,
         _score_causal_notebook_candidates_batched,
         _train_seq2seq_for_puzzle,
@@ -50,6 +51,7 @@ except ModuleNotFoundError:  # pragma: no cover - path fallback for direct invoc
         _build_seq2seq_batches,
         _build_training_deadline_callback,
         _prepare_causal_notebook_score_payload,
+        _validate_cuda_runtime_arch,
         _resolve_vllm_runtime_settings,
         _score_causal_notebook_candidates_batched,
         _train_seq2seq_for_puzzle,
@@ -74,6 +76,32 @@ def test_makeprompt_nvarc_chat_format():
         "<|im_start|>user\n56\n78<|im_end|><|im_start|>assistant\n"
     )
     assert prompt == expected
+
+
+def test_cuda_arch_validation_allows_l4_sparse_torch_arch_list(monkeypatch, capsys):
+    monkeypatch.delenv("NVARC_STRICT_CUDA_ARCH_CHECK", raising=False)
+
+    _validate_cuda_runtime_arch(
+        "NVIDIA L4",
+        (8, 9),
+        {"sm_100", "sm_120", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"},
+    )
+
+    assert "does not include exact sm_89" in capsys.readouterr().out
+
+
+def test_cuda_arch_validation_rejects_older_than_runtime(monkeypatch):
+    monkeypatch.delenv("NVARC_STRICT_CUDA_ARCH_CHECK", raising=False)
+
+    with pytest.raises(RuntimeError, match="does not support Tesla P100"):
+        _validate_cuda_runtime_arch("Tesla P100", (6, 0), {"sm_70", "sm_75"})
+
+
+def test_cuda_arch_validation_strict_mode_requires_exact_match(monkeypatch):
+    monkeypatch.setenv("NVARC_STRICT_CUDA_ARCH_CHECK", "1")
+
+    with pytest.raises(RuntimeError, match="does not list exact support"):
+        _validate_cuda_runtime_arch("NVIDIA L4", (8, 9), {"sm_80", "sm_86", "sm_90"})
 
 
 def test_makeprompt_nvarc_chat_ignores_symbol_encoding(monkeypatch):
@@ -223,6 +251,50 @@ def test_nvarc_model_config_defaults_to_vllm_global_inference_and_unsloth_reload
     inference_cfg = module.MODEL_CONFIG["inference"]
     assert inference_cfg["disable_unsloth_import"] is False
     assert inference_cfg["nvarc_notebook_global_inference_backend"] == "vllm"
+
+
+def test_build_inference_settings_passes_disable_unsloth_import(monkeypatch):
+    monkeypatch.setitem(sys.modules, "joblib", SimpleNamespace())
+
+    from src.modules.pipeline_orchestrator import build_inference_settings
+
+    settings = build_inference_settings(
+        {
+            "general": {"prompt_format": "nvarc_chat"},
+            "inference": {"disable_unsloth_import": True},
+        },
+        "/tmp/qwen-model",
+        airv_enabled=True,
+    )
+
+    assert settings["disable_unsloth_import"] is True
+    assert settings["general_settings_override"]["fast_backend"] == "transformers"
+
+
+def test_build_inference_settings_can_disable_4bit_for_inference(monkeypatch):
+    monkeypatch.setitem(sys.modules, "joblib", SimpleNamespace())
+
+    from src.modules.pipeline_orchestrator import build_inference_settings
+
+    settings = build_inference_settings(
+        {
+            "general": {
+                "prompt_format": "nvarc_chat",
+                "bitsandbytes": {"enabled": True, "load_in_4bit": True},
+            },
+            "inference": {
+                "inference_load_in_4bit": False,
+                "inference_torch_dtype": "bfloat16",
+            },
+        },
+        "/tmp/qwen-model",
+        airv_enabled=True,
+    )
+
+    bnb_cfg = settings["general_settings_override"]["bitsandbytes"]
+    assert bnb_cfg["enabled"] is False
+    assert bnb_cfg["load_in_4bit"] is False
+    assert settings["general_settings_override"]["torch_dtype"] == "bfloat16"
 
 
 def test_prepare_causal_notebook_score_payload_honors_aug_limit():

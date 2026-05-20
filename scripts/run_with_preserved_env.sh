@@ -50,6 +50,8 @@ preserve_exact \
     TEST_MODE_TTT_ITEMS \
     TEST_MODE_INFERENCE_ITEMS
 preserve_prefixed_env "NVARC_"
+preserve_prefixed_env "ARCHITECTS_"
+preserve_prefixed_env "T5GEMMA2_"
 
 set -a
 if [[ -f .env ]]; then

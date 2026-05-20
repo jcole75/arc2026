@@ -261,6 +261,8 @@ def get_ensemble_settings(model_path: str | None = None) -> dict[str, Any]:
         "enable_run_tracking": False,
         "iterative_ensemble_mode": False,
         "reuse_finetuned_base_between_groups": True,
+        "use_distinct_ensemble_items": False,
+        "ensemble_item_pool_overage": 2.0,
         # Ensure this option is surfaced to callers when present in model config
         "airv_last_cycle_only": False,
     }

@@ -4,14 +4,26 @@ import json
 import torch
 import argparse
 import torch.multiprocessing as mp
+from functools import partial
+
+
+print = partial(print, flush=True)
 
 
 def parse_public_keys(value):
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+def device_for_rank(rank):
+    raw_devices = os.getenv("NVARC_CUDA_DEVICE_IDS") or os.getenv("CUDA_VISIBLE_DEVICES", "")
+    devices = [item.strip() for item in raw_devices.split(",") if item.strip()]
+    if rank < len(devices):
+        return devices[rank]
+    return str(rank)
+
+
 def local_worker(rank, queue, end_time):
-    os.environ["CUDA_VISIBLE_DEVICES"] = str(rank)
+    os.environ["CUDA_VISIBLE_DEVICES"] = device_for_rank(rank)
 
     torch.set_default_device("cpu")
 
@@ -40,7 +52,10 @@ if __name__ == "__main__":
 
     rerun_mode = os.getenv("KAGGLE_IS_COMPETITION_RERUN")
 
-    if rerun_mode:
+    data_path_override = os.getenv("NVARC_DATA_PATH", "").strip()
+    if data_path_override:
+        test_path = data_path_override
+    elif rerun_mode:
         test_path = "/kaggle/input/competitions/arc-prize-2026-arc-agi-2/arc-agi_test_challenges.json"
     else:
         test_path = "/kaggle/input/competitions/arc-prize-2026-arc-agi-2/arc-agi_evaluation_challenges.json"
@@ -57,7 +72,8 @@ if __name__ == "__main__":
     nprocs = min(requested_procs, visible_gpu_count)
 
     public_keys = parse_public_keys(os.getenv("NVARC_PUBLIC_KEYS", ""))
-    max_public_puzzles = int(os.getenv("NVARC_MAX_PUBLIC_PUZZLES", "1"))
+    max_public_default = "0" if data_path_override else "1"
+    max_public_puzzles = int(os.getenv("NVARC_MAX_PUBLIC_PUZZLES", max_public_default))
 
     selected_keys = []
     for key in sorted(data.keys()):

@@ -3,12 +3,34 @@
 
 import sys
 import time
+import os
 
-# Import unsloth_compat before any other modules to apply patches early
-try:
-    from .modules import unsloth_compat as _
-except Exception:
-    pass
+
+def _flag_enabled(name: str) -> bool:
+    return str(os.environ.get(name, "")).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _import_unsloth_compat_early() -> None:
+    # Keep the notebook parent process unpatched for NVARC inference. Training
+    # runs in separate subprocesses after the environment is restored.
+    disable_for_nvarc_inference = _flag_enabled("NVARC_DISABLE_UNSLOTH_INFERENCE_IMPORT")
+    previous_disable_flag = os.environ.get("ARC_DISABLE_UNSLOTH_IMPORT")
+    if disable_for_nvarc_inference:
+        os.environ["ARC_DISABLE_UNSLOTH_IMPORT"] = "1"
+    try:
+        from .modules import unsloth_compat as _  # noqa: F401
+    except Exception:
+        pass
+    finally:
+        if disable_for_nvarc_inference:
+            if previous_disable_flag is None:
+                os.environ.pop("ARC_DISABLE_UNSLOTH_IMPORT", None)
+            else:
+                os.environ["ARC_DISABLE_UNSLOTH_IMPORT"] = previous_disable_flag
+
+
+# Import unsloth_compat before any other modules to apply patches early.
+_import_unsloth_compat_early()
 
 from .modules.config import SUBMISSION_PATH
 from .modules.pipeline_orchestrator import (

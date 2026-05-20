@@ -120,6 +120,6 @@ def get_data_path() -> str:
 
 
 DATA_PATH = get_data_path()
-RELOAD_PATH = "./model_fine_tuned"
+RELOAD_PATH = _get_env_value("RELOAD_PATH") or "./model_fine_tuned"
 SUBMISSION_PATH = "submission.json"
 TRAIN_DATA_DISK_PATH = "train_dataset_prepared"

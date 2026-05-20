@@ -16,9 +16,11 @@ DEFAULT_NOTEBOOK = "notebooks/arc-2026-kaggle.ipynb"
 DEFAULT_KERNEL_ID = "jcole75/arc2026"
 DEFAULT_TITLE = "ARC Prize 2026 - Jack Cole"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
-DEFAULT_WHEELHOUSE_DATASET_SOURCE = "jcole75/arc2026-p100-wheelhouse"
+DEFAULT_NVARC_WHEELHOUSE_DATASET_SOURCE = "jcole75/arc2026-nvarc-wheelhouse"
+DEFAULT_NVARC_WHEELHOUSE_OVERLAY_DATASET_SOURCE = "jcole75/arc2026-nvarc-wheelhouse-overlay"
 DEFAULT_MODEL_AND_DATASET_SOURCES = [
-    DEFAULT_WHEELHOUSE_DATASET_SOURCE,
+    DEFAULT_NVARC_WHEELHOUSE_DATASET_SOURCE,
+    DEFAULT_NVARC_WHEELHOUSE_OVERLAY_DATASET_SOURCE,
     "jcole75/codet5-large",
     "jcole75/codet5-large-v3",
     "jcole75/arc-1-5-json",
@@ -26,6 +28,52 @@ DEFAULT_MODEL_AND_DATASET_SOURCES = [
 DEFAULT_MODEL_SOURCES = [
     "sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
 ]
+KAGGLE_ACCELERATOR_ALIASES = {
+    "p100": "NvidiaTeslaP100",
+    "nvidiateslap100": "NvidiaTeslaP100",
+    "t4": "NvidiaTeslaT4",
+    "t4x2": "NvidiaTeslaT4",
+    "nvidiateslat4": "NvidiaTeslaT4",
+    "nvidiateslat4highmem": "NvidiaTeslaT4Highmem",
+    "a100": "NvidiaTeslaA100",
+    "nvidiateslaa100": "NvidiaTeslaA100",
+    "l4": "NvidiaL4",
+    "l4x4": "NvidiaL4",
+    "nvidial4": "NvidiaL4",
+    "l4x1": "NvidiaL4X1",
+    "nvidial4x1": "NvidiaL4X1",
+    "h100": "NvidiaH100",
+    "nvidiah100": "NvidiaH100",
+}
+NOTEBOOK_ACCELERATOR_ALIASES = {
+    "NvidiaTeslaP100": "nvidiaTeslaP100",
+    "NvidiaTeslaT4": "nvidiaTeslaT4",
+    "NvidiaTeslaT4Highmem": "nvidiaTeslaT4Highmem",
+    "NvidiaTeslaA100": "nvidiaTeslaA100",
+    "NvidiaL4": "nvidiaL4",
+    "NvidiaL4X1": "nvidiaL4X1",
+    "NvidiaH100": "nvidiaH100",
+}
+
+
+def _accelerator_key(value: str) -> str:
+    return "".join(ch for ch in value if ch.isalnum()).lower()
+
+
+def normalize_kernel_accelerator(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped:
+        return None
+    return KAGGLE_ACCELERATOR_ALIASES.get(_accelerator_key(stripped), stripped)
+
+
+def normalize_notebook_accelerator(value: str | None) -> str | None:
+    normalized = normalize_kernel_accelerator(value)
+    if normalized is None:
+        return None
+    return NOTEBOOK_ACCELERATOR_ALIASES.get(normalized, normalized)
 
 
 def load_dataset_id() -> str:
@@ -48,7 +96,7 @@ def resolve_model_sources(model_sources: list[str] | None, no_default_models: bo
     return list(DEFAULT_MODEL_SOURCES)
 
 
-def strip_notebook_outputs(source_path: Path) -> dict[str, Any]:
+def strip_notebook_outputs(source_path: Path, notebook_accelerator: str | None = None) -> dict[str, Any]:
     notebook = json.loads(source_path.read_text())
     for cell in notebook.get("cells", []):
         if cell.get("cell_type") == "code":
@@ -56,10 +104,13 @@ def strip_notebook_outputs(source_path: Path) -> dict[str, Any]:
             cell["outputs"] = []
     kaggle_meta = notebook.setdefault("metadata", {}).get("kaggle")
     if isinstance(kaggle_meta, dict):
-        # Source notebooks can carry stale UI-only accelerator selections from a
-        # previous interactive edit session. The pushed kernel metadata controls
-        # the actual runtime request, so strip notebook-level accelerator hints.
-        kaggle_meta.pop("accelerator", None)
+        if notebook_accelerator:
+            kaggle_meta["accelerator"] = normalize_notebook_accelerator(notebook_accelerator)
+        else:
+            # Source notebooks can carry stale UI-only accelerator selections from
+            # a previous interactive edit session. The pushed kernel metadata and
+            # CLI accelerator flag control the actual runtime request.
+            kaggle_meta.pop("accelerator", None)
         kaggle_meta["dataSources"] = []
         kaggle_meta["isInternetEnabled"] = False
         kaggle_meta["isGpuEnabled"] = True
@@ -78,6 +129,7 @@ def export_kernel_bundle(
     kernel_sources: list[str],
     model_sources: list[str],
     machine_shape: str | None,
+    notebook_accelerator: str | None,
     enable_gpu: bool,
     enable_tpu: bool,
     enable_internet: bool,
@@ -92,7 +144,7 @@ def export_kernel_bundle(
     suffix = source.suffix.lower()
     if suffix == ".ipynb":
         target_name = source.name
-        notebook = strip_notebook_outputs(source)
+        notebook = strip_notebook_outputs(source, notebook_accelerator=notebook_accelerator)
         (bundle_path / target_name).write_text(json.dumps(notebook, indent=2) + "\n")
         kernel_type = "notebook"
     elif suffix == ".py":
@@ -155,6 +207,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--no-default-models", action="store_true", help="Do not attach the default model sources.")
     parser.add_argument("--machine-shape", default=None, help="Optional Kaggle machine shape override.")
+    parser.add_argument("--accelerator", default=None, help="Optional notebook-level Kaggle accelerator hint.")
     parser.add_argument("--no-default-datasets", action="store_true", help="Do not attach the default code/model datasets.")
     parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
     parser.add_argument("--tpu", action="store_true", help="Enable TPU in kernel metadata.")
@@ -174,6 +227,7 @@ def main() -> int:
     if not args.no_default_datasets and not dataset_sources:
         dataset_sources = [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]
     competition_sources = args.competition_sources or [DEFAULT_COMPETITION_SOURCE]
+    machine_shape = normalize_kernel_accelerator(args.machine_shape or args.accelerator)
     bundle_path = export_kernel_bundle(
         source=source,
         output_dir=(PROJECT_ROOT / args.output_dir).resolve(),
@@ -183,7 +237,8 @@ def main() -> int:
         dataset_sources=dataset_sources,
         kernel_sources=args.kernel_sources or [],
         model_sources=resolve_model_sources(args.model_sources, args.no_default_models),
-        machine_shape=args.machine_shape,
+        machine_shape=machine_shape,
+        notebook_accelerator=args.accelerator,
         enable_gpu=not args.cpu and not args.tpu,
         enable_tpu=args.tpu,
         enable_internet=not args.offline,
