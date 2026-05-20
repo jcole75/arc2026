@@ -15,7 +15,7 @@ def clean_model_basename(path: str | None) -> str:
     parts = list(p.parts)
     skip_set = {
         "transformers", "bfloat16", "float16", "fp16", "bf16",
-        "checkpoint", "variables", "model", "models",
+        "checkpoint", "variables", "model", "models", "default",
         "unsloth", "pytorch", "keras", "tensorflow", "huggingface"
     }
     for part in reversed(parts):

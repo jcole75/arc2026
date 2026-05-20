@@ -9,6 +9,7 @@ def test_clean_model_basename():
     
     # Kaggle nested paths
     assert clean_model_basename("/kaggle/input/qwen3_4b_grids15_sft139/transformers/bfloat16/1") == "qwen3_4b_grids15_sft139"
+    assert clean_model_basename("/kaggle/input/qwen3_4b_grids15_sft139/Transformers/default/1") == "qwen3_4b_grids15_sft139"
     assert clean_model_basename("/kaggle/input/arc2026-codet5-large-v70-full-code-30k-350-p100/pytorch/unsloth/1") == "arc2026-codet5-large-v70-full-code-30k-350-p100"
     
     # Edge cases
