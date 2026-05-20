@@ -219,6 +219,7 @@ def make_submission_with_consensus(
     output_path: str | None,
     consensus_settings: dict | None = None,
     solutions_path: str | None = None,
+    all_task_data: dict[str, dict] | None = None,
 ) -> tuple[dict, dict]:
     """Create a submission with consensus-synthesized attempt_2 where available."""
 
@@ -232,6 +233,15 @@ def make_submission_with_consensus(
         task_log_limit = 40
     score_if_solutions = bool(consensus_settings.get("score_if_solutions_available", True))
 
+    # Dynamically load task details if not provided to evaluate symbolic filters
+    if all_task_data is None:
+        try:
+            from .data_loader import load_data
+            from . import config
+            all_task_data = load_data(config.DATA_PATH)
+        except Exception as exc:
+            print(f"[Consensus] Warning: Could not dynamically load task data for symbolic filtering: {exc}")
+
     stats = Counter()
     source_counts = Counter()
     task_actions: list[dict] = []
@@ -243,6 +253,23 @@ def make_submission_with_consensus(
             if not preds_for_task_key:
                 stats["no_predictions"] += 1
                 continue
+
+            # Evaluate zero-violation symbolic filters
+            if all_task_data and task_key in all_task_data:
+                task_dict = all_task_data[task_key]
+                try:
+                    from .symbolic_filters import passes_symbolic_filters
+                    for pred_item in preds_for_task_key:
+                        if isinstance(pred_item, dict) and "final_decoded_grid" in pred_item:
+                            grid = pred_item["final_decoded_grid"]
+                            meta = pred_item.setdefault("candidate_metadata", {})
+                            if isinstance(meta, dict) and not meta.get("symbolic_rejected"):
+                                # Mark as symbolic_rejected if violating hard-safe filters
+                                if not passes_symbolic_filters(task_dict, grid):
+                                    meta["symbolic_rejected"] = True
+                except Exception as exc:
+                    print(f"[Consensus] Error during symbolic filtering for task {task_key}: {exc}")
+
             attempts, info = synthesize_consensus_attempts(preds_for_task_key, consensus_settings)
             if not attempts:
                 stats["no_valid_candidates"] += 1

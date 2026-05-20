@@ -6193,6 +6193,21 @@ def _run_ttt(
         desired_output_path,
         phase_tag=f"ttt_run_{run_num + 1}",
     )
+    def _is_nonfinite_ttt_error(exc: Exception) -> bool:
+        lowered = str(exc).lower()
+        return any(token in lowered for token in ("non-finite", "nonfinite", "nan", "inf"))
+
+    def _uses_reduced_precision(train_args: dict[str, Any]) -> bool:
+        return bool(
+            train_args.get("use_mixed_precision")
+            or train_args.get("use_bf16")
+            or train_args.get("use_fp16")
+        )
+
+    def _clear_ttt_output(path: str) -> None:
+        if os.path.exists(path) and not _paths_equivalent(path, source_model_path):
+            cleanup_directories([path])
+
     try:
         metrics = train_distributed(source_model_path, train_ds_core, safe_output_path, args)
         if needs_promote:
@@ -6200,11 +6215,37 @@ def _run_ttt(
         print("TTT successful. Using:", desired_output_path)
         return True, metrics
     except Exception as e:
+        if _is_nonfinite_ttt_error(e) and _uses_reduced_precision(args):
+            print(
+                f"TTT produced non-finite values for {mc.model_basename}; "
+                "retrying once with full-precision training.",
+                file=sys.stderr,
+            )
+            traceback.print_exc(file=sys.stderr)
+            _clear_ttt_output(safe_output_path)
+            _safe_gpu_clear()
+            retry_args = dict(args)
+            retry_args["use_mixed_precision"] = False
+            retry_args["use_bf16"] = False
+            retry_args["use_fp16"] = False
+            try:
+                metrics = train_distributed(source_model_path, train_ds_core, safe_output_path, retry_args)
+                if needs_promote:
+                    _finalize_training_output_path(safe_output_path, desired_output_path)
+                print("TTT successful after full-precision retry. Using:", desired_output_path)
+                return True, metrics
+            except Exception as retry_exc:
+                print(
+                    f"TTT full-precision retry failed for {mc.model_basename}: {retry_exc}",
+                    file=sys.stderr,
+                )
+                traceback.print_exc(file=sys.stderr)
+                _clear_ttt_output(safe_output_path)
+                return False, None
         msg = f"TTT failed for {mc.model_basename}: {e}"
         print(msg, file=sys.stderr)
         traceback.print_exc(file=sys.stderr)
-        if os.path.exists(safe_output_path) and not _paths_equivalent(safe_output_path, source_model_path):
-            cleanup_directories([safe_output_path])
+        _clear_ttt_output(safe_output_path)
         return False, None
     finally:
         _safe_gpu_clear()
@@ -7578,6 +7619,7 @@ def _generate_submission_metadata(
             config.SUBMISSION_PATH,
             consensus_settings=consensus_cfg,
             solutions_path=get_solutions_path(config.DATA_PATH),
+            all_task_data=tasks.all_task_data,
         )
     elif isinstance(vote_refine_cfg, dict) and vote_refine_cfg.get("enabled"):
         print("Vote refinement enabled; generating refined attempt_2 alongside base submission.")

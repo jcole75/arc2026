@@ -80,3 +80,37 @@ def test_submission_with_consensus_uses_synthesized_attempt(tmp_path):
     assert submission["task"][0]["attempt_1"] == [[9]]
     assert submission["task"][0]["attempt_2"] == [[1, 1], [1, 1]]
     assert metadata["task_0"]["consensus_synthesis"]["slot2_source"] == "codet5_consensus"
+
+
+def test_submission_with_consensus_performs_symbolic_pruning(tmp_path):
+    predictions = {
+        "task_0": [
+            _pred([[1, 2], [3, 4]], "qwen", 10.0),
+            _pred([[9, 9], [9, 9]], "qwen", 9.0),  # violates color subset!
+        ]
+    }
+
+    all_task_data = {
+        "task_0": {
+            "train": [
+                {"input": [[1, 2], [3, 4]], "output": [[1, 2], [3, 4]]}
+            ],
+            "test": [
+                {"input": [[1, 2], [3, 4]]}
+            ]
+        }
+    }
+
+    submission, metadata = make_submission_with_consensus(
+        predictions,
+        ["task_0"],
+        str(tmp_path / "submission.json"),
+        {"codet5_min_agreement": 0.0, "codet5_margin": 0.0},
+        all_task_data=all_task_data,
+    )
+
+    # The invalid prediction was marked symbolic_rejected:
+    assert predictions["task_0"][1]["candidate_metadata"]["symbolic_rejected"] is True
+    # The valid prediction was NOT marked:
+    assert predictions["task_0"][0]["candidate_metadata"].get("symbolic_rejected") is not True
+
