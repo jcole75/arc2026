@@ -19,6 +19,11 @@ try:
 except Exception:  # pragma: no cover - script-mode fallback
     from grid_utils import is_grid, is_valid_prediction  # type: ignore
 
+try:
+    from .path_utils import clean_model_basename
+except Exception:
+    from path_utils import clean_model_basename
+
 
 @dataclass
 class ConsensusCandidate:
@@ -84,11 +89,29 @@ def _coerce_float(value: Any) -> float | None:
 def _infer_source(metadata: dict[str, Any] | None) -> str:
     if not isinstance(metadata, dict):
         return "unknown"
+    
+    # Try to get the model path from config using model_idx
+    model_path = None
+    try:
+        model_idx = metadata.get("model_idx")
+        if model_idx is not None:
+            model_idx = int(model_idx)
+            from . import config
+            if 0 <= model_idx < len(config.MODEL_PATHS):
+                model_path = config.MODEL_PATHS[model_idx]
+    except Exception:
+        pass
+
     parts: list[str] = []
+    if model_path:
+        parts.append(str(model_path).lower())
+        parts.append(clean_model_basename(model_path).lower())
+
     for key in ("model_source", "source_model", "model_basename", "model_name", "source", "prompt"):
         value = metadata.get(key)
         if value is not None:
             parts.append(str(value).lower())
+
     text = " ".join(parts)
     if "codet5" in text or "code-t5" in text or "t5" in text:
         return "codet5"

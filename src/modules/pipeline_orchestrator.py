@@ -67,6 +67,11 @@ from .transformations import apply_decoder_description
 
 
 try:
+    from .path_utils import clean_model_basename
+except ImportError:
+    from path_utils import clean_model_basename
+
+try:
     from .utils import (
         average_model_weights,
         cleanup_directories,
@@ -3335,7 +3340,7 @@ def _maybe_run_ttrl_after_vote_stage(
     mc = ModelContext(
         model_idx=-1,
         model_path=model_path,
-        model_basename=os.path.basename(model_path),
+        model_basename=clean_model_basename(model_path),
         settings=current_model_settings,
         get=setting_getter,
         is_causal=(setting_getter("model_type", "general", "seq2seq") == "causal_lm"),
@@ -3455,7 +3460,7 @@ def _maybe_rerun_inference_after_ttrl(
     mc = ModelContext(
         model_idx=-1,
         model_path=output_path,
-        model_basename=os.path.basename(output_path),
+        model_basename=clean_model_basename(output_path),
         settings=current_model_settings,
         get=setting_getter,
         is_causal=(setting_getter("model_type", "general", "seq2seq") == "causal_lm"),
@@ -6572,7 +6577,7 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
         state.model_paths_for_tracking[-1] = new_model_path
     try:
         runtime.run_logger.data["models"][mc.model_idx]["model_path"] = new_model_path
-        runtime.run_logger.data["models"][mc.model_idx]["model_basename"] = os.path.basename(new_model_path)
+        runtime.run_logger.data["models"][mc.model_idx]["model_basename"] = clean_model_basename(new_model_path)
         runtime.run_logger._save()
     except Exception:
         pass
@@ -6629,7 +6634,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
     current_model_settings = config.MODEL_SETTINGS.get(model_path_current, {})
     setting_getter = _model_getter(current_model_settings, model_path_current)
 
-    model_basename = os.path.basename(model_path_current)
+    model_basename = clean_model_basename(model_path_current)
     logged_model_idx = run_logger.log_model_start(model_path_current, current_model_settings)
     session_logger.log_model_usage(model_basename, current_model_settings)
 

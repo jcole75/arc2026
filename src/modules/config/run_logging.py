@@ -10,6 +10,11 @@ from typing import Any
 from . import env as env_mod
 
 try:
+    from ..path_utils import clean_model_basename
+except ImportError:
+    from path_utils import clean_model_basename
+
+try:
     from ..git_utils import create_changes_archive
 except ImportError:
     import sys
@@ -313,7 +318,7 @@ class RunLogger:
         self.data["models"].append(
             {
                 "model_path": model_path,
-                "model_basename": Path(model_path).name,
+                "model_basename": clean_model_basename(model_path),
                 "start_time": time.time(),
                 "settings": model_settings,
                 "runs": [],
