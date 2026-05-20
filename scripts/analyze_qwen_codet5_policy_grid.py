@@ -198,6 +198,11 @@ def _write_report(output_dir: Path, payload: dict[str, Any]) -> None:
     (output_dir / "policy_grid_analysis.json").write_text(json.dumps(payload, indent=2))
 
     baseline = payload["baseline"]
+    best = payload.get("best_no_loss") or (payload.get("best_methods") or [{}])[0]
+    best_sequence = best.get("sequence") or []
+    component_summary = ", ".join(str(item) for item in best_sequence) or "no extra component"
+    gains = ", ".join(best.get("gains") or []) or "none"
+    losses = ", ".join(best.get("losses") or []) or "none"
     lines = [
         "# Qwen + CodeT5 Policy Grid",
         "",
@@ -221,20 +226,20 @@ def _write_report(output_dir: Path, payload: dict[str, Any]) -> None:
             f"{row['top2_count']}/{row['items']} | {row['top_max_count']}/{row['items']} | "
             f"{row['pixel_top2']:.4f} | {', '.join(row['gains']) or '-'} | {', '.join(row['losses']) or '-'} |"
         )
-    best = payload["best_no_loss"]
     lines.extend(
         [
             "",
             "## Best No-Loss Policy",
             "",
             f"- `{best['method']}` reaches {best['top2_count']}/{best['items']} top2.",
-            f"- Gains over Qwen: {', '.join(best['gains']) or 'none'}.",
-            f"- Losses versus Qwen: {', '.join(best['losses']) or 'none'}.",
+            f"- Sequence: `{best_sequence}`.",
+            f"- Gains over Qwen: {gains}.",
+            f"- Losses versus Qwen: {losses}.",
             "",
             "## Interpretation",
             "",
-            "- The strongest policy found here keeps Qwen attempt 1, uses a high-agreement Qwen vote-consensus candidate first, then uses the fusion-diverse candidate, then falls back to Qwen attempt 2.",
-            "- This recovers `task_28_0` in addition to the earlier CodeT5/fusion gains on `task_6_0`, `task_17_0`, and `task_27_0`.",
+            f"- The policy keeps the Qwen-ranked attempt 1 and uses `{component_summary}` before falling back to Qwen attempt 2.",
+            f"- This recovers {gains} versus the Qwen top2 baseline and loses {losses}.",
             "- This is still posthoc-selected on hard100, so it should be cross-checked on another split before treating it as submission-safe.",
             "",
         ]
