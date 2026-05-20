@@ -242,3 +242,22 @@ reports/
 requirements.cluster.txt
 docs/configurable_features.md
 arc-prize-2024-solution-by-the-architects.ipynb
+
+# Antigravity CLI metadata
+.antigravitycli/
+
+# Root-level scratch and experimental notebooks
+/4b-consensus-synthesis-consensus-min-agreement*.ipynb
+/Pasted text.txt
+
+# Generated benchmarks and logs
+benchmark_results/
+logs/
+
+# Large datasets and raw caches
+data/raw/
+nvarc_mutated_plus_mindsai/
+
+# Large/nested Git sub-repositories
+external/TEMPO/
+
