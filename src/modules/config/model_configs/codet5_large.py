@@ -82,7 +82,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
         "gradient_checkpointing": True,
-        "use_bf16": _env_bool("CODET5_USE_BF16_TRAINING", False),
+        "use_bf16": _env_bool("CODET5_USE_BF16_TRAINING", True),
         "use_fp16": _env_bool("CODET5_USE_FP16_TRAINING", False),
         "train_batch_size": 1 if not env_mod.USE_FLAX else 3,
         "mini_lr_grid": {

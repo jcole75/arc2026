@@ -64,6 +64,7 @@ _CODET5_REFINE_MODE = _env_str(
     "latent" if _CODET5_TRM_ENABLED else "none",
 )
 _CODET5_MAX_SUPPORT_PAIRS = _env_optional_positive_int("CODET5_MAX_SUPPORT_PAIRS")
+_CODET5_SINGLE_CHAR_OUTPUT = _env_bool("CODET5_SINGLE_CHAR_OUTPUT", False)
 
 
 MODEL_PATH = _env_str("CODET5_SMALL_MODEL_PATH", "/kaggle/input/codet5_small") #"model_fine_tuned"
@@ -95,6 +96,7 @@ MODEL_CONFIG: dict[str, Any] = {
         },
     },
     "training": {
+        "deduplicate_ttt_keys": [True, False],
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,  # Disabled because TTT is disabled (nothing to average)
@@ -140,6 +142,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
         "max_support_pairs": _env_optional_positive_int("CODET5_TTT_MAX_SUPPORT_PAIRS")
         or _CODET5_MAX_SUPPORT_PAIRS,
+        "force_single_char_targets": _env_bool("CODET5_FORCE_SINGLE_CHAR_TARGETS", _CODET5_SINGLE_CHAR_OUTPUT),
         "logging_steps": 10,
         "warmup_ratio": 0.1,
         "dataloader_num_workers": 0,
@@ -322,6 +325,9 @@ MODEL_CONFIG: dict[str, Any] = {
         # - diffusion: CoDA-style diffusion decoding (uses diffusion_*/coda_quality_*; falls back if missing).
         # - nvarc_notebook_dfs: local NVARC-style constrained DFS + kgmon rerank.
         "generation_mode": _env_str("CODET5_GENERATION_MODE", "standard"),
+        "force_single_char_decoding": _env_bool("CODET5_FORCE_SINGLE_CHAR_DECODING", _CODET5_SINGLE_CHAR_OUTPUT),
+        "single_char_allowed_chars": _env_str("CODET5_SINGLE_CHAR_ALLOWED_CHARS", "0123456789 .\\n"),
+        "single_char_min_new_tokens": _env_int("CODET5_SINGLE_CHAR_MIN_NEW_TOKENS", 4),
         "nvarc_notebook_dfs_fallback_mode": _env_str(
             "CODET5_NVARC_NOTEBOOK_DFS_FALLBACK_MODE",
             "standard",
