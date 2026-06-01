@@ -24,8 +24,8 @@ METRIC_ORDER = ("top2", "top1", "pixel2", "pixel1")
 METRIC_LABELS = {
     "top2": "Top-2",
     "top1": "Top-1",
-    "pixel2": "Pixel Acc Top-2",
-    "pixel1": "Pixel Acc Top-1",
+    "pixel2": "Best Pixel Acc @2",
+    "pixel1": "Best Pixel Acc @1",
 }
 FUNCTIONAL_CONFIG_ORDER = (
     ("off", "off"),
@@ -577,8 +577,8 @@ def _best_row_html(best_record: dict[str, Any] | None, title: str) -> str:
         f"<div><strong>Combo:</strong> {best_record.get('combination_id')}</div>"
         f"<div><strong>Top-2:</strong> {_format_metric(best_record.get('top2'))}</div>"
         f"<div><strong>Top-1:</strong> {_format_metric(best_record.get('top1'))}</div>"
-        f"<div><strong>Pixel Top-2:</strong> {_format_metric(best_record.get('pixel2'))}</div>"
-        f"<div><strong>Pixel Top-1:</strong> {_format_metric(best_record.get('pixel1'))}</div>"
+        f"<div><strong>Best Pixel Acc @2:</strong> {_format_metric(best_record.get('pixel2'))}</div>"
+        f"<div><strong>Best Pixel Acc @1:</strong> {_format_metric(best_record.get('pixel1'))}</div>"
         "</div>"
     )
 
@@ -619,11 +619,11 @@ def build_html_report(
             f"{_best_row_html(summary['best_enabled'], 'Best self-TTT enabled')}"
             "</div>"
             "<h3>Functional Config Averages</h3>"
-            "<table><thead><tr><th>Config</th><th>N</th><th>Top-2</th><th>Top-1</th><th>Pixel Top-2</th><th>Pixel Top-1</th></tr></thead><tbody>"
+            "<table><thead><tr><th>Config</th><th>N</th><th>Top-2</th><th>Top-1</th><th>BestPix@2</th><th>BestPix@1</th></tr></thead><tbody>"
             f"{_build_metric_rows(FUNCTIONAL_CONFIG_ORDER, summary['functional'])}"
             "</tbody></table>"
             "<h3>Matched After Comparison</h3>"
-            "<table><thead><tr><th>Config</th><th>N</th><th>Top-2</th><th>Top-1</th><th>Pixel Top-2</th><th>Pixel Top-1</th></tr></thead><tbody>"
+            "<table><thead><tr><th>Config</th><th>N</th><th>Top-2</th><th>Top-1</th><th>BestPix@2</th><th>BestPix@1</th></tr></thead><tbody>"
             f"{_build_metric_rows(AFTER_COMPARISON_ORDER, summary['after_compare'])}"
             "</tbody></table>"
             "<h3>Enabled-Only Interaction Means</h3>"
@@ -641,7 +641,7 @@ def build_html_report(
         ("after_top1", "Matched After Comparison · Top-1"),
         ("amount_top2", "Items/Task Interaction Heatmap · Top-2"),
         ("amount_top1", "Items/Task Interaction Heatmap · Top-1"),
-        ("amount_pixel2", "Items/Task Interaction Heatmap · Pixel Top-2"),
+        ("amount_pixel2", "Items/Task Interaction Heatmap · Best Pixel Acc @2"),
         ("interaction_top2", "Enabled-Only Interaction Heatmaps · Top-2"),
         ("interaction_top1", "Enabled-Only Interaction Heatmaps · Top-1"),
     ):
@@ -702,7 +702,7 @@ def build_html_report(
     </div>
     <section class="sweep-card amount-table">
       <h2>Pooled Items/Task Interaction Averages</h2>
-      <table><thead><tr><th>Items/Task</th><th>Config</th><th>N</th><th>Top-2</th><th>Top-1</th><th>Pixel Top-2</th><th>Pixel Top-1</th></tr></thead><tbody>
+      <table><thead><tr><th>Items/Task</th><th>Config</th><th>N</th><th>Top-2</th><th>Top-1</th><th>BestPix@2</th><th>BestPix@1</th></tr></thead><tbody>
         {_build_amount_metric_rows(summaries)}
       </tbody></table>
     </section>

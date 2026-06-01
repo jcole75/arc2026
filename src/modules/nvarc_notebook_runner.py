@@ -444,6 +444,7 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         "NVARC_DATA_PATH": str(subset_path),
         "NVARC_OUTPUT_DIR": str(output_dir),
         "NVARC_MODEL_PATH": str(model_path),
+        "NVARC_TTT_ENABLED": _bool_env(bool(general.get("ttt_enabled", True)), True),
         "NVARC_MAX_SEQ_LENGTH": str(max_seq_length),
         "NVARC_TRAIN_AUGS": str(train_augs),
         "NVARC_TTT_DATASET_MODE": ttt_dataset_mode,
@@ -889,6 +890,11 @@ def _autocast_context(device: torch.device, enabled: bool):
         return nullcontext()
     dtype = torch.bfloat16 if bool(getattr(torch.cuda, "is_bf16_supported", lambda: False)()) else torch.float16
     return torch.autocast(device_type="cuda", dtype=dtype)
+
+
+def _is_nonfinite_error(exc: BaseException) -> bool:
+    lowered = str(exc).lower()
+    return any(token in lowered for token in ("non-finite", "nonfinite", "nan", "inf"))
 
 
 def _capture_model_state(model) -> dict[str, torch.Tensor]:
@@ -2393,7 +2399,10 @@ def _run_seq2seq_notebook_subset(
     if not selected_keys:
         return {}, {}
 
-    from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+    try:
+        from .hf_compat import load_auto_tokenizer_with_local_fallback, load_seq2seq_model_with_local_bin_fallback
+    except Exception:  # pragma: no cover - script mode fallback
+        from hf_compat import load_auto_tokenizer_with_local_fallback, load_seq2seq_model_with_local_bin_fallback  # type: ignore
 
     arc_loader, arc_decoder = _import_external_loader_decoder()
     artifact_root = _repo_root() / "artifacts" / "nvarc_notebook_runner" / f"{run_id}_run{run_num + 1}"
@@ -2436,20 +2445,23 @@ def _run_seq2seq_notebook_subset(
         inference.get("nvarc_notebook_puzzle_timeout") or training.get("nvarc_notebook_puzzle_timeout") or 1200
     )
     puzzle_timeout = configured_puzzle_timeout if configured_group_size == 1 else None
-    use_mixed_precision = bool(training.get("use_fp16") or training.get("use_bf16") or inference.get("use_mixed_precision_inference"))
+    train_mixed_precision = bool(training.get("use_fp16") or training.get("use_bf16"))
+    inference_mixed_precision = bool(inference.get("use_mixed_precision_inference"))
+    active_train_mixed_precision = train_mixed_precision
 
-    try:
-        tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
-    except KeyError as exc:
-        print(
-            "[NVARC notebook][seq2seq] Fast tokenizer load failed; retrying with use_fast=False "
-            f"({type(exc).__name__}: {exc})",
-            flush=True,
-        )
-        tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True, use_fast=False)
+    tokenizer = load_auto_tokenizer_with_local_fallback(model_path)
     if tokenizer.pad_token_id is None and tokenizer.eos_token_id is not None:
         tokenizer.pad_token = tokenizer.eos_token
-    model = AutoModelForSeq2SeqLM.from_pretrained(model_path, trust_remote_code=True)
+    model_kwargs = {"trust_remote_code": True}
+    if "codet5" in str(model_path).lower() and not Path(str(model_path)).is_dir():
+        os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "1")
+        model_kwargs["use_safetensors"] = False
+        print(
+            "[NVARC notebook][seq2seq] Remote CodeT5 load: forcing use_safetensors=False "
+            "to avoid slow safetensors auto-conversion.",
+            flush=True,
+        )
+    model = load_seq2seq_model_with_local_bin_fallback(model_path, **model_kwargs)
 
     if _seq2seq_cuda_required():
         device = _require_healthy_cuda("[NVARC notebook][seq2seq] startup")
@@ -2512,17 +2524,41 @@ def _run_seq2seq_notebook_subset(
             flush=True,
         )
         ttt_start = time.time()
-        train_metrics = _train_seq2seq_for_puzzle(
-            model=model,
-            tokenizer=tokenizer,
-            device=device,
-            rows=train_rows,
-            training_settings=training,
-            max_input_length=max_input_length,
-            max_target_length=max_target_length,
-            use_mixed_precision=use_mixed_precision,
-            end_time=end_time,
-        )
+        try:
+            train_metrics = _train_seq2seq_for_puzzle(
+                model=model,
+                tokenizer=tokenizer,
+                device=device,
+                rows=train_rows,
+                training_settings=training,
+                max_input_length=max_input_length,
+                max_target_length=max_target_length,
+                use_mixed_precision=active_train_mixed_precision,
+                end_time=end_time,
+            )
+        except FloatingPointError as exc:
+            if not (active_train_mixed_precision and _is_nonfinite_error(exc)):
+                raise
+            print(
+                "[NVARC notebook][seq2seq] TTT produced non-finite values; "
+                "restoring base weights and retrying once in full precision.",
+                flush=True,
+            )
+            _restore_model_state(model, base_state)
+            if device.type == "cuda":
+                torch.cuda.empty_cache()
+            active_train_mixed_precision = False
+            train_metrics = _train_seq2seq_for_puzzle(
+                model=model,
+                tokenizer=tokenizer,
+                device=device,
+                rows=train_rows,
+                training_settings=training,
+                max_input_length=max_input_length,
+                max_target_length=max_target_length,
+                use_mixed_precision=active_train_mixed_precision,
+                end_time=end_time,
+            )
         print(
             f"[NVARC notebook][seq2seq] Combined TTT complete in {time.time() - ttt_start:.1f}s "
             f"(steps={int(train_metrics.get('train_steps') or 0)}, "
@@ -2581,7 +2617,7 @@ def _run_seq2seq_notebook_subset(
                     inference_settings=inference,
                     max_input_length=max_input_length,
                     max_generation_length=max_generation_length,
-                    use_mixed_precision=use_mixed_precision,
+                    use_mixed_precision=inference_mixed_precision,
                 )
 
                 for subkey, beam_group in zip(subkeys, generated, strict=False):
@@ -2611,7 +2647,7 @@ def _run_seq2seq_notebook_subset(
                                 device=device,
                                 max_input_length=max_input_length,
                                 max_target_length=max_target_length,
-                                use_mixed_precision=use_mixed_precision,
+                                use_mixed_precision=inference_mixed_precision,
                             )
                             known_scores[grid_key] = list(augmented_scores)
                         decoded_result.append(
@@ -3575,6 +3611,14 @@ def _run_causal_legacy_multiprocess_notebook_subset(
         selected_keys=notebook_keys,
         settings=settings,
         result_key_map=result_key_map,
+    )
+    print(
+        "[NVARC notebook][legacy_mp] decoded outputs: "
+        f"files={len(decode_metrics.get('decoded_store_files') or [])}, "
+        f"decoded_items={len(decode_metrics.get('decoded_result_keys') or [])}, "
+        f"result_items={len(decode_metrics.get('result_keys') or [])}, "
+        f"normalized_items={len(decode_metrics.get('normalized_result_keys') or [])}",
+        flush=True,
     )
     per_task_metrics = _collect_output_file_metrics(
         output_dir=output_dir,

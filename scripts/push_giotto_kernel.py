@@ -11,10 +11,10 @@ from export_kaggle_notebook import load_dataset_id
 from upload_to_kaggle import PROJECT_ROOT
 
 DEFAULT_SOURCE = "notebooks/arc-2026-kaggle.ipynb"
-DEFAULT_KERNEL_ID = "jcole75/arc-prize-2026-giotto"
-DEFAULT_TITLE = "ARC Prize 2026 - Giotto"
-DEFAULT_ACCELERATOR = "NvidiaTeslaP100"
-DEFAULT_MACHINE_SHAPE = "NvidiaTeslaP100"
+DEFAULT_KERNEL_ID = "jcole75/longt5-2e-12v-5b-ev-batch-8"
+DEFAULT_TITLE = "LongT5 2e 12v 5b ev batch = 8"
+DEFAULT_ACCELERATOR = "NvidiaL4"
+DEFAULT_MACHINE_SHAPE = "NvidiaL4"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
 DEFAULT_WHEELHOUSE_DATASET = "jcole75/arc2026-p100-wheelhouse"
 DEFAULT_MODEL_DATASET = "jcole75/giotto-longt5-arc-model"

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import gc
 import json
 import math
 from collections import Counter, defaultdict
@@ -12,7 +13,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import product
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import torch
 from transformers import AutoModelForSeq2SeqLM
@@ -430,6 +431,87 @@ def _score_batch(
         (float(total), float(avg), int(tokens))
         for total, avg, tokens in zip(nll_sum.cpu(), nll_avg.cpu(), token_counts.cpu(), strict=False)
     ]
+
+
+def _is_cuda_oom(exc: BaseException) -> bool:
+    return isinstance(exc, torch.cuda.OutOfMemoryError) or "CUDA out of memory" in str(exc)
+
+
+def _clear_cuda_memory(device: torch.device) -> None:
+    gc.collect()
+    if device.type != "cuda" or not torch.cuda.is_available():
+        return
+    torch.cuda.empty_cache()
+    try:
+        torch.cuda.ipc_collect()
+    except RuntimeError:
+        pass
+
+
+def _score_batch_adaptive(
+    model: Any,
+    tokenizer: Any,
+    prompts: list[str],
+    targets: list[str],
+    device: torch.device,
+    *,
+    max_input_length: int,
+    max_target_length: int,
+    oom_callback: Callable[[int, int], None] | None = None,
+) -> list[tuple[float, float, int]]:
+    try:
+        return _score_batch(
+            model,
+            tokenizer,
+            prompts,
+            targets,
+            device,
+            max_input_length=max_input_length,
+            max_target_length=max_target_length,
+        )
+    except Exception as exc:
+        if not _is_cuda_oom(exc):
+            raise
+        if len(prompts) <= 1:
+            exc.__traceback__ = None
+            _clear_cuda_memory(device)
+            raise RuntimeError(
+                "CUDA OOM while scoring a single posthoc candidate; lower "
+                "--max-input-length/--max-target-length or rerun posthoc on CPU."
+            ) from exc
+        failed_size = len(prompts)
+        retry_size = max(1, failed_size // 2)
+        exc.__traceback__ = None
+
+    _clear_cuda_memory(device)
+    if oom_callback is not None:
+        oom_callback(failed_size, retry_size)
+    print(
+        f"[posthoc] CUDA OOM at batch_size={failed_size}; "
+        f"retrying as {retry_size}+{failed_size - retry_size}",
+        flush=True,
+    )
+    first = _score_batch_adaptive(
+        model,
+        tokenizer,
+        prompts[:retry_size],
+        targets[:retry_size],
+        device,
+        max_input_length=max_input_length,
+        max_target_length=max_target_length,
+        oom_callback=oom_callback,
+    )
+    second = _score_batch_adaptive(
+        model,
+        tokenizer,
+        prompts[retry_size:],
+        targets[retry_size:],
+        device,
+        max_input_length=max_input_length,
+        max_target_length=max_target_length,
+        oom_callback=oom_callback,
+    )
+    return first + second
 
 
 def _load_model(model_path: Path) -> tuple[Any, Any, torch.device]:
@@ -1117,6 +1199,7 @@ def main() -> int:
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--max-input-length", type=int, default=4096)
     parser.add_argument("--max-target-length", type=int, default=1024)
+    parser.add_argument("--progress-interval", type=int, default=5000)
     args = parser.parse_args()
 
     run_log = _load_json(args.run_log)
@@ -1155,11 +1238,23 @@ def main() -> int:
     batch_prompts: list[str] = []
     batch_targets: list[str] = []
     batch_refs: list[Candidate] = []
+    adaptive_batch_size = max(1, args.batch_size)
+    scored_candidates = 0
+    progress_interval = max(1, args.progress_interval)
 
     def flush() -> None:
+        nonlocal adaptive_batch_size, scored_candidates
         if not batch_refs:
             return
-        scores = _score_batch(
+        current_size = len(batch_refs)
+
+        def record_oom(failed_size: int, retry_size: int) -> None:
+            nonlocal adaptive_batch_size
+            if failed_size >= adaptive_batch_size:
+                adaptive_batch_size = max(1, min(adaptive_batch_size, retry_size))
+                print(f"[posthoc] Lowered future batch_size to {adaptive_batch_size}", flush=True)
+
+        scores = _score_batch_adaptive(
             model,
             tokenizer,
             batch_prompts,
@@ -1167,11 +1262,18 @@ def main() -> int:
             device,
             max_input_length=args.max_input_length,
             max_target_length=args.max_target_length,
+            oom_callback=record_oom,
         )
         for cand, (nll_sum, nll_avg, tokens) in zip(batch_refs, scores, strict=False):
             cand.nll_sum = nll_sum
             cand.nll_avg = nll_avg
             cand.target_tokens = tokens
+        scored_candidates += current_size
+        if scored_candidates == candidate_stats["unique_candidates"] or scored_candidates % progress_interval < current_size:
+            print(
+                f"[posthoc] Scored {scored_candidates}/{candidate_stats['unique_candidates']} candidates",
+                flush=True,
+            )
         batch_prompts.clear()
         batch_targets.clear()
         batch_refs.clear()
@@ -1182,7 +1284,7 @@ def main() -> int:
             batch_prompts.append(prompt)
             batch_targets.append(_target_text(candidate.grid))
             batch_refs.append(candidate)
-            if len(batch_refs) >= args.batch_size:
+            if len(batch_refs) >= adaptive_batch_size:
                 flush()
     flush()
 

@@ -743,12 +743,25 @@ def main():
     successful = [r for r in results if r["status"] == "success" and isinstance(r.get("score"), dict)]
     best = None
     if successful:
-        # Prefer top2_score; fallback to pixel_acc_top2 if top2 unavailable
+        # Exact score is primary; pixel accuracy only breaks ties or fills
+        # missing score fields. A 0-correct high-pixel run should not outrank
+        # a lower-pixel run that solved at least one item.
         best = max(
             successful,
-            key=lambda r: r["score"]["top2_score"]
-            if r["score"].get("top2_score", 0) > 0
-            else r["score"].get("pixel_acc_top2", 0),
+            key=lambda r: (
+                r["score"].get("top2_score")
+                if r["score"].get("top2_score") is not None
+                else float("-inf"),
+                r["score"].get("top_max_score")
+                if r["score"].get("top_max_score") is not None
+                else float("-inf"),
+                r["score"].get("top1_score")
+                if r["score"].get("top1_score") is not None
+                else float("-inf"),
+                r["score"].get("pixel_acc_top2")
+                if r["score"].get("pixel_acc_top2") is not None
+                else float("-inf"),
+            ),
         )
         scores = best["score"]
         base_cid = best.get("base_combination_id", best["combination_id"])

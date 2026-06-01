@@ -659,6 +659,7 @@ def worker(rank, queue, end_time):
     trainable_fp32 = env_bool("NVARC_TRAINABLE_FP32", False)
     use_gradient_checkpointing = os.getenv("NVARC_USE_GRADIENT_CHECKPOINTING", "1") == "1"
     use_mixed_precision = os.getenv("NVARC_USE_MIXED_PRECISION", "0") == "1"
+    ttt_enabled = env_bool("NVARC_TTT_ENABLED", True)
     attn_implementation_raw = os.getenv("NVARC_ATTN_IMPLEMENTATION", "").strip()
     attn_implementation = (
         None
@@ -687,7 +688,8 @@ def worker(rank, queue, end_time):
         f"max_inference_prompt_tokens={max_inference_prompt_tokens or 'none'} "
         f"dfs_batch_size={dfs_batch_size} "
         f"lora_r={lora_r} lr={learning_rate} optim={optim_name} grad_ckpt={use_gradient_checkpointing} "
-        f"trainable_fp32={trainable_fp32} ttt_max_steps={ttt_max_steps} loss_mode={ttt_loss_mode} ttt_mode={ttt_dataset_mode} "
+        f"trainable_fp32={trainable_fp32} ttt_enabled={ttt_enabled} "
+        f"ttt_max_steps={ttt_max_steps} loss_mode={ttt_loss_mode} ttt_mode={ttt_dataset_mode} "
         f"train_aug_exact_count={train_aug_exact_count or 'none'} "
         f"attn={attn_implementation or 'auto'} global_adapter={global_adapter_path or 'none'}"
     )
@@ -811,63 +813,71 @@ def worker(rank, queue, end_time):
             adapter_name="default",
         )
 
-        model = FastLanguageModel.for_training(model)
-
         puzzle_ds = arc_test_set.change_keys([key])
-        ttt_source_ds = build_supervised_ttt_dataset(puzzle_ds, ttt_dataset_mode)
-        train_ds = ttt_source_ds.augment_count(
-            exact_count=train_aug_exact_count,
-            permute_n=train_aug_count,
-            shfl_keys=True,
-            seed=1,
-        )
-        train_ds = train_ds.limit_train_examples(max_support_pairs)
-        train_max_len = min(max_seq_length, max_ttt_prompt_tokens) if max_ttt_prompt_tokens else max_seq_length
-        train_ds = train_ds.cut_to_len(formatter=formatter, name="text", max_len=train_max_len)
-        print(
-            f"[Rank {rank}] built {len(train_ds.keys)} supervised TTT examples for {key} "
-            f"(mode={ttt_dataset_mode}, train_aug_permute_n={train_aug_count}, "
-            f"exact_count={train_aug_exact_count or 'none'}, max_support_pairs={max_support_pairs or 'none'})"
-        )
 
-        with io.StringIO() as buf, redirect_stdout(buf), redirect_stderr(buf):
-            
-            trainer_cls = build_loss_trainer(ttt_loss_mode)
-            trainer = trainer_cls(
-                model=model,
-                tokenizer=tokenizer,
-                data_collator=collator,
-                train_dataset=Dataset.from_list(train_ds.as_list(formatter)),
-                dataset_text_field="text",
-                max_seq_length=max_seq_length,
-                args=UnslothTrainingArguments(**train_args),
+        if ttt_enabled:
+            model = FastLanguageModel.for_training(model)
+
+            ttt_source_ds = build_supervised_ttt_dataset(puzzle_ds, ttt_dataset_mode)
+            train_ds = ttt_source_ds.augment_count(
+                exact_count=train_aug_exact_count,
+                permute_n=train_aug_count,
+                shfl_keys=True,
+                seed=1,
             )
-            if hasattr(trainer, "add_callback"):
-                trainer.add_callback(
-                    RankProgressCallback(
-                        rank,
-                        key,
-                        every_steps=env_int("NVARC_PROGRESS_STEPS", 20),
-                    )
+            train_ds = train_ds.limit_train_examples(max_support_pairs)
+            train_max_len = min(max_seq_length, max_ttt_prompt_tokens) if max_ttt_prompt_tokens else max_seq_length
+            train_ds = train_ds.cut_to_len(formatter=formatter, name="text", max_len=train_max_len)
+            print(
+                f"[Rank {rank}] built {len(train_ds.keys)} supervised TTT examples for {key} "
+                f"(mode={ttt_dataset_mode}, train_aug_permute_n={train_aug_count}, "
+                f"exact_count={train_aug_exact_count or 'none'}, max_support_pairs={max_support_pairs or 'none'})"
+            )
+
+            with io.StringIO() as buf, redirect_stdout(buf), redirect_stderr(buf):
+                
+                trainer_cls = build_loss_trainer(ttt_loss_mode)
+                trainer = trainer_cls(
+                    model=model,
+                    tokenizer=tokenizer,
+                    data_collator=collator,
+                    train_dataset=Dataset.from_list(train_ds.as_list(formatter)),
+                    dataset_text_field="text",
+                    max_seq_length=max_seq_length,
+                    args=UnslothTrainingArguments(**train_args),
                 )
+                if hasattr(trainer, "add_callback"):
+                    trainer.add_callback(
+                        RankProgressCallback(
+                            rank,
+                            key,
+                            every_steps=env_int("NVARC_PROGRESS_STEPS", 20),
+                        )
+                    )
 
-            stats = trainer.train()
+                stats = trainer.train()
 
-            model = trainer.accelerator.unwrap_model(model, keep_fp32_wrapper=False)
+                model = trainer.accelerator.unwrap_model(model, keep_fp32_wrapper=False)
 
-            del trainer
+                del trainer
 
-        model = FastLanguageModel.for_inference(model)
-        
-        gc.collect()
-        torch.cuda.empty_cache()
+            model = FastLanguageModel.for_inference(model)
             
-        memory_allocated = torch.cuda.max_memory_allocated() // 1024**2
-        print(f"[Rank {rank}] allocated {memory_allocated}MB for training")
+            gc.collect()
+            torch.cuda.empty_cache()
+                
+            memory_allocated = torch.cuda.max_memory_allocated() // 1024**2
+            print(f"[Rank {rank}] allocated {memory_allocated}MB for training")
 
-        torch.cuda.reset_peak_memory_stats()
-        
-        print(f"[Rank {rank}] training stats for puzzle {key}: {stats}")
+            torch.cuda.reset_peak_memory_stats()
+            
+            print(f"[Rank {rank}] training stats for puzzle {key}: {stats}")
+        else:
+            print(f"[Rank {rank}] skipping TTT for puzzle {key} because NVARC_TTT_ENABLED=0")
+            model = FastLanguageModel.for_inference(model)
+            gc.collect()
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
 
         puzzle_ds_multi = puzzle_ds.split_multi_replies()
 

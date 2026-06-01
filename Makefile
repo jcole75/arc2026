@@ -3,6 +3,8 @@
 
 .PHONY: help install install-unsloth test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle export-kaggle-notebook push-kaggle-kernel push-nvarc-qwen-global-smoke serve scaling-menu grid-nvarc-qwen-single-task-lr-lora grid-nvarc-qwen-single-task-followup grid-nvarc-qwen-single-task-inference grid-nvarc-qwen-single-task-joint grid-nvarc-architects-compare setup-colab-nvarc-sweeps
 
+PYTHON ?= $(shell if [ -x ".venv/bin/python" ]; then echo ".venv/bin/python"; else echo "python"; fi)
+
 # Default target
 help:
 	@echo "ARC Prize 2026 Solution - Available Commands:"
@@ -253,21 +255,21 @@ score:
 upload-kaggle:
 	@if [ -f "scripts/upload_to_kaggle.py" ]; then \
 		echo "Uploading to Kaggle..."; \
-		python scripts/upload_to_kaggle.py; \
+		$(PYTHON) scripts/upload_to_kaggle.py; \
 	else \
 		echo "Kaggle upload script not found. Check scripts/ directory."; \
 	fi
 
 export-kaggle-notebook:
 	@if [ -f "scripts/export_kaggle_notebook.py" ]; then \
-		python scripts/export_kaggle_notebook.py $(ARGS); \
+		$(PYTHON) scripts/export_kaggle_notebook.py $(ARGS); \
 	else \
 		echo "Kaggle notebook export script not found. Check scripts/ directory."; \
 	fi
 
 push-kaggle-kernel:
 	@if [ -f "scripts/push_kaggle_kernel.py" ]; then \
-		python scripts/push_kaggle_kernel.py $(ARGS); \
+		$(PYTHON) scripts/push_kaggle_kernel.py $(ARGS); \
 	else \
 		echo "Kaggle kernel push script not found. Check scripts/ directory."; \
 	fi

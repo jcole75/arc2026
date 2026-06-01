@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
 
 STAMP="$(date +%Y%m%d_%H%M%S)"
 RUN_DIR="${RUN_DIR:-logs/codet5_small_support2_arc2_${STAMP}}"
@@ -14,17 +15,32 @@ if [[ -n "${WAIT_FOR_PID:-}" ]]; then
   done
 fi
 
-source .venv/bin/activate
+PYTHON_BIN="${PYTHON_BIN:-$ROOT/.venv/bin/python}"
+if [[ ! -x "$PYTHON_BIN" ]]; then
+  echo "[codet5-support2] missing python executable: $PYTHON_BIN" >&2
+  exit 1
+fi
+
+export VIRTUAL_ENV="$ROOT/.venv"
+export PATH="$ROOT/.venv/bin:$PATH"
 
 export PYTHONPATH="${PYTHONPATH:-.}"
 export MODEL_CONFIG_MODULES="${MODEL_CONFIG_MODULES:-codet5_small}"
-export CODET5_SMALL_MODEL_PATH="${CODET5_SMALL_MODEL_PATH:-Salesforce/codet5-small}"
+if [[ -z "${CODET5_SMALL_MODEL_PATH:-}" ]]; then
+  if [[ -d /kaggle/input/codet5_small ]]; then
+    export CODET5_SMALL_MODEL_PATH=/kaggle/input/codet5_small
+  else
+    export CODET5_SMALL_MODEL_PATH=Salesforce/codet5-small
+  fi
+else
+  export CODET5_SMALL_MODEL_PATH
+fi
 export ARC_DATA_PATH="${ARC_DATA_PATH:-data/arc-agi-2_evaluation_challenges.json}"
 export TEST_MODE="${TEST_MODE:-true}"
 export TEST_MODE_NUM_TASKS="${TEST_MODE_NUM_TASKS:-30}"
 export TEST_MODE_SAMPLE_SEED="${TEST_MODE_SAMPLE_SEED:-42}"
-export TEST_MODE_TTT_ITEMS="${TEST_MODE_TTT_ITEMS:-200}"
-export TEST_MODE_INFERENCE_ITEMS="${TEST_MODE_INFERENCE_ITEMS:-200}"
+export TEST_MODE_TTT_ITEMS="${TEST_MODE_TTT_ITEMS:-20000}"
+export TEST_MODE_INFERENCE_ITEMS="${TEST_MODE_INFERENCE_ITEMS:-5000}"
 export TOTAL_TIME_MINUTES="${TOTAL_TIME_MINUTES:-180}"
 export BUFFER_TIME_MINUTES="${BUFFER_TIME_MINUTES:-5}"
 export ARC_ENABLE_GIT_CHANGES_ARCHIVE="${ARC_ENABLE_GIT_CHANGES_ARCHIVE:-0}"
@@ -33,7 +49,7 @@ export CODET5_USE_NOTEBOOK_RUNNER="${CODET5_USE_NOTEBOOK_RUNNER:-false}"
 export CODET5_PROMPT_FORMAT="${CODET5_PROMPT_FORMAT:-legacy}"
 export CODET5_EVAL_BATCH_SIZE="${CODET5_EVAL_BATCH_SIZE:-100}"
 export CODET5_PREVIEW_INTERVAL_BATCHES="${CODET5_PREVIEW_INTERVAL_BATCHES:-5}"
-export CODET5_SELF_TTT_ENABLED="${CODET5_SELF_TTT_ENABLED:-true}"
+export CODET5_SELF_TTT_ENABLED="${CODET5_SELF_TTT_ENABLED:-false}"
 
 run_condition() {
   local label="$1"
@@ -57,7 +73,7 @@ run_condition() {
   fi
 
   echo "[codet5-support2] run dir: $RUN_DIR" | tee -a "$log_path"
-  python -u -m src.main 2>&1 | tee -a "$log_path"
+  "$PYTHON_BIN" -u -m src.main 2>&1 | tee -a "$log_path"
 }
 
 run_condition support2 2

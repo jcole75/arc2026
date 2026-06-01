@@ -554,8 +554,8 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
                 <div>Top1: {top1:.3f}</div>
                 <div>Top2: {top2:.3f}</div>
                 <div>TopMax: {top_max:.3f}</div>
-                <div>Pixel1: {pixel1:.3f}</div>
-                <div>Pixel2: {pixel2:.3f}</div>
+                <div>BestPix@1: {pixel1:.3f}</div>
+                <div>BestPix@2: {pixel2:.3f}</div>
                 {case_str}
                 {pos_str}
             </div>
@@ -866,7 +866,7 @@ def build_html_report(title: str, run_id: str, combinations: list[dict[str, Any]
         const canvas = document.createElement('canvas'); canvas.width=520; canvas.height=240; block.appendChild(canvas);
         const tw = document.createElement('div'); tw.className='table-wrapper';
         const table = document.createElement('table'); table.style.cssText='width:100%; border-collapse:collapse;';
-        table.innerHTML = '<thead><tr><th>'+label+'</th><th>Top1</th><th>Top2</th><th>TopMax</th><th>Pixel1</th><th>Pixel2</th><th>Duration(s)</th><th>N</th></tr></thead><tbody></tbody>';
+        table.innerHTML = '<thead><tr><th>'+label+'</th><th>Top1</th><th>Top2</th><th>TopMax</th><th>BestPix@1</th><th>BestPix@2</th><th>Duration(s)</th><th>N</th></tr></thead><tbody></tbody>';
         tw.appendChild(table); block.appendChild(tw); aggWrap.appendChild(block);
         const keysRaw = Object.keys(groups);
         const numeric = keysRaw.every(k => !isNaN(Number(k)));

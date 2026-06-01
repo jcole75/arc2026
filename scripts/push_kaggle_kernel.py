@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 
 from export_kaggle_notebook import (
     DEFAULT_KERNEL_ID,
@@ -18,16 +21,34 @@ from export_kaggle_notebook import (
     normalize_notebook_accelerator,
     resolve_model_sources,
 )
-from upload_to_kaggle import PROJECT_ROOT, ensure_kaggle_cli, setup_kaggle_credentials
+from upload_to_kaggle import PROJECT_ROOT, setup_kaggle_credentials
 
 DEFAULT_TITLE = "ARC Prize 2026 - Jack Cole"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
+KAGGLE_CMD = [sys.executable, "-m", "kaggle"]
+
+
+def _run_kaggle(args: list[str], **kwargs) -> subprocess.CompletedProcess:
+    return subprocess.run([*KAGGLE_CMD, *args], **kwargs)
+
+
+def _ensure_kaggle_module_cli() -> bool:
+    try:
+        result = _run_kaggle(["--version"], capture_output=True, text=True, check=True)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        print(
+            f"❌ Kaggle CLI module not available for {sys.executable}. "
+            "Install with: python -m pip install --upgrade kaggle kagglesdk"
+        )
+        return False
+    print(f"✓ {result.stdout.strip()} via {' '.join(KAGGLE_CMD)}")
+    return True
 
 
 def _kernels_push_supports_accelerator() -> bool:
     try:
-        result = subprocess.run(
-            ["kaggle", "kernels", "push", "-h"],
+        result = _run_kaggle(
+            ["kernels", "push", "-h"],
             capture_output=True,
             text=True,
             check=True,
@@ -36,6 +57,33 @@ def _kernels_push_supports_accelerator() -> bool:
         return False
     help_text = f"{result.stdout}\n{result.stderr}"
     return "--accelerator" in help_text
+
+
+def _pull_remote_kernel_metadata(kernel_id: str) -> tuple[dict, str | None]:
+    temp_dir = Path(tempfile.mkdtemp(prefix="arc2026_kernel_verify_"))
+    try:
+        _run_kaggle(
+            ["kernels", "pull", kernel_id, "-p", str(temp_dir), "-m"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        metadata_path = temp_dir / "kernel-metadata.json"
+        if not metadata_path.exists():
+            raise FileNotFoundError(f"Remote pull did not create {metadata_path}")
+        metadata = json.loads(metadata_path.read_text())
+        notebook_accelerator = None
+        code_file = metadata.get("code_file")
+        if isinstance(code_file, str) and code_file.endswith(".ipynb"):
+            notebook_path = temp_dir / code_file
+            if notebook_path.exists():
+                notebook = json.loads(notebook_path.read_text())
+                kaggle_meta = notebook.get("metadata", {}).get("kaggle", {})
+                if isinstance(kaggle_meta, dict):
+                    notebook_accelerator = kaggle_meta.get("accelerator")
+        return metadata, notebook_accelerator
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 def parse_args() -> argparse.Namespace:
@@ -85,7 +133,7 @@ def main() -> int:
 
     if not setup_kaggle_credentials():
         return 1
-    if not ensure_kaggle_cli():
+    if not _ensure_kaggle_module_cli():
         return 1
 
     source = (PROJECT_ROOT / args.source).resolve()
@@ -93,8 +141,13 @@ def main() -> int:
         print(f"❌ Source not found: {source}")
         return 1
 
-    effective_accelerator = normalize_kernel_accelerator(args.accelerator)
-    effective_machine_shape = normalize_kernel_accelerator(args.machine_shape) or effective_accelerator
+    if not args.cpu and not args.tpu:
+        effective_machine_shape = normalize_kernel_accelerator(args.machine_shape)
+        effective_accelerator = normalize_kernel_accelerator(args.accelerator) or effective_machine_shape
+        effective_machine_shape = effective_machine_shape or effective_accelerator
+    else:
+        effective_machine_shape = None
+        effective_accelerator = None
     bundle_path = export_kernel_bundle(
         source=source,
         output_dir=(PROJECT_ROOT / args.output_dir).resolve(),
@@ -116,7 +169,7 @@ def main() -> int:
     if metadata_file.exists():
         print(f"\n--- kernel-metadata.json ---\n{metadata_file.read_text()}----------------------------\n")
 
-    cmd = ["kaggle", "kernels", "push", "-p", str(bundle_path)]
+    cmd = ["kernels", "push", "-p", str(bundle_path)]
     if args.timeout is not None:
         cmd.extend(["-t", str(args.timeout)])
     if effective_accelerator:
@@ -130,7 +183,7 @@ def main() -> int:
             return 1
 
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        result = _run_kaggle(cmd, capture_output=True, text=True, check=True)
     except subprocess.CalledProcessError as exc:
         print(f"❌ Kaggle kernel push failed with code {exc.returncode}")
         if exc.stderr:
@@ -149,6 +202,32 @@ def main() -> int:
     if "kernel push error" in combined:
         print("❌ Kaggle reported a kernel push error even though the CLI exited successfully.")
         return 1
+
+    if effective_machine_shape:
+        try:
+            remote_metadata, remote_notebook_accelerator = _pull_remote_kernel_metadata(args.kernel_id)
+        except Exception as exc:
+            print(f"❌ Could not verify remote kernel metadata after push: {exc}")
+            return 1
+        remote_machine_shape = remote_metadata.get("machine_shape")
+        print(f"Remote machine_shape: {remote_machine_shape}")
+        if remote_machine_shape != effective_machine_shape:
+            print(
+                "❌ Remote Kaggle kernel accelerator mismatch: "
+                f"expected {effective_machine_shape}, got {remote_machine_shape!r}. "
+                "Do not submit this version; set the accelerator in Kaggle UI or repush with a working CLI."
+            )
+            return 1
+        expected_notebook_accelerator = normalize_notebook_accelerator(effective_accelerator or effective_machine_shape)
+        print(f"Remote notebook accelerator: {remote_notebook_accelerator}")
+        if expected_notebook_accelerator and remote_notebook_accelerator != expected_notebook_accelerator:
+            print(
+                "❌ Remote Kaggle notebook accelerator mismatch: "
+                f"expected {expected_notebook_accelerator}, got {remote_notebook_accelerator!r}. "
+                "Do not submit this version; the editor/runtime can attach the wrong GPU class."
+            )
+            return 1
+
     print(f"✓ Kernel pushed from {bundle_path}")
     return 0
 
