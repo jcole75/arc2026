@@ -161,6 +161,616 @@ coverage. The prefix-support reduced-context runs were faster but lost accuracy;
 enumerating or sampling support choices should test whether reduced-context TTT
 is intrinsically weaker or whether the support selection policy was too narrow.
 
+## ARC 1.5 Hard100 Consolidated Results
+
+This section consolidates the main ARC 1.5 hard100 results from Qwen, CodeT5,
+Giotto, consensus synthesis, symbolic filtering, and policy-grid reranking.
+Posthoc rows are analyses over saved candidate pools; they are useful for
+selector design but are not new model-generation runs.
+
+Source reports include:
+
+- `reports/qwen4b_only_consensus_ablation_hard100_exp52/summary.md`
+- `reports/qwen4b_codet5_large_union_hard100_exp52/summary.md`
+- `reports/qwen4b_codet5_large_consensus_hard100_exp52/summary.md`
+- `reports/qwen4b_codet5_large_policy_grid_hard100_exp52/summary.md`
+- `reports/nvarc_qwen2b_step17800_hard100_rerank/summary.md`
+- `reports/qwen2b_step17800_codet5_large_policy_grid_hard100/summary.md`
+- `reports/codet5_large_rerank_hard100_ttt10k_airv5k_bf16_b8_power220/summary.md`
+- `reports/consensus_full100_codet5_large_ttt10k_airv5k_bf16_b8_power220/summary.md`
+- `reports/consensus_full100_cross_validation/summary.md`
+
+| Run / Policy | Top1 | Top2 | Top-max | Pixel Top2 | Runtime / Type |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Qwen 4B + CodeT5-large policy grid | 76/100 | 82/100 | 85/100 | 0.937 | posthoc |
+| Qwen 4B + CodeT5-large fusion | 78/100 | 81/100 | 85/100 | 0.941 | posthoc |
+| Qwen 4B + CodeT5-large consensus | 76/100 | 81/100 | 85/100 | 0.934 | posthoc |
+| Step17800 2B + CodeT5-large policy grid | 72/100 | 80/100 | 85/100 | 0.938 | posthoc |
+| Qwen 4B only, KGMon baseline | 76/100 | 78/100 | 81/100 | 0.916 | saved candidates |
+| Qwen 4B only, best consensus | 76/100 | 79/100 | 81/100 | 0.920 | posthoc |
+| Step17800 2B only, native/KGMon | 71-73/100 | 77/100 | 80/100 | 0.916 | saved candidates |
+| Step17800 2B hard100 original | - | 77/100 | - | - | completed run |
+| Giotto full FT individual support1 | 62/100 | 64/100 | 64/100 | 0.923 | 4h08m |
+| Giotto LoRA all TTT ep1 | 57/100 | 63/100 | 63/100 | 0.932 | 5h36m |
+| Giotto full FT group-all support1 | 59/100 | 60/100 | 60/100 | 0.924 | 3h39m |
+| CodeT5-large consensus synthesis | 49/100 | 60/100 | 71/100 | 0.844 | posthoc |
+| CodeT5-large symbolic/vote baseline | 49/100 | 57/100 | 70/100 | 0.843-0.865 | saved candidates |
+| CodeT5-small saved TTT consensus | 52/100 | 59/100 | 68/100 | 0.917 | posthoc |
+| CodeT5-small symbolic vote baseline | 52/100 | 57/100 | 67/100 | 0.915 | saved candidates |
+
+The best hard100 selector tested so far is the posthoc Qwen 4B + CodeT5-large
+policy grid at `82/100` top2 with `85/100` available in the combined candidate
+pool. The Qwen 4B-only saved-candidate baseline remains strong at `78/100`
+top2, and CodeT5-large adds complementary candidates that lift the best policy
+to `82/100`.
+
+The Qwen 2B step17800 checkpoint is close enough to matter for lower-compute
+submission planning. It scored `77/100` top2 alone and reached `80/100` top2
+when combined with CodeT5-large through the policy grid. Its combined oracle
+with CodeT5-large is `85/100`, matching the Qwen 4B + CodeT5-large oracle on
+this hard100 set. Adding both 2B and 4B to CodeT5-large raises the combined
+top-max to `86/100`, but only adds one additional oracle item beyond the
+4B+CodeT5 pool.
+
+Giotto full fine-tuning improved speed versus the previous LoRA hard100 while
+only slightly improving exact score. The best Giotto full-FT hard100 row is
+individual support1 at `64/100` top2 in `4h08m`, compared with the prior LoRA
+all-TTT row at `63/100` top2 in `5h36m`. Group-all full FT was faster at
+`3h39m`, but lower exact score at `60/100`.
+
+Symbolic filters and consensus synthesis are useful mostly as reranking and
+pool-pruning tools. The hard filters did not create new top-max candidates by
+definition, but they remove bad candidates from the available pool and can
+improve top2 selection when combined with model-aware policies. Consensus
+synthesis helped CodeT5-large from `57/100` to `60/100` top2 with no losses in
+that run, and it also supplied useful candidates for the Qwen+CodeT5 policy
+grid.
+
+### CodeT5-Small Giotto Decode Rank-Order Probe
+
+On 2026-06-01, a 12-task ARC 1.5 hard100 probe compared Giotto's default
+score-first candidate ranking against occurrence-first ranking for the same
+CodeT5-small Giotto decode candidate pools. This was a decode-only run from the
+saved CodeT5-small TTT model, with diagnostics enabled so the posthoc evaluator
+could re-sort the full ranked candidate list without regenerating candidates.
+
+Source artifacts:
+
+- Final rank-order comparison:
+  `artifacts/giotto_rank_order_probe_20260601_083417_final.json`
+- Per-task diagnostics:
+  `artifacts/giotto_diagnostics/rank_order_probe_20260601_083417/`
+- Run log:
+  `logs/codet5_giotto_rank_order_probe_20260601_083417.log`
+- Evaluator:
+  `scripts/evaluate_giotto_rank_order.py`
+
+Run shape:
+
+- Dataset: `data/arc-agi-1-5_eval_set_100_hard_challenges.json`
+- Sample: deterministic seed-42 hard100 tasks:
+  `task_11`, `task_19`, `task_20`, `task_21`, `task_24`, `task_34`,
+  `task_37`, `task_40`, `task_71`, `task_82`, `task_87`, `task_94`
+- Model:
+  `work/codet5_small_airv_vs_giotto_decode_20260531_125643/model_fine_tuned`
+- Decode-only: `CODET5_GIOTTO_SKIP_TASK_TTT=true`
+- Generation: `300` views, beam `4`, giving `1200` raw candidates per task
+- Submission width: `CODET5_GIOTTO_RETURN_TOP_K=2`
+- Candidate retention/scoring:
+  `CODET5_GIOTTO_CANDIDATE_POOL_TOP_K=1200`,
+  `CODET5_GIOTTO_SCORING_CANDIDATE_LIMIT=0`,
+  `CODET5_GIOTTO_SCORING_USE_D4=true`
+- Evaluation batch size: `CODET5_GIOTTO_EVAL_BATCH_SIZE=16`
+
+Ranking policies compared over the same sidecars:
+
+- Score-first, matching the original Giotto-style order:
+  `(score, occurrence_count, beam_logprob)`.
+- Occurrence-first:
+  `(occurrence_count, score, beam_logprob)`.
+
+Aggregate result over the 12 sampled test items:
+
+| Ranking policy | Top1 | Top2 | Top-Max | Pixel@2 |
+| --- | ---: | ---: | ---: | ---: |
+| Score-first Giotto default | 1/12 | 1/12 | 10/12 | 95.78% |
+| Occurrence-first | 8/12 | 8/12 | 10/12 | 97.34% |
+
+The normal scoring report for this `TEST_MODE` run prints `8/100`, because the
+report denominator remains the full hard100 solution file. For this probe slice
+the relevant sample score is `8/12`.
+
+Task-level correct-candidate ranks:
+
+| Task item | Score-first rank | Occurrence-first rank | Notes |
+| --- | ---: | ---: | --- |
+| `task_11_0` | 39 | 76 | Top-max hit, missed top2 under both |
+| `task_19_0` | 5 | 25 | Top-max hit, missed top2 under both |
+| `task_20_0` | 1 | 1 | Solved by both |
+| `task_21_0` | 107 | 1 | Occurrence-first converts top-max to top2 |
+| `task_24_0` | 3 | 1 | Occurrence-first converts top-max to top2 |
+| `task_34_0` | 354 | 1 | Occurrence-first converts top-max to top2 |
+| `task_37_0` | - | - | Top-max miss under both |
+| `task_40_0` | 69 | 1 | Occurrence-first converts top-max to top2 |
+| `task_71_0` | 27 | 1 | Occurrence-first converts top-max to top2 |
+| `task_82_0` | - | - | Top-max miss under both |
+| `task_87_0` | 20 | 1 | Occurrence-first converts top-max to top2 |
+| `task_94_0` | 16 | 1 | Occurrence-first converts top-max to top2 |
+
+Candidate-pool sizes after filtering ranged from `41` to `1008` ranked
+candidates per task, and each sidecar retained the complete ranked pool for the
+posthoc comparison. Occurrence-first converted `8/10` top-max-solvable items to
+top2, while score-first converted only `1/10`. The two remaining top-max hits
+(`task_11`, `task_19`) moved down under occurrence-first, so occurrence count
+should be treated as a strong primary signal for CodeT5-small Giotto decode,
+not as a complete reranker by itself.
+
+## Giotto ARC 1.5 Hard10/Hard11 Integrated Results
+
+On 2026-05-25, the Giotto hard10 support-cap, recipe-grid, full fine-tune, and
+hard11 follow-up results were consolidated here. More detail is also in
+`reports/giotto_hard10_integrated_summary.md`.
+
+Hard10 slice:
+`task_11`, `task_20`, `task_21`, `task_24`, `task_34`, `task_37`, `task_40`,
+`task_82`, `task_87`, `task_94`.
+
+Hard11 slice:
+`task_8`, `task_15`, `task_17`, `task_27`, `task_28`, `task_32`, `task_35`,
+`task_37`, `task_38`, `task_41`, `task_49`.
+
+Best hard10 exact row so far: full FT with LR `8e-4`, batch size `2`, two TTT
+epochs, and TTT/inference `max_support_pairs=1`. It matches the best LoRA exact
+score (`9/10`) and is faster than both LoRA support-cap rows.
+
+Best hard11 exact row among Giotto runs is still only `1/11`. The best hard11
+Giotto pixel row is the LoRA top3 CV row (`74.36%` pixel@2), while the full-FT
+group-all row is much faster, solves a different task, and improves over the
+previous group-all pixel accuracy.
+
+### Giotto Paper-Faithful Recipe Note
+
+The Giotto technical report's final online recipe is different from most of
+our early local sweeps. It uses a small per-task TTT adaptation set and then
+trains over it for many epochs:
+
+- TTT set: leave-one-out demonstrations, augmented with all 8 D4 transforms,
+  random color permutations, random demonstration reorderings, and row-by-row
+  traversal only in the final configuration.
+- Reported TTT size: roughly `20-60` examples per task. For a task with `k`
+  training pairs, the D4-only lower bound is about `8 * k` examples.
+- TTT optimizer: LoRA, `r=8`, `alpha=16`, dropout `0.0`, LR `8e-4`,
+  `35` epochs per task, bf16, usually starting around train batch size `4`.
+- Inference candidate generation: `18` augmented task views, row-by-row only,
+  beam size `10`, for up to `180` raw candidates before dedup/filter/rerank.
+- Scoring: symbolic filtering, then D4 symmetry likelihood scoring over
+  candidates, with the final top 2 selected for submission.
+
+This looks closer to a task-local grokking setup than a broad low-epoch
+augmentation setup: repeatedly fit a compact, semantically consistent
+adaptation set until the adapter locks into the task rule, then spend inference
+compute on a wide candidate pool. The next queued tests separate those two
+factors: `giotto_longt5_grokking_hard11_grid` tests small-set/many-epoch LoRA
+TTT, and `giotto_longt5_inference_views_hard11_grid` holds the current best
+full-FT support-1 TTT recipe fixed while increasing inference views/beams.
+
+Queued experiment plan:
+
+| Grid | Held Fixed | Swept | Purpose |
+| --- | --- | --- | --- |
+| `giotto_longt5_grokking_hard11_grid` | LoRA `r=8`, LR `8e-4`, D4-only row-by-row TTT, full support | epochs `8/16/35`, views `4/12/18`, beams `3/5` | Test whether small-set repeated adaptation behaves like task-local grokking. |
+| `giotto_longt5_inference_views_hard11_grid` | Best local full-FT support-1 TTT recipe | views `4/8/12/18`, beams `3/5`, scoring limit `4/8/12` | Test whether Giotto is mainly missing from too small an inference candidate pool. |
+
+Update, 2026-05-27: the hard11 small-set grokking probe produced two completed
+rows in
+`test_reports/giotto_hard11_grokking_smallset_20260526_221526_20260526_221526.json`.
+Both used LoRA `r=8`, LR `8e-4`, `32` D4-only row-by-row TTT examples per task,
+`4` inference views, beam `3`, and candidate limit `4`.
+
+| Row | TTT epochs | Top1 | Top2 | Top-Max | Pixel@2 | Runtime |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Combo 0 | 8 | 0/11 | 0/11 | 0/11 | 47.73% | 2539.7s / 42.3m |
+| Combo 1 | 16 | 0/11 | 0/11 | 0/11 | 49.19% | 4395.9s / 73.3m |
+
+The 16-epoch row improved pixel accuracy slightly but still solved nothing, so
+the guard stopped the remaining 35-epoch rows. On this hard11 slice, simply
+repeating a compact D4-only TTT set does not look like the useful part of
+Giotto's reported recipe. The likely missing factors are candidate breadth
+(`18` views, beam `10`) and/or the specific distribution of random color
+permutations and demo reorderings, not just epoch count.
+
+Follow-up queue state, updated 2026-05-27 01:02: `codet5_singlechar_queue_20260526_222340`
+is running the CodeT5-small hard10 normal-vs single-character output grid. The
+run uses `20000` TTT rows and `3000` AIRV rows per task. During combo 0
+(`force_single_char_targets=False`, `force_single_char_decoding=False`), the
+first two hard10 tasks completed at `2/2` top2, `2/2` top1, and `100%` pixel@2
+on attempted tasks. The third task is still training, so this is only a
+health/progress marker, not a final result.
+
+Additional CodeT5-small grokking queue, 2026-05-27: added
+`src/modules/config/model_configs/codet5_small_grokking_grid.py` and
+`scripts/run_codet5_small_grokking_experiments.sh`. The waiting queue was
+reordered after the long single-character run started: the active follow-up
+session is now `codet5_grokking_after_hard10_singlechar_20260527_010222`, which
+waits for hard10 single-character to finish and then runs hard10 with standard
+output tokenization and `1000` inference items. I added
+`CODET5_GROKKING_ZIP_GRID=true` so we can run a focused frontier first rather
+than the full expensive cross product:
+
+- Paired TTT rows/epochs: `(320, 12)`, `(960, 4)`, `(2880, 1)`.
+
+The unzipped cross product remains available by leaving
+`CODET5_GROKKING_ZIP_GRID` unset:
+
+- TTT augmented rows per task: `320`, `960`, `2880`.
+- TTT epochs: `1`, `4`, `12`.
+
+This tests the CodeT5-small analogue of the Giotto grokking question: whether
+repeatedly training on a smaller augmented set can match or beat spending the
+same time on more distinct TTT samples.
+
+Correction, 2026-05-27 01:08: the first grokking launch was aborted because
+`TEST_MODE` was overriding the implicit-grid item targets back to the generic
+test defaults (`10000` TTT / `2000` AIRV). I added
+`ARC_TEST_MODE_PRESERVE_MODEL_ITEM_TARGETS=true` for the grokking script and
+verified that combo 0 now logs `Generating TTT dataset (target: 320 items)` and
+`Configured AIRV target: 1000`. The valid active session is
+`codet5_grokking_fixed_20260527_010758`, writing to
+`logs/codet5_small_hard10_grokking_zip_fixed_20260527_010758.log`.
+
+Completed combo 0, 2026-05-27 02:19: the corrected CodeT5-small grokking run
+finished the `(320 TTT rows, 12 epochs, 1000 AIRV)` hard10 sweep at `8/10`
+top2, `7/10` top1, and `98.0%` pixel@2 over attempted tasks:
+
+| Run | Task | Top1 | Top2 | Pixel@2 | Runtime |
+|---:|---|---:|---:|---:|---:|
+| 1 | `task_11` | solved | solved | 100.0% | 395.9s |
+| 2 | `task_20` | solved | solved | 100.0% | 203.5s |
+| 3 | `task_21` | not top1 | solved | 100.0% | 840.5s |
+| 4 | `task_24` | solved | solved | 100.0% | 142.8s |
+| 5 | `task_34` | solved | solved | 100.0% | 372.0s |
+| 6 | `task_37` | miss | miss | 97.6% | 427.0s |
+| 7 | `task_40` | solved | solved | 100.0% | 229.3s |
+| 8 | `task_82` | miss | miss | 82.3% | 309.6s |
+| 9 | `task_87` | solved | solved | 100.0% | 998.4s |
+| 10 | `task_94` | solved | solved | 100.0% | 185.5s |
+
+`task_21` and `task_87` are useful warnings for runtime interpretation: they
+used the same 320/12/1000 settings but inference was much slower than the
+earlier tasks. The `task_37` remains an important prior miss: this row got close
+in pixel space but did not put the exact answer in the top 2. `task_82` was a
+more decisive miss at `82.3%` pixel@2. The combo 0 HTML report was updated at
+`test_reports/codet5_small_hard10_grokking_20260527_010758_grokking_fixed_20260527_010758.html`.
+The implicit grid wrapper then started combo 1 `(960 TTT rows, 4 epochs, 1000
+AIRV)`.
+
+Completed combo 1, 2026-05-27 03:29: the `(960 TTT rows, 4 epochs, 1000 AIRV)`
+row also finished at `8/10` top2 and `7/10` top1, but it was weaker on pixel
+quality: `96.1%` pixel@2 over attempted tasks versus combo 0's `98.0%`. It
+solved the same exact hard10 set as combo 0 and still missed `task_37` and
+`task_82`; the notable regression is `task_82`, which dropped from `82.3%`
+pixel@2 to `63.1%`.
+
+| Run | Task | Top1 | Top2 | Pixel@2 | Runtime |
+|---:|---|---:|---:|---:|---:|
+| 1 | `task_11` | solved | solved | 100.0% | 395.2s |
+| 2 | `task_20` | solved | solved | 100.0% | 203.1s |
+| 3 | `task_21` | not top1 | solved | 100.0% | 821.6s |
+| 4 | `task_24` | solved | solved | 100.0% | 142.2s |
+| 5 | `task_34` | solved | solved | 100.0% | 372.5s |
+| 6 | `task_37` | miss | miss | 97.8% | 419.3s |
+| 7 | `task_40` | solved | solved | 100.0% | 230.4s |
+| 8 | `task_82` | miss | miss | 63.1% | 313.9s |
+| 9 | `task_87` | solved | solved | 100.0% | 1092.4s |
+| 10 | `task_94` | solved | solved | 100.0% | 181.2s |
+
+Completed combo 2, 2026-05-27 04:39: the `(2880 TTT rows, 1 epoch, 1000
+AIRV)` row again finished at `8/10` top2. It improved top1 to `8/10` by moving
+`task_21` into the first slot, but pixel quality was still below combo 0 at
+`96.3%` pixel@2. It solved the same exact top2 set and still missed `task_37`
+and `task_82`; `task_82` was only `65.0%` pixel@2, slightly above combo 1 but
+well below combo 0's `82.3%`.
+
+| Run | Task | Top1 | Top2 | Pixel@2 | Runtime |
+|---:|---|---:|---:|---:|---:|
+| 1 | `task_11` | solved | solved | 100.0% | 353.2s |
+| 2 | `task_20` | solved | solved | 100.0% | 176.2s |
+| 3 | `task_21` | solved | solved | 100.0% | 770.2s |
+| 4 | `task_24` | solved | solved | 100.0% | 124.5s |
+| 5 | `task_34` | solved | solved | 100.0% | 337.3s |
+| 6 | `task_37` | miss | miss | 97.8% | 387.6s |
+| 7 | `task_40` | solved | solved | 100.0% | 206.6s |
+| 8 | `task_82` | miss | miss | 65.0% | 283.1s |
+| 9 | `task_87` | solved | solved | 100.0% | 1172.4s |
+| 10 | `task_94` | solved | solved | 100.0% | 158.9s |
+
+CodeT5-small grokking frontier summary:
+
+| TTT rows | Epochs | AIRV | Top1 | Top2 | Top-Max | Pixel@2 | Runtime |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 320 | 12 | 1000 | 7/10 | 8/10 | 8/10 | 97.99% | 4267s / 71.1m |
+| 960 | 4 | 1000 | 7/10 | 8/10 | 8/10 | 96.09% | 4320s / 72.0m |
+| 2880 | 1 | 1000 | 8/10 | 8/10 | 8/10 | 96.28% | 4118s / 68.6m |
+
+Read: the same compute frontier did not show a clear exact-score gain from more
+augmented variety. The one-epoch/high-variety row improved top1 by fixing the
+rank of `task_21`, but all three rows had the same top2/top-max solved set.
+The smaller repeated set `(320, 12)` is still the best row by pixel quality,
+and especially by the hard miss `task_82`. This is weak evidence in favor of
+the grokking-style hypothesis for CodeT5-small: repeated passes over a compact
+augmented adaptation set can match the broader one-pass set and may learn a
+cleaner near-solution on some misses. It is not yet evidence that epoch count
+unlocks additional exact top2 solves on hard10.
+
+ARC-AGI-2 eval follow-up, started 2026-05-27: added
+`scripts/run_codet5_small_arc2_eval_grokking_experiments.sh` and launched
+tmux session `codet5_arc2_eval_grokking_20260527_111625`, logging to
+`logs/codet5_small_arc2_eval_grokking_20260527_111625.log`. This repeats the
+CodeT5-small grokking question on the full ARC-AGI-2 evaluation dataset
+(`120` challenges, `172` test items) as one grouped run.
+
+Configuration:
+
+| Row | TTT rows | Epochs | Effective TTT exposures | AIRV prompts |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 70000 | 1 | 70000 | 20000 |
+| 1 | 23333 | 3 | 69999 | 20000 |
+| 2 | 7000 | 10 | 70000 | 20000 |
+
+Initial verification: combo 0 loaded all `172` task keys from
+`data/arc-agi-2_evaluation_challenges.json`, created one group
+(`GROUP_SIZE=200`), generated `70000/70000` TTT rows and `20000/20000` AIRV
+prompts with no token filtering, and began training. At step `100/1443`, token
+accuracy was `90.82%`; GPU use was about `19.5 GB`, `93%` utilization, and
+`70C`.
+
+Progress update, 2026-05-27 11:40: combo 0 was still training at step
+`610/1443`, epoch `0.4229`, with recent token accuracy around `94.5-95.1%`.
+No scoring report had been written yet because inference had not started.
+
+Progress update, 2026-05-27 12:12: combo 0 completed TTT cleanly at
+`1443/1443` steps with final token accuracy `97.21%`. Inference then started
+over `20000` prompts in `313` batches; at the latest check it was at batch
+`18/313` (`1152/20000` prompts), with an estimated `45` minutes remaining.
+
+Completed combo 0, 2026-05-27 13:10: the `70000 x 1` row finished successfully
+in `6861s` total. On ARC-AGI-2 evaluation it solved `4/120` challenge-points
+top-1 and top-2 (`3.3%`), while top-max over all retained candidates reached
+`9.833/120` (`8.2%`, `9` fully solved challenge IDs plus partial credit from
+multi-output tasks). Best pixel accuracy was `73.45%` at top-1 and `75.16%`
+at top-2. The next row, `23333 x 3`, started immediately in the same tmux
+session.
+
+Completed combo 1, 2026-05-27 15:00: the `23333 x 3` row finished successfully
+in `6610s` total. It scored `3.5/120` top-1, `5/120` top-2, and `11.333/120`
+top-max. Best pixel accuracy was `73.18%` at top-1 and `76.12%` at top-2.
+Top-2 solved IDs were `71e489b6`, `7666fa5d`, `8f3a5a89`, `aa4ec2a5`, and
+`e8686506`; top-max added `28a6681f`, `2ba387bc`, `7b0280bc`, `800d221b`,
+`8b9c3697`, and `dfadab01`. Relative to combo 0, the repeated compact set
+dropped top-1 by `0.5` challenge-points but improved top-2 by `+1` point and
+top-max by `+1.5` points. Combo 2, `7000 x 10`, then started in the same tmux
+session.
+
+Completed combo 2, 2026-05-27 16:50: the `7000 x 10` row finished successfully
+in `6587s` total. It scored `3.5/120` top-1, `3.5/120` top-2, and `11.333/120`
+top-max. Best pixel accuracy dropped to `71.98%` at top-1 and `74.25%` at
+top-2. Top-2 solved IDs were `7666fa5d`, `aa4ec2a5`, and `e8686506`;
+top-max solved IDs were `1818057f`, `2ba387bc`, `45a5af55`, `71e489b6`,
+`7666fa5d`, `800d221b`, `8f3a5a89`, `97d7923e`, `aa4ec2a5`, `e376de54`, and
+`e8686506`.
+
+ARC-AGI-2 eval CodeT5-small grokking summary:
+
+| Row | TTT rows | Epochs | AIRV | Top1 | Top2 | Top-Max | Pixel@2 | Runtime |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 70000 | 1 | 20000 | 4/120 | 4/120 | 9.833/120 | 75.16% | 6861s / 114.4m |
+| 1 | 23333 | 3 | 20000 | 3.5/120 | 5/120 | 11.333/120 | 76.12% | 6610s / 110.2m |
+| 2 | 7000 | 10 | 20000 | 3.5/120 | 3.5/120 | 11.333/120 | 74.25% | 6587s / 109.8m |
+
+Read: on the full ARC-AGI-2 evaluation set, the compact repeated adaptation
+row `23333 x 3` was the best top-2 and pixel-quality setting. Pushing repetition
+further to `7000 x 10` did not improve exact top-2 and reduced pixel quality,
+although it found a different top-max solved set. The result weakly supports
+moderate repetition over one-pass variety for CodeT5-small, but does not support
+very high epoch counts on a small TTT pool for this dataset.
+
+The old single-character run
+`codet5_singlechar_queue_20260526_222340` was intentionally stopped while combo
+0 was on the third hard10 task so the grokking objective could run first. Its
+partial progress remains useful only as a health marker: the first two hard10
+tasks were solved by the standard-tokenization row. A shorter hard10
+single-character comparison was queued after the grokking/Giotto runs. The
+first launch accidentally used `GROUP_SIZE=1`, which would have meant `5000`
+TTT rows and `1000` AIRV rows per task. That was stopped and replaced with
+`codet5_singlechar_grouped_20260527_100330`, using `GROUP_SIZE=10`, `5000`
+total TTT rows, and `1000` total AIRV rows over the hard10 group.
+
+Update, 2026-05-27 10:14: the corrected grouped single-character experiment
+started. Combo 0 is the matched standard-tokenization baseline
+(`force_single_char_targets=False`, `force_single_char_decoding=False`). It
+completed in `579s`, scoring `6/10` top1, `6/10` top2, `7/10` top-max, and
+`95.43%` pixel@2. The top2 misses were `task_11`, `task_21`, `task_37`, and
+`task_82`; `task_82` appeared only outside the top two.
+
+Update, 2026-05-27 10:30: combo 1 finished. The single-character output row
+was substantially worse under the same one-epoch grouped setup: `2/10` top1,
+`2/10` top2, `3/10` top-max, and `92.43%` pixel@2 in `969s`. It solved only
+`task_20` and `task_40` in the top two; `task_24` appeared only outside the top
+two. Training also showed the expected optimization penalty from the longer
+character-level target sequence: final token accuracy was `92.01%`, versus
+`95.33%` for standard tokenization, and inference took `8:14` versus `3:20`.
+
+Report:
+`test_reports/codet5_small_hard10_single_char_output_20260527_100330_singlechar_grouped_20260527_100420.json`
+
+| Row | Output target/decoding | TTT rows | Epochs | AIRV | Top1 | Top2 | Top-Max | Pixel@2 | Runtime |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | standard | 5000 | 1 | 1000 | 6/10 | 6/10 | 7/10 | 95.43% | 579s / 9.6m |
+| 1 | single-character | 5000 | 1 | 1000 | 2/10 | 2/10 | 3/10 | 92.43% | 969s / 16.2m |
+
+Interpretation: this first single-character test is negative, but it is not a
+complete rejection of the idea. The character target expands the target-token
+count enough that one epoch over a broad 5000-row set appears undertrained. The
+next aligned test is the best compact/repeated CodeT5 setting from the grokking
+frontier (`320` TTT rows, `12` epochs, `1000` AIRV) with the same
+standard-vs-single-character comparison.
+
+Follow-up started in tmux on 2026-05-27:
+`codet5_singlechar_grokking_20260527_103221`, log
+`logs/codet5_small_hard10_single_char_grokking_20260527_103221.log`. This is a
+cheap grouped check (`GROUP_SIZE=10`) with `320` total TTT rows, `12` epochs,
+and `1000` total AIRV rows. It is matched within the standard-vs-single-char
+comparison, but it should not be directly compared to the earlier per-task
+CodeT5 grokking frontier unless followed by a per-task run.
+
+Completed 2026-05-27 10:54. The compact/repeated grouped check was also
+negative for single-character output. The standard row fell to `4/10` top2
+versus `6/10` for the broader grouped baseline, so grouping all hard10 tasks
+with only `320` total rows appears too narrow. The single-character row fell
+further to `1/10` top2 and `2/10` top-max.
+
+Report:
+`test_reports/codet5_small_hard10_single_char_output_20260527_103221_singlechar_grokking_20260527_103221.json`
+
+| Row | Output target/decoding | TTT rows | Epochs | AIRV | Top1 | Top2 | Top-Max | Pixel@2 | Runtime | Top2 solved |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | standard | 320 | 12 | 1000 | 4/10 | 4/10 | 6/10 | 94.59% | 497s / 8.3m | `task_20`, `task_40`, `task_87`, `task_94` |
+| 1 | single-character | 320 | 12 | 1000 | 1/10 | 1/10 | 2/10 | 87.22% | 800s / 13.3m | `task_20` |
+
+Read: the character-level target is consistently worse in both grouped checks.
+More epochs did not close the gap. It also made inference roughly `2.4x` slower
+than standard decoding in both runs. I would not spend full per-task hard10
+compute on this variant unless there is a separate reason to think the grouped
+setup is hiding a benefit.
+
+Additional Giotto queue, 2026-05-27: added
+`src/modules/config/model_configs/giotto_longt5_paperfaithful_hard11_grid.py`
+and `scripts/run_giotto_paperfaithful_hard11_experiments.sh`. The queued
+session is now `giotto_paperfaithful_after_codet5_grokking_fixed_20260527_010758`; it
+waits behind the CodeT5 grokking frontier and then runs hard11 with zipped
+paper-style recipes:
+
+- TTT item caps: `64`, `64`, `64`, `96`, `all`.
+- Color permutations: `2`, `2`, `2`, `3`, `2`.
+- Demo reorders: `2` for all rows.
+- TTT epochs: `8`, `20`, `35`, `16`, `8`.
+- Inference views/beams: `12x5`, `12x5`, `18x10`, `18x5`, `18x5`.
+
+This is the direct follow-up to the failed D4-only grokking branch: it tests
+whether the missing ingredient is augmented-set variety and the broader Giotto
+candidate pool rather than epoch count alone.
+
+Update, 2026-05-27 06:15: combo 0 of the paper-faithful hard11 grid completed.
+This row used LoRA `r=8`, LR `8e-4`, TTT cap `64`, `2` color permutations,
+`2` demo reorders, `8` epochs, `12` inference views, beam `5`, and candidate
+limit `8`. It solved no tasks in the submitted top two, but the retained
+candidate pool did contain two correct answers (`task_8`, `task_49`) outside
+the top two.
+
+Report:
+`test_reports/giotto_hard11_paperfaithful_20260527_010758_paperfaithful_20260527_043959.json`
+
+| Combo | TTT cap | Color perms | Demo reorders | Epochs | Views x Beam | Top1 | Top2 | Top-Max | Pixel@2 | Runtime |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 64 | 2 | 2 | 8 | 12 x 5 | 0/11 | 0/11 | 2/11 | 53.79% | 5712s / 95.2m |
+| 1 | 64 | 2 | 2 | 20 | 12 x 5 | 0/11 | 1/11 | 2/11 | 52.53% | 11485s / 191.4m |
+
+Interpretation so far: adding color permutations and demo reorders to the
+small repeated Giotto TTT set improved candidate-pool coverage versus the
+D4-only small-set probe (`top-max 2/11` vs `0/11`), but the ranker/scoring
+still failed to move those correct candidates into the top two. This makes the
+20-epoch and 35-epoch rows especially useful: if they improve top2 while the
+candidate pool is already nonempty, that would support the task-local
+grokking hypothesis more directly than the earlier D4-only rows.
+
+Completed combo 1, 2026-05-27 09:26: the 20-epoch row converted one combo-0
+near miss into an exact top2 solve (`task_27`), which is the first positive
+signal that repeated TTT can improve Giotto ranking/exactness when the
+augmented adaptation set includes color permutations and demo reorders. The
+effect is not monotone. Overall pixel@2 fell slightly versus combo 0, and
+`task_32` regressed from a moderate pixel miss (`59.4%`) to a near-zero pixel
+output (`2.1%`). Top-max stayed at `2/11`, changing from `task_49` + `task_8`
+in combo 0 to `task_27` + `task_8` in combo 1. The direct takeaway is that more
+epochs can help, but it is not simply better in expectation; it may overfit or
+shift which rule basin the adapter lands in.
+
+Combo 2 was stopped early on 2026-05-27 after the first two completed tasks.
+It was the closest paper-style row: `35` epochs, `18` views, beam `10`, and
+candidate limit `16`. The partial result was worse than the cheaper rows:
+`task_8` and `task_15` were both wrong in top2 and top-max, with mean pixel@2
+only `12.9%`. Because the row was already much more expensive and its early
+outputs were not competitive, it was stopped to free the GPU for the CodeT5
+single-character experiment.
+
+Partial combo 2 detail:
+
+| Completed task | Top1 | Top2 | Top-Max | Pixel@2 | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `task_8` | 0 | 0 | 0 | 0.0% | produced tiny `1x2` / `1x3` outputs for a `1x3` target |
+| `task_15` | 0 | 0 | 0 | 25.8% | generated wrong-size `10x12` / `10x7` candidates for a `9x10` target |
+
+### Hard10 Clean Scoreboard
+
+Rows are sorted by exact top2, then top1/pixel/runtime. The interrupted partial
+support-cap-2 row from `giotto_hard10_support_grid_resample_fixed` is excluded
+because it only attempted `2/10` tasks; the clean cap-2 replacement is included.
+
+| Run | Setting | Top1 | Top2 | Pixel@2 | Runtime | Top2 misses |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Full FT support cap 1 | Full FT, LR `8e-4`, batch 2, 2 epochs, support cap 1 | 9/10 | 9/10 | 99.94% | 1331s / 22.2m | `task_37` |
+| LoRA support cap 1 | LoRA, LR `8e-4`, batch 2, 2 epochs, support cap 1 | 9/10 | 9/10 | 99.88% | 1547s / 25.8m | `task_37` |
+| LoRA support cap 2 | LoRA, LR `8e-4`, batch 2, 2 epochs, support cap 2 | 8/10 | 9/10 | 99.94% | 1882s / 31.4m | `task_37` |
+| Recipe combo 6 | LoRA, 2 epochs, 4 colors, 2 reorders, row-by-row | 8/10 | 8/10 | 99.21% | 5233s / 87.2m | `task_37`, `task_82` |
+| Recipe combo 3 | LoRA, 1 epoch, 2 colors, 4 reorders, row-by-row | 8/10 | 8/10 | 98.20% | 2960s / 49.3m | `task_37`, `task_82` |
+| Recipe combo 1 | LoRA, 2 epochs, 2 colors, 2 reorders, row-by-row | 8/10 | 8/10 | 98.17% | 2961s / 49.3m | `task_37`, `task_82` |
+| Recipe combo 2 | LoRA, 1 epoch, 4 colors, 2 reorders, row-by-row | 8/10 | 8/10 | 98.17% | 2968s / 49.5m | `task_37`, `task_82` |
+| Recipe combo 9 | LoRA, LR `1.2e-3`, 2 epochs, 2 colors, 2 reorders | 8/10 | 8/10 | 98.17% | 3057s / 50.9m | `task_37`, `task_82` |
+| Recipe combo 10 | LoRA r16/alpha32, 2 epochs, 2 colors, 2 reorders | 8/10 | 8/10 | 98.17% | 3084s / 51.4m | `task_37`, `task_82` |
+| Recipe combo 5 | LoRA, 1 epoch, 4 colors, 4 reorders, row-by-row | 7/10 | 7/10 | 97.92% | 5186s / 86.4m | `task_37`, `task_82`, `task_94` |
+| Recipe combo 4 | LoRA, 1 epoch, row-by-row plus snake TTT | 7/10 | 7/10 | 97.09% | 2974s / 49.6m | `task_24`, `task_37`, `task_82` |
+| Recipe combo 8 | LoRA, LR `4e-4`, 2 epochs, base row-by-row recipe | 7/10 | 7/10 | 97.09% | 3084s / 51.4m | `task_37`, `task_82`, `task_94` |
+| Recipe combo 7 | LoRA, 2 epochs, row-by-row plus snake TTT | 7/10 | 7/10 | 96.99% | 5400s / 90.0m | `task_24`, `task_37`, `task_82` |
+| Recipe combo 0 | LoRA, 1 epoch, 2 colors, 2 reorders, row-by-row | 6/10 | 6/10 | 95.42% | 1877s / 31.3m | `task_24`, `task_37`, `task_82`, `task_94` |
+| Recipe combo 13 | LoRA, row-by-row plus snake TTT, snake inference | 5/10 | 5/10 | 90.09% | 3055s / 50.9m | `task_24`, `task_34`, `task_37`, `task_40`, `task_82` |
+| Recipe combo 11 | LoRA, base TTT, snake inference | 2/10 | 2/10 | 88.57% | 3187s / 53.1m | `task_11`, `task_21`, `task_24`, `task_34`, `task_37`, `task_40`, `task_82`, `task_87` |
+| Recipe combo 12 | LoRA, color4 TTT, snake inference | 2/10 | 2/10 | 86.98% | 3050s / 50.8m | `task_11`, `task_21`, `task_24`, `task_34`, `task_37`, `task_40`, `task_82`, `task_87` |
+| TTT max 5 smoke | Upstream-faithful smoke, TTT max 5, 1 epoch | 0/10 | 0/10 | 80.84% | 845s / 14.1m | all 10 |
+
+### Hard11 Giotto Scoreboard
+
+Rows are sorted by exact score, then pixel@2/runtime. This table excludes
+non-Giotto CodeT5 hard11 reference runs.
+
+| Run | Setting | Top1 | Top2 | Pixel@2 | Runtime | Solved |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| LoRA top3 CV combo 1 | LR `8e-4`, r8/alpha16, 2 epochs, 2 colors, 2 reorders | 1/11 | 1/11 | 74.36% | 3530s / 58.8m | `task_17` |
+| Full FT group-all support 1 | Full FT, LR `8e-4`, batch 2, 2 epochs, group-all, support cap 1 | 1/11 | 1/11 | 72.40% | 1459s / 24.3m | `task_8` |
+| LoRA batch grid combo 1 | LoRA, batch 2, grad accum 1, eval batch 2 | 1/11 | 1/11 | 69.23% | 3027s / 50.4m | `task_17` |
+| LoRA batch grid combo 0 | LoRA, batch 1, grad accum 1, eval batch 1 | 1/11 | 1/11 | 68.45% | 3814s / 63.6m | `task_17` |
+| LoRA group-all | LoRA, group-all TTT over all 11 tasks | 1/11 | 1/11 | 66.66% | 3160s / 52.7m | `task_17` |
+| LoRA top3 CV combo 3 | LR `8e-4`, 1 epoch, 2 colors, 4 reorders | 0/11 | 0/11 | 69.45% | 3513s / 58.6m | none |
+| LoRA top3 CV combo 6 | LR `8e-4`, 2 epochs, 4 colors, 2 reorders | 0/11 | 0/11 | 67.61% | 6223s / 103.7m | none |
+| LoRA batch grid combo 2 | LoRA, batch 2, grad accum 2, eval batch 2 | 0/11 | 0/11 | 62.18% | 2965s / 49.4m | none |
+
+### Full Fine-Tune Notes
+
+On the difficult two-task slice `task_11`, `task_37`, full fine-tuning was
+tested as an alternative to LoRA task-local adaptation. The LoRA support-cap-1
+reference solves `task_11` and misses `task_37` (`1/2` top2).
+
+| Run | Key setting | Top2 | Pixel@2 | Runtime | Notes |
+| --- | --- | ---: | ---: | ---: | --- |
+| Full FT smoke | LR `8e-5`, batch 1, 1 epoch, support cap 1 | 0/2 | 93.24% | 255s / 4.3m | Faster than LoRA per task, but no exact solves |
+| Full FT low-LR grid | LR `3e-6` to `8e-5`, batch 1, 1 epoch | 0/2 | 93.24-93.39% | 228-239s / row | No setting matched LoRA |
+| Full FT targeted best | LR `8e-4`, batch 2, 2 epochs, support cap 1 | 1/2 | 99.71% | 293s / 4.9m | Matches LoRA count; solves `task_11` |
+| Full FT targeted high LR | LR `1.2e-3`, batch 2, 2 epochs, support cap 1 | 1/2 | 99.41% | 295s / 4.9m | Also solves `task_11`, lower pixel@2 |
+
+Interpretation: full FT can match the LoRA support-cap result, but only when it
+uses the same high LR scale and two-epoch/batch-2 adaptation schedule. On
+hard10, full FT is now the fastest `9/10` row tested. On hard11, group-all full
+FT matches the previous group-all exact score but changes the solved task from
+`task_17` to `task_8` and improves group-all pixel@2 from `66.66%` to `72.40%`.
+
 ## Qwen 3.5 Multimodal LoRA Benchmark
 
 On 2026-04-26, a Qwen 3.5 multimodal LoRA benchmark path was added for the
@@ -723,6 +1333,11 @@ signals by themselves.
   better combiner: model-aware tie-breaking, calibrated confidence, or
   task-conditioned routing could recover some ARChitects-only solved tasks that
   appear in top-max but not top-2.
+- In the 2026-06-01 CodeT5-small Giotto decode probe, occurrence-first ranking
+  converted `8/10` top-max-solvable sampled hard100 items into top2, versus
+  `1/10` for score-first Giotto default ranking. This is strong evidence that
+  occurrence count should lead the CodeT5 Giotto decode reranker, while still
+  leaving room for a secondary policy for cases like `task_11` and `task_19`.
 - The first TEMPO-style ARC experiment is promising only in the lightweight
   sense: leave-one-out supervised recalibration improved 100-task exact solves,
   but this is not a full TEMPO PPO reproduction.
@@ -755,3 +1370,81 @@ signals by themselves.
   shift. Random held-out train pairs show even higher color-change rates than
   test pairs, so color-set features should be normalized against within-task
   train-pair variability.
+
+## CodeT5 Grokking Follow-Up
+
+On 2026-05-30, the CodeT5-large version of the ARC-AGI-2 eval grokking grid was
+started to mirror the recent CodeT5-small experiment while keeping the large
+model's inference cost under control.
+
+CodeT5-small completed grid on full ARC-AGI-2 evaluation:
+
+| Setting | Top-1 | Top-2 | Top-Max | Pixel @2 | Runtime |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `70k x 1 epoch` | 4/120 | 4/120 | 9.833/120 | 75.16% | ~6861s |
+| `23.3k x 3 epochs` | 3.5/120 | 5/120 | 11.333/120 | 76.12% | ~6610s |
+| `7k x 10 epochs` | 3.5/120 | 3.5/120 | 11.333/120 | 74.25% | ~6587s |
+
+The best practical CodeT5-small row was `23.3k x 3 epochs`: moderate repetition
+helped top-2 and pixel accuracy, while the highest repetition did not improve
+top-2.
+
+CodeT5-large run metadata:
+
+| Field | Value |
+| --- | --- |
+| Config | `src/modules/config/model_configs/codet5_large_grokking_grid.py` |
+| Runner | `scripts/run_codet5_large_arc2_eval_grokking_experiments.sh` |
+| tmux session | `codet5_large_arc2_grokking_20260530_101917` |
+| Log | `logs/codet5_large_arc2_eval_grokking_20260530_101917.log` |
+| Model path | `/kaggle/input/codet5-large` |
+| Dataset | `data/arc-agi-2_evaluation_challenges.json` |
+| Grid | `20k x 1`, `6.7k x 3`, `2k x 10` |
+| Inference target | `5k` AIRV prompts per combo |
+| Initial status | corrected combo 0 started successfully; `20k` TTT rows and `5000/5000` inference prompts survived token filtering |
+
+<!-- CODET5_GROKKING_AUTO_RESULTS_START -->
+
+Auto-updated CodeT5 ARC-AGI-2 grokking result snapshot: 2026-05-30 20:22:23.
+
+CodeT5-large completed/attempted rows:
+
+| Model | Combo | TTT x Epochs | Status | Top-1 | IDs @1 | Top-2 | IDs @2 | Top-Max | IDs @max | Pixel @2 | Runtime | Run ID |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| codet5-large | 0 | 20000 x 1 | success | 12.3/120 | 11/120 | 14.3/120 | 13/120 | 27.2/120 | 26/120 | 79.96% | 3h21m | run_20260530_101928_a59c9d6e |
+| codet5-large | 1 | 6667 x 3 | success | 10.3/120 | 10/120 | 13.8/120 | 13/120 | 24.7/120 | 22/120 | 78.88% | 3h23m | run_20260530_134106_3e226d5e |
+| codet5-large | 2 | 2000 x 10 | success | 8/120 | 7/120 | 13.8/120 | 13/120 | 19.8/120 | 18/120 | 78.83% | 3h16m | run_20260530_170413_4218fe4c |
+
+Best completed CodeT5-large row so far: `20000 x 1` (combo 0), top-2 `14.3/120`, raw IDs @2 `13/120`, pixel @2 `79.96%`.
+
+Final large-grid conclusion: Repeated smaller TTT rows did not beat the large-model baseline `20000 x 1` on top-2. Best CodeT5-large is `20000 x 1` at 14.3/120, versus best CodeT5-small `23333 x 3` at 5/120 (+9.33/120 top-2 weighted points).
+
+Small-vs-large context table:
+
+| Model | Combo | TTT x Epochs | Status | Top-1 | IDs @1 | Top-2 | IDs @2 | Top-Max | IDs @max | Pixel @2 | Runtime | Run ID |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| codet5-large | 0 | 20000 x 1 | success | 12.3/120 | 11/120 | 14.3/120 | 13/120 | 27.2/120 | 26/120 | 79.96% | 3h21m | run_20260530_101928_a59c9d6e |
+| codet5-large | 1 | 6667 x 3 | success | 10.3/120 | 10/120 | 13.8/120 | 13/120 | 24.7/120 | 22/120 | 78.88% | 3h23m | run_20260530_134106_3e226d5e |
+| codet5-large | 2 | 2000 x 10 | success | 8/120 | 7/120 | 13.8/120 | 13/120 | 19.8/120 | 18/120 | 78.83% | 3h16m | run_20260530_170413_4218fe4c |
+| codet5-small | 0 | 70000 x 1 | success | 4/120 | 4/120 | 4/120 | 4/120 | 9.83/120 | 9/120 | 75.16% | 1h54m | run_20260527_111636_f6feebfa |
+| codet5-small | 1 | 23333 x 3 | success | 3.5/120 | 3/120 | 5/120 | 5/120 | 11.3/120 | 11/120 | 76.12% | 1h50m | run_20260527_131047_1191558f |
+| codet5-small | 2 | 7000 x 10 | success | 3.5/120 | 3/120 | 3.5/120 | 3/120 | 11.3/120 | 11/120 | 74.25% | 1h49m | run_20260527_150056_2f546093 |
+
+<!-- CODET5_GROKKING_AUTO_RESULTS_END -->
+
+An earlier CodeT5-large attempt, `codet5_large_arc2_grokking_20260530_095734`,
+was stopped and should be treated as invalid. It used the Hugging Face cache
+snapshot for `Salesforce/codet5-large`; that snapshot defaulted to
+`tie_word_embeddings=True` and `eos_token_id=2`. The healthy local mirror at
+`/kaggle/input/codet5-large` has `tie_word_embeddings=False` and `eos_token_id=1`,
+matching the CodeT5-small path. The invalid run had no retie/repair messages,
+filtered out 231/5000 inference prompts, and started around 18% token accuracy.
+The corrected run prints `Retie embeddings: preserving distinct lm_head.weight
+and shared.weight.`, repairs encoder/decoder embeddings, uses `eos_id=1`, keeps
+all prompts, and starts at about 92-93% token accuracy.
+
+This run is intended to answer whether the CodeT5-small "fixed work, more
+repetition" result transfers to CodeT5-large. If it does, the likely next step
+is to use the best CodeT5-large row as the CodeT5 sidecar setting for the
+Qwen/Giotto ensemble rather than spending submission time on the full small
+model grid.

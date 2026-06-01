@@ -62,6 +62,13 @@ def _base_task_id(task_key: str) -> str:
     return task_key
 
 
+def _score_count(value: float, total: int) -> str:
+    count = float(value) * int(total)
+    if abs(count - round(count)) < 1e-9:
+        return str(int(round(count)))
+    return f"{count:.3f}".rstrip("0").rstrip(".")
+
+
 def _avg(values: list[float]) -> float:
     return (sum(values) / len(values)) if values else 0.0
 
@@ -133,6 +140,106 @@ def load_solutions(solutions_path: str) -> dict | None:
         return None
 
 
+def _grid_validation_error(grid: Any) -> str | None:
+    if not isinstance(grid, list) or not grid:
+        return "grid is not a non-empty list"
+    if not all(isinstance(row, list) and row for row in grid):
+        return "grid rows must be non-empty lists"
+    width = len(grid[0])
+    if width <= 0:
+        return "grid width is zero"
+    if len(grid) > 30 or width > 30:
+        return "grid exceeds 30x30"
+    for row in grid:
+        if len(row) != width:
+            return "grid is not rectangular"
+        for cell in row:
+            if not isinstance(cell, int) or isinstance(cell, bool) or cell < 0 or cell > 9:
+                return "grid cells must be integers in [0, 9]"
+    return None
+
+
+def validate_submission_format(
+    submission: dict[str, Any],
+    solutions: dict[str, Any],
+    challenges: dict[str, Any] | None = None,
+    *,
+    max_examples: int = 20,
+) -> dict[str, Any]:
+    """Validate the ARC submission JSON shape against expected task/test counts.
+
+    Expected contest shape:
+      {challenge_id: [{"attempt_1": grid, "attempt_2": grid}, ...]}
+
+    There must be one list entry per test input/output item for every challenge.
+    """
+
+    errors: list[str] = []
+    expected_task_ids = set(solutions)
+    submitted_task_ids = set(submission) if isinstance(submission, dict) else set()
+    missing_task_ids = sorted(expected_task_ids - submitted_task_ids)
+    extra_task_ids = sorted(submitted_task_ids - expected_task_ids)
+    expected_items = 0
+    submitted_items = 0
+
+    if not isinstance(submission, dict):
+        errors.append("submission root must be a JSON object")
+        submission = {}
+
+    for task_id, correct_outputs in solutions.items():
+        if not isinstance(correct_outputs, list):
+            errors.append(f"{task_id}: solutions entry must be a list")
+            continue
+        expected_count = len(correct_outputs)
+        expected_items += expected_count
+
+        if challenges is not None:
+            challenge = challenges.get(task_id)
+            challenge_tests = challenge.get("test", []) if isinstance(challenge, dict) else None
+            if isinstance(challenge_tests, list) and len(challenge_tests) != expected_count:
+                errors.append(
+                    f"{task_id}: challenge test count {len(challenge_tests)} != solution count {expected_count}"
+                )
+
+        rows = submission.get(task_id)
+        if not isinstance(rows, list):
+            errors.append(f"{task_id}: missing or non-list submission rows")
+            continue
+        submitted_items += len(rows)
+        if len(rows) != expected_count:
+            errors.append(f"{task_id}: submitted {len(rows)} test rows, expected {expected_count}")
+
+        for idx in range(min(len(rows), expected_count)):
+            row = rows[idx]
+            if not isinstance(row, dict):
+                errors.append(f"{task_id}[{idx}]: row must be an object with attempt_1/attempt_2")
+                continue
+            keys = set(row)
+            if keys != {"attempt_1", "attempt_2"}:
+                errors.append(f"{task_id}[{idx}]: expected exactly attempt_1 and attempt_2, got {sorted(keys)}")
+            for attempt in ("attempt_1", "attempt_2"):
+                err = _grid_validation_error(row.get(attempt))
+                if err:
+                    errors.append(f"{task_id}[{idx}].{attempt}: {err}")
+
+    for task_id in missing_task_ids:
+        errors.append(f"{task_id}: missing task from submission")
+    for task_id in extra_task_ids:
+        errors.append(f"{task_id}: extra task not present in solutions")
+
+    return {
+        "valid": not errors,
+        "error_count": len(errors),
+        "errors": errors[: max(0, int(max_examples))],
+        "missing_task_count": len(missing_task_ids),
+        "extra_task_count": len(extra_task_ids),
+        "expected_task_count": len(expected_task_ids),
+        "submitted_task_count": len(submitted_task_ids),
+        "expected_item_count": expected_items,
+        "submitted_item_count": submitted_items,
+    }
+
+
 def calculate_correct_position_stats(
     vote_metadata: dict, solutions: dict, attempted_task_keys: list[str]
 ) -> dict[str, float | None]:
@@ -195,6 +302,7 @@ def score_submission(
     attempted_task_keys: list[str],
     augmentation_metadata: dict | None = None,
     vote_metadata: dict | None = None,
+    challenges_path: str | None = None,
 ) -> dict:
     """
     Score a submission against ground-truth solutions. Returns:
@@ -215,19 +323,74 @@ def score_submission(
     except Exception as e:
         return {"error": f"Failed to load files: {e}"}
 
+    challenges = None
+    if challenges_path and os.path.exists(challenges_path):
+        try:
+            with open(challenges_path) as f:
+                challenges = json.load(f)
+        except Exception:
+            challenges = None
+
+    format_validation = validate_submission_format(submission, solutions, challenges)
+    attempted_item_keys = {str(k) for k in attempted_task_keys}
     attempted_bases = {_base_task_id(k) for k in attempted_task_keys}
     task_results, item_results = [], []
     item_position_stats: dict[int, dict[str, list[float]]] = {}
     attempted_task_scores, all_task_scores = [], []
 
+    def record_zero_item(task_id: str, idx: int, weight: float, attempted: bool, reason: str) -> None:
+        pos = item_position_stats.setdefault(
+            idx,
+            {
+                "top1_scores": [],
+                "top2_scores": [],
+                "pixel_top1": [],
+                "pixel_top2": [],
+                "weights": [],
+                "top1_contributions": [],
+                "top2_contributions": [],
+            },
+        )
+        pos["top1_scores"].append(0.0)
+        pos["top2_scores"].append(0.0)
+        pos["pixel_top1"].append(0.0)
+        pos["pixel_top2"].append(0.0)
+        pos["weights"].append(weight)
+        pos["top1_contributions"].append(0.0)
+        pos["top2_contributions"].append(0.0)
+        item_results.append(
+            {
+                "task_id": task_id,
+                "item_index": idx,
+                "top1_score": 0.0,
+                "top2_score": 0.0,
+                "top_max_score": 0.0,
+                "max_attempts_used": 0.0,
+                "pixel_accuracy_top1": 0.0,
+                "pixel_accuracy_top2": 0.0,
+                "attempted": attempted,
+                "reason": reason,
+            }
+        )
+
     for task_id, correct_outputs in solutions.items():
         was_attempted = task_id in attempted_bases
+        weight = 1.0 / max(1, len(correct_outputs))
 
         preds_for_task = submission.get(task_id)
         if preds_for_task is None:
             tr = _empty_task_result(task_id, was_attempted, "Missing from submission")
             task_results.append(tr)
             all_task_scores.append(0.0)
+            for idx, _correct in enumerate(correct_outputs):
+                item_key = f"{task_id}_{idx}"
+                record_zero_item(
+                    task_id,
+                    idx,
+                    weight,
+                    item_key in attempted_item_keys or task_id in attempted_item_keys,
+                    "Missing from submission",
+                )
             if was_attempted:
                 attempted_task_scores.append(0.0)
             continue
@@ -236,15 +399,25 @@ def score_submission(
             tr = _empty_task_result(task_id, was_attempted, "Mismatch in number of outputs")
             task_results.append(tr)
             all_task_scores.append(0.0)
+            for idx, _correct in enumerate(correct_outputs):
+                item_key = f"{task_id}_{idx}"
+                record_zero_item(
+                    task_id,
+                    idx,
+                    weight,
+                    item_key in attempted_item_keys or task_id in attempted_item_keys,
+                    "Mismatch in number of outputs",
+                )
             if was_attempted:
                 attempted_task_scores.append(0.0)
             continue
 
-        weight = 1.0 / max(1, len(correct_outputs))
         top_scores = [0.0] * MAX_ATTEMPTS
         top_pixel_acc: list[list[float]] = [[] for _ in range(MAX_ATTEMPTS)]
 
         for idx, (pred, correct) in enumerate(zip(preds_for_task, correct_outputs, strict=False)):
+            item_key = f"{task_id}_{idx}"
+            item_was_attempted = item_key in attempted_item_keys or task_id in attempted_item_keys
             attempts = (
                 [
                     pred.get("attempt_1", []),
@@ -259,6 +432,13 @@ def score_submission(
 
             is_correct = [attempts[k] == correct for k in range(MAX_ATTEMPTS)]
             pixel_accs = [rowwise_pixel_accuracy(attempts[k], correct) for k in range(MAX_ATTEMPTS)]
+            if vote_metadata:
+                uniques = (vote_metadata.get(item_key, {}) or {}).get("all_unique_grids", []) or []
+                item_top_max = float(any(u == correct for u in uniques))
+                item_max_attempts_used = len(uniques) if uniques else MAX_ATTEMPTS
+            else:
+                item_top_max = float(any(is_correct))
+                item_max_attempts_used = MAX_ATTEMPTS
 
             for k in range(MAX_ATTEMPTS):
                 if any(is_correct[: k + 1]):
@@ -296,9 +476,11 @@ def score_submission(
                     "item_index": idx,
                     "top1_score": float(is_top1),
                     "top2_score": float(is_top2),
+                    "top_max_score": item_top_max,
+                    "max_attempts_used": item_max_attempts_used,
                     "pixel_accuracy_top1": pixel_top1,
                     "pixel_accuracy_top2": pixel_top2,
-                    "attempted": was_attempted,
+                    "attempted": item_was_attempted,
                 }
             )
 
@@ -353,6 +535,7 @@ def score_submission(
             attempted_task_scores.append(top2_score)
 
     attempted_tasks = [r for r in task_results if r["attempted"]]
+    attempted_items = [r for r in item_results if r["attempted"]]
     # helper to reduce boilerplate when averaging across result rows
 
     def average_for(key: str, rows: list[dict[str, Any]]) -> float:
@@ -360,8 +543,11 @@ def score_submission(
 
     overall_stats = {
         "total_tasks": len(solutions),
+        "total_items": len(item_results),
         "attempted_tasks": len(attempted_tasks),
+        "attempted_items": len(attempted_items),
         "attempted_percentage": (len(attempted_tasks) / len(solutions) * 100) if solutions else 0.0,
+        "attempted_item_percentage": (len(attempted_items) / len(item_results) * 100) if item_results else 0.0,
         # attempted only
         "attempted_top1_score": average_for("top1_score", attempted_tasks),
         "attempted_top2_score": average_for("top2_score", attempted_tasks),
@@ -375,6 +561,12 @@ def score_submission(
         "attempted_pixel_accuracy_top3": average_for("pixel_accuracy_top3", attempted_tasks),
         "attempted_pixel_accuracy_top4": average_for("pixel_accuracy_top4", attempted_tasks),
         "attempted_pixel_accuracy_top5": average_for("pixel_accuracy_top5", attempted_tasks),
+        "attempted_item_top1_score": average_for("top1_score", attempted_items),
+        "attempted_item_top2_score": average_for("top2_score", attempted_items),
+        "attempted_item_top_max_score": average_for("top_max_score", attempted_items),
+        "attempted_item_max_attempts_avg": average_for("max_attempts_used", attempted_items),
+        "attempted_item_pixel_accuracy_top1": average_for("pixel_accuracy_top1", attempted_items),
+        "attempted_item_pixel_accuracy_top2": average_for("pixel_accuracy_top2", attempted_items),
         # overall (unattempted count as 0)
         "overall_top1_score": average_for("top1_score", task_results),
         "overall_top2_score": average_for("top2_score", task_results),
@@ -388,7 +580,22 @@ def score_submission(
         "overall_pixel_accuracy_top3": average_for("pixel_accuracy_top3", task_results),
         "overall_pixel_accuracy_top4": average_for("pixel_accuracy_top4", task_results),
         "overall_pixel_accuracy_top5": average_for("pixel_accuracy_top5", task_results),
+        "overall_item_top1_score": average_for("top1_score", item_results),
+        "overall_item_top2_score": average_for("top2_score", item_results),
+        "overall_item_top_max_score": average_for("top_max_score", item_results),
+        "overall_item_max_attempts_avg": average_for("max_attempts_used", item_results),
+        "overall_item_pixel_accuracy_top1": average_for("pixel_accuracy_top1", item_results),
+        "overall_item_pixel_accuracy_top2": average_for("pixel_accuracy_top2", item_results),
     }
+    overall_stats.update(
+        {
+            "official_top1_score": overall_stats["overall_item_top1_score"],
+            "official_top2_score": overall_stats["overall_item_top2_score"],
+            "official_score": overall_stats["overall_item_top2_score"],
+            "official_total_items": overall_stats["total_items"],
+            "official_attempted_items": overall_stats["attempted_items"],
+        }
+    )
 
     # per-position aggregates
     position_stats = {}
@@ -428,6 +635,7 @@ def score_submission(
         "item_results": item_results,
         "overall_stats": overall_stats,
         "position_stats": position_stats,
+        "submission_validation": format_validation,
     }
     if augmentation_metadata:
         result["augmentation_stats"] = augmentation_metadata
@@ -452,28 +660,60 @@ def print_scoring_summary(scoring_results: dict):
     print("=" * 60)
 
     print("\n📊 Task Coverage:")
-    print(f"  • Total tasks in solutions: {stats['total_tasks']}")
-    print(f"  • Tasks attempted: {stats['attempted_tasks']}")
-    print(f"  • Coverage: {stats['attempted_percentage']:.1f}%")
+    print(
+        f"  • Challenge IDs: {stats['attempted_tasks']}/{stats['total_tasks']} attempted "
+        f"({stats['attempted_percentage']:.1f}%)"
+    )
+    if "total_items" in stats:
+        print(
+            f"  • Test items: {stats.get('attempted_items', 0)}/{stats['total_items']} attempted "
+            f"({stats.get('attempted_item_percentage', 0.0):.1f}%)"
+        )
+    validation = scoring_results.get("submission_validation") or {}
+    if validation:
+        status = "valid" if validation.get("valid") else f"INVALID ({validation.get('error_count', 0)} issue(s))"
+        print(
+            f"  • Submission format: {status}; "
+            f"{validation.get('submitted_task_count', 0)}/{validation.get('expected_task_count', 0)} challenge IDs, "
+            f"{validation.get('submitted_item_count', 0)}/{validation.get('expected_item_count', 0)} test items"
+        )
 
     print("\n🎯 Accuracy (Attempted Tasks Only):")
-    a1 = int(stats["attempted_top1_score"] * stats["attempted_tasks"])
-    a2 = int(stats["attempted_top2_score"] * stats["attempted_tasks"])
-    amax = int(stats["attempted_top_max_score"] * stats["attempted_tasks"])
+    a1 = _score_count(stats["attempted_top1_score"], stats["attempted_tasks"])
+    a2 = _score_count(stats["attempted_top2_score"], stats["attempted_tasks"])
+    amax = _score_count(stats["attempted_top_max_score"], stats["attempted_tasks"])
     print(
-        f"  • Top-1 Accuracy: {stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score'] * 100:.1f}%) - {a1}/{stats['attempted_tasks']} tasks"
+        f"  • Top-1 Challenge Score: {stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score'] * 100:.1f}%) - {a1}/{stats['attempted_tasks']} challenge-points"
     )
     print(
-        f"  • Top-2 Accuracy: {stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score'] * 100:.1f}%) - {a2}/{stats['attempted_tasks']} tasks"
+        f"  • Top-2 Challenge Score: {stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score'] * 100:.1f}%) - {a2}/{stats['attempted_tasks']} challenge-points"
     )
     print(
-        f"  • Top-Max Accuracy: {stats['attempted_top_max_score']:.3f} ({stats['attempted_top_max_score'] * 100:.1f}%) - {amax}/{stats['attempted_tasks']} tasks (avg {stats['attempted_max_attempts_avg']:.1f} attempts)"
+        f"  • Top-Max Challenge Score: {stats['attempted_top_max_score']:.3f} ({stats['attempted_top_max_score'] * 100:.1f}%) - {amax}/{stats['attempted_tasks']} challenge-points (avg {stats['attempted_max_attempts_avg']:.1f} attempts)"
+    )
+    if stats.get("attempted_items"):
+        ai = int(stats["attempted_items"])
+        item_a1 = _score_count(stats.get("attempted_item_top1_score", 0.0), ai)
+        item_a2 = _score_count(stats.get("attempted_item_top2_score", 0.0), ai)
+        item_amax = _score_count(stats.get("attempted_item_top_max_score", 0.0), ai)
+        print(
+            f"  • Top-1 Test Items: {stats.get('attempted_item_top1_score', 0.0):.3f} "
+            f"({stats.get('attempted_item_top1_score', 0.0) * 100:.1f}%) - {item_a1}/{ai} items"
+        )
+        print(
+            f"  • Top-2 Test Items: {stats.get('attempted_item_top2_score', 0.0):.3f} "
+            f"({stats.get('attempted_item_top2_score', 0.0) * 100:.1f}%) - {item_a2}/{ai} items"
+        )
+        print(
+            f"  • Top-Max Test Items: {stats.get('attempted_item_top_max_score', 0.0):.3f} "
+            f"({stats.get('attempted_item_top_max_score', 0.0) * 100:.1f}%) - {item_amax}/{ai} items "
+            f"(avg {stats.get('attempted_item_max_attempts_avg', 0.0):.1f} attempts)"
+        )
+    print(
+        f"  • Best Pixel Acc @1: {stats['attempted_pixel_accuracy_top1']:.3f} ({stats['attempted_pixel_accuracy_top1'] * 100:.1f}%)"
     )
     print(
-        f"  • Pixel Accuracy (Top-1): {stats['attempted_pixel_accuracy_top1']:.3f} ({stats['attempted_pixel_accuracy_top1'] * 100:.1f}%)"
-    )
-    print(
-        f"  • Pixel Accuracy (Top-2): {stats['attempted_pixel_accuracy_top2']:.3f} ({stats['attempted_pixel_accuracy_top2'] * 100:.1f}%)"
+        f"  • Best Pixel Acc @2: {stats['attempted_pixel_accuracy_top2']:.3f} ({stats['attempted_pixel_accuracy_top2'] * 100:.1f}%)"
     )
     if "average_correct_answer_position" in stats:
         avg_pos = stats['average_correct_answer_position']
@@ -481,24 +721,51 @@ def print_scoring_summary(scoring_results: dict):
         median_str = f", median: {median_pos:.1f}" if median_pos is not None else ""
         print(f"  • Correct answer position: avg {avg_pos:.2f}{median_str} (1=highest votes)")
 
+    if stats.get("total_items"):
+        official_solved = _score_count(stats.get("official_top2_score", 0.0), int(stats["total_items"]))
+        print("\n🏁 Official-Style Score (All Test Outputs):")
+        print(
+            f"  • Top-2 Test-Output Average: {stats.get('official_top2_score', 0.0):.3f} "
+            f"({stats.get('official_top2_score', 0.0) * 100:.1f}%) - "
+            f"{official_solved}/{stats['total_items']} test outputs"
+        )
+
     print("\n🌍 Overall Accuracy (All Tasks):")
-    o1 = int(stats["overall_top1_score"] * stats["total_tasks"])
-    o2 = int(stats["overall_top2_score"] * stats["total_tasks"])
-    omax = int(stats["overall_top_max_score"] * stats["total_tasks"])
+    o1 = _score_count(stats["overall_top1_score"], stats["total_tasks"])
+    o2 = _score_count(stats["overall_top2_score"], stats["total_tasks"])
+    omax = _score_count(stats["overall_top_max_score"], stats["total_tasks"])
     print(
-        f"  • Top-1 Accuracy: {stats['overall_top1_score']:.3f} ({stats['overall_top1_score'] * 100:.1f}%) - {o1}/{stats['total_tasks']} tasks"
+        f"  • Top-1 Challenge Score: {stats['overall_top1_score']:.3f} ({stats['overall_top1_score'] * 100:.1f}%) - {o1}/{stats['total_tasks']} challenge-points"
     )
     print(
-        f"  • Top-2 Accuracy: {stats['overall_top2_score']:.3f} ({stats['overall_top2_score'] * 100:.1f}%) - {o2}/{stats['total_tasks']} tasks"
+        f"  • Top-2 Challenge Score: {stats['overall_top2_score']:.3f} ({stats['overall_top2_score'] * 100:.1f}%) - {o2}/{stats['total_tasks']} challenge-points"
     )
     print(
-        f"  • Top-Max Accuracy: {stats['overall_top_max_score']:.3f} ({stats['overall_top_max_score'] * 100:.1f}%) - {omax}/{stats['total_tasks']} tasks (avg {stats['overall_max_attempts_avg']:.1f} attempts)"
+        f"  • Top-Max Challenge Score: {stats['overall_top_max_score']:.3f} ({stats['overall_top_max_score'] * 100:.1f}%) - {omax}/{stats['total_tasks']} challenge-points (avg {stats['overall_max_attempts_avg']:.1f} attempts)"
+    )
+    if stats.get("total_items"):
+        ti = int(stats["total_items"])
+        item_o1 = _score_count(stats.get("overall_item_top1_score", 0.0), ti)
+        item_o2 = _score_count(stats.get("overall_item_top2_score", 0.0), ti)
+        item_omax = _score_count(stats.get("overall_item_top_max_score", 0.0), ti)
+        print(
+            f"  • Top-1 Test Items: {stats.get('overall_item_top1_score', 0.0):.3f} "
+            f"({stats.get('overall_item_top1_score', 0.0) * 100:.1f}%) - {item_o1}/{ti} items"
+        )
+        print(
+            f"  • Top-2 Test Items: {stats.get('overall_item_top2_score', 0.0):.3f} "
+            f"({stats.get('overall_item_top2_score', 0.0) * 100:.1f}%) - {item_o2}/{ti} items"
+        )
+        print(
+            f"  • Top-Max Test Items: {stats.get('overall_item_top_max_score', 0.0):.3f} "
+            f"({stats.get('overall_item_top_max_score', 0.0) * 100:.1f}%) - {item_omax}/{ti} items "
+            f"(avg {stats.get('overall_item_max_attempts_avg', 0.0):.1f} attempts)"
+        )
+    print(
+        f"  • Best Pixel Acc @1: {stats['overall_pixel_accuracy_top1']:.3f} ({stats['overall_pixel_accuracy_top1'] * 100:.1f}%)"
     )
     print(
-        f"  • Pixel Accuracy (Top-1): {stats['overall_pixel_accuracy_top1']:.3f} ({stats['overall_pixel_accuracy_top1'] * 100:.1f}%)"
-    )
-    print(
-        f"  • Pixel Accuracy (Top-2): {stats['overall_pixel_accuracy_top2']:.3f} ({stats['overall_pixel_accuracy_top2'] * 100:.1f}%)"
+        f"  • Best Pixel Acc @2: {stats['overall_pixel_accuracy_top2']:.3f} ({stats['overall_pixel_accuracy_top2'] * 100:.1f}%)"
     )
 
     if position_stats:
@@ -723,7 +990,7 @@ def visualize_sorted_tasks_by_pixel_accuracy(
         top2 = tr["top2_score"]
         attempted = tr["attempted"]
         print(f"\n📋 Rank {i + 1}: {task_id}")
-        print(f"   Pixel Accuracy: {pix:.3f} | Top-2 Score: {top2:.3f} | Attempted: {'✓' if attempted else '✗'}")
+        print(f"   Best Pixel Acc @2: {pix:.3f} | Top-2 Score: {top2:.3f} | Attempted: {'✓' if attempted else '✗'}")
 
         task_data = challenges_data.get(task_id)
         if task_data is None and "_" in task_id and task_id.rsplit("_", 1)[-1].isdigit():
@@ -875,7 +1142,12 @@ def score_if_solutions_available(
         perform_granular_scoring(solutions_path, attempted_task_keys, granular_scoring_data)
 
     scoring_results = score_submission(
-        submission_path, solutions_path, attempted_task_keys, augmentation_metadata, vote_metadata
+        submission_path,
+        solutions_path,
+        attempted_task_keys,
+        augmentation_metadata,
+        vote_metadata,
+        challenges_path=data_path,
     )
     print_scoring_summary(scoring_results)
     if not skip_visuals:
@@ -1137,77 +1409,107 @@ def generate_leaderboard_html(run_logs_list: list[dict], output_dir: str) -> str
 def _stats_section_overall(stats: dict) -> str:
     # Card 1: coverage
     cov = (
-        _metric_row("Total tasks in solutions:", f"{stats['total_tasks']}")
-        + _metric_row("Tasks attempted:", f"{stats['attempted_tasks']}")
-        + _metric_row("Coverage:", f"{stats['attempted_percentage']:.1f}%")
+        _metric_row(
+            "Challenge IDs attempted:",
+            f"{stats['attempted_tasks']}/{stats['total_tasks']} ({stats['attempted_percentage']:.1f}%)",
+        )
+        + _metric_row(
+            "Test items attempted:",
+            f"{stats.get('attempted_items', 0)}/{stats.get('total_items', 0)} "
+            f"({stats.get('attempted_item_percentage', 0.0):.1f}%)",
+        )
     )
     # Card 2: attempted accuracy
     att = (
         _metric_row(
-            "Top-1 Accuracy:",
-            f"{stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score'] * 100:.1f}%) - {int(stats['attempted_top1_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks",
+            "Top-1 Challenge Score:",
+            f"{stats['attempted_top1_score']:.3f} ({stats['attempted_top1_score'] * 100:.1f}%) - {_score_count(stats['attempted_top1_score'], stats['attempted_tasks'])}/{stats['attempted_tasks']} challenge-points",
         )
         + _metric_row(
-            "Top-2 Accuracy:",
-            f"{stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score'] * 100:.1f}%) - {int(stats['attempted_top2_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks",
+            "Top-2 Challenge Score:",
+            f"{stats['attempted_top2_score']:.3f} ({stats['attempted_top2_score'] * 100:.1f}%) - {_score_count(stats['attempted_top2_score'], stats['attempted_tasks'])}/{stats['attempted_tasks']} challenge-points",
         )
         + _metric_row(
-            "Top-Max Accuracy:",
-            f"{stats['attempted_top_max_score']:.3f} ({stats['attempted_top_max_score'] * 100:.1f}%) - {int(stats['attempted_top_max_score'] * stats['attempted_tasks'])}/{stats['attempted_tasks']} tasks (avg {stats['attempted_max_attempts_avg']:.1f} attempts)",
+            "Top-Max Challenge Score:",
+            f"{stats['attempted_top_max_score']:.3f} ({stats['attempted_top_max_score'] * 100:.1f}%) - {_score_count(stats['attempted_top_max_score'], stats['attempted_tasks'])}/{stats['attempted_tasks']} challenge-points (avg {stats['attempted_max_attempts_avg']:.1f} attempts)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-1):",
+            "Top-1 Test Items:",
+            f"{stats.get('attempted_item_top1_score', 0.0):.3f} ({stats.get('attempted_item_top1_score', 0.0) * 100:.1f}%) - {_score_count(stats.get('attempted_item_top1_score', 0.0), stats.get('attempted_items', 0))}/{stats.get('attempted_items', 0)} items",
+        )
+        + _metric_row(
+            "Top-2 Test Items:",
+            f"{stats.get('attempted_item_top2_score', 0.0):.3f} ({stats.get('attempted_item_top2_score', 0.0) * 100:.1f}%) - {_score_count(stats.get('attempted_item_top2_score', 0.0), stats.get('attempted_items', 0))}/{stats.get('attempted_items', 0)} items",
+        )
+        + _metric_row(
+            "Top-Max Test Items:",
+            f"{stats.get('attempted_item_top_max_score', 0.0):.3f} ({stats.get('attempted_item_top_max_score', 0.0) * 100:.1f}%) - {_score_count(stats.get('attempted_item_top_max_score', 0.0), stats.get('attempted_items', 0))}/{stats.get('attempted_items', 0)} items",
+        )
+        + _metric_row(
+            "Best Pixel Acc @1:",
             f"{stats['attempted_pixel_accuracy_top1']:.3f} ({stats['attempted_pixel_accuracy_top1'] * 100:.1f}%)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-2):",
+            "Best Pixel Acc @2:",
             f"{stats['attempted_pixel_accuracy_top2']:.3f} ({stats['attempted_pixel_accuracy_top2'] * 100:.1f}%)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-3):",
+            "Best Pixel Acc @3:",
             f"{stats['attempted_pixel_accuracy_top3']:.3f} ({stats['attempted_pixel_accuracy_top3'] * 100:.1f}%)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-4):",
+            "Best Pixel Acc @4:",
             f"{stats['attempted_pixel_accuracy_top4']:.3f} ({stats['attempted_pixel_accuracy_top4'] * 100:.1f}%)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-5):",
+            "Best Pixel Acc @5:",
             f"{stats['attempted_pixel_accuracy_top5']:.3f} ({stats['attempted_pixel_accuracy_top5'] * 100:.1f}%)",
         )
     )
     # Card 3: overall accuracy
     ov = (
         _metric_row(
-            "Top-1 Accuracy:",
-            f"{stats['overall_top1_score']:.3f} ({stats['overall_top1_score'] * 100:.1f}%) - {int(stats['overall_top1_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks",
+            "Top-1 Challenge Score:",
+            f"{stats['overall_top1_score']:.3f} ({stats['overall_top1_score'] * 100:.1f}%) - {_score_count(stats['overall_top1_score'], stats['total_tasks'])}/{stats['total_tasks']} challenge-points",
         )
         + _metric_row(
-            "Top-2 Accuracy:",
-            f"{stats['overall_top2_score']:.3f} ({stats['overall_top2_score'] * 100:.1f}%) - {int(stats['overall_top2_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks",
+            "Top-2 Challenge Score:",
+            f"{stats['overall_top2_score']:.3f} ({stats['overall_top2_score'] * 100:.1f}%) - {_score_count(stats['overall_top2_score'], stats['total_tasks'])}/{stats['total_tasks']} challenge-points",
         )
         + _metric_row(
-            "Top-Max Accuracy:",
-            f"{stats['overall_top_max_score']:.3f} ({stats['overall_top_max_score'] * 100:.1f}%) - {int(stats['overall_top_max_score'] * stats['total_tasks'])}/{stats['total_tasks']} tasks (avg {stats['overall_max_attempts_avg']:.1f} attempts)",
+            "Top-Max Challenge Score:",
+            f"{stats['overall_top_max_score']:.3f} ({stats['overall_top_max_score'] * 100:.1f}%) - {_score_count(stats['overall_top_max_score'], stats['total_tasks'])}/{stats['total_tasks']} challenge-points (avg {stats['overall_max_attempts_avg']:.1f} attempts)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-1):",
+            "Top-1 Test Items:",
+            f"{stats.get('overall_item_top1_score', 0.0):.3f} ({stats.get('overall_item_top1_score', 0.0) * 100:.1f}%) - {_score_count(stats.get('overall_item_top1_score', 0.0), stats.get('total_items', 0))}/{stats.get('total_items', 0)} items",
+        )
+        + _metric_row(
+            "Top-2 Test Items:",
+            f"{stats.get('overall_item_top2_score', 0.0):.3f} ({stats.get('overall_item_top2_score', 0.0) * 100:.1f}%) - {_score_count(stats.get('overall_item_top2_score', 0.0), stats.get('total_items', 0))}/{stats.get('total_items', 0)} items",
+        )
+        + _metric_row(
+            "Top-Max Test Items:",
+            f"{stats.get('overall_item_top_max_score', 0.0):.3f} ({stats.get('overall_item_top_max_score', 0.0) * 100:.1f}%) - {_score_count(stats.get('overall_item_top_max_score', 0.0), stats.get('total_items', 0))}/{stats.get('total_items', 0)} items",
+        )
+        + _metric_row(
+            "Best Pixel Acc @1:",
             f"{stats['overall_pixel_accuracy_top1']:.3f} ({stats['overall_pixel_accuracy_top1'] * 100:.1f}%)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-2):",
+            "Best Pixel Acc @2:",
             f"{stats['overall_pixel_accuracy_top2']:.3f} ({stats['overall_pixel_accuracy_top2'] * 100:.1f}%)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-3):",
+            "Best Pixel Acc @3:",
             f"{stats['overall_pixel_accuracy_top3']:.3f} ({stats['overall_pixel_accuracy_top3'] * 100:.1f}%)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-4):",
+            "Best Pixel Acc @4:",
             f"{stats['overall_pixel_accuracy_top4']:.3f} ({stats['overall_pixel_accuracy_top4'] * 100:.1f}%)",
         )
         + _metric_row(
-            "Pixel Accuracy (Top-5):",
+            "Best Pixel Acc @5:",
             f"{stats['overall_pixel_accuracy_top5']:.3f} ({stats['overall_pixel_accuracy_top5'] * 100:.1f}%)",
         )
     )
@@ -1477,8 +1779,8 @@ def _task_card(rank: int, tr: dict, plot_output_dir: str, vote_metadata: dict, s
     image_path = os.path.join(plot_output_dir, image_filename)
     stats_html = (
         "<div class='task-stats'>"
-        f"<div class='stat'><span class='label'>Pixel Accuracy (Top-2):</span><span class='value {score_class}'>{pix2:.3f}</span></div>"
-        f"<div class='stat'><span class='label'>Pixel Accuracy (Top-1):</span><span class='value'>{pix1:.3f}</span></div>"
+        f"<div class='stat'><span class='label'>Best Pixel Acc @2:</span><span class='value {score_class}'>{pix2:.3f}</span></div>"
+        f"<div class='stat'><span class='label'>Best Pixel Acc @1:</span><span class='value'>{pix1:.3f}</span></div>"
         f"<div class='stat'><span class='label'>Top-1 Score:</span><span class='value'>{top1:.3f}</span></div>"
         f"<div class='stat'><span class='label'>Top-2 Score:</span><span class='value {score_class}'>{top2:.3f}</span></div>"
         "</div>"
@@ -1561,8 +1863,8 @@ def generate_html_report(
 
     intro = (
         "<div class='summary-section'>"
-        f"<h2 id='task-details'>🎨 Top {min(top_n, len(sorted_tasks))} Tasks (Attempted First, Then By Pixel Accuracy)</h2>"
-        "<p>Click on any image to view it in full size. Tasks are sorted by attempted status first, then by pixel accuracy.</p>"
+        f"<h2 id='task-details'>🎨 Top {min(top_n, len(sorted_tasks))} Tasks (Attempted First, Then By Best Pixel Acc @2)</h2>"
+        "<p>Click on any image to view it in full size. Tasks are sorted by attempted status first, then by best pixel accuracy across the first two attempts.</p>"
         "</div>"
     )
     print(f"   Building {min(top_n, len(sorted_tasks))} task cards...")
@@ -1879,7 +2181,7 @@ def generate_item_diff_explorer(
 <div class='diff-explorer'>
   <div class='diff-controls'>
     <button id='prev-item' title='Previous item'>← Prev Item</button>
-    <div class='control-label'>Item <span id='item-position'>1</span> of <span id='item-total'>{len(diff_records)}</span> • Sorted by Top-1 Pixel Accuracy</div>
+    <div class='control-label'>Item <span id='item-position'>1</span> of <span id='item-total'>{len(diff_records)}</span> • Sorted by Best Pixel Acc @1</div>
     <button id='next-item' title='Next item'>Next Item →</button>
   </div>
   <div class='diff-controls depth-row'>
@@ -2144,8 +2446,8 @@ let loaded = false;
       "<span class='diff-badge" + (item.attempted ? "" : " warning") + "'>" + (item.attempted ? "Attempted" : "Not attempted") + "</span>";
     let html = "<div class='diff-card-header'><div><strong>" + item.task_id + "</strong> · Item " + item.item_index + "</div>" + attemptedBadge + "</div>";
     html += "<div class='diff-summary'>";
-    html += "<span class='item'>Top-1 Pixel Accuracy: <strong>" + (item.pixel_accuracy_top1 || 0).toFixed(3) + "</strong></span>";
-    html += "<span class='item'>Top-2 Pixel Accuracy: " + (item.pixel_accuracy_top2 || 0).toFixed(3) + "</span>";
+    html += "<span class='item'>Best Pixel Acc @1: <strong>" + (item.pixel_accuracy_top1 || 0).toFixed(3) + "</strong></span>";
+    html += "<span class='item'>Best Pixel Acc @2: " + (item.pixel_accuracy_top2 || 0).toFixed(3) + "</span>";
     html += "<span class='item'>Unique Predictions: " + (voteSummary.unique_predictions || 0) + "</span>";
     html += "<span class='item'>Total Votes: " + (voteSummary.total_votes || 0) + "</span>";
     html += "<span class='item'>Source: " + (voteSummary.source || "unknown") + "</span>";

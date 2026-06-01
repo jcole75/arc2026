@@ -9,7 +9,10 @@ import sys
 from collections import Counter
 from copy import deepcopy
 
-import joblib
+try:  # Optional; only needed for model-based vote refinement.
+    import joblib
+except ImportError:  # pragma: no cover - optional dependency
+    joblib = None
 from .consensus_synthesis import synthesize_consensus_attempts, update_vote_metadata_with_consensus
 from .grid_utils import is_valid_prediction
 from .vote_refinement import build_vote_counters, refine_with_model, refine_with_runner_up
@@ -23,6 +26,84 @@ def _prediction_grid_and_metadata(pred_item):
 
 def _grid_metadata_key(grid) -> str:
     return json.dumps(grid, sort_keys=True, separators=(",", ":"))
+
+
+def _unique_grids_in_order(grids: list) -> list:
+    return [grid for idx, grid in enumerate(grids) if grids.index(grid) == idx]
+
+
+def _iter_candidate_pool_grids(metadata: dict | None):
+    if not isinstance(metadata, dict):
+        return
+    for key in ("candidate_pool_grids", "topmax_candidate_grids", "diagnostic_candidate_grids"):
+        raw_pool = metadata.get(key)
+        if not isinstance(raw_pool, list):
+            continue
+        for idx, item in enumerate(raw_pool, start=1):
+            grid = item.get("grid") if isinstance(item, dict) else item
+            if is_valid_prediction(grid):
+                yield deepcopy(grid), idx
+
+
+def _record_sample_metadata(
+    metadata_by_grid: dict,
+    grid,
+    metadata: dict | None,
+    *,
+    diagnostic_only: bool = False,
+    candidate_pool_rank: int | None = None,
+) -> None:
+    if not isinstance(metadata, dict):
+        return
+    key = _grid_metadata_key(grid)
+    entry = metadata_by_grid.setdefault(
+        key,
+        {
+            "selection_scores": [],
+            "selection_algorithms": [],
+            "samples": [],
+        },
+    )
+    if metadata.get("selection_score") is not None and not diagnostic_only:
+        entry["selection_scores"].append(metadata.get("selection_score"))
+    algorithm = metadata.get("selection_algorithm")
+    if diagnostic_only:
+        algorithm = f"{algorithm}:candidate_pool" if algorithm else "candidate_pool"
+        entry["diagnostic_only"] = True
+        if candidate_pool_rank is not None:
+            ranks = entry.setdefault("candidate_pool_ranks", [])
+            ranks.append(candidate_pool_rank)
+    if algorithm is not None:
+        entry["selection_algorithms"].append(algorithm)
+    samples = metadata.get("samples")
+    if isinstance(samples, list) and not diagnostic_only:
+        entry["samples"].extend(samples)
+
+
+def _collect_vote_grids(preds_for_task_key: list) -> tuple[list, list, dict]:
+    """Return selected grids, diagnostic candidate-pool grids, and metadata by grid."""
+    task_grids = []
+    candidate_pool_grids = []
+    metadata_by_grid = {}
+    for pred_item in preds_for_task_key:
+        grid, metadata = _prediction_grid_and_metadata(pred_item)
+
+        # Use validation that excludes fallback patterns
+        if is_valid_prediction(grid):
+            task_grids.append(grid)
+            _record_sample_metadata(metadata_by_grid, grid, metadata)
+
+        if isinstance(metadata, dict):
+            for pool_grid, pool_rank in _iter_candidate_pool_grids(metadata):
+                candidate_pool_grids.append(pool_grid)
+                _record_sample_metadata(
+                    metadata_by_grid,
+                    pool_grid,
+                    metadata,
+                    diagnostic_only=True,
+                    candidate_pool_rank=pool_rank,
+                )
+    return task_grids, candidate_pool_grids, metadata_by_grid
 
 
 def extract_vote_metadata(predictions: dict[str, list], all_task_keys: list[str]) -> dict:
@@ -40,40 +121,14 @@ def extract_vote_metadata(predictions: dict[str, list], all_task_keys: list[str]
     for task_key in all_task_keys:
         preds_for_task_key = predictions.get(task_key, [])
 
-        # Extract grids from predictions (handle both raw grids and dict format)
-        task_grids = []
-        metadata_by_grid = {}
-        for pred_item in preds_for_task_key:
-            grid, metadata = _prediction_grid_and_metadata(pred_item)
-
-            # Use validation that excludes fallback patterns
-            if is_valid_prediction(grid):
-                task_grids.append(grid)
-                if isinstance(metadata, dict):
-                    key = _grid_metadata_key(grid)
-                    entry = metadata_by_grid.setdefault(
-                        key,
-                        {
-                            "selection_scores": [],
-                            "selection_algorithms": [],
-                            "samples": [],
-                        },
-                    )
-                    if metadata.get("selection_score") is not None:
-                        entry["selection_scores"].append(metadata.get("selection_score"))
-                    if metadata.get("selection_algorithm") is not None:
-                        entry["selection_algorithms"].append(metadata.get("selection_algorithm"))
-                    samples = metadata.get("samples")
-                    if isinstance(samples, list):
-                        entry["samples"].extend(samples)
-
-        # Simple deduplication and counting
-        task_grids_unique = [p for i, p in enumerate(task_grids) if task_grids.index(p) == i]
+        task_grids, candidate_pool_grids, metadata_by_grid = _collect_vote_grids(preds_for_task_key)
+        task_grids_unique = _unique_grids_in_order(task_grids)
+        topmax_grids_unique = _unique_grids_in_order(task_grids + candidate_pool_grids)
 
         # Collect vote metadata for true Top-Max scoring
         vote_counts = {}
         sample_metadata = {}
-        for grid in task_grids_unique:
+        for grid in topmax_grids_unique:
             vote_counts[str(grid)] = task_grids.count(grid)
             key = _grid_metadata_key(grid)
             if key in metadata_by_grid:
@@ -82,8 +137,11 @@ def extract_vote_metadata(predictions: dict[str, list], all_task_keys: list[str]
         vote_metadata[task_key] = {
             "total_predictions": len(task_grids),
             "unique_predictions": len(task_grids_unique),
+            "candidate_pool_predictions": len(candidate_pool_grids),
+            "topmax_unique_predictions": len(topmax_grids_unique),
             "vote_counts": vote_counts,
-            "all_unique_grids": task_grids_unique,
+            "all_unique_grids": topmax_grids_unique,
+            "selected_unique_grids": task_grids_unique,
         }
         if sample_metadata:
             vote_metadata[task_key]["sample_metadata"] = sample_metadata
@@ -140,42 +198,18 @@ def make_submission_with_vote_metadata(
         for task_key in task_keys_for_cid:
             preds_for_task_key = predictions.get(task_key, [])
 
-            # Extract grids from predictions (handle both raw grids and dict format)
-            task_grids = []
-            metadata_by_grid = {}
-            for pred_item in preds_for_task_key:
-                grid, metadata = _prediction_grid_and_metadata(pred_item)
-
-                # Use validation that excludes fallback patterns
-                if is_valid_prediction(grid):
-                    task_grids.append(grid)
-                    if isinstance(metadata, dict):
-                        key = _grid_metadata_key(grid)
-                        entry = metadata_by_grid.setdefault(
-                            key,
-                            {
-                                "selection_scores": [],
-                                "selection_algorithms": [],
-                                "samples": [],
-                            },
-                        )
-                        if metadata.get("selection_score") is not None:
-                            entry["selection_scores"].append(metadata.get("selection_score"))
-                        if metadata.get("selection_algorithm") is not None:
-                            entry["selection_algorithms"].append(metadata.get("selection_algorithm"))
-                        samples = metadata.get("samples")
-                        if isinstance(samples, list):
-                            entry["samples"].extend(samples)
+            task_grids, candidate_pool_grids, metadata_by_grid = _collect_vote_grids(preds_for_task_key)
 
             # Simple deduplication and counting (like original solution)
-            task_grids_unique = [p for i, p in enumerate(task_grids) if task_grids.index(p) == i]
+            task_grids_unique = _unique_grids_in_order(task_grids)
             attempts = sorted(task_grids_unique, key=lambda x: -task_grids.count(x))[:2]
+            topmax_grids_unique = _unique_grids_in_order(task_grids + candidate_pool_grids)
 
             # Collect vote metadata for true Top-Max scoring
             # Store all unique predictions with their vote counts
             vote_counts = {}
             sample_metadata = {}
-            for grid in task_grids_unique:
+            for grid in topmax_grids_unique:
                 vote_counts[str(grid)] = task_grids.count(grid)
                 key = _grid_metadata_key(grid)
                 if key in metadata_by_grid:
@@ -184,8 +218,11 @@ def make_submission_with_vote_metadata(
             vote_metadata[task_key] = {
                 "total_predictions": len(task_grids),
                 "unique_predictions": len(task_grids_unique),
+                "candidate_pool_predictions": len(candidate_pool_grids),
+                "topmax_unique_predictions": len(topmax_grids_unique),
                 "vote_counts": vote_counts,
-                "all_unique_grids": task_grids_unique,
+                "all_unique_grids": topmax_grids_unique,
+                "selected_unique_grids": task_grids_unique,
             }
             if sample_metadata:
                 vote_metadata[task_key]["sample_metadata"] = sample_metadata
@@ -524,11 +561,15 @@ def make_submission_with_refinement(
     model_cfg = refinement_settings.get("model", {}) or {}
     model = None
     if strategy == "model" and model_cfg.get("enabled") and model_cfg.get("path"):
-        try:
-            model = joblib.load(model_cfg["path"])
-        except Exception as exc:
-            print(f"Model-based refinement requested but failed to load model at {model_cfg['path']}: {exc}")
+        if joblib is None:
+            print("Model-based refinement requested but joblib is unavailable; falling back to heuristic.")
             strategy = "heuristic"
+        else:
+            try:
+                model = joblib.load(model_cfg["path"])
+            except Exception as exc:
+                print(f"Model-based refinement requested but failed to load model at {model_cfg['path']}: {exc}")
+                strategy = "heuristic"
 
     submission, vote_metadata = make_submission_with_vote_metadata(predictions, all_task_keys, output_path=None)
 
