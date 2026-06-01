@@ -95,8 +95,8 @@ DEFAULT_ACTIVE = False
 
 _IS_KAGGLE = bool(getattr(env_mod, "IS_KAGGLE", False))
 _TEST_MODE = bool(env_mod.TEST_MODE)
-_DEFAULT_MAX_INPUT = 2048 if _IS_KAGGLE else (4096 if _TEST_MODE else 8192)
-_DEFAULT_MAX_TARGET = 512 if (_IS_KAGGLE or _TEST_MODE) else 1024
+_DEFAULT_MAX_INPUT = 10000
+_DEFAULT_MAX_TARGET = 1000
 _DEFAULT_MAX_GENERATION = _DEFAULT_MAX_TARGET
 _MAX_INPUT_LENGTH = _env_int("GIOTTO_MAX_INPUT_LENGTH", _DEFAULT_MAX_INPUT)
 _MAX_TARGET_LENGTH = _env_int("GIOTTO_MAX_TARGET_LENGTH", _DEFAULT_MAX_TARGET)
@@ -104,10 +104,11 @@ _MAX_GENERATION_LENGTH = _env_int("GIOTTO_MAX_GENERATION_LENGTH", _DEFAULT_MAX_G
 _USE_GRADIENT_CHECKPOINTING = _env_bool("GIOTTO_USE_GRADIENT_CHECKPOINTING", _IS_KAGGLE)
 _USE_BF16 = _env_bool("GIOTTO_USE_BF16", False if _IS_KAGGLE else True)
 _USE_FP16 = _env_bool("GIOTTO_USE_FP16", False)
-_TRAIN_BATCH_SIZE = _env_int("GIOTTO_TRAIN_BATCH_SIZE", 1 if (_TEST_MODE or _IS_KAGGLE) else 4)
-_EVAL_BATCH_SIZE = _env_int("GIOTTO_EVAL_BATCH_SIZE", 1)
+_TRAIN_BATCH_SIZE = _env_int("GIOTTO_TRAIN_BATCH_SIZE", 1 if _IS_KAGGLE else 2)
+_GRADIENT_ACCUMULATION_STEPS = _env_int("GIOTTO_GRADIENT_ACCUMULATION_STEPS", 1)
+_EVAL_BATCH_SIZE = _env_int("GIOTTO_EVAL_BATCH_SIZE", 1 if _IS_KAGGLE else 2)
 _SELF_ENSEMBLE_COUNT = _env_int("GIOTTO_SELF_ENSEMBLE_COUNT", 1)
-_TRAIN_EPOCHS = _env_int("GIOTTO_TRAIN_EPOCHS", 2 if _TEST_MODE else 35)
+_TRAIN_EPOCHS = _env_int("GIOTTO_TRAIN_EPOCHS", 2)
 _LOSS_VARIANT = _env_str("GIOTTO_LOSS_VARIANT", "standard")
 _LABEL_SMOOTHING = _env_float("GIOTTO_LABEL_SMOOTHING", 0.0)
 _FOCAL_GAMMA = _env_float("GIOTTO_FOCAL_GAMMA", 1.5)
@@ -120,6 +121,10 @@ _POSITION_WEIGHT_SCHEME = _env_str("GIOTTO_POSITION_WEIGHT_SCHEME", "none")
 _POSITION_WEIGHT_MAX = _env_float("GIOTTO_POSITION_WEIGHT_MAX", 1.0)
 _RETURN_TOP_K = _env_int("GIOTTO_RETURN_TOP_K", 2)
 _OOM_RETRIES = _env_int("GIOTTO_OOM_RETRIES", 2)
+_FORCE_SINGLE_WORKER = _env_bool("GIOTTO_FORCE_SINGLE_WORKER", True)
+_DISABLE_TASK_SHARDING = _env_bool("GIOTTO_DISABLE_TASK_SHARDING", True)
+_WORKER_PROCESSES = _env_int("GIOTTO_NUM_PROCS", _env_int("GIOTTO_WORKER_PROCESSES", 0))
+_GROUP_ALL_TASKS = _env_bool("GIOTTO_GROUP_ALL_TASKS", False)
 _GENERATION_NUM_VIEWS = _env_int("GIOTTO_GENERATION_NUM_VIEWS", 4)
 _GENERATION_BEAM_SIZE = _env_int("GIOTTO_GENERATION_BEAM_SIZE", 3)
 _GENERATION_TRAVERSAL = _env_str("GIOTTO_GENERATION_TRAVERSAL", "row_by_row")
@@ -128,11 +133,17 @@ _TTT_COLOR_PERMUTATIONS = _env_int("GIOTTO_TTT_COLOR_PERMUTATIONS", 2)
 _TTT_DEMO_REORDERS = _env_int("GIOTTO_TTT_DEMO_REORDERS", 2)
 _TTT_TRAVERSALS = _env_str_list("GIOTTO_TTT_TRAVERSALS", ["row_by_row"])
 _TTT_MAX_ITEMS = _env_int("GIOTTO_TTT_MAX_ITEMS", 0)
+_TTT_MAX_SUPPORT_PAIRS = _env_int("GIOTTO_TTT_MAX_SUPPORT_PAIRS", _env_int("GIOTTO_MAX_SUPPORT_PAIRS", 0))
+_INFERENCE_MAX_SUPPORT_PAIRS = _env_int(
+    "GIOTTO_INFERENCE_MAX_SUPPORT_PAIRS",
+    _env_int("GIOTTO_MAX_SUPPORT_PAIRS", 0),
+)
 _FILTERING_FALLBACK_ENABLED = _env_bool("GIOTTO_FILTERING_FALLBACK_ENABLED", True)
 _SCORING_USE_D4 = _env_bool("GIOTTO_SCORING_USE_D4", True)
 _SCORING_TRAVERSALS = _env_str_list("GIOTTO_SCORING_TRAVERSALS", ["row_by_row"])
-_SCORING_CANDIDATE_LIMIT = _env_int("GIOTTO_SCORING_CANDIDATE_LIMIT", 4 if _IS_KAGGLE else 8)
-_ADAPTIVE_ENABLED = _env_bool("GIOTTO_ADAPTIVE_ENABLED", True)
+_SCORING_CANDIDATE_LIMIT = _env_int("GIOTTO_SCORING_CANDIDATE_LIMIT", 4)
+_CANDIDATE_POOL_TOP_K = _env_int("GIOTTO_CANDIDATE_POOL_TOP_K", 0)
+_ADAPTIVE_ENABLED = _env_bool("GIOTTO_ADAPTIVE_ENABLED", False)
 _ADAPTIVE_LONG_RUN_HOURS = _env_float("GIOTTO_ADAPTIVE_LONG_RUN_HOURS_THRESHOLD", 11.0)
 _ADAPTIVE_FAST_SECONDS = _env_float("GIOTTO_ADAPTIVE_FAST_SECONDS_PER_TASK", 240.0)
 _ADAPTIVE_BALANCED_SECONDS = _env_float("GIOTTO_ADAPTIVE_BALANCED_SECONDS_PER_TASK", 360.0)
@@ -183,6 +194,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_input_length": _MAX_INPUT_LENGTH,
         "max_target_length": _MAX_TARGET_LENGTH,
         "max_generation_length": _MAX_GENERATION_LENGTH,
+        "torch_dtype": "bfloat16" if _USE_BF16 else ("float16" if _USE_FP16 else None),
         "enable_token_filtering": False,
         "prompt_format": "legacy",
         "notes": [
@@ -197,7 +209,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "learning_rate": 8e-4,
         "weight_decay": 0.0,
         "num_train_epochs": _TRAIN_EPOCHS,
-        "gradient_accumulation_steps": 1,
+        "gradient_accumulation_steps": _GRADIENT_ACCUMULATION_STEPS,
         "gradient_checkpointing": _USE_GRADIENT_CHECKPOINTING,
         "use_bf16": _USE_BF16,
         "use_fp16": _USE_FP16,
@@ -232,12 +244,15 @@ MODEL_CONFIG: dict[str, Any] = {
         "num_return_sequences": 3,
         "temperature": 1.0,
         "max_generation_length": _MAX_GENERATION_LENGTH,
-        "use_mixed_precision_inference": False,
+        "use_mixed_precision_inference": bool(_USE_BF16 or _USE_FP16),
         "giotto": {
             "enabled": True,
-            "force_single_worker": True,
-            "disable_task_sharding": True,
+            "force_single_worker": _FORCE_SINGLE_WORKER,
+            "disable_task_sharding": _DISABLE_TASK_SHARDING,
+            "worker_processes": _WORKER_PROCESSES,
+            "group_all_tasks": _GROUP_ALL_TASKS,
             "return_top_k": _RETURN_TOP_K,
+            "candidate_pool_top_k": _CANDIDATE_POOL_TOP_K,
             "oom_retries": _OOM_RETRIES,
             "filtering_fallback_enabled": _FILTERING_FALLBACK_ENABLED,
             "ttt_train_epochs": _TRAIN_EPOCHS,
@@ -285,6 +300,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "num_views": _GENERATION_NUM_VIEWS,
                 "beam_size": _GENERATION_BEAM_SIZE,
                 "traversal": _GENERATION_TRAVERSAL,
+                "max_support_pairs": _INFERENCE_MAX_SUPPORT_PAIRS,
             },
             "ttt": {
                 "use_all_d4": _TTT_USE_ALL_D4,
@@ -292,6 +308,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "demo_reorders": _TTT_DEMO_REORDERS,
                 "traversals": _TTT_TRAVERSALS,
                 "max_items": _TTT_MAX_ITEMS,
+                "max_support_pairs": _TTT_MAX_SUPPORT_PAIRS,
             },
             "scoring": {
                 "use_d4": _SCORING_USE_D4,

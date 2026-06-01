@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib
+import json
+import os
 import re
 import time
 from types import SimpleNamespace
@@ -11,12 +13,18 @@ from src.modules.config import expand_model_configurations
 from src.modules.distributed_executor import _compute_subprocess_timeout
 from src.modules.giotto import (
     GiottoSettings,
+    append_empty_target_suffix,
     build_giotto_inference_payload,
     build_giotto_ttt_items,
     filter_candidates,
+    format_output_target,
+    format_task_prompt,
+    parse_candidate_token_ids,
     parse_output_token_ids,
     score_candidates,
+    serialize_task_prompt,
     serialize_output_target,
+    validate_giotto_tokenizer_compatibility,
 )
 from src.modules.pipeline_orchestrator import (
     ModelContext,
@@ -24,11 +32,15 @@ from src.modules.pipeline_orchestrator import (
     _build_train_args,
     _directory_has_model_weights,
     _effective_buffer_seconds,
+    _infer_for_payload,
+    _is_oom_like_error,
     _limit_giotto_ttt_items,
+    _maybe_enable_test_mode_via_env_or_taskid,
     _resolve_model_runtime_budget,
     _resolve_giotto_runtime_settings,
     _run_giotto_task_ttt,
     _run_giotto_mode,
+    _run_giotto_mode_multiprocess,
     prepare_initial_state,
 )
 
@@ -80,6 +92,111 @@ def test_build_giotto_payload_and_filters():
     assert filtered == [valid]
 
 
+def test_giotto_settings_can_skip_task_ttt():
+    settings = GiottoSettings.from_model_settings(
+        {
+            "inference": {
+                "giotto": {
+                    "enabled": True,
+                    "ttt": {"skip_task_ttt": True},
+                }
+            }
+        }
+    )
+
+    assert settings.skip_task_ttt is True
+
+
+def test_build_giotto_inference_payload_limits_support_pairs():
+    task = {
+        "train": [
+            {"input": [[1]], "output": [[2]]},
+            {"input": [[3]], "output": [[4]]},
+            {"input": [[5]], "output": [[6]]},
+        ],
+        "test": [{"input": [[7]]}],
+    }
+    settings = GiottoSettings(enabled=True, generation_num_views=3, inference_max_support_pairs=1)
+    payload = build_giotto_inference_payload(task, settings, seed=123)
+    assert len(payload["original_task"]["train"]) == 1
+    assert len(payload["scoring_task"]["train"]) == 3
+    assert all(len(view_task["train"]) == 1 for view_task in payload["tasks"])
+
+
+def test_build_giotto_inference_payload_uses_all_support_by_default():
+    task = {
+        "train": [
+            {"input": [[1]], "output": [[2]]},
+            {"input": [[3]], "output": [[4]]},
+            {"input": [[5]], "output": [[6]]},
+        ],
+        "test": [{"input": [[7]]}],
+    }
+    settings = GiottoSettings(enabled=True, generation_num_views=3)
+    payload = build_giotto_inference_payload(task, settings, seed=123)
+    assert len(payload["original_task"]["train"]) == 3
+    assert len(payload["scoring_task"]["train"]) == 3
+    assert all(len(view_task["train"]) == 3 for view_task in payload["tasks"])
+
+
+def test_giotto_token_serialization_requires_arc_tokenizer():
+    class Tokenizer:
+        def get_vocab(self):
+            return {"<pad>": 0, "</s>": 1}
+
+    try:
+        validate_giotto_tokenizer_compatibility(Tokenizer(), "giotto_tokens")
+    except ValueError as exc:
+        assert "ARC special tokens" in str(exc)
+        assert "<|start_output|>" in str(exc)
+    else:  # pragma: no cover - defensive
+        raise AssertionError("missing Giotto tokens should fail loudly")
+
+
+def test_legacy_serialization_allows_non_giotto_tokenizer():
+    class Tokenizer:
+        def get_vocab(self):
+            return {"<pad>": 0, "</s>": 1}
+
+    validate_giotto_tokenizer_compatibility(Tokenizer(), "legacy")
+
+
+def test_legacy_encoding_uses_plain_codet5_prompt_contract():
+    class Tokenizer:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, payload, **kwargs):
+            self.calls.append((payload, kwargs))
+            return {}
+
+    tokenizer = Tokenizer()
+
+    giotto_mod._encode_text(tokenizer, "solve: train ... toutput1 ", 128, None, "legacy")
+    giotto_mod._encode_texts(tokenizer, ["prompt a", "prompt b"], 128, None, "legacy")
+
+    assert tokenizer.calls[0][0] == "solve: train ... toutput1 "
+    assert tokenizer.calls[1][0] == ["prompt a", "prompt b"]
+
+
+def test_giotto_token_encoding_keeps_empty_target_pair_contract():
+    class Tokenizer:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, payload, **kwargs):
+            self.calls.append((payload, kwargs))
+            return {}
+
+    tokenizer = Tokenizer()
+
+    giotto_mod._encode_text(tokenizer, "<|start_input|>", 128, None, "giotto_tokens")
+    giotto_mod._encode_texts(tokenizer, ["<|start_input|>", "<|start_output|>"], 128, None, "giotto_tokens")
+
+    assert tokenizer.calls[0][0] == [("<|start_input|>", "")]
+    assert tokenizer.calls[1][0] == [("<|start_input|>", ""), ("<|start_output|>", "")]
+
+
 def test_build_giotto_ttt_items_returns_examples():
     task = {
         "train": [
@@ -92,6 +209,101 @@ def test_build_giotto_ttt_items_returns_examples():
     items = build_giotto_ttt_items(task, settings, task_key="abc", seed=7)
     assert items
     assert all("prompt" in item and "target" in item for item in items)
+    assert all(item["prompt"].endswith("</s>") for item in items)
+
+
+def test_build_giotto_ttt_items_limits_support_pairs(monkeypatch):
+    seen_prompt_tasks = []
+
+    monkeypatch.setattr(giotto_mod, "_apply_task_transform", lambda task, _name: task)
+    monkeypatch.setattr(giotto_mod, "_apply_transform", lambda grid, _name: grid)
+    monkeypatch.setattr(giotto_mod, "_make_color_map", lambda _rng: {i: i for i in range(10)})
+    monkeypatch.setattr(giotto_mod, "_apply_color_map_to_task", lambda task, _color_map: task)
+    monkeypatch.setattr(giotto_mod, "_apply_color_map_to_grid", lambda grid, _color_map: grid)
+    monkeypatch.setattr(
+        giotto_mod,
+        "serialize_task_prompt",
+        lambda task, _traversal: seen_prompt_tasks.append(task) or "prompt",
+    )
+
+    task = {
+        "train": [
+            {"input": [[1]], "output": [[2]]},
+            {"input": [[3]], "output": [[4]]},
+            {"input": [[5]], "output": [[6]]},
+        ],
+        "test": [{"input": [[7]]}],
+    }
+    settings = GiottoSettings(
+        enabled=True,
+        ttt_use_all_d4=False,
+        ttt_color_permutations=1,
+        ttt_demo_reorders=1,
+        ttt_max_support_pairs=1,
+    )
+
+    items = build_giotto_ttt_items(task, settings, task_key="abc", seed=7)
+
+    assert items
+    assert seen_prompt_tasks
+    assert all(len(prompt_task["train"]) == 1 for prompt_task in seen_prompt_tasks)
+
+
+def test_giotto_prompt_matches_upstream_shape_and_ttt_adds_empty_target_suffix():
+    task = {
+        "train": [
+            {"input": [[1, 2]], "output": [[3, 4]]},
+            {"input": [[5]], "output": [[6]]},
+        ],
+        "test": [{"input": [[7, 8]]}],
+    }
+    prompt = serialize_task_prompt(task, "row_by_row")
+    assert prompt.startswith("<|row_by_row|><|start_example|><|start_input|>")
+    assert "<|end_example|><|start_example|><|start_input|>" in prompt
+    assert "<|start_example|><|start_example|>" not in prompt
+    assert append_empty_target_suffix(prompt).endswith("<|end_input|></s>")
+
+
+def test_giotto_legacy_serialization_uses_codet5_contract():
+    task = {
+        "train": [
+            {"input": [[1]], "output": [[2]]},
+            {"input": [[3]], "output": [[4]]},
+        ],
+        "test": [{"input": [[5]]}],
+    }
+    settings = GiottoSettings(
+        enabled=True,
+        serialization_format="legacy",
+        ttt_use_all_d4=False,
+        ttt_color_permutations=1,
+        ttt_demo_reorders=1,
+    )
+
+    prompt = format_task_prompt(task, "row_by_row", settings.serialization_format)
+    target = format_output_target([[2]], "row_by_row", settings.serialization_format)
+    items = build_giotto_ttt_items(task, settings, task_key="abc", seed=7)
+
+    assert prompt.startswith("solve: train")
+    assert prompt.endswith("toutput1 ")
+    assert "<|start_input|>" not in prompt
+    assert target == " 1 1 1 2 2."
+    assert items
+    assert all(item["prompt"].startswith("solve: train") for item in items)
+    assert all(not item["prompt"].endswith("</s>") for item in items)
+    assert all("<|start_output|>" not in item["target"] for item in items)
+
+
+def test_parse_legacy_candidate_token_ids_uses_text_grid_parser():
+    class LegacyDecodeTokenizer:
+        def decode(self, _token_ids, skip_special_tokens=True):
+            return " 3 2 1 12 1 2."
+
+    assert parse_candidate_token_ids(
+        LegacyDecodeTokenizer(),
+        [1, 2, 3],
+        serialization_format="legacy",
+    ) == [[1], [2]]
 
 
 def test_build_giotto_ttt_items_excludes_actual_test_pair(monkeypatch):
@@ -184,9 +396,9 @@ def test_giotto_model_config_uses_kaggle_safe_defaults(monkeypatch):
     module = importlib.import_module("src.modules.config.model_configs.giotto_longt5")
     module = importlib.reload(module)
 
-    assert module.MODEL_CONFIG["general"]["max_input_length"] == 2048
-    assert module.MODEL_CONFIG["general"]["max_target_length"] == 512
-    assert module.MODEL_CONFIG["general"]["max_generation_length"] == 512
+    assert module.MODEL_CONFIG["general"]["max_input_length"] == 10000
+    assert module.MODEL_CONFIG["general"]["max_target_length"] == 1000
+    assert module.MODEL_CONFIG["general"]["max_generation_length"] == 1000
     assert module.MODEL_CONFIG["training"]["gradient_checkpointing"] is True
     assert module.MODEL_CONFIG["training"]["use_bf16"] is False
     assert module.MODEL_CONFIG["training"]["use_fp16"] is False
@@ -208,6 +420,7 @@ def test_giotto_model_config_respects_ttt_and_inference_knobs(monkeypatch):
     monkeypatch.setenv("GIOTTO_SCORING_USE_D4", "false")
     monkeypatch.setenv("GIOTTO_SCORING_TRAVERSALS", "snake")
     monkeypatch.setenv("GIOTTO_SCORING_CANDIDATE_LIMIT", "5")
+    monkeypatch.setenv("GIOTTO_CANDIDATE_POOL_TOP_K", "7")
     monkeypatch.setenv("GIOTTO_FILTERING_FALLBACK_ENABLED", "false")
     monkeypatch.setenv("GIOTTO_ADAPTIVE_BALANCED_SECONDS_PER_TASK", "480")
     monkeypatch.setenv("GIOTTO_ADAPTIVE_MAX_SECONDS_PER_TASK", "1200")
@@ -227,9 +440,173 @@ def test_giotto_model_config_respects_ttt_and_inference_knobs(monkeypatch):
     assert giotto_cfg["scoring"]["use_d4"] is False
     assert giotto_cfg["scoring"]["traversals"] == ["snake"]
     assert giotto_cfg["scoring"]["candidate_limit"] == 5
+    assert giotto_cfg["candidate_pool_top_k"] == 7
     assert giotto_cfg["filtering_fallback_enabled"] is False
     assert giotto_cfg["adaptive"]["balanced_seconds_per_task"] == 480.0
     assert giotto_cfg["adaptive"]["max_seconds_per_task"] == 1200.0
+
+
+def test_codet5_giotto_configs_use_legacy_serialization(monkeypatch):
+    monkeypatch.setenv("CODET5_GIOTTO_GENERATION_NUM_VIEWS", "6")
+    monkeypatch.setenv("CODET5_GIOTTO_GENERATION_BEAM_SIZE", "4")
+    monkeypatch.setenv("CODET5_GIOTTO_CANDIDATE_POOL_TOP_K", "9")
+    monkeypatch.setenv("CODET5_GIOTTO_TTT_COLOR_PERMUTATIONS", "2")
+    monkeypatch.delenv("CODET5_GIOTTO_MAX_SUPPORT_PAIRS", raising=False)
+    monkeypatch.delenv("CODET5_GIOTTO_INFERENCE_MAX_SUPPORT_PAIRS", raising=False)
+    monkeypatch.delenv("CODET5_GIOTTO_TTT_MAX_SUPPORT_PAIRS", raising=False)
+    monkeypatch.delenv("GIOTTO_MAX_SUPPORT_PAIRS", raising=False)
+    monkeypatch.delenv("GIOTTO_INFERENCE_MAX_SUPPORT_PAIRS", raising=False)
+    monkeypatch.delenv("GIOTTO_TTT_MAX_SUPPORT_PAIRS", raising=False)
+
+    small = importlib.import_module("src.modules.config.model_configs.codet5_small_giotto")
+    large = importlib.import_module("src.modules.config.model_configs.codet5_large_giotto")
+    small = importlib.reload(small)
+    large = importlib.reload(large)
+
+    for module in (small, large):
+        giotto_cfg = module.MODEL_CONFIG["inference"]["giotto"]
+        assert giotto_cfg["enabled"] is True
+        assert giotto_cfg["serialization_format"] == "legacy"
+        assert giotto_cfg["generation"]["num_views"] == 6
+        assert giotto_cfg["generation"]["beam_size"] == 4
+        assert giotto_cfg["generation"]["max_support_pairs"] == 0
+        assert giotto_cfg["ttt"]["max_support_pairs"] == 0
+        assert giotto_cfg["candidate_pool_top_k"] == 9
+        assert giotto_cfg["ttt"]["color_permutations"] == 2
+
+
+def test_is_oom_like_error_matches_cuda_messages():
+    assert _is_oom_like_error(RuntimeError("CUDA out of memory. Tried to allocate 24.00 MiB."))
+    assert _is_oom_like_error(RuntimeError("torch.OutOfMemoryError: allocation failed"))
+    assert not _is_oom_like_error(RuntimeError("plain validation failure"))
+
+
+def test_infer_for_payload_retries_giotto_oom_with_smaller_eval_batch(monkeypatch):
+    import src.modules.pipeline_orchestrator as po
+
+    calls = []
+
+    def fake_predict_distributed(model_path, infer_data, keys, settings):
+        calls.append(int(settings.get("eval_batch_size") or 0))
+        if len(calls) == 1:
+            raise RuntimeError("CUDA out of memory. Tried to allocate 24.00 MiB.")
+        return {keys[0]: [{"texts": ["ok"], "decoder": {}}]}
+
+    monkeypatch.setattr(po, "predict_distributed", fake_predict_distributed)
+    mc = SimpleNamespace(
+        settings={
+            "inference": {
+                "eval_batch_size": 8,
+                "giotto": {
+                    "enabled": True,
+                    "oom_retries": 1,
+                    "generation": {"beam_size": 5},
+                },
+            }
+        },
+        model_path="giotto-longt5",
+        model_basename="giotto-longt5",
+        airv_enabled=True,
+        is_coda=False,
+    )
+
+    result = _infer_for_payload(
+        "giotto-longt5",
+        {"task_0": {"tasks": [{"train": [], "test": []}], "decs": [{}]}},
+        mc,
+    )
+
+    assert calls == [8, 4]
+    assert result["task_0"][0]["texts"] == ["ok"]
+
+
+def test_giotto_generation_adapts_eval_batch_after_chunk_oom(monkeypatch, tmp_path):
+    calls: list[int] = []
+
+    class _FakeScore:
+        def item(self):
+            return 0.0
+
+    class _FakeSequence:
+        def tolist(self):
+            return [1, 2, 3]
+
+    class _FakeModel:
+        def generate(self, **kwargs):
+            batch_size = len(kwargs["input_ids"])
+            calls.append(batch_size)
+            if calls == [4]:
+                raise RuntimeError("CUDA out of memory. Tried to allocate 24.00 MiB.")
+            return SimpleNamespace(
+                sequences=[_FakeSequence() for _ in range(batch_size)],
+                sequences_scores=[_FakeScore() for _ in range(batch_size)],
+            )
+
+    def _fake_encode_texts(_tokenizer, texts, *_args, **_kwargs):
+        return {"input_ids": [[0] for _ in texts]}
+
+    task = {"train": [{"input": [[1]], "output": [[1]]}], "test": [{"input": [[1]]}]}
+    payload = {
+        "original_task": task,
+        "scoring_task": task,
+        "tasks": [task for _ in range(5)],
+        "views": [{"traversal": "row_by_row"} for _ in range(5)],
+    }
+    worker_settings = {
+        "eval_batch_size": 4,
+        "max_input_length": 128,
+        "max_generation_length": 16,
+        "num_beams": 1,
+        "giotto": {
+            "enabled": True,
+            "serialization_format": "legacy",
+            "return_top_k": 1,
+            "filtering_enabled": False,
+            "scoring_enabled": False,
+            "diagnostics": {"enabled": True, "dir": str(tmp_path)},
+            "generation": {"beam_size": 1},
+        },
+    }
+
+    monkeypatch.setattr(giotto_mod, "_encode_texts", _fake_encode_texts)
+    monkeypatch.setattr(giotto_mod, "parse_candidate_token_ids", lambda *_args, **_kwargs: [[1]])
+
+    result = giotto_mod.run_giotto_batch_inference(
+        _FakeModel(),
+        SimpleNamespace(decode=lambda *_args, **_kwargs: ""),
+        None,
+        {"task_0": payload},
+        worker_settings,
+    )
+
+    assert calls == [4, 2, 2, 1]
+    assert result["task_0"]["predecoded_grids"] == [[[1]]]
+    diagnostics = json.loads((tmp_path / "task_0.json").read_text())
+    assert diagnostics["counts"]["raw"] == 5
+    assert diagnostics["counts"]["unique"] == 1
+    assert diagnostics["selected_candidates"][0]["occurrence_count"] == 5
+
+
+def test_kaggle_competition_rerun_forces_test_mode_off(monkeypatch):
+    import src.modules.pipeline_orchestrator as po
+
+    monkeypatch.setenv("KAGGLE_IS_COMPETITION_RERUN", "true")
+    monkeypatch.setenv("TEST_MODE", "true")
+    monkeypatch.setattr(po.config, "IS_KAGGLE", True, raising=False)
+    monkeypatch.setattr(po.config, "TEST_MODE", True, raising=False)
+    monkeypatch.setattr(po.config, "DATA_PATH", "/kaggle/input/arc-agi_evaluation_challenges.json", raising=False)
+    monkeypatch.setattr(
+        po.config,
+        "get_data_path",
+        lambda: "/kaggle/input/competitions/arc-prize-2026-arc-agi-2/arc-agi_test_challenges.json",
+        raising=False,
+    )
+
+    _maybe_enable_test_mode_via_env_or_taskid()
+
+    assert os.environ["TEST_MODE"] == "false"
+    assert po.config.TEST_MODE is False
+    assert po.config.DATA_PATH.endswith("arc-agi_test_challenges.json")
 
 
 def test_build_train_args_preserves_focal_loss_knobs():
@@ -343,7 +720,7 @@ def test_score_candidates_respects_candidate_limit(monkeypatch):
     scored = score_candidates(task, candidates, object(), object(), None, settings)
 
     assert len(calls) == 2
-    assert scored[0]["grid"] == [[2]]
+    assert scored[0]["grid"] == [[1]]
     assert any(item.get("unscored") for item in scored)
 
 
@@ -849,7 +1226,7 @@ def test_run_giotto_mode_falls_back_to_base_inference_after_ttt_timeout(monkeypa
 
     def _fake_ttt(_mc, _settings, task_key, _run_num, _train_ds, **_kwargs):
         ttt_calls.append(task_key)
-        if task_key == "task_a_0":
+        if task_key == "task_a":
             raise TimeoutError("Training timeout")
         return "/tmp/adapter-checkpoint", {"ok": True}
 
@@ -884,8 +1261,324 @@ def test_run_giotto_mode_falls_back_to_base_inference_after_ttt_timeout(monkeypa
     )
 
     assert remaining == tasks.active_keys
-    assert ttt_calls == ["task_a_0", "task_b_0"]
+    assert ttt_calls == ["task_a", "task_b"]
     assert infer_model_paths[0] == "base-model"
     assert infer_model_paths[1] == "/tmp/adapter-checkpoint"
     assert state.aggregated_predictions["task_a_0"] == [[[1]]]
     assert state.aggregated_predictions["task_b_0"] == [[[1]]]
+
+
+def test_run_giotto_mode_decode_only_uses_base_model_without_task_ttt(monkeypatch):
+    import src.modules.pipeline_orchestrator as po
+
+    tasks = TaskLoadResult(
+        all_task_data={
+            "task_a_0": {
+                "train": [{"input": [[1]], "output": [[1]]}, {"input": [[2]], "output": [[2]]}],
+                "test": [{"input": [[1]]}],
+            },
+        },
+        submission_keys=["task_a_0"],
+        loaded_keys=["task_a_0"],
+        active_keys=["task_a_0"],
+    )
+    state = prepare_initial_state(tasks)
+    state.per_run_predictions[0] = {}
+    state.per_model_predictions[0] = {key: [] for key in tasks.submission_keys}
+
+    settings = {
+        "general": {"max_input_length": 4096, "max_target_length": 1000},
+        "training": {"self_ensemble_count": 1, "num_train_epochs": 1},
+        "inference": {
+            "giotto": {
+                "enabled": True,
+                "generation": {"num_views": 1, "beam_size": 1, "traversal": "row_by_row"},
+                "ttt": {"skip_task_ttt": True, "max_items": 4},
+                "scoring": {"use_d4": False, "traversals": ["row_by_row"], "candidate_limit": 1},
+            }
+        },
+    }
+
+    def _getter(name, section=None, default=None):
+        if section is None:
+            return settings.get(name, default)
+        block = settings.get(section, {})
+        return block.get(name, default) if isinstance(block, dict) else default
+
+    mc = ModelContext(
+        model_idx=0,
+        model_path="saved-ttt-model",
+        model_basename="codet5-small-saved-ttt",
+        settings=settings,
+        get=_getter,
+        is_causal=False,
+        is_coda=False,
+        ttt_enabled=False,
+        airv_enabled=False,
+        self_ensemble_runs=1,
+        task_group_size=None,
+        model_averaging=False,
+        ensemble={
+            "enable_self_ensemble": True,
+            "enable_model_ensemble": True,
+            "enable_run_tracking": False,
+        },
+        scaling_enabled_for_model=False,
+        prompt_general_prefix="",
+        prompt_refine_prefix="",
+        prompt_format="legacy",
+        power_sampling_cfg=None,
+    )
+
+    class _DummyRunLogger:
+        run_data = {}
+
+        def log_model_run(self, *args, **kwargs):
+            return None
+
+        def log_model_end(self, *args, **kwargs):
+            return None
+
+    runtime = SimpleNamespace(
+        run_logger=_DummyRunLogger(),
+        session_logger=SimpleNamespace(log_run_completion=lambda *args, **kwargs: None),
+        start_time=time.time(),
+        current_model_deadline=time.time() + 600,
+        is_kaggle=False,
+    )
+    infer_model_paths: list[str] = []
+
+    def _fake_infer(model_path, payload, _mc, **_kwargs):
+        infer_model_paths.append(model_path)
+        task_key = next(iter(payload))
+        return {task_key: [{"texts": ["5 1 1 1"], "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}}}]}
+
+    def _fake_postprocess(raw_pred, mc_arg, state_arg, model_idx, run_num, averaged_mode=False):
+        task_key = next(iter(raw_pred))
+        state_arg.aggregated_predictions[task_key] = [[[1]]]
+        return {"raw_outputs": 1, "parsed_outputs": 1, "valid_outputs": 1}
+
+    monkeypatch.setattr(po, "build_giotto_ttt_items", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("TTT built")))
+    monkeypatch.setattr(po, "_run_giotto_task_ttt", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("TTT ran")))
+    monkeypatch.setattr(po, "make_submission", lambda predictions, task_keys, output_path: {})
+    monkeypatch.setattr(po, "_infer_for_payload", _fake_infer)
+    monkeypatch.setattr(po, "_accumulate_ttrl_candidates_for_raw_pred", lambda *args, **kwargs: None)
+    monkeypatch.setattr(po, "_postprocess_and_aggregate", _fake_postprocess)
+    monkeypatch.setattr(po, "_score_and_log", lambda *args, **kwargs: None)
+    monkeypatch.setattr(po, "_filter_active_tasks", lambda state_arg, active_task_keys, model_settings: (active_task_keys, {}))
+
+    remaining = _run_giotto_mode(
+        runtime,
+        tasks,
+        state,
+        mc,
+        model_idx=0,
+        logged_model_idx=0,
+        current_model_settings=settings,
+        active_task_keys=list(tasks.active_keys),
+    )
+
+    assert remaining == ["task_a_0"]
+    assert infer_model_paths == ["saved-ttt-model"]
+    assert state.aggregated_predictions["task_a_0"] == [[[1]]]
+
+
+def test_giotto_multiprocess_persists_partial_wave_before_stop(monkeypatch):
+    import torch.multiprocessing as torch_mp
+    import src.modules.pipeline_orchestrator as po
+
+    tasks = TaskLoadResult(
+        all_task_data={
+            "task_a_0": {"train": [{"input": [[1]], "output": [[1]]}], "test": [{"input": [[1]]}]},
+            "task_b_0": {"train": [{"input": [[2]], "output": [[2]]}], "test": [{"input": [[2]]}]},
+        },
+        submission_keys=["task_a_0", "task_b_0"],
+        loaded_keys=["task_a_0", "task_b_0"],
+        active_keys=["task_a_0", "task_b_0"],
+    )
+    state = prepare_initial_state(tasks)
+    state.per_run_predictions[0] = {}
+    state.per_model_predictions[0] = {key: [] for key in tasks.submission_keys}
+
+    settings = {
+        "general": {"max_input_length": 10000, "max_target_length": 1000},
+        "training": {"self_ensemble_count": 1},
+        "inference": {
+            "giotto": {
+                "enabled": True,
+                "force_single_worker": False,
+                "disable_task_sharding": False,
+                "worker_processes": 2,
+                "return_top_k": 2,
+            }
+        },
+    }
+
+    def _getter(name, section=None, default=None):
+        if section is None:
+            return settings.get(name, default)
+        block = settings.get(section, {})
+        return block.get(name, default) if isinstance(block, dict) else default
+
+    mc = ModelContext(
+        model_idx=0,
+        model_path="giotto-base-model",
+        model_basename="giotto-base-model",
+        settings=settings,
+        get=_getter,
+        is_causal=False,
+        is_coda=False,
+        ttt_enabled=False,
+        airv_enabled=False,
+        self_ensemble_runs=1,
+        task_group_size=None,
+        model_averaging=False,
+        ensemble={
+            "enable_self_ensemble": True,
+            "enable_model_ensemble": True,
+            "enable_run_tracking": False,
+        },
+        scaling_enabled_for_model=False,
+        prompt_general_prefix="",
+        prompt_refine_prefix="",
+        prompt_format="legacy",
+        power_sampling_cfg=None,
+    )
+
+    class _DummyRunLogger:
+        run_data = {}
+
+        def log_model_run(self, *args, **kwargs):
+            return None
+
+        def log_model_end(self, *args, **kwargs):
+            return None
+
+    class _DummySessionLogger:
+        def log_run_completion(self, *args, **kwargs):
+            return None
+
+    runtime = SimpleNamespace(
+        run_logger=_DummyRunLogger(),
+        session_logger=_DummySessionLogger(),
+        start_time=time.time(),
+        current_model_deadline=time.time() + 600,
+        is_kaggle=False,
+    )
+
+    class _FakeManager:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def dict(self):
+            return {}
+
+        def Queue(self):
+            class _FakeQueue:
+                def __init__(self):
+                    self.items = []
+
+                def put(self, item):
+                    self.items.append(item)
+
+            return _FakeQueue()
+
+    class _FakeProc:
+        def __init__(self, exitcode=0, pid=1000):
+            self.exitcode = exitcode
+            self.pid = pid
+
+        def is_alive(self):
+            return False
+
+        def join(self, timeout=None):
+            return None
+
+    queue_ref = {}
+    restarted_ranks = []
+
+    def _fake_start_queue_workers(_mp, _payload, shared_dict, work_queue, *, nprocs):
+        assert nprocs == 2
+        assert len(work_queue.items) == 2
+        queue_ref["queue"] = work_queue
+        shared_dict[0] = {
+            "raw_predictions": {
+                "task_a_0": [
+                    {"texts": ["5 1 1 1"], "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}}}
+                ]
+            },
+            "stats": {"ttt_items": 1, "inference_items": 1, "raw_outputs": 1, "parsed_outputs": 1, "valid_outputs": 1},
+            "errors": [],
+            "completed_keys": ["task_a_0"],
+            "stop_requested": True,
+            "active_unit": None,
+        }
+        shared_dict[1] = {
+            "raw_predictions": {},
+            "stats": {"ttt_items": 0, "inference_items": 0},
+            "errors": [
+                {
+                    "bucket": "inference_errors",
+                    "task_key": "task_b_0",
+                    "stage": "giotto_inference",
+                    "error": "deadline reached",
+                    "stop": True,
+                }
+            ],
+            "completed_keys": [],
+            "stop_requested": True,
+            "active_unit": {"base_key": "task_b", "task_keys": ["task_b_0"]},
+        }
+        return SimpleNamespace(processes=[_FakeProc(exitcode=0, pid=1001), _FakeProc(exitcode=1, pid=1002)])
+
+    def _fake_start_queue_worker(_mp, rank, _payload, _shared_dict, work_queue):
+        restarted_ranks.append(rank)
+        assert rank == 1
+        assert work_queue.items[-1]["task_keys"] == ["task_b_0"]
+        return _FakeProc(exitcode=0, pid=2001)
+
+    submission_snapshots = []
+
+    def _fake_make_submission(predictions, task_keys, output_path):
+        submission_snapshots.append({key: list(predictions.get(key, [])) for key in task_keys})
+        return {}
+
+    def _fake_postprocess(raw_pred, mc_arg, state_arg, model_idx, run_num, averaged_mode=False):
+        assert "task_a_0" in raw_pred
+        state_arg.aggregated_predictions["task_a_0"] = [[[1]]]
+        return {"raw_outputs": 1, "parsed_outputs": 1, "valid_outputs": 1}
+
+    monkeypatch.setattr(torch_mp, "Manager", lambda: _FakeManager())
+    monkeypatch.setattr(po, "_start_giotto_queue_workers", _fake_start_queue_workers)
+    monkeypatch.setattr(po, "_start_giotto_queue_worker", _fake_start_queue_worker)
+    monkeypatch.setattr(po, "make_submission", _fake_make_submission)
+    monkeypatch.setattr(po, "make_submission_with_consensus", lambda predictions, task_keys, output_path, **_kwargs: _fake_make_submission(predictions, task_keys, output_path))
+    monkeypatch.setattr(po, "get_nested_setting", lambda *args, **kwargs: {})
+    monkeypatch.setattr(po, "_accumulate_ttrl_candidates_for_raw_pred", lambda *args, **kwargs: None)
+    monkeypatch.setattr(po, "_postprocess_and_aggregate", _fake_postprocess)
+    monkeypatch.setattr(po, "_score_and_log", lambda *args, **kwargs: None)
+    monkeypatch.setattr(po, "_filter_active_tasks", lambda state_arg, active_task_keys, model_settings: (active_task_keys, {}))
+
+    remaining = _run_giotto_mode_multiprocess(
+        runtime,
+        tasks,
+        state,
+        mc,
+        model_idx=0,
+        logged_model_idx=0,
+        current_model_settings=settings,
+        active_task_keys=list(tasks.active_keys),
+        worker_count=2,
+    )
+
+    assert remaining == tasks.active_keys
+    assert len(submission_snapshots) == 2
+    assert submission_snapshots[0]["task_a_0"] == [[[1]]]
+    assert submission_snapshots[0]["task_b_0"] == []
+    assert submission_snapshots[1]["task_a_0"] == [[[1]]]
+    assert submission_snapshots[1]["task_b_0"] == []
+    assert restarted_ranks == [1]
+    assert queue_ref["queue"].items[-1]["task_keys"] == ["task_b_0"]
