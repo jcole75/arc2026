@@ -54,6 +54,7 @@ try:
         allow_unsafe_torch_load_for_trusted_local_path,
         apply_t5gemma_config_patch,
         load_auto_tokenizer_with_local_fallback,
+        load_seq2seq_model_with_local_bin_fallback,
         suppress_hf_progress_bars,
     )
 except Exception:  # pragma: no cover - script mode fallback
@@ -61,6 +62,7 @@ except Exception:  # pragma: no cover - script mode fallback
         allow_unsafe_torch_load_for_trusted_local_path,
         apply_t5gemma_config_patch,
         load_auto_tokenizer_with_local_fallback,
+        load_seq2seq_model_with_local_bin_fallback,
         suppress_hf_progress_bars,
     )
 
@@ -79,7 +81,7 @@ unsloth_unavailable_reason = _unsloth_compat.unsloth_unavailable_reason
 
 try:
     from . import config
-    from .giotto import run_giotto_task_inference
+    from .giotto import run_giotto_batch_inference, run_giotto_task_inference
     from .grid_utils import (
         grid_to_nvarc_string,
         grid_to_string,
@@ -107,7 +109,7 @@ try:
 except Exception:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import config
-    from giotto import run_giotto_task_inference  # type: ignore
+    from giotto import run_giotto_batch_inference, run_giotto_task_inference  # type: ignore
     from grid_utils import (
         grid_to_nvarc_string,
         grid_to_string,
@@ -342,6 +344,9 @@ class GenerationConfig:
     mc_dropout_enabled: bool = False
     mc_dropout_passes: int = 0
     mc_dropout_seed: int | None = None
+    force_single_char_decoding: bool = False
+    single_char_allowed_chars: str = "0123456789 .\\n"
+    single_char_min_new_tokens: int = 0
     # Graph decoding support removed.
     # Refinement mode: "none", "span", "latent", "both" (latent=TRM)
     refine_mode: str = "none"
@@ -428,6 +433,47 @@ class PreviewController:
             )
         self.sample_offset = (self.sample_offset + sample_span) % max(1, len(payloads))
         sys.stdout.flush()
+
+
+def _expand_escaped_chars(raw: Any) -> str:
+    text = "" if raw is None else str(raw)
+    return text.replace("\\n", "\n").replace("\\t", "\t").replace("\\r", "\r")
+
+
+def _single_character_allowed_token_ids(tokenizer, allowed_chars: Any) -> tuple[int, ...]:
+    ids: list[int] = []
+    for ch in _expand_escaped_chars(allowed_chars or "0123456789 .\\n"):
+        try:
+            encoded = tokenizer.encode(ch, add_special_tokens=False)
+        except Exception:
+            encoded = []
+        if len(encoded) == 1:
+            ids.append(int(encoded[0]))
+    eos_id = getattr(tokenizer, "eos_token_id", None)
+    if eos_id is not None:
+        ids.append(int(eos_id))
+    return tuple(dict.fromkeys(ids))
+
+
+def _single_character_prefix_allowed_tokens_fn(tokenizer, cfg: GenerationConfig):
+    allowed = list(_single_character_allowed_token_ids(tokenizer, cfg.single_char_allowed_chars))
+    eos_id = getattr(tokenizer, "eos_token_id", None)
+    non_terminal = [tok for tok in allowed if eos_id is None or int(tok) != int(eos_id)]
+    if not non_terminal:
+        non_terminal = allowed
+    min_new_tokens = max(0, int(cfg.single_char_min_new_tokens or 0))
+
+    def _prefix_allowed_tokens(_batch_id: int, beam_input_ids: torch.Tensor) -> list[int]:
+        if eos_id is not None and min_new_tokens > 0:
+            try:
+                generated_len = max(0, int(beam_input_ids.shape[-1]) - 1)
+            except Exception:
+                generated_len = 0
+            if generated_len < min_new_tokens:
+                return non_terminal
+        return allowed
+
+    return _prefix_allowed_tokens
 
 
 @dataclass
@@ -1012,6 +1058,13 @@ class _ModelLoader:
 
     def _build_model_kwargs(self, load_path: str) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"trust_remote_code": True}
+        if "codet5" in str(load_path).lower() and not os.path.isdir(str(load_path)):
+            os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "1")
+            kwargs["use_safetensors"] = False
+            print(
+                "Remote CodeT5 load: forcing use_safetensors=False to avoid slow safetensors auto-conversion.",
+                flush=True,
+            )
         quant_cfg = self.general_settings.get("bitsandbytes")
         quant_kwargs, quant_info = build_bitsandbytes_kwargs(
             quant_cfg,
@@ -1242,7 +1295,7 @@ class _ModelLoader:
                 logger.info("Unsloth fast seq2seq load failed for %s; falling back to Transformers. Error: %s", load_path, exc)
         try:
             with suppress_hf_progress_bars():
-                model = AutoModelForSeq2SeqLM.from_pretrained(load_path, **model_kwargs)
+                model = load_seq2seq_model_with_local_bin_fallback(load_path, **model_kwargs)
         except Exception as exc:
             logger.info(
                 "PyTorch checkpoint load failed for %s; attempting Flax fallback. Error: %s",
@@ -3866,6 +3919,8 @@ def multipredict(
     if standard_rerank_enabled:
         gen_kwargs["return_dict_in_generate"] = True
         gen_kwargs["output_scores"] = True
+    if cfg.force_single_char_decoding:
+        gen_kwargs["prefix_allowed_tokens_fn"] = _single_character_prefix_allowed_tokens_fn(tokenizer, cfg)
 
     with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
         outputs = model.generate(input_ids=input_ids, attention_mask=attention_mask, **gen_kwargs)
@@ -4271,6 +4326,9 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         mc_dropout_enabled=mc_dropout_enabled,
         mc_dropout_passes=max(0, mc_dropout_passes or 0),
         mc_dropout_seed=mc_dropout_seed,
+        force_single_char_decoding=bool(worker_settings.get("force_single_char_decoding", False)),
+        single_char_allowed_chars=str(worker_settings.get("single_char_allowed_chars") or "0123456789 .\\n"),
+        single_char_min_new_tokens=_safe_int(worker_settings.get("single_char_min_new_tokens"), 0),
     )
 
     if generation_mode not in {"dfs", "nvarc_notebook_dfs"}:
@@ -5064,15 +5122,28 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
 
         if worker_settings.get("giotto_enabled") or worker_settings.get("giotti_enabled"):
             logger.info(f"[Rank {rank}] Giotto inference enabled for {len(infer_data)} task(s).")
-            for base_key, payload in infer_data.items():
-                result = run_giotto_task_inference(
+            try:
+                batch_results = run_giotto_batch_inference(
                     model,
                     tokenizer,
                     device,
-                    base_key,
-                    payload if isinstance(payload, dict) else {},
+                    {str(key): payload for key, payload in infer_data.items() if isinstance(payload, dict)},
                     worker_settings,
                 )
+            except Exception:
+                logger.exception("[Rank %s] Batched Giotto inference failed; falling back to per-task mode.", rank)
+                batch_results = {}
+                for base_key, payload in infer_data.items():
+                    result = run_giotto_task_inference(
+                        model,
+                        tokenizer,
+                        device,
+                        base_key,
+                        payload if isinstance(payload, dict) else {},
+                        worker_settings,
+                    )
+                    batch_results[str(base_key)] = result
+            for base_key, result in batch_results.items():
                 worker_predictions_map.setdefault(base_key, []).append(result)
                 _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map)
             logger.info(f"[Rank {rank}] Giotto inference complete for {len(worker_predictions_map)} task keys.")

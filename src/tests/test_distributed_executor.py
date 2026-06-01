@@ -9,7 +9,7 @@ if project_root_path not in sys.path:
     sys.path.insert(0, project_root_path)
 
 
-from src.modules.distributed_executor import _single_process_cuda_visible_devices
+from src.modules.distributed_executor import _single_process_cuda_visible_devices, _unique_train_data_disk_path
 
 
 def test_single_process_cuda_visible_devices_masks_multi_gpu_host():
@@ -35,3 +35,15 @@ def test_single_process_cuda_visible_devices_noop_for_multi_process():
         current_visible_devices="0,1",
     ) is None
 
+
+def test_unique_train_data_disk_path_is_sibling_of_reload_path():
+    path = _unique_train_data_disk_path("/tmp/model_fine_tuned_giotto/run_1/abc123", {})
+    assert path.startswith("/tmp/model_fine_tuned_giotto/run_1/")
+    assert "abc123__train_dataset_prepared__pid" in path
+
+
+def test_unique_train_data_disk_path_allows_explicit_override():
+    assert _unique_train_data_disk_path(
+        "/tmp/model_fine_tuned_giotto/run_1/abc123",
+        {"train_data_disk_path": "/tmp/custom_train_ds"},
+    ) == "/tmp/custom_train_ds"

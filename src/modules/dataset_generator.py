@@ -583,6 +583,18 @@ def make_datasets(
     inference_support_limited_prompts = 0
     inference_support_limited_examples = 0
 
+    deduplicate_ttt_keys = bool(training_settings.get("deduplicate_ttt_keys", True))
+    if deduplicate_ttt_keys:
+        seen_challenges = set()
+        ttt_keys = []
+        for k in keys:
+            cid = _task_challenge_id(k)
+            if cid not in seen_challenges:
+                seen_challenges.add(cid)
+                ttt_keys.append(k)
+    else:
+        ttt_keys = list(keys)
+
     if not enable_token_filtering:
         debug_print("Token filtering completely disabled for this model.")
 
@@ -619,9 +631,10 @@ def make_datasets(
                 "mean_weight": sum(values) / len(values),
             }
             if settings_ttt.enabled:
+                ttt_weights_map = {k: weights_map[k] for k in ttt_keys if k in weights_map}
                 power_sampler_ttt = PowerSampler(
-                    list(weights_map.keys()),
-                    weights_map,
+                    list(ttt_weights_map.keys()),
+                    ttt_weights_map,
                     power=settings_ttt.power,
                     burn_in=settings_ttt.burn_in,
                     seed=settings_ttt.seed,
@@ -640,19 +653,20 @@ def make_datasets(
                 )
 
     def _next_task_batch(target: str, sampler: PowerSampler | None) -> list[str]:
-        if not keys:
+        target_keys = ttt_keys if target == "ttt" else keys
+        if not target_keys:
             return []
         if sampler is None:
-            shuffled = list(keys)
+            shuffled = list(target_keys)
             shuffle(shuffled)
             return shuffled
-        return sampler.next_unique(len(keys))
+        return sampler.next_unique(len(target_keys))
 
     # Generate TTT dataset
     effective_ttt_target = target_ttt
     if prompt_style == "nvarc_chat" and nvarc_use_notebook_aug_counts:
-        total_valid_train_examples = sum(_count_valid_nvarc_train_examples(train_data.get(task_key)) for task_key in keys)
-        effective_ttt_target = sum(_estimate_nvarc_notebook_ttt_total(train_data.get(task_key)) for task_key in keys)
+        total_valid_train_examples = sum(_count_valid_nvarc_train_examples(train_data.get(task_key)) for task_key in ttt_keys)
+        effective_ttt_target = sum(_estimate_nvarc_notebook_ttt_total(train_data.get(task_key)) for task_key in ttt_keys)
         print(
             f"Generating TTT dataset (NVARC notebook-style target: {effective_ttt_target} items; "
             f"train_augs={nvarc_train_augs})..."
@@ -694,7 +708,7 @@ def make_datasets(
                         ttt_items.extend(nvarc_items)
                         pbar.update(len(nvarc_items))
             else:
-                max_passes = max(10, (target_ttt // max(1, len(keys) if keys else 1)) + 20)
+                max_passes = max(10, (target_ttt // max(1, len(ttt_keys) if ttt_keys else 1)) + 20)
                 passes_done = 0
 
                 while len(ttt_items) < target_ttt and passes_done < max_passes:

@@ -12,6 +12,7 @@ __all__ = [
     "apply_tokenizer_specials_compat_patch",
     "apply_t5gemma_config_patch",
     "load_auto_tokenizer_with_local_fallback",
+    "load_seq2seq_model_with_local_bin_fallback",
     "suppress_hf_progress_bars",
 ]
 
@@ -313,7 +314,7 @@ def load_auto_tokenizer_with_local_fallback(tokenizer_source: str, **kwargs):
     try:
         return AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True, **kwargs)
     except Exception as err:
-        retryable = isinstance(err, KeyError) or "convert_to_native_format" in str(err)
+        retryable = isinstance(err, (KeyError, TypeError)) or "convert_to_native_format" in str(err)
         if kwargs.get("use_fast") is False or not retryable:
             raise
 
@@ -335,3 +336,65 @@ def load_auto_tokenizer_with_local_fallback(tokenizer_source: str, **kwargs):
                 retry_err,
             )
             return _build_pretrained_tokenizer_fast(tokenizer_source, alpha=kwargs.get("alpha"))
+
+
+def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
+    """Load local CodeT5/T5 PyTorch bins without the slow Transformers from_pretrained path."""
+    from transformers import AutoConfig, AutoModelForSeq2SeqLM
+
+    source = str(model_source)
+    weights_path = os.path.join(source, "pytorch_model.bin")
+    if not os.path.isdir(source) or not os.path.isfile(weights_path):
+        return AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs)
+    if any(key in kwargs for key in ("quantization_config", "load_in_4bit", "load_in_8bit", "from_flax")):
+        return AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs)
+
+    config = kwargs.get("config")
+    if config is None:
+        config_kwargs = {
+            key: value
+            for key, value in kwargs.items()
+            if key in {"trust_remote_code", "local_files_only", "revision", "cache_dir", "token"}
+        }
+        config = AutoConfig.from_pretrained(model_source, **config_kwargs)
+    raw_config = _load_json_if_exists(os.path.join(source, "config.json"))
+    if "tie_word_embeddings" in raw_config:
+        # Some newer Transformers builds restore T5Config with the class default
+        # (True) even when the local CodeT5 config explicitly says False. If we
+        # instantiate from that mutated config, shared.weight and lm_head.weight
+        # become the same Parameter and load_state_dict collapses the two
+        # checkpoint tensors. Normal from_pretrained preserves the distinct
+        # CodeT5 head, so mirror the raw config here before from_config().
+        try:
+            setattr(config, "tie_word_embeddings", bool(raw_config["tie_word_embeddings"]))
+        except Exception:
+            pass
+
+    model_type = str(getattr(config, "model_type", "") or "").lower()
+    architectures = " ".join(str(item).lower() for item in (getattr(config, "architectures", None) or []))
+    source_lower = source.lower()
+    if "t5" not in model_type and "t5" not in architectures and "codet5" not in source_lower:
+        return AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs)
+
+    logger.warning(
+        "Loading local %s weights via manual config + pytorch_model.bin path to avoid slow from_pretrained.",
+        model_type or "seq2seq",
+    )
+    model = AutoModelForSeq2SeqLM.from_config(config)
+
+    import torch
+
+    state = torch.load(weights_path, map_location="cpu", weights_only=False)
+    missing, unexpected = model.load_state_dict(state, strict=False)
+    if missing or unexpected:
+        logger.warning(
+            "Manual seq2seq load for %s had %d missing and %d unexpected keys.",
+            model_source,
+            len(missing),
+            len(unexpected),
+        )
+
+    dtype = kwargs.get("torch_dtype")
+    if isinstance(dtype, torch.dtype):
+        model.to(dtype=dtype)
+    return model

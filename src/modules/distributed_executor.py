@@ -141,6 +141,20 @@ def _single_process_cuda_visible_devices(
     return "0"
 
 
+def _unique_train_data_disk_path(reload_path: str, train_args: dict[str, Any] | None = None) -> str:
+    """Return a per-training-call dataset path safe for parallel local workers."""
+    train_args = dict(train_args or {})
+    override = train_args.get("train_data_disk_path")
+    if override:
+        return str(override)
+
+    reload_abs = os.path.abspath(str(reload_path or "model_fine_tuned"))
+    parent = os.path.dirname(reload_abs) or os.getcwd()
+    stem = os.path.basename(reload_abs.rstrip(os.sep)) or "run"
+    safe_stem = "".join(ch if ch.isalnum() or ch in {"-", "_", "."} else "_" for ch in stem)
+    return os.path.join(parent, f"{safe_stem}__{TRAIN_DATA_DISK_PATH}__pid{os.getpid()}__{time.time_ns()}")
+
+
 def _get_prompt_prefixes(model_path: str) -> tuple[str, str]:
     settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
     general_settings = settings.get("general", {}) or {}
@@ -268,7 +282,7 @@ def train_distributed_flax(
     # Prepare output dir
     if config.PRESERVE_FINETUNED_MODEL:
         os.makedirs(reload_path, exist_ok=True)
-        print(f"Preserving {reload_path} (overwrite files)")
+        _training_log(f"Preserving {reload_path} (overwrite files)")
     else:
         if os.path.exists(reload_path):
             shutil.rmtree(reload_path, ignore_errors=True)
@@ -447,18 +461,23 @@ def train_distributed_flax(
 def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args: dict) -> None:
     runtime_issue = get_torch_cuda_runtime_issue()
     train_args = dict(train_args or {})
+    stdout_prefix = str(train_args.get("stdout_prefix") or "")
+
+    def _training_log(message: str) -> None:
+        print(f"{stdout_prefix}{message}", flush=True)
+
     if runtime_issue:
         raise RuntimeError(f"PyTorch CUDA training unavailable: {runtime_issue}")
     world_size = torch.cuda.device_count() if torch else 0
     num_procs = train_args.get("num_processes", world_size or 1)
-    print(f"Launching training on {num_procs} GPU process(es) for {os.path.basename(model_path)}...")
+    _training_log(f"Launching training on {num_procs} GPU process(es) for {os.path.basename(model_path)}...")
     forced_visible_devices = _single_process_cuda_visible_devices(
         num_processes=int(num_procs or 1),
         detected_gpu_count=int(world_size or 0),
         current_visible_devices=os.environ.get("CUDA_VISIBLE_DEVICES"),
     )
     if forced_visible_devices is not None:
-        print(
+        _training_log(
             "Restricting single-process training visibility to "
             f"CUDA_VISIBLE_DEVICES={forced_visible_devices} "
             f"(detected {world_size} GPUs on host)."
@@ -467,9 +486,11 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
     timeout = _apply_timeout_caps(timeout, train_args.get("runtime_budget_seconds"), train_args.get("timeout"))
     train_args["timeout"] = int(max(30, timeout - 15))
 
-    if os.path.exists(TRAIN_DATA_DISK_PATH):
-        shutil.rmtree(TRAIN_DATA_DISK_PATH, ignore_errors=True)
-    dataset.save_to_disk(TRAIN_DATA_DISK_PATH)
+    train_data_disk_path = _unique_train_data_disk_path(reload_path, train_args)
+    if os.path.exists(train_data_disk_path):
+        shutil.rmtree(train_data_disk_path, ignore_errors=True)
+    os.makedirs(os.path.dirname(os.path.abspath(train_data_disk_path)) or ".", exist_ok=True)
+    dataset.save_to_disk(train_data_disk_path)
 
     if config.PRESERVE_FINETUNED_MODEL:
         os.makedirs(reload_path, exist_ok=True)
@@ -512,7 +533,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
     cmd.extend(["--mixed_precision", mp_setting])
 
     cmd.extend(
-        [script, "--model_path", model_path, "--train_data_path", TRAIN_DATA_DISK_PATH, "--reload_path", reload_path]
+        [script, "--model_path", model_path, "--train_data_path", train_data_disk_path, "--reload_path", reload_path]
     )
 
     bool_keys = [
@@ -524,6 +545,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "use_torch_compile",
         "tokenizer_dropout_enabled",
         "tokenizer_dropout_apply_to_labels",
+        "force_single_char_targets",
         "enable_token_filtering",
         "is_causal_lm",
         "add_gradient_noise",
@@ -642,6 +664,15 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
             "TOKENIZERS_PARALLELISM": "false",
         }
     )
+    pythonpath_parts = [os.getcwd()]
+    existing_pythonpath = env.get("PYTHONPATH", "")
+    if existing_pythonpath:
+        pythonpath_parts.extend(part for part in existing_pythonpath.split(os.pathsep) if part)
+    deduped_pythonpath: list[str] = []
+    for part in pythonpath_parts:
+        if part and part not in deduped_pythonpath:
+            deduped_pythonpath.append(part)
+    env["PYTHONPATH"] = os.pathsep.join(deduped_pythonpath)
     if forced_visible_devices is not None:
         env["CUDA_VISIBLE_DEVICES"] = forced_visible_devices
 
@@ -661,22 +692,22 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         )
         for line in iter(process.stdout.readline, ""):
             output_tail.append(line.rstrip("\n"))
-            print(line, end="", flush=True)
+            print(f"{stdout_prefix}{line}", end="", flush=True)
         process.stdout.close()
         process.wait(timeout=timeout)
         if process.returncode != 0:
             tail = "\n".join(output_tail).strip()
             detail = f"\nRecent output:\n{tail}" if tail else ""
             raise RuntimeError(f"Training failed with code {process.returncode}.{detail}")
-        print("Training completed.")
+        _training_log("Training completed.")
     except subprocess.TimeoutExpired as err:
-        print(f"Training timed out after {timeout}s.")
+        _training_log(f"Training timed out after {timeout}s.")
         if process:
             process.kill()
             process.wait()
         raise RuntimeError(f"Training timed out after {timeout}s.") from err
     except Exception as e:
-        print(f"Training failed: {e}")
+        _training_log(f"Training failed: {e}")
         if process and process.returncode is None:
             process.kill()
             process.wait()
@@ -684,8 +715,8 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
     finally:
         if process and process.stdout and not process.stdout.closed:
             process.stdout.close()
-        if os.path.exists(TRAIN_DATA_DISK_PATH):
-            shutil.rmtree(TRAIN_DATA_DISK_PATH, ignore_errors=True)
+        if os.path.exists(train_data_disk_path):
+            shutil.rmtree(train_data_disk_path, ignore_errors=True)
     if metrics_path and os.path.exists(metrics_path):
         try:
             with open(metrics_path) as mf:

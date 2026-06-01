@@ -115,6 +115,7 @@ try:
         allow_unsafe_torch_load_for_trusted_local_path,
         apply_t5gemma_config_patch,
         load_auto_tokenizer_with_local_fallback,
+        load_seq2seq_model_with_local_bin_fallback,
         suppress_hf_progress_bars,
     )
 except Exception:
@@ -153,6 +154,7 @@ except Exception:
     allow_unsafe_torch_load_for_trusted_local_path = _hf_compat.allow_unsafe_torch_load_for_trusted_local_path
     apply_t5gemma_config_patch = _hf_compat.apply_t5gemma_config_patch
     load_auto_tokenizer_with_local_fallback = _hf_compat.load_auto_tokenizer_with_local_fallback
+    load_seq2seq_model_with_local_bin_fallback = _hf_compat.load_seq2seq_model_with_local_bin_fallback
     suppress_hf_progress_bars = _hf_compat.suppress_hf_progress_bars
 
     _trm = import_module(f"{package_name}.trm")
@@ -1869,7 +1871,7 @@ def _load_tokenizer_with_fallback(tokenizer_source: str, **kwargs):
     try:
         return load_auto_tokenizer_with_local_fallback(tokenizer_source, **kwargs)
     except Exception as err:
-        retryable = isinstance(err, KeyError) or "convert_to_native_format" in str(err)
+        retryable = isinstance(err, (KeyError, TypeError)) or "convert_to_native_format" in str(err)
         if kwargs.get("use_fast") is False or not retryable:
             raise
         retry_kwargs = dict(kwargs)
@@ -2283,6 +2285,13 @@ def _load_model_and_tokenizer(args, model_id: str):
 
     args._general_settings = general_settings
     model_kwargs = {"trust_remote_code": True}
+    if "codet5" in str(model_load_path).lower() and not os.path.isdir(str(model_load_path)):
+        os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "1")
+        model_kwargs["use_safetensors"] = False
+        print(
+            "Remote CodeT5 load: forcing use_safetensors=False to avoid slow safetensors auto-conversion.",
+            flush=True,
+        )
     if attn_impl:
         model_kwargs["attn_implementation"] = attn_impl
 
@@ -2333,6 +2342,23 @@ def _load_model_and_tokenizer(args, model_id: str):
         print(f"[Quantization] Training load for {model_id} using bitsandbytes ({mode}).", flush=True)
     elif quant_cfg and quant_cfg.get("enabled") and quant_info.get("message"):
         print(f"[Quantization] {quant_info['message']}. Training will proceed without quantization.", flush=True)
+    else:
+        dtype_name = str(general_settings.get("torch_dtype") or "").strip().lower()
+        # Keep parameter dtype selection separate from mixed precision training.
+        # Flags like --use_bf16/--use_fp16 are Trainer/autocast controls; do not
+        # infer torch_dtype from them here or CodeT5 will load/save bf16/fp16
+        # weights instead of the FP32 checkpoint recipe used by the strong runs.
+        dtype_map = {
+            "bf16": torch.bfloat16,
+            "bfloat16": torch.bfloat16,
+            "fp16": torch.float16,
+            "float16": torch.float16,
+            "fp32": torch.float32,
+            "float32": torch.float32,
+        }
+        dtype = dtype_map.get(dtype_name)
+        if dtype is not None:
+            model_kwargs["torch_dtype"] = dtype
 
     # Autoconfig to detect enc/dec vs causal
     base_cfg = None
@@ -2499,7 +2525,7 @@ def _load_model_and_tokenizer(args, model_id: str):
         if model is None:
             try:
                 with suppress_hf_progress_bars():
-                    model = AutoModelForSeq2SeqLM.from_pretrained(model_load_path, **model_kwargs)
+                    model = load_seq2seq_model_with_local_bin_fallback(model_load_path, **model_kwargs)
             except Exception as e:
                 model = (
                     _manual_flax_seq2seq()
@@ -3054,16 +3080,39 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
 
 
 # ---------- preprocessors ----------
+def _encode_text_as_single_character_tokens(tokenizer, text: str, *, add_eos: bool = True) -> list[int]:
+    token_ids: list[int] = []
+    for ch in str(text or ""):
+        try:
+            encoded = tokenizer.encode(ch, add_special_tokens=False)
+        except Exception:
+            encoded = []
+        if not encoded:
+            continue
+        token_ids.extend(int(tok) for tok in encoded)
+    eos_id = getattr(tokenizer, "eos_token_id", None)
+    if add_eos and eos_id is not None and (not token_ids or int(token_ids[-1]) != int(eos_id)):
+        token_ids.append(int(eos_id))
+    return token_ids
+
+
 def _prep_seq2seq(args, tokenizer, label_tokenizer):
     def fn(ex):
         inp, tgt = ex["prompt"], ex["correct_answer"]
+        force_char_targets = bool(getattr(args, "force_single_char_targets", False))
         # optional length filtering (late)
         if args.enable_token_filtering:
             tinp = tokenizer(inp, truncation=False, padding=False)
-            ttgt = label_tokenizer(tgt, truncation=False, padding=False)
+            if force_char_targets:
+                ttgt_ids = [
+                    _encode_text_as_single_character_tokens(label_tokenizer, target, add_eos=True)
+                    for target in tgt
+                ]
+            else:
+                ttgt_ids = label_tokenizer(tgt, truncation=False, padding=False)["input_ids"]
             L = [
                 (len(a) <= args.max_input_length and len(b) <= args.max_target_length)
-                for a, b in zip(tinp["input_ids"], ttgt["input_ids"], strict=False)
+                for a, b in zip(tinp["input_ids"], ttgt_ids, strict=False)
             ]
             if not any(L):
                 return {"input_ids": [], "attention_mask": [], "labels": [], "is_refine": []}
@@ -3075,10 +3124,17 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
         ctx = (
             label_tokenizer.as_target_tokenizer() if hasattr(label_tokenizer, "as_target_tokenizer") else nullcontext()
         )
-        with ctx:
-            lbl_ids = label_tokenizer(tgt, max_length=args.max_target_length, truncation=True, padding=False)[
-                "input_ids"
+        if force_char_targets:
+            max_len = max(1, int(getattr(args, "max_target_length", 0) or 0))
+            lbl_ids = [
+                _encode_text_as_single_character_tokens(label_tokenizer, target, add_eos=True)[:max_len]
+                for target in tgt
             ]
+        else:
+            with ctx:
+                lbl_ids = label_tokenizer(tgt, max_length=args.max_target_length, truncation=True, padding=False)[
+                    "input_ids"
+                ]
         pad_id = label_tokenizer.pad_token_id if label_tokenizer.pad_token_id is not None else tokenizer.pad_token_id
         labels = [
             [(t if (pad_id is None or t != pad_id) else -100) for t in row]
@@ -4375,6 +4431,7 @@ def main():
     p.add_argument("--tokenizer_dropout_enabled", action="store_true")
     p.add_argument("--tokenizer_dropout_rate", type=float, default=0.1)
     p.add_argument("--tokenizer_dropout_apply_to_labels", action="store_true", help="Apply tokenizer dropout to labels as well (when enabled)")
+    p.add_argument("--force_single_char_targets", action="store_true")
     p.add_argument("--dataloader_num_workers", type=int, default=0)
     p.add_argument("--use_bf16", action="store_true")
     p.add_argument("--use_fp16", action="store_true")

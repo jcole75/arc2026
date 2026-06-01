@@ -29,13 +29,52 @@ from src.modules.training_worker import (
     EnhancedSeq2SeqTrainer,
     DataCollatorForUL2Objective,
     _apply_lora_if_enabled,
+    _encode_text_as_single_character_tokens,
     _normalize_muon_exclusions,
+    _prep_seq2seq,
     _set_model_gradient_checkpointing,
     _sanitize_unsloth_training_args,
     _shift_causal_lm_tensors,
     setup_timeout,
     timeout_handler,
 )
+
+
+class _CharTokenizer:
+    pad_token_id = 0
+    eos_token_id = 1
+
+    def __init__(self):
+        self._ids = {" ": 223, ".": 16, "\n": 201}
+        self._ids.update({str(i): 18 + i for i in range(10)})
+        self._rev = {v: k for k, v in self._ids.items()}
+        self._rev[self.eos_token_id] = "</s>"
+        self._rev[self.pad_token_id] = "<pad>"
+
+    def encode(self, text, add_special_tokens=False):
+        ids = [self._ids[ch] for ch in str(text) if ch in self._ids]
+        if add_special_tokens:
+            ids.append(self.eos_token_id)
+        return ids
+
+    def __call__(self, texts, max_length=None, truncation=False, padding=False):
+        if isinstance(texts, str):
+            texts = [texts]
+        rows = []
+        for text in texts:
+            ids = self.encode(text, add_special_tokens=True)
+            if truncation and max_length is not None:
+                ids = ids[: int(max_length)]
+            rows.append(ids)
+        return {"input_ids": rows, "attention_mask": [[1] * len(row) for row in rows]}
+
+    def decode(self, ids, skip_special_tokens=False):
+        chars = []
+        for token_id in ids:
+            if skip_special_tokens and token_id in {self.pad_token_id, self.eos_token_id}:
+                continue
+            chars.append(self._rev.get(int(token_id), ""))
+        return "".join(chars).replace("</s>", "")
 
 
 class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
@@ -211,6 +250,31 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         self.assertTrue(torch.allclose(bias_param, expected_bias))
         self.assertTrue(trainer._swp_applied_at_start)
         self.assertEqual(trainer._swp_last_applied_step, -1)
+
+    def test_single_character_target_preprocessing_preserves_text(self):
+        tokenizer = _CharTokenizer()
+        answer = " 7 3 3 12 123 456."
+        ids = _encode_text_as_single_character_tokens(tokenizer, answer, add_eos=True)
+        self.assertEqual(tokenizer.decode(ids, skip_special_tokens=True), answer)
+        self.assertIn(tokenizer._ids["1"], ids)
+        self.assertIn(tokenizer._ids["2"], ids)
+        self.assertNotIn(1512, ids)  # Guard against merged "10"/"12"-style numeric tokens.
+
+        args = types.SimpleNamespace(
+            enable_token_filtering=True,
+            max_input_length=128,
+            max_target_length=128,
+            force_single_char_targets=True,
+        )
+        preprocess = _prep_seq2seq(args, tokenizer, tokenizer)
+        out = preprocess(
+            {
+                "prompt": ["solve: train input1 1 output1 1 1 1 1. test tinput1 1 toutput1 "],
+                "correct_answer": [answer],
+            }
+        )
+        labels = [tok for tok in out["labels"][0] if tok != -100]
+        self.assertEqual(tokenizer.decode(labels, skip_special_tokens=True), answer)
 
     def test_optimizer_creation(self):
         """Test that optimizer is created with correct parameters."""

@@ -12,9 +12,11 @@ import json
 import math
 import os
 from pathlib import Path
+import queue
 import random
 import shutil
 import re
+import signal
 import sys
 import time
 import traceback
@@ -315,9 +317,71 @@ def _runtime_budget_seconds(
         model_deadline=model_deadline,
         stage_deadline=stage_deadline,
     )
-    if remaining <= 0.0:
+    usable = remaining - max(0.0, reserve_seconds)
+    if usable < 5.0:
         return None
-    return max(5, int(max(0.0, remaining - max(0.0, reserve_seconds))))
+    return max(5, int(usable))
+
+
+def _env_float_value(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return float(raw)
+    except Exception:
+        return default
+
+
+def _giotto_deadline_guard_seconds() -> float:
+    default = 300.0 if bool(getattr(config, "IS_KAGGLE", False)) and float(config.TOTAL_TIME) > 2 * 60 * 60 else 45.0
+    value = _env_float_value("GIOTTO_DEADLINE_GUARD_SECONDS", _env_float_value("ARC_DEADLINE_GUARD_SECONDS", default))
+    return max(0.0, value)
+
+
+def _giotto_subprocess_reserve_seconds() -> float:
+    default = min(120.0, max(30.0, _giotto_deadline_guard_seconds() / 3.0))
+    return max(0.0, _env_float_value("GIOTTO_SUBPROCESS_RESERVE_SECONDS", default))
+
+
+def _giotto_remaining_runtime_seconds(
+    start_time: float,
+    *,
+    model_deadline: float | None = None,
+    stage_deadline: float | None = None,
+) -> float:
+    return _remaining_runtime_seconds(start_time, model_deadline=model_deadline, stage_deadline=stage_deadline)
+
+
+def _giotto_has_runway(
+    start_time: float,
+    *,
+    model_deadline: float | None = None,
+    stage_deadline: float | None = None,
+    min_seconds: float | None = None,
+) -> bool:
+    required = _giotto_deadline_guard_seconds() if min_seconds is None else max(0.0, float(min_seconds))
+    return _giotto_remaining_runtime_seconds(
+        start_time,
+        model_deadline=model_deadline,
+        stage_deadline=stage_deadline,
+    ) > required
+
+
+def _giotto_runtime_budget_seconds(
+    start_time: float,
+    *,
+    model_deadline: float | None = None,
+    stage_deadline: float | None = None,
+    reserve_seconds: float | None = None,
+) -> int | None:
+    reserve = _giotto_subprocess_reserve_seconds() if reserve_seconds is None else max(0.0, float(reserve_seconds))
+    return _runtime_budget_seconds(
+        start_time,
+        model_deadline=model_deadline,
+        stage_deadline=stage_deadline,
+        reserve_seconds=reserve,
+    )
 
 
 def _persist_submission_snapshot(state, all_task_keys_for_submission: list[str], *, reason: str) -> None:
@@ -390,6 +454,24 @@ def _is_timeout_like_error(exc: BaseException) -> bool:
             "timed out",
             "time limit",
             "timeout",
+        )
+    )
+
+
+def _is_oom_like_error(exc: BaseException) -> bool:
+    lowered = f"{type(exc).__name__}: {exc}".strip().lower()
+    return any(
+        token in lowered
+        for token in (
+            "outofmemoryerror",
+            "out of memory",
+            "cuda out of memory",
+            "cublas_status_alloc_failed",
+            "cusparse_status_alloc_failed",
+            "cudnn_status_alloc_failed",
+            "memory allocation",
+            "cannot allocate memory",
+            "oom",
         )
     )
 
@@ -511,17 +593,32 @@ def _resolve_giotto_runtime_settings(
 
 
 def _build_giotto_inference_overrides(settings: GiottoSettings) -> dict[str, Any]:
+    diagnostics_cfg: dict[str, Any] = {
+        "dir": settings.diagnostics_dir,
+        "include_raw": settings.diagnostics_include_raw,
+        "raw_limit": settings.diagnostics_raw_limit,
+        "ranked_limit": settings.diagnostics_ranked_limit,
+    }
+    if settings.diagnostics_enabled is not None:
+        diagnostics_cfg["enabled"] = settings.diagnostics_enabled
     return {
         "max_input_length": settings.max_input_length,
         "max_target_length": settings.max_target_length,
         "max_generation_length": settings.max_generation_length,
         "num_beams": settings.generation_beam_size,
         "num_return_sequences": settings.generation_beam_size,
+        "force_single_worker": settings.force_single_worker,
+        "disable_task_sharding": settings.disable_task_sharding,
         "giotto": {
             "enabled": settings.enabled,
             "force_single_worker": settings.force_single_worker,
+            "disable_task_sharding": settings.disable_task_sharding,
+            "worker_processes": settings.worker_processes,
             "return_top_k": settings.return_top_k,
+            "serialization_format": settings.serialization_format,
+            "candidate_pool_top_k": settings.candidate_pool_top_k,
             "oom_retries": settings.oom_retries,
+            "diagnostics": diagnostics_cfg,
             "filtering_fallback_enabled": settings.filtering_fallback_enabled,
             "ttt_train_epochs": settings.ttt_train_epochs,
             "generation": {
@@ -1748,20 +1845,40 @@ _TRUEY_FLAG_VALUES = {"true", "1", "yes", "t", "y"}
 _FALSEY_FLAG_VALUES = {"false", "0", "no", "f", "n"}
 def _enable_test_mode_and_overrides(reason: str) -> None:
     config.TEST_MODE = True
+    preserve_model_item_targets = os.getenv("ARC_TEST_MODE_PRESERVE_MODEL_ITEM_TARGETS", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
     for mpath in config.MODEL_SETTINGS:
         if "training" in config.MODEL_SETTINGS[mpath]:
             tr = config.MODEL_SETTINGS[mpath]["training"]
-            tr["target_total_ttt_items"] = config.TEST_MODE_TTT_ITEMS
+            if not preserve_model_item_targets:
+                tr["target_total_ttt_items"] = config.TEST_MODE_TTT_ITEMS
         if "inference" in config.MODEL_SETTINGS[mpath]:
-            config.MODEL_SETTINGS[mpath]["inference"]["target_total_inference_items"] = (
-                config.TEST_MODE_INFERENCE_ITEMS
-            )
+            if not preserve_model_item_targets:
+                config.MODEL_SETTINGS[mpath]["inference"]["target_total_inference_items"] = (
+                    config.TEST_MODE_INFERENCE_ITEMS
+                )
     config.DATA_PATH = config.get_data_path()
     print(f"🧪 TEST_MODE enabled ({reason})")
+    if preserve_model_item_targets:
+        print("🧪 TEST_MODE preserving model-specific TTT/AIRV item targets")
 
 
 def _maybe_enable_test_mode_via_env_or_taskid() -> None:
     env_flag = os.getenv("TEST_MODE")
+    if getattr(config, "IS_KAGGLE", False):
+        rerun_flag = os.getenv("KAGGLE_IS_COMPETITION_RERUN")
+        if rerun_flag is not None and rerun_flag.strip().lower() in _TRUEY_FLAG_VALUES:
+            if env_flag is not None and env_flag.strip().lower() in _TRUEY_FLAG_VALUES:
+                print("Kaggle competition rerun detected; forcing TEST_MODE=false despite TEST_MODE env var.")
+            os.environ["TEST_MODE"] = "false"
+            config.TEST_MODE = False
+            config.DATA_PATH = config.get_data_path()
+            return
+
     if env_flag is not None:
         normalized_env_flag = env_flag.strip().lower()
         if normalized_env_flag in _TRUEY_FLAG_VALUES:
@@ -1880,6 +1997,9 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         "mc_dropout_enabled",
         "mc_dropout_passes",
         "mc_dropout_seed",
+        "force_single_char_decoding",
+        "single_char_allowed_chars",
+        "single_char_min_new_tokens",
     ]
     for key in inference_keys:
         value = _get_setting(model_settings, model_path, key, "inference")
@@ -3922,6 +4042,7 @@ def _build_train_args(
             "poly_epsilon", "poly_degree", "eos_weight", "position_weight_scheme", "position_weight_max",
             "per_device_eval_batch_size", "pretraining_objective", "num_processes",
             "pretraining_objective_settings", "save_adapter_only", "save_optimizer",
+            "force_single_char_targets",
         ] if mc.get(k, "training") is not None
     }
     settings_blob = args.get("pretraining_objective_settings")
@@ -4993,6 +5114,18 @@ def _build_giotto_reload_path(task_key: str, run_num: int) -> str:
     return os.path.join(root, f"run_{run_num + 1}", _sanitize_task_dirname(task_key))
 
 
+def _estimate_giotto_optimizer_steps(num_items: int, epochs: int, mc: ModelContext) -> int:
+    try:
+        batch_size = max(1, int(mc.get("train_batch_size", "training", 1) or 1))
+    except Exception:
+        batch_size = 1
+    try:
+        grad_accum = max(1, int(mc.get("gradient_accumulation_steps", "training", 1) or 1))
+    except Exception:
+        grad_accum = 1
+    return int(math.ceil(max(0, num_items) / max(1, batch_size * grad_accum)) * max(1, epochs))
+
+
 def _task_seed(task_key: str, run_num: int, extra: int = 0) -> int:
     base = sum((idx + 1) * ord(ch) for idx, ch in enumerate(str(task_key or "")))
     return int((run_num + 1) * 100_003 + base + extra)
@@ -5006,6 +5139,7 @@ def _run_giotto_task_ttt(
     train_ds,
     *,
     runtime_budget_seconds: int | None = None,
+    log_prefix: str | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
     allowed_columns = {"prompt", "correct_answer"}
     extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
@@ -5026,6 +5160,8 @@ def _run_giotto_task_ttt(
     )
     args["num_train_epochs"] = int(max(1, giotto_settings.ttt_train_epochs))
     args["save_adapter_only"] = bool(args.get("use_lora", False))
+    if log_prefix:
+        args["stdout_prefix"] = str(log_prefix)
     if runtime_budget_seconds is not None:
         args["runtime_budget_seconds"] = int(max(5, runtime_budget_seconds))
     use_mixed_precision = bool(args.get("use_mixed_precision", False))
@@ -5096,6 +5232,946 @@ def _run_giotto_task_ttt(
     return mc.model_path, None
 
 
+def _giotto_device_for_rank(rank: int) -> str:
+    raw_devices = os.getenv("GIOTTO_CUDA_DEVICE_IDS") or os.getenv("CUDA_VISIBLE_DEVICES", "")
+    devices = [item.strip() for item in str(raw_devices).split(",") if item.strip()]
+    if rank < len(devices):
+        return devices[rank]
+    return str(rank)
+
+
+def _resolve_giotto_worker_processes(settings: GiottoSettings, active_task_count: int) -> int:
+    if active_task_count <= 1 or settings.force_single_worker:
+        return 1
+    if not (torch and torch.cuda.is_available()):
+        return 1
+    try:
+        visible_gpu_count = int(torch.cuda.device_count())
+    except Exception:
+        visible_gpu_count = 0
+    if visible_gpu_count <= 1:
+        return 1
+
+    requested = int(settings.worker_processes or 0)
+    for env_name in ("GIOTTO_NUM_PROCS", "GIOTTO_WORKER_PROCESSES", "GIOTTO_NUM_WORKERS"):
+        raw = os.getenv(env_name)
+        if raw is None or str(raw).strip() == "":
+            continue
+        try:
+            requested = int(raw)
+            break
+        except Exception:
+            continue
+    if requested <= 0:
+        requested = visible_gpu_count
+    return max(1, min(requested, visible_gpu_count, active_task_count))
+
+
+def _giotto_base_task_id(task_key: str) -> str:
+    head, sep, tail = str(task_key).rpartition("_")
+    if sep and tail.isdigit() and head != "task":
+        return head
+    return str(task_key)
+
+
+def _build_giotto_work_units(active_task_keys: list[str], *, group_all_tasks: bool = False) -> list[dict[str, Any]]:
+    if group_all_tasks:
+        return [
+            {
+                "base_key": f"group_all_{len(active_task_keys)}",
+                "task_keys": list(active_task_keys),
+                "group_all_tasks": True,
+            }
+        ] if active_task_keys else []
+    grouped: dict[str, list[str]] = {}
+    for task_key in active_task_keys:
+        base_key = _giotto_base_task_id(task_key)
+        grouped.setdefault(base_key, []).append(task_key)
+    return [
+        {"base_key": base_key, "task_keys": task_keys, "group_all_tasks": False}
+        for base_key, task_keys in grouped.items()
+    ]
+
+
+def _build_giotto_group_training_task(all_task_data: dict[str, Any], item_keys: list[str]) -> dict[str, Any] | None:
+    for item_key in item_keys:
+        item_task = all_task_data.get(item_key)
+        if isinstance(item_task, dict):
+            return {"train": copy.deepcopy(item_task.get("train", []) or []), "test": []}
+    return None
+
+
+def _build_giotto_unit_training_tasks(
+    all_task_data: dict[str, Any],
+    item_keys: list[str],
+    *,
+    group_all_tasks: bool = False,
+) -> list[tuple[str, dict[str, Any]]]:
+    tasks: list[tuple[str, dict[str, Any]]] = []
+    seen_base_keys: set[str] = set()
+    for item_key in item_keys:
+        item_task = all_task_data.get(item_key)
+        if not isinstance(item_task, dict):
+            continue
+        base_key = _giotto_base_task_id(item_key)
+        if base_key in seen_base_keys:
+            continue
+        seen_base_keys.add(base_key)
+        tasks.append((base_key, {"train": copy.deepcopy(item_task.get("train", []) or []), "test": []}))
+        if not group_all_tasks:
+            break
+    return tasks
+
+
+def _build_giotto_worker_model_context(payload: dict[str, Any]) -> ModelContext:
+    settings = payload.get("settings") if isinstance(payload.get("settings"), dict) else {}
+    model_path = str(payload.get("model_path") or "")
+    setting_getter = _model_getter(settings, model_path)
+    return ModelContext(
+        model_idx=int(payload.get("model_idx", -1)),
+        model_path=model_path,
+        model_basename=str(payload.get("model_basename") or clean_model_basename(model_path)),
+        settings=settings,
+        get=setting_getter,
+        is_causal=bool(payload.get("is_causal", False)),
+        is_coda=bool(payload.get("is_coda", False)),
+        ttt_enabled=bool(payload.get("ttt_enabled", True)),
+        airv_enabled=bool(payload.get("airv_enabled", True)),
+        self_ensemble_runs=int(payload.get("self_ensemble_runs", 1) or 1),
+        task_group_size=payload.get("task_group_size"),
+        model_averaging=bool(payload.get("model_averaging", False)),
+        ensemble=payload.get("ensemble") if isinstance(payload.get("ensemble"), dict) else {},
+        scaling_enabled_for_model=bool(payload.get("scaling_enabled_for_model", False)),
+        prompt_general_prefix=str(payload.get("prompt_general_prefix") or ""),
+        prompt_refine_prefix=str(payload.get("prompt_refine_prefix") or ""),
+        prompt_format=str(payload.get("prompt_format") or "legacy"),
+        power_sampling_cfg=payload.get("power_sampling_cfg")
+        if isinstance(payload.get("power_sampling_cfg"), dict)
+        else None,
+    )
+
+
+def _giotto_task_wave_worker(rank: int, payload: dict[str, Any], shared_dict, work_queue: Any | None = None) -> None:
+    os.environ["CUDA_VISIBLE_DEVICES"] = _giotto_device_for_rank(rank)
+    os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+    if torch is not None:
+        with suppress(Exception):
+            torch.set_default_device("cpu")
+        with suppress(Exception):
+            if torch.cuda.is_available():
+                torch.cuda.set_device(0)
+
+    work_units_by_rank = payload.get("work_units_by_rank") or {}
+    work_units = list(work_units_by_rank.get(rank, []))
+    queue_mode = work_queue is not None
+    if not work_units and not queue_mode:
+        task_keys_by_rank = payload.get("task_keys_by_rank") or {}
+        work_units = [
+            {"base_key": _giotto_base_task_id(task_key), "task_keys": [task_key]}
+            for task_key in list(task_keys_by_rank.get(rank, []))
+        ]
+    mc = _build_giotto_worker_model_context(payload.get("model_context") or {})
+    giotto_settings = GiottoSettings.from_model_settings(mc.settings)
+    all_task_data = payload.get("all_task_data") if isinstance(payload.get("all_task_data"), dict) else {}
+    run_num = int(payload.get("run_num", 0) or 0)
+    start_time = float(payload.get("start_time") or time.time())
+    model_deadline_raw = payload.get("model_deadline")
+    model_deadline = float(model_deadline_raw) if model_deadline_raw is not None else None
+    active_task_count = int(payload.get("active_task_count", len(work_units)) or len(work_units) or 1)
+    worker_count = int(payload.get("worker_count", 1) or 1)
+    gpu_memory_gb = _detect_total_gpu_memory_gb()
+
+    rank_stats = {
+        "ttt_items": 0,
+        "inference_items": 0,
+        "raw_outputs": 0,
+        "parsed_outputs": 0,
+        "valid_outputs": 0,
+    }
+    raw_predictions: dict[str, Any] = {}
+    errors: list[dict[str, Any]] = []
+    completed_keys: list[str] = []
+    stop_requested = False
+    active_unit: dict[str, Any] | None = None
+
+    def _publish_rank_state() -> None:
+        with suppress(Exception):
+            shared_dict[rank] = {
+                "raw_predictions": dict(raw_predictions),
+                "stats": dict(rank_stats),
+                "errors": list(errors),
+                "completed_keys": list(completed_keys),
+                "stop_requested": stop_requested,
+                "active_unit": dict(active_unit) if isinstance(active_unit, dict) else None,
+                "last_heartbeat": time.time(),
+            }
+
+    print(
+        f"[Giotto Rank {rank}] device={os.environ.get('CUDA_VISIBLE_DEVICES')} "
+        + (
+            "using shared task queue"
+            if queue_mode
+            else f"assigned={[(unit.get('base_key'), unit.get('task_keys')) for unit in work_units]}"
+        ),
+        flush=True,
+    )
+
+    local_pos = 0
+    while True:
+        if queue_mode:
+            if not _giotto_has_runway(start_time, model_deadline=model_deadline):
+                print(
+                    f"[Giotto Rank {rank}] Deadline guard reached before next queued task; "
+                    f"remaining={_giotto_remaining_runtime_seconds(start_time, model_deadline=model_deadline):.0f}s "
+                    f"guard={_giotto_deadline_guard_seconds():.0f}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                stop_requested = True
+                break
+            try:
+                unit = work_queue.get_nowait()
+            except queue.Empty:
+                break
+            except Exception as exc:
+                if exc.__class__.__name__ == "Empty":
+                    break
+                raise
+            local_pos += 1
+        else:
+            if local_pos >= len(work_units):
+                break
+            unit = work_units[local_pos]
+            local_pos += 1
+
+        base_key = str(unit.get("base_key") or "")
+        item_keys = [str(key) for key in (unit.get("task_keys") or []) if str(key)]
+        if not item_keys:
+            continue
+        active_unit = dict(unit)
+        _publish_rank_state()
+        if not _giotto_has_runway(start_time, model_deadline=model_deadline):
+            print(
+                f"[Giotto Rank {rank}] Deadline guard reached before {base_key}; "
+                f"remaining={_giotto_remaining_runtime_seconds(start_time, model_deadline=model_deadline):.0f}s "
+                f"guard={_giotto_deadline_guard_seconds():.0f}s",
+                file=sys.stderr,
+                flush=True,
+            )
+            stop_requested = True
+            break
+        unit_training_tasks = _build_giotto_unit_training_tasks(
+            all_task_data,
+            item_keys,
+            group_all_tasks=bool(unit.get("group_all_tasks")),
+        )
+        if not unit_training_tasks:
+            continue
+
+        remaining_time_seconds = _remaining_runtime_seconds(start_time, model_deadline=model_deadline)
+        if queue_mode:
+            parallel_task_slots_remaining = max(1, math.ceil(max(1, active_task_count) / max(1, worker_count)))
+        else:
+            parallel_task_slots_remaining = max(
+                1,
+                math.ceil(max(1, active_task_count - ((local_pos - 1) * worker_count)) / max(1, worker_count)),
+            )
+        task_settings, budget_info = _resolve_giotto_runtime_settings(
+            giotto_settings,
+            model_settings=mc.settings,
+            total_time_seconds=float(config.TOTAL_TIME),
+            remaining_time_seconds=remaining_time_seconds,
+            active_task_count=active_task_count,
+            tasks_remaining=parallel_task_slots_remaining,
+            gpu_memory_gb=gpu_memory_gb,
+        )
+        task_seed = _task_seed(base_key or item_keys[0], run_num)
+        task_budget_seconds = max(
+            5.0,
+            min(
+                remaining_time_seconds,
+                remaining_time_seconds
+                if queue_mode
+                else float(budget_info.get("seconds_per_task", remaining_time_seconds) or remaining_time_seconds),
+            ),
+        )
+        task_deadline = None if queue_mode else time.time() + task_budget_seconds
+        inference_reserve_seconds = _estimate_giotto_inference_reserve_seconds(
+            task_settings,
+            task_budget_seconds=task_budget_seconds,
+        )
+        ttt_budget_seconds = max(0.0, task_budget_seconds - inference_reserve_seconds)
+        task_stage = "ttt"
+        model_for_run = mc.model_path
+        try:
+            print(
+                f"[Giotto Rank {rank}] Task {local_pos}/"
+                f"{payload.get('active_task_count') if queue_mode else len(work_units)}: {base_key} "
+                f"({len(item_keys)} test item(s): {', '.join(item_keys)}) | "
+                f"budget={task_budget_seconds:.0f}s ttt={ttt_budget_seconds:.0f}s "
+                f"profile={budget_info.get('profile', 'base')}",
+                flush=True,
+            )
+            ttt_items: list[dict[str, Any]] = []
+            train_ds = None
+            if task_settings.skip_task_ttt:
+                print(
+                    f"[Giotto Rank {rank}] Decode-only mode for {base_key}; "
+                    f"skipping task-local TTT and using {mc.model_path}",
+                    flush=True,
+                )
+            else:
+                for train_task_key, train_task in unit_training_tasks:
+                    ttt_items.extend(
+                        build_giotto_ttt_items(
+                            train_task,
+                            task_settings,
+                            task_key=train_task_key,
+                            seed=_task_seed(train_task_key, run_num),
+                        )
+                    )
+                limited_ttt_items = _limit_giotto_ttt_items(
+                    ttt_items,
+                    max_items=int(task_settings.ttt_max_items),
+                    seed=task_seed + 7919,
+                )
+                if len(limited_ttt_items) != len(ttt_items):
+                    print(
+                        f"[Giotto Rank {rank}] Capped TTT items for {base_key}: "
+                        f"{len(ttt_items)} -> {len(limited_ttt_items)}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                ttt_items = limited_ttt_items
+                print(
+                    f"[Giotto Rank {rank}] Built {len(ttt_items)} TTT examples for {base_key}; "
+                    f"training_tasks={len(unit_training_tasks)} "
+                    f"epochs={int(max(1, task_settings.ttt_train_epochs))} "
+                    f"estimated_optimizer_steps~{_estimate_giotto_optimizer_steps(len(ttt_items), int(max(1, task_settings.ttt_train_epochs)), mc)}",
+                    flush=True,
+                )
+                rank_stats["ttt_items"] += len(ttt_items)
+                train_ds = _prep_ttt_dataset(ttt_items)
+            if mc.model_basename.startswith("local-dummy"):
+                raw_pred = {
+                    item_key: [
+                        {
+                            "texts": ["5 2 2 01 01 10", "5 2 2 01 10 01"],
+                            "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}},
+                        }
+                    ]
+                    for item_key in item_keys
+                }
+            else:
+                if train_ds is not None and len(train_ds) > 0 and ttt_budget_seconds >= 10.0:
+                    ttt_deadline = time.time() + ttt_budget_seconds
+                    ttt_runtime_budget = _giotto_runtime_budget_seconds(
+                        start_time,
+                        model_deadline=model_deadline,
+                        stage_deadline=ttt_deadline,
+                    )
+                    if ttt_runtime_budget is None:
+                        print(
+                            f"[Giotto Rank {rank}] Skipping task-local TTT for {base_key}; "
+                            "not enough guarded runtime remains.",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                        model_for_run = mc.model_path
+                    else:
+                        try:
+                            model_for_run, _task_metrics = _run_giotto_task_ttt(
+                                mc,
+                                task_settings,
+                                base_key or item_keys[0],
+                                run_num,
+                                train_ds,
+                                runtime_budget_seconds=ttt_runtime_budget,
+                                log_prefix=f"[Giotto Rank {rank}][Train] ",
+                            )
+                        except BaseException as exc:
+                            if not _is_timeout_like_error(exc):
+                                raise
+                            errors.append(
+                                {
+                                    "bucket": "training_errors",
+                                    "task_key": base_key or ",".join(item_keys),
+                                    "stage": "giotto_ttt_timeout_fallback",
+                                    "error": str(exc),
+                                    "traceback": traceback.format_exc(),
+                                }
+                            )
+                            print(
+                                f"[Giotto Rank {rank}] Task-local TTT timed out for {base_key}; "
+                                "falling back to base-model inference.",
+                                file=sys.stderr,
+                                flush=True,
+                            )
+                            model_for_run = mc.model_path
+                            _safe_gpu_clear()
+                elif train_ds is not None and len(train_ds) > 0:
+                    print(
+                        f"[Giotto Rank {rank}] Skipping task-local TTT for {base_key}; "
+                        f"budget reserved for inference ({task_budget_seconds:.0f}s total, "
+                        f"{inference_reserve_seconds:.0f}s inference reserve).",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                task_stage = "inference"
+                if not _giotto_has_runway(start_time, model_deadline=model_deadline, stage_deadline=task_deadline):
+                    raise TimeoutError(f"[Giotto] Task budget exhausted before inference for {base_key}")
+                inference_runtime_budget = _giotto_runtime_budget_seconds(
+                    start_time,
+                    model_deadline=model_deadline,
+                    stage_deadline=task_deadline,
+                )
+                if inference_runtime_budget is None:
+                    raise TimeoutError(f"[Giotto] Insufficient guarded runtime for inference on {base_key}")
+                inf_payload: dict[str, Any] = {}
+                for item_key in item_keys:
+                    item_task = all_task_data.get(item_key)
+                    if not isinstance(item_task, dict):
+                        continue
+                    inf_payload[item_key] = build_giotto_inference_payload(
+                        item_task,
+                        task_settings,
+                        seed=_task_seed(item_key, run_num, extra=1_000_003),
+                    )
+                for payload_item in inf_payload.values():
+                    if isinstance(payload_item, dict):
+                        rank_stats["inference_items"] += len(payload_item.get("tasks", []))
+                inference_overrides = _build_giotto_inference_overrides(task_settings)
+                if hasattr(run_logger, "run_id"):
+                    inference_overrides["giotto_run_id"] = run_logger.run_id
+                inference_overrides["giotto_log_prefix"] = f"[Giotto Rank {rank}][Infer] "
+                raw_pred = _infer_for_payload(
+                    model_for_run,
+                    inf_payload,
+                    mc,
+                    settings_override=inference_overrides,
+                    runtime_budget_seconds=inference_runtime_budget,
+                )
+            raw_predictions.update(raw_pred or {})
+            completed_keys.extend(item_keys)
+            active_unit = None
+            _publish_rank_state()
+        except BaseException as exc:
+            bucket = "training_errors" if task_stage == "ttt" else "inference_errors"
+            errors.append(
+                {
+                    "bucket": bucket,
+                    "task_key": base_key or ",".join(item_keys),
+                    "stage": f"giotto_{task_stage}",
+                    "error": str(exc),
+                    "traceback": traceback.format_exc(),
+                    "stop": bool(_should_stop_gracefully(exc)),
+                }
+            )
+            print(
+                f"[Giotto Rank {rank}] Task {base_key or item_keys} failed during {task_stage}: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
+            if _should_stop_gracefully(exc):
+                stop_requested = True
+            active_unit = None
+            _publish_rank_state()
+            if stop_requested:
+                break
+        finally:
+            if model_for_run != mc.model_path and os.path.exists(model_for_run):
+                if not config.PRESERVE_FINETUNED_MODEL:
+                    cleanup_directories([model_for_run])
+            _safe_gpu_clear()
+
+    _publish_rank_state()
+
+
+def _child_pids(parent_pid: int) -> list[int]:
+    children: list[int] = []
+    proc_root = Path("/proc")
+    if not proc_root.exists():
+        return children
+    for stat_path in proc_root.glob("[0-9]*/stat"):
+        try:
+            text = stat_path.read_text()
+            rparen = text.rfind(")")
+            fields = text[rparen + 2 :].split()
+            ppid = int(fields[1])
+            if ppid == parent_pid:
+                children.append(int(stat_path.parent.name))
+        except Exception:
+            continue
+    return children
+
+
+def _descendant_pids(parent_pid: int) -> list[int]:
+    descendants: list[int] = []
+    stack = _child_pids(parent_pid)
+    while stack:
+        child = stack.pop()
+        descendants.append(child)
+        stack.extend(_child_pids(child))
+    return descendants
+
+
+def _signal_pids(pids: list[int], sig: int) -> None:
+    for pid in pids:
+        with suppress(ProcessLookupError, PermissionError, OSError):
+            os.kill(pid, sig)
+
+
+def _terminate_process_context(context: Any, *, grace_seconds: float = 10.0) -> None:
+    processes = list(getattr(context, "processes", []) or [])
+    descendant_pids: list[int] = []
+    for proc in processes:
+        with suppress(Exception):
+            descendant_pids.extend(_descendant_pids(int(proc.pid)))
+    if descendant_pids:
+        _signal_pids(descendant_pids, signal.SIGTERM)
+    for proc in processes:
+        with suppress(Exception):
+            if proc.is_alive():
+                proc.terminate()
+    deadline = time.time() + max(0.0, grace_seconds)
+    for proc in processes:
+        with suppress(Exception):
+            remaining = max(0.0, deadline - time.time())
+            proc.join(timeout=remaining)
+    if descendant_pids:
+        _signal_pids(descendant_pids, signal.SIGKILL)
+    for proc in processes:
+        with suppress(Exception):
+            if proc.is_alive():
+                proc.kill()
+    for proc in processes:
+        with suppress(Exception):
+            proc.join(timeout=1.0)
+
+
+@dataclass
+class _GiottoProcessContext:
+    processes: list[Any]
+
+
+def _start_giotto_queue_worker(
+    mp_module: Any,
+    rank: int,
+    payload: dict[str, Any],
+    shared_dict: Any,
+    work_queue: Any,
+) -> Any:
+    ctx = mp_module.get_context("spawn") if hasattr(mp_module, "get_context") else mp_module
+    proc = ctx.Process(
+        target=_giotto_task_wave_worker,
+        args=(rank, payload, shared_dict, work_queue),
+        daemon=False,
+    )
+    proc.start()
+    return proc
+
+
+def _start_giotto_queue_workers(
+    mp_module: Any,
+    payload: dict[str, Any],
+    shared_dict: Any,
+    work_queue: Any,
+    *,
+    nprocs: int,
+) -> _GiottoProcessContext:
+    processes: list[Any] = []
+    for rank in range(nprocs):
+        processes.append(_start_giotto_queue_worker(mp_module, rank, payload, shared_dict, work_queue))
+    return _GiottoProcessContext(processes=processes)
+
+
+def _run_giotto_mode_multiprocess(
+    runtime,
+    tasks,
+    state,
+    mc: ModelContext,
+    *,
+    model_idx: int,
+    logged_model_idx: int,
+    current_model_settings: dict[str, Any],
+    active_task_keys: list[str],
+    worker_count: int,
+) -> list[str]:
+    run_logger = runtime.run_logger
+    session_logger = runtime.session_logger
+    all_task_data = tasks.all_task_data
+    all_task_keys_for_submission = tasks.submission_keys
+    start_time = runtime.start_time
+    model_deadline = getattr(runtime, "current_model_deadline", None)
+    giotto_settings = GiottoSettings.from_model_settings(mc.settings)
+    stop_after_run = False
+
+    if torch is None:
+        print("[Giotto] torch unavailable; falling back to single-process mode.", file=sys.stderr)
+        return active_task_keys
+
+    try:
+        import torch.multiprocessing as mp  # type: ignore
+    except Exception as exc:
+        print(f"[Giotto] multiprocessing unavailable ({exc}); falling back to single-process mode.", file=sys.stderr)
+        return active_task_keys
+
+    print(
+        f"[Giotto] Launching task-local multiprocess mode with {worker_count} GPU worker(s) "
+        f"for {len(active_task_keys)} active test item(s).",
+        flush=True,
+    )
+
+    model_payload = {
+        "model_idx": mc.model_idx,
+        "model_path": mc.model_path,
+        "model_basename": mc.model_basename,
+        "settings": mc.settings,
+        "is_causal": mc.is_causal,
+        "is_coda": mc.is_coda,
+        "ttt_enabled": mc.ttt_enabled,
+        "airv_enabled": mc.airv_enabled,
+        "self_ensemble_runs": mc.self_ensemble_runs,
+        "task_group_size": mc.task_group_size,
+        "model_averaging": mc.model_averaging,
+        "ensemble": mc.ensemble,
+        "scaling_enabled_for_model": mc.scaling_enabled_for_model,
+        "prompt_general_prefix": mc.prompt_general_prefix,
+        "prompt_refine_prefix": mc.prompt_refine_prefix,
+        "prompt_format": mc.prompt_format,
+        "power_sampling_cfg": mc.power_sampling_cfg,
+    }
+
+    for run_num in range(mc.self_ensemble_runs):
+        if not _giotto_has_runway(start_time, model_deadline=model_deadline):
+            _persist_submission_snapshot(
+                state,
+                all_task_keys_for_submission,
+                reason=f"before Giotto x4 run {run_num + 1} stop",
+            )
+            print(
+                f"Giotto deadline guard reached before x4 run {run_num + 1}. Stopping. "
+                f"(remaining={_giotto_remaining_runtime_seconds(start_time, model_deadline=model_deadline):.0f}s, "
+                f"guard={_giotto_deadline_guard_seconds():.0f}s)",
+                file=sys.stderr,
+            )
+            break
+
+        state.per_run_predictions[model_idx][run_num] = {k: [] for k in all_task_keys_for_submission}
+        run_start = time.time()
+        run_stats = {
+            "start_time": run_start,
+            "ttt_items": 0,
+            "inference_items": 0,
+            "active_tasks_before": len(active_task_keys),
+            "raw_outputs": 0,
+            "parsed_outputs": 0,
+            "valid_outputs": 0,
+        }
+
+        work_units_for_run = _build_giotto_work_units(
+            list(active_task_keys),
+            group_all_tasks=bool(giotto_settings.group_all_tasks),
+        )
+        print(
+            f"[Giotto] Grouped {len(active_task_keys)} active test item(s) into "
+            f"{len(work_units_for_run)} "
+            f"{'whole-set' if giotto_settings.group_all_tasks else 'challenge-level'} TTT unit(s).",
+            flush=True,
+        )
+        if not work_units_for_run:
+            stop_after_run = True
+        else:
+            nprocs = min(worker_count, len(work_units_for_run))
+            all_queue_keys = [
+                str(task_key)
+                for unit in work_units_for_run
+                for task_key in (unit.get("task_keys") or [])
+            ]
+            payload = {
+                "model_context": model_payload,
+                "all_task_data": {key: all_task_data[key] for key in all_queue_keys if key in all_task_data},
+                "run_num": run_num,
+                "start_time": start_time,
+                "model_deadline": model_deadline,
+                "active_task_count": len(work_units_for_run),
+                "worker_count": worker_count,
+            }
+            processed_prediction_keys: set[str] = set()
+            seen_error_keys: set[tuple[int, str, str, str]] = set()
+            last_stats_by_rank: dict[int, dict[str, int]] = {}
+            handled_worker_exits: set[tuple[int, int]] = set()
+            worker_restart_counts: dict[int, int] = {rank: 0 for rank in range(nprocs)}
+            unit_requeue_counts: dict[tuple[str, ...], int] = {}
+            max_worker_restarts = max(0, int(_env_float_value("GIOTTO_QUEUE_MAX_WORKER_RESTARTS", 1.0)))
+            max_unit_requeues = max(0, int(_env_float_value("GIOTTO_QUEUE_MAX_UNIT_REQUEUES", 1.0)))
+
+            def _queue_unit_key(unit: dict[str, Any]) -> tuple[str, ...]:
+                keys = tuple(str(key) for key in (unit.get("task_keys") or []) if str(key))
+                if keys:
+                    return keys
+                base_key = str(unit.get("base_key") or "")
+                return (base_key,) if base_key else ()
+
+            def _process_identity(rank: int, proc: Any) -> tuple[int, int]:
+                pid = getattr(proc, "pid", None)
+                return rank, int(pid) if pid is not None else id(proc)
+
+            def _collect_queue_outputs(reason: str) -> None:
+                merged_raw_pred: dict[str, Any] = {}
+                completed_now: list[str] = []
+                for rank in range(nprocs):
+                    out = shared_dict.get(rank)
+                    if not isinstance(out, dict):
+                        continue
+
+                    stats = out.get("stats") if isinstance(out.get("stats"), dict) else {}
+                    previous_stats = last_stats_by_rank.setdefault(rank, {})
+                    for key in ("ttt_items", "inference_items"):
+                        cur = int(stats.get(key, 0) or 0)
+                        prev = int(previous_stats.get(key, 0) or 0)
+                        if cur > prev:
+                            run_stats[key] += cur - prev
+                        previous_stats[key] = max(prev, cur)
+
+                    for err in out.get("errors") or []:
+                        if not isinstance(err, dict):
+                            continue
+                        err_key = (
+                            rank,
+                            str(err.get("task_key") or ""),
+                            str(err.get("stage") or "giotto_queue_worker"),
+                            str(err.get("error") or "Giotto worker error"),
+                        )
+                        if err_key in seen_error_keys:
+                            continue
+                        seen_error_keys.add(err_key)
+                        exc = RuntimeError(err_key[3])
+                        _record_runtime_error(
+                            state,
+                            bucket=str(err.get("bucket") or "inference_errors"),
+                            model_name=mc.model_basename,
+                            run_num=run_num,
+                            task_key=err_key[1],
+                            stage=err_key[2],
+                            exc=exc,
+                        )
+                        tb = err.get("traceback")
+                        if tb:
+                            print(tb, file=sys.stderr)
+
+                    raw_pred = out.get("raw_predictions")
+                    if isinstance(raw_pred, dict):
+                        for task_key, predictions in raw_pred.items():
+                            task_key = str(task_key)
+                            if task_key in processed_prediction_keys:
+                                continue
+                            processed_prediction_keys.add(task_key)
+                            merged_raw_pred[task_key] = predictions
+                            completed_now.append(task_key)
+
+                if not merged_raw_pred:
+                    return
+                _accumulate_ttrl_candidates_for_raw_pred(state, model_path=mc.model_path, raw_pred=merged_raw_pred)
+                delta = _postprocess_and_aggregate(merged_raw_pred, mc, state, model_idx, run_num)
+                for key in ("raw_outputs", "parsed_outputs", "valid_outputs"):
+                    run_stats[key] += int(delta.get(key, 0))
+                suffix = f" ({len(completed_now)} task(s): {', '.join(completed_now)})" if completed_now else ""
+                _persist_submission_snapshot(state, all_task_keys_for_submission, reason=f"{reason}{suffix}")
+
+            def _handle_failed_queue_workers(context: _GiottoProcessContext, shared_dict: Any, work_queue: Any) -> None:
+                for rank, proc in enumerate(list(context.processes)):
+                    with suppress(Exception):
+                        if proc.is_alive():
+                            continue
+                    exitcode = getattr(proc, "exitcode", None)
+                    if exitcode in (0, None):
+                        continue
+                    proc_id = _process_identity(rank, proc)
+                    if proc_id in handled_worker_exits:
+                        continue
+                    handled_worker_exits.add(proc_id)
+                    _record_runtime_error(
+                        state,
+                        bucket="inference_errors",
+                        model_name=mc.model_basename,
+                        run_num=run_num,
+                        task_key=f"rank_{rank}",
+                        stage="giotto_queue_worker_exit",
+                        exc=RuntimeError(f"Giotto worker rank {rank} exited with code {exitcode}"),
+                    )
+
+                    out = shared_dict.get(rank)
+                    active_unit = out.get("active_unit") if isinstance(out, dict) else None
+                    if isinstance(active_unit, dict):
+                        unit_key = _queue_unit_key(active_unit)
+                        has_unprocessed_output = bool(unit_key) and any(
+                            task_key not in processed_prediction_keys for task_key in unit_key
+                        )
+                        attempts = unit_requeue_counts.get(unit_key, 0)
+                        if (
+                            has_unprocessed_output
+                            and attempts < max_unit_requeues
+                            and _giotto_has_runway(start_time, model_deadline=model_deadline)
+                        ):
+                            work_queue.put(dict(active_unit))
+                            unit_requeue_counts[unit_key] = attempts + 1
+                            print(
+                                f"[Giotto] Requeued active unit from failed rank {rank}: "
+                                f"{', '.join(unit_key)} (attempt {attempts + 1}/{max_unit_requeues})",
+                                file=sys.stderr,
+                                flush=True,
+                            )
+                        elif has_unprocessed_output:
+                            print(
+                                f"[Giotto] Failed rank {rank} had active unit {', '.join(unit_key)}; "
+                                "not requeued because retry budget or runtime guard was exhausted.",
+                                file=sys.stderr,
+                                flush=True,
+                            )
+
+                    restart_count = worker_restart_counts.get(rank, 0)
+                    if restart_count >= max_worker_restarts:
+                        continue
+                    if not _giotto_has_runway(start_time, model_deadline=model_deadline):
+                        continue
+                    worker_restart_counts[rank] = restart_count + 1
+                    context.processes[rank] = _start_giotto_queue_worker(
+                        mp,
+                        rank,
+                        payload,
+                        shared_dict,
+                        work_queue,
+                    )
+                    print(
+                        f"[Giotto] Restarted queue worker rank {rank} "
+                        f"({restart_count + 1}/{max_worker_restarts}).",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+
+            with mp.Manager() as manager:
+                shared_dict = manager.dict()
+                work_queue = manager.Queue()
+                for unit in work_units_for_run:
+                    work_queue.put(unit)
+                context = _start_giotto_queue_workers(
+                    mp,
+                    payload,
+                    shared_dict,
+                    work_queue,
+                    nprocs=nprocs,
+                )
+                poll_seconds = max(1.0, _env_float_value("GIOTTO_QUEUE_POLL_SECONDS", 10.0))
+                print(
+                    f"[Giotto] Queue scheduler launched {nprocs} worker(s) for "
+                    f"{len(work_units_for_run)} unit(s).",
+                    flush=True,
+                )
+                try:
+                    while True:
+                        _collect_queue_outputs("Giotto queue progress")
+                        _handle_failed_queue_workers(context, shared_dict, work_queue)
+                        alive = [proc for proc in context.processes if proc.is_alive()]
+                        if not alive:
+                            break
+                        if not _giotto_has_runway(start_time, model_deadline=model_deadline):
+                            _persist_submission_snapshot(
+                                state,
+                                all_task_keys_for_submission,
+                                reason="before Giotto queue global deadline stop",
+                            )
+                            print(
+                                "Giotto queue deadline guard reached. "
+                                f"remaining={_giotto_remaining_runtime_seconds(start_time, model_deadline=model_deadline):.0f}s "
+                                f"guard={_giotto_deadline_guard_seconds():.0f}s",
+                                file=sys.stderr,
+                                flush=True,
+                            )
+                            stop_after_run = True
+                            _terminate_process_context(context)
+                            break
+                        time.sleep(poll_seconds)
+                finally:
+                    for proc in context.processes:
+                        with suppress(Exception):
+                            proc.join(timeout=1.0)
+                    _collect_queue_outputs("Giotto queue final collect")
+
+                for rank, proc in enumerate(context.processes):
+                    exitcode = getattr(proc, "exitcode", None)
+                    if exitcode not in (0, None):
+                        if _process_identity(rank, proc) in handled_worker_exits:
+                            continue
+                        _record_runtime_error(
+                            state,
+                            bucket="inference_errors",
+                            model_name=mc.model_basename,
+                            run_num=run_num,
+                            task_key=f"rank_{rank}",
+                            stage="giotto_queue_worker_exit",
+                            exc=RuntimeError(f"Giotto worker rank {rank} exited with code {exitcode}"),
+                        )
+
+        _persist_submission_snapshot(state, all_task_keys_for_submission, reason=f"Giotto run {run_num + 1} complete")
+        _score_and_log(
+            runtime,
+            mc,
+            tasks,
+            state,
+            run_logger,
+            run_num,
+            run_stats,
+            skip_visuals=False,
+        )
+        if active_task_keys:
+            active_task_keys, filt = _filter_active_tasks(state, active_task_keys, current_model_settings)
+            if filt:
+                state.global_filter_stats["total_filtering_calls"] += 1
+                state.global_filter_stats["total_tasks_filtered"] = filt.get("filtered_total", 0)
+                state.global_filter_stats["total_correct_filtered"] = filt.get("filtered_correct", 0)
+                state.global_filter_stats["total_remaining_tasks"] = filt.get("remaining_total", 0)
+                state.global_filter_stats["total_correct_remaining"] = filt.get("remaining_correct", 0)
+                state.global_filter_stats["filtering_history"].append(
+                    {
+                        "model": mc.model_basename,
+                        "run": run_num + 1,
+                        "stage": "giotto_post_scoring",
+                        "filtered_correct": filt.get("filtered_correct", 0),
+                        "filtered_total": filt.get("filtered_total", 0),
+                        "remaining_correct": filt.get("remaining_correct", 0),
+                        "remaining_total": filt.get("remaining_total", 0),
+                        "current_threshold": filt.get("current_threshold"),
+                        "optimal_threshold": filt.get("optimal_threshold"),
+                    }
+                )
+        run_dur = time.time() - run_start
+        run_stats["duration"] = run_dur
+        run_stats["active_tasks_after"] = len(active_task_keys)
+        run_logger.log_model_run(logged_model_idx, run_num + 1, run_stats)
+        session_logger.log_run_completion(
+            run_stats.get("score", 0),
+            {
+                "model": mc.model_basename,
+                "run_number": run_num + 1,
+                "duration": run_dur,
+                "solved_tasks": run_stats.get("solved_tasks", 0),
+                "total_tasks": run_stats.get("total_tasks", 0),
+                "active_tasks_remaining": len(active_task_keys),
+            },
+        )
+        print(
+            f"Run {run_num + 1} complete in {run_dur:.1f}s | "
+            f"elapsed {time.time() - start_time:.1f}s | active remaining {len(active_task_keys)}"
+        )
+        if stop_after_run:
+            break
+
+    run_logger.log_model_end(logged_model_idx)
+    return active_task_keys
+
+
 def _run_giotto_mode(
     runtime,
     tasks,
@@ -5113,6 +6189,25 @@ def _run_giotto_mode(
         f"{giotto_settings.generation_num_views} augmented views, "
         f"beam={giotto_settings.generation_beam_size}"
     )
+    giotto_group_count = len(
+        _build_giotto_work_units(
+            list(active_task_keys),
+            group_all_tasks=bool(giotto_settings.group_all_tasks),
+        )
+    )
+    worker_count = _resolve_giotto_worker_processes(giotto_settings, giotto_group_count)
+    if worker_count > 1:
+        return _run_giotto_mode_multiprocess(
+            runtime,
+            tasks,
+            state,
+            mc,
+            model_idx=model_idx,
+            logged_model_idx=logged_model_idx,
+            current_model_settings=current_model_settings,
+            active_task_keys=active_task_keys,
+            worker_count=worker_count,
+        )
     run_logger = runtime.run_logger
     session_logger = runtime.session_logger
     all_task_data = tasks.all_task_data
@@ -5124,13 +6219,18 @@ def _run_giotto_mode(
     stop_after_run = False
 
     for run_num in range(mc.self_ensemble_runs):
-        if _time_limit_reached(start_time, model_deadline=model_deadline):
+        if not _giotto_has_runway(start_time, model_deadline=model_deadline):
             _persist_submission_snapshot(
                 state,
                 all_task_keys_for_submission,
                 reason=f"before Giotto run {run_num + 1} stop",
             )
-            print(f"Time limit during Giotto run {run_num + 1}. Stopping.", file=sys.stderr)
+            print(
+                f"Giotto deadline guard reached before run {run_num + 1}. Stopping. "
+                f"(remaining={_giotto_remaining_runtime_seconds(start_time, model_deadline=model_deadline):.0f}s, "
+                f"guard={_giotto_deadline_guard_seconds():.0f}s)",
+                file=sys.stderr,
+            )
             break
 
         state.per_run_predictions[model_idx][run_num] = {k: [] for k in all_task_keys_for_submission}
@@ -5145,27 +6245,50 @@ def _run_giotto_mode(
             "valid_outputs": 0,
         }
 
-        for task_pos, task_key in enumerate(list(active_task_keys), start=1):
-            if _time_limit_reached(start_time, model_deadline=model_deadline):
+        work_units_for_run = _build_giotto_work_units(
+            list(active_task_keys),
+            group_all_tasks=bool(giotto_settings.group_all_tasks),
+        )
+        print(
+            f"[Giotto] Grouped {len(active_task_keys)} active test item(s) into "
+            f"{len(work_units_for_run)} "
+            f"{'whole-set' if giotto_settings.group_all_tasks else 'challenge-level'} TTT unit(s).",
+            flush=True,
+        )
+        for task_pos, unit in enumerate(work_units_for_run, start=1):
+            base_key = str(unit.get("base_key") or "")
+            item_keys = [str(key) for key in (unit.get("task_keys") or []) if str(key)]
+            if not item_keys:
+                continue
+            if not _giotto_has_runway(start_time, model_deadline=model_deadline):
                 _persist_submission_snapshot(
                     state,
                     all_task_keys_for_submission,
-                    reason=f"before Giotto task {task_key} stop",
+                    reason=f"before Giotto task {base_key or ','.join(item_keys)} stop",
                 )
-                print(f"Time limit during Giotto task {task_key}. Stopping.", file=sys.stderr)
+                print(
+                    f"Giotto deadline guard reached before task {base_key or item_keys}. Stopping. "
+                    f"(remaining={_giotto_remaining_runtime_seconds(start_time, model_deadline=model_deadline):.0f}s, "
+                    f"guard={_giotto_deadline_guard_seconds():.0f}s)",
+                    file=sys.stderr,
+                )
                 stop_after_run = True
                 break
-            task = all_task_data.get(task_key)
-            if not isinstance(task, dict):
+            unit_training_tasks = _build_giotto_unit_training_tasks(
+                all_task_data,
+                item_keys,
+                group_all_tasks=bool(unit.get("group_all_tasks")),
+            )
+            if not unit_training_tasks:
                 continue
             remaining_time_seconds = _remaining_runtime_seconds(start_time, model_deadline=model_deadline)
-            tasks_remaining = max(1, len(active_task_keys) - task_pos + 1)
+            tasks_remaining = max(1, len(work_units_for_run) - task_pos + 1)
             task_settings, budget_info = _resolve_giotto_runtime_settings(
                 giotto_settings,
                 model_settings=mc.settings,
                 total_time_seconds=float(config.TOTAL_TIME),
                 remaining_time_seconds=remaining_time_seconds,
-                active_task_count=len(active_task_keys),
+                active_task_count=len(work_units_for_run),
                 tasks_remaining=tasks_remaining,
                 gpu_memory_gb=gpu_memory_gb,
             )
@@ -5178,6 +6301,7 @@ def _run_giotto_mode(
                 int(task_settings.scoring_candidate_limit),
                 bool(task_settings.scoring_use_d4),
                 bool(task_settings.ttt_use_all_d4),
+                bool(task_settings.skip_task_ttt),
                 tuple(task_settings.scoring_traversals),
                 tuple(task_settings.ttt_traversals),
             )
@@ -5190,13 +6314,16 @@ def _run_giotto_mode(
                     f"remaining={remaining_h:.2f}h | sec/task={sec_per_task:.0f} | "
                     f"ttt epochs={task_settings.ttt_train_epochs} d4={task_settings.ttt_use_all_d4} "
                     f"colors={task_settings.ttt_color_permutations} reorders={task_settings.ttt_demo_reorders} "
-                    f"max_items={task_settings.ttt_max_items or 'all'} | "
+                    f"max_items={task_settings.ttt_max_items or 'all'} skip_ttt={task_settings.skip_task_ttt} | "
                     f"views={task_settings.generation_num_views} | beam={task_settings.generation_beam_size} | "
                     f"score d4={task_settings.scoring_use_d4} limit={task_settings.scoring_candidate_limit or 'all'} "
                     f"traversals={','.join(task_settings.scoring_traversals)}"
                 )
-            print(f"[Giotto] Task {task_pos}/{len(active_task_keys)}: {task_key}")
-            task_seed = _task_seed(task_key, run_num)
+            print(
+                f"[Giotto] Task {task_pos}/{len(work_units_for_run)}: {base_key} "
+                f"({len(item_keys)} test item(s): {', '.join(item_keys)})"
+            )
+            task_seed = _task_seed(base_key or item_keys[0], run_num)
             task_budget_seconds = max(
                 5.0,
                 min(
@@ -5213,92 +6340,137 @@ def _run_giotto_mode(
             task_stage = "ttt"
             model_for_run = mc.model_path
             try:
-                ttt_items = build_giotto_ttt_items(task, task_settings, task_key=task_key, seed=task_seed)
-                limited_ttt_items = _limit_giotto_ttt_items(
-                    ttt_items,
-                    max_items=int(task_settings.ttt_max_items),
-                    seed=task_seed + 7919,
-                )
-                if len(limited_ttt_items) != len(ttt_items):
+                ttt_items: list[dict[str, Any]] = []
+                train_ds = None
+                if task_settings.skip_task_ttt:
                     print(
-                        f"[Giotto] Capped TTT items for {task_key}: {len(ttt_items)} -> {len(limited_ttt_items)}",
-                        file=sys.stderr,
+                        f"[Giotto] Decode-only mode for {base_key}; "
+                        f"skipping task-local TTT and using {mc.model_path}"
                     )
-                ttt_items = limited_ttt_items
-                run_stats["ttt_items"] += len(ttt_items)
-                train_ds = _prep_ttt_dataset(ttt_items)
+                else:
+                    for train_task_key, train_task in unit_training_tasks:
+                        ttt_items.extend(
+                            build_giotto_ttt_items(
+                                train_task,
+                                task_settings,
+                                task_key=train_task_key,
+                                seed=_task_seed(train_task_key, run_num),
+                            )
+                        )
+                    limited_ttt_items = _limit_giotto_ttt_items(
+                        ttt_items,
+                        max_items=int(task_settings.ttt_max_items),
+                        seed=task_seed + 7919,
+                    )
+                    if len(limited_ttt_items) != len(ttt_items):
+                        print(
+                            f"[Giotto] Capped TTT items for {base_key}: {len(ttt_items)} -> {len(limited_ttt_items)}",
+                            file=sys.stderr,
+                        )
+                    ttt_items = limited_ttt_items
+                    print(
+                        f"[Giotto] Built {len(ttt_items)} TTT examples for {base_key}; "
+                        f"training_tasks={len(unit_training_tasks)} "
+                        f"epochs={int(max(1, task_settings.ttt_train_epochs))} "
+                        f"estimated_optimizer_steps~{_estimate_giotto_optimizer_steps(len(ttt_items), int(max(1, task_settings.ttt_train_epochs)), mc)}"
+                    )
+                    run_stats["ttt_items"] += len(ttt_items)
+                    train_ds = _prep_ttt_dataset(ttt_items)
                 if mc.model_basename.startswith("local-dummy"):
                     raw_pred = {
-                        task_key: [
+                        item_key: [
                             {
                                 "texts": ["5 2 2 01 01 10", "5 2 2 01 10 01"],
                                 "decoder": {"geom_name": "identity", "colmap_inv": {0: 0, 1: 1}},
                             }
                         ]
+                        for item_key in item_keys
                     }
                 else:
                     if train_ds is not None and len(train_ds) > 0 and ttt_budget_seconds >= 10.0:
                         ttt_deadline = time.time() + ttt_budget_seconds
-                        try:
-                            model_for_run, _task_metrics = _run_giotto_task_ttt(
-                                mc,
-                                task_settings,
-                                task_key,
-                                run_num,
-                                train_ds,
-                                runtime_budget_seconds=_runtime_budget_seconds(
-                                    start_time,
-                                    model_deadline=model_deadline,
-                                    stage_deadline=ttt_deadline,
-                                ),
-                            )
-                        except BaseException as exc:
-                            if not _is_timeout_like_error(exc):
-                                raise
-                            _record_runtime_error(
-                                state,
-                                bucket="training_errors",
-                                model_name=mc.model_basename,
-                                run_num=run_num,
-                                task_key=task_key,
-                                stage="giotto_ttt_timeout_fallback",
-                                exc=exc,
-                            )
+                        ttt_runtime_budget = _giotto_runtime_budget_seconds(
+                            start_time,
+                            model_deadline=model_deadline,
+                            stage_deadline=ttt_deadline,
+                        )
+                        if ttt_runtime_budget is None:
                             print(
-                                f"[Giotto] Task-local TTT timed out for {task_key}; "
-                                "falling back to base-model inference.",
+                                f"[Giotto] Skipping task-local TTT for {base_key}; "
+                                "not enough guarded runtime remains.",
                                 file=sys.stderr,
                             )
                             model_for_run = mc.model_path
-                            _safe_gpu_clear()
+                        else:
+                            try:
+                                model_for_run, _task_metrics = _run_giotto_task_ttt(
+                                    mc,
+                                    task_settings,
+                                    base_key or item_keys[0],
+                                    run_num,
+                                    train_ds,
+                                    runtime_budget_seconds=ttt_runtime_budget,
+                                )
+                            except BaseException as exc:
+                                if not _is_timeout_like_error(exc):
+                                    raise
+                                _record_runtime_error(
+                                    state,
+                                    bucket="training_errors",
+                                    model_name=mc.model_basename,
+                                    run_num=run_num,
+                                    task_key=base_key or ",".join(item_keys),
+                                    stage="giotto_ttt_timeout_fallback",
+                                    exc=exc,
+                                )
+                                print(
+                                    f"[Giotto] Task-local TTT timed out for {base_key}; "
+                                    "falling back to base-model inference.",
+                                    file=sys.stderr,
+                                )
+                                model_for_run = mc.model_path
+                                _safe_gpu_clear()
                     elif train_ds is not None and len(train_ds) > 0:
                         print(
-                            f"[Giotto] Skipping task-local TTT for {task_key}; "
+                            f"[Giotto] Skipping task-local TTT for {base_key}; "
                             f"budget reserved for inference ({task_budget_seconds:.0f}s total, "
                             f"{inference_reserve_seconds:.0f}s inference reserve).",
                             file=sys.stderr,
                         )
                     task_stage = "inference"
-                    if _time_limit_reached(start_time, model_deadline=model_deadline, stage_deadline=task_deadline):
-                        raise TimeoutError(f"[Giotto] Task budget exhausted before inference for {task_key}")
-                    inf_payload = {
-                        task_key: build_giotto_inference_payload(
-                            task,
+                    if not _giotto_has_runway(start_time, model_deadline=model_deadline, stage_deadline=task_deadline):
+                        raise TimeoutError(f"[Giotto] Task budget exhausted before inference for {base_key}")
+                    inference_runtime_budget = _giotto_runtime_budget_seconds(
+                        start_time,
+                        model_deadline=model_deadline,
+                        stage_deadline=task_deadline,
+                    )
+                    if inference_runtime_budget is None:
+                        raise TimeoutError(f"[Giotto] Insufficient guarded runtime for inference on {base_key}")
+                    inf_payload = {}
+                    for item_key in item_keys:
+                        item_task = all_task_data.get(item_key)
+                        if not isinstance(item_task, dict):
+                            continue
+                        inf_payload[item_key] = build_giotto_inference_payload(
+                            item_task,
                             task_settings,
-                            seed=_task_seed(task_key, run_num, extra=1_000_003),
+                            seed=_task_seed(item_key, run_num, extra=1_000_003),
                         )
-                    }
-                    run_stats["inference_items"] += len(inf_payload[task_key].get("tasks", []))
+                    run_stats["inference_items"] += sum(
+                        len(payload_item.get("tasks", []))
+                        for payload_item in inf_payload.values()
+                        if isinstance(payload_item, dict)
+                    )
+                    inference_overrides = _build_giotto_inference_overrides(task_settings)
+                    if hasattr(run_logger, "run_id"):
+                        inference_overrides["giotto_run_id"] = run_logger.run_id
                     raw_pred = _infer_for_payload(
                         model_for_run,
                         inf_payload,
                         mc,
-                        settings_override=_build_giotto_inference_overrides(task_settings),
-                        runtime_budget_seconds=_runtime_budget_seconds(
-                            start_time,
-                            model_deadline=model_deadline,
-                            stage_deadline=task_deadline,
-                        ),
+                        settings_override=inference_overrides,
+                        runtime_budget_seconds=inference_runtime_budget,
                     )
                 _accumulate_ttrl_candidates_for_raw_pred(state, model_path=mc.model_path, raw_pred=raw_pred)
                 delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
@@ -5307,7 +6479,7 @@ def _run_giotto_mode(
                 _persist_submission_snapshot(
                     state,
                     all_task_keys_for_submission,
-                    reason=f"Giotto task {task_key} complete",
+                    reason=f"Giotto task {base_key} complete",
                 )
             except BaseException as exc:
                 bucket = "training_errors" if task_stage == "ttt" else "inference_errors"
@@ -5316,31 +6488,31 @@ def _run_giotto_mode(
                     bucket=bucket,
                     model_name=mc.model_basename,
                     run_num=run_num,
-                    task_key=task_key,
+                    task_key=base_key or ",".join(item_keys),
                     stage=f"giotto_{task_stage}",
                     exc=exc,
                 )
                 _persist_submission_snapshot(
                     state,
                     all_task_keys_for_submission,
-                    reason=f"Giotto task {task_key} {task_stage} error",
+                    reason=f"Giotto task {base_key} {task_stage} error",
                 )
                 if task_stage == "ttt" and _is_timeout_like_error(exc):
                     print(
-                        f"[Giotto] TTT budget exhausted for {task_key}; keeping current answers and continuing.",
+                        f"[Giotto] TTT budget exhausted for {base_key}; keeping current answers and continuing.",
                         file=sys.stderr,
                     )
                     traceback.print_exc(file=sys.stderr)
                     continue
                 if _should_stop_gracefully(exc):
                     print(
-                        f"[Giotto] Graceful stop during {task_stage} for {task_key}: {exc}",
+                        f"[Giotto] Graceful stop during {task_stage} for {base_key or item_keys}: {exc}",
                         file=sys.stderr,
                     )
                     stop_after_run = True
                     break
                 print(
-                    f"[Giotto] Task {task_key} failed during {task_stage}: {exc}. "
+                    f"[Giotto] Task {base_key or item_keys} failed during {task_stage}: {exc}. "
                     "Keeping current answers and continuing.",
                     file=sys.stderr,
                 )
@@ -6279,15 +7451,98 @@ def _infer_for_payload(
             preset_summary = _format_coda_quality_preset(settings)
             if preset_summary:
                 print(preset_summary)
-    try:
-        return predict_distributed(model_for_run, inf_payload, list(inf_payload.keys()), settings)
-    except Exception as e:
-        msg = f"Inference failed for {mc.model_basename}: {e}"
-        print(f"🔴 {msg}", file=sys.stderr)
-        traceback.print_exc(file=sys.stderr)
-        return {}
-    finally:
-        _safe_gpu_clear()
+
+    giotto_cfg = settings.get("giotto") if isinstance(settings.get("giotto"), dict) else {}
+    giotto_enabled = bool(settings.get("giotto_enabled") or giotto_cfg.get("enabled"))
+
+    def _current_eval_batch_size() -> int:
+        for key in ("giotto_eval_batch_size", "eval_batch_size", "batch_size"):
+            try:
+                value = int(settings.get(key) or 0)
+            except Exception:
+                value = 0
+            if value > 0:
+                return value
+        return 1
+
+    def _set_eval_batch_size(value: int) -> None:
+        value = max(1, int(value))
+        settings["giotto_eval_batch_size"] = value
+        settings["eval_batch_size"] = value
+        settings["batch_size"] = value
+
+    def _current_beam_size() -> int:
+        try:
+            return int(settings.get("num_beams") or settings.get("num_return_sequences") or 1)
+        except Exception:
+            return 1
+
+    def _set_beam_size(value: int) -> None:
+        value = max(1, int(value))
+        settings["num_beams"] = value
+        settings["num_return_sequences"] = value
+        if isinstance(giotto_cfg, dict):
+            generation_cfg = giotto_cfg.get("generation")
+            if not isinstance(generation_cfg, dict):
+                generation_cfg = {}
+                giotto_cfg["generation"] = generation_cfg
+            generation_cfg["beam_size"] = value
+
+    if giotto_enabled:
+        try:
+            configured_retries = int(giotto_cfg.get("oom_retries", GiottoSettings.from_model_settings(mc.settings).oom_retries) or 0)
+        except Exception:
+            configured_retries = 0
+        initial_batch = _current_eval_batch_size()
+        initial_beams = _current_beam_size()
+        batch_retries = int(math.ceil(math.log2(max(1, initial_batch)))) if initial_batch > 1 else 0
+        beam_retries = int(math.ceil(math.log2(max(1.0, initial_beams / 2.0)))) if initial_beams > 2 else 0
+        max_attempts = max(1, max(configured_retries, batch_retries + beam_retries) + 1)
+    else:
+        max_attempts = 1
+
+    for attempt_idx in range(max_attempts):
+        try:
+            result = predict_distributed(model_for_run, inf_payload, list(inf_payload.keys()), settings)
+            _safe_gpu_clear()
+            return result
+        except Exception as e:
+            if not (giotto_enabled and _is_oom_like_error(e) and attempt_idx < max_attempts - 1):
+                msg = f"Inference failed for {mc.model_basename}: {e}"
+                print(f"🔴 {msg}", file=sys.stderr)
+                traceback.print_exc(file=sys.stderr)
+                _safe_gpu_clear()
+                return {}
+
+            batch_size = _current_eval_batch_size()
+            beam_size = _current_beam_size()
+            if batch_size > 1:
+                next_batch = max(1, batch_size // 2)
+                _set_eval_batch_size(next_batch)
+                print(
+                    f"[Giotto] OOM during inference for {mc.model_basename}; "
+                    f"retrying with eval_batch_size={next_batch}.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            elif beam_size > 2:
+                next_beams = max(2, beam_size // 2)
+                _set_beam_size(next_beams)
+                print(
+                    f"[Giotto] OOM during inference for {mc.model_basename}; "
+                    f"retrying with beam_size={next_beams}.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            else:
+                msg = f"Inference failed for {mc.model_basename}: {e}"
+                print(f"🔴 {msg}", file=sys.stderr)
+                traceback.print_exc(file=sys.stderr)
+                _safe_gpu_clear()
+                return {}
+            _safe_gpu_clear()
+    _safe_gpu_clear()
+    return {}
 
 
 def _postprocess_and_aggregate(
