@@ -605,6 +605,10 @@ def _build_giotto_inference_overrides(settings: GiottoSettings) -> dict[str, Any
         "max_input_length": settings.max_input_length,
         "max_target_length": settings.max_target_length,
         "max_generation_length": settings.max_generation_length,
+        "use_dynamic_batching": settings.use_dynamic_batching,
+        "max_tokens_per_batch": settings.max_tokens_per_batch,
+        "dynamic_max_batch_size": settings.dynamic_max_batch_size,
+        "giotto_oom_backoff_factor": settings.dynamic_oom_backoff_factor,
         "num_beams": settings.generation_beam_size,
         "num_return_sequences": settings.generation_beam_size,
         "force_single_worker": settings.force_single_worker,
@@ -625,6 +629,10 @@ def _build_giotto_inference_overrides(settings: GiottoSettings) -> dict[str, Any
                 "num_views": settings.generation_num_views,
                 "beam_size": settings.generation_beam_size,
                 "traversal": settings.generation_traversal,
+                "use_dynamic_batching": settings.use_dynamic_batching,
+                "max_tokens_per_batch": settings.max_tokens_per_batch,
+                "max_batch_size": settings.dynamic_max_batch_size,
+                "oom_backoff_factor": settings.dynamic_oom_backoff_factor,
             },
             "ttt": {
                 "use_all_d4": settings.ttt_use_all_d4,
@@ -636,9 +644,61 @@ def _build_giotto_inference_overrides(settings: GiottoSettings) -> dict[str, Any
                 "use_d4": settings.scoring_use_d4,
                 "traversals": list(settings.scoring_traversals),
                 "candidate_limit": settings.scoring_candidate_limit,
+                "batch_size": settings.scoring_batch_size,
+                "max_tokens_per_batch": settings.scoring_max_tokens_per_batch,
+                "oom_backoff_factor": settings.scoring_oom_backoff_factor,
             },
         },
     }
+
+
+def _iter_prediction_augments(raw_pred: dict[str, Any]) -> list[dict[str, Any]]:
+    augments: list[dict[str, Any]] = []
+    if not isinstance(raw_pred, dict):
+        return augments
+    for predictions in raw_pred.values():
+        if isinstance(predictions, dict):
+            augments.append(predictions)
+            continue
+        if isinstance(predictions, list):
+            augments.extend(item for item in predictions if isinstance(item, dict))
+    return augments
+
+
+def _extract_giotto_dynamic_batching_adjustment(raw_pred: dict[str, Any]) -> dict[str, int] | None:
+    token_budgets: list[int] = []
+    max_batch_sizes: list[int] = []
+    oom_count = 0
+    for augment in _iter_prediction_augments(raw_pred):
+        metadata_items: list[dict[str, Any]] = []
+        direct = augment.get("giotto_dynamic_batching")
+        if isinstance(direct, dict):
+            metadata_items.append(direct)
+        candidate_metadata = augment.get("predecoded_candidate_metadata")
+        if isinstance(candidate_metadata, list):
+            metadata_items.extend(
+                item.get("giotto_dynamic_batching")
+                for item in candidate_metadata
+                if isinstance(item, dict) and isinstance(item.get("giotto_dynamic_batching"), dict)
+            )
+        for metadata in metadata_items:
+            token_budget = _coerce_int_value(metadata.get("effective_max_tokens_per_batch"))
+            if token_budget is not None and token_budget > 0:
+                token_budgets.append(int(token_budget))
+            max_batch_size = _coerce_int_value(metadata.get("effective_max_batch_size"))
+            if max_batch_size is not None and max_batch_size > 0:
+                max_batch_sizes.append(int(max_batch_size))
+            item_oom_count = _coerce_int_value(metadata.get("oom_count"))
+            if item_oom_count is not None and item_oom_count > 0:
+                oom_count += int(item_oom_count)
+    if not token_budgets and not max_batch_sizes:
+        return None
+    adjustment: dict[str, int] = {"oom_count": oom_count}
+    if token_budgets:
+        adjustment["max_tokens_per_batch"] = min(token_budgets)
+    if max_batch_sizes:
+        adjustment["max_batch_size"] = min(max_batch_sizes)
+    return adjustment
 
 
 def _limit_giotto_ttt_items(
@@ -6216,6 +6276,8 @@ def _run_giotto_mode(
     model_deadline = getattr(runtime, "current_model_deadline", None)
     gpu_memory_gb = _detect_total_gpu_memory_gb()
     last_budget_signature: tuple[str, int, int, tuple[str, ...], tuple[str, ...]] | None = None
+    dynamic_token_budget_override: int | None = None
+    dynamic_max_batch_override: int | None = None
     stop_after_run = False
 
     for run_num in range(mc.self_ensemble_runs):
@@ -6292,11 +6354,37 @@ def _run_giotto_mode(
                 tasks_remaining=tasks_remaining,
                 gpu_memory_gb=gpu_memory_gb,
             )
+            if task_settings.use_dynamic_batching:
+                adjusted_tokens = task_settings.max_tokens_per_batch
+                adjusted_max_batch = task_settings.dynamic_max_batch_size
+                if dynamic_token_budget_override is not None and dynamic_token_budget_override > 0:
+                    adjusted_tokens = (
+                        min(adjusted_tokens, dynamic_token_budget_override)
+                        if adjusted_tokens > 0
+                        else dynamic_token_budget_override
+                    )
+                if dynamic_max_batch_override is not None and dynamic_max_batch_override > 0:
+                    adjusted_max_batch = (
+                        min(adjusted_max_batch, dynamic_max_batch_override)
+                        if adjusted_max_batch > 0
+                        else dynamic_max_batch_override
+                    )
+                if (
+                    adjusted_tokens != task_settings.max_tokens_per_batch
+                    or adjusted_max_batch != task_settings.dynamic_max_batch_size
+                ):
+                    task_settings = replace(
+                        task_settings,
+                        max_tokens_per_batch=adjusted_tokens,
+                        dynamic_max_batch_size=adjusted_max_batch,
+                    )
             budget_signature = (
                 str(budget_info.get("profile", "base")),
                 int(task_settings.ttt_train_epochs),
                 int(task_settings.generation_num_views),
                 int(task_settings.generation_beam_size),
+                int(task_settings.max_tokens_per_batch),
+                int(task_settings.dynamic_max_batch_size),
                 int(task_settings.ttt_max_items),
                 int(task_settings.scoring_candidate_limit),
                 bool(task_settings.scoring_use_d4),
@@ -6316,6 +6404,9 @@ def _run_giotto_mode(
                     f"colors={task_settings.ttt_color_permutations} reorders={task_settings.ttt_demo_reorders} "
                     f"max_items={task_settings.ttt_max_items or 'all'} skip_ttt={task_settings.skip_task_ttt} | "
                     f"views={task_settings.generation_num_views} | beam={task_settings.generation_beam_size} | "
+                    f"dynamic_batching={task_settings.use_dynamic_batching} "
+                    f"tokens={task_settings.max_tokens_per_batch or 'off'} "
+                    f"max_batch={task_settings.dynamic_max_batch_size or 'off'} | "
                     f"score d4={task_settings.scoring_use_d4} limit={task_settings.scoring_candidate_limit or 'all'} "
                     f"traversals={','.join(task_settings.scoring_traversals)}"
                 )
@@ -6472,6 +6563,32 @@ def _run_giotto_mode(
                         settings_override=inference_overrides,
                         runtime_budget_seconds=inference_runtime_budget,
                     )
+                    dynamic_adjustment = _extract_giotto_dynamic_batching_adjustment(raw_pred)
+                    if (
+                        task_settings.use_dynamic_batching
+                        and dynamic_adjustment
+                        and int(dynamic_adjustment.get("oom_count", 0) or 0) > 0
+                    ):
+                        adjusted = False
+                        new_token_budget = dynamic_adjustment.get("max_tokens_per_batch")
+                        if new_token_budget and (
+                            dynamic_token_budget_override is None or new_token_budget < dynamic_token_budget_override
+                        ):
+                            dynamic_token_budget_override = int(new_token_budget)
+                            adjusted = True
+                        new_max_batch = dynamic_adjustment.get("max_batch_size")
+                        if new_max_batch and (
+                            dynamic_max_batch_override is None or new_max_batch < dynamic_max_batch_override
+                        ):
+                            dynamic_max_batch_override = int(new_max_batch)
+                            adjusted = True
+                        if adjusted:
+                            print(
+                                "[Giotto] Dynamic batching carry-forward after OOM: "
+                                f"max_tokens_per_batch={dynamic_token_budget_override or 'unset'}, "
+                                f"max_batch_size={dynamic_max_batch_override or 'unset'}",
+                                flush=True,
+                            )
                 _accumulate_ttrl_candidates_for_raw_pred(state, model_path=mc.model_path, raw_pred=raw_pred)
                 delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
                 for key in ("raw_outputs", "parsed_outputs", "valid_outputs"):
@@ -7455,6 +7572,85 @@ def _infer_for_payload(
     giotto_cfg = settings.get("giotto") if isinstance(settings.get("giotto"), dict) else {}
     giotto_enabled = bool(settings.get("giotto_enabled") or giotto_cfg.get("enabled"))
 
+    def _giotto_generation_cfg() -> dict[str, Any]:
+        if not isinstance(giotto_cfg, dict):
+            return {}
+        generation_cfg = giotto_cfg.get("generation")
+        if not isinstance(generation_cfg, dict):
+            generation_cfg = {}
+            giotto_cfg["generation"] = generation_cfg
+        return generation_cfg
+
+    def _dynamic_batching_enabled() -> bool:
+        generation_cfg = _giotto_generation_cfg()
+        return bool(
+            settings.get("use_dynamic_batching")
+            or giotto_cfg.get("use_dynamic_batching")
+            or generation_cfg.get("use_dynamic_batching")
+        )
+
+    def _current_dynamic_token_budget() -> int:
+        generation_cfg = _giotto_generation_cfg()
+        for value in (
+            generation_cfg.get("max_tokens_per_batch"),
+            giotto_cfg.get("max_tokens_per_batch"),
+            settings.get("max_tokens_per_batch"),
+        ):
+            parsed = _coerce_int_value(value)
+            if parsed is not None and parsed > 0:
+                return int(parsed)
+        return 0
+
+    def _current_dynamic_max_batch_size() -> int:
+        generation_cfg = _giotto_generation_cfg()
+        for value in (
+            generation_cfg.get("max_batch_size"),
+            giotto_cfg.get("dynamic_max_batch_size"),
+            giotto_cfg.get("max_batch_size"),
+            settings.get("dynamic_max_batch_size"),
+            settings.get("giotto_max_batch_size"),
+        ):
+            parsed = _coerce_int_value(value)
+            if parsed is not None and parsed > 0:
+                return int(parsed)
+        return 0
+
+    def _dynamic_oom_backoff_factor() -> float:
+        generation_cfg = _giotto_generation_cfg()
+        for value in (
+            generation_cfg.get("oom_backoff_factor"),
+            giotto_cfg.get("oom_backoff_factor"),
+            settings.get("giotto_oom_backoff_factor"),
+            settings.get("oom_backoff_factor"),
+        ):
+            parsed = _coerce_float_value(value)
+            if parsed is not None:
+                return min(0.99, max(0.1, float(parsed)))
+        return 0.9
+
+    def _backoff_int(value: int, factor: float) -> int:
+        value = max(1, int(value or 0))
+        if value <= 1:
+            return value
+        reduced = int(math.floor(float(value) * float(factor)))
+        if reduced >= value:
+            reduced = value - 1
+        return max(1, reduced)
+
+    def _set_dynamic_batching_budget(*, token_budget: int | None = None, max_batch_size: int | None = None) -> None:
+        generation_cfg = _giotto_generation_cfg()
+        if token_budget is not None and token_budget > 0:
+            token_budget = int(token_budget)
+            settings["max_tokens_per_batch"] = token_budget
+            giotto_cfg["max_tokens_per_batch"] = token_budget
+            generation_cfg["max_tokens_per_batch"] = token_budget
+        if max_batch_size is not None and max_batch_size > 0:
+            max_batch_size = int(max_batch_size)
+            settings["dynamic_max_batch_size"] = max_batch_size
+            giotto_cfg["dynamic_max_batch_size"] = max_batch_size
+            giotto_cfg["max_batch_size"] = max_batch_size
+            generation_cfg["max_batch_size"] = max_batch_size
+
     def _current_eval_batch_size() -> int:
         for key in ("giotto_eval_batch_size", "eval_batch_size", "batch_size"):
             try:
@@ -7501,9 +7697,35 @@ def _infer_for_payload(
     else:
         max_attempts = 1
 
+    if giotto_enabled and _dynamic_batching_enabled():
+        _set_dynamic_batching_budget(
+            token_budget=_current_dynamic_token_budget(),
+            max_batch_size=_current_dynamic_max_batch_size(),
+        )
+
+    dynamic_parent_oom_count = 0
     for attempt_idx in range(max_attempts):
         try:
             result = predict_distributed(model_for_run, inf_payload, list(inf_payload.keys()), settings)
+            if giotto_enabled and dynamic_parent_oom_count > 0:
+                token_budget = _current_dynamic_token_budget()
+                max_batch_size = _current_dynamic_max_batch_size()
+                factor = _dynamic_oom_backoff_factor()
+                for augment in _iter_prediction_augments(result):
+                    metadata = augment.get("giotto_dynamic_batching")
+                    if not isinstance(metadata, dict):
+                        metadata = {"enabled": _dynamic_batching_enabled()}
+                    metadata["effective_max_tokens_per_batch"] = token_budget
+                    metadata["effective_max_batch_size"] = max_batch_size
+                    metadata["oom_backoff_factor"] = factor
+                    metadata["parent_oom_count"] = int(metadata.get("parent_oom_count", 0) or 0) + dynamic_parent_oom_count
+                    metadata["oom_count"] = int(metadata.get("oom_count", 0) or 0) + dynamic_parent_oom_count
+                    augment["giotto_dynamic_batching"] = metadata
+                    candidate_metadata = augment.get("predecoded_candidate_metadata")
+                    if isinstance(candidate_metadata, list):
+                        for item in candidate_metadata:
+                            if isinstance(item, dict):
+                                item["giotto_dynamic_batching"] = dict(metadata)
             _safe_gpu_clear()
             return result
         except Exception as e:
@@ -7516,7 +7738,35 @@ def _infer_for_payload(
 
             batch_size = _current_eval_batch_size()
             beam_size = _current_beam_size()
-            if batch_size > 1:
+            dynamic_token_budget = _current_dynamic_token_budget()
+            dynamic_max_batch_size = _current_dynamic_max_batch_size()
+            if _dynamic_batching_enabled() and (dynamic_token_budget > 1 or dynamic_max_batch_size > 1):
+                factor = _dynamic_oom_backoff_factor()
+                token_budget = dynamic_token_budget
+                max_batch_size = dynamic_max_batch_size
+                next_token_budget = _backoff_int(token_budget, factor) if token_budget > 1 else token_budget
+                next_max_batch_size = _backoff_int(max_batch_size, factor) if max_batch_size > 1 else max_batch_size
+                if next_token_budget != token_budget or next_max_batch_size != max_batch_size:
+                    _set_dynamic_batching_budget(
+                        token_budget=next_token_budget,
+                        max_batch_size=next_max_batch_size,
+                    )
+                    print(
+                        f"[Giotto] OOM during inference for {mc.model_basename}; "
+                        f"retrying with max_tokens_per_batch={next_token_budget or 'unset'} "
+                        f"and max_batch_size={next_max_batch_size or 'unset'} "
+                        f"(backoff_factor={factor:.3g}).",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    dynamic_parent_oom_count += 1
+                else:
+                    msg = f"Inference failed for {mc.model_basename}: {e}"
+                    print(f"🔴 {msg}", file=sys.stderr)
+                    traceback.print_exc(file=sys.stderr)
+                    _safe_gpu_clear()
+                    return {}
+            elif batch_size > 1:
                 next_batch = max(1, batch_size // 2)
                 _set_eval_batch_size(next_batch)
                 print(
