@@ -88,7 +88,7 @@ def _same_shape_pixel_similarity(a: list[list[int]], b: list[list[int]]) -> floa
 
 
 def _rank_pct(values: list[tuple[float, int]]) -> dict[int, float]:
-    """Return 0-best percentile ranks for row indices."""
+    """Return percentile ranks where 1.0 is highest and 0.0 is lowest."""
     if not values:
         return {}
     ordered = sorted(values, key=lambda item: (item[0], item[1]))
@@ -100,7 +100,7 @@ def _rank_pct(values: list[tuple[float, int]]) -> dict[int, float]:
         j = i + 1
         while j < len(ordered) and ordered[j][0] == ordered[i][0]:
             j += 1
-        pct = ((i + j - 2) / 2.0) / (len(ordered) - 1)
+        pct = ((i + j - 1) / 2.0) / (len(ordered) - 1)
         for _value, idx in ordered[i:j]:
             out[idx] = pct
         i = j

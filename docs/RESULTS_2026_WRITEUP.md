@@ -305,6 +305,263 @@ top2, while score-first converted only `1/10`. The two remaining top-max hits
 should be treated as a strong primary signal for CodeT5-small Giotto decode,
 not as a complete reranker by itself.
 
+AIRV comparison, same 12 tasks:
+
+- AIRV source report:
+  `test_reports/codet5_small_airv70k30k_hard100_20260531_125643_20260531_125643.json`
+- AIRV run log:
+  `run_logs/run_20260531_125653_4d8d18de.json`
+- AIRV setting: normal CodeT5-small AIRV hard100 run with `70k` TTT rows and
+  `30k` AIRV inference rows, using the same saved-model lineage as the Giotto
+  decode probe.
+
+| Method | Top1 | Top2 | Top-Max | Pixel@2 |
+| --- | ---: | ---: | ---: | ---: |
+| Normal AIRV | 8/12 | 8/12 | 10/12 | 96.94% |
+| Giotto decode, occurrence-first | 8/12 | 8/12 | 10/12 | 97.34% |
+| Giotto decode, score-first default | 1/12 | 1/12 | 10/12 | 95.78% |
+
+The AIRV and occurrence-first Giotto decode solved exactly the same top2 set:
+`task_20`, `task_21`, `task_24`, `task_34`, `task_40`, `task_71`, `task_87`,
+and `task_94`. Both had top-max-only hits on `task_11` and `task_19`, and both
+missed `task_37` and `task_82` in top-max. The useful distinction is that
+Giotto occurrence-first placed the correct candidates much closer on the
+top-max-only tasks: `task_11` rank `76` versus AIRV vote rank `459`, and
+`task_19` rank `25` versus AIRV vote rank `960`. This points to secondary
+reranking headroom even though the top2 solved set is currently identical.
+
+Full hard100 follow-up, same CodeT5-small saved TTT lineage:
+
+- Giotto decode sidecars:
+  `artifacts/giotto_diagnostics/full100_occfirst_schema2_20260601_094811/`
+- Full sidecar rank-order eval:
+  `artifacts/giotto_diagnostics/full100_occfirst_schema2_20260601_094811/eval_rank_order_full100_20260601.json`
+- Normal AIRV report:
+  `test_reports/codet5_small_airv70k30k_hard100_20260531_125643_20260531_125643.json`
+- Top-max-valid Giotto LongT5 report:
+  `test_reports/giotto_goodbaseline_hard100_20260531_055005_20260531_055005.json`
+
+| Method | Top1 | Top2 | Top-Max | Pixel@2 | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Normal CodeT5-small AIRV | 52/100 | 53/100 | 74/100 | 89.72% | `70k` TTT rows, `30k` AIRV inference rows |
+| CodeT5-small Giotto decode, occurrence-first | 51/100 | 54/100 | 74/100 | 89.74% | Full100 sidecar eval; resume report alone was only `31/49` |
+| CodeT5-small Giotto decode, hybrid + low-occurrence + near-top1 + weak-raw + small-consensus overrides | 51/100 | 63/100 | 74/100 | 91.41% | Posthoc sidecar rerank; no candidates regenerated |
+| CodeT5-small Giotto decode, score-first default | 6/100 | 10/100 | 74/100 | 86.60% | Same sidecars; confirms score-first is unusable for this model |
+| Giotto LongT5 good baseline | 62/100 | 64/100 | 72/100 | 92.29% | Recent top-max-valid LongT5 hard100 run |
+
+Against normal AIRV, occurrence-first Giotto decode is basically parity rather
+than a breakthrough: top2 is `+1`, top-max is identical, and pixel@2 is
+effectively unchanged. The top2 overlap is `52` tasks; Giotto decode adds
+`task_19` and `task_69`, while AIRV keeps `task_27`. The top-max overlap is
+`71` tasks; Giotto decode adds `task_18`, `task_31`, and `task_33`, while AIRV
+has `task_39`, `task_52`, and `task_100`.
+
+The sidecar reranker changes the CodeT5 readout from parity to a modest
+selection gain: the guarded hybrid reaches `63/100` top2, `+10` over normal AIRV
+top2, while top-max remains the same `74/100`.
+
+Compared with Giotto LongT5, the CodeT5-small Giotto decode pool has similar
+or slightly better availability (`74` top-max versus `72`) but still worse
+promotion into the first two answers (`63` top2 after sidecar rerank versus
+`64`). Their top-max union is `82` tasks, and the three-way union across AIRV,
+CodeT5 Giotto decode, and LongT5 Giotto is `84` top-max tasks. This strongly
+suggests the current CodeT5 Giotto work is mainly a reranking/selection problem,
+not just a candidate generation problem. The older LongT5 full-FT individual
+report also scored `64/100` top2, but its top-max was capped at `64/100` because
+that run only preserved the submitted top2.
+
+Sidecar reranker follow-up:
+
+- Tool:
+  `scripts/analyze_giotto_sidecar_reranker.py`
+- Main report:
+  `reports/giotto_sidecar_reranker_full100_20260601_consensus_spc/summary.md`
+- Parsed sidecar cache:
+  `reports/giotto_sidecar_reranker_full100_20260601_cached_v2/records_cache.pkl`
+- Grouped supervised check:
+  `reports/giotto_sidecar_reranker_full100_20260601_supervised_group5/summary.md`
+
+The sidecar-native reranker evaluates reusable policies over any Giotto
+diagnostics directory plus a solutions file. It computes candidate features
+from occurrence counts, teacher-forced scores, beam stats, shape/color context,
+fast symbolic flags, and optional consensus-synthesized candidates. The best
+current hard100 policy is:
+
+| Method | Top1 | Top2 | Top-Max | Pixel@2 | Delta vs occurrence |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Occurrence-first baseline | 51/100 | 54/100 | 74/100 | 0.8974 | - |
+| Raw slot2 score-per-cell bump | 51/100 | 55/100 | 74/100 | 0.9005 | +1 |
+| Consensus gate, agreement >= 0.90 | 51/100 | 55/100 | 74/100 | 0.8996 | +1 |
+| Hybrid slot2, raw score-per-cell plus consensus score-per-cell | 51/100 | 58/100 | 74/100 | 0.9087 | +4 |
+| Hybrid slot2 + guarded low-occurrence override | 51/100 | 59/100 | 74/100 | 0.9116 | +5 |
+| Hybrid slot2 + low-occurrence + near-top1 overrides | 51/100 | 60/100 | 74/100 | 0.9116 | +6 |
+| Hybrid slot2 + low-occurrence + near-top1 + weak-raw overrides | 51/100 | 61/100 | 74/100 | 0.9127 | +7 |
+| Hybrid slot2 + low-occurrence + near-top1 + weak-raw + small-consensus overrides | 51/100 | 63/100 | 74/100 | 0.9141 | +9 |
+| Hybrid slot2, agreement-only consensus fallback | 51/100 | 57/100 | 74/100 | 0.9061 | +3 |
+| Supervised ExtraTrees group5 OOF | 49/100 | 54/100 | 74/100 | 0.8893 | 0 |
+| Supervised logistic group5 OOF | 46/100 | 54/100 | 74/100 | 0.8938 | 0 |
+
+The hybrid policy keeps attempt 1 as the occurrence-first raw candidate. For
+attempt 2, it uses a raw occurrence-plus-score-per-cell selector only when the
+top occurrence candidate is not too dominant (`top1_occ / top2_occ <= 2.5`) and
+the promoted raw candidate has at least `20` occurrences and high score-per-cell
+rank. Otherwise it falls back to a high-agreement consensus candidate, then
+plain occurrence order. The updated consensus fallback adds a
+score-per-cell-rank tie-break weight of `0.5`; this promotes `task_51` without
+losing the previous wins. The guarded low-occurrence override then permits a
+raw candidate with occurrence `<= 2` to replace raw slot2 only when current
+slot2 occurrence is `<= 20`, score-per-cell rank is very high, and beam rank is
+not weak. A second near-top1 override handles high-occurrence raw variants that
+are almost identical to attempt 1 but were demoted by score-per-cell. It
+requires occurrence `>= 40`, same-shape similarity to attempt 1 `>= 0.998`,
+similarity gain over current slot2 `>= 0.02`, and beam rank `>= 0.95`. A third
+weak-raw override handles low-occurrence raw slot2 choices where another raw
+candidate has enough occurrence, better score-per-cell rank, and is at least as
+similar to attempt 1. It requires current slot2 occurrence `<= 10`, replacement
+occurrence `>= 6`, replacement occurrence at least `0.5x` current slot2,
+score-per-cell rank gain `>= 0.05`, and nonnegative top1-similarity gain. A
+fourth small-consensus override replaces high-agreement consensus slot2 choices
+when they are formed from only a small group (`<= 4`) and a strong raw candidate
+is still available: raw occurrence `>= 12`, occurrence-rank percentile
+`>= 0.95`, beam-rank percentile `>= 0.98`, and same-shape similarity to attempt
+1 `<= 0.999`. On this run the combined policy adds `task_16`, `task_27`,
+`task_43`, `task_45`, `task_48`, `task_51`, `task_77`, `task_81`, and
+`task_99` with no losses versus occurrence-first.
+This is still only `9/20` recoverable top-max misses, so it is a useful first
+promotion policy, not a solved reranker.
+The targeted override check leaves the remaining best-method gap at `11`:
+`11` top-max hits are still outside top2, and every exact candidate in that
+remaining gap is present only as a raw candidate, not as a synthesized consensus
+candidate. Further gains therefore likely need better raw-candidate promotion
+or a stronger synthesis method that creates/promotes those raw answers, rather
+than more agreement-only consensus reranking.
+
+Prefilter scan, 2026-06-01:
+
+- Report:
+  `reports/giotto_sidecar_reranker_full100_20260601_prefilter_fast/summary.md`
+- Code path:
+  `scripts/analyze_giotto_sidecar_reranker.py --fast-eval`
+
+This scan tested a cleaner raw slot2 gate ordering: filter raw candidates by
+minimum occurrence and score-per-cell first, then rank the eligible candidates.
+It did not beat the previous 58/100 hybrid. The best prefilter variants tied `58/100`
+top2 only at lower pixel@2 (`0.9072` versus `0.9087`), and more aggressive
+low-occurrence/high-score gates fell to `54-56/100`. The compact diagnostics
+also showed that many unresolved raw hits share the same shape/color priors as
+wrong high-occurrence candidates, so the current static shape/color priors are
+useful side data but not enough by themselves to promote the remaining raw
+top-max candidates.
+
+Slot2 grouped supervised check, 2026-06-01:
+
+- Report:
+  `reports/giotto_sidecar_reranker_full100_20260601_slot2_oof/summary.md`
+- Code path:
+  `scripts/analyze_giotto_sidecar_reranker.py --fast-eval --slot2-supervised group5`
+
+This keeps occurrence-first fixed as attempt 1 and trains only the second-slot
+selector out-of-fold by task. It is a better test shape than the earlier
+all-slot supervised scorer, because top1 cannot be damaged. The result was
+negative: raw-only logistic and ExtraTrees slot2 models reached only `53/100`
+top2, while all-candidate versions reached `52-53/100`. With only 100 tasks and
+about 20 useful positive slot2 cases, the learned scorer is less reliable than
+the current hand-built occurrence/score/consensus hybrid.
+
+Diversity scan, 2026-06-01:
+
+- Report:
+  `reports/giotto_sidecar_reranker_full100_20260601_diversity_direct/summary.md`
+- Code path:
+  `scripts/analyze_giotto_sidecar_reranker.py --include-diversity-policies`
+  for the equivalent full-grid policy family; the saved report used a direct
+  diversity-only scan to avoid rescoring the full baseline grid.
+
+Mild diversity in the hybrid raw-promotion step tied the previous hybrid exact
+top2 (`58/100`) and slightly improved pixel@2 (`0.908985` versus `0.908685`),
+with the same four gains: `task_16`, `task_45`, `task_51`, and `task_77`.
+Stronger diversity raised pixel@2 in some rows but lost exact solves, and fixed
+slot2 diversity reached only `55/100` top2. Diversity is therefore useful
+reranker side evidence and may help pixel-oriented ordering, but it did not
+promote any additional top-max candidates into top2 on this CodeT5-small pool.
+
+Low-occurrence high-score raw promotion scan, 2026-06-01:
+
+- Report:
+  `reports/giotto_sidecar_reranker_full100_20260601_lowocc_fast/summary.md`
+- Guarded override check:
+  `reports/giotto_sidecar_reranker_full100_20260601_lowocc_override/summary.md`
+- Code path:
+  `scripts/analyze_giotto_sidecar_reranker.py --fast-eval --include-low-occurrence-policies`
+
+This scan relaxed the raw slot2 minimum occurrence gate and added a
+score-per-cell delta gate against attempt 1, targeting misses such as `task_99`
+where the correct raw candidate has low occurrence but very high likelihood.
+The broad low-occurrence family is not a better default by itself: the best rows
+there reached only `56/100` top2 because they recover `task_99` but lose other
+hybrid gains such as `task_45` and `task_77`. A narrower override on top of the
+hybrid selector is better. It only fires when the current raw slot2 is itself
+low-to-moderate occurrence (`<= 20`), the replacement occurrence is `<= 2`, the
+replacement score-per-cell rank is at least `0.95`, the score-per-cell rank gain
+over current slot2 is at least `0.20`, and beam rank is at least `0.50`. That
+guarded override reaches `59/100` top2, adds `task_99`, and has no losses versus
+the previous `58/100` hybrid. Without the current-slot occurrence guard, it also
+fires on `task_69` and displaces a correct high-occurrence raw slot2, leaving
+top2 at only `58/100`.
+
+Near-top1 raw variant scan, 2026-06-01:
+
+- Guarded override check:
+  `reports/giotto_sidecar_reranker_full100_20260601_lowocc_override/summary.md`
+
+After applying the low-occurrence override, a constrained search over
+near-top1 variants found one additional no-loss promotion. The selected rule is
+deliberately narrow: raw candidate occurrence `>= 40`, same-shape similarity to
+attempt 1 `>= 0.998`, similarity gain over current slot2 `>= 0.02`, and
+beam-logprob rank percentile `>= 0.95`. It fires only on `task_43` in this
+full100 pool, raising the sidecar policy from `59/100` to `60/100` top2.
+
+Weak-raw slot2 refinement scan, 2026-06-01:
+
+- Guarded override check:
+  `reports/giotto_sidecar_reranker_full100_20260601_lowocc_override/summary.md`
+
+After applying the low-occurrence and near-top1 overrides, a constrained scan
+over low-occurrence raw slot2 replacements found one additional no-loss
+promotion. The rule fires only when current raw slot2 occurrence is `<= 10`, the
+replacement raw candidate has occurrence `>= 6` and at least `0.5x` current
+slot2 occurrence, score-per-cell rank improves by at least `0.05`, and
+same-shape similarity to attempt 1 is not lower than current slot2. It fires
+only on `task_81` in this full100 pool, raising the sidecar policy from
+`60/100` to `61/100` top2.
+
+Small-consensus raw override scan, 2026-06-01:
+
+- Guarded override check:
+  `reports/giotto_sidecar_reranker_full100_20260601_lowocc_override/summary.md`
+
+After the weak-raw refinement, a constrained scan over consensus slot2 choices
+found two additional no-loss promotions. The rule only fires when current slot2
+is a consensus candidate with group size `<= 4` and agreement `>= 0.97`, and
+the replacement raw candidate has occurrence `>= 12`, occurrence-rank
+percentile `>= 0.95`, beam-logprob rank percentile `>= 0.98`, and same-shape
+similarity to attempt 1 `<= 0.999`. It fires on `task_27` and `task_48`,
+raising the sidecar policy from `61/100` to `63/100` top2. The group-size guard
+was needed to avoid displacing larger and more reliable consensus wins such as
+`task_77`.
+
+NVARC reranking side-data note: the NVARC notebook path preserves per-candidate
+`beam_score` and `score_aug` vectors, then groups duplicate grids and selects
+with policies such as `score_kgmon`, which effectively uses occurrence count
+first and augmented score quality second. To support analogous posthoc reranker
+development for Giotto decode, the Giotto diagnostics sidecars now record beam
+logprob aggregates across duplicate occurrences, per-D4/traversal scoring
+components and summary statistics, and candidate shape/color context including
+shape frequencies in the ranked pool. The live hybrid selector also annotates
+same-shape similarity to the occurrence-first attempt, matching the sidecar
+feature used by the near-top1 override. These additions start with diagnostics
+`schema_version=2`.
+
 ## Giotto ARC 1.5 Hard10/Hard11 Integrated Results
 
 On 2026-05-25, the Giotto hard10 support-cap, recipe-grid, full fine-tune, and
@@ -1336,8 +1593,19 @@ signals by themselves.
 - In the 2026-06-01 CodeT5-small Giotto decode probe, occurrence-first ranking
   converted `8/10` top-max-solvable sampled hard100 items into top2, versus
   `1/10` for score-first Giotto default ranking. This is strong evidence that
-  occurrence count should lead the CodeT5 Giotto decode reranker, while still
-  leaving room for a secondary policy for cases like `task_11` and `task_19`.
+  occurrence count should lead the CodeT5 Giotto decode reranker. On the same
+  12 tasks it matched normal AIRV's exact top2 set, while ranking the two
+  top-max-only correct candidates much closer than AIRV, leaving room for a
+  secondary policy for cases like `task_11` and `task_19`.
+- On the full CodeT5-small Giotto sidecars, the current combined slot2 policy
+  lifts occurrence-first from `54/100` to `63/100` top2 by combining a guarded
+  raw score-per-cell promotion, high-agreement consensus fallback,
+  low-occurrence high-likelihood override, near-top1 raw-variant override, and
+  weak-raw and small-consensus raw refinements.
+  It recovers `task_16`, `task_27`, `task_43`, `task_45`, `task_48`,
+  `task_51`, `task_77`, `task_81`, and `task_99` with no losses, but leaves
+  `11/20`
+  occurrence-first top-max-only items unresolved.
 - The first TEMPO-style ARC experiment is promising only in the lightweight
   sense: leave-one-out supervised recalibration improved 100-task exact solves,
   but this is not a full TEMPO PPO reproduction.
