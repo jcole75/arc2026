@@ -753,6 +753,54 @@ def _rank_indices(
     return [idx for _key, idx in scored]
 
 
+def _slot1_guard_allows(
+    first: CandidateRow,
+    candidate: CandidateRow,
+    *,
+    occurrence_rank: int,
+    policy: dict[str, Any],
+) -> bool:
+    max_occurrence_rank = int(policy.get("slot1_max_occurrence_rank", 10**9) or 10**9)
+    if occurrence_rank > max_occurrence_rank:
+        return False
+
+    occurrence = candidate.features.get("occurrence_count", 0.0)
+    first_occurrence = first.features.get("occurrence_count", 0.0)
+    if occurrence < float(policy.get("slot1_min_occurrence", 0.0) or 0.0):
+        return False
+    if candidate.features.get("occurrence_count_rankpct", 0.0) < float(
+        policy.get("slot1_min_occurrence_rankpct", 0.0) or 0.0
+    ):
+        return False
+    if first_occurrence / max(1.0, occurrence) > float(policy.get("slot1_max_occ_ratio", 10**9) or 10**9):
+        return False
+
+    score_pct = candidate.features.get("score_per_cell_rankpct", 0.0)
+    first_score_pct = first.features.get("score_per_cell_rankpct", 0.0)
+    if score_pct < float(policy.get("slot1_min_score_per_cell_rankpct", 0.0) or 0.0):
+        return False
+    if score_pct - first_score_pct < float(policy.get("slot1_min_score_per_cell_delta", -10**9) or -10**9):
+        return False
+    if first_score_pct > float(policy.get("slot1_first_max_score_per_cell_rankpct", 1.0) or 1.0):
+        return False
+
+    beam_pct = candidate.features.get("beam_logprob_rankpct", 0.0)
+    first_beam_pct = first.features.get("beam_logprob_rankpct", 0.0)
+    if beam_pct < float(policy.get("slot1_min_beam_rankpct", 0.0) or 0.0):
+        return False
+    if beam_pct - first_beam_pct < float(policy.get("slot1_min_beam_delta", -10**9) or -10**9):
+        return False
+
+    similarity = candidate.features.get("same_shape_top1_sim", 0.0)
+    if similarity < float(policy.get("slot1_min_similarity_to_top1", 0.0) or 0.0):
+        return False
+    if similarity > float(policy.get("slot1_max_similarity_to_top1", 1.0) or 1.0):
+        return False
+    if bool(policy.get("slot1_require_same_shape")) and _shape(candidate.grid) != _shape(first.grid):
+        return False
+    return True
+
+
 def _select_attempts(record: TaskRows, policy: dict[str, Any]) -> tuple[list[int], list[Grid]]:
     candidates = record.all_candidates
     if not candidates:
@@ -762,6 +810,39 @@ def _select_attempts(record: TaskRows, policy: dict[str, Any]) -> tuple[list[int
         order = _rank_indices(candidates, policy, special=str(policy.get("mode", "occurrence_first")))
     elif kind == "weighted":
         order = _rank_indices(candidates, policy, weights=policy.get("weights") or {})
+    elif kind == "guarded_slot1":
+        raw_policy = {**policy, "pool": "raw"}
+        occurrence_order = _rank_indices(candidates, raw_policy, special="occurrence_first")
+        if not occurrence_order:
+            return [], []
+        first_idx = occurrence_order[0]
+        occurrence_rank = {idx: rank for rank, idx in enumerate(occurrence_order, start=1)}
+        slot1_order = _rank_indices(
+            candidates,
+            raw_policy,
+            exclude={first_idx},
+            weights=policy.get("slot1_weights") or policy.get("weights") or {},
+        )
+        for idx in slot1_order:
+            if _slot1_guard_allows(
+                candidates[first_idx],
+                candidates[idx],
+                occurrence_rank=occurrence_rank.get(idx, 10**9),
+                policy=policy,
+            ):
+                first_idx = idx
+                break
+        if policy.get("slot2_weights"):
+            slot2_order = _rank_indices(
+                candidates,
+                {**policy, "pool": policy.get("slot2_pool", "raw")},
+                exclude={first_idx},
+                weights=policy.get("slot2_weights") or {},
+                diversity_grid=candidates[first_idx].grid,
+            )
+        else:
+            slot2_order = [idx for idx in occurrence_order if idx != first_idx]
+        order = [first_idx] + slot2_order
     elif kind == "fixed_slot2":
         slot1_order = _rank_indices(candidates, {**policy, "pool": "raw"}, special="occurrence_first")
         if not slot1_order:
@@ -809,6 +890,45 @@ def _select_attempts(record: TaskRows, policy: dict[str, Any]) -> tuple[list[int
         if not slot1_order:
             return [], []
         first_idx = slot1_order[0]
+        if bool(policy.get("slot1_guard_enabled")):
+            occurrence_rank = {idx: rank for rank, idx in enumerate(slot1_order, start=1)}
+            slot1_guard_order = _rank_indices(
+                candidates,
+                raw_policy,
+                exclude={first_idx},
+                weights=policy.get("slot1_weights") or {},
+            )
+            for idx in slot1_guard_order:
+                if _slot1_guard_allows(
+                    candidates[first_idx],
+                    candidates[idx],
+                    occurrence_rank=occurrence_rank.get(idx, 10**9),
+                    policy=policy,
+                ):
+                    first_idx = idx
+                    break
+        elif bool(policy.get("slot1_swap_enabled")) and len(slot1_order) > 1:
+            second_idx = slot1_order[1]
+            c1 = candidates[first_idx]
+            c2 = candidates[second_idx]
+            occ1 = c1.features.get("occurrence_count", 0.0)
+            occ2 = c2.features.get("occurrence_count", 0.0)
+            score1 = c1.features.get("score_per_cell", -999.0)
+            score2 = c2.features.get("score_per_cell", -999.0)
+            pct1 = c1.features.get("score_per_cell_rankpct", 0.0)
+            pct2 = c2.features.get("score_per_cell_rankpct", 0.0)
+            score_diff = score2 - score1
+            pct_diff = pct2 - pct1
+            occ_ratio = occ1 / max(1.0, occ2)
+            max_ratio = float(policy.get("slot1_swap_max_occ_ratio", 1.5))
+            min_score_diff = float(policy.get("slot1_swap_min_score_diff", 10.0))
+            min_pct_diff = float(policy.get("slot1_swap_min_pct_diff", 0.30))
+            if (
+                occ_ratio <= max_ratio
+                and score_diff >= min_score_diff
+                and pct_diff >= min_pct_diff
+            ):
+                first_idx = second_idx
         raw_fallback = _rank_indices(candidates, raw_policy, exclude={first_idx}, special="occurrence_first")
         second_occ = candidates[raw_fallback[0]].features.get("occurrence_count", 0.0) if raw_fallback else 0.0
         first_occ = candidates[first_idx].features.get("occurrence_count", 0.0)
@@ -1085,6 +1205,7 @@ def _select_attempts(record: TaskRows, policy: dict[str, Any]) -> tuple[list[int
 def _evaluate_policy(records: list[TaskRows], policy: dict[str, Any], *, include_ranks: bool = True) -> dict[str, Any]:
     items = top1 = top2 = topmax = 0
     pixel1 = pixel2 = 0.0
+    top1_solved: list[str] = []
     top2_solved: list[str] = []
     topmax_solved: list[str] = []
     correct_ranks: dict[str, int | None] = {}
@@ -1109,6 +1230,8 @@ def _evaluate_policy(records: list[TaskRows], policy: dict[str, Any], *, include
         top2 += int(match2)
         pixel1 += _pixel_accuracy(attempt1, record.correct)
         pixel2 += max(_pixel_accuracy(attempt1, record.correct), _pixel_accuracy(attempt2, record.correct))
+        if match1:
+            top1_solved.append(record.task_key)
         if match2:
             top2_solved.append(record.task_key)
 
@@ -1139,6 +1262,7 @@ def _evaluate_policy(records: list[TaskRows], policy: dict[str, Any], *, include
         "top_max": topmax / items if items else 0.0,
         "pixel_top1": pixel1 / items if items else 0.0,
         "pixel_top2": pixel2 / items if items else 0.0,
+        "top1_solved_keys": top1_solved,
         "top2_solved_keys": top2_solved,
         "topmax_solved_keys": topmax_solved,
         "correct_ranks": correct_ranks,
@@ -1165,7 +1289,150 @@ def _rank_for_policy(record: TaskRows, policy: dict[str, Any]) -> list[int]:
     return selected + rest
 
 
-def _policy_grid(*, include_diversity: bool = False, include_low_occurrence: bool = False) -> list[dict[str, Any]]:
+def _top1_policy_grid() -> list[dict[str, Any]]:
+    policies: list[dict[str, Any]] = []
+    for score_weight in (0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.00):
+        policies.append(
+            {
+                "name": f"top1_weighted_occ_score{score_weight:g}".replace(".", "p"),
+                "kind": "weighted",
+                "pool": "raw",
+                "weights": {
+                    "occurrence_count_rankpct": 1.0,
+                    "score_per_cell_rankpct": score_weight,
+                    "beam_logprob_rankpct": 0.05,
+                },
+            }
+        )
+    for max_ratio in (1.05, 1.15, 1.30):
+        for min_delta in (0.02, 0.05, 0.20, 0.30):
+            policies.append(
+                {
+                    "name": (
+                        f"slot1_guard_rank2_ratio{max_ratio:g}_d{min_delta:g}"
+                    ).replace(".", "p"),
+                    "kind": "guarded_slot1",
+                    "pool": "raw",
+                    "slot1_weights": {
+                        "score_per_cell_rankpct": 1.0,
+                        "occurrence_count_rankpct": 0.25,
+                        "beam_logprob_rankpct": 0.05,
+                    },
+                    "slot1_max_occurrence_rank": 2,
+                    "slot1_max_occ_ratio": max_ratio,
+                    "slot1_min_score_per_cell_rankpct": 0.85,
+                    "slot1_min_score_per_cell_delta": min_delta,
+                    "slot1_min_beam_rankpct": 0.70,
+                }
+            )
+    for max_rank in (4, 8, 20):
+        for max_ratio in (2.0, 8.0):
+            for min_occurrence in (2.0, 8.0, 16.0):
+                for min_score in (0.80, 0.90, 0.98):
+                    for min_delta in (0.20, 0.40):
+                        policies.append(
+                            {
+                                "name": (
+                                    f"slot1_guard_score_rank{max_rank:g}_ratio{max_ratio:g}"
+                                    f"_occ{min_occurrence:g}_spc{min_score:g}_d{min_delta:g}"
+                                ).replace(".", "p"),
+                                "kind": "guarded_slot1",
+                                "pool": "raw",
+                                "slot1_weights": {
+                                    "score_per_cell_rankpct": 1.0,
+                                    "occurrence_count_rankpct": 0.25,
+                                    "beam_logprob_rankpct": 0.05,
+                                },
+                                "slot1_max_occurrence_rank": max_rank,
+                                "slot1_max_occ_ratio": max_ratio,
+                                "slot1_min_occurrence": min_occurrence,
+                                "slot1_min_score_per_cell_rankpct": min_score,
+                                "slot1_min_score_per_cell_delta": min_delta,
+                                "slot1_min_beam_rankpct": 0.70,
+                            }
+                        )
+                        if min_score >= 0.90:
+                            policies.append(
+                                {
+                                    "name": (
+                                        f"slot1_guard_distinct_rank{max_rank:g}_ratio{max_ratio:g}"
+                                        f"_occ{min_occurrence:g}_spc{min_score:g}_d{min_delta:g}"
+                                    ).replace(".", "p"),
+                                    "kind": "guarded_slot1",
+                                    "pool": "raw",
+                                    "slot1_weights": {
+                                        "score_per_cell_rankpct": 1.0,
+                                        "occurrence_count_rankpct": 0.20,
+                                        "beam_logprob_rankpct": 0.05,
+                                    },
+                                    "slot1_max_occurrence_rank": max_rank,
+                                    "slot1_max_occ_ratio": max_ratio,
+                                    "slot1_min_occurrence": min_occurrence,
+                                    "slot1_min_score_per_cell_rankpct": min_score,
+                                    "slot1_min_score_per_cell_delta": min_delta,
+                                    "slot1_min_beam_rankpct": 0.70,
+                                    "slot1_max_similarity_to_top1": 0.99,
+                                }
+                            )
+    for first_max in (0.25, 0.50):
+        for max_rank in (8, 20):
+            for min_occurrence in (2.0, 8.0, 16.0):
+                for min_score in (0.40, 0.60, 0.80):
+                    for min_delta in (0.20, 0.40):
+                        policies.append(
+                            {
+                                "name": (
+                                    f"slot1_guard_weakfirst{first_max:g}_rank{max_rank:g}"
+                                    f"_occ{min_occurrence:g}_spc{min_score:g}_d{min_delta:g}"
+                                ).replace(".", "p"),
+                                "kind": "guarded_slot1",
+                                "pool": "raw",
+                                "slot1_weights": {
+                                    "score_per_cell_rankpct": 1.0,
+                                    "occurrence_count_rankpct": 0.20,
+                                    "beam_logprob_rankpct": 0.05,
+                                },
+                                "slot1_max_occurrence_rank": max_rank,
+                                "slot1_max_occ_ratio": 8.0,
+                                "slot1_min_occurrence": min_occurrence,
+                                "slot1_min_score_per_cell_rankpct": min_score,
+                                "slot1_min_score_per_cell_delta": min_delta,
+                                "slot1_first_max_score_per_cell_rankpct": first_max,
+                                "slot1_min_beam_rankpct": 0.40,
+                            }
+                        )
+    for max_rank in (4, 8):
+        for min_similarity in (0.98, 0.995):
+            for min_occurrence in (12.0, 40.0):
+                policies.append(
+                    {
+                        "name": (
+                            f"slot1_guard_neartop_rank{max_rank:g}_sim{min_similarity:g}"
+                            f"_occ{min_occurrence:g}"
+                        ).replace(".", "p"),
+                        "kind": "guarded_slot1",
+                        "pool": "raw",
+                        "slot1_weights": {
+                            "same_shape_top1_sim": 1.0,
+                            "occurrence_count_rankpct": 0.20,
+                            "beam_logprob_rankpct": 0.05,
+                        },
+                        "slot1_max_occurrence_rank": max_rank,
+                        "slot1_max_occ_ratio": 8.0,
+                        "slot1_min_occurrence": min_occurrence,
+                        "slot1_min_similarity_to_top1": min_similarity,
+                        "slot1_min_beam_rankpct": 0.70,
+                    }
+                )
+    return policies
+
+
+def _policy_grid(
+    *,
+    include_diversity: bool = False,
+    include_low_occurrence: bool = False,
+    include_top1: bool = False,
+) -> list[dict[str, Any]]:
     policies: list[dict[str, Any]] = [
         {"name": "occurrence_first", "kind": "special", "mode": "occurrence_first", "pool": "raw"},
         {"name": "score_first", "kind": "special", "mode": "score_first", "pool": "raw"},
@@ -1352,6 +1619,106 @@ def _policy_grid(*, include_diversity: bool = False, include_low_occurrence: boo
             "small_consensus_raw_max_similarity_to_top1": 0.999,
         }
     )
+    policies.append(
+        {
+            "name": "hybrid_slot2_lowocc_neartop1_weakraw_smallcons_slot1swap",
+            "kind": "hybrid_slot2",
+            "pool": "all",
+            "ratio12_lte": 2.5,
+            "raw_min_occurrence": 20.0,
+            "raw_min_score_per_cell_rankpct": 0.85,
+            "slot2_weights": {
+                "occurrence_count_rankpct": 1.0,
+                "score_per_cell_rankpct": 0.10,
+            },
+            "consensus_min_agreement": 0.90,
+            "consensus_min_group_size": 2,
+            "consensus_score_per_cell_weight": 0.5,
+            "low_occurrence_override_enabled": True,
+            "low_occurrence_max_occurrence": 2.0,
+            "low_occurrence_max_current_occurrence": 20.0,
+            "low_occurrence_min_score_per_cell_rankpct": 0.95,
+            "low_occurrence_min_score_per_cell_delta": 0.05,
+            "low_occurrence_min_score_per_cell_gain_vs_current": 0.20,
+            "low_occurrence_min_beam_rankpct": 0.50,
+            "near_top1_override_enabled": True,
+            "near_top1_min_similarity": 0.998,
+            "near_top1_min_similarity_gain_vs_current": 0.02,
+            "near_top1_min_occurrence": 40.0,
+            "near_top1_min_beam_rankpct": 0.95,
+            "weak_raw_override_enabled": True,
+            "weak_raw_max_current_occurrence": 10.0,
+            "weak_raw_min_occurrence": 6.0,
+            "weak_raw_min_occurrence_ratio_vs_current": 0.50,
+            "weak_raw_min_score_per_cell_gain_vs_current": 0.05,
+            "weak_raw_min_similarity_gain_vs_current": 0.0,
+            "small_consensus_raw_override_enabled": True,
+            "small_consensus_max_group_size": 4.0,
+            "small_consensus_min_agreement": 0.97,
+            "small_consensus_raw_min_occurrence": 12.0,
+            "small_consensus_raw_min_occurrence_rankpct": 0.95,
+            "small_consensus_raw_min_beam_rankpct": 0.98,
+            "small_consensus_raw_max_similarity_to_top1": 0.999,
+            "slot1_swap_enabled": True,
+            "slot1_swap_max_occ_ratio": 1.15,
+            "slot1_swap_min_score_diff": 10.0,
+            "slot1_swap_min_pct_diff": 0.30,
+        }
+    )
+    policies.append(
+        {
+            "name": "hybrid_slot2_lowocc_neartop1_weakraw_smallcons_slot1guard",
+            "kind": "hybrid_slot2",
+            "pool": "all",
+            "ratio12_lte": 2.5,
+            "raw_min_occurrence": 20.0,
+            "raw_min_score_per_cell_rankpct": 0.85,
+            "slot2_weights": {
+                "occurrence_count_rankpct": 1.0,
+                "score_per_cell_rankpct": 0.10,
+            },
+            "consensus_min_agreement": 0.90,
+            "consensus_min_group_size": 2,
+            "consensus_score_per_cell_weight": 0.5,
+            "low_occurrence_override_enabled": True,
+            "low_occurrence_max_occurrence": 2.0,
+            "low_occurrence_max_current_occurrence": 20.0,
+            "low_occurrence_min_score_per_cell_rankpct": 0.95,
+            "low_occurrence_min_score_per_cell_delta": 0.05,
+            "low_occurrence_min_score_per_cell_gain_vs_current": 0.20,
+            "low_occurrence_min_beam_rankpct": 0.50,
+            "near_top1_override_enabled": True,
+            "near_top1_min_similarity": 0.998,
+            "near_top1_min_similarity_gain_vs_current": 0.02,
+            "near_top1_min_occurrence": 40.0,
+            "near_top1_min_beam_rankpct": 0.95,
+            "weak_raw_override_enabled": True,
+            "weak_raw_max_current_occurrence": 10.0,
+            "weak_raw_min_occurrence": 6.0,
+            "weak_raw_min_occurrence_ratio_vs_current": 0.50,
+            "weak_raw_min_score_per_cell_gain_vs_current": 0.05,
+            "weak_raw_min_similarity_gain_vs_current": 0.0,
+            "small_consensus_raw_override_enabled": True,
+            "small_consensus_max_group_size": 4.0,
+            "small_consensus_min_agreement": 0.97,
+            "small_consensus_raw_min_occurrence": 12.0,
+            "small_consensus_raw_min_occurrence_rankpct": 0.95,
+            "small_consensus_raw_min_beam_rankpct": 0.98,
+            "small_consensus_raw_max_similarity_to_top1": 0.999,
+            "slot1_guard_enabled": True,
+            "slot1_weights": {
+                "score_per_cell_rankpct": 1.0,
+                "occurrence_count_rankpct": 0.25,
+                "beam_logprob_rankpct": 0.05,
+            },
+            "slot1_max_occurrence_rank": 4,
+            "slot1_max_occ_ratio": 2.0,
+            "slot1_min_occurrence": 16.0,
+            "slot1_min_score_per_cell_rankpct": 0.90,
+            "slot1_min_score_per_cell_delta": 0.40,
+            "slot1_min_beam_rankpct": 0.70,
+        }
+    )
     if include_diversity:
         for diversity_penalty in (0.10, 0.25, 0.50, 0.75):
             for min_occurrence in (12.0, 20.0, 30.0):
@@ -1429,6 +1796,8 @@ def _policy_grid(*, include_diversity: bool = False, include_low_occurrence: boo
                                     "consensus_score_per_cell_weight": 0.5,
                                 }
                             )
+    if include_top1:
+        policies.extend(_top1_policy_grid())
     return policies
 
 
@@ -1615,6 +1984,7 @@ def _evaluate_score_vector(
 
     items = top1 = top2 = topmax = 0
     pixel1 = pixel2 = 0.0
+    top1_solved: list[str] = []
     top2_solved: list[str] = []
     topmax_solved: list[str] = []
     correct_ranks: dict[str, int | None] = {}
@@ -1654,6 +2024,8 @@ def _evaluate_score_vector(
         pixel2 += max(_pixel_accuracy(selected[0], record.correct), _pixel_accuracy(selected[1], record.correct))
         in_pool = any(candidate.grid == record.correct for candidate in record.all_candidates)
         topmax += int(in_pool)
+        if match1:
+            top1_solved.append(record.task_key)
         if match2:
             top2_solved.append(record.task_key)
         if in_pool:
@@ -1673,6 +2045,7 @@ def _evaluate_score_vector(
         "top_max": topmax / items if items else 0.0,
         "pixel_top1": pixel1 / items if items else 0.0,
         "pixel_top2": pixel2 / items if items else 0.0,
+        "top1_solved_keys": top1_solved,
         "top2_solved_keys": top2_solved,
         "topmax_solved_keys": topmax_solved,
         "correct_ranks": correct_ranks,
@@ -1759,6 +2132,7 @@ def _evaluate_slot2_score_vector(
 
     items = top1 = top2 = topmax = 0
     pixel1 = pixel2 = 0.0
+    top1_solved: list[str] = []
     top2_solved: list[str] = []
     topmax_solved: list[str] = []
     correct_ranks: dict[str, int | None] = {}
@@ -1813,6 +2187,8 @@ def _evaluate_slot2_score_vector(
         pixel2 += max(_pixel_accuracy(selected_grids[0], record.correct), _pixel_accuracy(selected_grids[1], record.correct))
         in_pool = any(candidate.grid == record.correct for candidate in record.all_candidates if _allowed(candidate, pool_policy))
         topmax += int(in_pool)
+        if match1:
+            top1_solved.append(record.task_key)
         if match2:
             top2_solved.append(record.task_key)
         if in_pool:
@@ -1832,6 +2208,7 @@ def _evaluate_slot2_score_vector(
         "top_max": topmax / items if items else 0.0,
         "pixel_top1": pixel1 / items if items else 0.0,
         "pixel_top2": pixel2 / items if items else 0.0,
+        "top1_solved_keys": top1_solved,
         "top2_solved_keys": top2_solved,
         "topmax_solved_keys": topmax_solved,
         "correct_ranks": correct_ranks,
@@ -1844,19 +2221,36 @@ def _strip_large(row: dict[str, Any]) -> dict[str, Any]:
     return {
         key: value
         for key, value in row.items()
-        if key not in {"top2_solved_keys", "topmax_solved_keys", "correct_ranks"}
+        if key not in {"top1_solved_keys", "top2_solved_keys", "topmax_solved_keys", "correct_ranks"}
     }
 
 
-def _sort_methods(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return sorted(
-        rows,
-        key=lambda row: (
+def _sort_methods(rows: list[dict[str, Any]], *, sort_by: str = "top2") -> list[dict[str, Any]]:
+    if sort_by == "top1":
+        key = lambda row: (
+            row.get("top1_count", 0),
+            row.get("top2_count", 0),
+            row.get("top_max_count", 0),
+            row.get("pixel_top1", 0.0),
+            row.get("pixel_top2", 0.0),
+        )
+    elif sort_by == "pixel_top1":
+        key = lambda row: (
+            row.get("pixel_top1", 0.0),
+            row.get("top1_count", 0),
+            row.get("top2_count", 0),
+            row.get("top_max_count", 0),
+        )
+    else:
+        key = lambda row: (
             row.get("top2_count", 0),
             row.get("top1_count", 0),
             row.get("top_max_count", 0),
             row.get("pixel_top2", 0.0),
-        ),
+        )
+    return sorted(
+        rows,
+        key=key,
         reverse=True,
     )
 
@@ -1965,21 +2359,23 @@ def _write_report(output_dir: Path, payload: dict[str, Any]) -> None:
         "",
         "## Best Methods",
         "",
-        "| Method | Kind | Pool | Top1 | Top2 | Top-Max | Pixel@2 |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: |",
+        "| Method | Kind | Pool | Top1 | Top2 | Top-Max | Pixel@1 | Pixel@2 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in payload["best_methods"]:
         lines.append(
             f"| {row['name']} | {row.get('kind', '')} | {row.get('pool', '')} | "
             f"{row['top1_count']}/{row['items']} | {row['top2_count']}/{row['items']} | "
-            f"{row['top_max_count']}/{row['items']} | {row['pixel_top2']:.4f} |"
+            f"{row['top_max_count']}/{row['items']} | {row['pixel_top1']:.4f} | {row['pixel_top2']:.4f} |"
         )
     lines.extend(["", "## Baselines", ""])
-    lines.extend(["| Method | Top1 | Top2 | Top-Max | Pixel@2 |", "| --- | ---: | ---: | ---: | ---: |"])
+    lines.extend(
+        ["| Method | Top1 | Top2 | Top-Max | Pixel@1 | Pixel@2 |", "| --- | ---: | ---: | ---: | ---: | ---: |"]
+    )
     for row in payload["baselines"]:
         lines.append(
             f"| {row['name']} | {row['top1_count']}/{row['items']} | {row['top2_count']}/{row['items']} | "
-            f"{row['top_max_count']}/{row['items']} | {row['pixel_top2']:.4f} |"
+            f"{row['top_max_count']}/{row['items']} | {row['pixel_top1']:.4f} | {row['pixel_top2']:.4f} |"
         )
     lines.extend(["", "## Recoverable Gap", ""])
     lines.append(
@@ -2005,8 +2401,19 @@ def _write_report(output_dir: Path, payload: dict[str, Any]) -> None:
         lines.append("")
         lines.append(f"Correct-candidate sources for the remaining best-method gap: {source_text}.")
     if payload.get("best_vs_occurrence"):
+        top1_gains = payload["best_vs_occurrence"].get("top1_gains", [])
+        top1_losses = payload["best_vs_occurrence"].get("top1_losses", [])
         gains = payload["best_vs_occurrence"].get("top2_gains", [])
         losses = payload["best_vs_occurrence"].get("top2_losses", [])
+        lines.append("")
+        lines.append(
+            "Best method vs occurrence-first top1: "
+            f"+{len(top1_gains)} gain(s), -{len(top1_losses)} loss(es)."
+        )
+        if top1_gains:
+            lines.append(f"Top1 gains: {', '.join(f'`{task}`' for task in top1_gains)}.")
+        if top1_losses:
+            lines.append(f"Top1 losses: {', '.join(f'`{task}`' for task in top1_losses)}.")
         lines.append("")
         lines.append(
             "Best method vs occurrence-first top2: "
@@ -2078,6 +2485,12 @@ def main() -> None:
     parser.add_argument("--consensus-min-group-size", type=int, default=2)
     parser.add_argument("--supervised", choices=("none", "group5", "loo"), default="none")
     parser.add_argument("--slot2-supervised", choices=("none", "group5", "loo"), default="none")
+    parser.add_argument(
+        "--sort-by",
+        choices=("top2", "top1", "pixel_top1"),
+        default="top2",
+        help="Primary metric for ordering best_methods and choosing the reported best method.",
+    )
     parser.add_argument("--top-methods", type=int, default=20)
     parser.add_argument(
         "--fast-eval",
@@ -2093,6 +2506,11 @@ def main() -> None:
         "--include-low-occurrence-policies",
         action="store_true",
         help="Include low-occurrence/high-score slot2 raw promotion policies.",
+    )
+    parser.add_argument(
+        "--include-top1-policies",
+        action="store_true",
+        help="Include guarded slot1 promotion and top1-weighted policy probes.",
     )
     parser.add_argument(
         "--cache",
@@ -2141,6 +2559,7 @@ def main() -> None:
     policies = _policy_grid(
         include_diversity=args.include_diversity_policies,
         include_low_occurrence=args.include_low_occurrence_policies,
+        include_top1=args.include_top1_policies,
     )
     include_ranks = not args.fast_eval
     policy_rows = [_evaluate_policy(records, policy, include_ranks=include_ranks) for policy in policies]
@@ -2148,7 +2567,7 @@ def main() -> None:
         policy_rows.extend(_evaluate_supervised(records, folds=args.supervised))
     if args.slot2_supervised != "none":
         policy_rows.extend(_evaluate_slot2_supervised(records, folds=args.slot2_supervised))
-    sorted_rows = _sort_methods(policy_rows)
+    sorted_rows = _sort_methods(policy_rows, sort_by=args.sort_by)
     baselines = [row for row in policy_rows if row["name"] in {"occurrence_first", "score_first", "beam_first"}]
     occurrence = next(row for row in policy_rows if row["name"] == "occurrence_first")
     recoverable = sorted(
@@ -2175,20 +2594,25 @@ def main() -> None:
             "consensus_min_group_size": consensus_min_group_size,
             "supervised": args.supervised,
             "slot2_supervised": args.slot2_supervised,
+            "sort_by": args.sort_by,
             "fast_eval": args.fast_eval,
             "include_diversity_policies": args.include_diversity_policies,
             "include_low_occurrence_policies": args.include_low_occurrence_policies,
+            "include_top1_policies": args.include_top1_policies,
             "cache": str(args.cache) if args.cache else None,
         },
         "best_methods": [_strip_large(row) for row in sorted_rows[: args.top_methods]],
-        "baselines": [_strip_large(row) for row in _sort_methods(baselines)],
+        "baselines": [_strip_large(row) for row in _sort_methods(baselines, sort_by=args.sort_by)],
         "all_methods": [_strip_large(row) for row in sorted_rows],
+        "best_method_top1_solved_keys": best["top1_solved_keys"],
         "best_method_top2_solved_keys": best["top2_solved_keys"],
         "best_method_topmax_solved_keys": best["topmax_solved_keys"],
         "baseline_recoverable_not_top2": recoverable,
         "best_recoverable_not_top2": best_recoverable,
         "best_remaining_correct_source_summary": _correct_source_summary(records, best_recoverable),
         "best_vs_occurrence": {
+            "top1_gains": sorted(set(best["top1_solved_keys"]) - set(occurrence["top1_solved_keys"]), key=_task_sort_key),
+            "top1_losses": sorted(set(occurrence["top1_solved_keys"]) - set(best["top1_solved_keys"]), key=_task_sort_key),
             "top2_gains": sorted(set(best["top2_solved_keys"]) - set(occurrence["top2_solved_keys"]), key=_task_sort_key),
             "top2_losses": sorted(set(occurrence["top2_solved_keys"]) - set(best["top2_solved_keys"]), key=_task_sort_key),
             "topmax_gains": sorted(

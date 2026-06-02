@@ -9117,7 +9117,11 @@ def _generate_submission_metadata(
     consensus_cfg = get_nested_setting("consensus_synthesis", "inference", default_value={})
     vote_refine_cfg = get_nested_setting("vote_refinement", "inference", default_value={})
     if isinstance(consensus_cfg, dict) and consensus_cfg.get("enabled"):
-        print("Consensus synthesis enabled; generating agreement-gated consensus attempt_2.")
+        consensus_policy = str(consensus_cfg.get("policy") or "").strip().lower()
+        if consensus_policy in {"sidecarrank_airv", "sidecarrank-airv", "sidecarrank"}:
+            print("SidecarRank-AIRV enabled; reranking AIRV candidate sidecars.")
+        else:
+            print("Consensus synthesis enabled; generating agreement-gated consensus attempt_2.")
         make_submission_with_consensus(
             aggregated_predictions,
             tasks.submission_keys,

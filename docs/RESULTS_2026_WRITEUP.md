@@ -550,6 +550,23 @@ raising the sidecar policy from `61/100` to `63/100` top2. The group-size guard
 was needed to avoid displacing larger and more reliable consensus wins such as
 `task_77`.
 
+Slot1-swap auxiliary stream check, 2026-06-01:
+
+- Code path:
+  `scripts/analyze_giotto_sidecar_reranker.py`
+
+Gemini's slot1-swap idea should be treated as an ensemble candidate-source
+experiment rather than a replacement for the current CodeT5-only top2 policy.
+The rule compares the first two occurrence-ranked raw candidates and can swap
+slot1 when their occurrence counts are close and the second candidate has a
+large score-per-cell advantage. On the hard100 sidecars, enabling this stream
+raises CodeT5 Giotto top1 from `51/100` to `52/100` by recovering `task_7_0`,
+while top2 stays `63/100` because the current CodeT5 slot2 policy already
+covers that task. Paired with the saved normal AIRV top2 solved set, the
+slot1-swap top1 stream contributes one distinct solve, `task_19_0`. This makes
+it useful as an auxiliary source for ensemble slot2 construction, but not yet
+validated enough to enable by default in standalone Giotto decode.
+
 NVARC reranking side-data note: the NVARC notebook path preserves per-candidate
 `beam_score` and `score_aug` vectors, then groups duplicate grids and selects
 with policies such as `score_kgmon`, which effectively uses occurrence count
@@ -1606,6 +1623,10 @@ signals by themselves.
   `task_51`, `task_77`, `task_81`, and `task_99` with no losses, but leaves
   `11/20`
   occurrence-first top-max-only items unresolved.
+- A separate slot1-swap stream raises CodeT5 Giotto top1 to `52/100` without
+  changing CodeT5-only top2. It is still worth preserving for ensembling:
+  hard100 replay shows it adds `task_19_0` beyond the saved normal AIRV top2
+  set when used as an auxiliary candidate stream.
 - The first TEMPO-style ARC experiment is promising only in the lightweight
   sense: leave-one-out supervised recalibration improved 100-task exact solves,
   but this is not a full TEMPO PPO reproduction.

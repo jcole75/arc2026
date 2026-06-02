@@ -519,6 +519,20 @@ def test_codet5_giotto_configs_use_legacy_serialization(monkeypatch):
         assert giotto_cfg["hybrid_slot2_consensus_top_k"] == ["4", "8", "16"]
         assert giotto_cfg["hybrid_slot2_consensus_weight_modes"] == ["occurrence", "rank"]
         assert giotto_cfg["hybrid_slot2_consensus_score_per_cell_weight"] == 0.5
+        assert giotto_cfg["hybrid_slot2_slot1_swap_enabled"] is False
+        assert giotto_cfg["hybrid_slot2_slot1_swap_max_occ_ratio"] == 1.15
+        assert giotto_cfg["hybrid_slot2_slot1_swap_min_score_diff"] == 10.0
+        assert giotto_cfg["hybrid_slot2_slot1_swap_min_pct_diff"] == 0.30
+        assert giotto_cfg["hybrid_slot2_slot1_guard_enabled"] is True
+        assert giotto_cfg["hybrid_slot2_slot1_guard_score_weight"] == 1.0
+        assert giotto_cfg["hybrid_slot2_slot1_guard_occurrence_weight"] == 0.25
+        assert giotto_cfg["hybrid_slot2_slot1_guard_beam_weight"] == 0.05
+        assert giotto_cfg["hybrid_slot2_slot1_guard_max_occurrence_rank"] == 4
+        assert giotto_cfg["hybrid_slot2_slot1_guard_max_occ_ratio"] == 2.0
+        assert giotto_cfg["hybrid_slot2_slot1_guard_min_occurrence"] == 16.0
+        assert giotto_cfg["hybrid_slot2_slot1_guard_min_score_per_cell_rankpct"] == 0.90
+        assert giotto_cfg["hybrid_slot2_slot1_guard_min_score_per_cell_delta"] == 0.40
+        assert giotto_cfg["hybrid_slot2_slot1_guard_min_beam_rankpct"] == 0.70
         assert giotto_cfg["ttt"]["color_permutations"] == 2
         assert giotto_cfg["scoring"]["batch_size"] == 6
         assert giotto_cfg["scoring"]["max_tokens_per_batch"] == 23456
@@ -563,6 +577,20 @@ def test_codet5_giotto_rerank_policy_env_override(monkeypatch):
     monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_TOP_K", "3,5")
     monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_WEIGHT_MODES", "flat,rank")
     monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_SCORE_PER_CELL_WEIGHT", "0")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_ENABLED", "true")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_MAX_OCC_RATIO", "1.05")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_MIN_SCORE_DIFF", "2.5")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_MIN_PCT_DIFF", "0.2")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_ENABLED", "false")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_SCORE_WEIGHT", "0.8")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_OCCURRENCE_WEIGHT", "0.3")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_BEAM_WEIGHT", "0.1")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MAX_OCCURRENCE_RANK", "5")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MAX_OCC_RATIO", "1.5")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_OCCURRENCE", "12.0")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_SCORE_PER_CELL_RANKPCT", "0.85")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_SCORE_PER_CELL_DELTA", "0.35")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_BEAM_RANKPCT", "0.60")
 
     small = importlib.import_module("src.modules.config.model_configs.codet5_small_giotto")
     small = importlib.reload(small)
@@ -601,6 +629,20 @@ def test_codet5_giotto_rerank_policy_env_override(monkeypatch):
     assert giotto_cfg["hybrid_slot2_consensus_top_k"] == ["3", "5"]
     assert giotto_cfg["hybrid_slot2_consensus_weight_modes"] == ["flat", "rank"]
     assert giotto_cfg["hybrid_slot2_consensus_score_per_cell_weight"] == 0.0
+    assert giotto_cfg["hybrid_slot2_slot1_swap_enabled"] is True
+    assert giotto_cfg["hybrid_slot2_slot1_swap_max_occ_ratio"] == 1.05
+    assert giotto_cfg["hybrid_slot2_slot1_swap_min_score_diff"] == 2.5
+    assert giotto_cfg["hybrid_slot2_slot1_swap_min_pct_diff"] == 0.2
+    assert giotto_cfg["hybrid_slot2_slot1_guard_enabled"] is False
+    assert giotto_cfg["hybrid_slot2_slot1_guard_score_weight"] == 0.8
+    assert giotto_cfg["hybrid_slot2_slot1_guard_occurrence_weight"] == 0.3
+    assert giotto_cfg["hybrid_slot2_slot1_guard_beam_weight"] == 0.1
+    assert giotto_cfg["hybrid_slot2_slot1_guard_max_occurrence_rank"] == 5
+    assert giotto_cfg["hybrid_slot2_slot1_guard_max_occ_ratio"] == 1.5
+    assert giotto_cfg["hybrid_slot2_slot1_guard_min_occurrence"] == 12.0
+    assert giotto_cfg["hybrid_slot2_slot1_guard_min_score_per_cell_rankpct"] == 0.85
+    assert giotto_cfg["hybrid_slot2_slot1_guard_min_score_per_cell_delta"] == 0.35
+    assert giotto_cfg["hybrid_slot2_slot1_guard_min_beam_rankpct"] == 0.60
 
 
 def test_is_oom_like_error_matches_cuda_messages():
@@ -1135,6 +1177,64 @@ def test_select_giotto_candidates_hybrid_promotes_raw_score_per_cell_slot2():
     assert [item["grid"] for item in selected] == [[[1]], [[3]]]
     assert selected[1]["selection_reason"] == "hybrid_raw_score_per_cell"
     assert selected[1]["_giotto_score_per_cell_rankpct"] == 1.0
+
+
+def test_select_giotto_candidates_hybrid_slot1_swap_is_opt_in():
+    ranked = [
+        {"grid": [[1]], "occurrence_count": 100, "score": -100.0, "beam_logprob": -0.10},
+        {"grid": [[2]], "occurrence_count": 90, "score": -1.0, "beam_logprob": -0.20},
+        {"grid": [[3]], "occurrence_count": 10, "score": -50.0, "beam_logprob": -0.30},
+    ]
+    disabled = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+        hybrid_slot2_slot1_guard_enabled=False,
+        hybrid_slot2_slot1_swap_enabled=False,
+    )
+    enabled = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+        hybrid_slot2_slot1_guard_enabled=False,
+        hybrid_slot2_slot1_swap_enabled=True,
+        hybrid_slot2_slot1_swap_max_occ_ratio=1.15,
+        hybrid_slot2_slot1_swap_min_score_diff=10.0,
+        hybrid_slot2_slot1_swap_min_pct_diff=0.30,
+    )
+
+    disabled_selected = select_giotto_candidates(ranked, disabled)
+    enabled_selected = select_giotto_candidates(ranked, enabled)
+
+    assert [item["grid"] for item in disabled_selected] == [[[1]], [[2]]]
+    assert [item["grid"] for item in enabled_selected] == [[[2]], [[1]]]
+    assert enabled_selected[0]["selection_reason"] == "slot1_swap_override"
+
+
+def test_select_giotto_candidates_hybrid_slot1_guard():
+    ranked = [
+        {"grid": [[1]], "occurrence_count": 100, "score": -100.0, "beam_logprob": -10.0},
+        {"grid": [[2]], "occurrence_count": 90, "score": -1.0, "beam_logprob": -0.1},
+        {"grid": [[3]], "occurrence_count": 10, "score": -50.0, "beam_logprob": -2.0},
+    ]
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+        hybrid_slot2_slot1_guard_enabled=True,
+        hybrid_slot2_slot1_guard_min_occurrence=16.0,
+        hybrid_slot2_slot1_guard_max_occ_ratio=2.0,
+        hybrid_slot2_slot1_guard_min_score_per_cell_rankpct=0.50,
+        hybrid_slot2_slot1_guard_min_score_per_cell_delta=0.20,
+        hybrid_slot2_slot1_guard_min_beam_rankpct=0.50,
+    )
+
+    selected = select_giotto_candidates(ranked, settings)
+    assert [item["grid"] for item in selected] == [[[2]], [[1]]]
+    assert selected[0]["selection_reason"] == "slot1_guard_override"
 
 
 def test_select_giotto_candidates_hybrid_uses_consensus_when_raw_gate_fails():

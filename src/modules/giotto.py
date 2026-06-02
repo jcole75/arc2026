@@ -140,6 +140,20 @@ class GiottoSettings:
     hybrid_slot2_consensus_weight_modes: tuple[str, ...] = ("occurrence", "rank")
     hybrid_slot2_consensus_score_per_cell_weight: float = 0.5
     hybrid_slot2_consensus_new_bonus: float = 0.0
+    hybrid_slot2_slot1_swap_enabled: bool = True
+    hybrid_slot2_slot1_swap_max_occ_ratio: float = 1.15
+    hybrid_slot2_slot1_swap_min_score_diff: float = 10.0
+    hybrid_slot2_slot1_swap_min_pct_diff: float = 0.30
+    hybrid_slot2_slot1_guard_enabled: bool = True
+    hybrid_slot2_slot1_guard_score_weight: float = 1.0
+    hybrid_slot2_slot1_guard_occurrence_weight: float = 0.25
+    hybrid_slot2_slot1_guard_beam_weight: float = 0.05
+    hybrid_slot2_slot1_guard_max_occurrence_rank: int = 4
+    hybrid_slot2_slot1_guard_max_occ_ratio: float = 2.0
+    hybrid_slot2_slot1_guard_min_occurrence: float = 16.0
+    hybrid_slot2_slot1_guard_min_score_per_cell_rankpct: float = 0.90
+    hybrid_slot2_slot1_guard_min_score_per_cell_delta: float = 0.40
+    hybrid_slot2_slot1_guard_min_beam_rankpct: float = 0.70
     diagnostics_enabled: bool | None = None
     diagnostics_dir: str = ""
     diagnostics_include_raw: bool = True
@@ -628,6 +642,104 @@ class GiottoSettings:
                     scoring.get("hybrid_slot2_consensus_new_bonus", 0.0),
                 )
                 or 0.0
+            ),
+            hybrid_slot2_slot1_swap_enabled=_bool_setting(
+                raw.get(
+                    "hybrid_slot2_slot1_swap_enabled",
+                    scoring.get("hybrid_slot2_slot1_swap_enabled", False),
+                ),
+                False,
+            ),
+            hybrid_slot2_slot1_swap_max_occ_ratio=float(
+                raw.get(
+                    "hybrid_slot2_slot1_swap_max_occ_ratio",
+                    scoring.get("hybrid_slot2_slot1_swap_max_occ_ratio", 1.15),
+                )
+                or 1.15
+            ),
+            hybrid_slot2_slot1_swap_min_score_diff=float(
+                raw.get(
+                    "hybrid_slot2_slot1_swap_min_score_diff",
+                    scoring.get("hybrid_slot2_slot1_swap_min_score_diff", 10.0),
+                )
+                or 10.0
+            ),
+            hybrid_slot2_slot1_swap_min_pct_diff=float(
+                raw.get(
+                    "hybrid_slot2_slot1_swap_min_pct_diff",
+                    scoring.get("hybrid_slot2_slot1_swap_min_pct_diff", 0.30),
+                )
+                or 0.30
+            ),
+            hybrid_slot2_slot1_guard_enabled=_bool_setting(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_enabled",
+                    scoring.get("hybrid_slot2_slot1_guard_enabled", True),
+                ),
+                True,
+            ),
+            hybrid_slot2_slot1_guard_score_weight=float(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_score_weight",
+                    scoring.get("hybrid_slot2_slot1_guard_score_weight", 1.0),
+                )
+                or 1.0
+            ),
+            hybrid_slot2_slot1_guard_occurrence_weight=float(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_occurrence_weight",
+                    scoring.get("hybrid_slot2_slot1_guard_occurrence_weight", 0.25),
+                )
+                or 0.25
+            ),
+            hybrid_slot2_slot1_guard_beam_weight=float(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_beam_weight",
+                    scoring.get("hybrid_slot2_slot1_guard_beam_weight", 0.05),
+                )
+                or 0.05
+            ),
+            hybrid_slot2_slot1_guard_max_occurrence_rank=int(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_max_occurrence_rank",
+                    scoring.get("hybrid_slot2_slot1_guard_max_occurrence_rank", 4),
+                )
+                or 4
+            ),
+            hybrid_slot2_slot1_guard_max_occ_ratio=float(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_max_occ_ratio",
+                    scoring.get("hybrid_slot2_slot1_guard_max_occ_ratio", 2.0),
+                )
+                or 2.0
+            ),
+            hybrid_slot2_slot1_guard_min_occurrence=float(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_min_occurrence",
+                    scoring.get("hybrid_slot2_slot1_guard_min_occurrence", 16.0),
+                )
+                or 16.0
+            ),
+            hybrid_slot2_slot1_guard_min_score_per_cell_rankpct=float(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_min_score_per_cell_rankpct",
+                    scoring.get("hybrid_slot2_slot1_guard_min_score_per_cell_rankpct", 0.90),
+                )
+                or 0.90
+            ),
+            hybrid_slot2_slot1_guard_min_score_per_cell_delta=float(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_min_score_per_cell_delta",
+                    scoring.get("hybrid_slot2_slot1_guard_min_score_per_cell_delta", 0.40),
+                )
+                or 0.40
+            ),
+            hybrid_slot2_slot1_guard_min_beam_rankpct=float(
+                raw.get(
+                    "hybrid_slot2_slot1_guard_min_beam_rankpct",
+                    scoring.get("hybrid_slot2_slot1_guard_min_beam_rankpct", 0.70),
+                )
+                or 0.70
             ),
             diagnostics_enabled=diagnostics_enabled,
             diagnostics_dir=str(diagnostics.get("dir", raw.get("diagnostics_dir", "")) or ""),
@@ -2123,6 +2235,70 @@ def _rank_hybrid_consensus_slot2(
     )
 
 
+def _slot1_guard_allows(
+    first: dict[str, Any],
+    candidate: dict[str, Any],
+    occurrence_rank: int,
+    settings: GiottoSettings,
+) -> bool:
+    if occurrence_rank > settings.hybrid_slot2_slot1_guard_max_occurrence_rank:
+        return False
+
+    occurrence = _candidate_float(candidate, "occurrence_count", 0.0)
+    first_occurrence = _candidate_float(first, "occurrence_count", 0.0)
+    if occurrence < settings.hybrid_slot2_slot1_guard_min_occurrence:
+        return False
+    if first_occurrence / max(1.0, occurrence) > settings.hybrid_slot2_slot1_guard_max_occ_ratio:
+        return False
+
+    score_pct = _candidate_float(candidate, "_giotto_score_per_cell_rankpct", 0.0)
+    first_score_pct = _candidate_float(first, "_giotto_score_per_cell_rankpct", 0.0)
+    if score_pct < settings.hybrid_slot2_slot1_guard_min_score_per_cell_rankpct:
+        return False
+    if score_pct - first_score_pct < settings.hybrid_slot2_slot1_guard_min_score_per_cell_delta:
+        return False
+
+    beam_pct = _candidate_float(candidate, "_giotto_beam_logprob_rankpct", 0.0)
+    if beam_pct < settings.hybrid_slot2_slot1_guard_min_beam_rankpct:
+        return False
+
+    return True
+
+
+def _rank_hybrid_slot1_guard_candidates(
+    candidates: list[dict[str, Any]],
+    first: dict[str, Any],
+    settings: GiottoSettings,
+) -> list[dict[str, Any]]:
+    first_key = _grid_key(first["grid"]) if is_grid(first.get("grid")) else None
+    raw_candidates: list[dict[str, Any]] = []
+    for candidate in candidates:
+        if bool(candidate.get("is_consensus")) or not is_grid(candidate.get("grid")):
+            continue
+        candidate_key = _grid_key(candidate["grid"])
+        if candidate_key == first_key:
+            continue
+        raw_candidates.append(candidate)
+
+    def _guard_score(item: dict[str, Any]) -> float:
+        return (
+            settings.hybrid_slot2_slot1_guard_score_weight * _candidate_float(item, "_giotto_score_per_cell_rankpct", 0.0)
+            + settings.hybrid_slot2_slot1_guard_occurrence_weight * _candidate_float(item, "_giotto_occurrence_rankpct", 0.0)
+            + settings.hybrid_slot2_slot1_guard_beam_weight * _candidate_float(item, "_giotto_beam_logprob_rankpct", 0.0)
+        )
+
+    return sorted(
+        raw_candidates,
+        key=lambda item: (
+            _guard_score(item),
+            _candidate_float(item, "occurrence_count"),
+            _candidate_float(item, "score"),
+            _candidate_float(item, "beam_logprob"),
+        ),
+        reverse=True,
+    )
+
+
 def _select_hybrid_slot2_candidates(ranked_candidates: list[dict[str, Any]], settings: GiottoSettings) -> list[dict[str, Any]]:
     raw_order = select_top_candidates(ranked_candidates, max(settings.return_top_k, len(ranked_candidates) or 1))
     if not raw_order:
@@ -2136,6 +2312,41 @@ def _select_hybrid_slot2_candidates(ranked_candidates: list[dict[str, Any]], set
     consensus_candidates = _synthesize_consensus_candidates(raw_order, settings)
     selection_pool = list(raw_order) + consensus_candidates
     _annotate_hybrid_rank_features(selection_pool)
+
+    # Slot 1 Guard / Swap override logic
+    if settings.hybrid_slot2_slot1_guard_enabled and len(raw_order) > 1:
+        guard_order = _rank_hybrid_slot1_guard_candidates(raw_order, first, settings)
+        for candidate in guard_order:
+            try:
+                occ_rank = raw_order.index(candidate) + 1
+            except ValueError:
+                occ_rank = 10**9
+            if _slot1_guard_allows(first, candidate, occ_rank, settings):
+                idx = raw_order.index(candidate)
+                first, raw_order[idx] = candidate, first
+                first["selection_reason"] = "slot1_guard_override"
+                first_grid = first.get("grid")
+                first_key = _grid_key(first_grid)
+                break
+    elif settings.hybrid_slot2_slot1_swap_enabled and len(raw_order) > 1:
+        second = raw_order[1]
+        occ1 = _candidate_float(first, "occurrence_count", 0.0)
+        occ2 = _candidate_float(second, "occurrence_count", 0.0)
+        score1 = _candidate_float(first, "_giotto_score_per_cell", -999.0)
+        score2 = _candidate_float(second, "_giotto_score_per_cell", -999.0)
+        pct1 = _candidate_float(first, "_giotto_score_per_cell_rankpct", 0.0)
+        pct2 = _candidate_float(second, "_giotto_score_per_cell_rankpct", 0.0)
+        score_diff = score2 - score1
+        pct_diff = pct2 - pct1
+        occ_ratio = occ1 / max(1.0, occ2)
+        if (occ_ratio <= settings.hybrid_slot2_slot1_swap_max_occ_ratio and
+            score_diff >= settings.hybrid_slot2_slot1_swap_min_score_diff and
+            pct_diff >= settings.hybrid_slot2_slot1_swap_min_pct_diff):
+            first, raw_order[1] = second, first
+            first["selection_reason"] = "slot1_swap_override"
+            first_grid = first.get("grid")
+            first_key = _grid_key(first_grid)
+
     _annotate_hybrid_similarity_features(selection_pool, first_grid)
 
     raw_fallback = [candidate for candidate in raw_order[1:] if is_grid(candidate.get("grid"))]
@@ -2827,6 +3038,10 @@ def _persist_giotto_diagnostics(
                 "consensus_top_k": list(settings.hybrid_slot2_consensus_top_k),
                 "consensus_weight_modes": list(settings.hybrid_slot2_consensus_weight_modes),
                 "consensus_score_per_cell_weight": settings.hybrid_slot2_consensus_score_per_cell_weight,
+                "slot1_swap_enabled": settings.hybrid_slot2_slot1_swap_enabled,
+                "slot1_swap_max_occ_ratio": settings.hybrid_slot2_slot1_swap_max_occ_ratio,
+                "slot1_swap_min_score_diff": settings.hybrid_slot2_slot1_swap_min_score_diff,
+                "slot1_swap_min_pct_diff": settings.hybrid_slot2_slot1_swap_min_pct_diff,
             },
         },
         "counts": {

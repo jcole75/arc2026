@@ -65,6 +65,7 @@ _CODET5_REFINE_MODE = _env_str(
 )
 _CODET5_MAX_SUPPORT_PAIRS = _env_optional_positive_int("CODET5_MAX_SUPPORT_PAIRS")
 _CODET5_SINGLE_CHAR_OUTPUT = _env_bool("CODET5_SINGLE_CHAR_OUTPUT", False)
+_SIDECARRANK_AIRV_ENABLED = _env_bool("SIDECARRANK_AIRV_ENABLED", False)
 
 
 MODEL_PATH = _env_str("CODET5_SMALL_MODEL_PATH", "/kaggle/input/codet5_small") #"model_fine_tuned"
@@ -410,7 +411,11 @@ MODEL_CONFIG: dict[str, Any] = {
             },
         },
         "consensus_synthesis": {
-            "enabled": _env_bool("CODET5_CONSENSUS_SYNTHESIS_ENABLED", False),
+            "enabled": _env_bool("CODET5_CONSENSUS_SYNTHESIS_ENABLED", _SIDECARRANK_AIRV_ENABLED),
+            "policy": _env_str(
+                "CODET5_CONSENSUS_POLICY",
+                _env_str("SIDECARRANK_POLICY", "sidecarrank_airv" if _SIDECARRANK_AIRV_ENABLED else "agreement_gate"),
+            ).strip().lower(),
             "qwen_top_k": _env_int("CODET5_CONSENSUS_QWEN_TOP_K", 4),
             "codet5_top_k": _env_int("CODET5_CONSENSUS_CODET5_TOP_K", 16),
             "qwen_weight_mode": "rank",
@@ -418,6 +423,13 @@ MODEL_CONFIG: dict[str, Any] = {
             "codet5_min_agreement": _env_float("CODET5_CONSENSUS_CODET5_MIN_AGREEMENT", 0.90),
             "codet5_margin": _env_float("CODET5_CONSENSUS_CODET5_MARGIN", -0.05),
             "min_group_size": _env_int("CODET5_CONSENSUS_MIN_GROUP_SIZE", 2),
+            "sidecarrank_filter": _env_str("SIDECARRANK_FILTER", "symbolic"),
+            "sidecarrank_mode": _env_str("SIDECARRANK_MODE", "symbolic_vote"),
+            "sidecarrank_top_similarity_k": _env_int("SIDECARRANK_TOP_SIMILARITY_K", 16),
+            "sidecarrank_feature_limit": _env_int("SIDECARRANK_FEATURE_LIMIT", 0),
+            "verbose": _env_bool("CODET5_CONSENSUS_VERBOSE", True),
+            "log_task_limit": _env_int("CODET5_CONSENSUS_LOG_TASK_LIMIT", 40),
+            "score_if_solutions_available": _env_bool("CODET5_CONSENSUS_SCORE_IF_SOLUTIONS", True),
         },
         "refine": {
             "during": {

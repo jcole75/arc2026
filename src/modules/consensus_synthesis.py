@@ -76,6 +76,10 @@ def _same_shape_pixel_similarity(a: list[list[int]], b: list[list[int]]) -> floa
     return matches / area
 
 
+def _colors_key(grid: list[list[int]]) -> tuple[int, ...]:
+    return tuple(sorted({int(cell) for row in grid for cell in row}))
+
+
 def _coerce_float(value: Any) -> float | None:
     try:
         out = float(value)
@@ -188,6 +192,29 @@ def _candidate_score(cand: ConsensusCandidate, source: str | None = None) -> flo
     if cand.samples:
         return _kgmon_score(cand.samples)
     return float(cand.votes)
+
+
+def _effective_votes(cand: ConsensusCandidate) -> int:
+    return max(1, int(cand.votes), int(cand.effective_votes), len(cand.samples))
+
+
+def _rank_pct(values: list[tuple[float, int]]) -> dict[int, float]:
+    if not values:
+        return {}
+    ordered = sorted(values, key=lambda item: (item[0], item[1]))
+    if len(ordered) == 1:
+        return {ordered[0][1]: 0.0}
+    out: dict[int, float] = {}
+    i = 0
+    while i < len(ordered):
+        j = i + 1
+        while j < len(ordered) and ordered[j][0] == ordered[i][0]:
+            j += 1
+        pct = ((i + j - 1) / 2.0) / (len(ordered) - 1)
+        for _value, idx in ordered[i:j]:
+            out[idx] = pct
+        i = j
+    return out
 
 
 def _kgmon_score(samples: list[dict[str, Any]]) -> float:
@@ -367,6 +394,238 @@ def _dedupe_grids(grids: list[list[list[int]]]) -> list[list[list[int]]]:
     return out
 
 
+def _sidecarrank_feature_rows(
+    candidates: list[ConsensusCandidate],
+    *,
+    top_similarity_k: int,
+) -> dict[int, dict[str, float]]:
+    if not candidates:
+        return {}
+
+    vote_ranked = sorted(
+        candidates,
+        key=lambda cand: (-_effective_votes(cand), -_candidate_score(cand), cand.first_seen),
+    )
+    score_ranked = sorted(candidates, key=lambda cand: (-_candidate_score(cand), -_effective_votes(cand), cand.first_seen))
+    vote_rank = {id(cand): rank for rank, cand in enumerate(vote_ranked, start=1)}
+    score_rank = {id(cand): rank for rank, cand in enumerate(score_ranked, start=1)}
+    n = len(candidates)
+    denom = max(1, n - 1)
+    total_votes = sum(_effective_votes(cand) for cand in candidates) or 1
+    top_votes = max((_effective_votes(cand) for cand in candidates), default=1)
+
+    shape_votes: Counter[tuple[int, int]] = Counter()
+    area_votes: Counter[int] = Counter()
+    color_votes: Counter[tuple[int, ...]] = Counter()
+    shape_color_votes: Counter[tuple[tuple[int, int], tuple[int, ...]]] = Counter()
+    shape_counts: Counter[tuple[int, int]] = Counter()
+    area_counts: Counter[int] = Counter()
+    color_counts: Counter[tuple[int, ...]] = Counter()
+    shape_color_counts: Counter[tuple[tuple[int, int], tuple[int, ...]]] = Counter()
+
+    for cand in candidates:
+        shape = _shape(cand.grid)
+        area = shape[0] * shape[1]
+        colors = _colors_key(cand.grid)
+        shape_color = (shape, colors)
+        votes = _effective_votes(cand)
+        shape_votes[shape] += votes
+        area_votes[area] += votes
+        color_votes[colors] += votes
+        shape_color_votes[shape_color] += votes
+        shape_counts[shape] += 1
+        area_counts[area] += 1
+        color_counts[colors] += 1
+        shape_color_counts[shape_color] += 1
+
+    def group_rank(counter: Counter[Any]) -> dict[Any, int]:
+        return {key: idx for idx, (key, _value) in enumerate(counter.most_common(), start=1)}
+
+    shape_rank = group_rank(shape_votes)
+    area_rank = group_rank(area_votes)
+    color_rank = group_rank(color_votes)
+    shape_color_rank = group_rank(shape_color_votes)
+    top_grid = vote_ranked[0].grid
+    top_shape = _shape(top_grid)
+    top_area = top_shape[0] * top_shape[1]
+    top_colors = _colors_key(top_grid)
+
+    top_neighbors = vote_ranked[: max(1, top_similarity_k)]
+    top_neighbor_weight = sum(_effective_votes(cand) for cand in top_neighbors) or 1
+    same_shape_weight_by_shape: Counter[tuple[int, int]] = Counter()
+    for neighbor in top_neighbors:
+        same_shape_weight_by_shape[_shape(neighbor.grid)] += _effective_votes(neighbor)
+
+    rows: dict[int, dict[str, float]] = {}
+    raw_rows: list[tuple[int, dict[str, float]]] = []
+    for idx, cand in enumerate(candidates):
+        shape = _shape(cand.grid)
+        area = shape[0] * shape[1]
+        colors = _colors_key(cand.grid)
+        shape_color = (shape, colors)
+        votes = _effective_votes(cand)
+        score = _candidate_score(cand)
+        sim_top1 = _same_shape_pixel_similarity(cand.grid, top_grid)
+        top_sim_weighted = 0.0
+        same_shape_sim_weighted = 0.0
+        same_shape_weight = same_shape_weight_by_shape.get(shape, 0) or 1
+        for neighbor in top_neighbors:
+            neighbor_votes = _effective_votes(neighbor)
+            sim = _same_shape_pixel_similarity(cand.grid, neighbor.grid)
+            top_sim_weighted += neighbor_votes * sim
+            if _shape(neighbor.grid) == shape:
+                same_shape_sim_weighted += neighbor_votes * sim
+
+        row = {
+            "vote_rank_pct": (vote_rank[id(cand)] - 1) / denom,
+            "likelihood_rank_pct": (score_rank[id(cand)] - 1) / denom,
+            "first_seen_pct": (cand.first_seen - 1) / denom,
+            "log_votes": math.log1p(votes),
+            "vote_share": votes / total_votes,
+            "vote_frac_top": votes / top_votes,
+            "likelihood_score": float(score),
+            "sample_count": float(len(cand.samples)),
+            "symbolic_rejected": float(bool(cand.symbolic_rejected)),
+            "shape_vote_share": shape_votes[shape] / total_votes,
+            "area_vote_share": area_votes[area] / total_votes,
+            "color_vote_share": color_votes[colors] / total_votes,
+            "shape_color_vote_share": shape_color_votes[shape_color] / total_votes,
+            "shape_count_share": shape_counts[shape] / max(1, n),
+            "area_count_share": area_counts[area] / max(1, n),
+            "color_count_share": color_counts[colors] / max(1, n),
+            "shape_color_count_share": shape_color_counts[shape_color] / max(1, n),
+            "shape_rank_pct": (shape_rank[shape] - 1) / max(1, len(shape_rank) - 1),
+            "area_rank_pct": (area_rank[area] - 1) / max(1, len(area_rank) - 1),
+            "color_rank_pct": (color_rank[colors] - 1) / max(1, len(color_rank) - 1),
+            "shape_color_rank_pct": (shape_color_rank[shape_color] - 1) / max(1, len(shape_color_rank) - 1),
+            "is_top_shape": float(shape == top_shape),
+            "is_top_area": float(area == top_area),
+            "is_top_color_set": float(colors == top_colors),
+            "same_shape_top1_sim": sim_top1,
+            "topk_weighted_sim": top_sim_weighted / top_neighbor_weight,
+            "topk_same_shape_weighted_sim": same_shape_sim_weighted / same_shape_weight,
+        }
+        raw_rows.append((idx, row))
+
+    for feature in ("log_votes", "likelihood_score", "sample_count"):
+        pct_by_idx = _rank_pct([(row[feature], idx) for idx, row in raw_rows])
+        for idx, row in raw_rows:
+            row[f"{feature}_pct"] = pct_by_idx[idx]
+            rows[id(candidates[idx])] = row
+    return rows
+
+
+def _sidecarrank_weights(settings: dict[str, Any]) -> dict[str, float]:
+    raw = settings.get("sidecarrank_weights")
+    if isinstance(raw, dict):
+        weights: dict[str, float] = {}
+        for key, value in raw.items():
+            parsed = _coerce_float(value)
+            if parsed is not None and parsed:
+                weights[str(key)] = parsed
+        if weights:
+            return weights
+
+    mode = str(settings.get("sidecarrank_mode", "symbolic_vote") or "symbolic_vote").strip().lower()
+    weights = {"vote_rank_pct": -1.0}
+    if mode in {"feature_vote", "shape_vote"}:
+        weights["shape_vote_share"] = 0.5
+    elif mode in {"shape_color", "shape_color_vote"}:
+        weights["shape_color_vote_share"] = 0.5
+    elif mode in {"shape_color_sim", "feature_vote_sim"}:
+        weights["shape_color_vote_share"] = 0.75
+        weights["topk_same_shape_weighted_sim"] = 0.5
+    return weights
+
+
+def _sidecarrank_allowed(cand: ConsensusCandidate, settings: dict[str, Any]) -> bool:
+    filter_mode = str(
+        settings.get("sidecarrank_filter", settings.get("filter", "symbolic"))
+        or "symbolic"
+    ).strip().lower()
+    if filter_mode in {"none", "off", "false", "0"}:
+        return True
+    if filter_mode in {"symbolic", "zero_violation", "hard"}:
+        return not cand.symbolic_rejected
+    return not cand.symbolic_rejected
+
+
+def _synthesize_sidecarrank_attempts(
+    candidates: list[ConsensusCandidate],
+    settings: dict[str, Any],
+    *,
+    policy: str,
+) -> tuple[list[list[list[int]]], dict[str, Any]]:
+    top_similarity_k = int(settings.get("top_similarity_k", settings.get("sidecarrank_top_similarity_k", 16)) or 16)
+    features_by_id = _sidecarrank_feature_rows(candidates, top_similarity_k=max(1, top_similarity_k))
+    weights = _sidecarrank_weights(settings)
+    source_counts: Counter[str] = Counter()
+    for cand in candidates:
+        labels = cand.source_labels or {"unknown"}
+        for label in labels:
+            source_counts[str(label)] += 1
+
+    scored: list[tuple[float, int, float, int, ConsensusCandidate, dict[str, float], bool]] = []
+    for cand in candidates:
+        features = features_by_id.get(id(cand), {})
+        score = sum(float(features.get(name, 0.0)) * float(weight) for name, weight in weights.items())
+        allowed = _sidecarrank_allowed(cand, settings)
+        scored.append((score, _effective_votes(cand), _candidate_score(cand), -cand.first_seen, cand, features, allowed))
+
+    allowed_scored = [row for row in scored if row[6]]
+    if not allowed_scored:
+        allowed_scored = scored
+    allowed_scored.sort(key=lambda item: (item[0], item[1], item[2], item[3]), reverse=True)
+
+    ranked_grids = _dedupe_grids([copy.deepcopy(item[4].grid) for item in allowed_scored])
+    if len(ranked_grids) < 2:
+        fallback = _default_attempts(candidates)
+        ranked_grids = _dedupe_grids(ranked_grids + fallback)
+
+    rank_by_candidate_id = {id(item[4]): rank for rank, item in enumerate(allowed_scored, start=1)}
+    max_feature_rows = int(settings.get("sidecarrank_feature_limit", settings.get("candidate_feature_limit", 0)) or 0)
+    feature_items: list[dict[str, Any]] = []
+    for _score, votes, likelihood, _neg_first_seen, cand, features, allowed in sorted(
+        scored,
+        key=lambda item: item[4].first_seen,
+    ):
+        if max_feature_rows > 0 and len(feature_items) >= max_feature_rows:
+            break
+        feature_items.append(
+            {
+                "candidate_index": cand.first_seen,
+                "sidecarrank_rank": rank_by_candidate_id.get(id(cand)),
+                "allowed": bool(allowed),
+                "votes": int(cand.votes),
+                "effective_votes": int(votes),
+                "likelihood_score": float(likelihood),
+                "symbolic_rejected": bool(cand.symbolic_rejected),
+                "sources": sorted(str(label) for label in cand.source_labels),
+                "score": float(_score),
+                "features": copy.deepcopy(features),
+            }
+        )
+
+    selected_source = "fallback"
+    if ranked_grids:
+        selected_source = "sidecarrank_airv"
+    info = {
+        "enabled": True,
+        "policy": policy,
+        "candidate_count": len(candidates),
+        "source_counts": dict(source_counts),
+        "slot1_source": "sidecarrank_airv",
+        "slot2_source": selected_source,
+        "sidecarrank_filter": str(settings.get("sidecarrank_filter", settings.get("filter", "symbolic"))),
+        "sidecarrank_mode": str(settings.get("sidecarrank_mode", "symbolic_vote")),
+        "sidecarrank_weights": dict(weights),
+        "sidecarrank_top_similarity_k": top_similarity_k,
+        "sidecarrank_feature_count": len(feature_items),
+        "sidecarrank_candidate_features": feature_items,
+    }
+    return ranked_grids, info
+
+
 def _default_attempts(candidates: list[ConsensusCandidate]) -> list[list[list[int]]]:
     ranked = sorted(candidates, key=lambda cand: (-cand.votes, cand.first_seen))
     return [copy.deepcopy(cand.grid) for cand in ranked]
@@ -386,6 +645,9 @@ def synthesize_consensus_attempts(
     default_attempts = _default_attempts(candidates)
     if not candidates:
         return [], {"enabled": False, "reason": "no_candidates"}
+    policy = str(settings.get("policy", "agreement_gate") or "agreement_gate").strip().lower()
+    if policy in {"sidecarrank_airv", "sidecarrank-airv", "sidecarrank"}:
+        return _synthesize_sidecarrank_attempts(candidates, settings, policy=policy)
 
     qwen_ranked = _ranked_source(candidates, "qwen")
     codet5_ranked = _ranked_source(candidates, "codet5")
@@ -402,7 +664,6 @@ def synthesize_consensus_attempts(
     qwen_min_agreement = float(settings.get("qwen_min_agreement", 0.0))
     codet5_min_agreement = float(settings.get("codet5_min_agreement", 0.90))
     codet5_margin = float(settings.get("codet5_margin", -0.05))
-    policy = str(settings.get("policy", "agreement_gate") or "agreement_gate").strip().lower()
 
     qwen_consensus = _consensus_candidates(
         qwen_ranked,
@@ -474,8 +735,13 @@ def update_vote_metadata_with_consensus(
 ) -> None:
     entry = vote_metadata.setdefault(task_key, {})
     entry["consensus_synthesis"] = copy.deepcopy(info)
+    policy = str(info.get("policy") or "").strip().lower()
+    if policy in {"sidecarrank_airv", "sidecarrank-airv", "sidecarrank"}:
+        entry["sidecarrank"] = copy.deepcopy(info)
     if attempts:
         entry["consensus_attempts"] = attempts[:2]
+        if policy in {"sidecarrank_airv", "sidecarrank-airv", "sidecarrank"}:
+            entry["sidecarrank_attempts"] = attempts[:2]
         vote_counts = entry.setdefault("vote_counts", {})
         unique_grids = entry.setdefault("all_unique_grids", [])
         for grid in attempts:

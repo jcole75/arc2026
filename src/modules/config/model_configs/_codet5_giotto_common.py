@@ -433,6 +433,104 @@ def apply_codet5_giotto_profile(model_config: dict[str, Any], *, model_label: st
                 ),
                 0.5,
             ),
+            "hybrid_slot2_slot1_swap_enabled": _env_bool(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_ENABLED",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_ENABLED",
+                ),
+                False,
+            ),
+            "hybrid_slot2_slot1_swap_max_occ_ratio": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_MAX_OCC_RATIO",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_MAX_OCC_RATIO",
+                ),
+                1.15,
+            ),
+            "hybrid_slot2_slot1_swap_min_score_diff": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_MIN_SCORE_DIFF",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_MIN_SCORE_DIFF",
+                ),
+                10.0,
+            ),
+            "hybrid_slot2_slot1_swap_min_pct_diff": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_MIN_PCT_DIFF",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_SWAP_MIN_PCT_DIFF",
+                ),
+                0.30,
+            ),
+            "hybrid_slot2_slot1_guard_enabled": _env_bool(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_ENABLED",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_ENABLED",
+                ),
+                True,
+            ),
+            "hybrid_slot2_slot1_guard_score_weight": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_SCORE_WEIGHT",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_SCORE_WEIGHT",
+                ),
+                1.0,
+            ),
+            "hybrid_slot2_slot1_guard_occurrence_weight": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_OCCURRENCE_WEIGHT",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_OCCURRENCE_WEIGHT",
+                ),
+                0.25,
+            ),
+            "hybrid_slot2_slot1_guard_beam_weight": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_BEAM_WEIGHT",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_BEAM_WEIGHT",
+                ),
+                0.05,
+            ),
+            "hybrid_slot2_slot1_guard_max_occurrence_rank": _env_int(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MAX_OCCURRENCE_RANK",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MAX_OCCURRENCE_RANK",
+                ),
+                4,
+            ),
+            "hybrid_slot2_slot1_guard_max_occ_ratio": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MAX_OCC_RATIO",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MAX_OCC_RATIO",
+                ),
+                2.0,
+            ),
+            "hybrid_slot2_slot1_guard_min_occurrence": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_OCCURRENCE",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_OCCURRENCE",
+                ),
+                16.0,
+            ),
+            "hybrid_slot2_slot1_guard_min_score_per_cell_rankpct": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_SCORE_PER_CELL_RANKPCT",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_SCORE_PER_CELL_RANKPCT",
+                ),
+                0.90,
+            ),
+            "hybrid_slot2_slot1_guard_min_score_per_cell_delta": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_SCORE_PER_CELL_DELTA",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_SCORE_PER_CELL_DELTA",
+                ),
+                0.40,
+            ),
+            "hybrid_slot2_slot1_guard_min_beam_rankpct": _env_float(
+                (
+                    "CODET5_GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_BEAM_RANKPCT",
+                    "GIOTTO_HYBRID_SLOT2_SLOT1_GUARD_MIN_BEAM_RANKPCT",
+                ),
+                0.70,
+            ),
             "oom_retries": _env_int(("CODET5_GIOTTO_OOM_RETRIES", "GIOTTO_OOM_RETRIES"), 2),
             "filtering_fallback_enabled": _env_bool(
                 ("CODET5_GIOTTO_FILTERING_FALLBACK_ENABLED", "GIOTTO_FILTERING_FALLBACK_ENABLED"),

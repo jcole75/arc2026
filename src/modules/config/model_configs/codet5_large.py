@@ -42,6 +42,14 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def _env_float(name: str, default: float) -> float:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    try:
+        return float(raw)
+    except Exception:
+        return default
+
+
 def _env_optional_positive_int(name: str) -> int | None:
     raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
     try:
@@ -52,6 +60,7 @@ def _env_optional_positive_int(name: str) -> int | None:
 
 
 _CODET5_MAX_SUPPORT_PAIRS = _env_optional_positive_int("CODET5_MAX_SUPPORT_PAIRS")
+_SIDECARRANK_AIRV_ENABLED = _env_bool("SIDECARRANK_AIRV_ENABLED", False)
 
 
 MODEL_PATH = _env_str("CODET5_LARGE_MODEL_PATH", "/kaggle/input/codet5-large")
@@ -265,6 +274,27 @@ MODEL_CONFIG: dict[str, Any] = {
                 "replace_original": True,
                 "debug": True,
             },
+        },
+        "consensus_synthesis": {
+            "enabled": _env_bool("CODET5_CONSENSUS_SYNTHESIS_ENABLED", _SIDECARRANK_AIRV_ENABLED),
+            "policy": _env_str(
+                "CODET5_CONSENSUS_POLICY",
+                _env_str("SIDECARRANK_POLICY", "sidecarrank_airv" if _SIDECARRANK_AIRV_ENABLED else "agreement_gate"),
+            ).strip().lower(),
+            "qwen_top_k": _env_int("CODET5_CONSENSUS_QWEN_TOP_K", 4),
+            "codet5_top_k": _env_int("CODET5_CONSENSUS_CODET5_TOP_K", 16),
+            "qwen_weight_mode": "rank",
+            "codet5_weight_mode": "votes",
+            "codet5_min_agreement": _env_float("CODET5_CONSENSUS_CODET5_MIN_AGREEMENT", 0.90),
+            "codet5_margin": _env_float("CODET5_CONSENSUS_CODET5_MARGIN", -0.05),
+            "min_group_size": _env_int("CODET5_CONSENSUS_MIN_GROUP_SIZE", 2),
+            "sidecarrank_filter": _env_str("SIDECARRANK_FILTER", "symbolic"),
+            "sidecarrank_mode": _env_str("SIDECARRANK_MODE", "symbolic_vote"),
+            "sidecarrank_top_similarity_k": _env_int("SIDECARRANK_TOP_SIMILARITY_K", 16),
+            "sidecarrank_feature_limit": _env_int("SIDECARRANK_FEATURE_LIMIT", 0),
+            "verbose": _env_bool("CODET5_CONSENSUS_VERBOSE", True),
+            "log_task_limit": _env_int("CODET5_CONSENSUS_LOG_TASK_LIMIT", 40),
+            "score_if_solutions_available": _env_bool("CODET5_CONSENSUS_SCORE_IF_SOLUTIONS", True),
         },
     },
     "ensembling": {
