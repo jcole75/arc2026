@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
 import json
@@ -81,6 +82,10 @@ class GiottoSettings:
     generation_num_views: int = 18
     generation_beam_size: int = 10
     generation_traversal: str = "row_by_row"
+    use_dynamic_batching: bool = False
+    max_tokens_per_batch: int = 0
+    dynamic_max_batch_size: int = 0
+    dynamic_oom_backoff_factor: float = 0.9
     ttt_train_epochs: int = 1
     scoring_traversals: tuple[str, ...] = ("row_by_row",)
     ttt_use_all_d4: bool = True
@@ -96,7 +101,45 @@ class GiottoSettings:
     scoring_enabled: bool = True
     scoring_use_d4: bool = True
     scoring_candidate_limit: int = 0
+    scoring_batch_size: int = 1
+    scoring_max_tokens_per_batch: int = 0
+    scoring_oom_backoff_factor: float = 0.9
     candidate_pool_top_k: int = 0
+    rerank_policy: str = "occurrence_first"
+    hybrid_slot2_ratio_lte: float = 2.5
+    hybrid_slot2_raw_min_occurrence: int = 20
+    hybrid_slot2_raw_min_score_per_cell_rankpct: float = 0.85
+    hybrid_slot2_low_occurrence_override_enabled: bool = True
+    hybrid_slot2_low_occurrence_max_occurrence: int = 2
+    hybrid_slot2_low_occurrence_max_current_occurrence: int = 20
+    hybrid_slot2_low_occurrence_min_score_per_cell_rankpct: float = 0.95
+    hybrid_slot2_low_occurrence_min_score_per_cell_delta: float = 0.05
+    hybrid_slot2_low_occurrence_min_score_per_cell_gain_vs_current: float = 0.20
+    hybrid_slot2_low_occurrence_min_beam_rankpct: float = 0.50
+    hybrid_slot2_near_top1_override_enabled: bool = True
+    hybrid_slot2_near_top1_min_similarity: float = 0.998
+    hybrid_slot2_near_top1_min_similarity_gain_vs_current: float = 0.02
+    hybrid_slot2_near_top1_min_occurrence: int = 40
+    hybrid_slot2_near_top1_min_beam_rankpct: float = 0.95
+    hybrid_slot2_weak_raw_override_enabled: bool = True
+    hybrid_slot2_weak_raw_max_current_occurrence: int = 10
+    hybrid_slot2_weak_raw_min_occurrence: int = 6
+    hybrid_slot2_weak_raw_min_occurrence_ratio_vs_current: float = 0.50
+    hybrid_slot2_weak_raw_min_score_per_cell_gain_vs_current: float = 0.05
+    hybrid_slot2_weak_raw_min_similarity_gain_vs_current: float = 0.0
+    hybrid_slot2_small_consensus_raw_override_enabled: bool = True
+    hybrid_slot2_small_consensus_max_group_size: int = 4
+    hybrid_slot2_small_consensus_min_agreement: float = 0.97
+    hybrid_slot2_small_consensus_raw_min_occurrence: int = 12
+    hybrid_slot2_small_consensus_raw_min_occurrence_rankpct: float = 0.95
+    hybrid_slot2_small_consensus_raw_min_beam_rankpct: float = 0.98
+    hybrid_slot2_small_consensus_raw_max_similarity_to_top1: float = 0.999
+    hybrid_slot2_consensus_min_agreement: float = 0.90
+    hybrid_slot2_consensus_min_group_size: int = 2
+    hybrid_slot2_consensus_top_k: tuple[int, ...] = (4, 8, 16)
+    hybrid_slot2_consensus_weight_modes: tuple[str, ...] = ("occurrence", "rank")
+    hybrid_slot2_consensus_score_per_cell_weight: float = 0.5
+    hybrid_slot2_consensus_new_bonus: float = 0.0
     diagnostics_enabled: bool | None = None
     diagnostics_dir: str = ""
     diagnostics_include_raw: bool = True
@@ -157,6 +200,57 @@ class GiottoSettings:
             generation_num_views=max(1, int(generation.get("num_views", 18) or 18)),
             generation_beam_size=max(1, int(generation.get("beam_size", inference.get("num_beams", 10)) or 10)),
             generation_traversal=_normalize_traversal(generation.get("traversal", "row_by_row")),
+            use_dynamic_batching=bool(
+                generation.get(
+                    "use_dynamic_batching",
+                    raw.get("use_dynamic_batching", inference.get("use_dynamic_batching", False)),
+                )
+            ),
+            max_tokens_per_batch=max(
+                0,
+                int(
+                    generation.get(
+                        "max_tokens_per_batch",
+                        raw.get("max_tokens_per_batch", inference.get("max_tokens_per_batch", 0)),
+                    )
+                    or 0
+                ),
+            ),
+            dynamic_max_batch_size=max(
+                0,
+                int(
+                    generation.get(
+                        "max_batch_size",
+                        raw.get(
+                            "max_batch_size",
+                            raw.get(
+                                "dynamic_max_batch_size",
+                                inference.get(
+                                    "giotto_max_batch_size",
+                                    inference.get("dynamic_max_batch_size", 0),
+                                ),
+                            ),
+                        ),
+                    )
+                    or 0
+                ),
+            ),
+            dynamic_oom_backoff_factor=min(
+                0.99,
+                max(
+                    0.1,
+                    float(
+                        generation.get(
+                            "oom_backoff_factor",
+                            raw.get(
+                                "oom_backoff_factor",
+                                inference.get("giotto_oom_backoff_factor", inference.get("oom_backoff_factor", 0.9)),
+                            ),
+                        )
+                        or 0.9
+                    ),
+                ),
+            ),
             ttt_train_epochs=max(1, int(raw.get("ttt_train_epochs", training.get("num_train_epochs", 1)) or 1)),
             scoring_traversals=_normalize_traversals(scoring.get("traversals", ("row_by_row",))),
             ttt_use_all_d4=bool(ttt.get("use_all_d4", True)),
@@ -181,6 +275,15 @@ class GiottoSettings:
             scoring_enabled=bool(raw.get("scoring_enabled", True)),
             scoring_use_d4=bool(scoring.get("use_d4", True)),
             scoring_candidate_limit=max(0, int(scoring.get("candidate_limit", 0) or 0)),
+            scoring_batch_size=max(1, int(scoring.get("batch_size", scoring.get("eval_batch_size", 1)) or 1)),
+            scoring_max_tokens_per_batch=max(
+                0,
+                int(scoring.get("max_tokens_per_batch", scoring.get("token_budget", 0)) or 0),
+            ),
+            scoring_oom_backoff_factor=min(
+                0.99,
+                max(0.1, float(scoring.get("oom_backoff_factor", raw.get("oom_backoff_factor", 0.9)) or 0.9)),
+            ),
             candidate_pool_top_k=max(
                 0,
                 int(
@@ -190,6 +293,341 @@ class GiottoSettings:
                     )
                     or 0
                 ),
+            ),
+            rerank_policy=_normalize_rerank_policy(raw.get("rerank_policy", scoring.get("rerank_policy", "occurrence_first"))),
+            hybrid_slot2_ratio_lte=max(
+                1.0,
+                float(
+                    raw.get(
+                        "hybrid_slot2_ratio_lte",
+                        scoring.get("hybrid_slot2_ratio_lte", 2.5),
+                    )
+                    or 2.5
+                ),
+            ),
+            hybrid_slot2_raw_min_occurrence=max(
+                1,
+                int(
+                    raw.get(
+                        "hybrid_slot2_raw_min_occurrence",
+                        scoring.get("hybrid_slot2_raw_min_occurrence", 20),
+                    )
+                    or 20
+                ),
+            ),
+            hybrid_slot2_raw_min_score_per_cell_rankpct=min(
+                1.0,
+                max(
+                    0.0,
+                    float(
+                        raw.get(
+                            "hybrid_slot2_raw_min_score_per_cell_rankpct",
+                            scoring.get("hybrid_slot2_raw_min_score_per_cell_rankpct", 0.85),
+                        )
+                        or 0.85
+                    ),
+                ),
+            ),
+            hybrid_slot2_low_occurrence_override_enabled=_bool_setting(
+                raw.get(
+                    "hybrid_slot2_low_occurrence_override_enabled",
+                    scoring.get("hybrid_slot2_low_occurrence_override_enabled", True),
+                ),
+                True,
+            ),
+            hybrid_slot2_low_occurrence_max_occurrence=max(
+                1,
+                int(
+                    raw.get(
+                        "hybrid_slot2_low_occurrence_max_occurrence",
+                        scoring.get("hybrid_slot2_low_occurrence_max_occurrence", 2),
+                    )
+                    or 2
+                ),
+            ),
+            hybrid_slot2_low_occurrence_max_current_occurrence=max(
+                1,
+                int(
+                    raw.get(
+                        "hybrid_slot2_low_occurrence_max_current_occurrence",
+                        scoring.get("hybrid_slot2_low_occurrence_max_current_occurrence", 20),
+                    )
+                    or 20
+                ),
+            ),
+            hybrid_slot2_low_occurrence_min_score_per_cell_rankpct=min(
+                1.0,
+                max(
+                    0.0,
+                    _float_setting(
+                        raw.get(
+                            "hybrid_slot2_low_occurrence_min_score_per_cell_rankpct",
+                            scoring.get("hybrid_slot2_low_occurrence_min_score_per_cell_rankpct", 0.95),
+                        ),
+                        0.95,
+                    ),
+                ),
+            ),
+            hybrid_slot2_low_occurrence_min_score_per_cell_delta=_float_setting(
+                raw.get(
+                    "hybrid_slot2_low_occurrence_min_score_per_cell_delta",
+                    scoring.get("hybrid_slot2_low_occurrence_min_score_per_cell_delta", 0.05),
+                ),
+                0.05,
+            ),
+            hybrid_slot2_low_occurrence_min_score_per_cell_gain_vs_current=_float_setting(
+                raw.get(
+                    "hybrid_slot2_low_occurrence_min_score_per_cell_gain_vs_current",
+                    scoring.get("hybrid_slot2_low_occurrence_min_score_per_cell_gain_vs_current", 0.20),
+                ),
+                0.20,
+            ),
+            hybrid_slot2_low_occurrence_min_beam_rankpct=min(
+                1.0,
+                max(
+                    0.0,
+                    _float_setting(
+                        raw.get(
+                            "hybrid_slot2_low_occurrence_min_beam_rankpct",
+                            scoring.get("hybrid_slot2_low_occurrence_min_beam_rankpct", 0.50),
+                        ),
+                        0.50,
+                    ),
+                ),
+            ),
+            hybrid_slot2_near_top1_override_enabled=_bool_setting(
+                raw.get(
+                    "hybrid_slot2_near_top1_override_enabled",
+                    scoring.get("hybrid_slot2_near_top1_override_enabled", True),
+                ),
+                True,
+            ),
+            hybrid_slot2_near_top1_min_similarity=min(
+                1.0,
+                max(
+                    0.0,
+                    _float_setting(
+                        raw.get(
+                            "hybrid_slot2_near_top1_min_similarity",
+                            scoring.get("hybrid_slot2_near_top1_min_similarity", 0.998),
+                        ),
+                        0.998,
+                    ),
+                ),
+            ),
+            hybrid_slot2_near_top1_min_similarity_gain_vs_current=_float_setting(
+                raw.get(
+                    "hybrid_slot2_near_top1_min_similarity_gain_vs_current",
+                    scoring.get("hybrid_slot2_near_top1_min_similarity_gain_vs_current", 0.02),
+                ),
+                0.02,
+            ),
+            hybrid_slot2_near_top1_min_occurrence=max(
+                1,
+                int(
+                    raw.get(
+                        "hybrid_slot2_near_top1_min_occurrence",
+                        scoring.get("hybrid_slot2_near_top1_min_occurrence", 40),
+                    )
+                    or 40
+                ),
+            ),
+            hybrid_slot2_near_top1_min_beam_rankpct=min(
+                1.0,
+                max(
+                    0.0,
+                    _float_setting(
+                        raw.get(
+                            "hybrid_slot2_near_top1_min_beam_rankpct",
+                            scoring.get("hybrid_slot2_near_top1_min_beam_rankpct", 0.95),
+                        ),
+                        0.95,
+                    ),
+                ),
+            ),
+            hybrid_slot2_weak_raw_override_enabled=_bool_setting(
+                raw.get(
+                    "hybrid_slot2_weak_raw_override_enabled",
+                    scoring.get("hybrid_slot2_weak_raw_override_enabled", True),
+                ),
+                True,
+            ),
+            hybrid_slot2_weak_raw_max_current_occurrence=max(
+                1,
+                int(
+                    raw.get(
+                        "hybrid_slot2_weak_raw_max_current_occurrence",
+                        scoring.get("hybrid_slot2_weak_raw_max_current_occurrence", 10),
+                    )
+                    or 10
+                ),
+            ),
+            hybrid_slot2_weak_raw_min_occurrence=max(
+                1,
+                int(
+                    raw.get(
+                        "hybrid_slot2_weak_raw_min_occurrence",
+                        scoring.get("hybrid_slot2_weak_raw_min_occurrence", 6),
+                    )
+                    or 6
+                ),
+            ),
+            hybrid_slot2_weak_raw_min_occurrence_ratio_vs_current=max(
+                0.0,
+                _float_setting(
+                    raw.get(
+                        "hybrid_slot2_weak_raw_min_occurrence_ratio_vs_current",
+                        scoring.get("hybrid_slot2_weak_raw_min_occurrence_ratio_vs_current", 0.50),
+                    ),
+                    0.50,
+                ),
+            ),
+            hybrid_slot2_weak_raw_min_score_per_cell_gain_vs_current=_float_setting(
+                raw.get(
+                    "hybrid_slot2_weak_raw_min_score_per_cell_gain_vs_current",
+                    scoring.get("hybrid_slot2_weak_raw_min_score_per_cell_gain_vs_current", 0.05),
+                ),
+                0.05,
+            ),
+            hybrid_slot2_weak_raw_min_similarity_gain_vs_current=_float_setting(
+                raw.get(
+                    "hybrid_slot2_weak_raw_min_similarity_gain_vs_current",
+                    scoring.get("hybrid_slot2_weak_raw_min_similarity_gain_vs_current", 0.0),
+                ),
+                0.0,
+            ),
+            hybrid_slot2_small_consensus_raw_override_enabled=_bool_setting(
+                raw.get(
+                    "hybrid_slot2_small_consensus_raw_override_enabled",
+                    scoring.get("hybrid_slot2_small_consensus_raw_override_enabled", True),
+                ),
+                True,
+            ),
+            hybrid_slot2_small_consensus_max_group_size=max(
+                2,
+                int(
+                    raw.get(
+                        "hybrid_slot2_small_consensus_max_group_size",
+                        scoring.get("hybrid_slot2_small_consensus_max_group_size", 4),
+                    )
+                    or 4
+                ),
+            ),
+            hybrid_slot2_small_consensus_min_agreement=min(
+                1.0,
+                max(
+                    0.0,
+                    _float_setting(
+                        raw.get(
+                            "hybrid_slot2_small_consensus_min_agreement",
+                            scoring.get("hybrid_slot2_small_consensus_min_agreement", 0.97),
+                        ),
+                        0.97,
+                    ),
+                ),
+            ),
+            hybrid_slot2_small_consensus_raw_min_occurrence=max(
+                1,
+                int(
+                    raw.get(
+                        "hybrid_slot2_small_consensus_raw_min_occurrence",
+                        scoring.get("hybrid_slot2_small_consensus_raw_min_occurrence", 12),
+                    )
+                    or 12
+                ),
+            ),
+            hybrid_slot2_small_consensus_raw_min_occurrence_rankpct=min(
+                1.0,
+                max(
+                    0.0,
+                    _float_setting(
+                        raw.get(
+                            "hybrid_slot2_small_consensus_raw_min_occurrence_rankpct",
+                            scoring.get("hybrid_slot2_small_consensus_raw_min_occurrence_rankpct", 0.95),
+                        ),
+                        0.95,
+                    ),
+                ),
+            ),
+            hybrid_slot2_small_consensus_raw_min_beam_rankpct=min(
+                1.0,
+                max(
+                    0.0,
+                    _float_setting(
+                        raw.get(
+                            "hybrid_slot2_small_consensus_raw_min_beam_rankpct",
+                            scoring.get("hybrid_slot2_small_consensus_raw_min_beam_rankpct", 0.98),
+                        ),
+                        0.98,
+                    ),
+                ),
+            ),
+            hybrid_slot2_small_consensus_raw_max_similarity_to_top1=min(
+                1.0,
+                max(
+                    0.0,
+                    _float_setting(
+                        raw.get(
+                            "hybrid_slot2_small_consensus_raw_max_similarity_to_top1",
+                            scoring.get("hybrid_slot2_small_consensus_raw_max_similarity_to_top1", 0.999),
+                        ),
+                        0.999,
+                    ),
+                ),
+            ),
+            hybrid_slot2_consensus_min_agreement=min(
+                1.0,
+                max(
+                    0.0,
+                    float(
+                        raw.get(
+                            "hybrid_slot2_consensus_min_agreement",
+                            scoring.get("hybrid_slot2_consensus_min_agreement", 0.90),
+                        )
+                        or 0.90
+                    ),
+                ),
+            ),
+            hybrid_slot2_consensus_min_group_size=max(
+                2,
+                int(
+                    raw.get(
+                        "hybrid_slot2_consensus_min_group_size",
+                        scoring.get("hybrid_slot2_consensus_min_group_size", 2),
+                    )
+                    or 2
+                ),
+            ),
+            hybrid_slot2_consensus_top_k=_normalize_int_tuple(
+                raw.get(
+                    "hybrid_slot2_consensus_top_k",
+                    scoring.get("hybrid_slot2_consensus_top_k", (4, 8, 16)),
+                ),
+                default=(4, 8, 16),
+                minimum=1,
+            ),
+            hybrid_slot2_consensus_weight_modes=_normalize_weight_modes(
+                raw.get(
+                    "hybrid_slot2_consensus_weight_modes",
+                    scoring.get("hybrid_slot2_consensus_weight_modes", ("occurrence", "rank")),
+                )
+            ),
+            hybrid_slot2_consensus_score_per_cell_weight=max(
+                0.0,
+                _float_setting(
+                    raw.get(
+                        "hybrid_slot2_consensus_score_per_cell_weight",
+                        scoring.get("hybrid_slot2_consensus_score_per_cell_weight", None),
+                    ),
+                    0.5,
+                ),
+            ),
+            hybrid_slot2_consensus_new_bonus=float(
+                raw.get(
+                    "hybrid_slot2_consensus_new_bonus",
+                    scoring.get("hybrid_slot2_consensus_new_bonus", 0.0),
+                )
+                or 0.0
             ),
             diagnostics_enabled=diagnostics_enabled,
             diagnostics_dir=str(diagnostics.get("dir", raw.get("diagnostics_dir", "")) or ""),
@@ -230,6 +668,77 @@ def _normalize_traversals(value: Any) -> tuple[str, ...]:
         if item not in deduped:
             deduped.append(item)
     return tuple(deduped)
+
+
+def _normalize_rerank_policy(value: Any) -> str:
+    candidate = str(value or "occurrence_first").strip().lower().replace("-", "_")
+    aliases = {
+        "occurrence": "occurrence_first",
+        "occurrence_first": "occurrence_first",
+        "score": "score_first",
+        "score_first": "score_first",
+        "hybrid": "hybrid_slot2",
+        "hybrid_slot2": "hybrid_slot2",
+        "codet5_hybrid": "hybrid_slot2",
+    }
+    return aliases.get(candidate, "occurrence_first")
+
+
+def _float_setting(value: Any, default: float) -> float:
+    if value is None or value == "":
+        return float(default)
+    try:
+        return float(value)
+    except Exception:
+        return float(default)
+
+
+def _bool_setting(value: Any, default: bool) -> bool:
+    if value is None or value == "":
+        return bool(default)
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in {"1", "true", "yes", "on", "enabled"}:
+        return True
+    if text in {"0", "false", "no", "off", "disabled"}:
+        return False
+    return bool(default)
+
+
+def _normalize_int_tuple(value: Any, *, default: tuple[int, ...], minimum: int = 1) -> tuple[int, ...]:
+    if isinstance(value, str):
+        items = [part.strip() for part in value.replace(";", ",").split(",") if part.strip()]
+    elif isinstance(value, (list, tuple, set)):
+        items = list(value)
+    else:
+        items = [value] if value not in (None, "") else []
+    out: list[int] = []
+    for item in items:
+        try:
+            parsed = max(int(minimum), int(item))
+        except Exception:
+            continue
+        if parsed not in out:
+            out.append(parsed)
+    return tuple(out) or tuple(default)
+
+
+def _normalize_weight_modes(value: Any) -> tuple[str, ...]:
+    if isinstance(value, str):
+        items = [part.strip() for part in value.replace(";", ",").split(",") if part.strip()]
+    elif isinstance(value, (list, tuple, set)):
+        items = [str(part).strip() for part in value if str(part).strip()]
+    else:
+        items = [str(value).strip()] if value not in (None, "") else []
+    out: list[str] = []
+    for item in items or ["occurrence", "rank"]:
+        mode = str(item or "").strip().lower().replace("-", "_")
+        if mode == "votes":
+            mode = "occurrence"
+        if mode in {"occurrence", "rank", "flat"} and mode not in out:
+            out.append(mode)
+    return tuple(out) or ("occurrence", "rank")
 
 
 def _tokenizer_missing_giotto_tokens(tokenizer) -> list[str]:
@@ -796,17 +1305,20 @@ def deduplicate_candidates(raw_candidates: list[dict[str, Any]]) -> list[dict[st
         if not is_grid(grid):
             continue
         key = _grid_key(grid)
+        beam_logprob = float(candidate.get("beam_logprob", 0.0) or 0.0)
         existing = deduped.get(key)
         if existing is None:
             deduped[key] = {
                 "grid": _deep_copy_grid(grid),
                 "occurrence_count": int(candidate.get("occurrence_count", 1) or 1),
-                "beam_logprob": float(candidate.get("beam_logprob", 0.0) or 0.0),
+                "beam_logprob": beam_logprob,
+                "beam_logprobs": [beam_logprob],
                 "source_views": list(candidate.get("source_views") or []),
             }
             continue
         existing["occurrence_count"] += int(candidate.get("occurrence_count", 1) or 1)
-        existing["beam_logprob"] = max(existing["beam_logprob"], float(candidate.get("beam_logprob", 0.0) or 0.0))
+        existing["beam_logprob"] = max(existing["beam_logprob"], beam_logprob)
+        existing.setdefault("beam_logprobs", []).append(beam_logprob)
         existing["source_views"].extend(candidate.get("source_views") or [])
     return list(deduped.values())
 
@@ -907,6 +1419,200 @@ def teacher_forced_loglikelihood(
         return float((gathered * mask).sum().item())
 
 
+def _encode_target_texts(tokenizer, texts: list[str], max_length: int, device) -> Any:
+    encoded = tokenizer(
+        texts,
+        return_tensors="pt",
+        truncation=True,
+        max_length=max_length,
+        padding=True,
+    )
+    encoded.pop("token_type_ids", None)
+    input_ids = encoded["input_ids"]
+    return input_ids.to(device) if hasattr(input_ids, "to") else input_ids
+
+
+def teacher_forced_loglikelihood_batch(
+    model,
+    tokenizer,
+    prompt_texts: list[str],
+    target_texts: list[str],
+    device,
+    *,
+    max_input_length: int,
+    max_target_length: int,
+    serialization_format: str = SERIALIZATION_GIOTTO_TOKENS,
+) -> list[float]:
+    if torch is None:
+        return [0.0 for _ in prompt_texts]
+    if len(prompt_texts) != len(target_texts):
+        raise ValueError("prompt_texts and target_texts must have the same length")
+    if not prompt_texts:
+        return []
+    model_inputs = _encode_texts(tokenizer, prompt_texts, max_input_length, device, serialization_format)
+    labels = _encode_target_texts(tokenizer, target_texts, max_target_length, device)
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
+    labels = labels.clone()
+    labels[labels == pad_id] = -100
+    with torch.inference_mode():
+        outputs = model(**model_inputs, labels=labels)
+        logits = outputs.logits
+        safe_labels = labels.clone()
+        safe_labels[safe_labels < 0] = 0
+        log_probs = torch.log_softmax(logits, dim=-1)
+        gathered = log_probs.gather(-1, safe_labels.unsqueeze(-1)).squeeze(-1)
+        mask = labels.ne(-100)
+        scores = (gathered * mask).sum(dim=1)
+        return [float(score.item()) for score in scores]
+
+
+def _score_record_token_count(record: dict[str, Any]) -> int:
+    try:
+        value = int(record.get("score_token_count") or 0)
+    except Exception:
+        value = 0
+    return max(1, value)
+
+
+def _next_scoring_batch(
+    records: list[dict[str, Any]],
+    start: int,
+    *,
+    batch_size: int,
+    max_tokens_per_batch: int,
+) -> list[dict[str, Any]]:
+    if start >= len(records):
+        return []
+    max_items = max(1, int(batch_size or 1))
+    if max_tokens_per_batch <= 0:
+        return records[start : start + max_items]
+    token_budget = max(1, int(max_tokens_per_batch))
+    batch: list[dict[str, Any]] = []
+    total_tokens = 0
+    cursor = start
+    while cursor < len(records) and len(batch) < max_items:
+        record = records[cursor]
+        tokens = _score_record_token_count(record)
+        if batch and total_tokens + tokens > token_budget:
+            break
+        batch.append(record)
+        total_tokens += tokens
+        cursor += 1
+        if total_tokens >= token_budget:
+            break
+    return batch or [records[start]]
+
+
+def _batched_component_loglikelihoods(
+    model,
+    tokenizer,
+    device,
+    records: list[dict[str, Any]],
+    settings: GiottoSettings,
+) -> list[float]:
+    if not records:
+        return []
+    if settings.scoring_batch_size <= 1 and settings.scoring_max_tokens_per_batch <= 0:
+        return [
+            teacher_forced_loglikelihood(
+                model,
+                tokenizer,
+                str(record["prompt_text"]),
+                str(record["target_text"]),
+                device,
+                max_input_length=settings.max_input_length,
+                max_target_length=settings.max_target_length,
+                serialization_format=settings.serialization_format,
+            )
+            for record in records
+        ]
+
+    for record in records:
+        prompt_tokens = _estimate_giotto_prompt_tokens(
+            tokenizer,
+            str(record["prompt_text"]),
+            settings.max_input_length,
+            settings.serialization_format,
+        )
+        target_tokens = _estimate_giotto_prompt_tokens(
+            tokenizer,
+            str(record["target_text"]),
+            settings.max_target_length,
+            SERIALIZATION_LEGACY,
+        )
+        record["score_token_count"] = prompt_tokens + target_tokens
+
+    scores: list[float | None] = [None] * len(records)
+    start = 0
+    batch_size = max(1, int(settings.scoring_batch_size or 1))
+    token_budget = max(0, int(settings.scoring_max_tokens_per_batch or 0))
+    oom_count = 0
+    total_batches = 0
+    print(
+        f"[Giotto] Batched scoring: {len(records)} component(s), "
+        f"batch_size={batch_size}, max_tokens={token_budget or 'off'}",
+        flush=True,
+    )
+    while start < len(records):
+        batch_records = _next_scoring_batch(
+            records,
+            start,
+            batch_size=batch_size,
+            max_tokens_per_batch=token_budget,
+        )
+        prompt_texts = [str(record["prompt_text"]) for record in batch_records]
+        target_texts = [str(record["target_text"]) for record in batch_records]
+        try:
+            batch_scores = teacher_forced_loglikelihood_batch(
+                model,
+                tokenizer,
+                prompt_texts,
+                target_texts,
+                device,
+                max_input_length=settings.max_input_length,
+                max_target_length=settings.max_target_length,
+                serialization_format=settings.serialization_format,
+            )
+        except Exception as exc:
+            if len(batch_records) > 1 and _is_giotto_oom_error(exc):
+                old_batch_size = batch_size
+                old_token_budget = token_budget
+                batch_size = _giotto_backoff_value(
+                    batch_size,
+                    factor=settings.scoring_oom_backoff_factor,
+                    minimum=1,
+                )
+                if token_budget > 0:
+                    token_budget = _giotto_backoff_value(
+                        token_budget,
+                        factor=settings.scoring_oom_backoff_factor,
+                        minimum=1,
+                    )
+                oom_count += 1
+                _clear_giotto_cuda_cache()
+                print(
+                    f"[Giotto] CUDA OOM during scoring batch; retrying with "
+                    f"batch_size={batch_size} (was {old_batch_size}) and "
+                    f"max_tokens={token_budget or 'off'} (was {old_token_budget or 'off'}); "
+                    f"backoff_factor={settings.scoring_oom_backoff_factor:.3g}",
+                    flush=True,
+                )
+                continue
+            raise
+        for offset, score in enumerate(batch_scores):
+            scores[start + offset] = float(score)
+        start += len(batch_records)
+        total_batches += 1
+    if oom_count:
+        print(
+            f"[Giotto] Batched scoring settled at batch_size={batch_size}, "
+            f"max_tokens={token_budget or 'off'} after {oom_count} OOM backoff(s)",
+            flush=True,
+        )
+    print(f"[Giotto] Batched scoring complete: {total_batches} batch(es)", flush=True)
+    return [float(score if score is not None else 0.0) for score in scores]
+
+
 def score_candidates(
     task: dict[str, Any],
     candidates: list[dict[str, Any]],
@@ -933,35 +1639,55 @@ def score_candidates(
         candidates_to_score = ordered_candidates[:candidate_limit]
     else:
         candidates_to_score = ordered_candidates
-    for candidate in candidates_to_score:
+    enriched_by_position: list[dict[str, Any] | None] = []
+    score_records: list[dict[str, Any]] = []
+    for candidate_position, candidate in enumerate(candidates_to_score):
         grid = candidate.get("grid")
         if not is_grid(grid):
+            enriched_by_position.append(None)
             continue
-        total_score = 0.0
+        enriched_by_position.append(dict(candidate))
         for geom_name, _inverse_name in transform_specs:
             task_view = _apply_task_transform(task, geom_name)
             grid_view = _apply_transform(grid, geom_name)
             for traversal in settings.scoring_traversals:
                 prompt_text = format_task_prompt(task_view, traversal, settings.serialization_format)
                 target_text = format_output_target(grid_view, traversal, settings.serialization_format)
-                total_score += teacher_forced_loglikelihood(
-                    model,
-                    tokenizer,
-                    prompt_text,
-                    target_text,
-                    device,
-                    max_input_length=settings.max_input_length,
-                    max_target_length=settings.max_target_length,
-                    serialization_format=settings.serialization_format,
+                score_records.append(
+                    {
+                        "candidate_position": candidate_position,
+                        "transform": geom_name,
+                        "traversal": traversal,
+                        "prompt_text": prompt_text,
+                        "target_text": target_text,
+                    }
                 )
-        enriched = dict(candidate)
-        enriched["score"] = total_score
+    component_scores = _batched_component_loglikelihoods(model, tokenizer, device, score_records, settings)
+    for record, component_score in zip(score_records, component_scores, strict=False):
+        candidate_position = int(record["candidate_position"])
+        enriched = enriched_by_position[candidate_position]
+        if enriched is None:
+            continue
+        enriched["score"] = float(enriched.get("score", 0.0) or 0.0) + float(component_score)
+        enriched.setdefault("score_components", []).append(
+            {
+                "transform": str(record["transform"]),
+                "traversal": str(record["traversal"]),
+                "loglikelihood": float(component_score),
+            }
+        )
+    for enriched in enriched_by_position:
+        if enriched is None:
+            continue
+        enriched.setdefault("score", 0.0)
+        enriched.setdefault("score_components", [])
         scored.append(enriched)
     if candidate_limit > 0 and len(ordered_candidates) > len(candidates_to_score):
         for candidate in ordered_candidates[len(candidates_to_score) :]:
             enriched = dict(candidate)
             enriched["score"] = float("-inf")
             enriched["unscored"] = True
+            enriched["score_components"] = []
             scored.append(enriched)
     scored.sort(
         key=lambda item: (
@@ -991,6 +1717,554 @@ def select_top_candidates(scored_candidates: list[dict[str, Any]], top_k: int = 
     return selected
 
 
+def _candidate_float(candidate: dict[str, Any], key: str, default: float = 0.0) -> float:
+    try:
+        value = float(candidate.get(key, default))
+    except Exception:
+        return default
+    return value if math.isfinite(value) else default
+
+
+def _candidate_cell_count(candidate: dict[str, Any]) -> int:
+    grid = candidate.get("grid")
+    if not is_grid(grid):
+        return 1
+    rows = len(grid)
+    cols = len(grid[0]) if grid else 0
+    return max(1, rows * cols)
+
+
+def _candidate_score_per_cell(candidate: dict[str, Any]) -> float:
+    return _candidate_float(candidate, "score", 0.0) / float(_candidate_cell_count(candidate))
+
+
+def _same_shape_pixel_similarity(a: Any, b: Any) -> float:
+    if not (is_grid(a) and is_grid(b)):
+        return 0.0
+    if _grid_shape(a) != _grid_shape(b):
+        return 0.0
+    total = sum(len(row) for row in a)
+    if total <= 0:
+        return 0.0
+    matches = sum(1 for row_a, row_b in zip(a, b, strict=False) for cell_a, cell_b in zip(row_a, row_b, strict=False) if cell_a == cell_b)
+    return float(matches) / float(total)
+
+
+def _rank_pct_high(values: list[float]) -> list[float]:
+    if len(values) <= 1:
+        return [1.0] * len(values)
+    order = sorted(range(len(values)), key=lambda idx: values[idx])
+    ranks = [0.0] * len(values)
+    idx = 0
+    while idx < len(order):
+        end = idx + 1
+        while end < len(order) and values[order[end]] == values[order[idx]]:
+            end += 1
+        pct = ((idx + end - 1) / 2.0) / float(len(order) - 1)
+        for pos in range(idx, end):
+            ranks[order[pos]] = pct
+        idx = end
+    return ranks
+
+
+def _annotate_hybrid_rank_features(candidates: list[dict[str, Any]]) -> None:
+    occurrence_values = [_candidate_float(candidate, "occurrence_count", 0.0) for candidate in candidates]
+    score_per_cell_values = [_candidate_score_per_cell(candidate) for candidate in candidates]
+    beam_values = [_candidate_float(candidate, "beam_logprob", 0.0) for candidate in candidates]
+    occurrence_rankpct = _rank_pct_high(occurrence_values)
+    score_per_cell_rankpct = _rank_pct_high(score_per_cell_values)
+    beam_rankpct = _rank_pct_high(beam_values)
+    for candidate, occurrence_pct, score_pct, beam_pct in zip(
+        candidates,
+        occurrence_rankpct,
+        score_per_cell_rankpct,
+        beam_rankpct,
+        strict=False,
+    ):
+        candidate["_giotto_occurrence_rankpct"] = float(occurrence_pct)
+        candidate["_giotto_score_per_cell"] = _candidate_score_per_cell(candidate)
+        candidate["_giotto_score_per_cell_rankpct"] = float(score_pct)
+        candidate["_giotto_beam_logprob_rankpct"] = float(beam_pct)
+
+
+def _annotate_hybrid_similarity_features(candidates: list[dict[str, Any]], first_grid: list[list[int]]) -> None:
+    for candidate in candidates:
+        candidate["_giotto_same_shape_top1_similarity"] = _same_shape_pixel_similarity(candidate.get("grid"), first_grid)
+
+
+def _consensus_weight(candidate: dict[str, Any], mode: str, rank: int) -> float:
+    if mode == "flat":
+        return 1.0
+    if mode == "rank":
+        return 1.0 / float(max(1, rank))
+    return max(1.0, _candidate_float(candidate, "occurrence_count", 1.0))
+
+
+def _synthesize_consensus_candidates(
+    raw_candidates: list[dict[str, Any]],
+    settings: GiottoSettings,
+) -> list[dict[str, Any]]:
+    if not raw_candidates:
+        return []
+    occurrence_order = sorted(
+        raw_candidates,
+        key=lambda item: (
+            _candidate_float(item, "occurrence_count"),
+            _candidate_float(item, "score"),
+            _candidate_float(item, "beam_logprob"),
+        ),
+        reverse=True,
+    )
+    groups: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    for candidate in occurrence_order:
+        grid = candidate.get("grid")
+        if not is_grid(grid):
+            continue
+        groups.setdefault(_grid_shape(grid), []).append(candidate)
+
+    existing_keys = {_grid_key(candidate["grid"]) for candidate in raw_candidates if is_grid(candidate.get("grid"))}
+    emitted: list[dict[str, Any]] = []
+    seen: set[tuple[tuple[int, ...], ...]] = set()
+    for top_k in settings.hybrid_slot2_consensus_top_k:
+        for mode in settings.hybrid_slot2_consensus_weight_modes:
+            for shape, group in groups.items():
+                selected = group[: int(top_k)]
+                if len(selected) < settings.hybrid_slot2_consensus_min_group_size:
+                    continue
+                rows, cols = shape
+                grid: list[list[int]] = []
+                agreement_total = 0.0
+                weights = [_consensus_weight(candidate, mode, rank) for rank, candidate in enumerate(selected, start=1)]
+                for row_idx in range(rows):
+                    row: list[int] = []
+                    for col_idx in range(cols):
+                        counts: Counter[int] = Counter()
+                        for candidate, weight in zip(selected, weights, strict=False):
+                            counts[int(candidate["grid"][row_idx][col_idx])] += float(weight)
+                        total = sum(counts.values()) or 1.0
+                        color, vote = counts.most_common(1)[0]
+                        row.append(int(color))
+                        agreement_total += float(vote) / float(total)
+                    grid.append(row)
+                key = _grid_key(grid)
+                if key in seen:
+                    continue
+                seen.add(key)
+                agreement = agreement_total / float(max(1, rows * cols))
+                score_values = [_candidate_float(candidate, "score", float("-inf")) for candidate in selected]
+                beam_values = [_candidate_float(candidate, "beam_logprob", float("-inf")) for candidate in selected]
+                emitted.append(
+                    {
+                        "grid": grid,
+                        "occurrence_count": sum(weights),
+                        "source_view_count": len(selected),
+                        "source_views": [],
+                        "score": max(score_values) if score_values else 0.0,
+                        "beam_logprob": max(beam_values) if beam_values else 0.0,
+                        "is_consensus": True,
+                        "consensus_source": "existing" if key in existing_keys else "new",
+                        "consensus_top_k": int(top_k),
+                        "consensus_weight_mode": mode,
+                        "consensus_group_size": len(selected),
+                        "consensus_agreement": float(agreement),
+                        "consensus_matches_existing": key in existing_keys,
+                    }
+                )
+    return emitted
+
+
+def _rank_hybrid_raw_slot2(candidates: list[dict[str, Any]], exclude_key: tuple[tuple[int, ...], ...]) -> list[dict[str, Any]]:
+    raw_candidates = [
+        candidate
+        for candidate in candidates
+        if not bool(candidate.get("is_consensus")) and is_grid(candidate.get("grid")) and _grid_key(candidate["grid"]) != exclude_key
+    ]
+    return sorted(
+        raw_candidates,
+        key=lambda item: (
+            float(item.get("_giotto_occurrence_rankpct", 0.0))
+            + 0.1 * float(item.get("_giotto_score_per_cell_rankpct", 0.0)),
+            _candidate_float(item, "occurrence_count"),
+            _candidate_float(item, "score"),
+            _candidate_float(item, "beam_logprob"),
+        ),
+        reverse=True,
+    )
+
+
+def _rank_hybrid_low_occurrence_raw_slot2(
+    candidates: list[dict[str, Any]],
+    exclude_key: tuple[tuple[int, ...], ...],
+    settings: GiottoSettings,
+) -> list[dict[str, Any]]:
+    raw_candidates = [
+        candidate
+        for candidate in candidates
+        if not bool(candidate.get("is_consensus"))
+        and is_grid(candidate.get("grid"))
+        and _grid_key(candidate["grid"]) != exclude_key
+        and 0.0 < _candidate_float(candidate, "occurrence_count", 0.0)
+        <= float(settings.hybrid_slot2_low_occurrence_max_occurrence)
+        and _candidate_float(candidate, "_giotto_score_per_cell_rankpct", 0.0)
+        >= settings.hybrid_slot2_low_occurrence_min_score_per_cell_rankpct
+        and _candidate_float(candidate, "_giotto_beam_logprob_rankpct", 0.0)
+        >= settings.hybrid_slot2_low_occurrence_min_beam_rankpct
+    ]
+    return sorted(
+        raw_candidates,
+        key=lambda item: (
+            float(item.get("_giotto_occurrence_rankpct", 0.0))
+            + 0.1 * float(item.get("_giotto_score_per_cell_rankpct", 0.0)),
+            _candidate_float(item, "occurrence_count"),
+            _candidate_float(item, "score"),
+            _candidate_float(item, "beam_logprob"),
+        ),
+        reverse=True,
+    )
+
+
+def _rank_hybrid_near_top1_raw_slot2(
+    candidates: list[dict[str, Any]],
+    first: dict[str, Any],
+    current_second: dict[str, Any] | None,
+    settings: GiottoSettings,
+) -> list[dict[str, Any]]:
+    first_grid = first.get("grid")
+    if not is_grid(first_grid):
+        return []
+    first_key = _grid_key(first_grid)
+    current_key = _grid_key(current_second["grid"]) if current_second is not None and is_grid(current_second.get("grid")) else None
+    current_similarity = (
+        _same_shape_pixel_similarity(current_second.get("grid"), first_grid)
+        if current_second is not None and is_grid(current_second.get("grid"))
+        else 0.0
+    )
+    raw_candidates: list[dict[str, Any]] = []
+    for candidate in candidates:
+        if bool(candidate.get("is_consensus")) or not is_grid(candidate.get("grid")):
+            continue
+        candidate_key = _grid_key(candidate["grid"])
+        if candidate_key == first_key or (current_key is not None and candidate_key == current_key):
+            continue
+        similarity = _same_shape_pixel_similarity(candidate["grid"], first_grid)
+        candidate["_giotto_same_shape_top1_similarity"] = similarity
+        if similarity < settings.hybrid_slot2_near_top1_min_similarity:
+            continue
+        if similarity - current_similarity < settings.hybrid_slot2_near_top1_min_similarity_gain_vs_current:
+            continue
+        if _candidate_float(candidate, "occurrence_count", 0.0) < float(settings.hybrid_slot2_near_top1_min_occurrence):
+            continue
+        if (
+            _candidate_float(candidate, "_giotto_beam_logprob_rankpct", 0.0)
+            < settings.hybrid_slot2_near_top1_min_beam_rankpct
+        ):
+            continue
+        raw_candidates.append(candidate)
+    return sorted(
+        raw_candidates,
+        key=lambda item: (
+            _candidate_float(item, "_giotto_same_shape_top1_similarity"),
+            _candidate_float(item, "occurrence_count"),
+            _candidate_float(item, "_giotto_beam_logprob_rankpct"),
+            _candidate_float(item, "score"),
+        ),
+        reverse=True,
+    )
+
+
+def _rank_hybrid_weak_raw_slot2(
+    candidates: list[dict[str, Any]],
+    first: dict[str, Any],
+    current_second: dict[str, Any],
+    settings: GiottoSettings,
+) -> list[dict[str, Any]]:
+    first_grid = first.get("grid")
+    current_grid = current_second.get("grid")
+    if not (is_grid(first_grid) and is_grid(current_grid)):
+        return []
+    first_key = _grid_key(first_grid)
+    current_key = _grid_key(current_grid)
+    current_occurrence = _candidate_float(current_second, "occurrence_count", 0.0)
+    current_score_pct = _candidate_float(current_second, "_giotto_score_per_cell_rankpct", 0.0)
+    current_similarity = _candidate_float(current_second, "_giotto_same_shape_top1_similarity", 0.0)
+    if current_occurrence > float(settings.hybrid_slot2_weak_raw_max_current_occurrence):
+        return []
+
+    raw_candidates: list[dict[str, Any]] = []
+    for candidate in candidates:
+        if bool(candidate.get("is_consensus")) or not is_grid(candidate.get("grid")):
+            continue
+        candidate_key = _grid_key(candidate["grid"])
+        if candidate_key == first_key or candidate_key == current_key:
+            continue
+        occurrence = _candidate_float(candidate, "occurrence_count", 0.0)
+        if occurrence < float(settings.hybrid_slot2_weak_raw_min_occurrence):
+            continue
+        if occurrence < settings.hybrid_slot2_weak_raw_min_occurrence_ratio_vs_current * max(1.0, current_occurrence):
+            continue
+        if (
+            _candidate_float(candidate, "_giotto_score_per_cell_rankpct", 0.0) - current_score_pct
+            < settings.hybrid_slot2_weak_raw_min_score_per_cell_gain_vs_current
+        ):
+            continue
+        if (
+            _candidate_float(candidate, "_giotto_same_shape_top1_similarity", 0.0) - current_similarity
+            < settings.hybrid_slot2_weak_raw_min_similarity_gain_vs_current
+        ):
+            continue
+        raw_candidates.append(candidate)
+
+    return sorted(
+        raw_candidates,
+        key=lambda item: (
+            _candidate_float(item, "_giotto_occurrence_rankpct")
+            + 0.1 * _candidate_float(item, "_giotto_score_per_cell_rankpct"),
+            _candidate_float(item, "occurrence_count"),
+            _candidate_float(item, "score"),
+            _candidate_float(item, "beam_logprob"),
+        ),
+        reverse=True,
+    )
+
+
+def _rank_hybrid_small_consensus_raw_slot2(
+    candidates: list[dict[str, Any]],
+    first: dict[str, Any],
+    current_second: dict[str, Any],
+    settings: GiottoSettings,
+) -> list[dict[str, Any]]:
+    first_grid = first.get("grid")
+    current_grid = current_second.get("grid")
+    if not (is_grid(first_grid) and is_grid(current_grid)):
+        return []
+    if not bool(current_second.get("is_consensus")):
+        return []
+    if _candidate_float(current_second, "consensus_group_size", 0.0) > float(
+        settings.hybrid_slot2_small_consensus_max_group_size
+    ):
+        return []
+    if _candidate_float(current_second, "consensus_agreement", 0.0) < settings.hybrid_slot2_small_consensus_min_agreement:
+        return []
+
+    first_key = _grid_key(first_grid)
+    current_key = _grid_key(current_grid)
+    raw_candidates: list[dict[str, Any]] = []
+    for candidate in candidates:
+        if bool(candidate.get("is_consensus")) or not is_grid(candidate.get("grid")):
+            continue
+        candidate_key = _grid_key(candidate["grid"])
+        if candidate_key == first_key or candidate_key == current_key:
+            continue
+        if _candidate_float(candidate, "occurrence_count", 0.0) < float(
+            settings.hybrid_slot2_small_consensus_raw_min_occurrence
+        ):
+            continue
+        if (
+            _candidate_float(candidate, "_giotto_occurrence_rankpct", 0.0)
+            < settings.hybrid_slot2_small_consensus_raw_min_occurrence_rankpct
+        ):
+            continue
+        if (
+            _candidate_float(candidate, "_giotto_beam_logprob_rankpct", 0.0)
+            < settings.hybrid_slot2_small_consensus_raw_min_beam_rankpct
+        ):
+            continue
+        if (
+            _candidate_float(candidate, "_giotto_same_shape_top1_similarity", 0.0)
+            > settings.hybrid_slot2_small_consensus_raw_max_similarity_to_top1
+        ):
+            continue
+        raw_candidates.append(candidate)
+
+    return sorted(
+        raw_candidates,
+        key=lambda item: (
+            _candidate_float(item, "_giotto_occurrence_rankpct")
+            + 0.1 * _candidate_float(item, "_giotto_beam_logprob_rankpct"),
+            _candidate_float(item, "occurrence_count"),
+            _candidate_float(item, "score"),
+            _candidate_float(item, "beam_logprob"),
+        ),
+        reverse=True,
+    )
+
+
+def _rank_hybrid_consensus_slot2(
+    candidates: list[dict[str, Any]],
+    exclude_key: tuple[tuple[int, ...], ...],
+    settings: GiottoSettings,
+) -> list[dict[str, Any]]:
+    consensus_candidates = [
+        candidate
+        for candidate in candidates
+        if bool(candidate.get("is_consensus"))
+        and is_grid(candidate.get("grid"))
+        and _grid_key(candidate["grid"]) != exclude_key
+        and _candidate_float(candidate, "consensus_agreement") >= settings.hybrid_slot2_consensus_min_agreement
+        and _candidate_float(candidate, "consensus_group_size") >= settings.hybrid_slot2_consensus_min_group_size
+    ]
+    group_sizes = [_candidate_float(candidate, "consensus_group_size") for candidate in consensus_candidates]
+    group_rankpct = _rank_pct_high(group_sizes)
+    for candidate, pct in zip(consensus_candidates, group_rankpct, strict=False):
+        candidate["_giotto_consensus_group_size_rankpct"] = pct
+    return sorted(
+        consensus_candidates,
+        key=lambda item: (
+            2.0 * _candidate_float(item, "consensus_agreement")
+            + 0.25 * _candidate_float(item, "_giotto_consensus_group_size_rankpct")
+            + settings.hybrid_slot2_consensus_score_per_cell_weight
+            * _candidate_float(item, "_giotto_score_per_cell_rankpct")
+            + settings.hybrid_slot2_consensus_new_bonus * float(item.get("consensus_source") == "new"),
+            _candidate_float(item, "occurrence_count"),
+            _candidate_float(item, "score"),
+            _candidate_float(item, "beam_logprob"),
+        ),
+        reverse=True,
+    )
+
+
+def _select_hybrid_slot2_candidates(ranked_candidates: list[dict[str, Any]], settings: GiottoSettings) -> list[dict[str, Any]]:
+    raw_order = select_top_candidates(ranked_candidates, max(settings.return_top_k, len(ranked_candidates) or 1))
+    if not raw_order:
+        return []
+    first = raw_order[0]
+    first_grid = first.get("grid")
+    if not is_grid(first_grid):
+        return select_top_candidates(ranked_candidates, settings.return_top_k)
+    first_key = _grid_key(first_grid)
+
+    consensus_candidates = _synthesize_consensus_candidates(raw_order, settings)
+    selection_pool = list(raw_order) + consensus_candidates
+    _annotate_hybrid_rank_features(selection_pool)
+    _annotate_hybrid_similarity_features(selection_pool, first_grid)
+
+    raw_fallback = [candidate for candidate in raw_order[1:] if is_grid(candidate.get("grid"))]
+    second_occurrence = _candidate_float(raw_fallback[0], "occurrence_count", 0.0) if raw_fallback else 0.0
+    first_occurrence = _candidate_float(first, "occurrence_count", 0.0)
+    ratio12 = first_occurrence / max(1.0, second_occurrence)
+
+    order: list[dict[str, Any]] = [first]
+    raw_score_order = _rank_hybrid_raw_slot2(selection_pool, first_key)
+    raw_promoted = raw_score_order[0] if raw_score_order else None
+    if (
+        raw_promoted is not None
+        and ratio12 <= settings.hybrid_slot2_ratio_lte
+        and _candidate_float(raw_promoted, "occurrence_count") >= settings.hybrid_slot2_raw_min_occurrence
+        and _candidate_float(raw_promoted, "_giotto_score_per_cell_rankpct")
+        >= settings.hybrid_slot2_raw_min_score_per_cell_rankpct
+    ):
+        raw_promoted["selection_reason"] = "hybrid_raw_score_per_cell"
+        order.append(raw_promoted)
+        order.extend(candidate for candidate in raw_score_order if candidate is not raw_promoted)
+        order.extend(raw_fallback)
+    else:
+        consensus_order = _rank_hybrid_consensus_slot2(selection_pool, first_key, settings)
+        for candidate in consensus_order:
+            candidate["selection_reason"] = "hybrid_consensus"
+        order.extend(consensus_order)
+        order.extend(raw_fallback)
+
+    selected = select_top_candidates(order, settings.return_top_k)
+    if (
+        settings.hybrid_slot2_low_occurrence_override_enabled
+        and len(selected) >= 2
+        and not bool(selected[1].get("is_consensus"))
+    ):
+        current_second = selected[1]
+        current_key = _grid_key(current_second["grid"]) if is_grid(current_second.get("grid")) else None
+        current_occurrence = _candidate_float(current_second, "occurrence_count", 0.0)
+        first_score_pct = _candidate_float(first, "_giotto_score_per_cell_rankpct", 0.0)
+        current_score_pct = _candidate_float(current_second, "_giotto_score_per_cell_rankpct", 0.0)
+        if current_occurrence <= float(settings.hybrid_slot2_low_occurrence_max_current_occurrence):
+            for candidate in _rank_hybrid_low_occurrence_raw_slot2(selection_pool, first_key, settings):
+                if current_key is not None and _grid_key(candidate["grid"]) == current_key:
+                    continue
+                candidate_score_pct = _candidate_float(candidate, "_giotto_score_per_cell_rankpct", 0.0)
+                if (
+                    candidate_score_pct - first_score_pct
+                    < settings.hybrid_slot2_low_occurrence_min_score_per_cell_delta
+                ):
+                    continue
+                if (
+                    candidate_score_pct - current_score_pct
+                    < settings.hybrid_slot2_low_occurrence_min_score_per_cell_gain_vs_current
+                ):
+                    continue
+                candidate["selection_reason"] = "hybrid_low_occurrence_override"
+                replacement_order = [selected[0], candidate] + [
+                    item
+                    for item in selected[1:]
+                    if not is_grid(item.get("grid")) or _grid_key(item["grid"]) != _grid_key(candidate["grid"])
+                ]
+                selected = select_top_candidates(replacement_order + order, settings.return_top_k)
+                break
+    if settings.hybrid_slot2_near_top1_override_enabled and len(selected) >= 2:
+        current_second = selected[1]
+        near_top1_order = _rank_hybrid_near_top1_raw_slot2(selection_pool, first, current_second, settings)
+        if near_top1_order:
+            candidate = near_top1_order[0]
+            candidate["selection_reason"] = "hybrid_near_top1_override"
+            replacement_order = [selected[0], candidate] + [
+                item
+                for item in selected[1:]
+                if not is_grid(item.get("grid")) or _grid_key(item["grid"]) != _grid_key(candidate["grid"])
+            ]
+            selected = select_top_candidates(replacement_order + order, settings.return_top_k)
+    if (
+        settings.hybrid_slot2_small_consensus_raw_override_enabled
+        and len(selected) >= 2
+        and bool(selected[1].get("is_consensus"))
+    ):
+        current_second = selected[1]
+        small_consensus_order = _rank_hybrid_small_consensus_raw_slot2(selection_pool, first, current_second, settings)
+        if small_consensus_order:
+            candidate = small_consensus_order[0]
+            candidate["selection_reason"] = "hybrid_small_consensus_raw_override"
+            replacement_order = [selected[0], candidate] + [
+                item
+                for item in selected[1:]
+                if not is_grid(item.get("grid")) or _grid_key(item["grid"]) != _grid_key(candidate["grid"])
+            ]
+            selected = select_top_candidates(replacement_order + order, settings.return_top_k)
+    if (
+        settings.hybrid_slot2_weak_raw_override_enabled
+        and len(selected) >= 2
+        and not bool(selected[1].get("is_consensus"))
+    ):
+        current_second = selected[1]
+        weak_raw_order = _rank_hybrid_weak_raw_slot2(selection_pool, first, current_second, settings)
+        if weak_raw_order:
+            candidate = weak_raw_order[0]
+            candidate["selection_reason"] = "hybrid_weak_raw_score_per_cell_override"
+            replacement_order = [selected[0], candidate] + [
+                item
+                for item in selected[1:]
+                if not is_grid(item.get("grid")) or _grid_key(item["grid"]) != _grid_key(candidate["grid"])
+            ]
+            selected = select_top_candidates(replacement_order + order, settings.return_top_k)
+    for candidate in selected:
+        candidate.setdefault("rerank_policy", settings.rerank_policy)
+        candidate.setdefault("hybrid_ratio12", ratio12)
+    return selected
+
+
+def select_giotto_candidates(ranked_candidates: list[dict[str, Any]], settings: GiottoSettings, top_k: int | None = None) -> list[dict[str, Any]]:
+    if settings.rerank_policy == "score_first":
+        ordered = sorted(
+            ranked_candidates,
+            key=lambda item: (
+                _candidate_float(item, "score"),
+                _candidate_float(item, "occurrence_count"),
+                _candidate_float(item, "beam_logprob"),
+            ),
+            reverse=True,
+        )
+        return select_top_candidates(ordered, top_k or settings.return_top_k)
+    if settings.rerank_policy == "hybrid_slot2" and (top_k is None or int(top_k) == int(settings.return_top_k)):
+        return _select_hybrid_slot2_candidates(ranked_candidates, settings)
+    return select_top_candidates(ranked_candidates, top_k or settings.return_top_k)
+
+
 def grid_to_legacy_output_text(grid: list[list[int]]) -> str:
     return f"{output_prefix(grid)}{grid_to_string(grid)}."
 
@@ -1007,11 +2281,23 @@ def _giotto_candidate_metadata(candidate: dict[str, Any], *, rank: int, algorith
         "selection_rank": int(rank),
         "selection_score": selection_score,
         "selection_algorithm": algorithm,
+        "giotto_rerank_policy": str(candidate.get("rerank_policy") or ""),
+        "giotto_selection_reason": str(candidate.get("selection_reason") or ""),
         "effective_votes": max(1, int(candidate.get("occurrence_count", 1) or 1)),
         "giotto_occurrence_count": int(candidate.get("occurrence_count", 0) or 0),
         "giotto_beam_logprob": float(candidate.get("beam_logprob", 0.0) or 0.0),
+        "giotto_beam_logprob_rankpct": float(candidate.get("_giotto_beam_logprob_rankpct", 0.0) or 0.0),
+        "giotto_score_per_cell": float(candidate.get("_giotto_score_per_cell", 0.0) or 0.0),
+        "giotto_score_per_cell_rankpct": float(candidate.get("_giotto_score_per_cell_rankpct", 0.0) or 0.0),
+        "giotto_same_shape_top1_similarity": float(candidate.get("_giotto_same_shape_top1_similarity", 0.0) or 0.0),
         "giotto_scored": not bool(candidate.get("unscored", False)),
-        "giotto_source_view_count": len(candidate.get("source_views") or []),
+        "giotto_source_view_count": int(
+            candidate.get("source_view_count", len(candidate.get("source_views") or [])) or 0
+        ),
+        "giotto_is_consensus": bool(candidate.get("is_consensus", False)),
+        "giotto_consensus_source": candidate.get("consensus_source"),
+        "giotto_consensus_agreement": candidate.get("consensus_agreement"),
+        "giotto_consensus_group_size": candidate.get("consensus_group_size"),
     }
 
 
@@ -1033,6 +2319,140 @@ def _resolve_giotto_eval_batch_size(worker_settings: dict[str, Any]) -> int:
         if value > 0:
             return value
     return 1
+
+
+def _sequence_length(value: Any) -> int:
+    shape = getattr(value, "shape", None)
+    if shape:
+        try:
+            return int(shape[-1])
+        except Exception:
+            pass
+    try:
+        if hasattr(value, "tolist"):
+            value = value.tolist()
+    except Exception:
+        pass
+    if isinstance(value, (list, tuple)):
+        if value and isinstance(value[0], (list, tuple)):
+            return len(value[0])
+        return len(value)
+    return 0
+
+
+def _estimate_giotto_prompt_tokens(
+    tokenizer,
+    text: str,
+    max_length: int,
+    serialization_format: str,
+) -> int:
+    try:
+        payload: Any
+        if _normalize_serialization_format(serialization_format) == SERIALIZATION_LEGACY:
+            payload = text
+        else:
+            payload = [(text, "")]
+        encoded = tokenizer(
+            payload,
+            truncation=True,
+            max_length=max_length,
+            padding=False,
+        )
+        input_ids = encoded.get("input_ids") if isinstance(encoded, dict) else getattr(encoded, "input_ids", None)
+        count = _sequence_length(input_ids)
+        if count > 0:
+            return max(1, min(int(max_length or count), count))
+    except Exception:
+        pass
+    rough = len(str(text).split())
+    if rough <= 0:
+        rough = max(1, (len(str(text)) + 3) // 4)
+    if max_length and max_length > 0:
+        rough = min(int(max_length), rough)
+    return max(1, int(rough))
+
+
+def _giotto_record_token_count(record: dict[str, Any]) -> int:
+    try:
+        value = int(record.get("prompt_token_count") or 0)
+    except Exception:
+        value = 0
+    return max(1, value)
+
+
+def _giotto_batch_token_count(records: list[dict[str, Any]]) -> int:
+    return sum(_giotto_record_token_count(record) for record in records)
+
+
+def _giotto_backoff_value(value: int, *, factor: float, minimum: int = 1) -> int:
+    current = max(int(minimum), int(value or 0))
+    if current <= minimum:
+        return current
+    reduced = int(math.floor(float(current) * float(factor)))
+    if reduced >= current:
+        reduced = current - 1
+    return max(int(minimum), reduced)
+
+
+def _next_giotto_generation_batch(
+    records: list[dict[str, Any]],
+    start: int,
+    *,
+    eval_batch_size: int,
+    use_dynamic_batching: bool,
+    max_tokens_per_batch: int,
+    dynamic_max_batch_size: int,
+) -> list[dict[str, Any]]:
+    if start >= len(records):
+        return []
+    if not use_dynamic_batching:
+        fixed_size = max(1, int(eval_batch_size or 1))
+        return records[start : start + fixed_size]
+
+    token_budget = max(1, int(max_tokens_per_batch or 1))
+    max_prompts = int(dynamic_max_batch_size or 0)
+    if max_prompts <= 0:
+        max_prompts = max(1, int(eval_batch_size or 1), 64)
+
+    batch: list[dict[str, Any]] = []
+    total_tokens = 0
+    cursor = start
+    while cursor < len(records) and len(batch) < max_prompts:
+        record = records[cursor]
+        prompt_tokens = _giotto_record_token_count(record)
+        if batch and total_tokens + prompt_tokens > token_budget:
+            break
+        batch.append(record)
+        total_tokens += prompt_tokens
+        cursor += 1
+        if total_tokens >= token_budget:
+            break
+    return batch or [records[start]]
+
+
+def _count_giotto_generation_batches(
+    records: list[dict[str, Any]],
+    start: int,
+    *,
+    eval_batch_size: int,
+    use_dynamic_batching: bool,
+    max_tokens_per_batch: int,
+    dynamic_max_batch_size: int,
+) -> int:
+    cursor = start
+    count = 0
+    while cursor < len(records):
+        batch = _next_giotto_generation_batch(
+            records,
+            cursor,
+            eval_batch_size=eval_batch_size,
+            use_dynamic_batching=use_dynamic_batching,
+            max_tokens_per_batch=max_tokens_per_batch,
+            dynamic_max_batch_size=dynamic_max_batch_size,
+        )
+        cursor += max(1, len(batch))
+        count += 1
+    return max(1, count)
 
 
 def _env_bool(name: str, default: bool | None = None) -> bool | None:
@@ -1107,23 +2527,185 @@ def _jsonable_float(value: Any) -> float | None:
     return numeric if math.isfinite(numeric) else None
 
 
+def _finite_float_values(values: Any) -> list[float]:
+    if values is None:
+        return []
+    if not isinstance(values, (list, tuple)):
+        values = [values]
+    out: list[float] = []
+    for value in values:
+        numeric = _jsonable_float(value)
+        if numeric is not None:
+            out.append(numeric)
+    return out
+
+
+def _summary_stats(values: list[float]) -> dict[str, float | int | None]:
+    if not values:
+        return {"count": 0, "min": None, "max": None, "mean": None, "sum": None, "std": None}
+    total = sum(values)
+    mean = total / len(values)
+    variance = sum((value - mean) ** 2 for value in values) / len(values)
+    return {
+        "count": len(values),
+        "min": min(values),
+        "max": max(values),
+        "mean": mean,
+        "sum": total,
+        "std": math.sqrt(variance),
+    }
+
+
+def _grid_shape_tuple(grid: Any) -> tuple[int, int] | None:
+    if not is_grid(grid):
+        return None
+    return len(grid), len(grid[0]) if grid else 0
+
+
+def _sorted_grid_colors(grid: Any) -> list[int]:
+    if not is_grid(grid):
+        return []
+    return sorted({int(cell) for row in grid for cell in row})
+
+
+def _shape_reference(task: dict[str, Any]) -> dict[str, Any]:
+    train_output_shapes: list[tuple[int, int]] = []
+    train_input_shapes: list[tuple[int, int]] = []
+    test_input_shapes: list[tuple[int, int]] = []
+    for example in task.get("train") or []:
+        input_shape = _grid_shape_tuple(example.get("input")) if isinstance(example, dict) else None
+        output_shape = _grid_shape_tuple(example.get("output")) if isinstance(example, dict) else None
+        if input_shape is not None:
+            train_input_shapes.append(input_shape)
+        if output_shape is not None:
+            train_output_shapes.append(output_shape)
+    for example in task.get("test") or []:
+        input_shape = _grid_shape_tuple(example.get("input")) if isinstance(example, dict) else None
+        if input_shape is not None:
+            test_input_shapes.append(input_shape)
+    train_output_counts = Counter(train_output_shapes)
+    most_common_train_output_shape = train_output_counts.most_common(1)[0][0] if train_output_counts else None
+    return {
+        "train_input_shapes": train_input_shapes,
+        "train_output_shapes": train_output_shapes,
+        "test_input_shapes": test_input_shapes,
+        "train_output_shape_counts": train_output_counts,
+        "most_common_train_output_shape": most_common_train_output_shape,
+    }
+
+
+def _shape_key(shape: tuple[int, int] | None) -> str | None:
+    if shape is None:
+        return None
+    return f"{shape[0]}x{shape[1]}"
+
+
+def _shape_context(
+    grid: Any,
+    *,
+    shape_counts: Counter | None = None,
+    total_shapes: int = 0,
+    reference: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    shape = _grid_shape_tuple(grid)
+    if shape is None:
+        return {}
+    rows, cols = shape
+    shape_count = int(shape_counts.get(shape, 0)) if shape_counts else None
+    ref = reference or {}
+    train_output_counts = ref.get("train_output_shape_counts")
+    if not isinstance(train_output_counts, Counter):
+        train_output_counts = Counter()
+    train_input_shapes = set(ref.get("train_input_shapes") or [])
+    train_output_shapes = set(ref.get("train_output_shapes") or [])
+    test_input_shapes = set(ref.get("test_input_shapes") or [])
+    most_common_train_output_shape = ref.get("most_common_train_output_shape")
+    return {
+        "shape": [rows, cols],
+        "cell_count": rows * cols,
+        "colors": _sorted_grid_colors(grid),
+        "color_count": len(_sorted_grid_colors(grid)),
+        "shape_occurrence_count": shape_count,
+        "shape_occurrence_fraction": (float(shape_count) / float(total_shapes)) if shape_count is not None and total_shapes else None,
+        "train_output_shape_count": int(train_output_counts.get(shape, 0)),
+        "matches_test_input_shape": shape in test_input_shapes,
+        "matches_train_input_shape": shape in train_input_shapes,
+        "matches_train_output_shape": shape in train_output_shapes,
+        "matches_most_common_train_output_shape": shape == most_common_train_output_shape,
+        "most_common_train_output_shape": list(most_common_train_output_shape)
+        if isinstance(most_common_train_output_shape, tuple)
+        else None,
+    }
+
+
 def _limit_list(items: list[Any], limit: int) -> list[Any]:
     if limit and limit > 0:
         return items[:limit]
     return items
 
 
-def _candidate_trace(candidate: dict[str, Any], *, rank: int | None = None) -> dict[str, Any]:
+def _candidate_trace(
+    candidate: dict[str, Any],
+    *,
+    rank: int | None = None,
+    shape_counts: Counter | None = None,
+    total_shapes: int = 0,
+    shape_reference: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    beam_values = _finite_float_values(candidate.get("beam_logprobs") or [candidate.get("beam_logprob", 0.0)])
+    components = candidate.get("score_components") or []
+    component_scores = [
+        numeric
+        for numeric in (
+            _jsonable_float(component.get("loglikelihood")) if isinstance(component, dict) else _jsonable_float(component)
+            for component in components
+        )
+        if numeric is not None
+    ]
     trace = {
         "grid": _deep_copy_grid(candidate["grid"]) if is_grid(candidate.get("grid")) else candidate.get("grid"),
         "occurrence_count": int(candidate.get("occurrence_count", 0) or 0),
         "beam_logprob": _jsonable_float(candidate.get("beam_logprob", 0.0)),
+        "beam_logprob_stats": _summary_stats(beam_values),
         "score": _jsonable_float(candidate.get("score")),
         "selection_score": _jsonable_float(candidate.get("selection_score", candidate.get("score"))),
+        "score_stats": _summary_stats(component_scores),
         "unscored": bool(candidate.get("unscored", False)),
-        "source_view_count": len(candidate.get("source_views") or []),
+        "source_view_count": int(candidate.get("source_view_count", len(candidate.get("source_views") or [])) or 0),
         "source_views": candidate.get("source_views") or [],
+        "rerank_policy": candidate.get("rerank_policy"),
+        "selection_reason": candidate.get("selection_reason"),
+        "score_per_cell": _jsonable_float(candidate.get("_giotto_score_per_cell")),
+        "score_per_cell_rankpct": _jsonable_float(candidate.get("_giotto_score_per_cell_rankpct")),
+        "same_shape_top1_similarity": _jsonable_float(candidate.get("_giotto_same_shape_top1_similarity")),
+        "occurrence_rankpct": _jsonable_float(candidate.get("_giotto_occurrence_rankpct")),
+        "beam_logprob_rankpct": _jsonable_float(candidate.get("_giotto_beam_logprob_rankpct")),
+        "is_consensus": bool(candidate.get("is_consensus", False)),
+        "consensus_source": candidate.get("consensus_source"),
+        "consensus_agreement": _jsonable_float(candidate.get("consensus_agreement")),
+        "consensus_group_size": _jsonable_float(candidate.get("consensus_group_size")),
+        "consensus_top_k": candidate.get("consensus_top_k"),
+        "consensus_weight_mode": candidate.get("consensus_weight_mode"),
+        "consensus_matches_existing": candidate.get("consensus_matches_existing"),
     }
+    trace.update(
+        _shape_context(
+            candidate.get("grid"),
+            shape_counts=shape_counts,
+            total_shapes=total_shapes,
+            reference=shape_reference,
+        )
+    )
+    if components:
+        trace["score_components"] = [
+            {
+                "transform": str(component.get("transform", "")),
+                "traversal": str(component.get("traversal", "")),
+                "loglikelihood": _jsonable_float(component.get("loglikelihood")),
+            }
+            for component in components
+            if isinstance(component, dict)
+        ]
     if rank is not None:
         trace["rank"] = int(rank)
     return trace
@@ -1152,11 +2734,17 @@ def _persist_giotto_diagnostics(
         for rank, candidate in enumerate(ranked_candidates, start=1)
         if is_grid(candidate.get("grid"))
     }
+    ranked_shape_counts = Counter(
+        _grid_shape_tuple(candidate.get("grid"))
+        for candidate in ranked_candidates
+        if _grid_shape_tuple(candidate.get("grid")) is not None
+    )
+    shape_reference = _shape_reference(state.get("original_task") or {})
 
     raw_limit = settings.diagnostics_raw_limit
     ranked_limit = settings.diagnostics_ranked_limit
     payload = {
-        "schema_version": 1,
+        "schema_version": 2,
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "task_key": task_key,
         "serialization_format": settings.serialization_format,
@@ -1164,13 +2752,82 @@ def _persist_giotto_diagnostics(
             "num_views": settings.generation_num_views,
             "beam_size": settings.generation_beam_size,
             "traversal": settings.generation_traversal,
+            "use_dynamic_batching": settings.use_dynamic_batching,
+            "max_tokens_per_batch": settings.max_tokens_per_batch,
+            "max_batch_size": settings.dynamic_max_batch_size,
+            "oom_backoff_factor": settings.dynamic_oom_backoff_factor,
         },
         "scoring": {
             "enabled": settings.scoring_enabled,
             "use_d4": settings.scoring_use_d4,
             "traversals": list(settings.scoring_traversals),
             "candidate_limit": settings.scoring_candidate_limit,
+            "batch_size": settings.scoring_batch_size,
+            "max_tokens_per_batch": settings.scoring_max_tokens_per_batch,
+            "oom_backoff_factor": settings.scoring_oom_backoff_factor,
             "rank_order": ["occurrence_count", "score", "beam_logprob"],
+            "rerank_policy": settings.rerank_policy,
+            "hybrid_slot2": {
+                "ratio_lte": settings.hybrid_slot2_ratio_lte,
+                "raw_min_occurrence": settings.hybrid_slot2_raw_min_occurrence,
+                "raw_min_score_per_cell_rankpct": settings.hybrid_slot2_raw_min_score_per_cell_rankpct,
+                "low_occurrence_override_enabled": settings.hybrid_slot2_low_occurrence_override_enabled,
+                "low_occurrence_max_occurrence": settings.hybrid_slot2_low_occurrence_max_occurrence,
+                "low_occurrence_max_current_occurrence": (
+                    settings.hybrid_slot2_low_occurrence_max_current_occurrence
+                ),
+                "low_occurrence_min_score_per_cell_rankpct": (
+                    settings.hybrid_slot2_low_occurrence_min_score_per_cell_rankpct
+                ),
+                "low_occurrence_min_score_per_cell_delta": (
+                    settings.hybrid_slot2_low_occurrence_min_score_per_cell_delta
+                ),
+                "low_occurrence_min_score_per_cell_gain_vs_current": (
+                    settings.hybrid_slot2_low_occurrence_min_score_per_cell_gain_vs_current
+                ),
+                "low_occurrence_min_beam_rankpct": settings.hybrid_slot2_low_occurrence_min_beam_rankpct,
+                "near_top1_override_enabled": settings.hybrid_slot2_near_top1_override_enabled,
+                "near_top1_min_similarity": settings.hybrid_slot2_near_top1_min_similarity,
+                "near_top1_min_similarity_gain_vs_current": (
+                    settings.hybrid_slot2_near_top1_min_similarity_gain_vs_current
+                ),
+                "near_top1_min_occurrence": settings.hybrid_slot2_near_top1_min_occurrence,
+                "near_top1_min_beam_rankpct": settings.hybrid_slot2_near_top1_min_beam_rankpct,
+                "weak_raw_override_enabled": settings.hybrid_slot2_weak_raw_override_enabled,
+                "weak_raw_max_current_occurrence": settings.hybrid_slot2_weak_raw_max_current_occurrence,
+                "weak_raw_min_occurrence": settings.hybrid_slot2_weak_raw_min_occurrence,
+                "weak_raw_min_occurrence_ratio_vs_current": (
+                    settings.hybrid_slot2_weak_raw_min_occurrence_ratio_vs_current
+                ),
+                "weak_raw_min_score_per_cell_gain_vs_current": (
+                    settings.hybrid_slot2_weak_raw_min_score_per_cell_gain_vs_current
+                ),
+                "weak_raw_min_similarity_gain_vs_current": (
+                    settings.hybrid_slot2_weak_raw_min_similarity_gain_vs_current
+                ),
+                "small_consensus_raw_override_enabled": (
+                    settings.hybrid_slot2_small_consensus_raw_override_enabled
+                ),
+                "small_consensus_max_group_size": settings.hybrid_slot2_small_consensus_max_group_size,
+                "small_consensus_min_agreement": settings.hybrid_slot2_small_consensus_min_agreement,
+                "small_consensus_raw_min_occurrence": (
+                    settings.hybrid_slot2_small_consensus_raw_min_occurrence
+                ),
+                "small_consensus_raw_min_occurrence_rankpct": (
+                    settings.hybrid_slot2_small_consensus_raw_min_occurrence_rankpct
+                ),
+                "small_consensus_raw_min_beam_rankpct": (
+                    settings.hybrid_slot2_small_consensus_raw_min_beam_rankpct
+                ),
+                "small_consensus_raw_max_similarity_to_top1": (
+                    settings.hybrid_slot2_small_consensus_raw_max_similarity_to_top1
+                ),
+                "consensus_min_agreement": settings.hybrid_slot2_consensus_min_agreement,
+                "consensus_min_group_size": settings.hybrid_slot2_consensus_min_group_size,
+                "consensus_top_k": list(settings.hybrid_slot2_consensus_top_k),
+                "consensus_weight_modes": list(settings.hybrid_slot2_consensus_weight_modes),
+                "consensus_score_per_cell_weight": settings.hybrid_slot2_consensus_score_per_cell_weight,
+            },
         },
         "counts": {
             "raw": len(raw_candidates),
@@ -1181,21 +2838,52 @@ def _persist_giotto_diagnostics(
             "candidate_pool": len(candidate_pool),
             "candidate_pool_limit": pool_limit,
         },
+        "shape_reference": {
+            "train_input_shapes": [list(shape) for shape in shape_reference.get("train_input_shapes", [])],
+            "train_output_shapes": [list(shape) for shape in shape_reference.get("train_output_shapes", [])],
+            "test_input_shapes": [list(shape) for shape in shape_reference.get("test_input_shapes", [])],
+            "most_common_train_output_shape": list(shape_reference["most_common_train_output_shape"])
+            if isinstance(shape_reference.get("most_common_train_output_shape"), tuple)
+            else None,
+        },
+        "ranked_shape_counts": {
+            _shape_key(shape): int(count)
+            for shape, count in ranked_shape_counts.items()
+            if shape is not None
+        },
         "original_task": state.get("original_task") or {},
         "scoring_task": state.get("scoring_task") or state.get("original_task") or {},
         "prompt_preview": state.get("prompt_preview") or "",
         "selected_candidates": [
-            _candidate_trace(candidate, rank=ranked_rank_by_grid.get(_grid_key(candidate["grid"])))
+            _candidate_trace(
+                candidate,
+                rank=ranked_rank_by_grid.get(_grid_key(candidate["grid"])),
+                shape_counts=ranked_shape_counts,
+                total_shapes=len(ranked_candidates),
+                shape_reference=shape_reference,
+            )
             for candidate in selected_candidates
             if is_grid(candidate.get("grid"))
         ],
         "candidate_pool": [
-            _candidate_trace(candidate, rank=ranked_rank_by_grid.get(_grid_key(candidate["grid"])))
+            _candidate_trace(
+                candidate,
+                rank=ranked_rank_by_grid.get(_grid_key(candidate["grid"])),
+                shape_counts=ranked_shape_counts,
+                total_shapes=len(ranked_candidates),
+                shape_reference=shape_reference,
+            )
             for candidate in candidate_pool
             if is_grid(candidate.get("grid"))
         ],
         "ranked_candidates": [
-            _candidate_trace(candidate, rank=rank)
+            _candidate_trace(
+                candidate,
+                rank=rank,
+                shape_counts=ranked_shape_counts,
+                total_shapes=len(ranked_candidates),
+                shape_reference=shape_reference,
+            )
             for rank, candidate in enumerate(_limit_list(ranked_candidates, ranked_limit), start=1)
             if is_grid(candidate.get("grid"))
         ],
@@ -1256,6 +2944,16 @@ def _run_giotto_payloads_inference(
             "inference": {
                 "max_generation_length": worker_settings.get("max_generation_length"),
                 "num_beams": worker_settings.get("num_beams"),
+                "use_dynamic_batching": worker_settings.get("use_dynamic_batching"),
+                "max_tokens_per_batch": worker_settings.get("max_tokens_per_batch"),
+                "dynamic_max_batch_size": worker_settings.get(
+                    "dynamic_max_batch_size",
+                    worker_settings.get("giotto_max_batch_size"),
+                ),
+                "oom_backoff_factor": worker_settings.get(
+                    "giotto_oom_backoff_factor",
+                    worker_settings.get("oom_backoff_factor"),
+                ),
                 "giotto": worker_settings.get("giotto") or worker_settings.get("giotti"),
             },
         }
@@ -1297,22 +2995,65 @@ def _run_giotto_payloads_inference(
                 }
             )
 
+    use_dynamic_batching = bool(settings.use_dynamic_batching and settings.max_tokens_per_batch > 0)
+    dynamic_max_batch_size = int(settings.dynamic_max_batch_size or 0)
+    if use_dynamic_batching and dynamic_max_batch_size <= 0:
+        dynamic_max_batch_size = max(1, eval_batch_size, 64)
+    dynamic_token_budget = int(settings.max_tokens_per_batch or 0)
+    if use_dynamic_batching:
+        for record in records:
+            record["prompt_token_count"] = _estimate_giotto_prompt_tokens(
+                tokenizer,
+                str(record["prompt_text"]),
+                settings.max_input_length,
+                settings.serialization_format,
+            )
+
+    batching_desc = f"eval_batch_size={eval_batch_size}"
+    if use_dynamic_batching:
+        batching_desc += (
+            f", dynamic_tokens={dynamic_token_budget}, "
+            f"dynamic_max_batch_size={dynamic_max_batch_size}"
+        )
     _log(
         f"[Giotto] Batched generation: {len(records)} view prompt(s) across "
-        f"{len(task_state)} task item(s), eval_batch_size={eval_batch_size}",
+        f"{len(task_state)} task item(s), {batching_desc}",
     )
 
     start = 0
     completed_batches = 0
+    dynamic_oom_count = 0
+    initial_dynamic_token_budget = dynamic_token_budget
+    initial_dynamic_max_batch_size = dynamic_max_batch_size
     while start < len(records):
-        batch_records = records[start : start + eval_batch_size]
-        remaining_batches = max(1, (len(records) - start + eval_batch_size - 1) // eval_batch_size)
+        batch_records = _next_giotto_generation_batch(
+            records,
+            start,
+            eval_batch_size=eval_batch_size,
+            use_dynamic_batching=use_dynamic_batching,
+            max_tokens_per_batch=dynamic_token_budget,
+            dynamic_max_batch_size=dynamic_max_batch_size,
+        )
+        remaining_batches = _count_giotto_generation_batches(
+            records,
+            start,
+            eval_batch_size=eval_batch_size,
+            use_dynamic_batching=use_dynamic_batching,
+            max_tokens_per_batch=dynamic_token_budget,
+            dynamic_max_batch_size=dynamic_max_batch_size,
+        )
         total_batches = completed_batches + remaining_batches
         batch_task_keys = sorted({str(record.get("task_key")) for record in batch_records})
+        batch_token_count = _giotto_batch_token_count(batch_records) if use_dynamic_batching else None
+        token_suffix = (
+            f" tokens={batch_token_count}/{dynamic_token_budget}"
+            if batch_token_count is not None
+            else ""
+        )
         _log(
             f"[Giotto] Inference batch {completed_batches + 1}/{total_batches}: "
             f"prompts {start + 1}-{start + len(batch_records)}/{len(records)} "
-            f"tasks={','.join(batch_task_keys)}",
+            f"batch_size={len(batch_records)}{token_suffix} tasks={','.join(batch_task_keys)}",
         )
         prompt_texts = [str(record["prompt_text"]) for record in batch_records]
         model_inputs = None
@@ -1339,6 +3080,31 @@ def _run_giotto_payloads_inference(
                     eos_token_id=eos_token_ids,
                 )
         except Exception as exc:
+            if use_dynamic_batching and len(batch_records) > 1 and _is_giotto_oom_error(exc):
+                previous_budget = dynamic_token_budget
+                previous_max_batch_size = dynamic_max_batch_size
+                dynamic_token_budget = _giotto_backoff_value(
+                    dynamic_token_budget,
+                    factor=settings.dynamic_oom_backoff_factor,
+                    minimum=1,
+                )
+                dynamic_max_batch_size = _giotto_backoff_value(
+                    dynamic_max_batch_size,
+                    factor=settings.dynamic_oom_backoff_factor,
+                    minimum=1,
+                )
+                dynamic_oom_count += 1
+                model_inputs = None
+                generated = None
+                _clear_giotto_cuda_cache()
+                _log(
+                    f"[Giotto] CUDA OOM during inference batch {completed_batches + 1}; "
+                    f"retrying same prompts with dynamic_tokens={dynamic_token_budget} "
+                    f"(was {previous_budget}) and dynamic_max_batch_size={dynamic_max_batch_size} "
+                    f"(was {previous_max_batch_size}); "
+                    f"backoff_factor={settings.dynamic_oom_backoff_factor:.3g}",
+                )
+                continue
             if eval_batch_size > 1 and _is_giotto_oom_error(exc):
                 next_batch_size = max(1, eval_batch_size // 2)
                 model_inputs = None
@@ -1376,12 +3142,17 @@ def _run_giotto_payloads_inference(
             if not is_grid(parsed):
                 continue
             original_grid = invert_view_on_output(parsed, view_meta)
+            beam_logprob = float(sequence_scores[idx].item()) if sequence_scores is not None else 0.0
+            source_view = dict(view_meta)
+            source_view["beam_logprob"] = beam_logprob
+            source_view["beam_rank"] = int(idx % returns_per_prompt)
             task_state.setdefault(task_key, {}).setdefault("raw_candidates", []).append(
                 {
                     "grid": original_grid,
                     "occurrence_count": 1,
-                    "beam_logprob": float(sequence_scores[idx].item()) if sequence_scores is not None else 0.0,
-                    "source_views": [dict(view_meta)],
+                    "beam_logprob": beam_logprob,
+                    "beam_logprobs": [beam_logprob],
+                    "source_views": [source_view],
                 }
             )
         sequence_scores = None
@@ -1412,8 +3183,8 @@ def _run_giotto_payloads_inference(
                 reverse=True,
             )
         pool_limit = _giotto_candidate_pool_limit(settings)
-        candidate_pool = select_top_candidates(ranked, pool_limit)
-        selected = select_top_candidates(ranked, settings.return_top_k)
+        selected = select_giotto_candidates(ranked, settings)
+        candidate_pool = select_top_candidates(selected + select_top_candidates(ranked, pool_limit), pool_limit)
         selected_grids = [_deep_copy_grid(candidate["grid"]) for candidate in selected if is_grid(candidate.get("grid"))]
         pool_grids = [_deep_copy_grid(candidate["grid"]) for candidate in candidate_pool if is_grid(candidate.get("grid"))]
         diagnostics_path = None
@@ -1439,12 +3210,26 @@ def _run_giotto_payloads_inference(
         if not texts:
             texts = [""]
         candidate_metadata: list[dict[str, Any]] = []
+        dynamic_batching_metadata: dict[str, Any] | None = None
+        if use_dynamic_batching:
+            dynamic_batching_metadata = {
+                "enabled": True,
+                "initial_max_tokens_per_batch": initial_dynamic_token_budget,
+                "effective_max_tokens_per_batch": dynamic_token_budget,
+                "initial_max_batch_size": initial_dynamic_max_batch_size,
+                "effective_max_batch_size": dynamic_max_batch_size,
+                "oom_backoff_factor": settings.dynamic_oom_backoff_factor,
+                "oom_count": dynamic_oom_count,
+            }
         for rank, candidate in enumerate(selected, start=1):
+            candidate.setdefault("rerank_policy", settings.rerank_policy)
             metadata = _giotto_candidate_metadata(
                 candidate,
                 rank=rank,
                 algorithm="giotto_teacher_forced_rerank" if settings.scoring_enabled else "giotto_generation_rank",
             )
+            if dynamic_batching_metadata is not None:
+                metadata["giotto_dynamic_batching"] = dict(dynamic_batching_metadata)
             metadata["candidate_pool_grids"] = [_deep_copy_grid(grid) for grid in pool_grids]
             metadata["candidate_pool_size"] = len(pool_grids)
             metadata["candidate_pool_limit"] = pool_limit
@@ -1461,6 +3246,7 @@ def _run_giotto_payloads_inference(
             "texts": texts,
             "predecoded_grids": selected_grids,
             "predecoded_candidate_metadata": candidate_metadata,
+            "giotto_dynamic_batching": dynamic_batching_metadata,
             "decoder": {"geom_name": "identity", "colmap_inv": {}},
             "giotto_ranked_candidates": ranked[:pool_limit],
         }

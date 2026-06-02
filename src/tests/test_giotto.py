@@ -24,6 +24,7 @@ from src.modules.giotto import (
     score_candidates,
     serialize_task_prompt,
     serialize_output_target,
+    select_giotto_candidates,
     validate_giotto_tokenizer_compatibility,
 )
 from src.modules.pipeline_orchestrator import (
@@ -451,6 +452,15 @@ def test_codet5_giotto_configs_use_legacy_serialization(monkeypatch):
     monkeypatch.setenv("CODET5_GIOTTO_GENERATION_BEAM_SIZE", "4")
     monkeypatch.setenv("CODET5_GIOTTO_CANDIDATE_POOL_TOP_K", "9")
     monkeypatch.setenv("CODET5_GIOTTO_TTT_COLOR_PERMUTATIONS", "2")
+    monkeypatch.setenv("CODET5_GIOTTO_USE_DYNAMIC_BATCHING", "true")
+    monkeypatch.setenv("CODET5_GIOTTO_MAX_TOKENS_PER_BATCH", "12345")
+    monkeypatch.setenv("CODET5_GIOTTO_MAX_BATCH_SIZE", "37")
+    monkeypatch.setenv("CODET5_GIOTTO_OOM_BACKOFF_FACTOR", "0.87")
+    monkeypatch.setenv("CODET5_GIOTTO_SCORING_BATCH_SIZE", "6")
+    monkeypatch.setenv("CODET5_GIOTTO_SCORING_MAX_TOKENS_PER_BATCH", "23456")
+    monkeypatch.setenv("CODET5_GIOTTO_SCORING_OOM_BACKOFF_FACTOR", "0.82")
+    monkeypatch.delenv("CODET5_GIOTTO_RERANK_POLICY", raising=False)
+    monkeypatch.delenv("GIOTTO_RERANK_POLICY", raising=False)
     monkeypatch.delenv("CODET5_GIOTTO_MAX_SUPPORT_PAIRS", raising=False)
     monkeypatch.delenv("CODET5_GIOTTO_INFERENCE_MAX_SUPPORT_PAIRS", raising=False)
     monkeypatch.delenv("CODET5_GIOTTO_TTT_MAX_SUPPORT_PAIRS", raising=False)
@@ -469,10 +479,128 @@ def test_codet5_giotto_configs_use_legacy_serialization(monkeypatch):
         assert giotto_cfg["serialization_format"] == "legacy"
         assert giotto_cfg["generation"]["num_views"] == 6
         assert giotto_cfg["generation"]["beam_size"] == 4
+        assert giotto_cfg["generation"]["use_dynamic_batching"] is True
+        assert giotto_cfg["generation"]["max_tokens_per_batch"] == 12345
+        assert giotto_cfg["generation"]["max_batch_size"] == 37
+        assert giotto_cfg["generation"]["oom_backoff_factor"] == 0.87
         assert giotto_cfg["generation"]["max_support_pairs"] == 0
         assert giotto_cfg["ttt"]["max_support_pairs"] == 0
         assert giotto_cfg["candidate_pool_top_k"] == 9
+        assert giotto_cfg["rerank_policy"] == "hybrid_slot2"
+        assert giotto_cfg["hybrid_slot2_ratio_lte"] == 2.5
+        assert giotto_cfg["hybrid_slot2_raw_min_occurrence"] == 20
+        assert giotto_cfg["hybrid_slot2_raw_min_score_per_cell_rankpct"] == 0.85
+        assert giotto_cfg["hybrid_slot2_low_occurrence_override_enabled"] is True
+        assert giotto_cfg["hybrid_slot2_low_occurrence_max_occurrence"] == 2
+        assert giotto_cfg["hybrid_slot2_low_occurrence_max_current_occurrence"] == 20
+        assert giotto_cfg["hybrid_slot2_low_occurrence_min_score_per_cell_rankpct"] == 0.95
+        assert giotto_cfg["hybrid_slot2_low_occurrence_min_score_per_cell_delta"] == 0.05
+        assert giotto_cfg["hybrid_slot2_low_occurrence_min_score_per_cell_gain_vs_current"] == 0.2
+        assert giotto_cfg["hybrid_slot2_low_occurrence_min_beam_rankpct"] == 0.5
+        assert giotto_cfg["hybrid_slot2_near_top1_override_enabled"] is True
+        assert giotto_cfg["hybrid_slot2_near_top1_min_similarity"] == 0.998
+        assert giotto_cfg["hybrid_slot2_near_top1_min_similarity_gain_vs_current"] == 0.02
+        assert giotto_cfg["hybrid_slot2_near_top1_min_occurrence"] == 40
+        assert giotto_cfg["hybrid_slot2_near_top1_min_beam_rankpct"] == 0.95
+        assert giotto_cfg["hybrid_slot2_weak_raw_override_enabled"] is True
+        assert giotto_cfg["hybrid_slot2_weak_raw_max_current_occurrence"] == 10
+        assert giotto_cfg["hybrid_slot2_weak_raw_min_occurrence"] == 6
+        assert giotto_cfg["hybrid_slot2_weak_raw_min_occurrence_ratio_vs_current"] == 0.5
+        assert giotto_cfg["hybrid_slot2_weak_raw_min_score_per_cell_gain_vs_current"] == 0.05
+        assert giotto_cfg["hybrid_slot2_weak_raw_min_similarity_gain_vs_current"] == 0.0
+        assert giotto_cfg["hybrid_slot2_small_consensus_raw_override_enabled"] is True
+        assert giotto_cfg["hybrid_slot2_small_consensus_max_group_size"] == 4
+        assert giotto_cfg["hybrid_slot2_small_consensus_min_agreement"] == 0.97
+        assert giotto_cfg["hybrid_slot2_small_consensus_raw_min_occurrence"] == 12
+        assert giotto_cfg["hybrid_slot2_small_consensus_raw_min_occurrence_rankpct"] == 0.95
+        assert giotto_cfg["hybrid_slot2_small_consensus_raw_min_beam_rankpct"] == 0.98
+        assert giotto_cfg["hybrid_slot2_small_consensus_raw_max_similarity_to_top1"] == 0.999
+        assert giotto_cfg["hybrid_slot2_consensus_min_agreement"] == 0.9
+        assert giotto_cfg["hybrid_slot2_consensus_top_k"] == ["4", "8", "16"]
+        assert giotto_cfg["hybrid_slot2_consensus_weight_modes"] == ["occurrence", "rank"]
+        assert giotto_cfg["hybrid_slot2_consensus_score_per_cell_weight"] == 0.5
         assert giotto_cfg["ttt"]["color_permutations"] == 2
+        assert giotto_cfg["scoring"]["batch_size"] == 6
+        assert giotto_cfg["scoring"]["max_tokens_per_batch"] == 23456
+        assert giotto_cfg["scoring"]["oom_backoff_factor"] == 0.82
+        assert module.MODEL_CONFIG["inference"]["use_dynamic_batching"] is True
+        assert module.MODEL_CONFIG["inference"]["max_tokens_per_batch"] == 12345
+        assert module.MODEL_CONFIG["inference"]["dynamic_max_batch_size"] == 37
+        assert module.MODEL_CONFIG["inference"]["giotto_oom_backoff_factor"] == 0.87
+
+
+def test_codet5_giotto_rerank_policy_env_override(monkeypatch):
+    monkeypatch.setenv("CODET5_GIOTTO_RERANK_POLICY", "occurrence_first")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_RATIO_LTE", "3.5")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_RAW_MIN_OCCURRENCE", "12")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_RAW_MIN_SCORE_PER_CELL_RANKPCT", "0.75")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_LOW_OCCURRENCE_OVERRIDE_ENABLED", "false")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_LOW_OCCURRENCE_MAX_OCCURRENCE", "4")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_LOW_OCCURRENCE_MAX_CURRENT_OCCURRENCE", "9")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_LOW_OCCURRENCE_MIN_SCORE_PER_CELL_RANKPCT", "0.97")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_LOW_OCCURRENCE_MIN_SCORE_PER_CELL_DELTA", "0.15")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_LOW_OCCURRENCE_MIN_SCORE_PER_CELL_GAIN_VS_CURRENT", "0.33")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_LOW_OCCURRENCE_MIN_BEAM_RANKPCT", "0.75")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_NEAR_TOP1_OVERRIDE_ENABLED", "false")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_NEAR_TOP1_MIN_SIMILARITY", "0.99")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_NEAR_TOP1_MIN_SIMILARITY_GAIN_VS_CURRENT", "0.04")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_NEAR_TOP1_MIN_OCCURRENCE", "30")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_NEAR_TOP1_MIN_BEAM_RANKPCT", "0.9")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_WEAK_RAW_OVERRIDE_ENABLED", "false")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_WEAK_RAW_MAX_CURRENT_OCCURRENCE", "8")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_WEAK_RAW_MIN_OCCURRENCE", "5")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_WEAK_RAW_MIN_OCCURRENCE_RATIO_VS_CURRENT", "0.75")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_WEAK_RAW_MIN_SCORE_PER_CELL_GAIN_VS_CURRENT", "0.08")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_WEAK_RAW_MIN_SIMILARITY_GAIN_VS_CURRENT", "0.02")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SMALL_CONSENSUS_RAW_OVERRIDE_ENABLED", "false")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SMALL_CONSENSUS_MAX_GROUP_SIZE", "6")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SMALL_CONSENSUS_MIN_AGREEMENT", "0.93")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SMALL_CONSENSUS_RAW_MIN_OCCURRENCE", "22")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SMALL_CONSENSUS_RAW_MIN_OCCURRENCE_RANKPCT", "0.88")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SMALL_CONSENSUS_RAW_MIN_BEAM_RANKPCT", "0.77")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_SMALL_CONSENSUS_RAW_MAX_SIMILARITY_TO_TOP1", "0.96")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_MIN_AGREEMENT", "0.95")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_TOP_K", "3,5")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_WEIGHT_MODES", "flat,rank")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_SCORE_PER_CELL_WEIGHT", "0")
+
+    small = importlib.import_module("src.modules.config.model_configs.codet5_small_giotto")
+    small = importlib.reload(small)
+    giotto_cfg = small.MODEL_CONFIG["inference"]["giotto"]
+
+    assert giotto_cfg["rerank_policy"] == "occurrence_first"
+    assert giotto_cfg["hybrid_slot2_ratio_lte"] == 3.5
+    assert giotto_cfg["hybrid_slot2_raw_min_occurrence"] == 12
+    assert giotto_cfg["hybrid_slot2_raw_min_score_per_cell_rankpct"] == 0.75
+    assert giotto_cfg["hybrid_slot2_low_occurrence_override_enabled"] is False
+    assert giotto_cfg["hybrid_slot2_low_occurrence_max_occurrence"] == 4
+    assert giotto_cfg["hybrid_slot2_low_occurrence_max_current_occurrence"] == 9
+    assert giotto_cfg["hybrid_slot2_low_occurrence_min_score_per_cell_rankpct"] == 0.97
+    assert giotto_cfg["hybrid_slot2_low_occurrence_min_score_per_cell_delta"] == 0.15
+    assert giotto_cfg["hybrid_slot2_low_occurrence_min_score_per_cell_gain_vs_current"] == 0.33
+    assert giotto_cfg["hybrid_slot2_low_occurrence_min_beam_rankpct"] == 0.75
+    assert giotto_cfg["hybrid_slot2_near_top1_override_enabled"] is False
+    assert giotto_cfg["hybrid_slot2_near_top1_min_similarity"] == 0.99
+    assert giotto_cfg["hybrid_slot2_near_top1_min_similarity_gain_vs_current"] == 0.04
+    assert giotto_cfg["hybrid_slot2_near_top1_min_occurrence"] == 30
+    assert giotto_cfg["hybrid_slot2_near_top1_min_beam_rankpct"] == 0.9
+    assert giotto_cfg["hybrid_slot2_weak_raw_override_enabled"] is False
+    assert giotto_cfg["hybrid_slot2_weak_raw_max_current_occurrence"] == 8
+    assert giotto_cfg["hybrid_slot2_weak_raw_min_occurrence"] == 5
+    assert giotto_cfg["hybrid_slot2_weak_raw_min_occurrence_ratio_vs_current"] == 0.75
+    assert giotto_cfg["hybrid_slot2_weak_raw_min_score_per_cell_gain_vs_current"] == 0.08
+    assert giotto_cfg["hybrid_slot2_weak_raw_min_similarity_gain_vs_current"] == 0.02
+    assert giotto_cfg["hybrid_slot2_small_consensus_raw_override_enabled"] is False
+    assert giotto_cfg["hybrid_slot2_small_consensus_max_group_size"] == 6
+    assert giotto_cfg["hybrid_slot2_small_consensus_min_agreement"] == 0.93
+    assert giotto_cfg["hybrid_slot2_small_consensus_raw_min_occurrence"] == 22
+    assert giotto_cfg["hybrid_slot2_small_consensus_raw_min_occurrence_rankpct"] == 0.88
+    assert giotto_cfg["hybrid_slot2_small_consensus_raw_min_beam_rankpct"] == 0.77
+    assert giotto_cfg["hybrid_slot2_small_consensus_raw_max_similarity_to_top1"] == 0.96
+    assert giotto_cfg["hybrid_slot2_consensus_min_agreement"] == 0.95
+    assert giotto_cfg["hybrid_slot2_consensus_top_k"] == ["3", "5"]
+    assert giotto_cfg["hybrid_slot2_consensus_weight_modes"] == ["flat", "rank"]
+    assert giotto_cfg["hybrid_slot2_consensus_score_per_cell_weight"] == 0.0
 
 
 def test_is_oom_like_error_matches_cuda_messages():
@@ -518,6 +646,68 @@ def test_infer_for_payload_retries_giotto_oom_with_smaller_eval_batch(monkeypatc
 
     assert calls == [8, 4]
     assert result["task_0"][0]["texts"] == ["ok"]
+
+
+def test_infer_for_payload_retries_dynamic_giotto_oom_with_smaller_token_budget(monkeypatch):
+    import src.modules.pipeline_orchestrator as po
+
+    calls = []
+
+    def fake_predict_distributed(model_path, infer_data, keys, settings):
+        generation = settings["giotto"]["generation"]
+        calls.append(
+            (
+                int(settings.get("max_tokens_per_batch") or 0),
+                int(generation.get("max_tokens_per_batch") or 0),
+                int(generation.get("max_batch_size") or 0),
+            )
+        )
+        if len(calls) == 1:
+            raise RuntimeError("CUDA out of memory. Tried to allocate 24.00 MiB.")
+        return {keys[0]: [{"texts": ["ok"], "decoder": {}}]}
+
+    monkeypatch.setattr(po, "predict_distributed", fake_predict_distributed)
+    mc = SimpleNamespace(
+        settings={
+            "inference": {
+                "eval_batch_size": 8,
+                "use_dynamic_batching": True,
+                "max_tokens_per_batch": 100,
+                "dynamic_max_batch_size": 10,
+                "giotto_oom_backoff_factor": 0.9,
+                "giotto": {
+                    "enabled": True,
+                    "oom_retries": 1,
+                    "serialization_format": "legacy",
+                    "generation": {
+                        "beam_size": 5,
+                        "use_dynamic_batching": True,
+                        "max_tokens_per_batch": 100,
+                        "max_batch_size": 10,
+                        "oom_backoff_factor": 0.9,
+                    },
+                },
+            }
+        },
+        model_path="giotto-longt5",
+        model_basename="giotto-longt5",
+        airv_enabled=True,
+        is_coda=False,
+    )
+
+    result = _infer_for_payload(
+        "giotto-longt5",
+        {"task_0": {"tasks": [{"train": [], "test": []}], "decs": [{}]}},
+        mc,
+    )
+
+    assert calls == [(100, 100, 10), (90, 90, 9)]
+    assert result["task_0"][0]["texts"] == ["ok"]
+    dynamic = result["task_0"][0]["giotto_dynamic_batching"]
+    assert dynamic["effective_max_tokens_per_batch"] == 90
+    assert dynamic["effective_max_batch_size"] == 9
+    assert dynamic["parent_oom_count"] == 1
+    assert dynamic["oom_count"] == 1
 
 
 def test_giotto_generation_adapts_eval_batch_after_chunk_oom(monkeypatch, tmp_path):
@@ -585,6 +775,158 @@ def test_giotto_generation_adapts_eval_batch_after_chunk_oom(monkeypatch, tmp_pa
     assert diagnostics["counts"]["raw"] == 5
     assert diagnostics["counts"]["unique"] == 1
     assert diagnostics["selected_candidates"][0]["occurrence_count"] == 5
+    assert diagnostics["selected_candidates"][0]["beam_logprob_stats"]["count"] == 5
+    assert diagnostics["selected_candidates"][0]["shape"] == [1, 1]
+    assert diagnostics["selected_candidates"][0]["shape_occurrence_count"] == 1
+    assert diagnostics["selected_candidates"][0]["matches_test_input_shape"] is True
+
+
+def test_giotto_generation_dynamic_batching_uses_token_budget(monkeypatch):
+    calls: list[int] = []
+
+    class _FakeScore:
+        def item(self):
+            return 0.0
+
+    class _FakeSequence:
+        def tolist(self):
+            return [1, 2, 3]
+
+    class _FakeModel:
+        def generate(self, **kwargs):
+            batch_size = len(kwargs["input_ids"])
+            calls.append(batch_size)
+            return SimpleNamespace(
+                sequences=[_FakeSequence() for _ in range(batch_size)],
+                sequences_scores=[_FakeScore() for _ in range(batch_size)],
+            )
+
+    def _fake_encode_texts(_tokenizer, texts, *_args, **_kwargs):
+        return {"input_ids": [[0] for _ in texts]}
+
+    task = {"train": [{"input": [[1]], "output": [[1]]}], "test": [{"input": [[1]]}]}
+    payload = {
+        "original_task": task,
+        "scoring_task": task,
+        "tasks": [task for _ in range(5)],
+        "views": [{"traversal": "row_by_row"} for _ in range(5)],
+    }
+    worker_settings = {
+        "eval_batch_size": 2,
+        "max_input_length": 128,
+        "max_generation_length": 16,
+        "num_beams": 1,
+        "use_dynamic_batching": True,
+        "max_tokens_per_batch": 50,
+        "dynamic_max_batch_size": 4,
+        "giotto": {
+            "enabled": True,
+            "serialization_format": "legacy",
+            "return_top_k": 1,
+            "filtering_enabled": False,
+            "scoring_enabled": False,
+            "generation": {
+                "beam_size": 1,
+                "use_dynamic_batching": True,
+                "max_tokens_per_batch": 50,
+                "max_batch_size": 4,
+            },
+        },
+    }
+
+    monkeypatch.setattr(giotto_mod, "_estimate_giotto_prompt_tokens", lambda *_args, **_kwargs: 10)
+    monkeypatch.setattr(giotto_mod, "_encode_texts", _fake_encode_texts)
+    monkeypatch.setattr(giotto_mod, "parse_candidate_token_ids", lambda *_args, **_kwargs: [[1]])
+
+    result = giotto_mod.run_giotto_batch_inference(
+        _FakeModel(),
+        SimpleNamespace(decode=lambda *_args, **_kwargs: ""),
+        None,
+        {"task_0": payload},
+        worker_settings,
+    )
+
+    assert calls == [4, 1]
+    assert result["task_0"]["predecoded_grids"] == [[[1]]]
+
+
+def test_giotto_dynamic_batching_oom_backs_off_by_ten_percent(monkeypatch):
+    calls: list[int] = []
+
+    class _FakeScore:
+        def item(self):
+            return 0.0
+
+    class _FakeSequence:
+        def tolist(self):
+            return [1, 2, 3]
+
+    class _FakeModel:
+        def generate(self, **kwargs):
+            batch_size = len(kwargs["input_ids"])
+            calls.append(batch_size)
+            if len(calls) == 1:
+                raise RuntimeError("CUDA out of memory. Tried to allocate 24.00 MiB.")
+            return SimpleNamespace(
+                sequences=[_FakeSequence() for _ in range(batch_size)],
+                sequences_scores=[_FakeScore() for _ in range(batch_size)],
+            )
+
+    def _fake_encode_texts(_tokenizer, texts, *_args, **_kwargs):
+        return {"input_ids": [[0] for _ in texts]}
+
+    task = {"train": [{"input": [[1]], "output": [[1]]}], "test": [{"input": [[1]]}]}
+    payload = {
+        "original_task": task,
+        "scoring_task": task,
+        "tasks": [task for _ in range(10)],
+        "views": [{"traversal": "row_by_row"} for _ in range(10)],
+    }
+    worker_settings = {
+        "eval_batch_size": 2,
+        "max_input_length": 128,
+        "max_generation_length": 16,
+        "num_beams": 1,
+        "use_dynamic_batching": True,
+        "max_tokens_per_batch": 100,
+        "dynamic_max_batch_size": 10,
+        "giotto_oom_backoff_factor": 0.9,
+        "giotto": {
+            "enabled": True,
+            "serialization_format": "legacy",
+            "return_top_k": 1,
+            "filtering_enabled": False,
+            "scoring_enabled": False,
+            "generation": {
+                "beam_size": 1,
+                "use_dynamic_batching": True,
+                "max_tokens_per_batch": 100,
+                "max_batch_size": 10,
+                "oom_backoff_factor": 0.9,
+            },
+        },
+    }
+
+    monkeypatch.setattr(giotto_mod, "_estimate_giotto_prompt_tokens", lambda *_args, **_kwargs: 10)
+    monkeypatch.setattr(giotto_mod, "_encode_texts", _fake_encode_texts)
+    monkeypatch.setattr(giotto_mod, "parse_candidate_token_ids", lambda *_args, **_kwargs: [[1]])
+
+    result = giotto_mod.run_giotto_batch_inference(
+        _FakeModel(),
+        SimpleNamespace(decode=lambda *_args, **_kwargs: ""),
+        None,
+        {"task_0": payload},
+        worker_settings,
+    )
+
+    assert calls == [10, 9, 1]
+    dynamic = result["task_0"]["giotto_dynamic_batching"]
+    assert dynamic["initial_max_tokens_per_batch"] == 100
+    assert dynamic["effective_max_tokens_per_batch"] == 90
+    assert dynamic["initial_max_batch_size"] == 10
+    assert dynamic["effective_max_batch_size"] == 9
+    assert dynamic["oom_count"] == 1
+    assert result["task_0"]["predecoded_candidate_metadata"][0]["giotto_dynamic_batching"] == dynamic
 
 
 def test_kaggle_competition_rerun_forces_test_mode_off(monkeypatch):
@@ -721,7 +1063,342 @@ def test_score_candidates_respects_candidate_limit(monkeypatch):
 
     assert len(calls) == 2
     assert scored[0]["grid"] == [[1]]
+    assert scored[0]["score_components"] == [
+        {"transform": "identity", "traversal": "row_by_row", "loglikelihood": 1.0}
+    ]
     assert any(item.get("unscored") for item in scored)
+
+
+def test_score_candidates_batches_teacher_forced_components(monkeypatch):
+    calls: list[tuple[list[str], list[str]]] = []
+
+    def _fake_batch_ll(_model, _tokenizer, prompt_texts, target_texts, _device, **_kwargs):
+        calls.append((list(prompt_texts), list(target_texts)))
+        offset = sum(len(batch[0]) for batch in calls[:-1])
+        return [float(offset + idx + 1) for idx in range(len(prompt_texts))]
+
+    monkeypatch.setattr(giotto_mod, "teacher_forced_loglikelihood_batch", _fake_batch_ll)
+
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=1,
+        scoring_use_d4=False,
+        scoring_candidate_limit=3,
+        scoring_traversals=("row_by_row",),
+        scoring_batch_size=2,
+    )
+    task = {"train": [{"input": [[1]], "output": [[1]]}], "test": [{"input": [[1]]}]}
+    candidates = [
+        {"grid": [[1]], "occurrence_count": 5, "beam_logprob": -0.1, "source_views": []},
+        {"grid": [[2]], "occurrence_count": 4, "beam_logprob": -0.2, "source_views": []},
+        {"grid": [[3]], "occurrence_count": 3, "beam_logprob": -0.3, "source_views": []},
+    ]
+
+    scored = score_candidates(task, candidates, object(), object(), None, settings)
+
+    assert [len(batch[0]) for batch in calls] == [2, 1]
+    assert [item["score"] for item in scored] == [1.0, 2.0, 3.0]
+    assert scored[0]["grid"] == [[1]]
+    assert scored[0]["score_components"] == [
+        {"transform": "identity", "traversal": "row_by_row", "loglikelihood": 1.0}
+    ]
+
+
+def test_select_giotto_candidates_occurrence_policy_keeps_ranked_order():
+    settings = GiottoSettings(enabled=True, return_top_k=2, rerank_policy="occurrence_first")
+    ranked = [
+        {"grid": [[1]], "occurrence_count": 30, "score": -10.0, "beam_logprob": -0.1},
+        {"grid": [[2]], "occurrence_count": 20, "score": -100.0, "beam_logprob": -0.2},
+        {"grid": [[3]], "occurrence_count": 20, "score": -1.0, "beam_logprob": -0.3},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [[[1]], [[2]]]
+
+
+def test_select_giotto_candidates_hybrid_promotes_raw_score_per_cell_slot2():
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+    )
+    ranked = [
+        {"grid": [[1]], "occurrence_count": 30, "score": -10.0, "beam_logprob": -0.1},
+        {"grid": [[2]], "occurrence_count": 20, "score": -100.0, "beam_logprob": -0.2},
+        {"grid": [[3]], "occurrence_count": 20, "score": -1.0, "beam_logprob": -0.3},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [[[1]], [[3]]]
+    assert selected[1]["selection_reason"] == "hybrid_raw_score_per_cell"
+    assert selected[1]["_giotto_score_per_cell_rankpct"] == 1.0
+
+
+def test_select_giotto_candidates_hybrid_uses_consensus_when_raw_gate_fails():
+    settings = GiottoSettings(enabled=True, return_top_k=2, rerank_policy="hybrid_slot2")
+    common_prefix = [1, 1, 1, 1]
+    ranked = [
+        {"grid": [[9]], "occurrence_count": 100, "score": -10.0, "beam_logprob": -0.1},
+        {"grid": [common_prefix, [1, 1, 1, 2]], "occurrence_count": 10, "score": -100.0, "beam_logprob": -0.2},
+        {"grid": [common_prefix, [1, 1, 1, 3]], "occurrence_count": 9, "score": -90.0, "beam_logprob": -0.3},
+        {"grid": [common_prefix, [1, 1, 1, 4]], "occurrence_count": 8, "score": -80.0, "beam_logprob": -0.4},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert selected[0]["grid"] == [[9]]
+    assert selected[1]["grid"] == [common_prefix, [1, 1, 1, 2]]
+    assert selected[1]["is_consensus"] is True
+    assert selected[1]["selection_reason"] == "hybrid_consensus"
+    assert selected[1]["consensus_agreement"] >= 0.9
+
+
+def test_select_giotto_candidates_hybrid_low_occurrence_override_replaces_raw_slot2():
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+    )
+    ranked = [
+        {"grid": [[1]], "occurrence_count": 30, "score": -10.0, "beam_logprob": -0.10},
+        {"grid": [[2]], "occurrence_count": 8, "score": -100.0, "beam_logprob": -0.20},
+        {"grid": [[3]], "occurrence_count": 2, "score": -1.0, "beam_logprob": -0.05},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [[[1]], [[3]]]
+    assert selected[1]["selection_reason"] == "hybrid_low_occurrence_override"
+    assert selected[1]["_giotto_score_per_cell_rankpct"] == 1.0
+    assert selected[1]["_giotto_beam_logprob_rankpct"] == 1.0
+
+
+def test_select_giotto_candidates_hybrid_can_disable_low_occurrence_override():
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+        hybrid_slot2_low_occurrence_override_enabled=False,
+    )
+    ranked = [
+        {"grid": [[1]], "occurrence_count": 30, "score": -10.0, "beam_logprob": -0.10},
+        {"grid": [[2]], "occurrence_count": 8, "score": -100.0, "beam_logprob": -0.20},
+        {"grid": [[3]], "occurrence_count": 2, "score": -1.0, "beam_logprob": -0.05},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [[[1]], [[2]]]
+
+
+def test_select_giotto_candidates_hybrid_low_occurrence_override_keeps_strong_raw_slot2():
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+    )
+    ranked = [
+        {"grid": [[1]], "occurrence_count": 100, "score": -10.0, "beam_logprob": -0.10},
+        {"grid": [[2]], "occurrence_count": 86, "score": -100.0, "beam_logprob": -0.20},
+        {"grid": [[3]], "occurrence_count": 2, "score": -1.0, "beam_logprob": -0.05},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [[[1]], [[2]]]
+
+
+def test_select_giotto_candidates_hybrid_near_top1_override_replaces_score_slot2():
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+        hybrid_slot2_low_occurrence_override_enabled=False,
+        hybrid_slot2_near_top1_min_similarity=0.70,
+        hybrid_slot2_near_top1_min_similarity_gain_vs_current=0.50,
+        hybrid_slot2_near_top1_min_occurrence=40,
+        hybrid_slot2_near_top1_min_beam_rankpct=0.50,
+    )
+    ranked = [
+        {"grid": [[1, 1], [1, 1]], "occurrence_count": 100, "score": -10.0, "beam_logprob": -0.10},
+        {"grid": [[2, 2], [2, 2]], "occurrence_count": 40, "score": -1.0, "beam_logprob": -0.20},
+        {"grid": [[1, 1], [1, 2]], "occurrence_count": 40, "score": -100.0, "beam_logprob": -0.05},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [[[1, 1], [1, 1]], [[1, 1], [1, 2]]]
+    assert selected[1]["selection_reason"] == "hybrid_near_top1_override"
+    assert selected[1]["_giotto_same_shape_top1_similarity"] == 0.75
+
+
+def test_select_giotto_candidates_hybrid_weak_raw_override_replaces_low_occurrence_slot2():
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+        hybrid_slot2_low_occurrence_override_enabled=False,
+        hybrid_slot2_near_top1_override_enabled=False,
+        hybrid_slot2_weak_raw_max_current_occurrence=10,
+        hybrid_slot2_weak_raw_min_occurrence=6,
+        hybrid_slot2_weak_raw_min_occurrence_ratio_vs_current=0.5,
+        hybrid_slot2_weak_raw_min_score_per_cell_gain_vs_current=0.05,
+        hybrid_slot2_weak_raw_min_similarity_gain_vs_current=0.0,
+    )
+    ranked = [
+        {"grid": [[1, 1], [1, 2]], "occurrence_count": 10, "score": -10.0, "beam_logprob": -0.10},
+        {"grid": [[1, 2], [2, 2]], "occurrence_count": 9, "score": -100.0, "beam_logprob": -0.05},
+        {"grid": [[1, 1], [2, 2]], "occurrence_count": 6, "score": -1.0, "beam_logprob": -0.20},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [[[1, 1], [1, 2]], [[1, 1], [2, 2]]]
+    assert selected[1]["selection_reason"] == "hybrid_weak_raw_score_per_cell_override"
+    assert selected[1]["_giotto_same_shape_top1_similarity"] == 0.75
+
+
+def test_select_giotto_candidates_hybrid_weak_raw_override_requires_similarity_guard():
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_min_group_size=99,
+        hybrid_slot2_low_occurrence_override_enabled=False,
+        hybrid_slot2_near_top1_override_enabled=False,
+        hybrid_slot2_weak_raw_min_similarity_gain_vs_current=0.0,
+    )
+    ranked = [
+        {"grid": [[1, 1], [1, 1]], "occurrence_count": 10, "score": -10.0, "beam_logprob": -0.10},
+        {"grid": [[1, 1], [1, 2]], "occurrence_count": 9, "score": -100.0, "beam_logprob": -0.05},
+        {"grid": [[2, 2], [2, 2]], "occurrence_count": 6, "score": -1.0, "beam_logprob": -0.20},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [[[1, 1], [1, 1]], [[1, 1], [1, 2]]]
+
+
+def test_select_giotto_candidates_hybrid_small_consensus_raw_override():
+    settings = GiottoSettings(
+        enabled=True,
+        return_top_k=2,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_low_occurrence_override_enabled=False,
+        hybrid_slot2_near_top1_override_enabled=False,
+        hybrid_slot2_weak_raw_override_enabled=False,
+        hybrid_slot2_small_consensus_raw_min_occurrence_rankpct=0.50,
+        hybrid_slot2_small_consensus_raw_min_beam_rankpct=0.50,
+    )
+    consensus_grid = [[1 for _col in range(8)] for _row in range(8)]
+    replacement = [row[:] for row in consensus_grid]
+    replacement[7][7] = 2
+    wrong_variant_1 = [row[:] for row in consensus_grid]
+    wrong_variant_2 = [row[:] for row in consensus_grid]
+    wrong_variant_2[0][0] = 3
+    wrong_variant_3 = [row[:] for row in consensus_grid]
+    wrong_variant_3[0][1] = 4
+    ranked = [
+        {"grid": [[9]], "occurrence_count": 100, "score": -10.0, "beam_logprob": -0.10},
+        {"grid": replacement, "occurrence_count": 16, "score": -100.0, "beam_logprob": -0.05},
+        {"grid": wrong_variant_1, "occurrence_count": 15, "score": -90.0, "beam_logprob": -0.20},
+        {"grid": wrong_variant_2, "occurrence_count": 14, "score": -80.0, "beam_logprob": -0.30},
+        {"grid": wrong_variant_3, "occurrence_count": 13, "score": -70.0, "beam_logprob": -0.40},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert selected[0]["grid"] == [[9]]
+    assert selected[1]["grid"] == replacement
+    assert selected[1]["selection_reason"] == "hybrid_small_consensus_raw_override"
+
+
+def test_hybrid_small_consensus_raw_override_respects_group_size_guard():
+    settings = GiottoSettings(enabled=True, rerank_policy="hybrid_slot2")
+    first = {"grid": [[9]], "occurrence_count": 100}
+    current_second = {
+        "grid": [[1]],
+        "is_consensus": True,
+        "consensus_group_size": 8,
+        "consensus_agreement": 0.99,
+    }
+    raw_replacement = {
+        "grid": [[2]],
+        "occurrence_count": 20,
+        "_giotto_occurrence_rankpct": 1.0,
+        "_giotto_beam_logprob_rankpct": 1.0,
+        "_giotto_same_shape_top1_similarity": 0.0,
+    }
+
+    assert (
+        giotto_mod._rank_hybrid_small_consensus_raw_slot2(
+            [first, current_second, raw_replacement],
+            first,
+            current_second,
+            settings,
+        )
+        == []
+    )
+
+
+def test_hybrid_consensus_ranking_can_use_score_per_cell_tiebreak():
+    exclude_key = ((9,),)
+    low_score_high_agreement = {
+        "grid": [[1]],
+        "is_consensus": True,
+        "consensus_agreement": 0.99,
+        "consensus_group_size": 4,
+        "occurrence_count": 40,
+        "score": -10.0,
+        "beam_logprob": -0.1,
+        "_giotto_score_per_cell_rankpct": 0.0,
+    }
+    high_score_lower_agreement = {
+        "grid": [[2]],
+        "is_consensus": True,
+        "consensus_agreement": 0.98,
+        "consensus_group_size": 4,
+        "occurrence_count": 30,
+        "score": -9.0,
+        "beam_logprob": -0.2,
+        "_giotto_score_per_cell_rankpct": 1.0,
+    }
+
+    score_weighted = GiottoSettings(
+        enabled=True,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_score_per_cell_weight=0.5,
+    )
+    agreement_only = GiottoSettings(
+        enabled=True,
+        rerank_policy="hybrid_slot2",
+        hybrid_slot2_consensus_score_per_cell_weight=0.0,
+    )
+
+    assert (
+        giotto_mod._rank_hybrid_consensus_slot2(
+            [low_score_high_agreement, high_score_lower_agreement],
+            exclude_key,
+            score_weighted,
+        )[0]["grid"]
+        == [[2]]
+    )
+    assert (
+        giotto_mod._rank_hybrid_consensus_slot2(
+            [low_score_high_agreement, high_score_lower_agreement],
+            exclude_key,
+            agreement_only,
+        )[0]["grid"]
+        == [[1]]
+    )
 
 
 def test_confidence_filter_does_not_load_solutions_by_default(monkeypatch):
