@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import numpy as np
 
 
@@ -85,6 +86,46 @@ class QwenFormatter:
         return None
 
 
+def env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    text = str(value).strip().lower()
+    if text in {"1", "true", "t", "yes", "y", "on"}:
+        return True
+    if text in {"0", "false", "f", "no", "n", "off"}:
+        return False
+    return default
+
+
+def left_truncate_text(text, max_tokens, tokenizer):
+    try:
+        limit = int(max_tokens)
+    except Exception:
+        return text
+    if limit <= 0:
+        return ""
+    if tokenizer is None or not hasattr(tokenizer, "encode") or not hasattr(tokenizer, "decode"):
+        return text
+    try:
+        token_ids = list(tokenizer.encode(text))
+    except Exception:
+        return text
+    if len(token_ids) <= limit:
+        return text
+    kept_ids = token_ids[-limit:]
+    try:
+        return tokenizer.decode(
+            kept_ids,
+            skip_special_tokens=False,
+            clean_up_tokenization_spaces=False,
+        )
+    except TypeError:
+        return tokenizer.decode(kept_ids)
+    except Exception:
+        return text
+
+
 class ArcDataset:
 
     @staticmethod
@@ -115,17 +156,19 @@ class ArcDataset:
             else: raise NotImplementedError(f"Inversion of operation '{op}' unknown.")
         return a
 
-    def __init__(self, queries, replies={}, keys=None, is_orig=False):
+    def __init__(self, queries, replies={}, keys=None, is_orig=False, text_overrides=None):
         if keys is not None: keys = [k for k in keys if k is not None]
         self.queries = queries if keys is None else {k: queries[k] for k in keys}
         self.replies = replies if keys is None else {k: replies[k] for k in keys if k in replies}
         self.is_orig = is_orig
         self.keys = sorted(queries.keys()) if keys is None else keys
+        self.text_overrides = text_overrides or {}
         self.transposed_dataset = None
 
     def change_keys(self, keys, keep_flags=False):
         flags = dict(is_orig=self.is_orig) if keep_flags else {}
-        return self.__class__(queries=self.queries, replies=self.replies, keys=keys, **flags)
+        overrides = {k: self.text_overrides[k] for k in keys if k in self.text_overrides}
+        return self.__class__(queries=self.queries, replies=self.replies, keys=keys, text_overrides=overrides, **flags)
 
     @classmethod
     def from_file(cls, queries_file, keys=None):
@@ -160,6 +203,7 @@ class ArcDataset:
             queries={k: v for d in datasets for k, v in d.queries.items()},
             replies={k: v for d in datasets for k, v in d.replies.items()},
             keys   =[k    for d in datasets for k    in d.keys           ],
+            text_overrides={k: v for d in datasets for k, v in getattr(d, "text_overrides", {}).items()},
         )
 
     def mod_single(self, mod_func, descriptor, i, keep_key, inputs_only):
@@ -193,6 +237,12 @@ class ArcDataset:
         reply = formatter.fmt_reply(self.replies[key]) if key in self.replies else ''
         input_text = train + query
         text = input_text + reply if reply else input_text
+        overrides = self.text_overrides.get(key, {})
+        if "input" in overrides:
+            input_text = overrides["input"]
+            text = input_text + reply if reply else input_text
+        if "text" in overrides:
+            text = overrides["text"]
         return dict(key=key, train=train, query=query, reply=reply, input=input_text, text=text)
 
     def as_list(self, formatter: QwenFormatter):
@@ -210,15 +260,45 @@ class ArcDataset:
                 datasets.append(self.transposed_dataset)
             return max(len(formatter.tokenizer.encode(ds.get(key, formatter=formatter)[name])) for ds in datasets)
 
-    def cut_to_len(self, formatter, name, max_len, from_end=False):
+    def cut_to_len(self, formatter, name, max_len, from_end=False, left_truncation=None):
+        if left_truncation is None:
+            left_truncation = env_bool("NVARC_LEFT_TRUNCATION", env_bool("LEFT_TRUNCATION", False))
         temp_ds = self.change_keys(self.keys)
         new_keys = []
         new_queries = {}
         new_replies = {}
+        text_overrides = {}
         for key in self.keys:
             reply = temp_ds.replies.get(key)
+            if left_truncation and max_len<temp_ds.get_length(key, formatter=formatter, name=name):
+                sample = temp_ds.get(key, formatter=formatter)
+                tokenizer = getattr(formatter, "tokenizer", None)
+                if name == "text" and sample.get("reply"):
+                    reply_text = sample["reply"]
+                    reply_len = len(tokenizer.encode(reply_text)) if tokenizer is not None else 0
+                    input_budget = max(1, int(max_len) - int(reply_len))
+                    truncated_input = left_truncate_text(sample["input"], input_budget, tokenizer)
+                    text_overrides[key] = {
+                        "input": truncated_input,
+                        "text": truncated_input + reply_text,
+                    }
+                elif name in {"input", "text"}:
+                    truncated = left_truncate_text(sample[name], max_len, tokenizer)
+                    text_overrides[key] = {name: truncated}
+                    if name == "input":
+                        text_overrides[key]["text"] = truncated + sample.get("reply", "") if sample.get("reply") else truncated
+                else:
+                    truncated = left_truncate_text(sample[name], max_len, tokenizer)
+                    text_overrides[key] = {name: truncated}
+                temp_ds.text_overrides.update(text_overrides)
+                new_keys.append(key)
+                new_queries[key] = temp_ds.queries[key]
+                if reply is not None: new_replies[key] = reply
+                continue
             while max_len<temp_ds.get_length(key, formatter=formatter, name=name):
                 query = temp_ds.queries[key]
+                if not query.get('train'):
+                    break
                 if not key.split('.')[-1].startswith('ex'):
                     key = f"{key}.ex{''.join(map(str, range(len(query['train']))))}"
                 key_split = key.split('.')
@@ -230,7 +310,7 @@ class ArcDataset:
             new_keys.append(key)
             new_queries[key] = temp_ds.queries[key]
             if reply is not None: new_replies[key] = reply
-        return self.__class__(keys=new_keys, queries=new_queries, replies=new_replies)
+        return self.__class__(keys=new_keys, queries=new_queries, replies=new_replies, text_overrides=text_overrides)
     
     def shuffle_ex(self, perm=None, keep_max=None):
         new_keys = []

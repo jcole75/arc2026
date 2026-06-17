@@ -132,6 +132,73 @@ def test_output_to_grid_truncates_chat_sentinels():
     assert output_to_grid(text) == [[4, 3], [2, 1]]
 
 
+def test_external_nvarc_cut_to_len_left_truncates_without_dropping_support(monkeypatch):
+    external_dir = Path(__file__).resolve().parents[2] / "external" / "nvarc_notebook"
+    monkeypatch.syspath_prepend(str(external_dir))
+    sys.modules.pop("arc_loader", None)
+    arc_loader = importlib.import_module("arc_loader")
+
+    class FakeTokenizer:
+        def encode(self, text):
+            return [ord(ch) for ch in str(text)]
+
+        def decode(self, token_ids, **kwargs):
+            return "".join(chr(int(token_id)) for token_id in token_ids)
+
+    formatter = arc_loader.QwenFormatter(FakeTokenizer())
+    task = {
+        "train": [{"input": [[1, 2]], "output": [[3, 4]]}],
+        "test": [{"input": [[5, 6]]}],
+    }
+    dataset = arc_loader.ArcDataset(queries={"task": task}, keys=["task"])
+    full_prompt = dataset.get("task", formatter)["input"]
+
+    trimmed = dataset.cut_to_len(
+        formatter=formatter,
+        name="input",
+        max_len=37,
+        left_truncation=True,
+    )
+
+    assert trimmed.keys == ["task"]
+    assert trimmed.queries["task"]["train"] == task["train"]
+    assert trimmed.get("task", formatter)["input"] == full_prompt[-37:]
+    assert len(formatter.tokenizer.encode(trimmed.get("task", formatter)["input"])) == 37
+
+
+def test_external_nvarc_cut_to_len_env_left_truncates_ttt_text(monkeypatch):
+    external_dir = Path(__file__).resolve().parents[2] / "external" / "nvarc_notebook"
+    monkeypatch.syspath_prepend(str(external_dir))
+    sys.modules.pop("arc_loader", None)
+    arc_loader = importlib.import_module("arc_loader")
+
+    class FakeTokenizer:
+        def encode(self, text):
+            return [ord(ch) for ch in str(text)]
+
+        def decode(self, token_ids, **kwargs):
+            return "".join(chr(int(token_id)) for token_id in token_ids)
+
+    monkeypatch.setenv("NVARC_LEFT_TRUNCATION", "true")
+    formatter = arc_loader.QwenFormatter(FakeTokenizer())
+    task = {
+        "train": [{"input": [[1, 2]], "output": [[3, 4]]}],
+        "test": [{"input": [[5, 6]]}],
+    }
+    replies = {"task": [[[7, 8]]]}
+    dataset = arc_loader.ArcDataset(queries={"task": task}, replies=replies, keys=["task"])
+    reply = dataset.get("task", formatter)["reply"]
+    max_len = len(formatter.tokenizer.encode(reply)) + 25
+
+    trimmed = dataset.cut_to_len(formatter=formatter, name="text", max_len=max_len)
+    sample = trimmed.get("task", formatter)
+
+    assert trimmed.keys == ["task"]
+    assert trimmed.queries["task"]["train"] == task["train"]
+    assert sample["text"].endswith(reply)
+    assert len(formatter.tokenizer.encode(sample["text"])) <= max_len
+
+
 def test_nvarc_model_config_resolves_env_override(tmp_path, monkeypatch):
     config_dir = tmp_path / "nvarc-model"
     config_dir.mkdir()
@@ -206,6 +273,46 @@ def test_nvarc_model_config_defaults_to_notebook_runner(monkeypatch):
 
     general_cfg = module.MODEL_CONFIG["general"]
     assert general_cfg["use_notebook_runner"] is True
+
+
+def test_resolve_notebook_runner_settings():
+    from src.modules.pipeline_orchestrator import ModelContext, _resolve_notebook_runner_settings
+
+    settings = {"general": {"use_notebook_runner": True}}
+
+    def _getter(name, section=None, default=None):
+        block = settings.get(section or "general", {})
+        return block.get(name, default) if isinstance(block, dict) else default
+
+    mc = ModelContext(
+        model_idx=0,
+        model_path="/tmp/model",
+        model_basename="qwen",
+        settings=settings,
+        get=_getter,
+        is_causal=True,
+        is_coda=False,
+        ttt_enabled=True,
+        airv_enabled=True,
+        self_ensemble_runs=1,
+        task_group_size=None,
+        model_averaging=False,
+        ensemble={},
+        scaling_enabled_for_model=False,
+        prompt_general_prefix="",
+        prompt_refine_prefix="",
+        prompt_format="legacy",
+        power_sampling_cfg=None,
+    )
+
+    use, configured = _resolve_notebook_runner_settings(mc)
+    assert use is True
+    assert configured == "nvarc"
+
+    settings["general"]["notebook_runner"] = "architects_2025"
+    use, configured = _resolve_notebook_runner_settings(mc)
+    assert use is True
+    assert configured == "architects_2025"
 
 
 def test_nvarc_model_config_defaults_match_best_single_task_sweep(monkeypatch):
@@ -1313,6 +1420,7 @@ def test_nvarc_notebook_runner_env_exports_embed_lora_flag(tmp_path):
         settings={
             "general": {
                 "enable_embed_lora": True,
+                "left_truncation": True,
             },
             "training": {
                 "nvarc_notebook_train_augs": 8,
@@ -1333,6 +1441,8 @@ def test_nvarc_notebook_runner_env_exports_embed_lora_flag(tmp_path):
     )
 
     assert env["NVARC_ENABLE_EMBED_LORA"] == "1"
+    assert env["LEFT_TRUNCATION"] == "1"
+    assert env["NVARC_LEFT_TRUNCATION"] == "1"
     assert env["NVARC_LORA_R"] == "256"
     assert env["NVARC_LORA_ALPHA"] == "32"
     assert env["NVARC_NOTEBOOK_DFS_MIN_PROB"] == "0.15"
@@ -1427,6 +1537,38 @@ def test_prepare_prompt_task_trims_nvarc_examples_to_fit():
     assert len(trimmed_task["train"]) == 1
     assert raw_prompt == formatted_prompt
     assert prompt_tokens <= max_input_tokens
+
+
+def test_prepare_prompt_task_left_truncation_keeps_rightmost_tokens():
+    class FakeTokenizer:
+        def encode(self, text, add_special_tokens=False):
+            return [ord(ch) for ch in text]
+
+        def decode(self, token_ids, **kwargs):
+            return "".join(chr(int(token_id)) for token_id in token_ids)
+
+    base_example = {"input": [[1, 2]], "output": [[3, 4]]}
+    task = {
+        "train": [base_example],
+        "test": [{"input": [[5, 6]]}],
+    }
+    full_prompt = makeprompt(task, style="nvarc_chat")
+    max_input_tokens = 37
+
+    trimmed_task, raw_prompt, formatted_prompt, prompt_tokens, trimmed_examples = _prepare_prompt_task(
+        task,
+        prompt_style="nvarc_chat",
+        format_prompt=lambda text: text,
+        max_input_tokens=max_input_tokens,
+        tokenizer=FakeTokenizer(),
+        left_truncation=True,
+    )
+
+    assert trimmed_examples == 0
+    assert trimmed_task["train"] == task["train"]
+    assert raw_prompt == full_prompt
+    assert formatted_prompt == full_prompt[-max_input_tokens:]
+    assert prompt_tokens == max_input_tokens
 
 
 def test_build_nvarc_notebook_scoring_tasks_matches_notebook_count():
@@ -3380,3 +3522,96 @@ def test_nvarc_notebook_runner_preserves_partial_predictions_on_timeout(monkeypa
     assert raw_pred["task_1"][0]["texts"][0] == "12\n34"
     assert metrics["nvarc_notebook_runner"]["timed_out"] is True
     assert metrics["nvarc_notebook_runner"]["partial_predictions_preserved"] is True
+
+
+def test_diffusionblocks_block_local_settings_respects_explicit_disabled():
+    import src.modules.nvarc_notebook_runner as runner
+
+    training_settings = {
+        "diffusionblocks": {
+            "mode": "block_local_lora",
+            "block_local": {"enabled": False, "block_index": -1},
+        }
+    }
+    assert runner._diffusionblocks_block_local_settings(training_settings) == {"enabled": False}
+
+    enabled_settings = {
+        "diffusionblocks": {
+            "mode": "block_local_lora",
+            "block_local": {"enabled": True, "block_index": -1, "num_blocks": 4},
+        }
+    }
+    resolved = runner._diffusionblocks_block_local_settings(enabled_settings)
+    assert resolved["enabled"] is True
+    assert resolved["block_index"] == -1
+
+    list_enabled_settings = {
+        "diffusionblocks": {
+            "mode": "block_local_lora",
+            "block_local": {"enabled": [True], "block_index": [-1], "num_blocks": 4},
+        }
+    }
+    list_resolved = runner._diffusionblocks_block_local_settings(list_enabled_settings)
+    assert list_resolved["enabled"] is True
+    assert list_resolved["block_index"] == -1
+
+
+def test_diffusionblocks_block_local_settings_list_false_still_disabled():
+    import src.modules.nvarc_notebook_runner as runner
+
+    training_settings = {
+        "diffusionblocks": {
+            "mode": "block_local_lora",
+            "block_local": {"enabled": [False], "block_index": [-1]},
+        }
+    }
+    assert runner._diffusionblocks_block_local_settings(training_settings) == {"enabled": False}
+
+
+def test_block_local_peft_layer_indices_use_active_block_only():
+    import src.modules.nvarc_notebook_runner as runner
+
+    training_settings = {
+        "diffusionblocks": {
+            "mode": "block_local_lora",
+            "num_blocks": 4,
+            "block_local": {"enabled": True, "block_index": -1, "num_blocks": 4},
+        }
+    }
+    block_index, block_count, start_layer, end_layer, layer_indices = runner._block_local_layer_indices(
+        training_settings
+    )
+    assert block_index == 3
+    assert block_count == 4
+    assert start_layer == 21
+    assert end_layer == 28
+    assert layer_indices == list(range(21, 28))
+
+
+def test_patch_legacy_solver_train_batch_size_overrides_make_train_args():
+    import src.modules.nvarc_notebook_runner as runner
+
+    arc_solver = SimpleNamespace(make_train_args=lambda: {"per_device_train_batch_size": 1})
+    runner._patch_legacy_solver_train_batch_size(
+        arc_solver,
+        {"train_batch_size": 4},
+    )
+    assert arc_solver.make_train_args()["per_device_train_batch_size"] == 4
+
+
+def test_patch_legacy_solver_skips_block_local_when_disabled(capsys):
+    import src.modules.nvarc_notebook_runner as runner
+
+    arc_solver = SimpleNamespace(
+        make_peft_params=lambda: {"target_modules": ["q_proj"]},
+        FastLanguageModel=SimpleNamespace(get_peft_model=lambda model, **kwargs: model),
+        UnslothFixedTrainer=object,
+    )
+    training_settings = {
+        "diffusionblocks": {
+            "mode": "block_local_lora",
+            "block_local": {"enabled": False},
+        }
+    }
+    runner._patch_legacy_solver_diffusionblocks_block_local(arc_solver, training_settings)
+    assert "[legacy_worker] patched make_peft_params" not in capsys.readouterr().out

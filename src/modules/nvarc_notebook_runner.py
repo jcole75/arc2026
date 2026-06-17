@@ -8,6 +8,7 @@ import json
 import os
 import pickle
 import queue
+import re
 import subprocess
 import sys
 import tempfile
@@ -67,6 +68,12 @@ def _repo_root() -> Path:
 
 
 def _external_dir() -> Path:
+    override = (
+        os.environ.get("NVARC_NOTEBOOK_EXTERNAL_DIR")
+        or os.environ.get("NVARC_EXTERNAL_NOTEBOOK_DIR")
+    )
+    if override:
+        return Path(override).expanduser().resolve()
     return _repo_root() / "external" / "nvarc_notebook"
 
 
@@ -233,6 +240,8 @@ def _import_external_modules() -> tuple[Any, Any, Any]:
         raise FileNotFoundError(f"Missing extracted NVARC notebook sources: {module_dir}")
     importlib.invalidate_caches()
     with _sys_path(module_dir):
+        for name in ("settings", "arc_loader", "arc_solver", "arc_decoder"):
+            sys.modules.pop(name, None)
         arc_loader = importlib.import_module("arc_loader")
         arc_solver = importlib.import_module("arc_solver")
         arc_decoder = importlib.import_module("arc_decoder")
@@ -245,6 +254,8 @@ def _import_external_loader_decoder() -> tuple[Any, Any]:
         raise FileNotFoundError(f"Missing extracted NVARC notebook sources: {module_dir}")
     importlib.invalidate_caches()
     with _sys_path(module_dir):
+        for name in ("settings", "arc_loader", "arc_decoder"):
+            sys.modules.pop(name, None)
         arc_loader = importlib.import_module("arc_loader")
         arc_decoder = importlib.import_module("arc_decoder")
     return arc_loader, arc_decoder
@@ -257,6 +268,19 @@ def _bool_env(value: Any, default: bool = False) -> str:
         return "1" if value else "0"
     text = str(value).strip().lower()
     return "1" if text in {"1", "true", "yes", "on", "enabled"} else "0"
+
+
+def _bool_setting(value: Any, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in {"1", "true", "yes", "on", "enabled"}:
+        return True
+    if text in {"0", "false", "no", "off", "disabled"}:
+        return False
+    return default
 
 
 def _resolve_selection_algorithm(arc_decoder, name: str):
@@ -422,6 +446,16 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         or os.environ.get("NVARC_MAX_INFERENCE_PROMPT_TOKENS")
         or ""
     )
+    left_truncation = _bool_setting(
+        general.get(
+            "left_truncation",
+            training.get(
+                "left_truncation",
+                inference.get("left_truncation", os.environ.get("NVARC_LEFT_TRUNCATION")),
+            ),
+        ),
+        False,
+    )
     load_in_4bit = bool(bitsandbytes.get("load_in_4bit", True))
     use_gradient_checkpointing = bool(training.get("gradient_checkpointing", True))
     use_mixed_precision = bool(training.get("use_fp16") or training.get("use_bf16"))
@@ -444,6 +478,27 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         "NVARC_DATA_PATH": str(subset_path),
         "NVARC_OUTPUT_DIR": str(output_dir),
         "NVARC_MODEL_PATH": str(model_path),
+        # Compatibility for the May 2026 refactored NVARC notebook sources,
+        # which use unprefixed setting names instead of the newer NVARC_* env.
+        "EVALUATION_CHALLENGES_PATH": str(subset_path),
+        "TEST_CHALLENGES_PATH": str(subset_path),
+        "OUTPUT_DIR": str(output_dir),
+        "MODEL_PATH": str(model_path),
+        "MAX_SEQ_LENGTH": str(max_seq_length),
+        "TRAIN_AUG_PERMUTE_N": str(train_augs),
+        "TRAIN_AUG_EXACT_COUNT": str(train_aug_exact_count).strip() if str(train_aug_exact_count).strip() else "none",
+        "INFERENCE_AUG_PERMUTE_N": str(eval_augs),
+        "INFERENCE_AUG_EXACT_COUNT": "none",
+        "RESCORE_AUG_PERMUTE_N": str(os.environ.get("RESCORE_AUG_PERMUTE_N") or 1),
+        "RESCORE_AUG_EXACT_COUNT": str(os.environ.get("RESCORE_AUG_EXACT_COUNT") or "none"),
+        "MAX_SCORE": str(os.environ.get("MAX_SCORE") or "none"),
+        "DFS_MIN_PROB": format(dfs_min_prob, ".12g"),
+        "DFS_BATCH_TIMEOUT_SECONDS": str(os.environ.get("DFS_BATCH_TIMEOUT_SECONDS") or 180),
+        "RESCORE_CANDIDATE_LIMIT": str(os.environ.get("RESCORE_CANDIDATE_LIMIT") or 64),
+        "SELECTION_ALGORITHM": str(
+            inference.get("nvarc_notebook_selection_algorithm") or "score_kgmon"
+        ).strip(),
+        "KGMON_RESCORING_MODE": str(os.environ.get("KGMON_RESCORING_MODE") or "rescore"),
         "NVARC_TTT_ENABLED": _bool_env(bool(general.get("ttt_enabled", True)), True),
         "NVARC_MAX_SEQ_LENGTH": str(max_seq_length),
         "NVARC_TRAIN_AUGS": str(train_augs),
@@ -453,6 +508,8 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         "NVARC_EVAL_AUGS": str(eval_augs),
         "NVARC_NOTEBOOK_DFS_BATCH_SIZE": str(dfs_batch_size or ""),
         "NVARC_MAX_INFERENCE_PROMPT_TOKENS": str(max_inference_prompt_tokens or ""),
+        "LEFT_TRUNCATION": _bool_env(left_truncation, False),
+        "NVARC_LEFT_TRUNCATION": _bool_env(left_truncation, False),
         "NVARC_LOAD_IN_4BIT": _bool_env(load_in_4bit, True),
         "NVARC_USE_GRADIENT_CHECKPOINTING": _bool_env(use_gradient_checkpointing, True),
         "NVARC_USE_MIXED_PRECISION": _bool_env(use_mixed_precision, False),
@@ -945,7 +1002,371 @@ def _shift_causal_lm_tensors(logits: torch.Tensor, labels: torch.Tensor) -> tupl
     return logits[:, :-1, :].contiguous(), labels[:, 1:].contiguous()
 
 
-def _build_causal_notebook_loss_trainer_class(base_trainer_cls, *, training_settings: dict[str, Any], tokenizer):
+class _DiffusionBlocksAuxHead(torch.nn.Module):
+    def __init__(self, hidden_size: int, hidden_mult: float = 1.0, dropout: float = 0.0):
+        super().__init__()
+        inner = max(hidden_size, int(round(hidden_size * float(hidden_mult or 1.0))))
+        self.sigma_proj = torch.nn.Sequential(
+            torch.nn.Linear(1, hidden_size),
+            torch.nn.SiLU(),
+            torch.nn.Linear(hidden_size, hidden_size),
+        )
+        self.ln = torch.nn.LayerNorm(2 * hidden_size)
+        self.net = torch.nn.Sequential(
+            torch.nn.Linear(2 * hidden_size, inner),
+            torch.nn.GELU(),
+            torch.nn.Dropout(float(dropout or 0.0)),
+            torch.nn.Linear(inner, hidden_size),
+        )
+        torch.nn.init.zeros_(self.net[-1].weight)
+        torch.nn.init.zeros_(self.net[-1].bias)
+
+    def forward(self, context_hidden: torch.Tensor, noisy_target: torch.Tensor, c_noise: torch.Tensor) -> torch.Tensor:
+        param = next(self.parameters())
+        compute_dtype = param.dtype
+        context_for_aux = context_hidden.to(dtype=compute_dtype)
+        noisy_for_aux = noisy_target.to(dtype=compute_dtype)
+        sigma_bias = self.sigma_proj(c_noise[:, None].to(device=param.device, dtype=compute_dtype))
+        conditioned_noisy = noisy_for_aux + sigma_bias[:, None, :]
+        delta = self.net(self.ln(torch.cat([context_for_aux, conditioned_noisy], dim=-1)))
+        return delta.to(dtype=context_hidden.dtype)
+
+
+def _normalize_scalar_config(value: Any) -> Any:
+    if isinstance(value, (list, tuple)) and len(value) == 1:
+        return _normalize_scalar_config(value[0])
+    return value
+
+
+def _truthy_config(value: Any, default: bool = False) -> bool:
+    value = _normalize_scalar_config(value)
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"1", "true", "t", "yes", "y", "on", "enabled"}
+
+
+def _float_config(value: Any, default: float) -> float:
+    value = _normalize_scalar_config(value)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _int_config(value: Any, default: int) -> int:
+    value = _normalize_scalar_config(value)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _normal_cdf(x: torch.Tensor) -> torch.Tensor:
+    return 0.5 * (1.0 + torch.erf(x / torch.sqrt(torch.tensor(2.0, device=x.device, dtype=x.dtype))))
+
+
+def _normal_icdf(p: torch.Tensor) -> torch.Tensor:
+    return torch.sqrt(torch.tensor(2.0, device=p.device, dtype=p.dtype)) * torch.erfinv(2.0 * p - 1.0)
+
+
+def _diffusionblocks_sigma_bounds(
+    *,
+    num_blocks: int,
+    sigma_min: float,
+    sigma_max: float,
+    p_mean: float,
+    p_std: float,
+    device: torch.device,
+    dtype: torch.dtype,
+) -> torch.Tensor:
+    normal_dtype = torch.float32 if dtype in {torch.float16, torch.bfloat16} else dtype
+    log_min = torch.tensor(float(sigma_min), device=device, dtype=normal_dtype).log()
+    log_max = torch.tensor(float(sigma_max), device=device, dtype=normal_dtype).log()
+    mean = torch.tensor(float(p_mean), device=device, dtype=normal_dtype)
+    std = torch.tensor(float(p_std), device=device, dtype=normal_dtype)
+    cdf_min = _normal_cdf((log_min - mean) / std)
+    cdf_max = _normal_cdf((log_max - mean) / std)
+    steps = torch.linspace(0.0, 1.0, int(num_blocks) + 1, device=device, dtype=normal_dtype)
+    probs = torch.clamp(cdf_min + (cdf_max - cdf_min) * steps, 1e-7, 1.0 - 1e-7)
+    return torch.exp(mean + std * _normal_icdf(probs)).to(dtype=normal_dtype)
+
+
+def _sample_diffusionblocks_sigmas(
+    *,
+    block_idx: int,
+    batch_size: int,
+    num_blocks: int,
+    sigma_min: float,
+    sigma_max: float,
+    p_mean: float,
+    p_std: float,
+    gamma: float,
+    device: torch.device,
+    dtype: torch.dtype,
+) -> torch.Tensor:
+    normal_dtype = torch.float32 if dtype in {torch.float16, torch.bfloat16} else dtype
+    bounds = _diffusionblocks_sigma_bounds(
+        num_blocks=num_blocks,
+        sigma_min=sigma_min,
+        sigma_max=sigma_max,
+        p_mean=p_mean,
+        p_std=p_std,
+        device=device,
+        dtype=normal_dtype,
+    )
+    lo = bounds[int(block_idx)]
+    hi = bounds[int(block_idx) + 1]
+    if gamma > 0:
+        log_lo = lo.log()
+        log_hi = hi.log()
+        width = log_hi - log_lo
+        lo = torch.maximum((log_lo - float(gamma) * width).exp(), bounds[0])
+        hi = torch.minimum((log_hi + float(gamma) * width).exp(), bounds[-1])
+    mean = torch.tensor(float(p_mean), device=device, dtype=normal_dtype)
+    std = torch.tensor(float(p_std), device=device, dtype=normal_dtype)
+    cdf_lo = _normal_cdf((lo.log() - mean) / std)
+    cdf_hi = _normal_cdf((hi.log() - mean) / std)
+    u = torch.rand(batch_size, device=device, dtype=normal_dtype)
+    probs = torch.clamp(cdf_lo + (cdf_hi - cdf_lo) * u, 1e-7, 1.0 - 1e-7)
+    return torch.exp(mean + std * _normal_icdf(probs)).to(dtype=dtype)
+
+
+def _diffusionblocks_block_local_settings(training_settings: dict[str, Any]) -> dict[str, Any]:
+    dblocks_settings = training_settings.get("diffusionblocks") if isinstance(training_settings, dict) else {}
+    if not isinstance(dblocks_settings, dict):
+        return {"enabled": False}
+    block_settings = dblocks_settings.get("block_local")
+    if not isinstance(block_settings, dict):
+        block_settings = {}
+    mode = str(dblocks_settings.get("mode") or block_settings.get("mode") or "").strip().lower()
+    # Respect an explicit block_local.enabled=False even when diffusionblocks.mode
+    # names a block-local experiment (e.g. blocklocal grid rows with off,on).
+    if "enabled" in block_settings and not _truthy_config(block_settings.get("enabled"), False):
+        return {"enabled": False}
+    enabled = _truthy_config(block_settings.get("enabled"), False) or mode in {
+        "block_local",
+        "blocklocal",
+        "block_local_lora",
+        "diffusionblocks_block_local",
+    }
+    if not enabled:
+        return {"enabled": False}
+
+    num_blocks = max(1, _int_config(block_settings.get("num_blocks", dblocks_settings.get("num_blocks")), 4))
+    block_index = _int_config(
+        block_settings.get("block_index", block_settings.get("active_block")),
+        -1,
+    )
+    return {
+        "enabled": True,
+        "num_blocks": num_blocks,
+        "block_index": block_index,
+        "include_embeddings": _truthy_config(block_settings.get("include_embeddings"), False),
+        "include_lm_head": _truthy_config(block_settings.get("include_lm_head"), False),
+        "freeze_non_block_lora": _truthy_config(block_settings.get("freeze_non_block_lora"), True),
+    }
+
+
+def _infer_num_hidden_layers_from_env(default: int = 28) -> int:
+    model_path = os.environ.get("NVARC_MODEL_PATH") or os.environ.get("MODEL_PATH")
+    if model_path:
+        config_path = Path(str(model_path)) / "config.json"
+        if config_path.is_file():
+            try:
+                payload = json.loads(config_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                payload = {}
+            if isinstance(payload, dict):
+                for key in ("num_hidden_layers", "n_layer", "num_layers"):
+                    if key in payload:
+                        return max(1, _int_config(payload.get(key), default))
+    return max(1, int(default))
+
+
+def _block_local_layer_indices(training_settings: dict[str, Any]) -> tuple[int, int, int, int, list[int]]:
+    settings = _diffusionblocks_block_local_settings(training_settings)
+    num_layers = _infer_num_hidden_layers_from_env()
+    block_index, block_count, start_layer, end_layer = _resolve_block_layer_range(
+        num_layers=num_layers,
+        num_blocks=int(settings.get("num_blocks") or 4),
+        block_index=int(settings.get("block_index") or -1),
+    )
+    return block_index, block_count, start_layer, end_layer, list(range(start_layer, end_layer))
+
+
+def _infer_transformer_layer_count(model) -> int:
+    candidates = [
+        model,
+        getattr(model, "model", None),
+        getattr(getattr(model, "model", None), "model", None),
+        getattr(getattr(model, "base_model", None), "model", None),
+        getattr(getattr(getattr(model, "base_model", None), "model", None), "model", None),
+    ]
+    for candidate in candidates:
+        layers = getattr(candidate, "layers", None)
+        if layers is not None:
+            try:
+                return int(len(layers))
+            except TypeError:
+                pass
+    max_layer = -1
+    layer_pattern = re.compile(r"(?:^|\.)layers\.(\d+)\.")
+    for name, _ in model.named_parameters():
+        match = layer_pattern.search(name)
+        if match:
+            max_layer = max(max_layer, int(match.group(1)))
+    return max_layer + 1
+
+
+def _resolve_block_layer_range(*, num_layers: int, num_blocks: int, block_index: int) -> tuple[int, int, int, int]:
+    if num_layers <= 0:
+        raise RuntimeError("DiffusionBlocks block-local mode could not infer transformer layer count.")
+    block_count = max(1, min(int(num_blocks), int(num_layers)))
+    idx = int(block_index)
+    if idx < 0:
+        idx = block_count + idx
+    idx = max(0, min(block_count - 1, idx))
+    start = idx * num_layers // block_count
+    end = (idx + 1) * num_layers // block_count
+    return idx, block_count, start, end
+
+
+def _apply_diffusionblocks_block_local_lora(
+    model,
+    training_settings: dict[str, Any],
+    *,
+    runner_label: str,
+):
+    settings = _diffusionblocks_block_local_settings(training_settings)
+    if not bool(settings.get("enabled")):
+        return model
+    if not bool(settings.get("freeze_non_block_lora", True)):
+        return model
+
+    num_layers = _infer_transformer_layer_count(model)
+    block_index, block_count, start_layer, end_layer = _resolve_block_layer_range(
+        num_layers=num_layers,
+        num_blocks=int(settings.get("num_blocks") or 4),
+        block_index=int(settings.get("block_index") or -1),
+    )
+    include_embeddings = bool(settings.get("include_embeddings"))
+    include_lm_head = bool(settings.get("include_lm_head"))
+    layer_pattern = re.compile(r"(?:^|\.)layers\.(\d+)\.")
+
+    before_trainable = 0
+    after_trainable = 0
+    kept_tensors = 0
+    frozen_tensors = 0
+    for name, param in model.named_parameters():
+        if param.requires_grad:
+            before_trainable += int(param.numel())
+
+        lower_name = name.lower()
+        is_adapter_param = (
+            "lora_" in lower_name
+            or "modules_to_save" in lower_name
+            or "adapter" in lower_name
+        )
+        if not is_adapter_param:
+            param.requires_grad_(False)
+            continue
+
+        keep = False
+        match = layer_pattern.search(name)
+        if match:
+            layer_idx = int(match.group(1))
+            keep = start_layer <= layer_idx < end_layer
+        elif "embed_tokens" in lower_name:
+            keep = include_embeddings
+        elif "lm_head" in lower_name:
+            keep = include_lm_head
+
+        param.requires_grad_(keep)
+        if keep:
+            after_trainable += int(param.numel())
+            kept_tensors += 1
+        else:
+            frozen_tensors += 1
+
+    summary = {
+        "block_index": block_index,
+        "num_blocks": block_count,
+        "start_layer": start_layer,
+        "end_layer": end_layer,
+        "num_layers": num_layers,
+        "trainable_before": before_trainable,
+        "trainable_after": after_trainable,
+        "kept_tensors": kept_tensors,
+        "frozen_tensors": frozen_tensors,
+        "include_embeddings": include_embeddings,
+        "include_lm_head": include_lm_head,
+    }
+    setattr(model, "_nvarc_diffusionblocks_block_local", summary)
+    reduction = 0.0 if before_trainable <= 0 else 100.0 * (1.0 - (after_trainable / before_trainable))
+    print(
+        f"[NVARC notebook][{runner_label}] DiffusionBlocks block-local LoRA: "
+        f"block={block_index}/{block_count} layers={start_layer}:{end_layer}/{num_layers}, "
+        f"trainable={after_trainable:,}/{before_trainable:,} ({reduction:.1f}% frozen), "
+        f"adapter_tensors kept={kept_tensors} frozen={frozen_tensors}, "
+        f"embed_lora={include_embeddings}, lm_head_lora={include_lm_head}",
+        flush=True,
+    )
+    return model
+
+
+def _verify_block_local_lora_attachment(
+    model,
+    training_settings: dict[str, Any],
+    *,
+    runner_label: str,
+) -> None:
+    settings = _diffusionblocks_block_local_settings(training_settings)
+    if not bool(settings.get("enabled")):
+        return
+
+    _, _, start_layer, end_layer, _ = _block_local_layer_indices(training_settings)
+    layer_pattern = re.compile(r"(?:^|\.)layers\.(\d+)\.")
+    active_tensors = 0
+    inactive_tensors = 0
+    for name, _param in model.named_parameters():
+        if "lora_" not in name.lower():
+            continue
+        match = layer_pattern.search(name)
+        if not match:
+            continue
+        layer_idx = int(match.group(1))
+        if start_layer <= layer_idx < end_layer:
+            active_tensors += 1
+        else:
+            inactive_tensors += 1
+
+    print(
+        f"[NVARC notebook][{runner_label}] block-local LoRA scope check: "
+        f"active_layers={start_layer}:{end_layer} active_tensors={active_tensors} "
+        f"inactive_layer_tensors={inactive_tensors}",
+        flush=True,
+    )
+    if active_tensors <= 0:
+        raise RuntimeError(
+            "DiffusionBlocks block-local mode enabled but no LoRA tensors were found "
+            f"on active layers {start_layer}:{end_layer}."
+        )
+    if inactive_tensors > 0:
+        raise RuntimeError(
+            "DiffusionBlocks block-local mode expected LoRA only on the active block, "
+            f"but found {inactive_tensors} LoRA tensor(s) outside layers {start_layer}:{end_layer}."
+        )
+
+
+def _build_causal_notebook_loss_trainer_class(
+    base_trainer_cls,
+    *,
+    training_settings: dict[str, Any],
+    tokenizer,
+    runner_label: str = "causal_combined",
+):
     loss_mode = str(training_settings.get("loss_mode") or "standard").strip().lower()
     loss_variant = str(training_settings.get("loss_variant") or "standard").strip().lower()
     label_smoothing = float(training_settings.get("label_smoothing") or 0.0)
@@ -957,8 +1378,65 @@ def _build_causal_notebook_loss_trainer_class(base_trainer_cls, *, training_sett
     eos_weight = float(training_settings.get("eos_weight") or 1.0)
     position_weight_scheme = str(training_settings.get("position_weight_scheme") or "none")
     position_weight_max = float(training_settings.get("position_weight_max") or 1.0)
+    dblocks_settings = training_settings.get("diffusionblocks")
+    if not isinstance(dblocks_settings, dict):
+        dblocks_settings = {}
+    dblocks_enabled = _truthy_config(dblocks_settings.get("enabled"), False)
+    dblocks_lambda = _float_config(dblocks_settings.get("lambda_ce"), 0.0)
+    dblocks_num_blocks = max(1, _int_config(dblocks_settings.get("num_blocks"), 4))
+    dblocks_gamma = _float_config(dblocks_settings.get("gamma"), 0.1)
+    dblocks_sigma_min = _float_config(dblocks_settings.get("sigma_min"), 0.002)
+    dblocks_sigma_max = _float_config(dblocks_settings.get("sigma_max"), 80.0)
+    dblocks_p_mean = _float_config(dblocks_settings.get("p_mean"), -1.2)
+    dblocks_p_std = _float_config(dblocks_settings.get("p_std"), 1.2)
+    dblocks_sigma_data = _float_config(dblocks_settings.get("sigma_data"), 0.5)
+    dblocks_hidden_mult = _float_config(dblocks_settings.get("hidden_mult"), 1.0)
+    dblocks_dropout = _float_config(dblocks_settings.get("dropout"), 0.0)
+    dblocks_weight_clip = _float_config(dblocks_settings.get("weight_clip"), 100.0)
+    dblocks_aux_attr = "_nvarc_diffusionblocks_aux_head"
 
     class _NotebookCausalLossTrainer(base_trainer_cls):
+        def __init__(self, *args, **kwargs):
+            model_arg = kwargs.get("model")
+            if model_arg is None and args:
+                model_arg = args[0]
+            if model_arg is not None:
+                _apply_diffusionblocks_block_local_lora(
+                    model_arg,
+                    training_settings,
+                    runner_label=runner_label,
+                )
+            if dblocks_enabled and dblocks_lambda != 0.0 and model_arg is not None:
+                self._ensure_diffusionblocks_aux(model_arg)
+            super().__init__(*args, **kwargs)
+            if dblocks_enabled and dblocks_lambda != 0.0:
+                print(
+                    f"[NVARC notebook][{runner_label}] DiffusionBlocks aux enabled: "
+                    f"lambda={dblocks_lambda:g}, blocks={dblocks_num_blocks}, "
+                    f"sigma=[{dblocks_sigma_min:g}, {dblocks_sigma_max:g}], gamma={dblocks_gamma:g}",
+                    flush=True,
+                )
+
+        def _ensure_diffusionblocks_aux(self, model) -> torch.nn.Module:
+            existing = getattr(model, dblocks_aux_attr, None)
+            if isinstance(existing, torch.nn.Module):
+                return existing
+            hidden_size = int(getattr(getattr(model, "config", None), "hidden_size", 0) or 0)
+            if hidden_size <= 0:
+                raise RuntimeError("DiffusionBlocks aux could not resolve model.config.hidden_size.")
+            aux = _DiffusionBlocksAuxHead(
+                hidden_size=hidden_size,
+                hidden_mult=dblocks_hidden_mult,
+                dropout=dblocks_dropout,
+            )
+            try:
+                ref_param = next(model.parameters())
+                aux = aux.to(device=ref_param.device, dtype=ref_param.dtype)
+            except StopIteration:
+                pass
+            setattr(model, dblocks_aux_attr, aux)
+            return aux
+
         def _get_scaled_focal_gamma(self) -> float:
             current_lr = float(getattr(getattr(self, "args", None), "learning_rate", 0.0) or 0.0)
             optimizer = getattr(self, "optimizer", None)
@@ -973,6 +1451,84 @@ def _build_causal_notebook_loss_trainer_class(base_trainer_cls, *, training_sett
                 initial_lr=initial_lr,
                 current_lr=current_lr,
             )
+
+        def _compute_diffusionblocks_aux_loss(self, model, outputs, model_inputs, labels) -> torch.Tensor | None:
+            if not dblocks_enabled or dblocks_lambda == 0.0 or labels is None:
+                return None
+            hidden_states = getattr(outputs, "hidden_states", None)
+            if hidden_states is None and isinstance(outputs, dict):
+                hidden_states = outputs.get("hidden_states")
+            if not hidden_states:
+                raise RuntimeError(
+                    "DiffusionBlocks aux requires hidden states, but the model output did not include them."
+                )
+            num_layers = max(1, len(hidden_states) - 1)
+            block_count = min(dblocks_num_blocks, num_layers)
+            block_idx = int(torch.randint(0, block_count, (1,), device=labels.device).item())
+            layer_idx = max(1, min(num_layers, (block_idx + 1) * num_layers // block_count))
+
+            context_hidden = hidden_states[layer_idx][:, :-1, :]
+            target_labels = labels.contiguous()
+            valid_mask = target_labels.ne(-100)
+            if int(valid_mask.sum().item()) <= 0:
+                return context_hidden.new_tensor(0.0)
+
+            input_ids = model_inputs.get("input_ids")
+            if input_ids is None:
+                raise RuntimeError("DiffusionBlocks aux requires input_ids in model inputs.")
+            shifted_input_ids = input_ids[:, 1:].contiguous()
+            safe_targets = torch.where(valid_mask, target_labels, shifted_input_ids)
+
+            embed = model.get_input_embeddings()
+            target_emb = torch.nn.functional.normalize(embed(safe_targets), p=2, dim=-1)
+            sigmas = _sample_diffusionblocks_sigmas(
+                block_idx=block_idx,
+                batch_size=int(target_emb.shape[0]),
+                num_blocks=block_count,
+                sigma_min=dblocks_sigma_min,
+                sigma_max=dblocks_sigma_max,
+                p_mean=dblocks_p_mean,
+                p_std=dblocks_p_std,
+                gamma=dblocks_gamma,
+                device=target_emb.device,
+                dtype=target_emb.dtype,
+            )
+            eps = torch.randn_like(target_emb)
+            zt = target_emb + sigmas[:, None, None] * eps
+            sigma_sq = sigmas.float().pow(2)
+            sigma_data = torch.tensor(float(dblocks_sigma_data), device=target_emb.device, dtype=torch.float32)
+            c_skip = (sigma_data.pow(2) / (sigma_sq + sigma_data.pow(2))).to(dtype=target_emb.dtype)
+            c_out = (sigmas.float() * sigma_data / torch.sqrt(sigma_sq + sigma_data.pow(2))).to(dtype=target_emb.dtype)
+            c_in = (1.0 / torch.sqrt(sigma_sq + sigma_data.pow(2))).to(dtype=target_emb.dtype)
+            c_noise = (0.25 * torch.log(sigmas.float())).to(device=target_emb.device)
+
+            aux = self._ensure_diffusionblocks_aux(model)
+            model_delta = aux(context_hidden, zt * c_in[:, None, None], c_noise)
+            denoised_hidden = zt * c_skip[:, None, None] + (context_hidden + model_delta) * c_out[:, None, None]
+
+            norm = getattr(getattr(model, "model", None), "norm", None)
+            if callable(norm):
+                denoised_hidden = norm(denoised_hidden)
+            lm_head = model.get_output_embeddings()
+            try:
+                head_param = next(lm_head.parameters())
+                denoised_for_logits = denoised_hidden.to(dtype=head_param.dtype)
+            except StopIteration:
+                denoised_for_logits = denoised_hidden
+            logits = lm_head(denoised_for_logits)
+            token_loss = torch.nn.functional.cross_entropy(
+                logits.reshape(-1, logits.shape[-1]).float(),
+                safe_targets.reshape(-1),
+                reduction="none",
+            ).view_as(safe_targets)
+
+            weights = ((sigma_sq + sigma_data.pow(2)) / (sigmas.float() * sigma_data).pow(2)).to(token_loss.device)
+            if dblocks_weight_clip > 0:
+                weights = torch.clamp(weights, max=float(dblocks_weight_clip))
+            weights = weights[:, None].expand_as(token_loss).to(dtype=token_loss.dtype)
+            valid = valid_mask.to(dtype=token_loss.dtype)
+            denom = torch.clamp((weights * valid).sum(), min=1.0)
+            return (token_loss * weights * valid).sum() / denom
 
         def compute_loss(self, model, inputs, return_outputs: bool = False, **kwargs):
             prepare_inputs = getattr(self, "_prepare_inputs", None)
@@ -1004,6 +1560,10 @@ def _build_causal_notebook_loss_trainer_class(base_trainer_cls, *, training_sett
                         outputs.loss = loss
                     return loss, outputs
                 return loss
+            if dblocks_enabled and dblocks_lambda != 0.0:
+                model_inputs = dict(model_inputs)
+                model_inputs["output_hidden_states"] = True
+                model_inputs["use_cache"] = False
             outputs = model(**model_inputs)
             if labels is None:
                 loss = outputs["loss"] if isinstance(outputs, dict) else outputs[0]
@@ -1040,6 +1600,9 @@ def _build_causal_notebook_loss_trainer_class(base_trainer_cls, *, training_sett
                 pos_max=position_weight_max,
             )
             loss = (per_token * weights).sum() / torch.clamp(weights.sum(), min=1.0)
+            aux_loss = self._compute_diffusionblocks_aux_loss(model, outputs, model_inputs, labels)
+            if aux_loss is not None:
+                loss = loss + float(dblocks_lambda) * aux_loss
             if hasattr(loss, "clone"):
                 loss = loss.clone()
             accelerator = getattr(self, "accelerator", None)
@@ -1054,6 +1617,164 @@ def _build_causal_notebook_loss_trainer_class(base_trainer_cls, *, training_sett
             return loss
 
     return _NotebookCausalLossTrainer
+
+
+def _patch_legacy_solver_diffusionblocks_trainer(arc_solver, training_settings: dict[str, Any]) -> None:
+    dblocks_settings = training_settings.get("diffusionblocks") if isinstance(training_settings, dict) else {}
+    if not isinstance(dblocks_settings, dict):
+        return
+    enabled = _truthy_config(dblocks_settings.get("enabled"), False)
+    lambda_ce = _float_config(dblocks_settings.get("lambda_ce"), 0.0)
+    if not enabled or lambda_ce == 0.0:
+        return
+
+    base_cls = getattr(arc_solver, "UnslothFixedTrainer", None)
+    if base_cls is None:
+        raise RuntimeError("Legacy NVARC worker does not expose UnslothFixedTrainer for DiffusionBlocks patching.")
+    if bool(getattr(base_cls, "_nvarc_diffusionblocks_wrapped", False)):
+        return
+
+    patched_cls = _build_causal_notebook_loss_trainer_class(
+        base_cls,
+        training_settings=training_settings,
+        tokenizer=None,
+        runner_label="legacy_worker",
+    )
+    patched_cls.__name__ = "DiffusionBlocksLegacyUnslothFixedTrainer"
+    patched_cls._nvarc_diffusionblocks_wrapped = True
+    arc_solver.UnslothFixedTrainer = patched_cls
+    print(
+        "[NVARC notebook][legacy_worker] patched UnslothFixedTrainer for DiffusionBlocks aux",
+        flush=True,
+    )
+
+
+def _patch_legacy_solver_train_batch_size(arc_solver, training_settings: dict[str, Any]) -> None:
+    if not isinstance(training_settings, dict):
+        training_settings = {}
+    batch_size = _int_config(
+        training_settings.get("per_device_train_batch_size")
+        or training_settings.get("train_batch_size")
+        or os.environ.get("NVARC_TRAIN_BATCH_SIZE")
+        or os.environ.get("NVARC_PER_DEVICE_TRAIN_BATCH_SIZE"),
+        1,
+    )
+    if batch_size <= 1:
+        return
+
+    original_make_train_args = getattr(arc_solver, "make_train_args", None)
+    if not callable(original_make_train_args) or bool(
+        getattr(original_make_train_args, "_nvarc_train_batch_wrapped", False)
+    ):
+        return
+
+    def make_train_args_batch(*args, **kwargs):
+        params = dict(original_make_train_args(*args, **kwargs))
+        params["per_device_train_batch_size"] = batch_size
+        return params
+
+    make_train_args_batch._nvarc_train_batch_wrapped = True
+    arc_solver.make_train_args = make_train_args_batch
+    print(
+        f"[NVARC notebook][legacy_worker] patched make_train_args "
+        f"per_device_train_batch_size={batch_size}",
+        flush=True,
+    )
+
+
+def _patch_legacy_solver_diffusionblocks_block_local(arc_solver, training_settings: dict[str, Any]) -> None:
+    settings = _diffusionblocks_block_local_settings(training_settings)
+    if not bool(settings.get("enabled")):
+        return
+
+    include_embeddings = bool(settings.get("include_embeddings"))
+    include_lm_head = bool(settings.get("include_lm_head"))
+
+    original_make_peft = getattr(arc_solver, "make_peft_params", None)
+    if callable(original_make_peft) and not bool(getattr(original_make_peft, "_nvarc_blocklocal_wrapped", False)):
+
+        def make_peft_params_blocklocal(*args, **kwargs):
+            params = dict(original_make_peft(*args, **kwargs))
+            target_modules = list(params.get("target_modules") or [])
+            filtered: list[str] = []
+            for module_name in target_modules:
+                if module_name == "embed_tokens" and not include_embeddings:
+                    continue
+                if module_name == "lm_head" and not include_lm_head:
+                    continue
+                filtered.append(module_name)
+            params["target_modules"] = filtered
+            block_index, block_count, start_layer, end_layer, layer_indices = _block_local_layer_indices(
+                training_settings
+            )
+            params["layers_to_transform"] = layer_indices
+            params["layers_pattern"] = "layers"
+            return params
+
+        make_peft_params_blocklocal._nvarc_blocklocal_wrapped = True
+        arc_solver.make_peft_params = make_peft_params_blocklocal
+        block_index, block_count, start_layer, end_layer, _ = _block_local_layer_indices(training_settings)
+        print(
+            "[NVARC notebook][legacy_worker] patched make_peft_params for "
+            f"DiffusionBlocks block-local target modules "
+            f"(embed_lora={include_embeddings}, lm_head_lora={include_lm_head}, "
+            f"layers={start_layer}:{end_layer}/{_infer_num_hidden_layers_from_env()})",
+            flush=True,
+        )
+
+    fast_lm = getattr(arc_solver, "FastLanguageModel", None)
+    original_get_peft = getattr(fast_lm, "get_peft_model", None) if fast_lm is not None else None
+    if callable(original_get_peft) and not bool(getattr(original_get_peft, "_nvarc_blocklocal_wrapped", False)):
+
+        def get_peft_model_blocklocal(model, *args, **kwargs):
+            peft_model = original_get_peft(model, *args, **kwargs)
+            peft_model = _apply_diffusionblocks_block_local_lora(
+                peft_model,
+                training_settings,
+                runner_label="legacy_worker",
+            )
+            _verify_block_local_lora_attachment(
+                peft_model,
+                training_settings,
+                runner_label="legacy_worker",
+            )
+            return peft_model
+
+        get_peft_model_blocklocal._nvarc_blocklocal_wrapped = True
+        fast_lm.get_peft_model = get_peft_model_blocklocal
+        print(
+            "[NVARC notebook][legacy_worker] patched FastLanguageModel.get_peft_model "
+            "for DiffusionBlocks block-local LoRA",
+            flush=True,
+        )
+
+    base_cls = getattr(arc_solver, "UnslothFixedTrainer", None)
+    if base_cls is None:
+        return
+    if bool(getattr(base_cls, "_nvarc_blocklocal_wrapped", False)):
+        return
+
+    class _BlockLocalTrainer(base_cls):
+        def __init__(self, *args, **kwargs):
+            model_arg = kwargs.get("model")
+            if model_arg is None and args:
+                model_arg = args[0]
+            if model_arg is not None:
+                _apply_diffusionblocks_block_local_lora(
+                    model_arg,
+                    training_settings,
+                    runner_label="legacy_worker",
+                )
+            super().__init__(*args, **kwargs)
+
+    _BlockLocalTrainer.__name__ = "DiffusionBlocksBlockLocalLegacyTrainer"
+    _BlockLocalTrainer._nvarc_blocklocal_wrapped = True
+    arc_solver.UnslothFixedTrainer = _BlockLocalTrainer
+    print(
+        "[NVARC notebook][legacy_worker] patched UnslothFixedTrainer for "
+        "DiffusionBlocks block-local LoRA",
+        flush=True,
+    )
 
 
 def _build_seq2seq_batches(eval_ds) -> list[list[str]]:
@@ -1104,6 +1825,7 @@ def _score_causal_notebook_candidate(
     aug_limit: int = 0,
     score_batch_size: int = 4,
     max_support_pairs: int | None = None,
+    left_truncation: bool = False,
 ) -> list[float]:
     aug_queries, aug_answers = _prepare_causal_notebook_score_payload(
         arc_loader=arc_loader,
@@ -1114,6 +1836,7 @@ def _score_causal_notebook_candidate(
         max_input_length=max_input_length,
         aug_limit=aug_limit,
         max_support_pairs=max_support_pairs,
+        left_truncation=left_truncation,
     )
 
     augmented_scores: list[float] = []
@@ -1140,6 +1863,7 @@ def _prepare_causal_notebook_score_payload(
     max_input_length: int,
     aug_limit: int = 0,
     max_support_pairs: int | None = None,
+    left_truncation: bool = False,
 ) -> tuple[list[str], list[str]]:
     aug_dataset = arc_loader.ArcDataset(
         keys=[base_key],
@@ -1152,6 +1876,7 @@ def _prepare_causal_notebook_score_payload(
         formatter=formatter,
         name="input",
         max_len=max_input_length,
+        left_truncation=left_truncation,
     )
     aug_queries: list[str] = []
     aug_answers: list[str] = []
@@ -1176,6 +1901,7 @@ def _score_causal_notebook_candidates_batched(
     aug_limit: int = 0,
     score_batch_size: int = 16,
     max_support_pairs: int | None = None,
+    left_truncation: bool = False,
 ) -> dict[Any, list[float]]:
     if not requests:
         return {}
@@ -1193,6 +1919,7 @@ def _score_causal_notebook_candidates_batched(
             max_input_length=max_input_length,
             aug_limit=aug_limit,
             max_support_pairs=max_support_pairs,
+            left_truncation=left_truncation,
         )
         start = len(flat_queries)
         flat_queries.extend(aug_queries)
@@ -1921,7 +2648,8 @@ output_path.write_text(json.dumps(all_candidates))
                 details.append(f"stdout:\n{stdout}")
             if stderr:
                 details.append(f"stderr:\n{stderr}")
-            raise RuntimeError("vLLM subprocess execution failed." + (f"\n{'\n'.join(details)}" if details else ""))
+            detail_text = "\n".join(details)
+            raise RuntimeError("vLLM subprocess execution failed." + (f"\n{detail_text}" if detail_text else ""))
         output_payload = json.loads(output_path.read_text())
     return [
         [(float(score), [int(token) for token in token_ids]) for score, token_ids in beam_group]
@@ -2429,6 +3157,16 @@ def _run_seq2seq_notebook_subset(
     max_input_length = int(general.get("max_input_length") or general.get("max_length") or 3072)
     max_target_length = int(general.get("max_target_length") or general.get("max_generation_length") or 800)
     max_generation_length = int(general.get("max_generation_length") or max_target_length)
+    left_truncation = _bool_setting(
+        general.get(
+            "left_truncation",
+            training.get(
+                "left_truncation",
+                inference.get("left_truncation", os.getenv("NVARC_LEFT_TRUNCATION")),
+            ),
+        ),
+        False,
+    )
     ttt_enabled = bool(general.get("ttt_enabled", True))
     train_aug_count = int(training.get("nvarc_notebook_train_augs") or 16)
     ttt_dataset_mode = _notebook_ttt_dataset_mode(training)
@@ -2477,6 +3215,7 @@ def _run_seq2seq_notebook_subset(
         f"Starting run {run_num + 1} for {len(selected_keys)} task(s) on {device.type}: "
         f"train_augs={train_aug_count}, eval_augs={eval_aug_count}, ttt_mode={ttt_dataset_mode}, "
         f"max_input={max_input_length}, max_target={max_target_length}, "
+        f"left_truncation={left_truncation}, "
         f"scope_timeout={'disabled' if puzzle_timeout is None else f'{puzzle_timeout}s'}",
         flush=True,
     )
@@ -2503,7 +3242,12 @@ def _run_seq2seq_notebook_subset(
             shfl_keys=True,
             seed=1,
         )
-        train_ds = train_ds.cut_to_len(formatter=formatter, name="input", max_len=max_input_length)
+        train_ds = train_ds.cut_to_len(
+            formatter=formatter,
+            name="input",
+            max_len=max_input_length,
+            left_truncation=left_truncation,
+        )
         train_ds = _limit_notebook_dataset_keys(
             train_ds,
             limit=target_ttt_items,
@@ -2571,7 +3315,12 @@ def _run_seq2seq_notebook_subset(
         eval_start = time.time()
         eval_ds_base = arc_test_set.split_multi_replies()
         eval_ds = eval_ds_base.augment(n=eval_aug_count, seed=2)
-        eval_ds = eval_ds.cut_to_len(formatter=formatter, name="input", max_len=max_input_length)
+        eval_ds = eval_ds.cut_to_len(
+            formatter=formatter,
+            name="input",
+            max_len=max_input_length,
+            left_truncation=left_truncation,
+        )
         eval_ds = _limit_notebook_dataset_keys(
             eval_ds,
             limit=target_inference_items,
@@ -2797,6 +3546,16 @@ def _run_causal_combined_notebook_subset(
         inference.get("nvarc_notebook_max_inference_prompt_tokens")
         or os.getenv("NVARC_MAX_INFERENCE_PROMPT_TOKENS")
     )
+    left_truncation = _bool_setting(
+        general.get(
+            "left_truncation",
+            training.get(
+                "left_truncation",
+                inference.get("left_truncation", os.getenv("NVARC_LEFT_TRUNCATION")),
+            ),
+        ),
+        False,
+    )
     dfs_batch_size = _notebook_positive_int(
         inference.get("nvarc_notebook_dfs_batch_size")
         or os.getenv("NVARC_NOTEBOOK_DFS_BATCH_SIZE")
@@ -2889,6 +3648,7 @@ def _run_causal_combined_notebook_subset(
         f"max_support_pairs={max_support_pairs or 'none'}, max_seq={max_seq_length}, "
         f"max_ttt_prompt_tokens={max_ttt_prompt_tokens or 'none'}, "
         f"max_inference_prompt_tokens={max_inference_prompt_tokens or 'none'}, "
+        f"left_truncation={left_truncation}, "
         f"dfs_batch_size={dfs_batch_size or 'default'}, "
         f"4bit={load_in_4bit}, trainable_fp32={trainable_fp32}, grad_ckpt={use_gradient_checkpointing}, inference_backend={inference_backend}, "
         f"rerank_score_mode={rerank_score_mode}, dfs_min_prob={dfs_min_prob:g}, "
@@ -2915,6 +3675,12 @@ def _run_causal_combined_notebook_subset(
             peft_params=peft_params if ttt_enabled else None,
             adapter_path=global_adapter_path,
         )
+        if ttt_enabled and model is not None:
+            model = _apply_diffusionblocks_block_local_lora(
+                model,
+                training,
+                runner_label="causal_combined",
+            )
     else:
         tokenizer = _load_causal_notebook_tokenizer(model_path)
         print(
@@ -2998,7 +3764,12 @@ def _run_causal_combined_notebook_subset(
             )
             train_ds = _limit_notebook_support_pairs(train_ds, max_support_pairs)
             train_max_len = min(max_seq_length, max_ttt_prompt_tokens) if max_ttt_prompt_tokens else max_seq_length
-            train_ds = train_ds.cut_to_len(formatter=formatter, name="text", max_len=train_max_len)
+            train_ds = train_ds.cut_to_len(
+                formatter=formatter,
+                name="text",
+                max_len=train_max_len,
+                left_truncation=left_truncation,
+            )
             train_ds = _limit_notebook_dataset_keys(
                 train_ds,
                 limit=target_ttt_items,
@@ -3081,6 +3852,7 @@ def _run_causal_combined_notebook_subset(
             formatter=formatter,
             name="input",
             max_len=inference_max_len,
+            left_truncation=left_truncation,
         )
         eval_ds = _limit_notebook_dataset_keys(
             eval_ds,
@@ -3354,6 +4126,7 @@ def _run_causal_combined_notebook_subset(
                     aug_limit=rerank_aug_limit,
                     score_batch_size=rerank_score_batch_size,
                     max_support_pairs=max_support_pairs,
+                    left_truncation=left_truncation,
                 )
                 for grid_key, augmented_scores in scored_requests.items():
                     known_scores[grid_key] = list(augmented_scores)
@@ -3721,7 +4494,6 @@ def run_nvarc_notebook_subset(
         )
     print("[NVARC notebook] runner_mode=legacy_single_task_worker", flush=True)
 
-    arc_loader, arc_solver, arc_decoder = _import_external_modules()
     artifact_root = _repo_root() / "artifacts" / "nvarc_notebook_runner" / f"{run_id}_run{run_num + 1}"
     output_dir = artifact_root / "inference_outputs"
     artifact_root.mkdir(parents=True, exist_ok=True)
@@ -3740,8 +4512,17 @@ def run_nvarc_notebook_subset(
 
     start_ts = time.time()
     worker_exc: BaseException | None = None
+    arc_loader = None
+    arc_decoder = None
     try:
         with _temporary_env(env_overrides):
+            arc_loader, arc_solver, arc_decoder = _import_external_modules()
+            training_settings = settings.get("training") if isinstance(settings, dict) else {}
+            if not isinstance(training_settings, dict):
+                training_settings = {}
+            _patch_legacy_solver_diffusionblocks_block_local(arc_solver, training_settings)
+            _patch_legacy_solver_diffusionblocks_trainer(arc_solver, training_settings)
+            _patch_legacy_solver_train_batch_size(arc_solver, training_settings)
             arc_solver.worker(0, task_queue, end_time)
     except BaseException as exc:  # preserve notebook outputs already written to disk
         worker_exc = exc
@@ -3749,6 +4530,11 @@ def run_nvarc_notebook_subset(
         if not _is_timeout_like_error(exc):
             traceback.print_exc()
     elapsed_seconds = time.time() - start_ts
+
+    if arc_loader is None or arc_decoder is None:
+        if worker_exc is not None:
+            raise worker_exc
+        raise RuntimeError("NVARC notebook modules were not imported.")
 
     raw_pred, decode_metrics = _decode_output_dir(
         arc_loader=arc_loader,

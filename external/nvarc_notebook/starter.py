@@ -14,6 +14,11 @@ def parse_public_keys(value):
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+def is_competition_rerun():
+    value = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()
+    return value in {"1", "true", "t", "yes", "y", "on"}
+
+
 def device_for_rank(rank):
     raw_devices = os.getenv("NVARC_CUDA_DEVICE_IDS") or os.getenv("CUDA_VISIBLE_DEVICES", "")
     devices = [item.strip() for item in raw_devices.split(",") if item.strip()]
@@ -50,7 +55,7 @@ if __name__ == "__main__":
     parser.add_argument("--end-time", type=float, default=0.0)
     args = parser.parse_args()
 
-    rerun_mode = os.getenv("KAGGLE_IS_COMPETITION_RERUN")
+    rerun_mode = is_competition_rerun()
 
     data_path_override = os.getenv("NVARC_DATA_PATH", "").strip()
     if data_path_override:

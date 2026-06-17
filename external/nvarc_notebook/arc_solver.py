@@ -627,9 +627,14 @@ def merge_prompt_batches(batches, max_batch_size):
     return merged
 
 
+def is_competition_rerun():
+    value = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()
+    return value in {"1", "true", "t", "yes", "y", "on"}
+
+
 def worker(rank, queue, end_time):
 
-    rerun_mode = os.getenv("KAGGLE_IS_COMPETITION_RERUN")
+    rerun_mode = is_competition_rerun()
 
     if not torch.cuda.is_available():
         raise RuntimeError("NVARC requires a CUDA GPU per worker.")
@@ -660,6 +665,7 @@ def worker(rank, queue, end_time):
     use_gradient_checkpointing = os.getenv("NVARC_USE_GRADIENT_CHECKPOINTING", "1") == "1"
     use_mixed_precision = os.getenv("NVARC_USE_MIXED_PRECISION", "0") == "1"
     ttt_enabled = env_bool("NVARC_TTT_ENABLED", True)
+    left_truncation = env_bool("NVARC_LEFT_TRUNCATION", env_bool("LEFT_TRUNCATION", False))
     attn_implementation_raw = os.getenv("NVARC_ATTN_IMPLEMENTATION", "").strip()
     attn_implementation = (
         None
@@ -689,6 +695,7 @@ def worker(rank, queue, end_time):
         f"dfs_batch_size={dfs_batch_size} "
         f"lora_r={lora_r} lr={learning_rate} optim={optim_name} grad_ckpt={use_gradient_checkpointing} "
         f"trainable_fp32={trainable_fp32} ttt_enabled={ttt_enabled} "
+        f"left_truncation={left_truncation} "
         f"ttt_max_steps={ttt_max_steps} loss_mode={ttt_loss_mode} ttt_mode={ttt_dataset_mode} "
         f"train_aug_exact_count={train_aug_exact_count or 'none'} "
         f"attn={attn_implementation or 'auto'} global_adapter={global_adapter_path or 'none'}"
@@ -827,7 +834,12 @@ def worker(rank, queue, end_time):
             )
             train_ds = train_ds.limit_train_examples(max_support_pairs)
             train_max_len = min(max_seq_length, max_ttt_prompt_tokens) if max_ttt_prompt_tokens else max_seq_length
-            train_ds = train_ds.cut_to_len(formatter=formatter, name="text", max_len=train_max_len)
+            train_ds = train_ds.cut_to_len(
+                formatter=formatter,
+                name="text",
+                max_len=train_max_len,
+                left_truncation=left_truncation,
+            )
             print(
                 f"[Rank {rank}] built {len(train_ds.keys)} supervised TTT examples for {key} "
                 f"(mode={ttt_dataset_mode}, train_aug_permute_n={train_aug_count}, "
@@ -886,7 +898,12 @@ def worker(rank, queue, end_time):
         inference_max_len = max_seq_length - max_new_tokens
         if max_inference_prompt_tokens:
             inference_max_len = min(inference_max_len, max_inference_prompt_tokens)
-        eval_ds = eval_ds.cut_to_len(formatter=formatter, name="input", max_len=inference_max_len)
+        eval_ds = eval_ds.cut_to_len(
+            formatter=formatter,
+            name="input",
+            max_len=inference_max_len,
+            left_truncation=left_truncation,
+        )
 
         test_id_to_subkeys = defaultdict(list)
         for subkey in sorted(eval_ds.keys):
@@ -984,6 +1001,7 @@ def worker(rank, queue, end_time):
                                 formatter=formatter,
                                 name="input",
                                 max_len=inference_max_len,
+                                left_truncation=left_truncation,
                             )
                             aug_queries = []
                             aug_answers = []
