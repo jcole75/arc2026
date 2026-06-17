@@ -264,3 +264,4 @@ nvarc_mutated_plus_mindsai/
 # Large/nested Git sub-repositories
 external/TEMPO/
 
+tmp/
