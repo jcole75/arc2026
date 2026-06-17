@@ -1097,6 +1097,9 @@ def _pretraining_requested(training_cfg: dict[str, Any] | None) -> bool:
         return True
     if _truthy(_env_lookup("RE_ARC_PRETRAIN")):
         return True
+    hf_cfg = training_cfg.get("hf_pretraining")
+    if isinstance(hf_cfg, dict) and _truthy(hf_cfg.get("enabled", False)):
+        return True
     if training_cfg.get("pretrain_dir") or _env_lookup("PRETRAINING_DATA_DIR"):
         return True
     if (
@@ -1182,6 +1185,8 @@ def _build_pretraining_dataset(records: list[dict[str, Any]]):
 
     prompts: list[str] = []
     answers: list[str] = []
+    group_keys: list[str] = []
+    saw_group_key = False
     for record in records:
         prompt = record.get("prompt")
         answer = record.get("correct_answer")
@@ -1189,9 +1194,19 @@ def _build_pretraining_dataset(records: list[dict[str, Any]]):
             continue
         prompts.append(str(prompt))
         answers.append(str(answer))
+        group_key = record.get("ttt_group_key")
+        if group_key is None and isinstance(record.get("metadata"), dict):
+            group_key = record["metadata"].get("ttt_group_key")
+        group_key_text = str(group_key or "")
+        if group_key_text:
+            saw_group_key = True
+        group_keys.append(group_key_text)
     if not prompts:
         raise PretrainingLoadError("No valid prompt/correct_answer pairs found in pretraining data.")
-    return Dataset.from_dict({"prompt": prompts, "correct_answer": answers})
+    data: dict[str, list[str]] = {"prompt": prompts, "correct_answer": answers}
+    if saw_group_key:
+        data["ttt_group_key"] = group_keys
+    return Dataset.from_dict(data)
 
 
 def _resolve_scalar(value):
@@ -1901,9 +1916,10 @@ def _apply_persistent_overrides(is_kaggle: bool) -> None:
             print(f"⚠️ Failed to parse MODEL_PATHS env var: {exc}")
 
 
-_TRUEY_FLAG_VALUES = {"true", "1", "yes", "t", "y"}
-_FALSEY_FLAG_VALUES = {"false", "0", "no", "f", "n"}
+_TRUEY_FLAG_VALUES = {"true", "1", "yes", "t", "y", "on"}
+_FALSEY_FLAG_VALUES = {"false", "0", "no", "f", "n", "off"}
 def _enable_test_mode_and_overrides(reason: str) -> None:
+    os.environ["TEST_MODE"] = "true"
     config.TEST_MODE = True
     preserve_model_item_targets = os.getenv("ARC_TEST_MODE_PRESERVE_MODEL_ITEM_TARGETS", "").strip().lower() in {
         "1",
@@ -1938,6 +1954,9 @@ def _maybe_enable_test_mode_via_env_or_taskid() -> None:
             config.TEST_MODE = False
             config.DATA_PATH = config.get_data_path()
             return
+        if rerun_flag is not None and rerun_flag.strip().lower() in _FALSEY_FLAG_VALUES:
+            _enable_test_mode_and_overrides("KAGGLE_IS_COMPETITION_RERUN=false")
+            return
 
     if env_flag is not None:
         normalized_env_flag = env_flag.strip().lower()
@@ -1957,10 +1976,18 @@ def _maybe_enable_test_mode_via_env_or_taskid() -> None:
                 _enable_test_mode_and_overrides("KAGGLE_IS_COMPETITION_RERUN=false")
                 return
 
-        data_path = str(getattr(config, "DATA_PATH", "") or "")
-        if "arc-agi_evaluation_challenges.json" in data_path and "arc-prize-2026-arc-agi-2" in data_path:
-            _enable_test_mode_and_overrides("public evaluation dataset")
+        normalized_env_flag = (env_flag or "").strip().lower()
+        if normalized_env_flag in _FALSEY_FLAG_VALUES:
+            config.TEST_MODE = False
+            config.DATA_PATH = config.get_data_path()
+            print("Kaggle public run with explicit TEST_MODE=false; using evaluation split.")
             return
+        if normalized_env_flag in _TRUEY_FLAG_VALUES:
+            _enable_test_mode_and_overrides("explicit TEST_MODE=true")
+            return
+
+        _enable_test_mode_and_overrides("public Kaggle visible run")
+        return
 
     detect_id_flag = os.getenv("DETECT_TEST_MODE_ID")
     if detect_id_flag is not None and detect_id_flag.strip().lower() in _FALSEY_FLAG_VALUES:
@@ -2020,6 +2047,9 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         "temperature",
         "max_generation_length",
         "generation_use_cache",
+        "use_dynamic_batching",
+        "max_tokens_per_batch",
+        "dynamic_max_batch_size",
         "use_mixed_precision_inference",
         "use_diverse_beam_search",
         "diverse_num_groups",
@@ -2072,6 +2102,9 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
     max_length = _get_setting(model_settings, model_path, "max_length", "general")
     if max_length is not None:
         base_settings["max_length"] = max_length
+    left_truncation = _get_setting(model_settings, model_path, "left_truncation", "general")
+    if left_truncation is not None:
+        base_settings["left_truncation"] = bool(left_truncation)
     coda_enabled = _get_setting(model_settings, model_path, "coda_enabled", "general")
     if coda_enabled is not None:
         base_settings["coda_enabled"] = coda_enabled
@@ -3529,6 +3562,7 @@ def _maybe_run_ttrl_after_vote_stage(
         airv_enabled=False,
         self_ensemble_runs=1,
         task_group_size=None,
+        group_itemized_test_items=False,
         model_averaging=False,
         ensemble={},
         scaling_enabled_for_model=False,
@@ -3652,6 +3686,7 @@ def _maybe_rerun_inference_after_ttrl(
         airv_enabled=airv_enabled,
         self_ensemble_runs=1,
         task_group_size=None,
+        group_itemized_test_items=False,
         model_averaging=False,
         ensemble=get_ensemble_settings(base_model_path),
         scaling_enabled_for_model=False,
@@ -3870,6 +3905,7 @@ class ModelContext:
     airv_enabled: bool
     self_ensemble_runs: int
     task_group_size: int | None
+    group_itemized_test_items: bool
     model_averaging: bool
     ensemble: dict[str, Any]
     scaling_enabled_for_model: bool
@@ -4040,6 +4076,8 @@ def _summarize_model_context(model_idx: int, total_models: int, mc: ModelContext
     )
     if mc.task_group_size is not None:
         print(f" Task Group Size: {mc.task_group_size}")
+        if mc.group_itemized_test_items:
+            print(" Group Itemized Test Items: parent-task siblings share one TTT scope")
     print(
         f" Model Averaging: {mc.model_averaging}\n"
         f" Ensemble: Self={mc.ensemble['enable_self_ensemble']}, "
@@ -4067,15 +4105,54 @@ def _summarize_model_context(model_idx: int, total_models: int, mc: ModelContext
     print("=" * 70)
 
 
+def _task_parent_key(task_key: str) -> str:
+    head, sep, tail = str(task_key).rpartition("_")
+    return head if sep and tail.isdigit() else str(task_key)
+
+
 def _prepare_task_groups(
-    active_task_keys: list[str], task_group_size: int | None
+    active_task_keys: list[str],
+    task_group_size: int | None,
+    *,
+    group_itemized_test_items: bool = False,
 ) -> tuple[list[list[str]] | None, int | None]:
     if task_group_size and task_group_size > 0 and active_task_keys:
+        if group_itemized_test_items:
+            parent_units: list[list[str]] = []
+            parent_index: dict[str, int] = {}
+            for key in active_task_keys:
+                parent = _task_parent_key(str(key))
+                if parent not in parent_index:
+                    parent_index[parent] = len(parent_units)
+                    parent_units.append([])
+                parent_units[parent_index[parent]].append(key)
+            groups = [
+                [key for unit in parent_units[i : i + task_group_size] for key in unit]
+                for i in range(0, len(parent_units), task_group_size)
+            ]
+            print(
+                f" Created {len(groups)} parent-task group(s) from "
+                f"{len(active_task_keys)} active test item(s) across {len(parent_units)} parent task(s)"
+            )
+            return groups, len(active_task_keys)
         ks = list(active_task_keys)
         groups = [ks[i : i + task_group_size] for i in range(0, len(ks), task_group_size)]
         print(f" Created {len(groups)} group(s) from {len(ks)} tasks")
         return groups, len(ks)
     return None, None
+
+
+def _prepare_task_group_schedule(
+    model_task_groups: list[list[str]] | None,
+    self_ensemble_runs: int,
+) -> list[int]:
+    runs = max(0, int(self_ensemble_runs or 0))
+    if model_task_groups:
+        group_count = len(model_task_groups)
+        if runs > group_count:
+            return list(range(group_count)) + [0] * (runs - group_count)
+        return list(range(group_count))
+    return list(range(runs))
 
 
 def _build_train_args(
@@ -4102,7 +4179,8 @@ def _build_train_args(
             "poly_epsilon", "poly_degree", "eos_weight", "position_weight_scheme", "position_weight_max",
             "per_device_eval_batch_size", "pretraining_objective", "num_processes",
             "pretraining_objective_settings", "save_adapter_only", "save_optimizer",
-            "force_single_char_targets",
+            "force_single_char_targets", "skip_preprocess_token_filtering", "preprocessing_num_workers",
+            "ttt_grouped_batching", "ttt_group_chunks_adjacent",
         ] if mc.get(k, "training") is not None
     }
     settings_blob = args.get("pretraining_objective_settings")
@@ -4117,6 +4195,9 @@ def _build_train_args(
         value = mc.get(key, "general")
         if value is not None:
             args[key] = value
+    prompt_style = str(mc.get("prompt_format", "general", "legacy") or "legacy").strip().lower()
+    if prompt_style:
+        args["prompt_style"] = prompt_style
     use_bf16 = mc.get("use_bf16", "training", False)
     use_fp16 = mc.get("use_fp16", "training", False)
     args.update({
@@ -4132,6 +4213,7 @@ def _build_train_args(
         "tokenizer_dropout_rate": mc.get("tokenizer_dropout", "general", {}).get("train", {}).get("rate", 0.1),
         "tokenizer_dropout_apply_to_labels": mc.get("tokenizer_dropout", "general", {}).get("train", {}).get("apply_to_labels", False),
         "enable_token_filtering": enable_tf,
+        "left_truncation": bool(mc.get("left_truncation", "general", False)),
         "is_coda_model": mc.is_coda,
     })
 
@@ -4175,6 +4257,43 @@ def _build_train_args(
                     raise ValueError(f"Latent mixup config value '{src}'={val!r} could not be cast to float.")
     elif _truthy(latent_mixup_cfg):
         args["latent_mixup_enabled"] = True
+
+    nextlat_cfg = mc.get("nextlat", "training")
+    if isinstance(nextlat_cfg, dict):
+        if _truthy(nextlat_cfg.get("enabled")):
+            args["nextlat_enabled"] = True
+        bool_map = [
+            ("use_kl", "nextlat_use_kl"),
+        ]
+        for src, dest in bool_map:
+            if src in nextlat_cfg:
+                args[dest] = _truthy(nextlat_cfg.get(src))
+        int_map = [
+            ("horizon", "nextlat_horizon"),
+        ]
+        for src, dest in int_map:
+            val = nextlat_cfg.get(src)
+            if val is not None:
+                try:
+                    args[dest] = int(val)
+                except Exception:
+                    raise ValueError(f"NextLat config value '{src}'={val!r} could not be cast to int.")
+        float_map = [
+            ("lambda_h", "nextlat_lambda_h"),
+            ("lambda_kl", "nextlat_lambda_kl"),
+            ("kl_temperature", "nextlat_kl_temperature"),
+            ("mlp_hidden_mult", "nextlat_mlp_hidden_mult"),
+            ("dropout", "nextlat_dropout"),
+        ]
+        for src, dest in float_map:
+            val = nextlat_cfg.get(src)
+            if val is not None:
+                try:
+                    args[dest] = float(val)
+                except Exception:
+                    raise ValueError(f"NextLat config value '{src}'={val!r} could not be cast to float.")
+    elif _truthy(nextlat_cfg):
+        args["nextlat_enabled"] = True
 
     trm_cfg = mc.get("trm", "training")
     if isinstance(trm_cfg, dict):
@@ -4258,6 +4377,8 @@ def _build_train_args(
                         raise ValueError(f"LoRA config value '{src}'={val!r} could not be cast with {caster.__name__}.")
         if lora_cfg.get("use_dora"):
             args["lora_use_dora"] = True
+        if lora_cfg.get("skip_kbit_prepare"):
+            args["lora_skip_kbit_prepare"] = True
         for src, dest in [
             ("target_modules", "lora_target_modules"),
             ("modules_to_save", "lora_modules_to_save"),
@@ -4318,6 +4439,7 @@ def _make_ttt_and_infer_datasets_with_targets(
     max_in = mc.get("max_input_length", "general", 2048)
     max_tg = mc.get("max_target_length", "general", 512)
     data_for_keys = {k: all_task_data[k] for k in cur_run_keys if k in all_task_data}
+    effective_airv = bool(airv_enabled_for_run) and int(target_inf) > 0
     ttt_items, inf_data, ds_stats = make_datasets(
         data_for_keys,
         list(data_for_keys.keys()),
@@ -4326,7 +4448,7 @@ def _make_ttt_and_infer_datasets_with_targets(
         max_in,
         max_tg,
         mc.model_path,
-        airv_enabled_for_model=airv_enabled_for_run,
+        airv_enabled_for_model=effective_airv,
         enable_token_filtering=enable_tf,
         power_sampling_cfg=mc.power_sampling_cfg,
     )
@@ -4353,6 +4475,13 @@ def _resolve_ttt_and_inference_targets(
     need_ttt = mc.ttt_enabled
     target_ttt = mc.get("target_total_ttt_items", "training", 0) if need_ttt else 0
     target_inf = mc.get("target_total_inference_items", "inference", 0)
+    per_test_item_inf = _coerce_int_value(mc.get("target_inference_items_per_test_item", "inference", None))
+    if per_test_item_inf is not None and per_test_item_inf >= 0:
+        target_inf = int(per_test_item_inf) * len(cur_run_keys)
+        print(
+            "  Inference target from per-test-item setting: "
+            f"{per_test_item_inf} × {len(cur_run_keys)} key(s) = {target_inf}"
+        )
     if airv_enabled_for_run:
         training_cfg = mc.settings.get("training") if isinstance(mc.settings, dict) else {}
         ttrl_cfg = training_cfg.get("ttrl") if isinstance(training_cfg, dict) else None
@@ -4640,6 +4769,29 @@ def _finalize_training_output_path(output_path: str, desired_output_path: str) -
         os.makedirs(parent, exist_ok=True)
     shutil.move(output_path, desired_output_path)
     return desired_output_path
+
+
+_NOTEBOOK_RUNNER_ALIASES = frozenset(
+    {
+        "nvarc",
+        "nvarc_qwen",
+        "architects",
+        "architects_2025",
+        "architects2025",
+        "architects_llada",
+        "llada",
+    }
+)
+
+
+def _resolve_notebook_runner_settings(mc: ModelContext) -> tuple[bool, str]:
+    configured = str(mc.get("notebook_runner", "general", "") or "").strip().lower()
+    use = bool(mc.get("use_notebook_runner", "general", False))
+    if use and not configured:
+        configured = "nvarc"
+    elif configured in _NOTEBOOK_RUNNER_ALIASES:
+        use = True
+    return use, configured
 
 
 def _get_self_ttt_cfg(mc_or_settings: ModelContext | dict[str, Any]) -> dict[str, Any]:
@@ -5116,6 +5268,8 @@ def _run_self_ttt_stage(
         args["run_id"] = run_logger.run_id
 
     allowed_columns = {"prompt", "correct_answer"}
+    if bool(mc.get("ttt_grouped_batching", "training", False)):
+        allowed_columns.add("ttt_group_key")
     extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
     train_ds_core = train_ds.remove_columns(extra_columns) if extra_columns else train_ds
     output_path, needs_promote = _resolve_safe_training_output_path(
@@ -5202,6 +5356,8 @@ def _run_giotto_task_ttt(
     log_prefix: str | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
     allowed_columns = {"prompt", "correct_answer"}
+    if bool(mc.get("ttt_grouped_batching", "training", False)):
+        allowed_columns.add("ttt_group_key")
     extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
     train_ds_core = train_ds.remove_columns(extra_columns) if extra_columns else train_ds
     args = _build_train_args(
@@ -5399,6 +5555,7 @@ def _build_giotto_worker_model_context(payload: dict[str, Any]) -> ModelContext:
         airv_enabled=bool(payload.get("airv_enabled", True)),
         self_ensemble_runs=int(payload.get("self_ensemble_runs", 1) or 1),
         task_group_size=payload.get("task_group_size"),
+        group_itemized_test_items=bool(payload.get("group_itemized_test_items", False)),
         model_averaging=bool(payload.get("model_averaging", False)),
         ensemble=payload.get("ensemble") if isinstance(payload.get("ensemble"), dict) else {},
         scaling_enabled_for_model=bool(payload.get("scaling_enabled_for_model", False)),
@@ -5435,6 +5592,7 @@ def _giotto_task_wave_worker(rank: int, payload: dict[str, Any], shared_dict, wo
     giotto_settings = GiottoSettings.from_model_settings(mc.settings)
     all_task_data = payload.get("all_task_data") if isinstance(payload.get("all_task_data"), dict) else {}
     run_num = int(payload.get("run_num", 0) or 0)
+    run_id = str(payload.get("run_id") or "")
     start_time = float(payload.get("start_time") or time.time())
     model_deadline_raw = payload.get("model_deadline")
     model_deadline = float(model_deadline_raw) if model_deadline_raw is not None else None
@@ -5702,8 +5860,8 @@ def _giotto_task_wave_worker(rank: int, payload: dict[str, Any], shared_dict, wo
                     if isinstance(payload_item, dict):
                         rank_stats["inference_items"] += len(payload_item.get("tasks", []))
                 inference_overrides = _build_giotto_inference_overrides(task_settings)
-                if hasattr(run_logger, "run_id"):
-                    inference_overrides["giotto_run_id"] = run_logger.run_id
+                if run_id:
+                    inference_overrides["giotto_run_id"] = run_id
                 inference_overrides["giotto_log_prefix"] = f"[Giotto Rank {rank}][Infer] "
                 raw_pred = _infer_for_payload(
                     model_for_run,
@@ -5953,6 +6111,7 @@ def _run_giotto_mode_multiprocess(
                 "model_context": model_payload,
                 "all_task_data": {key: all_task_data[key] for key in all_queue_keys if key in all_task_data},
                 "run_num": run_num,
+                "run_id": getattr(run_logger, "run_id", None),
                 "start_time": start_time,
                 "model_deadline": model_deadline,
                 "active_task_count": len(work_units_for_run),
@@ -7365,6 +7524,8 @@ def _run_ttt(
     base_lr_value = _coerce_float_value(args.get("learning_rate"))
 
     allowed_columns = {"prompt", "correct_answer"}
+    if bool(mc.get("ttt_grouped_batching", "training", False)):
+        allowed_columns.add("ttt_group_key")
     extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
     train_ds_core = train_ds.remove_columns(extra_columns) if extra_columns else train_ds
     if grid_cfg:
@@ -8082,6 +8243,18 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
     pretrained_root = Path(os.environ.get("ARC_PRETRAINED_DIR") or "model_pretrained").expanduser()
     pretrained_root.mkdir(parents=True, exist_ok=True)
     target_dir = _resolve_pretrained_output_dir(pretrained_root, mc.model_basename, training_cfg or {}).resolve()
+    force_overwrite = _truthy(
+        (training_cfg or {}).get("pretraining_force_overwrite")
+        or os.environ.get("PRETRAINING_FORCE_OVERWRITE")
+    )
+    if not force_overwrite and _directory_has_model_weights(str(target_dir)):
+        target_dir_str = str(target_dir)
+        print(f"✅ Pretraining checkpoint already exists; reusing {target_dir_str}")
+        config.MODEL_SETTINGS.setdefault(target_dir_str, mc.settings)
+        config.MODEL_PATHS[mc.model_idx] = target_dir_str
+        if state.model_paths_for_tracking:
+            state.model_paths_for_tracking[-1] = target_dir_str
+        return target_dir_str
     target_dir.mkdir(parents=True, exist_ok=True)
     target_dir_str = str(target_dir)
     args["metrics_output"] = os.path.join(target_dir_str, "pretraining_metrics.json")
@@ -8203,6 +8376,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         airv_enabled=setting_getter("airv_enabled", "general", True),
         self_ensemble_runs=int(setting_getter("self_ensemble_count", "training", 1) or 1),
         task_group_size=setting_getter("task_group_size", "training", None),
+        group_itemized_test_items=bool(setting_getter("group_itemized_test_items", "training", False)),
         model_averaging=bool(setting_getter("model_averaging", "training", False)),
         ensemble=get_ensemble_settings(model_path_current),
         scaling_enabled_for_model=bool(
@@ -8259,7 +8433,11 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
     mc.model_path = _maybe_run_pretraining_hook(runtime, mc, state)
 
     # ---- Optional task grouping ----
-    model_task_groups, _grouping_total = _prepare_task_groups(active_task_keys, mc.task_group_size)
+    model_task_groups, _grouping_total = _prepare_task_groups(
+        active_task_keys,
+        mc.task_group_size,
+        group_itemized_test_items=mc.group_itemized_test_items,
+    )
     giotto_mode_enabled = is_giotto_enabled(current_model_settings)
 
     # ---- Execution modes ----
@@ -8483,14 +8661,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         # Standard multi-run path
         print(f"\n📝 Standard Mode: {mc.self_ensemble_runs} combined TTT+Inference run(s)")
         # Build run schedule if grouped
-        if model_task_groups:
-            group_count = len(model_task_groups)
-            if mc.self_ensemble_runs > group_count:
-                schedule = list(range(group_count)) + [0] * (mc.self_ensemble_runs - group_count)
-            else:
-                schedule = list(range(group_count))
-        else:
-            schedule = list(range(mc.self_ensemble_runs))
+        schedule = _prepare_task_group_schedule(model_task_groups, mc.self_ensemble_runs)
 
         planned_runs = len(schedule)
         zero_shot_logged = False
@@ -8533,9 +8704,18 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 print("No active tasks. Skipping.", file=sys.stderr)
                 break
 
+            use_notebook_runner, configured_notebook_runner = _resolve_notebook_runner_settings(mc)
+            skip_upfront_datasets = use_notebook_runner and not mc.model_basename.startswith("local-dummy")
+
             # Datasets
             if precomputed_distinct_runs is not None and run_num < len(precomputed_distinct_runs):
                 ttt_items, inf_data, ds_stats = precomputed_distinct_runs[run_num]
+            elif skip_upfront_datasets:
+                print(
+                    "📓 Notebook runner: skipping upfront TTT/inference dataset generation "
+                    "(legacy worker builds training data in-memory)."
+                )
+                ttt_items, inf_data, ds_stats = [], {}, {"skipped": "notebook_runner"}
             else:
                 ttt_items, inf_data, ds_stats = _make_ttt_and_infer_datasets(
                     mc,
@@ -8558,21 +8738,6 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 "parsed_outputs": 0,
                 "valid_outputs": 0,
             }
-
-            configured_notebook_runner = str(mc.get("notebook_runner", "general", "") or "").strip().lower()
-            use_notebook_runner = bool(mc.get("use_notebook_runner", "general", False))
-            if use_notebook_runner and not configured_notebook_runner:
-                configured_notebook_runner = "nvarc"
-            elif configured_notebook_runner in {
-                "nvarc",
-                "nvarc_qwen",
-                "architects",
-                "architects_2025",
-                "architects2025",
-                "architects_llada",
-                "llada",
-            }:
-                use_notebook_runner = True
 
             # Iterative ensemble support: choose start model
             iterative_ens = mc.ensemble.get("iterative_ensemble_mode", False)

@@ -202,6 +202,22 @@ MODEL_CONFIG: dict[str, Any] = {
             "min_lambda": 0.0,  # Clamp lower bound for mixup lambda.
             "max_lambda": 0.05,  # Clamp upper bound for mixup lambda.
         },
+        "nextlat": {
+            "enabled": _env_bool("CODET5_NEXTLAT_ENABLED", _env_bool("NEXTLAT_ENABLED", False)),
+            "horizon": _env_int("CODET5_NEXTLAT_HORIZON", _env_int("NEXTLAT_HORIZON", 1)),
+            "lambda_h": _env_float("CODET5_NEXTLAT_LAMBDA_H", _env_float("NEXTLAT_LAMBDA_H", 0.25)),
+            "use_kl": _env_bool("CODET5_NEXTLAT_USE_KL", _env_bool("NEXTLAT_USE_KL", False)),
+            "lambda_kl": _env_float("CODET5_NEXTLAT_LAMBDA_KL", _env_float("NEXTLAT_LAMBDA_KL", 0.0)),
+            "kl_temperature": _env_float(
+                "CODET5_NEXTLAT_KL_TEMPERATURE",
+                _env_float("NEXTLAT_KL_TEMPERATURE", 1.0),
+            ),
+            "mlp_hidden_mult": _env_float(
+                "CODET5_NEXTLAT_MLP_HIDDEN_MULT",
+                _env_float("NEXTLAT_MLP_HIDDEN_MULT", 2.0),
+            ),
+            "dropout": _env_float("CODET5_NEXTLAT_DROPOUT", _env_float("NEXTLAT_DROPOUT", 0.0)),
+        },
         "use_swp": False,
         "swp_scale": 0.1,
         "swp_step_interval": 30,

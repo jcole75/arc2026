@@ -19,6 +19,50 @@ from src.modules.inference_worker import (
 )
 
 
+def test_model_loader_tokenizer_limits_use_general_settings(monkeypatch):
+    class _Tokenizer:
+        def get_vocab(self):
+            return {}
+
+    captured = {}
+
+    def fake_load_tokenizer(source, **kwargs):
+        captured["source"] = source
+        captured["load_kwargs"] = kwargs
+        return _Tokenizer()
+
+    def fake_configure(tokenizer, *, max_input_length, max_target_length=None, left_truncation=False):
+        captured["max_input_length"] = max_input_length
+        captured["max_target_length"] = max_target_length
+        captured["left_truncation"] = left_truncation
+
+    monkeypatch.setattr("src.modules.inference_worker.load_auto_tokenizer_with_local_fallback", fake_load_tokenizer)
+    monkeypatch.setattr("src.modules.inference_worker.configure_tokenizer_context_limits", fake_configure)
+
+    loader = __import__("src.modules.inference_worker", fromlist=["_ModelLoader"])._ModelLoader(
+        model_path="fake-model",
+        rank=0,
+        use_torch_compile=False,
+        model_type="seq2seq",
+        is_causal_lm=False,
+        tokenizer_dropout_enabled=False,
+        tokenizer_dropout_rate=0.0,
+        attn_implementation=None,
+        general_settings_override={
+            "max_input_length": 1234,
+            "max_target_length": 321,
+            "left_truncation": True,
+        },
+    )
+
+    loader._initialize_tokenizer("base-model")
+
+    assert captured["source"] == "base-model"
+    assert captured["max_input_length"] == 1234
+    assert captured["max_target_length"] == 321
+    assert captured["left_truncation"] is True
+
+
 class _CharTokenizer:
     eos_token_id = 1
 

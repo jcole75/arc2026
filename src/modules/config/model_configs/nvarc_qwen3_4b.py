@@ -148,6 +148,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "trainable_fp32": _env_bool("NVARC_TRAINABLE_FP32", True),
         "prompt_format": "nvarc_chat",
         "output_label": "",
+        "left_truncation": _env_bool("NVARC_LEFT_TRUNCATION", False),
         "max_length": _DEFAULT_MAX_LENGTH,
         "max_input_length": _DEFAULT_MAX_INPUT_LENGTH,
         "max_target_length": _DEFAULT_MAX_TARGET_LENGTH,

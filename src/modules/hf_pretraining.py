@@ -92,7 +92,7 @@ def load_hf_pretraining_records(
     data_root = hf_cfg.get("data_root")
 
     arc_source = str(hf_cfg.get("arc_source") or "arc_mindsai").strip().lower()
-    if arc_source not in {"arc_mindsai", "arc_json"}:
+    if arc_source not in {"arc_mindsai", "arc_json", "nvarc_messages"}:
         raise HuggingFacePretrainError(f"Unsupported arc_source: {arc_source}")
 
     non_arc_fraction = _coerce_percentage(hf_cfg.get("non_arc_fraction"), default=0.25)
@@ -122,6 +122,16 @@ def load_hf_pretraining_records(
                 base_seed,
                 verbose=verbose,
                 partition_name="arc_mindsai",
+            )
+        elif arc_source == "nvarc_messages":
+            arc_records = _sample_nvarc_messages_partition(
+                {**hf_cfg, "dataset_name": dataset_name},
+                arc_count,
+                rng,
+                streaming,
+                shuffle_buffer,
+                base_seed,
+                verbose=verbose,
             )
         else:
             arc_records = _sample_arc_json_partition(
@@ -155,7 +165,8 @@ def load_hf_pretraining_records(
             f"Requested {record_limit} records but only produced {len(records)} from HuggingFace dataset."
         )
 
-    rng.shuffle(records)
+    if not _coerce_bool(hf_cfg.get("preserve_record_order"), default=False):
+        rng.shuffle(records)
     return (
         records[:record_limit],
         {
@@ -187,6 +198,70 @@ def _merge_partition_cfg(
         cfg["data_dir"] = os.path.join(root, default_subdir)
     cfg.setdefault("data_files", None)
     return cfg
+
+
+def _sample_nvarc_messages_partition(
+    part_cfg: dict[str, Any],
+    count: int,
+    rng: random.Random,
+    streaming: bool,
+    shuffle_buffer: int | None,
+    seed: int | None,
+    *,
+    verbose: bool,
+) -> list[dict[str, Any]]:
+    if count <= 0:
+        return []
+
+    from .t5gemma_numeric_encoding import messages_to_holdout_records
+
+    iterator = _build_dataset_iterator(part_cfg, streaming, shuffle_buffer, seed)
+    support_pair_mode = part_cfg.get("support_pair_mode", "original")
+    max_support_pairs = part_cfg.get("max_support_pairs")
+    holdouts_per_row = part_cfg.get("holdouts_per_row", 1)
+    holdout_strategy = part_cfg.get("holdout_strategy", "last")
+    support_reorders_per_holdout = part_cfg.get("support_reorders_per_holdout", 1)
+    output: list[dict[str, Any]] = []
+    rows_used = 0
+    emitted_by_row: list[int] = []
+    for row_idx, raw in enumerate(iterator):
+        if not isinstance(raw, dict):
+            continue
+        row_key = raw.get("id") or raw.get("task_id") or raw.get("challenge_id") or row_idx
+        group_key = f"nvarc_messages:{row_key}"
+        records = messages_to_holdout_records(
+            raw.get("messages"),
+            support_pair_mode=support_pair_mode,
+            max_support_pairs=max_support_pairs,
+            holdouts_per_row=holdouts_per_row,
+            holdout_strategy=holdout_strategy,
+            support_reorders_per_holdout=support_reorders_per_holdout,
+            group_key=group_key,
+        )
+        if not records:
+            continue
+        rows_used += 1
+        emitted_by_row.append(len(records))
+        output.extend(records)
+        if len(output) >= count:
+            break
+
+    if len(output) < count:
+        raise HuggingFacePretrainError(
+            f"nvarc_messages partition produced {len(output)} records (requested {count}). "
+            "Ensure the dataset split contains enough rows."
+        )
+
+    if verbose:
+        avg = (sum(emitted_by_row) / len(emitted_by_row)) if emitted_by_row else 0.0
+        print(
+            f"Loaded {len(output)} records from HuggingFace partition 'nvarc_messages' "
+            f"using {rows_used} source row(s), avg_records_per_row={avg:.2f}.",
+            flush=True,
+        )
+    if not _coerce_bool(part_cfg.get("preserve_record_order"), default=False):
+        rng.shuffle(output)
+    return output[:count]
 
 
 def _sample_text_partition(
@@ -357,8 +432,11 @@ class ArcJsonFormatter:
                 target_grid = test_example.get("output")
                 if not is_grid(target_grid):
                     continue
-                if self.prompt_format == "nvarc_chat":
+                prompt_style = self.prompt_format.strip().lower()
+                if prompt_style == "nvarc_chat":
                     target = f"{grid_to_nvarc_string(target_grid)}<|im_end|>"
+                elif prompt_style == "digits_holdout":
+                    target = grid_to_nvarc_string(target_grid)
                 else:
                     target = " " + output_prefix(target_grid) + grid_to_string(target_grid) + "."
                 record = {

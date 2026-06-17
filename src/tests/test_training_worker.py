@@ -28,6 +28,7 @@ from src.modules.training_worker import (
     MAX_SIGNAL_SECONDS,
     EnhancedSeq2SeqTrainer,
     DataCollatorForUL2Objective,
+    NextLatDynamics,
     _apply_lora_if_enabled,
     _encode_text_as_single_character_tokens,
     _normalize_muon_exclusions,
@@ -75,6 +76,50 @@ class _CharTokenizer:
                 continue
             chars.append(self._rev.get(int(token_id), ""))
         return "".join(chars).replace("</s>", "")
+
+
+class _TinySeq2SeqForNextLat(nn.Module):
+    def __init__(self, vocab_size=16, hidden_size=8):
+        super().__init__()
+        self.config = types.SimpleNamespace(d_model=hidden_size, decoder_start_token_id=0, pad_token_id=0)
+        self.embed = nn.Embedding(vocab_size, hidden_size)
+        self.lm_head = nn.Linear(hidden_size, vocab_size, bias=False)
+        self.nextlat_dynamics = NextLatDynamics(hidden_size, self.embed, mlp_hidden=hidden_size)
+
+    def get_input_embeddings(self):
+        return self.embed
+
+    def get_output_embeddings(self):
+        return self.lm_head
+
+    def prepare_decoder_input_ids_from_labels(self, labels):
+        safe_labels = labels.masked_fill(labels.eq(-100), 0)
+        shifted = torch.zeros_like(safe_labels)
+        shifted[:, 1:] = safe_labels[:, :-1]
+        shifted[:, 0] = self.config.decoder_start_token_id
+        return shifted
+
+    def forward(
+        self,
+        input_ids=None,
+        attention_mask=None,
+        decoder_input_ids=None,
+        output_hidden_states=False,
+        use_cache=False,
+        return_dict=True,
+        **kwargs,
+    ):
+        del input_ids, attention_mask, use_cache, kwargs
+        hidden = self.embed(decoder_input_ids)
+        logits = self.lm_head(hidden)
+        if not return_dict:
+            return (logits,)
+        from transformers.modeling_outputs import Seq2SeqLMOutput
+
+        return Seq2SeqLMOutput(
+            logits=logits,
+            decoder_hidden_states=(hidden,) if output_hidden_states else None,
+        )
 
 
 class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
@@ -151,6 +196,12 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         trainer.max_grad_norm = overrides.get("max_grad_norm", 1.0)
         trainer.add_gradient_noise = overrides.get("add_gradient_noise", False)
         trainer.gradient_noise_scale = overrides.get("gradient_noise_scale", 0.001)
+        trainer.nextlat_enabled = overrides.get("nextlat_enabled", False)
+        trainer.nextlat_horizon = overrides.get("nextlat_horizon", 1)
+        trainer.nextlat_lambda_h = overrides.get("nextlat_lambda_h", 0.25)
+        trainer.nextlat_use_kl = overrides.get("nextlat_use_kl", False)
+        trainer.nextlat_lambda_kl = overrides.get("nextlat_lambda_kl", 0.0)
+        trainer.nextlat_kl_temperature = overrides.get("nextlat_kl_temperature", 1.0)
         trainer.loss_variant = (overrides.get("loss_variant", "standard") or "standard").lower()
         trainer.focal_gamma = overrides.get("focal_gamma", 2.0)
         trainer.focal_alpha = overrides.get("focal_alpha")
@@ -171,6 +222,7 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         trainer.initial_lr = float(trainer.args.learning_rate)
         EnhancedSeq2SeqTrainer._reset_runtime_stats(trainer)
         trainer._reset_mixup_stats()
+        trainer._reset_nextlat_stats()
         trainer.get_decay_parameter_names = Mock(return_value={"encoder.layer.0.weight"})
         return trainer
 
@@ -180,6 +232,43 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
 
         self.assertEqual(trainer.label_smoothing, 0.1)
         self.assertEqual(trainer.max_grad_norm, 1.0)
+
+    def test_nextlat_dynamics_zero_init_starts_as_identity(self):
+        embed = nn.Embedding(11, 4)
+        dynamics = NextLatDynamics(4, embed, mlp_hidden=6)
+        current_h = torch.randn(2, 3, 4)
+        next_ids = torch.tensor([[1, 2, 3], [4, 5, 6]])
+
+        pred_h = dynamics(current_h, next_ids)
+
+        self.assertTrue(torch.allclose(pred_h, current_h))
+
+    def test_nextlat_seq2seq_branch_adds_hidden_loss_and_logs_metrics(self):
+        model = _TinySeq2SeqForNextLat()
+        model.train()
+        trainer = self._make_trainer(
+            label_smoothing=0.0,
+            nextlat_enabled=True,
+            nextlat_lambda_h=0.5,
+            nextlat_use_kl=False,
+            loss_variant="standard",
+        )
+        base_trainer = self._make_trainer(label_smoothing=0.0, loss_variant="standard")
+        inputs = {
+            "input_ids": torch.tensor([[1, 2, 3], [3, 2, 1]]),
+            "attention_mask": torch.ones(2, 3, dtype=torch.long),
+            "labels": torch.tensor([[4, 5, 6, -100], [7, 8, 9, -100]]),
+        }
+
+        base_loss = base_trainer._compute_standard_loss(model, model, dict(inputs), return_outputs=False)
+        nextlat_loss = trainer.compute_loss(model, dict(inputs), return_outputs=False)
+
+        self.assertGreater(float(nextlat_loss.detach()), float(base_loss.detach()))
+        self.assertGreater(trainer._nextlat_stats["batches"], 0)
+        self.assertGreater(trainer._nextlat_stats["valid_transitions"], 0)
+        logs = trainer._augment_logs_with_nextlat_stats({})
+        self.assertIn("nextlat_h_loss", logs)
+        self.assertGreater(logs["nextlat_h_loss"], 0.0)
 
     def test_compute_loss_with_label_smoothing(self):
         """Test loss computation with label smoothing."""

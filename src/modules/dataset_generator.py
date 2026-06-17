@@ -32,6 +32,10 @@ HuggingFace `Dataset` objects, suitable for training and evaluation pipelines.
 """
 
 import math
+import os
+import json
+import hashlib
+import re
 from typing import Any
 from random import shuffle  # Added sample
 
@@ -42,6 +46,7 @@ from transformers import AutoTokenizer
 from . import config
 from .augmentation_framework import get_n_augs_flexible
 from .config import SYMBOL_ENCODING, debug_print, verbose_print
+from .hf_compat import configure_tokenizer_context_limits
 from .grid_utils import (
     grid_to_nvarc_string,
     grid_to_string,
@@ -52,6 +57,7 @@ from .grid_utils import (
 )
 from .refine_utils import ensure_general_prompt_prefix
 from .power_sampling import PowerSampler, PowerSamplingSettings, estimate_task_weight
+from .transformations import GEOM_FUNCTIONS
 
 
 def get_token_count_estimate(text: str, tokenizer=None) -> int:
@@ -65,17 +71,63 @@ def get_token_count_estimate(text: str, tokenizer=None) -> int:
     return max(1, int(len(text.split()) * 1.3))
 
 
-def _positive_int_or_none(value: Any) -> int | None:
+def _nonnegative_int_or_none(value: Any) -> int | None:
     try:
         parsed = int(value)
     except Exception:
         return None
-    return parsed if parsed > 0 else None
+    return parsed if parsed >= 0 else None
+
+
+def _bool_setting(value: Any, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in {"1", "true", "yes", "on", "enabled"}:
+        return True
+    if text in {"0", "false", "no", "off", "disabled"}:
+        return False
+    return default
+
+
+def _left_truncate_text_tokens(
+    text: str,
+    max_tokens: int,
+    tokenizer=None,
+) -> tuple[str, int, int]:
+    """Keep the rightmost tokenizer tokens from text."""
+    try:
+        limit = int(max_tokens)
+    except Exception:
+        return text, get_token_count_estimate(text, tokenizer), 0
+    if limit <= 0:
+        return "", 0, get_token_count_estimate(text, tokenizer)
+    if tokenizer is None or not hasattr(tokenizer, "encode") or not hasattr(tokenizer, "decode"):
+        return text, get_token_count_estimate(text, tokenizer), 0
+    try:
+        token_ids = list(tokenizer.encode(text, add_special_tokens=False))
+    except Exception:
+        return text, get_token_count_estimate(text, tokenizer), 0
+    original_tokens = len(token_ids)
+    if original_tokens <= limit:
+        return text, original_tokens, 0
+    kept_ids = token_ids[-limit:]
+    try:
+        truncated = tokenizer.decode(
+            kept_ids,
+            skip_special_tokens=False,
+            clean_up_tokenization_spaces=False,
+        )
+    except TypeError:
+        truncated = tokenizer.decode(kept_ids)
+    return truncated, len(kept_ids), original_tokens - len(kept_ids)
 
 
 def _limit_task_support_examples(task: dict, max_support_pairs: int | None) -> tuple[dict, int]:
     """Return a prompt task with at most max_support_pairs training examples."""
-    limit = _positive_int_or_none(max_support_pairs)
+    limit = _nonnegative_int_or_none(max_support_pairs)
     if limit is None or not isinstance(task, dict):
         return task, 0
     train_examples = task.get("train", [])
@@ -86,6 +138,427 @@ def _limit_task_support_examples(task: dict, max_support_pairs: int | None) -> t
     return limited_task, len(train_examples) - limit
 
 
+def _normalize_support_pair_mode(value: Any) -> str:
+    mode = str(value or "original").strip().lower().replace("-", "_").replace(" ", "_")
+    aliases = {
+        "": "original",
+        "none": "original",
+        "default": "original",
+        "full": "original",
+        "all": "original",
+        "real": "original",
+        "support0": "zero",
+        "no_support": "zero",
+        "none_support": "zero",
+        "color": "color_row",
+        "colors": "color_row",
+        "color_rows": "color_row",
+        "color_scheme": "color_row",
+        "real1_color": "real1_color_row",
+        "one_real_color_row": "real1_color_row",
+        "one_real_plus_color_row": "real1_color_row",
+        "first_real_color_row": "real1_color_row",
+        "real2_color": "real2_color_row",
+        "two_real_color_row": "real2_color_row",
+        "two_real_plus_color_row": "real2_color_row",
+        "first_two_real_color_row": "real2_color_row",
+        "mixed_color": "mixed_color_row",
+        "mixed_colors": "mixed_color_row",
+        "mix_color_row": "mixed_color_row",
+        "color_row_mix": "mixed_color_row",
+        "mixed_real1_color_row": "mixed_color_row",
+        "mix_real1_color_row": "mixed_color_row",
+        "mixed_real_color_row": "mixed_color_row",
+        "mix_real_color_row": "mixed_color_row",
+        "smart_color": "smart_color_row",
+        "smart_colors": "smart_color_row",
+        "smart_real1_color_row": "smart_color_row",
+        "feature_color_row": "smart_color_row",
+        "feature_real1_color_row": "smart_color_row",
+        "left_half": "half_left",
+        "right_half": "half_right",
+        "both_halves": "half_both",
+        "vertical_half": "half_both",
+        "vertical_halves": "half_both",
+        "support1_half_both": "support1_half",
+        "half_both_one": "support1_half",
+        "half_both_one_support": "support1_half",
+        "one_support_half_both": "support1_half",
+        "first_support_half_both": "support1_half",
+        "support_one_half_both": "support1_half",
+        "one_support_half": "support1_half",
+        "first_support_half": "support1_half",
+        "support_one_half": "support1_half",
+        "one_support_left_half": "support1_half_left",
+        "first_support_left_half": "support1_half_left",
+        "one_support_right_half": "support1_half_right",
+        "first_support_right_half": "support1_half_right",
+        "random_half": "support1_random_half",
+        "rand_half": "support1_random_half",
+        "support1_rand_half": "support1_random_half",
+        "one_support_random_half": "support1_random_half",
+        "first_support_random_half": "support1_random_half",
+        "support_one_random_half": "support1_random_half",
+        "real1_half": "real1_half_both",
+        "one_real_half_both": "real1_half_both",
+        "one_real_plus_half_both": "real1_half_both",
+        "first_real_half_both": "real1_half_both",
+        "real2_half": "real2_half_both",
+        "two_real_half_both": "real2_half_both",
+        "two_real_plus_half_both": "real2_half_both",
+        "first_two_real_half_both": "real2_half_both",
+        "fit_full1_colorrow_half5": "full1_color_row_random_half5",
+        "full1_colorrow_half5": "full1_color_row_random_half5",
+        "full1_color_row_half5": "full1_color_row_random_half5",
+        "full1_color_row_random_half": "full1_color_row_random_half5",
+        "real1_colorrow_half5": "full1_color_row_random_half5",
+        "real1_color_row_half5": "full1_color_row_random_half5",
+        "real1_color_row_random_half5": "full1_color_row_random_half5",
+    }
+    return aliases.get(mode, mode)
+
+
+def _mixed_support_selector_text(selector: Any) -> str:
+    if selector is None:
+        return ""
+    try:
+        return json.dumps(selector, sort_keys=True, default=str)
+    except Exception:
+        return repr(selector)
+
+
+def _select_effective_support_pair_mode(mode: str, selector: Any = None) -> str:
+    if mode != "mixed_color_row":
+        return mode
+    selector_text = _mixed_support_selector_text(selector)
+    digest = hashlib.sha1(selector_text.encode("utf-8")).digest()
+    return "real1_color_row" if digest[0] & 1 else "color_row"
+
+
+def _select_single_half_side(selector: Any = None) -> str:
+    selector_text = _mixed_support_selector_text(selector)
+    if not selector_text:
+        return "left"
+    digest = hashlib.sha1(selector_text.encode("utf-8")).digest()
+    return "right" if digest[0] & 1 else "left"
+
+
+def _select_random_half_axis_and_fraction(selector: Any = None) -> tuple[str, float]:
+    selector_text = _mixed_support_selector_text(selector)
+    if not selector_text:
+        return "cols", 0.0
+    digest = hashlib.sha1(selector_text.encode("utf-8")).digest()
+    axis = "cols" if digest[0] & 1 else "rows"
+    fraction = int.from_bytes(digest[1:5], byteorder="big", signed=False) / float(2**32 - 1)
+    return axis, min(1.0, max(0.0, fraction))
+
+
+def _selector_digest(selector: Any = None, *, salt: str = "") -> bytes:
+    selector_text = _mixed_support_selector_text(selector)
+    if salt:
+        selector_text = f"{selector_text}|{salt}"
+    return hashlib.sha1(selector_text.encode("utf-8")).digest()
+
+
+def _selector_index(count: int, selector: Any = None, *, salt: str = "") -> int:
+    if count <= 0:
+        return 0
+    digest = _selector_digest(selector, salt=salt)
+    return int.from_bytes(digest[:4], byteorder="big", signed=False) % count
+
+
+def _selector_percent(selector: Any = None, *, salt: str = "") -> int:
+    digest = _selector_digest(selector, salt=salt)
+    return int.from_bytes(digest[:4], byteorder="big", signed=False) % 100
+
+
+def _grid_area_or_zero(grid: Any) -> int:
+    if not is_grid(grid):
+        return 0
+    return len(grid) * (len(grid[0]) if grid and grid[0] else 0)
+
+
+def _select_smart_color_row_mode(source_examples: list[dict[str, Any]]) -> str:
+    """Small feature heuristic for choosing compact color-only versus one-real support."""
+    if not source_examples:
+        return "color_row"
+    colors: set[int] = set()
+    input_areas: list[int] = []
+    for example in source_examples:
+        if is_grid(example.get("input")):
+            colors.update(_encountered_colors(example["input"]))
+            input_areas.append(_grid_area_or_zero(example["input"]))
+        if is_grid(example.get("output")):
+            colors.update(_encountered_colors(example["output"]))
+    avg_input_area = sum(input_areas) / max(len(input_areas), 1)
+    if len(colors) >= 10 and avg_input_area <= 250:
+        return "color_row"
+    return "real1_color_row"
+
+
+def _copy_grid(grid: Any) -> list[list[int]]:
+    return [[int(cell) for cell in row] for row in grid]
+
+
+def _copy_support_example(example: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "input": _copy_grid(example["input"]),
+        "output": _copy_grid(example["output"]),
+    }
+
+
+def _valid_support_examples(task: dict) -> list[dict[str, Any]]:
+    train_examples = task.get("train", []) if isinstance(task, dict) else []
+    if not isinstance(train_examples, list):
+        return []
+    return [
+        example
+        for example in train_examples
+        if isinstance(example, dict) and is_grid(example.get("input")) and is_grid(example.get("output"))
+    ]
+
+
+def _encountered_colors(grid: Any) -> list[int]:
+    colors: list[int] = []
+    seen: set[int] = set()
+    if not is_grid(grid):
+        return colors
+    for row in grid:
+        for cell in row:
+            value = int(cell)
+            if value not in seen:
+                seen.add(value)
+                colors.append(value)
+    return colors
+
+
+def _color_row_support_example(example: dict[str, Any]) -> dict[str, Any] | None:
+    inp = _encountered_colors(example.get("input"))
+    out = _encountered_colors(example.get("output"))
+    if not inp or not out:
+        return None
+    return {"input": [inp], "output": [out]}
+
+
+def _vertical_half_grid(grid: Any, side: str) -> list[list[int]] | None:
+    if not is_grid(grid):
+        return None
+    copied = _copy_grid(grid)
+    width = len(copied[0]) if copied and copied[0] else 0
+    if width <= 0:
+        return None
+    if side == "left":
+        end = max(1, (width + 1) // 2)
+        return [row[:end] for row in copied]
+    start = min(width - 1, width // 2)
+    return [row[start:] for row in copied]
+
+
+def _horizontal_half_grid(grid: Any, side: str) -> list[list[int]] | None:
+    if not is_grid(grid):
+        return None
+    copied = _copy_grid(grid)
+    height = len(copied)
+    if height <= 0:
+        return None
+    if side == "top":
+        end = max(1, (height + 1) // 2)
+        return copied[:end]
+    start = min(height - 1, height // 2)
+    return copied[start:]
+
+
+def _contiguous_half_grid(grid: Any, axis: str, start_fraction: float) -> list[list[int]] | None:
+    if not is_grid(grid):
+        return None
+    copied = _copy_grid(grid)
+    if axis == "rows":
+        length = len(copied)
+        if length <= 0:
+            return None
+        span = max(1, (length + 1) // 2)
+        max_start = max(0, length - span)
+        start = min(max_start, max(0, int(round(float(start_fraction) * max_start))))
+        return copied[start : start + span]
+
+    width = len(copied[0]) if copied and copied[0] else 0
+    if width <= 0:
+        return None
+    span = max(1, (width + 1) // 2)
+    max_start = max(0, width - span)
+    start = min(max_start, max(0, int(round(float(start_fraction) * max_start))))
+    return [row[start : start + span] for row in copied]
+
+
+def _vertical_half_support_example(example: dict[str, Any], side: str) -> dict[str, Any] | None:
+    inp = _vertical_half_grid(example.get("input"), side)
+    out = _vertical_half_grid(example.get("output"), side)
+    if inp is None or out is None:
+        return None
+    return {"input": inp, "output": out}
+
+
+def _random_half_support_example(example: dict[str, Any], axis: str, start_fraction: float) -> dict[str, Any] | None:
+    inp = _contiguous_half_grid(example.get("input"), axis, start_fraction)
+    out = _contiguous_half_grid(example.get("output"), axis, start_fraction)
+    if inp is None or out is None:
+        return None
+    return {"input": inp, "output": out}
+
+
+def _build_support_examples_for_mode(
+    source_examples: list[dict[str, Any]],
+    mode: str,
+    support_selector: Any = None,
+) -> list[dict[str, Any]]:
+    if mode == "zero":
+        return []
+    if mode == "original":
+        return [_copy_support_example(example) for example in source_examples]
+    if mode == "full1_color_row_random_half5":
+        if not source_examples:
+            return []
+        full_idx = _selector_index(len(source_examples), support_selector, salt="sticky_full")
+        compact_indices = [idx for idx in range(len(source_examples)) if idx != full_idx]
+        random_half_applies = bool(compact_indices) and _selector_percent(
+            support_selector,
+            salt="random_half5",
+        ) < 5
+        random_half_idx = (
+            compact_indices[_selector_index(len(compact_indices), support_selector, salt="random_half_idx")]
+            if random_half_applies
+            else None
+        )
+
+        transformed: list[dict[str, Any]] = []
+        for idx in compact_indices:
+            example = source_examples[idx]
+            if idx == random_half_idx:
+                axis, start_fraction = _select_random_half_axis_and_fraction(
+                    {"selector": support_selector, "support_index": idx, "mode": mode}
+                )
+                half = _random_half_support_example(example, axis, start_fraction)
+                if half is not None:
+                    transformed.append(half)
+                    continue
+            summary = _color_row_support_example(example)
+            if summary is not None:
+                transformed.append(summary)
+
+        # Keep the real support adjacent to the query so left truncation preserves it.
+        transformed.append(_copy_support_example(source_examples[full_idx]))
+        return transformed
+
+    keep_real_count = 0
+    transform_source_count: int | None = None
+    base_mode = mode
+    real_prefix_match = re.fullmatch(r"real(\d+)_(.+)", mode)
+    if real_prefix_match:
+        keep_real_count = max(0, int(real_prefix_match.group(1)))
+        base_mode = real_prefix_match.group(2)
+    support_prefix_match = re.fullmatch(r"support(\d+)_(.+)", mode)
+    if support_prefix_match:
+        transform_source_count = max(0, int(support_prefix_match.group(1)))
+        base_mode = support_prefix_match.group(2)
+    transformed: list[dict[str, Any]] = []
+    remaining = list(source_examples)
+    if keep_real_count > 0 and remaining:
+        for example in remaining[:keep_real_count]:
+            transformed.append(_copy_support_example(example))
+        remaining = remaining[keep_real_count:]
+    if transform_source_count is not None:
+        remaining = remaining[:transform_source_count]
+
+    for example in remaining:
+        if base_mode == "color_row":
+            summary = _color_row_support_example(example)
+            if summary is not None:
+                transformed.append(summary)
+        elif base_mode in {"half", "half_left", "half_right"}:
+            if base_mode == "half":
+                side = _select_single_half_side(support_selector)
+            else:
+                side = "left" if base_mode == "half_left" else "right"
+            half = _vertical_half_support_example(example, side)
+            if half is not None:
+                transformed.append(half)
+        elif base_mode == "random_half":
+            axis, start_fraction = _select_random_half_axis_and_fraction(support_selector)
+            half = _random_half_support_example(example, axis, start_fraction)
+            if half is not None:
+                transformed.append(half)
+        elif base_mode == "half_both":
+            for side in ("left", "right"):
+                half = _vertical_half_support_example(example, side)
+                if half is not None:
+                    transformed.append(half)
+        else:
+            return [_copy_support_example(example) for example in source_examples]
+    return transformed
+
+
+def _apply_support_pair_policy(
+    task: dict,
+    max_support_pairs: int | None,
+    support_pair_mode: Any,
+    support_selector: Any = None,
+) -> tuple[dict, int, dict[str, Any]]:
+    """Apply support-pair reduction/summarization before prompt rendering."""
+    mode = _normalize_support_pair_mode(support_pair_mode)
+    effective_mode = _select_effective_support_pair_mode(mode, support_selector)
+    source_examples = _valid_support_examples(task)
+    if mode == "smart_color_row":
+        effective_mode = _select_smart_color_row_mode(source_examples)
+    if effective_mode == "original":
+        limited_task, dropped = _limit_task_support_examples(task, max_support_pairs)
+        return limited_task, dropped, {
+            "mode": mode,
+            "effective_mode": effective_mode,
+            "source_examples": len(source_examples),
+            "final_examples": len(limited_task.get("train", []) or []) if isinstance(limited_task, dict) else 0,
+            "transformed": False,
+        }
+
+    transformed_examples = _build_support_examples_for_mode(source_examples, effective_mode, support_selector)
+    limit = _nonnegative_int_or_none(max_support_pairs)
+    dropped = 0
+    if limit is not None and len(transformed_examples) > limit:
+        dropped = len(transformed_examples) - limit
+        if effective_mode == "full1_color_row_random_half5" and limit > 0:
+            transformed_examples = transformed_examples[: limit - 1] + transformed_examples[-1:]
+        else:
+            transformed_examples = transformed_examples[:limit]
+    reduced_task = dict(task)
+    reduced_task["train"] = transformed_examples
+    return reduced_task, dropped, {
+        "mode": mode,
+        "effective_mode": effective_mode,
+        "source_examples": len(source_examples),
+        "final_examples": len(transformed_examples),
+        "transformed": True,
+    }
+
+
+def _stable_support_group_key(task_key: str, augmentation: dict[str, Any] | None) -> str:
+    signature = _augmentation_replay_signature(augmentation or {})
+    if signature is not None:
+        try:
+            sig_text = json.dumps(signature, sort_keys=True, default=str)
+        except Exception:
+            sig_text = repr(signature)
+    else:
+        try:
+            sig_text = json.dumps(augmentation or {}, sort_keys=True, default=str)
+        except Exception:
+            sig_text = repr(augmentation)
+    return f"{task_key}:{sig_text}"
+
+
+def _support_limit_label(value: int | None) -> str:
+    parsed = _nonnegative_int_or_none(value)
+    return str(parsed) if parsed is not None else "none"
+
+
 def _prepare_prompt_task(
     task: dict,
     *,
@@ -93,6 +566,8 @@ def _prepare_prompt_task(
     format_prompt,
     max_input_tokens: int,
     tokenizer=None,
+    left_truncation: bool = False,
+    left_truncation_stats: dict[str, int] | None = None,
 ) -> tuple[dict, str, str, int, int]:
     """Build a prompt-ready task, trimming NVARC train examples to fit like the original notebook."""
     train_examples = task.get("train", [])
@@ -108,6 +583,25 @@ def _prepare_prompt_task(
     trimmed_examples = 0
 
     if str(prompt_style or "").lower() != "nvarc_chat":
+        if left_truncation and prompt_tokens > max_input_tokens:
+            original_tokens = int(prompt_tokens)
+            formatted_prompt, prompt_tokens, _ = _left_truncate_text_tokens(
+                formatted_prompt,
+                max_input_tokens,
+                tokenizer,
+            )
+            dropped_tokens = max(0, original_tokens - int(prompt_tokens))
+            if dropped_tokens > 0 and left_truncation_stats is not None:
+                left_truncation_stats["prompts"] = int(left_truncation_stats.get("prompts", 0)) + 1
+                left_truncation_stats["tokens"] = int(left_truncation_stats.get("tokens", 0)) + dropped_tokens
+                left_truncation_stats["max_original_tokens"] = max(
+                    int(left_truncation_stats.get("max_original_tokens", 0)),
+                    original_tokens,
+                )
+                left_truncation_stats["max_dropped_tokens"] = max(
+                    int(left_truncation_stats.get("max_dropped_tokens", 0)),
+                    dropped_tokens,
+                )
         return working_task, raw_prompt, formatted_prompt, prompt_tokens, trimmed_examples
 
     # Mirror the NVARC notebook's cut_to_len behavior: drop leading train examples until the prompt fits.
@@ -117,6 +611,26 @@ def _prepare_prompt_task(
         raw_prompt = makeprompt(working_task, style=prompt_style)
         formatted_prompt = format_prompt(raw_prompt)
         prompt_tokens = get_token_count_estimate(formatted_prompt, tokenizer)
+
+    if left_truncation and prompt_tokens > max_input_tokens:
+        original_tokens = int(prompt_tokens)
+        formatted_prompt, prompt_tokens, _ = _left_truncate_text_tokens(
+            formatted_prompt,
+            max_input_tokens,
+            tokenizer,
+        )
+        dropped_tokens = max(0, original_tokens - int(prompt_tokens))
+        if dropped_tokens > 0 and left_truncation_stats is not None:
+            left_truncation_stats["prompts"] = int(left_truncation_stats.get("prompts", 0)) + 1
+            left_truncation_stats["tokens"] = int(left_truncation_stats.get("tokens", 0)) + dropped_tokens
+            left_truncation_stats["max_original_tokens"] = max(
+                int(left_truncation_stats.get("max_original_tokens", 0)),
+                original_tokens,
+            )
+            left_truncation_stats["max_dropped_tokens"] = max(
+                int(left_truncation_stats.get("max_dropped_tokens", 0)),
+                dropped_tokens,
+            )
 
     return working_task, raw_prompt, formatted_prompt, prompt_tokens, trimmed_examples
 
@@ -194,6 +708,174 @@ def _nvarc_transform_task(
         transformed_test.append(transformed_example)
 
     return {"train": transformed_train, "test": transformed_test}
+
+
+_FORWARD_GEOM_FROM_DECODER = {
+    "identity": "identity",
+    "rot270": "rot90",
+    "rot180": "rot180",
+    "rot90": "rot270",
+    "hmirror": "hmirror",
+    "vmirror": "vmirror",
+    "dmirror": "dmirror",
+    "cmirror": "cmirror",
+}
+_REPLAYABLE_AUG_TYPES = {"geometric", "color", "geometric_color"}
+
+
+def _coerce_int_map(mapping: Any) -> dict[int, int]:
+    if not isinstance(mapping, dict):
+        return {}
+    out: dict[int, int] = {}
+    for key, value in mapping.items():
+        try:
+            out[int(key)] = int(value)
+        except Exception:
+            continue
+    return out
+
+
+def _augmentation_replay_signature(desc: dict[str, Any]) -> tuple[Any, ...] | None:
+    if not isinstance(desc, dict):
+        return None
+    aug_type = str(desc.get("type") or "").strip()
+    if aug_type not in _REPLAYABLE_AUG_TYPES:
+        return None
+    geom_name = str(desc.get("geom_name") or "identity")
+    colmap_inv = tuple(sorted(_coerce_int_map(desc.get("colmap_inv", {})).items()))
+    return aug_type, geom_name, colmap_inv
+
+
+def _collect_replayable_augmentation_specs(desc: Any) -> list[dict[str, Any]]:
+    """Return simple reversible transform specs nested in a TTT decoder descriptor."""
+    if not isinstance(desc, dict):
+        return []
+    aug_type = str(desc.get("type") or "").strip()
+    if aug_type in _REPLAYABLE_AUG_TYPES:
+        return [desc]
+    if aug_type == "chain":
+        specs: list[dict[str, Any]] = []
+        for item in desc.get("sequence", []) or []:
+            specs.extend(_collect_replayable_augmentation_specs(item))
+        return specs
+    return []
+
+
+def _append_replayable_ttt_specs(
+    by_task: dict[str, list[dict[str, Any]]],
+    task_key: str,
+    desc: Any,
+    seen: dict[str, set[tuple[Any, ...]]],
+) -> None:
+    for spec in _collect_replayable_augmentation_specs(desc):
+        signature = _augmentation_replay_signature(spec)
+        if signature is None:
+            continue
+        task_seen = seen.setdefault(task_key, set())
+        if signature in task_seen:
+            continue
+        task_seen.add(signature)
+        by_task.setdefault(task_key, []).append(spec)
+
+
+def _forward_color_map_from_decoder(desc: dict[str, Any]) -> dict[int, int]:
+    inverse = _coerce_int_map(desc.get("colmap_inv", {}))
+    return {orig: transformed for transformed, orig in inverse.items()}
+
+
+def _apply_replayable_augmentation_to_grid(grid: list[list[int]], desc: dict[str, Any]) -> list[list[int]]:
+    forward_color = _forward_color_map_from_decoder(desc)
+    if forward_color:
+        transformed = [[forward_color.get(int(value), int(value)) for value in row] for row in grid]
+    else:
+        transformed = [list(row) for row in grid]
+
+    decoder_geom = str(desc.get("geom_name") or "identity")
+    forward_geom = _FORWARD_GEOM_FROM_DECODER.get(decoder_geom, "identity")
+    geom_fn = GEOM_FUNCTIONS.get(forward_geom, GEOM_FUNCTIONS["identity"])
+    return geom_fn(transformed)
+
+
+def _apply_replayable_augmentation_to_task(task: dict[str, Any], desc: dict[str, Any]) -> dict[str, Any] | None:
+    if not isinstance(task, dict):
+        return None
+    if _augmentation_replay_signature(desc) is None:
+        return None
+
+    transformed_train: list[dict[str, Any]] = []
+    for example in list(task.get("train", []) or []):
+        if not isinstance(example, dict):
+            continue
+        transformed_example = dict(example)
+        if is_grid(example.get("input")):
+            transformed_example["input"] = _apply_replayable_augmentation_to_grid(example["input"], desc)
+        if is_grid(example.get("output")):
+            transformed_example["output"] = _apply_replayable_augmentation_to_grid(example["output"], desc)
+        transformed_train.append(transformed_example)
+
+    transformed_test: list[dict[str, Any]] = []
+    for example in list(task.get("test", []) or []):
+        if not isinstance(example, dict):
+            continue
+        transformed_example = dict(example)
+        if is_grid(example.get("input")):
+            transformed_example["input"] = _apply_replayable_augmentation_to_grid(example["input"], desc)
+        if is_grid(example.get("output")):
+            transformed_example["output"] = _apply_replayable_augmentation_to_grid(example["output"], desc)
+        transformed_test.append(transformed_example)
+
+    if not transformed_test:
+        return None
+    return {"train": transformed_train, "test": transformed_test}
+
+
+def _build_matched_ttt_inference_augs(
+    task_key: str,
+    task: dict[str, Any],
+    specs: list[dict[str, Any]],
+    target_count: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    total_target = max(0, int(target_count or 0))
+    stats = {
+        "total_requested": total_target,
+        "successful": 0,
+        "failed": 0,
+        "by_type": {
+            "matched_ttt": {
+                "requested": total_target,
+                "generated": 0,
+                "failed": 0,
+            }
+        },
+    }
+    if total_target <= 0:
+        return [], [], stats
+    replayable = [spec for spec in specs if _augmentation_replay_signature(spec) is not None]
+    if not replayable:
+        stats["failed"] = total_target
+        stats["by_type"]["matched_ttt"]["failed"] = total_target
+        return [], [], stats
+
+    tasks: list[dict[str, Any]] = []
+    decs: list[dict[str, Any]] = []
+    for idx in range(total_target):
+        spec = replayable[idx % len(replayable)]
+        transformed_task = _apply_replayable_augmentation_to_task(task, spec)
+        if transformed_task is None:
+            stats["failed"] += 1
+            stats["by_type"]["matched_ttt"]["failed"] += 1
+            continue
+        dec = dict(spec)
+        dec["colmap_inv"] = _coerce_int_map(dec.get("colmap_inv", {}))
+        dec["matched_ttt_replay"] = True
+        dec["matched_ttt_replay_index"] = int(idx % len(replayable))
+        dec["subkey"] = f"{task_key}.matched_ttt.{idx % len(replayable)}"
+        tasks.append(transformed_task)
+        decs.append(dec)
+
+    stats["successful"] = len(tasks)
+    stats["by_type"]["matched_ttt"]["generated"] = len(tasks)
+    return tasks, decs, stats
 
 
 def _build_nvarc_notebook_inference_augs(
@@ -288,6 +970,7 @@ def _build_nvarc_notebook_ttt_items(
     max_total_tokens: int,
     tokenizer=None,
     variant_count: int | None = None,
+    left_truncation: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     if target_count <= 0 and variant_count is None:
         return [], {
@@ -391,6 +1074,14 @@ def _build_nvarc_notebook_ttt_items(
                     formatted_prompt = format_prompt(raw_prompt)
                     prompt_tokens = get_token_count_estimate(formatted_prompt, tokenizer)
 
+                if left_truncation and prompt_tokens + target_tokens > max_total_tokens:
+                    prompt_budget = max(0, int(max_total_tokens) - int(target_tokens))
+                    formatted_prompt, prompt_tokens, _ = _left_truncate_text_tokens(
+                        formatted_prompt,
+                        prompt_budget,
+                        tokenizer,
+                    )
+
                 stats["generated"] += 1
                 if trimmed_examples > 0:
                     stats["trimmed_prompts"] += 1
@@ -480,21 +1171,65 @@ def make_datasets(
     nvarc_ttt_dataset_mode = "leave_one_out"
     max_ttt_support_pairs: int | None = None
     max_inference_support_pairs: int | None = None
+    ttt_support_pair_mode = "original"
+    inference_support_pair_mode = "original"
+    match_ttt_augmentations = False
+    match_ttt_augmentations_fallback = "none"
+    nvarc_left_truncation = _bool_setting(
+        getattr(config, "NVARC_LEFT_TRUNCATION", os.environ.get("NVARC_LEFT_TRUNCATION")),
+        False,
+    )
     if model_path:
         try:
             model_settings = getattr(config, "MODEL_SETTINGS", {}).get(model_path, {}) or {}
             general_settings = model_settings.get("general", {}) or {}
             training_settings = model_settings.get("training", {}) or {}
             inference_settings = model_settings.get("inference", {}) or {}
-            max_ttt_support_pairs = _positive_int_or_none(
+            nvarc_left_truncation = _bool_setting(
+                general_settings.get(
+                    "left_truncation",
+                    training_settings.get(
+                        "left_truncation",
+                        inference_settings.get("left_truncation", nvarc_left_truncation),
+                    ),
+                ),
+                nvarc_left_truncation,
+            )
+            max_ttt_support_pairs = _nonnegative_int_or_none(
                 training_settings.get("max_support_pairs", general_settings.get("max_support_pairs"))
             )
-            max_inference_support_pairs = _positive_int_or_none(
+            max_inference_support_pairs = _nonnegative_int_or_none(
                 inference_settings.get(
                     "max_support_pairs",
                     general_settings.get("max_support_pairs", max_ttt_support_pairs),
                 )
             )
+            ttt_support_pair_mode = _normalize_support_pair_mode(
+                training_settings.get(
+                    "support_pair_mode",
+                    general_settings.get("support_pair_mode", "original"),
+                )
+            )
+            inference_support_pair_mode = _normalize_support_pair_mode(
+                inference_settings.get(
+                    "support_pair_mode",
+                    general_settings.get("support_pair_mode", ttt_support_pair_mode),
+                )
+            )
+            match_ttt_augmentations = _bool_setting(
+                inference_settings.get(
+                    "match_ttt_augmentations",
+                    inference_settings.get("airv_match_ttt_augmentations", False),
+                ),
+                False,
+            )
+            match_ttt_augmentations_fallback = str(
+                inference_settings.get(
+                    "match_ttt_augmentations_fallback",
+                    inference_settings.get("airv_match_ttt_augmentations_fallback", "none"),
+                )
+                or "none"
+            ).strip().lower()
             prompt_settings = general_settings.get("prompt_settings") or {}
             prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
             prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or prompt_general_prefix)
@@ -523,6 +1258,10 @@ def make_datasets(
             prompt_style = "legacy"
             max_ttt_support_pairs = None
             max_inference_support_pairs = None
+            ttt_support_pair_mode = "original"
+            inference_support_pair_mode = "original"
+            match_ttt_augmentations = False
+            match_ttt_augmentations_fallback = "none"
 
     def _count_valid_nvarc_train_examples(task: dict[str, Any] | None) -> int:
         if not isinstance(task, dict):
@@ -564,6 +1303,11 @@ def make_datasets(
     if enable_token_filtering and model_path and not model_path.startswith("local-dummy"):
         try:
             tokenizer = AutoTokenizer.from_pretrained(model_path)
+            configure_tokenizer_context_limits(
+                tokenizer,
+                max_input_length=max_input_tokens,
+                max_target_length=max_target_tokens,
+            )
             debug_print(f"Loaded tokenizer for token filtering: {model_path}")
         except Exception as e:
             debug_print(f"Could not load tokenizer for {model_path}: {e}. Using word-count estimation.")
@@ -582,6 +1326,44 @@ def make_datasets(
     ttt_support_limited_examples = 0
     inference_support_limited_prompts = 0
     inference_support_limited_examples = 0
+    ttt_support_transformed_prompts = 0
+    ttt_support_transformed_examples = 0
+    inference_support_transformed_prompts = 0
+    inference_support_transformed_examples = 0
+    ttt_support_effective_modes: dict[str, dict[str, int]] = {}
+    inference_support_effective_modes: dict[str, dict[str, int]] = {}
+    ttt_left_truncation_stats = {
+        "prompts": 0,
+        "tokens": 0,
+        "max_original_tokens": 0,
+        "max_dropped_tokens": 0,
+    }
+    inference_left_truncation_stats = {
+        "prompts": 0,
+        "tokens": 0,
+        "max_original_tokens": 0,
+        "max_dropped_tokens": 0,
+    }
+
+    def _record_support_policy(target: str, info: dict[str, Any]) -> None:
+        effective_mode = str(info.get("effective_mode") or info.get("mode") or "unknown")
+        bucket = ttt_support_effective_modes if target == "ttt" else inference_support_effective_modes
+        entry = bucket.setdefault(effective_mode, {"prompts": 0, "source_examples": 0, "final_examples": 0})
+        entry["prompts"] += 1
+        entry["source_examples"] += int(info.get("source_examples", 0) or 0)
+        entry["final_examples"] += int(info.get("final_examples", 0) or 0)
+
+    def _format_support_policy_breakdown(counts: dict[str, dict[str, int]]) -> str:
+        if not counts:
+            return "none"
+        parts: list[str] = []
+        for mode in sorted(counts):
+            entry = counts[mode]
+            parts.append(
+                f"{mode}: {entry['prompts']} prompt(s), "
+                f"{entry['final_examples']} final/{entry['source_examples']} source support example(s)"
+            )
+        return "; ".join(parts)
 
     deduplicate_ttt_keys = bool(training_settings.get("deduplicate_ttt_keys", True))
     if deduplicate_ttt_keys:
@@ -605,6 +1387,8 @@ def make_datasets(
         "failed_augmentations": 0,
         "augmentation_type_breakdown": {},
     }
+    ttt_replay_specs_by_task: dict[str, list[dict[str, Any]]] = {}
+    ttt_replay_signatures_by_task: dict[str, set[tuple[Any, ...]]] = {}
     sampler_settings = PowerSamplingSettings.from_config(power_sampling_cfg)
     power_sampler_ttt: PowerSampler | None = None
     power_sampler_inference: PowerSampler | None = None
@@ -698,6 +1482,7 @@ def make_datasets(
                         format_prompt=_format_prompt,
                         max_total_tokens=max_input_tokens + max_target_tokens,
                         tokenizer=tokenizer,
+                        left_truncation=nvarc_left_truncation,
                     )
                     ttt_total_generated += int(nvarc_stats.get("generated", 0))
                     ttt_filtered_prompt += int(nvarc_stats.get("filtered_prompt", 0))
@@ -706,6 +1491,13 @@ def make_datasets(
                     ttt_trimmed_examples += int(nvarc_stats.get("trimmed_examples", 0))
                     if nvarc_items:
                         ttt_items.extend(nvarc_items)
+                        for item in nvarc_items:
+                            _append_replayable_ttt_specs(
+                                ttt_replay_specs_by_task,
+                                task_key,
+                                item.get("augmentation"),
+                                ttt_replay_signatures_by_task,
+                            )
                         pbar.update(len(nvarc_items))
             else:
                 max_passes = max(10, (target_ttt // max(1, len(ttt_keys) if ttt_keys else 1)) + 20)
@@ -772,13 +1564,32 @@ def make_datasets(
                                 "train": remaining_examples_for_prompt,
                                 "test": [{"input": held_out_example["input"]}],
                             }
-                            prompt_gen_task_dict, dropped_support_examples = _limit_task_support_examples(
+                            aug_info = aug_decoder_descriptions[0] if aug_decoder_descriptions else {}
+                            (
+                                prompt_gen_task_dict,
+                                dropped_support_examples,
+                                support_policy_info,
+                            ) = _apply_support_pair_policy(
                                 prompt_gen_task_dict,
                                 max_ttt_support_pairs,
+                                ttt_support_pair_mode,
+                                {
+                                    "kind": "ttt",
+                                    "task_key": task_key,
+                                    "loo_index": loo_idx,
+                                    "augmentation_signature": _augmentation_replay_signature(aug_info),
+                                    "augmentation": aug_info,
+                                },
                             )
+                            _record_support_policy("ttt", support_policy_info)
                             if dropped_support_examples > 0:
                                 ttt_support_limited_prompts += 1
                                 ttt_support_limited_examples += dropped_support_examples
+                            if support_policy_info.get("transformed"):
+                                ttt_support_transformed_prompts += 1
+                                ttt_support_transformed_examples += int(
+                                    support_policy_info.get("final_examples", 0) or 0
+                                )
 
                             (
                                 prompt_gen_task_dict,
@@ -792,6 +1603,8 @@ def make_datasets(
                                 format_prompt=_format_prompt,
                                 max_input_tokens=max_input_tokens,
                                 tokenizer=tokenizer,
+                                left_truncation=nvarc_left_truncation,
+                                left_truncation_stats=ttt_left_truncation_stats,
                             )
                             if trimmed_examples > 0:
                                 ttt_trimmed_prompts += 1
@@ -819,6 +1632,8 @@ def make_datasets(
                                 target_str = "\n".join(rows)
                             elif prompt_style == "nvarc_chat":
                                 target_str = f"{grid_to_nvarc_string(held_out_example['output'])}<|im_end|>"
+                            elif prompt_style == "digits_holdout":
+                                target_str = grid_to_nvarc_string(held_out_example["output"])
                             else:
                                 target_str = (
                                     " "
@@ -849,9 +1664,6 @@ def make_datasets(
                                     )
                                     continue
 
-                            # Get augmentation info for this TTT item
-                            aug_info = aug_decoder_descriptions[0] if aug_decoder_descriptions else {}
-
                             # Convert any integer keys to strings for PyArrow compatibility
                             def convert_int_keys_to_strings(obj):
                                 if isinstance(obj, dict):
@@ -862,6 +1674,13 @@ def make_datasets(
                                     return obj
 
                             aug_info_cleaned = convert_int_keys_to_strings(aug_info)
+                            ttt_group_key = _stable_support_group_key(task_key, aug_info_cleaned)
+                            _append_replayable_ttt_specs(
+                                ttt_replay_specs_by_task,
+                                task_key,
+                                aug_info_cleaned,
+                                ttt_replay_signatures_by_task,
+                            )
 
                             ttt_items.append(
                                 {
@@ -870,6 +1689,7 @@ def make_datasets(
                                     "task_key": task_key,
                                     "prompt_task": prompt_gen_task_dict,
                                     "augmentation": aug_info_cleaned,
+                                    "ttt_group_key": ttt_group_key,
                                 }
                             )
                             items_generated_this_pass += 1
@@ -900,13 +1720,27 @@ def make_datasets(
                 original_task = train_data.get(task_key)
                 if original_task is None:
                     continue
-                prompt_task, dropped_support_examples = _limit_task_support_examples(
+                (
+                    prompt_task,
+                    dropped_support_examples,
+                    support_policy_info,
+                ) = _apply_support_pair_policy(
                     original_task,
                     max_inference_support_pairs,
+                    inference_support_pair_mode,
+                    {
+                        "kind": "inference",
+                        "task_key": task_key,
+                        "augmentation_signature": None,
+                    },
                 )
+                _record_support_policy("inference", support_policy_info)
                 if dropped_support_examples > 0:
                     inference_support_limited_prompts += 1
                     inference_support_limited_examples += dropped_support_examples
+                if support_policy_info.get("transformed"):
+                    inference_support_transformed_prompts += 1
+                    inference_support_transformed_examples += int(support_policy_info.get("final_examples", 0) or 0)
 
                 # Create the prompt string for filtering
                 (
@@ -921,6 +1755,8 @@ def make_datasets(
                     format_prompt=_format_prompt,
                     max_input_tokens=max_input_tokens,
                     tokenizer=tokenizer,
+                    left_truncation=nvarc_left_truncation,
+                    left_truncation_stats=inference_left_truncation_stats,
                 )
                 inference_total_generated += 1  # Count before filtering
                 if trimmed_examples > 0:
@@ -968,6 +1804,15 @@ def make_datasets(
                     )
             else:
                 print(f"  AIRV enabled: Generating augmented inference data (target: {target_inference} augmentations)...")
+            if match_ttt_augmentations:
+                replay_task_count = sum(1 for task_key in keys if ttt_replay_specs_by_task.get(task_key))
+                replay_spec_count = sum(len(specs) for specs in ttt_replay_specs_by_task.values())
+                print(
+                    "  AIRV matched-TTT mode: "
+                    f"{replay_spec_count} replayable TTT augmentation spec(s) across "
+                    f"{replay_task_count}/{len(keys)} task key(s); "
+                    f"fallback={match_ttt_augmentations_fallback}"
+                )
             num_tasks = len(keys)
             if num_tasks == 0:
                 print("  No tasks available for AIRV augmentation.")
@@ -1019,7 +1864,29 @@ def make_datasets(
                         for k in keys
                         if k in train_data
                     ]
-                    if prompt_style == "nvarc_chat" and len(list(original_task.get("test", []) or [])) == 1:
+                    matched_specs = ttt_replay_specs_by_task.get(task_key, []) if match_ttt_augmentations else []
+                    if matched_specs:
+                        augmented_task_dicts_list, decoder_descs_list, inf_aug_stats = _build_matched_ttt_inference_augs(
+                            task_key,
+                            original_task,
+                            matched_specs,
+                            augs_for_this_task,
+                        )
+                    elif match_ttt_augmentations and match_ttt_augmentations_fallback not in {"normal", "fresh"}:
+                        augmented_task_dicts_list, decoder_descs_list = [], []
+                        inf_aug_stats = {
+                            "total_requested": augs_for_this_task,
+                            "successful": 0,
+                            "failed": augs_for_this_task,
+                            "by_type": {
+                                "matched_ttt_missing": {
+                                    "requested": augs_for_this_task,
+                                    "generated": 0,
+                                    "failed": augs_for_this_task,
+                                }
+                            },
+                        }
+                    elif prompt_style == "nvarc_chat" and len(list(original_task.get("test", []) or [])) == 1:
                         augmented_task_dicts_list, decoder_descs_list = _build_nvarc_notebook_inference_augs(
                             task_key,
                             original_task,
@@ -1068,13 +1935,31 @@ def make_datasets(
                         for aug_idx_loop, (aug, dec) in enumerate(
                             zip(augmented_task_dicts_list, decoder_descs_list, strict=False)
                         ):
-                            aug, dropped_support_examples = _limit_task_support_examples(
+                            (
+                                aug,
+                                dropped_support_examples,
+                                support_policy_info,
+                            ) = _apply_support_pair_policy(
                                 aug,
                                 max_inference_support_pairs,
+                                inference_support_pair_mode,
+                                {
+                                    "kind": "inference",
+                                    "task_key": task_key,
+                                    "augmentation_signature": _augmentation_replay_signature(dec),
+                                    "augmentation": dec,
+                                    "augmentation_index": aug_idx_loop,
+                                },
                             )
+                            _record_support_policy("inference", support_policy_info)
                             if dropped_support_examples > 0:
                                 inference_support_limited_prompts += 1
                                 inference_support_limited_examples += dropped_support_examples
+                            if support_policy_info.get("transformed"):
+                                inference_support_transformed_prompts += 1
+                                inference_support_transformed_examples += int(
+                                    support_policy_info.get("final_examples", 0) or 0
+                                )
                             (
                                 trimmed_aug,
                                 raw_prompt,
@@ -1087,6 +1972,8 @@ def make_datasets(
                                 format_prompt=_format_prompt,
                                 max_input_tokens=max_input_tokens,
                                 tokenizer=tokenizer,
+                                left_truncation=nvarc_left_truncation,
+                                left_truncation_stats=inference_left_truncation_stats,
                             )
                             inference_total_generated += 1
                             if trimmed_examples > 0:
@@ -1195,6 +2082,19 @@ def make_datasets(
         else:
             print(f"Inference Generation: {num_inference_augs} items generated (token filtering disabled)")
 
+    if nvarc_left_truncation:
+        print(
+            "Left Truncation: "
+            f"TTT {int(ttt_left_truncation_stats.get('prompts', 0))} prompt(s), "
+            f"{int(ttt_left_truncation_stats.get('tokens', 0))} token(s) dropped, "
+            f"max pre={int(ttt_left_truncation_stats.get('max_original_tokens', 0))}, "
+            f"max drop={int(ttt_left_truncation_stats.get('max_dropped_tokens', 0))}; "
+            f"Inference {int(inference_left_truncation_stats.get('prompts', 0))} prompt(s), "
+            f"{int(inference_left_truncation_stats.get('tokens', 0))} token(s) dropped, "
+            f"max pre={int(inference_left_truncation_stats.get('max_original_tokens', 0))}, "
+            f"max drop={int(inference_left_truncation_stats.get('max_dropped_tokens', 0))}"
+        )
+
     if ttt_trimmed_prompts > 0 or inference_trimmed_prompts > 0:
         print(
             "NVARC Prompt Trimming: "
@@ -1205,23 +2105,38 @@ def make_datasets(
     if (
         max_ttt_support_pairs is not None
         or max_inference_support_pairs is not None
+        or ttt_support_pair_mode != "original"
+        or inference_support_pair_mode != "original"
         or ttt_support_limited_prompts > 0
         or inference_support_limited_prompts > 0
     ):
         print(
             "Support Pair Limiting: "
-            f"TTT max={max_ttt_support_pairs or 'none'}, "
+            f"TTT max={_support_limit_label(max_ttt_support_pairs)}, "
             f"{ttt_support_limited_prompts} prompt(s), {ttt_support_limited_examples} train example(s) dropped; "
-            f"Inference max={max_inference_support_pairs or 'none'}, "
+            f"Inference max={_support_limit_label(max_inference_support_pairs)}, "
             f"{inference_support_limited_prompts} prompt(s), "
             f"{inference_support_limited_examples} train example(s) dropped"
         )
+        if ttt_support_pair_mode != "original" or inference_support_pair_mode != "original":
+            print(
+                "Support Pair Mode: "
+                f"TTT mode={ttt_support_pair_mode}, "
+                f"{ttt_support_transformed_prompts} prompt(s), "
+                f"{ttt_support_transformed_examples} final support example(s); "
+                f"Inference mode={inference_support_pair_mode}, "
+                f"{inference_support_transformed_prompts} prompt(s), "
+                f"{inference_support_transformed_examples} final support example(s)"
+            )
+            print(
+                "Support Pair Effective Modes: "
+                f"TTT [{_format_support_policy_breakdown(ttt_support_effective_modes)}]; "
+                f"Inference [{_format_support_policy_breakdown(inference_support_effective_modes)}]"
+            )
 
     from .config import DEBUG_MODE  # Re-import to ensure it's up-to-date
 
     if DEBUG_MODE and ttt_items:
-        import os
-
         import pandas as pd
 
         # Handle both old tuple format and new dict format for debug output
@@ -1240,8 +2155,6 @@ def make_datasets(
         print(f"[DEBUG] TTT dataset written to {ttt_csv_path} ({len(ttt_data)} items)")
 
     if DEBUG_MODE and inference_data_dict:
-        import os
-
         import pandas as pd
 
         inference_debug_data = []
@@ -1306,6 +2219,8 @@ def prep_ttt_dataset(ttt_items: list[dict], test_size: float):
             dataset_dict["task_key"] = [item.get("task_key", "") for item in ttt_items]
         if any("augmentation" in item for item in ttt_items):
             dataset_dict["augmentation"] = [item.get("augmentation") for item in ttt_items]
+        if any("ttt_group_key" in item for item in ttt_items):
+            dataset_dict["ttt_group_key"] = [str(item.get("ttt_group_key", "")) for item in ttt_items]
     else:
         # Legacy tuple format
         dataset_dict = {"prompt": [item[0] for item in ttt_items], "correct_answer": [item[1] for item in ttt_items]}

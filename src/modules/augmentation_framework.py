@@ -85,8 +85,21 @@ def _deepcopy_grid(g: list[list[int]]) -> list[list[int]]:
     return [row[:] for row in g] if g else g
 
 
+def _coerce_color_map(cmap: Any) -> dict[int, int]:
+    if not isinstance(cmap, dict):
+        return {}
+    out: dict[int, int] = {}
+    for key, value in cmap.items():
+        try:
+            out[int(key)] = int(value)
+        except Exception:
+            continue
+    return out
+
+
 def _map_grid_colors(g: list[list[int]], cmap: dict[int, int]) -> list[list[int]]:
-    return [[cmap.get(v, v) for v in row] for row in g]
+    normalized = _coerce_color_map(cmap)
+    return [[normalized.get(int(v), int(v)) for v in row] for row in g]
 
 
 def _dominant_color(g: list[list[int]]) -> int:

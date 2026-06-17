@@ -52,6 +52,7 @@ import torch  # noqa: E402
 import torch.nn as nn  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 from torch.optim import AdamW  # noqa: E402
+from torch.utils.data import DataLoader, Sampler  # noqa: E402
 from transformers import (  # noqa: E402
     AutoConfig,
     AutoModel,
@@ -109,11 +110,15 @@ try:
         token_loss_weights as _token_weights,
         token_poly_focal_loss as _token_poly_focal_loss,
     )
+    from .nextlat import NextLatDynamics, nextlat_seq2seq_loss
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target, set_default_output_label
     from .quantization_utils import build_bitsandbytes_kwargs
     from .hf_compat import (
         allow_unsafe_torch_load_for_trusted_local_path,
+        apply_seq2seq_decoder_label_prep_compat,
         apply_t5gemma_config_patch,
+        call_prepare_decoder_input_ids_from_labels,
+        configure_tokenizer_context_limits,
         load_auto_tokenizer_with_local_fallback,
         load_seq2seq_model_with_local_bin_fallback,
         suppress_hf_progress_bars,
@@ -150,9 +155,15 @@ except Exception:
     _token_focal_loss = _losses.token_focal_loss
     _token_weights = _losses.token_loss_weights
     _token_poly_focal_loss = _losses.token_poly_focal_loss
+    _nextlat = import_module(f"{package_name}.nextlat")
+    NextLatDynamics = _nextlat.NextLatDynamics
+    nextlat_seq2seq_loss = _nextlat.nextlat_seq2seq_loss
     _hf_compat = import_module(f"{package_name}.hf_compat")
     allow_unsafe_torch_load_for_trusted_local_path = _hf_compat.allow_unsafe_torch_load_for_trusted_local_path
     apply_t5gemma_config_patch = _hf_compat.apply_t5gemma_config_patch
+    apply_seq2seq_decoder_label_prep_compat = _hf_compat.apply_seq2seq_decoder_label_prep_compat
+    call_prepare_decoder_input_ids_from_labels = _hf_compat.call_prepare_decoder_input_ids_from_labels
+    configure_tokenizer_context_limits = _hf_compat.configure_tokenizer_context_limits
     load_auto_tokenizer_with_local_fallback = _hf_compat.load_auto_tokenizer_with_local_fallback
     load_seq2seq_model_with_local_bin_fallback = _hf_compat.load_seq2seq_model_with_local_bin_fallback
     suppress_hf_progress_bars = _hf_compat.suppress_hf_progress_bars
@@ -1103,6 +1114,76 @@ class StochasticWeightPerturbationMixin:
             self._swp_last_applied_step = step
 
 
+class _GroupedBatchSampler(Sampler[list[int]]):
+    """Yield batches that do not mix TTT augmentation groups."""
+
+    def __init__(
+        self,
+        group_keys: list[str],
+        *,
+        batch_size: int,
+        seed: int = 42,
+        drop_last: bool = False,
+        keep_group_chunks_adjacent: bool = False,
+    ) -> None:
+        self.group_keys = [str(key or "") for key in group_keys]
+        self.batch_size = max(1, int(batch_size or 1))
+        self.seed = int(seed or 0)
+        self.drop_last = bool(drop_last)
+        self.keep_group_chunks_adjacent = bool(keep_group_chunks_adjacent)
+        self.epoch = 0
+        self._length = self._compute_length()
+
+    def _compute_length(self) -> int:
+        counts: dict[str, int] = {}
+        for key in self.group_keys:
+            counts[key] = counts.get(key, 0) + 1
+        total = 0
+        for count in counts.values():
+            if self.drop_last:
+                total += count // self.batch_size
+            else:
+                total += math.ceil(count / self.batch_size)
+        return total
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = int(epoch or 0)
+
+    def __iter__(self):
+        rng = random.Random(self.seed + self.epoch)
+        groups: dict[str, list[int]] = {}
+        for idx, key in enumerate(self.group_keys):
+            groups.setdefault(key, []).append(idx)
+
+        batches: list[list[int]] = []
+        grouped_batches: list[list[list[int]]] = []
+        group_items = list(groups.items())
+        rng.shuffle(group_items)
+        for _key, indices in group_items:
+            rng.shuffle(indices)
+            group_batches: list[list[int]] = []
+            for start in range(0, len(indices), self.batch_size):
+                batch = indices[start : start + self.batch_size]
+                if self.drop_last and len(batch) < self.batch_size:
+                    continue
+                if batch:
+                    group_batches.append(batch)
+            if self.keep_group_chunks_adjacent:
+                if group_batches:
+                    grouped_batches.append(group_batches)
+            else:
+                batches.extend(group_batches)
+        if self.keep_group_chunks_adjacent:
+            rng.shuffle(grouped_batches)
+            batches = [batch for group_batch in grouped_batches for batch in group_batch]
+        else:
+            rng.shuffle(batches)
+        yield from batches
+
+    def __len__(self) -> int:
+        return self._length
+
+
 class EnhancedSeq2SeqTrainer(
     StochasticWeightPerturbationMixin, TokenLoggingMixin, RefineMetricsMixin, Seq2SeqTrainer
 ):
@@ -1117,6 +1198,12 @@ class EnhancedSeq2SeqTrainer(
         latent_mixup_prob=0.5,
         latent_mixup_min_lambda=0.0,
         latent_mixup_max_lambda=1.0,
+        nextlat_enabled=False,
+        nextlat_horizon=1,
+        nextlat_lambda_h=0.25,
+        nextlat_use_kl=False,
+        nextlat_lambda_kl=0.0,
+        nextlat_kl_temperature=1.0,
         use_swp=False,
         swp_scale=0.0,
         swp_step_interval=1,
@@ -1139,6 +1226,9 @@ class EnhancedSeq2SeqTrainer(
         muon_momentum=0.95,
         muon_exclude_keywords: Iterable[str] | str | None = None,
         trm_lr_mult: float | None = None,
+        ttt_grouped_batching=False,
+        ttt_group_chunks_adjacent=False,
+        ttt_group_keys: list[str] | None = None,
         **kw,
     ):
         super().__init__(**kw)
@@ -1157,6 +1247,12 @@ class EnhancedSeq2SeqTrainer(
                 self.latent_mixup_max_lambda,
                 self.latent_mixup_min_lambda,
             )
+        self.nextlat_enabled = bool(nextlat_enabled)
+        self.nextlat_horizon = max(1, int(nextlat_horizon or 1))
+        self.nextlat_lambda_h = float(nextlat_lambda_h)
+        self.nextlat_use_kl = bool(nextlat_use_kl)
+        self.nextlat_lambda_kl = float(nextlat_lambda_kl)
+        self.nextlat_kl_temperature = float(nextlat_kl_temperature or 1.0)
         self.loss_variant = (loss_variant or "standard").lower()
         self.focal_gamma = float(focal_gamma)
         self.focal_alpha = None if focal_alpha is None else float(focal_alpha)
@@ -1175,10 +1271,71 @@ class EnhancedSeq2SeqTrainer(
         self.muon_momentum = float(muon_momentum)
         self.muon_exclude_keywords = _normalize_muon_exclusions(muon_exclude_keywords)
         self.trm_lr_mult = float(trm_lr_mult) if trm_lr_mult is not None else 1.0
+        self.ttt_grouped_batching = bool(ttt_grouped_batching)
+        self.ttt_group_chunks_adjacent = bool(ttt_group_chunks_adjacent)
+        self.ttt_group_keys = [str(key or "") for key in (ttt_group_keys or [])]
         self.initial_lr = float(self.args.learning_rate)
         self._init_token_logging()
         self._reset_runtime_stats()
         self._reset_mixup_stats()
+        self._reset_nextlat_stats()
+
+    def get_train_dataloader(self):
+        if not self.ttt_grouped_batching:
+            return super().get_train_dataloader()
+        try:
+            world_size = int(getattr(self.accelerator, "num_processes", 1) or 1)
+        except Exception:
+            world_size = 1
+        if world_size > 1:
+            print(
+                "[TTT grouped batching] Disabled for distributed training "
+                f"(world_size={world_size}); using default Trainer distributed sampler.",
+                flush=True,
+            )
+            return super().get_train_dataloader()
+        if self.train_dataset is None:
+            raise ValueError("Trainer: training requires a train_dataset.")
+        try:
+            dataset_len = len(self.train_dataset)
+        except Exception:
+            dataset_len = 0
+        if not self.ttt_group_keys or len(self.ttt_group_keys) != dataset_len:
+            print(
+                "[TTT grouped batching] Missing or misaligned group keys; using default Trainer sampler.",
+                flush=True,
+            )
+            return super().get_train_dataloader()
+
+        batch_size = int(getattr(self, "_train_batch_size", 0) or self.args.per_device_train_batch_size or 1)
+        batch_sampler = _GroupedBatchSampler(
+            self.ttt_group_keys,
+            batch_size=batch_size,
+            seed=int(getattr(self.args, "seed", 42) or 42),
+            drop_last=bool(getattr(self.args, "dataloader_drop_last", False)),
+            keep_group_chunks_adjacent=self.ttt_group_chunks_adjacent,
+        )
+        unique_groups = len(set(self.ttt_group_keys))
+        print(
+            "[TTT grouped batching] "
+            f"groups={unique_groups} examples={dataset_len} batch_size={batch_size} "
+            f"batches={len(batch_sampler)} chunks_adjacent={self.ttt_group_chunks_adjacent}",
+            flush=True,
+        )
+        dataloader_params: dict[str, Any] = {
+            "batch_sampler": batch_sampler,
+            "collate_fn": self.data_collator,
+            "num_workers": int(getattr(self.args, "dataloader_num_workers", 0) or 0),
+            "pin_memory": bool(getattr(self.args, "dataloader_pin_memory", False)),
+        }
+        if dataloader_params["num_workers"] > 0:
+            dataloader_params["persistent_workers"] = bool(
+                getattr(self.args, "dataloader_persistent_workers", False)
+            )
+            prefetch_factor = getattr(self.args, "dataloader_prefetch_factor", None)
+            if prefetch_factor is not None:
+                dataloader_params["prefetch_factor"] = prefetch_factor
+        return self.accelerator.prepare(DataLoader(self.train_dataset, **dataloader_params))
 
     def _get_scaled_focal_gamma(self) -> float:
         current_lr = self.optimizer.param_groups[0]["lr"] if self.optimizer else self.initial_lr
@@ -1258,6 +1415,42 @@ class EnhancedSeq2SeqTrainer(
             if val > 0:
                 logs[f"mixup_{key}"] = val
         self._reset_mixup_stats()
+        return logs
+
+    def _reset_nextlat_stats(self) -> None:
+        self._nextlat_stats = {
+            "batches": 0,
+            "valid_transitions": 0,
+            "h_loss_sum": 0.0,
+            "kl_loss_sum": 0.0,
+            "lambda_h": float(getattr(self, "nextlat_lambda_h", 0.0) or 0.0),
+            "lambda_kl": float(getattr(self, "nextlat_lambda_kl", 0.0) or 0.0),
+        }
+
+    def _record_nextlat_stats(self, h_loss: torch.Tensor, kl_loss: torch.Tensor, valid_transitions: int) -> None:
+        stats = getattr(self, "_nextlat_stats", None)
+        if not isinstance(stats, dict):
+            self._reset_nextlat_stats()
+            stats = self._nextlat_stats
+        stats["batches"] = int(stats.get("batches", 0)) + 1
+        stats["valid_transitions"] = int(stats.get("valid_transitions", 0)) + int(valid_transitions or 0)
+        stats["h_loss_sum"] = float(stats.get("h_loss_sum", 0.0)) + float(h_loss.detach().float().item())
+        stats["kl_loss_sum"] = float(stats.get("kl_loss_sum", 0.0)) + float(kl_loss.detach().float().item())
+
+    def _augment_logs_with_nextlat_stats(self, logs: dict[str, Any]) -> dict[str, Any]:
+        stats = getattr(self, "_nextlat_stats", None)
+        if not isinstance(stats, dict) or int(stats.get("batches", 0) or 0) <= 0:
+            return logs
+        batches = max(1, int(stats.get("batches", 0) or 0))
+        logs = dict(logs)
+        logs["nextlat_batches"] = batches
+        logs["nextlat_valid_transitions"] = int(stats.get("valid_transitions", 0) or 0)
+        logs["nextlat_h_loss"] = float(stats.get("h_loss_sum", 0.0) or 0.0) / batches
+        if bool(getattr(self, "nextlat_use_kl", False)):
+            logs["nextlat_kl_loss"] = float(stats.get("kl_loss_sum", 0.0) or 0.0) / batches
+        logs["nextlat_lambda_h"] = float(getattr(self, "nextlat_lambda_h", 0.0) or 0.0)
+        logs["nextlat_lambda_kl"] = float(getattr(self, "nextlat_lambda_kl", 0.0) or 0.0)
+        self._reset_nextlat_stats()
         return logs
 
     def _maybe_latent_mixup_loss(self, model, base_model, inputs, return_outputs):
@@ -1344,11 +1537,9 @@ class EnhancedSeq2SeqTrainer(
 
         decoder_input_ids = inputs.get("decoder_input_ids")
         if decoder_input_ids is None:
-            prepare_ids = getattr(base_model, "prepare_decoder_input_ids_from_labels", None)
-            if callable(prepare_ids):
-                with torch.no_grad():
-                    decoder_input_ids = prepare_ids(labels=labels)
-            else:
+            with torch.no_grad():
+                decoder_input_ids = call_prepare_decoder_input_ids_from_labels(base_model, labels)
+            if decoder_input_ids is None:
                 shift = getattr(base_model, "_shift_right", None)
                 if callable(shift):
                     decoder_input_ids = shift(labels)
@@ -1357,13 +1548,12 @@ class EnhancedSeq2SeqTrainer(
             return None
 
         labels_perm = labels[perm]
-        prepare_ids = getattr(base_model, "prepare_decoder_input_ids_from_labels", None)
-        if callable(prepare_ids):
-            with torch.no_grad():
-                decoder_input_ids_perm = prepare_ids(labels=labels_perm)
-        else:
+        with torch.no_grad():
+            decoder_input_ids_perm = call_prepare_decoder_input_ids_from_labels(base_model, labels_perm)
+        if decoder_input_ids_perm is None:
             shift = getattr(base_model, "_shift_right", None)
-            decoder_input_ids_perm = shift(labels_perm) if callable(shift) else None
+            if callable(shift):
+                decoder_input_ids_perm = shift(labels_perm)
         if decoder_input_ids_perm is None:
             self._mixup_bump("skip_invalid")
             return None
@@ -1461,24 +1651,28 @@ class EnhancedSeq2SeqTrainer(
         self._mixup_bump("applied")
         return loss
 
-    def _compute_standard_loss(self, model, base_model, inputs, return_outputs):
-        keep = {k: v for k, v in inputs.items() if k in {"input_ids", "attention_mask", "labels", "decoder_input_ids"}}
+    def _prepare_seq2seq_keep_inputs(self, base_model, inputs):
+        keep = {
+            k: v
+            for k, v in inputs.items()
+            if k in {"input_ids", "attention_mask", "labels", "decoder_input_ids", "decoder_attention_mask"}
+        }
         labels = keep.get("labels")
         if "decoder_input_ids" not in keep and labels is not None:
-            prepare_ids = getattr(base_model, "prepare_decoder_input_ids_from_labels", None)
-            if callable(prepare_ids):
-                with torch.no_grad():
-                    keep["decoder_input_ids"] = prepare_ids(labels=labels)
-            else:
+            with torch.no_grad():
+                keep["decoder_input_ids"] = call_prepare_decoder_input_ids_from_labels(base_model, labels)
+            if keep.get("decoder_input_ids") is None:
                 shift = getattr(base_model, "_shift_right", None)
                 if callable(shift):
                     keep["decoder_input_ids"] = shift(labels)
-        out = model(**{k: v for k, v in keep.items() if k != "labels"})
+        return keep
+
+    def _compute_seq2seq_loss_from_outputs(self, model, inputs, out, labels, return_outputs):
+        if labels is None:
+            return None
         logits = out.logits
         if not torch.isfinite(logits).all():
             raise FloatingPointError("Non-finite logits encountered during seq2seq loss computation.")
-        if labels is None:
-            return super().compute_loss(model, keep, return_outputs)
         preds = logits.argmax(dim=-1)
         proc = getattr(self, "processing_class", None) or getattr(self, "_tokenizer", None) or self.__dict__.get(
             "tokenizer"
@@ -1535,6 +1729,61 @@ class EnhancedSeq2SeqTrainer(
             out.loss = loss
             return (loss, out)
         return loss
+
+    def _compute_nextlat_seq2seq_loss(self, model, base_model, inputs, return_outputs):
+        if not getattr(self, "nextlat_enabled", False):
+            return None
+        keep = self._prepare_seq2seq_keep_inputs(base_model, inputs)
+        labels = keep.get("labels")
+        decoder_input_ids = keep.get("decoder_input_ids")
+        if labels is None or decoder_input_ids is None:
+            return None
+
+        forward_inputs = {k: v for k, v in keep.items() if k != "labels"}
+        out = model(
+            **forward_inputs,
+            output_hidden_states=True,
+            use_cache=False,
+            return_dict=True,
+        )
+        base_result = self._compute_seq2seq_loss_from_outputs(model, inputs, out, labels, return_outputs=False)
+        if base_result is None:
+            return None
+
+        dynamics = getattr(base_model, "nextlat_dynamics", None)
+        if not isinstance(dynamics, NextLatDynamics):
+            raise ValueError("NextLat is enabled, but model.nextlat_dynamics is not attached.")
+        nextlat = nextlat_seq2seq_loss(
+            model=base_model,
+            dynamics=dynamics,
+            outputs=out,
+            decoder_input_ids=decoder_input_ids,
+            labels=labels,
+            decoder_attention_mask=keep.get("decoder_attention_mask"),
+            horizon=self.nextlat_horizon,
+            use_kl=bool(self.nextlat_use_kl and self.nextlat_lambda_kl != 0.0),
+            kl_temperature=self.nextlat_kl_temperature,
+        )
+        loss = (
+            base_result
+            + float(self.nextlat_lambda_h) * nextlat.h_loss
+            + float(self.nextlat_lambda_kl) * nextlat.kl_loss
+        )
+        if model.training:
+            with suppress(Exception):
+                self._record_nextlat_stats(nextlat.h_loss, nextlat.kl_loss, nextlat.valid_transitions)
+        if return_outputs:
+            out.loss = loss
+            return (loss, out)
+        return loss
+
+    def _compute_standard_loss(self, model, base_model, inputs, return_outputs):
+        keep = self._prepare_seq2seq_keep_inputs(base_model, inputs)
+        labels = keep.get("labels")
+        out = model(**{k: v for k, v in keep.items() if k != "labels"})
+        if labels is None:
+            return super().compute_loss(model, keep, return_outputs)
+        return self._compute_seq2seq_loss_from_outputs(model, inputs, out, labels, return_outputs)
 
     def compute_loss(self, model, inputs, return_outputs=False, *a, **k):
         base_model = getattr(model, "module", model)
@@ -1603,6 +1852,10 @@ class EnhancedSeq2SeqTrainer(
                 return (loss, out)
             return loss
 
+        nextlat_result = self._compute_nextlat_seq2seq_loss(model, base_model, inputs, return_outputs)
+        if nextlat_result is not None:
+            return nextlat_result
+
         mixup_result = self._maybe_latent_mixup_loss(model, base_model, inputs, return_outputs)
         if mixup_result is not None:
             return mixup_result
@@ -1632,6 +1885,7 @@ class EnhancedSeq2SeqTrainer(
         L = self._apply_refine_metrics(L)
         L = self._augment_logs_with_token_metrics(L)
         L = self._augment_logs_with_mixup_stats(L)
+        L = self._augment_logs_with_nextlat_stats(L)
         last_top2 = getattr(self, "last_top2_score", None)
         if last_top2 is not None:
             L.setdefault("prev_top2_score", float(last_top2))
@@ -1790,6 +2044,14 @@ def _retie_embeddings(m) -> bool:
     repaired = False
     try:
         shared = getattr(m, "shared", None)
+        if shared is None or not hasattr(shared, "weight"):
+            model_type = str(getattr(getattr(m, "config", None), "model_type", "") or "").lower()
+            if "t5gemma" in model_type or "gemma" in model_type:
+                print(
+                    "Skipping seq2seq embedding retie: no shared table (preserving checkpoint embed separation).",
+                    flush=True,
+                )
+            return False
         lm_head = getattr(m, "lm_head", None)
         skip_full_tie = False
         if (
@@ -2062,13 +2324,18 @@ def _apply_lora_if_enabled(model, args):
     except ImportError as exc:
         raise ImportError("LoRA requested but the 'peft' package is not installed. Install via `pip install peft`.") from exc
 
-    if getattr(args, "bitsandbytes_is_4bit", False):
+    if getattr(args, "bitsandbytes_is_4bit", False) and not bool(getattr(args, "lora_skip_kbit_prepare", False)):
         gc_flag = bool(getattr(args, "use_gradient_checkpointing", False))
         gc_kwargs = {"use_reentrant": False} if gc_flag else None
         model = prepare_model_for_kbit_training(
             model,
             use_gradient_checkpointing=gc_flag,
             gradient_checkpointing_kwargs=gc_kwargs,
+        )
+    elif getattr(args, "bitsandbytes_is_4bit", False):
+        print(
+            "Skipping prepare_model_for_kbit_training because lora_skip_kbit_prepare=True.",
+            flush=True,
         )
 
     target_modules = _normalize_lora_list(getattr(args, "lora_target_modules", None))
@@ -2134,7 +2401,8 @@ def _apply_lora_if_enabled(model, args):
         print(
             ("Retrying LoRA with automatic target detection: " if fallback else "Applying LoRA adapters: ")
             + f"r={cfg.r}, alpha={cfg.lora_alpha}, dropout={cfg.lora_dropout}, "
-            f"target_modules={config_kwargs.get('target_modules') or 'auto'}",
+            f"target_modules={config_kwargs.get('target_modules') or 'auto'}, "
+            f"modules_to_save={config_kwargs.get('modules_to_save') or 'none'}",
             flush=True,
         )
         return cfg
@@ -2238,10 +2506,39 @@ def _set_model_gradient_checkpointing(model, enabled: bool) -> None:
                 pass
 
 
-def _load_model_and_tokenizer(args, model_id: str):
-    ms = getattr(config, "MODEL_SETTINGS", {}).get(model_id, {})
-    general_settings = ms.get("general") or {}
+def _model_settings_for_path(model_id: str | None, base_model_override: str | None = None) -> dict[str, Any]:
+    settings_map = getattr(config, "MODEL_SETTINGS", {}) or {}
+    candidates: list[str] = []
+    for raw in (model_id, base_model_override):
+        if raw in (None, ""):
+            continue
+        text = str(raw)
+        candidates.append(text)
+        try:
+            candidates.append(os.path.abspath(text))
+        except Exception:
+            pass
+        try:
+            candidates.append(os.path.normpath(text))
+        except Exception:
+            pass
+    seen: set[str] = set()
+    for candidate in candidates:
+        if not candidate or candidate in seen:
+            continue
+        seen.add(candidate)
+        settings = settings_map.get(candidate)
+        if isinstance(settings, dict) and settings:
+            return settings
+    model_paths = list(getattr(config, "MODEL_PATHS", []) or [])
+    if len(model_paths) == 1:
+        settings = settings_map.get(str(model_paths[0]))
+        if isinstance(settings, dict) and settings:
+            return settings
+    return {}
 
+
+def _load_model_and_tokenizer(args, model_id: str):
     adapter_path: str | None = None
     adapter_cfg: dict[str, Any] | None = None
     base_model_override: str | None = None
@@ -2256,6 +2553,9 @@ def _load_model_and_tokenizer(args, model_id: str):
                 flush=True,
             )
     model_load_path = base_model_override or model_id
+    ms = _model_settings_for_path(model_id, base_model_override)
+    setattr(args, "_model_settings", ms)
+    general_settings = ms.get("general") or {}
     tokenizer_preferred_path = adapter_path or model_load_path
     setattr(args, "_base_model_path", model_load_path)
     if adapter_path:
@@ -2271,9 +2571,11 @@ def _load_model_and_tokenizer(args, model_id: str):
     prompt_settings = general_settings.get("prompt_settings") or {}
     prompt_general_prefix = str(prompt_settings.get("general_prefix") or "")
     prompt_refine_prefix = str(prompt_settings.get("refine_prefix") or prompt_general_prefix)
-    prompt_style = str(general_settings.get("prompt_format") or "legacy").lower()
+    explicit_prompt_style = str(getattr(args, "prompt_style", "") or "").strip().lower()
+    prompt_style = explicit_prompt_style or str(general_settings.get("prompt_format") or "legacy").lower()
     set_default_output_label(general_settings.get("output_label"))
     setattr(args, "prompt_style", prompt_style)
+    print(f"Training prompt_style={prompt_style or 'legacy'}", flush=True)
     prompt_special_tokens: list[str] = []
     for prefix in (prompt_general_prefix, prompt_refine_prefix):
         trimmed = str(prefix or "").strip()
@@ -2545,19 +2847,73 @@ def _load_model_and_tokenizer(args, model_id: str):
             print("Disabled use_cache for training.", flush=True)
         except Exception:
             pass
+    if not args.is_causal_lm:
+        apply_seq2seq_decoder_label_prep_compat(model)
 
     if adapter_path:
         try:
             from peft import PeftModel  # type: ignore
+            from peft.utils.other import _set_trainable  # type: ignore
 
             is_trainable = bool(getattr(args, "use_lora", False))
+            requested_modules_to_save = _normalize_lora_list(getattr(args, "lora_modules_to_save", None)) or []
             with suppress_hf_progress_bars():
-                model = PeftModel.from_pretrained(model, adapter_path, is_trainable=is_trainable)
+                model = PeftModel.from_pretrained(
+                    model,
+                    adapter_path,
+                    is_trainable=is_trainable,
+                )
+            if requested_modules_to_save:
+                adapter_name = getattr(model, "active_adapter", "default")
+                if callable(adapter_name):
+                    adapter_name = adapter_name()
+                if isinstance(adapter_name, (list, tuple)):
+                    adapter_name = adapter_name[0] if adapter_name else "default"
+                adapter_name = str(adapter_name or "default")
+                peft_config = getattr(model, "peft_config", {}).get(adapter_name)
+                existing_modules_to_save = (
+                    _normalize_lora_list(getattr(peft_config, "modules_to_save", None))
+                    if peft_config is not None
+                    else []
+                ) or []
+                merged_modules_to_save = list(dict.fromkeys([*existing_modules_to_save, *requested_modules_to_save]))
+                if peft_config is not None:
+                    setattr(peft_config, "modules_to_save", merged_modules_to_save)
+                _set_trainable(
+                    model,
+                    adapter_name=adapter_name,
+                    module_names=merged_modules_to_save,
+                    inference_mode=not is_trainable,
+                    strict_module_check=True,
+                )
+                print(
+                    "Extending loaded LoRA adapter with trainable modules_to_save="
+                    f"{merged_modules_to_save}",
+                    flush=True,
+                )
             setattr(args, "_lora_loaded_from_adapter", True)
             print(
                 f"Loaded LoRA adapters from {adapter_path} (trainable={is_trainable}).",
                 flush=True,
             )
+            try:
+                total_params = sum(p.numel() for p in model.parameters())
+                trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+                lora_params = sum(
+                    p.numel()
+                    for name, p in model.named_parameters()
+                    if p.requires_grad and isinstance(name, str) and "lora_" in name
+                )
+                preserved_params = trainable_params - lora_params
+                pct = (trainable_params / total_params * 100.0) if total_params else 0.0
+                print(
+                    "Loaded LoRA trainable breakdown → "
+                    f"adapters: {lora_params:,} | preserved modules: {preserved_params:,} | "
+                    f"total trainable: {trainable_params:,} ({pct:.4f}%)",
+                    flush=True,
+                )
+            except Exception as count_err:
+                print(f"Loaded LoRA param accounting warn: {count_err}", flush=True)
         except Exception as adapter_err:
             print(f"Adapter load failed ({adapter_path}): {adapter_err}", flush=True)
             raise
@@ -2655,6 +3011,25 @@ def _load_model_and_tokenizer(args, model_id: str):
     elif args.is_causal_lm:
         tok.padding_side = "left"
         print("padding_side='left' for decoder-only", flush=True)
+    configure_tokenizer_context_limits(
+        tok,
+        max_input_length=getattr(args, "max_input_length", None),
+        max_target_length=getattr(args, "max_target_length", None),
+        left_truncation=bool(getattr(args, "left_truncation", False)),
+    )
+    if label_tok is not tok:
+        configure_tokenizer_context_limits(
+            label_tok,
+            max_input_length=getattr(args, "max_input_length", None),
+            max_target_length=getattr(args, "max_target_length", None),
+            left_truncation=bool(getattr(args, "left_truncation", False)),
+        )
+    if getattr(args, "left_truncation", False) and args.is_causal_lm:
+        print("truncation_side='left' for prompt inputs", flush=True)
+    elif getattr(args, "left_truncation", False):
+        print("left_truncation enabled; seq2seq prompt truncation is handled before tokenization", flush=True)
+    if getattr(tok, "model_max_length", None):
+        print(f"tokenizer model_max_length={tok.model_max_length}", flush=True)
 
     device_map_used = model_kwargs.get("device_map") is not None
     if device_map_used:
@@ -3081,15 +3456,24 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
 
 # ---------- preprocessors ----------
 def _encode_text_as_single_character_tokens(tokenizer, text: str, *, add_eos: bool = True) -> list[int]:
+    text = str(text or "")
     token_ids: list[int] = []
-    for ch in str(text or ""):
+    if text:
         try:
-            encoded = tokenizer.encode(ch, add_special_tokens=False)
+            bulk = tokenizer.encode(text, add_special_tokens=False)
         except Exception:
-            encoded = []
-        if not encoded:
-            continue
-        token_ids.extend(int(tok) for tok in encoded)
+            bulk = []
+        if bulk and len(bulk) == len(text):
+            token_ids = [int(tok) for tok in bulk]
+        else:
+            for ch in text:
+                try:
+                    encoded = tokenizer.encode(ch, add_special_tokens=False)
+                except Exception:
+                    encoded = []
+                if not encoded:
+                    continue
+                token_ids.extend(int(tok) for tok in encoded)
     eos_id = getattr(tokenizer, "eos_token_id", None)
     if add_eos and eos_id is not None and (not token_ids or int(token_ids[-1]) != int(eos_id)):
         token_ids.append(int(eos_id))
@@ -3097,11 +3481,14 @@ def _encode_text_as_single_character_tokens(tokenizer, text: str, *, add_eos: bo
 
 
 def _prep_seq2seq(args, tokenizer, label_tokenizer):
+    skip_filter = bool(getattr(args, "skip_preprocess_token_filtering", False))
+    max_tgt = max(1, int(getattr(args, "max_target_length", 0) or 0))
+
     def fn(ex):
         inp, tgt = ex["prompt"], ex["correct_answer"]
         force_char_targets = bool(getattr(args, "force_single_char_targets", False))
         # optional length filtering (late)
-        if args.enable_token_filtering:
+        if args.enable_token_filtering and not skip_filter:
             tinp = tokenizer(inp, truncation=False, padding=False)
             if force_char_targets:
                 ttgt_ids = [
@@ -3125,9 +3512,8 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
             label_tokenizer.as_target_tokenizer() if hasattr(label_tokenizer, "as_target_tokenizer") else nullcontext()
         )
         if force_char_targets:
-            max_len = max(1, int(getattr(args, "max_target_length", 0) or 0))
             lbl_ids = [
-                _encode_text_as_single_character_tokens(label_tokenizer, target, add_eos=True)[:max_len]
+                _encode_text_as_single_character_tokens(label_tokenizer, target, add_eos=True)[:max_tgt]
                 for target in tgt
             ]
         else:
@@ -3253,7 +3639,8 @@ def _prep_causal(args, tokenizer):
 
     def fn(ex):
         inp, tgt = ex["prompt"], ex["correct_answer"]
-        if getattr(args, "prompt_style", "").lower() == "nvarc_chat":
+        prompt_style = getattr(args, "prompt_style", "").lower()
+        if prompt_style == "nvarc_chat":
             texts: list[str] = []
             for p, t in zip(inp, tgt, strict=False):
                 prompt_text = p if isinstance(p, str) else ("" if p is None else str(p))
@@ -3276,17 +3663,56 @@ def _prep_causal(args, tokenizer):
             model_in["is_refine"] = [0] * len(texts)
             return model_in
 
-        texts, plen, flags = [], [], []
+        if prompt_style == "digits_holdout":
+            texts: list[str] = []
+            plen: list[int] = []
+            target_lengths: list[int] = []
+            eos_token = tokenizer.eos_token if tokenizer.eos_token is not None else ""
+            for p, t in zip(inp, tgt, strict=False):
+                prompt_text = p if isinstance(p, str) else ("" if p is None else str(p))
+                target_text = t if isinstance(t, str) else ("" if t is None else str(t))
+                if eos_token and not target_text.endswith(eos_token):
+                    target_text = f"{target_text}{eos_token}"
+                texts.append(f"{prompt_text}{target_text}")
+                plen.append(len(tokenizer(prompt_text, add_special_tokens=False)["input_ids"]))
+                target_lengths.append(len(tokenizer(target_text, add_special_tokens=False)["input_ids"]))
+            model_in = tokenizer(texts, max_length=args.max_length, truncation=True, padding=False)
+            labels = []
+            use_left_truncation = bool(getattr(args, "left_truncation", False))
+            for ids, L, target_len in zip(model_in["input_ids"], plen, target_lengths, strict=False):
+                lab = ids.copy()
+                if use_left_truncation:
+                    supervised = min(max(target_len, 0), len(lab))
+                    mask_until = len(lab) - supervised
+                else:
+                    mask_until = min(L, len(lab))
+                for j in range(mask_until):
+                    lab[j] = -100
+                labels.append(lab)
+            model_in["labels"] = labels
+            model_in["is_refine"] = [0] * len(texts)
+            return model_in
+
+        texts, plen, flags, suffix_lengths = [], [], [], []
         for p, t in zip(inp, tgt, strict=False):
             combo, pfx, is_ref = prepare_causal_prompt_with_target(p, t)
             texts.append(combo)
-            plen.append(len(tokenizer(pfx, add_special_tokens=False)["input_ids"]))
+            prefix_len = len(tokenizer(pfx, add_special_tokens=False)["input_ids"])
+            combo_len = len(tokenizer(combo, add_special_tokens=False)["input_ids"])
+            plen.append(prefix_len)
+            suffix_lengths.append(max(0, combo_len - prefix_len))
             flags.append(1 if is_ref else 0)
         model_in = tokenizer(texts, max_length=args.max_length, truncation=True, padding=False)
         labels = []
-        for ids, L in zip(model_in["input_ids"], plen, strict=False):
+        use_left_truncation = bool(getattr(args, "left_truncation", False))
+        for ids, L, suffix_len in zip(model_in["input_ids"], plen, suffix_lengths, strict=False):
             lab = ids.copy()
-            for j in range(min(L, len(lab))):
+            if use_left_truncation:
+                supervised = min(max(suffix_len, 0), len(lab))
+                mask_until = len(lab) - supervised
+            else:
+                mask_until = min(L, len(lab))
+            for j in range(mask_until):
                 lab[j] = -100
             labels.append(lab)
         model_in["labels"] = labels
@@ -3371,7 +3797,7 @@ def _print_train_sample_preview(train_ds, preprocess, args, tokenizer, label_tok
         if args.is_causal_lm and prompt is not None and target is not None:
             prompt_text = prompt if isinstance(prompt, str) else ("" if prompt is None else str(prompt))
             target_text = target if isinstance(target, str) else ("" if target is None else str(target))
-            if prompt_style == "nvarc_chat":
+            if prompt_style in {"nvarc_chat", "digits_holdout"}:
                 combined_text = f"{prompt_text}{target_text}"
                 prefix_text = prompt_text
                 is_refine = False
@@ -3954,16 +4380,77 @@ class DataCollatorForCausalLM:
             return_tensors=self.return_tensors,
         )
         L = batch["input_ids"].shape[1]
-        lab = [row + [-100] * (L - len(row)) for row in labels]
+        if str(getattr(self.tokenizer, "padding_side", "right") or "right").lower() == "left":
+            lab = [[-100] * (L - len(row)) + row for row in labels]
+        else:
+            lab = [row + [-100] * (L - len(row)) for row in labels]
         batch["labels"] = torch.tensor(lab, dtype=torch.long)
         batch["is_refine"] = torch.tensor(flags, dtype=torch.float32)
         if has_final_masks:
             padded_final_masks = []
             for row in final_masks:
                 mask_row = list(row) if row is not None else []
-                padded_final_masks.append(mask_row + [0] * (L - len(mask_row)))
+                if str(getattr(self.tokenizer, "padding_side", "right") or "right").lower() == "left":
+                    padded_final_masks.append([0] * (L - len(mask_row)) + mask_row)
+                else:
+                    padded_final_masks.append(mask_row + [0] * (L - len(mask_row)))
             batch["nvarc_final_mask"] = torch.tensor(padded_final_masks, dtype=torch.float32)
         return batch
+
+
+def _count_supervised_label_tokens(labels: Any) -> int:
+    if labels is None:
+        return 0
+    try:
+        if isinstance(labels, torch.Tensor):
+            return int(labels.ne(-100).sum().item())
+    except Exception:
+        pass
+    if isinstance(labels, (list, tuple)):
+        total = 0
+        for item in labels:
+            if isinstance(item, (list, tuple)):
+                total += sum(1 for value in item if value != -100)
+            else:
+                total += 1 if item != -100 else 0
+        return int(total)
+    try:
+        return int(sum(1 for value in labels if value != -100))
+    except Exception:
+        return 0
+
+
+def _validate_causal_label_health(token_ds, args, *, split_name: str) -> None:
+    if token_ds is None or "labels" not in getattr(token_ds, "column_names", []):
+        raise RuntimeError(f"Causal LM {split_name} preprocessing produced no labels column.")
+    row_count = len(token_ds)
+    first_positive: int | None = None
+    scanned = 0
+    supervised_in_preview = 0
+    preview_rows = min(row_count, 32)
+    for idx in range(row_count):
+        labels = token_ds[idx].get("labels")
+        supervised = _count_supervised_label_tokens(labels)
+        scanned += 1
+        if idx < preview_rows:
+            supervised_in_preview += supervised
+        if supervised > 0:
+            first_positive = idx
+            break
+    prompt_style = str(getattr(args, "prompt_style", "") or "legacy")
+    print(
+        f"[Causal label check][{split_name}] rows={row_count} "
+        f"preview_rows={preview_rows} preview_supervised_tokens={supervised_in_preview} "
+        f"first_supervised_row={first_positive if first_positive is not None else 'none'} "
+        f"prompt_style={prompt_style}",
+        flush=True,
+    )
+    if row_count > 0 and first_positive is None:
+        raise RuntimeError(
+            "Causal LM preprocessing produced zero supervised label tokens "
+            f"for {split_name} split (prompt_style={prompt_style}, "
+            f"model_path={getattr(args, 'model_path', '')})."
+        )
 
 
 class DataCollatorForCoDA:
@@ -4426,6 +4913,13 @@ def main():
     p.add_argument("--max_input_length", type=int, default=2048)
     p.add_argument("--max_target_length", type=int, default=600)
     p.add_argument("--enable_token_filtering", action="store_true")
+    p.add_argument("--skip_preprocess_token_filtering", action="store_true")
+    p.add_argument("--preprocessing_num_workers", type=int, default=None)
+    p.add_argument(
+        "--left_truncation",
+        action="store_true",
+        default=_cli_bool(os.environ.get("NVARC_LEFT_TRUNCATION", "0")),
+    )
     p.add_argument("--use_mixed_precision", action="store_true")
     p.add_argument("--use_gradient_checkpointing", action="store_true")
     p.add_argument("--tokenizer_dropout_enabled", action="store_true")
@@ -4433,6 +4927,8 @@ def main():
     p.add_argument("--tokenizer_dropout_apply_to_labels", action="store_true", help="Apply tokenizer dropout to labels as well (when enabled)")
     p.add_argument("--force_single_char_targets", action="store_true")
     p.add_argument("--dataloader_num_workers", type=int, default=0)
+    p.add_argument("--ttt_grouped_batching", action="store_true")
+    p.add_argument("--ttt_group_chunks_adjacent", action="store_true")
     p.add_argument("--use_bf16", action="store_true")
     p.add_argument("--use_fp16", action="store_true")
     p.add_argument("--save_adapter_only", action="store_true")
@@ -4453,6 +4949,7 @@ def main():
     p.add_argument("--preview_train_chars", type=int, default=_env_int("ARC_TRAIN_PREVIEW_CHARS", 4000) or 4000)
     p.add_argument("--is_causal_lm", action="store_true")
     p.add_argument("--model_type", type=str, default="seq2seq", choices=["seq2seq", "causal_lm"])
+    p.add_argument("--prompt_style", type=str, default="")
     p.add_argument("--max_length", type=int, default=4096)
     p.add_argument("--add_gradient_noise", action="store_true")
     p.add_argument("--gradient_noise_scale", type=float, default=0.001)
@@ -4461,6 +4958,14 @@ def main():
     p.add_argument("--latent_mixup_prob", type=float, default=0.5)
     p.add_argument("--latent_mixup_min_lambda", type=float, default=0.0)
     p.add_argument("--latent_mixup_max_lambda", type=float, default=1.0)
+    p.add_argument("--nextlat_enabled", action="store_true")
+    p.add_argument("--nextlat_horizon", type=int, default=1)
+    p.add_argument("--nextlat_lambda_h", type=float, default=0.25)
+    p.add_argument("--nextlat_use_kl", action="store_true")
+    p.add_argument("--nextlat_lambda_kl", type=float, default=0.0)
+    p.add_argument("--nextlat_kl_temperature", type=float, default=1.0)
+    p.add_argument("--nextlat_mlp_hidden_mult", type=float, default=2.0)
+    p.add_argument("--nextlat_dropout", type=float, default=0.0)
     p.add_argument(
         "--dpo_beta",
         type=float,
@@ -4531,6 +5036,7 @@ def main():
     p.add_argument("--lora_rank_pattern", type=str, default=None)
     p.add_argument("--lora_scaling", type=float, default=None)
     p.add_argument("--lora_use_dora", action="store_true")
+    p.add_argument("--lora_skip_kbit_prepare", action="store_true")
     p.add_argument("--lora_layers_to_transform", action="append", default=None)
     p.add_argument("--lora_layers_pattern", type=str, default=None)
     args = p.parse_args()
@@ -4578,6 +5084,15 @@ def main():
             f"pos_max={args.position_weight_max}",
             flush=True,
         )
+        if args.nextlat_enabled:
+            print(
+                "NEXTLAT_SETTINGS: "
+                f"enabled=True horizon={args.nextlat_horizon} lambda_h={args.nextlat_lambda_h} "
+                f"use_kl={args.nextlat_use_kl} lambda_kl={args.nextlat_lambda_kl} "
+                f"kl_temperature={args.nextlat_kl_temperature} "
+                f"mlp_hidden_mult={args.nextlat_mlp_hidden_mult} dropout={args.nextlat_dropout}",
+                flush=True,
+            )
         if args.pretraining and args.pretraining_objective not in {"", "standard"}:
             print(f"[Pretraining] Objective={args.pretraining_objective}", flush=True)
         print(f"Loading model from {args.model_path}...", flush=True)
@@ -4587,7 +5102,12 @@ def main():
         if not args.is_causal_lm:
             print(f"Decoder start id: {getattr(model.config, 'decoder_start_token_id', None)}", flush=True)
 
-        model_settings = getattr(config, "MODEL_SETTINGS", {}).get(args.model_path, {}) or {}
+        model_settings = getattr(args, "_model_settings", None)
+        if not isinstance(model_settings, dict) or not model_settings:
+            model_settings = _model_settings_for_path(
+                args.model_path,
+                getattr(args, "_base_model_path", None),
+            )
         training_block = model_settings.get("training") or {}
         early_stop_cfg = training_block.get("early_stopping") if isinstance(training_block, dict) else {}
         if args.pretraining and isinstance(early_stop_cfg, dict):
@@ -4675,12 +5195,41 @@ def main():
             preprocess = _prep_seq2seq(args, tokenizer, label_tokenizer)
         _print_train_sample_preview(train_ds, preprocess, args, tokenizer, label_tokenizer)
         rm_cols = [c for c in ("prompt", "correct_answer", "chosen", "rejected") if c in train_ds.column_names]
-        token_train = train_ds.map(preprocess, batched=True, remove_columns=rm_cols, desc="Preprocess Train")
+        map_kwargs: dict[str, object] = {"batched": True, "remove_columns": rm_cols}
+        preprocess_workers = getattr(args, "preprocessing_num_workers", None)
+        try:
+            preprocess_workers = int(preprocess_workers) if preprocess_workers is not None else 0
+        except Exception:
+            preprocess_workers = 0
+        if preprocess_workers > 1:
+            map_kwargs["num_proc"] = preprocess_workers
+            print(f"Preprocess map num_proc={preprocess_workers}", flush=True)
+        token_train = train_ds.map(preprocess, desc="Preprocess Train", **map_kwargs)
         token_eval = (
             None
             if eval_ds is None
-            else eval_ds.map(preprocess, batched=True, remove_columns=rm_cols, desc="Preprocess Eval")
+            else eval_ds.map(preprocess, desc="Preprocess Eval", **map_kwargs)
         )
+        if args.is_causal_lm:
+            _validate_causal_label_health(token_train, args, split_name="train")
+            if token_eval is not None:
+                _validate_causal_label_health(token_eval, args, split_name="eval")
+        ttt_group_keys: list[str] | None = None
+        if bool(getattr(args, "ttt_grouped_batching", False)) and "ttt_group_key" in token_train.column_names:
+            try:
+                ttt_group_keys = [str(key or "") for key in token_train["ttt_group_key"]]
+            except Exception as group_key_err:
+                print(f"[TTT grouped batching] Could not read group keys: {group_key_err}", flush=True)
+                ttt_group_keys = None
+
+        metadata_cols = ("task_key", "augmentation", "ttt_group_key")
+        train_metadata_cols = [col for col in metadata_cols if col in token_train.column_names]
+        if train_metadata_cols:
+            token_train = token_train.remove_columns(train_metadata_cols)
+        if token_eval is not None:
+            eval_metadata_cols = [col for col in metadata_cols if col in token_eval.column_names]
+            if eval_metadata_cols:
+                token_eval = token_eval.remove_columns(eval_metadata_cols)
 
         prefer_fp16 = bool(getattr(args, "use_fp16", False))
         bf16_requested = bool(getattr(args, "use_bf16", False))
@@ -4828,6 +5377,41 @@ def main():
                         flush=True,
                     )
 
+        nextlat_active_train = (
+            bool(getattr(args, "nextlat_enabled", False))
+            and not dpo_active
+            and not args.is_causal_lm
+            and not getattr(args, "is_coda_model", False)
+            and not getattr(args, "is_dream_model", False)
+            and not ul2_active
+            and not trm_active_train
+        )
+        if bool(getattr(args, "nextlat_enabled", False)) and not nextlat_active_train:
+            raise ValueError("NextLat is currently wired for standard seq2seq SFT only in this worker.")
+        if nextlat_active_train:
+            hidden_size = getattr(getattr(model, "config", None), "d_model", None) or getattr(
+                getattr(model, "config", None), "hidden_size", None
+            )
+            if hidden_size is None:
+                raise ValueError("NextLat enabled but could not infer hidden size from model.config.")
+            embed = model.get_input_embeddings() if hasattr(model, "get_input_embeddings") else None
+            if embed is None:
+                raise ValueError("NextLat enabled but model has no input embeddings.")
+            mlp_mult = float(getattr(args, "nextlat_mlp_hidden_mult", 2.0) or 2.0)
+            mlp_hidden = max(1, int(float(hidden_size) * mlp_mult))
+            nextlat_dynamics = NextLatDynamics(
+                hidden_size=int(hidden_size),
+                vocab_embed=embed,
+                mlp_hidden=mlp_hidden,
+                dropout=float(getattr(args, "nextlat_dropout", 0.0) or 0.0),
+            )
+            setattr(model, "nextlat_dynamics", nextlat_dynamics)
+            print(
+                f"[NextLat][Train] Attached decoder latent dynamics: hidden={hidden_size} "
+                f"mlp_hidden={mlp_hidden} horizon={args.nextlat_horizon}",
+                flush=True,
+            )
+
         reference_model = None
         if dpo_active:
             reference_model = copy.deepcopy(model).eval()
@@ -4837,6 +5421,29 @@ def main():
         # TrainingArguments
         gc_kwargs = {"use_reentrant": False} if args.use_gradient_checkpointing else None
         disable_tqdm = str(os.environ.get("ARC_DISABLE_TQDM", "")).strip().lower() in ("1", "true", "yes", "on")
+        wandb_enabled = str(os.environ.get("ARC_ENABLE_WANDB", "")).strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+        wandb_run_name = (
+            os.environ.get("WANDB_NAME")
+            or os.environ.get("WANDB_RUN_NAME")
+            or os.environ.get("ARC_RUN_NAME")
+            or None
+        )
+        if wandb_enabled:
+            os.environ["WANDB_DISABLED"] = "false"
+            os.environ.setdefault("WANDB_MODE", "online")
+            os.environ.setdefault("WANDB_PROJECT", "arc2026")
+            print(
+                "W&B logging enabled: "
+                f"project={os.environ.get('WANDB_PROJECT')} "
+                f"mode={os.environ.get('WANDB_MODE')} "
+                f"run_name={wandb_run_name or '<trainer-default>'}",
+                flush=True,
+            )
         targs = dict(
             output_dir=args.reload_path,
             num_train_epochs=args.num_train_epochs,
@@ -4864,7 +5471,8 @@ def main():
             load_best_model_at_end=(args.eval_strategy != "no" and args.save_strategy != "no"),
             metric_for_best_model="eval_loss",
             greater_is_better=False,
-            report_to="none",
+            report_to=["wandb"] if wandb_enabled else "none",
+            run_name=wandb_run_name,
             seed=args.seed,
             data_seed=args.seed,
             dataloader_num_workers=args.dataloader_num_workers,
@@ -5260,6 +5868,12 @@ def main():
                     latent_mixup_prob=args.latent_mixup_prob,
                     latent_mixup_min_lambda=args.latent_mixup_min_lambda,
                     latent_mixup_max_lambda=args.latent_mixup_max_lambda,
+                    nextlat_enabled=args.nextlat_enabled,
+                    nextlat_horizon=args.nextlat_horizon,
+                    nextlat_lambda_h=args.nextlat_lambda_h,
+                    nextlat_use_kl=args.nextlat_use_kl,
+                    nextlat_lambda_kl=args.nextlat_lambda_kl,
+                    nextlat_kl_temperature=args.nextlat_kl_temperature,
                     use_swp=args.use_swp,
                     swp_scale=args.swp_scale,
                     swp_step_interval=args.swp_step_interval,
@@ -5281,6 +5895,9 @@ def main():
                     muon_momentum=args.muon_momentum,
                     muon_exclude_keywords=args.muon_exclude_keywords,
                     trm_lr_mult=args.trm_lr_mult,
+                    ttt_grouped_batching=args.ttt_grouped_batching,
+                    ttt_group_chunks_adjacent=args.ttt_group_chunks_adjacent,
+                    ttt_group_keys=ttt_group_keys,
                     processing_class=tokenizer if _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING else None,
                 )
                 if getattr(trainer, "processing_class", None) is None:
@@ -5409,6 +6026,17 @@ def main():
                     json.dump(metrics_payload, mf)
             except Exception as metrics_err:
                 print(f"Training metrics write warn: {metrics_err}", flush=True)
+
+        if bool(getattr(args, "nextlat_enabled", False)):
+            try:
+                base_for_strip = getattr(trainer.model, "module", trainer.model)
+                if hasattr(base_for_strip, "nextlat_dynamics"):
+                    delattr(base_for_strip, "nextlat_dynamics")
+                if hasattr(model, "nextlat_dynamics"):
+                    delattr(model, "nextlat_dynamics")
+                print("[NextLat][Train] Stripped dynamics module before saving normal inference checkpoint.", flush=True)
+            except Exception as strip_err:
+                print(f"[NextLat][Train] Dynamics strip warn: {strip_err}", flush=True)
 
         # Save (rank 0 handled by HF)
         print(f"Saving final model to {args.reload_path} ...", flush=True)

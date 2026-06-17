@@ -53,6 +53,7 @@ try:
     from .hf_compat import (
         allow_unsafe_torch_load_for_trusted_local_path,
         apply_t5gemma_config_patch,
+        configure_tokenizer_context_limits,
         load_auto_tokenizer_with_local_fallback,
         load_seq2seq_model_with_local_bin_fallback,
         suppress_hf_progress_bars,
@@ -61,6 +62,7 @@ except Exception:  # pragma: no cover - script mode fallback
     from hf_compat import (  # type: ignore
         allow_unsafe_torch_load_for_trusted_local_path,
         apply_t5gemma_config_patch,
+        configure_tokenizer_context_limits,
         load_auto_tokenizer_with_local_fallback,
         load_seq2seq_model_with_local_bin_fallback,
         suppress_hf_progress_bars,
@@ -208,6 +210,13 @@ def _retie_seq2seq_embeddings(model) -> bool:
     repaired = False
     try:
         shared = getattr(model, "shared", None)
+        if shared is None or not hasattr(shared, "weight"):
+            model_type = str(getattr(getattr(model, "config", None), "model_type", "") or "").lower()
+            if "t5gemma" in model_type or "gemma" in model_type:
+                logger.info(
+                    "Skipping seq2seq embedding retie: no shared table (preserving checkpoint embed separation)."
+                )
+            return False
         lm_head = getattr(model, "lm_head", None)
         skip_full_tie = False
         if (
@@ -1030,6 +1039,20 @@ class _ModelLoader:
         extra = {"enable_sampling": True, "alpha": float(self.tokenizer_dropout_rate)} if sampling else {}
         tokenizer_source = self._adapter_path or load_path
         tokenizer = load_auto_tokenizer_with_local_fallback(tokenizer_source, **extra)
+        left_truncation = bool(self.general_settings.get("left_truncation", False))
+        max_input_raw = self.general_settings.get("max_input_length")
+        max_input_length = _safe_int(max_input_raw, 2048) if max_input_raw is not None else 2048
+        max_target_raw = self.general_settings.get("max_target_length")
+        max_target_length = _safe_int(max_target_raw, 0) if max_target_raw is not None else None
+        configure_tokenizer_context_limits(
+            tokenizer,
+            max_input_length=max_input_length,
+            max_target_length=max_target_length if max_target_length and max_target_length > 0 else None,
+            left_truncation=left_truncation,
+        )
+        if left_truncation:
+            logger.info("Using tokenizer truncation_side='left' for inference prompts.")
+        logger.info("Tokenizer model_max_length=%s", getattr(tokenizer, "model_max_length", None))
         special_tokens = self._collect_prompt_special_tokens()
         if special_tokens:
             tokens_to_add = [tok for tok in special_tokens if tok not in tokenizer.get_vocab()]
@@ -1677,6 +1700,14 @@ def _manual_t5gemma2_generate(
     encoder_outputs = None
     past_key_values = None
     do_sample = bool(cfg.temperature and cfg.temperature > 0)
+    allowed_token_ids: list[int] | None = None
+    allowed_non_terminal_ids: list[int] | None = None
+    min_new_tokens = max(0, int(cfg.single_char_min_new_tokens or 0))
+    if cfg.force_single_char_decoding:
+        allowed_token_ids = list(_single_character_allowed_token_ids(tokenizer, cfg.single_char_allowed_chars))
+        allowed_non_terminal_ids = [tok for tok in allowed_token_ids if eos_id is None or int(tok) != int(eos_id)]
+        if not allowed_non_terminal_ids:
+            allowed_non_terminal_ids = list(allowed_token_ids)
 
     for _ in range(max(1, int(cfg.max_generation_length))):
         step_input_ids = generated[:, -1:] if past_key_values is not None else generated
@@ -1703,6 +1734,16 @@ def _manual_t5gemma2_generate(
         past_key_values = getattr(outputs, "past_key_values", None)
 
         logits = outputs.logits[:, -1, :].float()
+        if allowed_token_ids:
+            generated_len = max(0, int(generated.shape[-1]) - 1)
+            step_allowed = allowed_non_terminal_ids if generated_len < min_new_tokens else allowed_token_ids
+            if step_allowed:
+                allowed_index = torch.tensor(step_allowed, dtype=torch.long, device=logits.device)
+                allowed_index = allowed_index[(allowed_index >= 0) & (allowed_index < logits.shape[-1])]
+                if allowed_index.numel() > 0:
+                    masked_logits = torch.full_like(logits, float("-inf"))
+                    masked_logits.index_copy_(1, allowed_index, logits.index_select(1, allowed_index))
+                    logits = masked_logits
         if do_sample:
             scores = _filter_logits_for_sampling(logits, cfg)
             probs = torch.softmax(scores, dim=-1)
@@ -4231,12 +4272,20 @@ def _handle_non_oom_generation_error(
 
 
 # =============================== Batching ===============================
-def dynamic_batch_worker(items_with_prompts, max_tokens_per_batch: int):
-    """Greedy pack by rough token estimate (space-split) while preserving order."""
+def dynamic_batch_worker(
+    items_with_prompts,
+    max_tokens_per_batch: int,
+    max_batch_size: int = 0,
+):
+    """Greedy pack by tokenizer prompt length while preserving order."""
     batches, cur, cur_toks = [], [], 0
     for payload, prompt in items_with_prompts:
-        est = len(prompt.split())
-        if cur and cur_toks + est > max_tokens_per_batch:
+        est = _safe_int(payload.get("prompt_token_count"), 0) if isinstance(payload, dict) else 0
+        if est <= 0:
+            est = max(1, len(str(prompt).split()))
+        batch_full = bool(max_batch_size and len(cur) >= max_batch_size)
+        token_full = bool(cur and cur_toks + est > max_tokens_per_batch)
+        if cur and (token_full or batch_full):
             batches.append(cur)
             cur, cur_toks = [(payload, prompt)], est
         else:
@@ -4252,11 +4301,15 @@ def dynamic_batch_worker(items_with_prompts, max_tokens_per_batch: int):
 
 # =============================== Worker ===============================
 def _build_batches_global(
-    all_items: list[tuple[dict, str]], use_dynamic: bool, max_tokens_per_batch: int, fixed_bs: int
+    all_items: list[tuple[dict, str]],
+    use_dynamic: bool,
+    max_tokens_per_batch: int,
+    fixed_bs: int,
+    max_batch_size: int = 0,
 ):
     """all_items: list[(payload_dict, prompt_str)] -> batches of same tuples"""
     if use_dynamic:
-        return dynamic_batch_worker(all_items, max_tokens_per_batch)
+        return dynamic_batch_worker(all_items, max_tokens_per_batch, max_batch_size=max_batch_size)
     # fixed sized
     return [all_items[i : i + fixed_bs] for i in range(0, len(all_items), fixed_bs)]
 
@@ -4595,6 +4648,8 @@ def _extract_expected_output(task: dict, prompt_style: str = "legacy") -> tuple[
                 elif prompt_style == "nvarc_chat":
                     rows = grid_to_nvarc_string(target)
                     text_repr = f"{rows}<|im_end|>" if rows else None
+                elif prompt_style == "digits_holdout":
+                    text_repr = grid_to_nvarc_string(target)
                 else:
                     text_repr = f"{output_prefix(target)}{grid_to_string(target)}"
                 return text_repr, target
@@ -4614,6 +4669,7 @@ def _collect_inference_payloads(
     infer_data: dict,
     worker_settings: dict[str, Any],
     rank: int,
+    tokenizer=None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     registry: list[dict[str, Any]] = []
     prompts_global: list[str] = []
@@ -4628,6 +4684,27 @@ def _collect_inference_payloads(
     )
     symbolic_filters_enabled, symbolic_fallback_enabled, symbolic_filter_rules = _symbolic_filter_config(worker_settings)
     generation_mode = _normalize_generation_mode(worker_settings.get("generation_mode", "standard"))
+    max_input_length = _safe_int(worker_settings.get("max_input_length", 2048), 2048)
+
+    def _prompt_token_count(prompt: str) -> int | None:
+        if tokenizer is None:
+            return None
+        try:
+            encoded = tokenizer(
+                prompt,
+                add_special_tokens=False,
+                truncation=True,
+                max_length=max_input_length,
+            )
+            input_ids = encoded.get("input_ids") if hasattr(encoded, "get") else encoded["input_ids"]
+            if hasattr(input_ids, "tolist"):
+                input_ids = input_ids.tolist()
+            if input_ids and isinstance(input_ids[0], list):
+                input_ids = input_ids[0]
+            return max(1, len(input_ids))
+        except Exception:
+            return None
+
     enable_nvarc_rerank_payload = (
         nvarc_rerank_enabled
         and generation_mode in {"standard", "nvarc_notebook_dfs"}
@@ -4667,12 +4744,14 @@ def _collect_inference_payloads(
             nvarc_max_new_tokens = None
             if enable_nvarc_rerank_payload and prompt_style == "nvarc_chat":
                 nvarc_max_new_tokens = _estimate_nvarc_notebook_output_token_cap(task)
+            prompt_token_count = _prompt_token_count(prompt)
             registry.append(
                 {
                     "base_key": base_key,
                     "out_index": index,
                     "decoder": mixed_decs[index],
                     "prompt": prompt,
+                    "prompt_token_count": prompt_token_count,
                     "display": display_key,
                     "expected_text": expected_text,
                     "expected_grid": expected_grid,
@@ -5180,8 +5259,9 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
         eval_bs = int(worker_settings.get("eval_batch_size", 16))
         use_dynamic = bool(worker_settings.get("use_dynamic_batching", False))
         max_tok_batch = int(worker_settings.get("max_tokens_per_batch", 8192))
+        dynamic_max_batch_size = max(0, _safe_int(worker_settings.get("dynamic_max_batch_size"), 0))
 
-        registry, prompts_global = _collect_inference_payloads(infer_data, worker_settings, rank)
+        registry, prompts_global = _collect_inference_payloads(infer_data, worker_settings, rank, tokenizer=tokenizer)
         if not prompts_global:
             logger.warning(f"[Rank {rank}] No valid prompts.")
             return_dict_mp[rank] = {}
@@ -5192,7 +5272,37 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map)
 
         all_items = list(zip(registry, prompts_global, strict=False))
-        batches = _build_batches_global(all_items, use_dynamic, max_tok_batch, eval_bs)
+        batches = _build_batches_global(
+            all_items,
+            use_dynamic,
+            max_tok_batch,
+            eval_bs,
+            max_batch_size=dynamic_max_batch_size,
+        )
+        if rank == 0:
+            if use_dynamic:
+                prompt_tokens = [
+                    _safe_int(payload.get("prompt_token_count"), 0)
+                    for payload in registry
+                    if isinstance(payload, dict)
+                ]
+                token_min = min(prompt_tokens) if prompt_tokens else 0
+                token_max = max(prompt_tokens) if prompt_tokens else 0
+                token_avg = (sum(prompt_tokens) / len(prompt_tokens)) if prompt_tokens else 0.0
+                print(
+                    "[Rank 0] Inference batching: "
+                    f"dynamic=true max_tokens_per_batch={max_tok_batch} "
+                    f"dynamic_max_batch_size={dynamic_max_batch_size or 'none'} "
+                    f"prompt_tokens_min/avg/max={token_min}/{token_avg:.1f}/{token_max} "
+                    f"batches={len(batches)} prompts={len(all_items)}",
+                    flush=True,
+                )
+            else:
+                print(
+                    f"[Rank 0] Inference batching: dynamic=false eval_batch_size={eval_bs} "
+                    f"batches={len(batches)} prompts={len(all_items)}",
+                    flush=True,
+                )
 
         refine_context.emit_banner(rank)
         if trm_context.enabled:

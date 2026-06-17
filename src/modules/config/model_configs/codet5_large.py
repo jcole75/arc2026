@@ -63,6 +63,14 @@ _CODET5_MAX_SUPPORT_PAIRS = _env_optional_positive_int("CODET5_MAX_SUPPORT_PAIRS
 _SIDECARRANK_AIRV_ENABLED = _env_bool("SIDECARRANK_AIRV_ENABLED", False)
 
 
+def _default_ttt_items() -> int:
+    return env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES
+
+
+def _default_inference_items() -> int:
+    return env_mod.TEST_MODE_INFERENCE_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_INF_SAMPLES
+
+
 MODEL_PATH = _env_str("CODET5_LARGE_MODEL_PATH", "/kaggle/input/codet5-large")
 DEFAULT_ACTIVE = False
 
@@ -73,6 +81,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "ttt_enabled": True,
         "prompt_format": _env_str("CODET5_PROMPT_FORMAT", "legacy"),
         "use_notebook_runner": _env_bool("CODET5_USE_NOTEBOOK_RUNNER", False),
+        "left_truncation": _env_bool("CODET5_LEFT_TRUNCATION", False),
         "max_input_length": 2100,
         "max_target_length": 550,
         "max_generation_length": 550,
@@ -86,7 +95,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
         "model_averaging": False,
-        "learning_rate": 2e-5,
+        "learning_rate": _env_float("CODET5_LEARNING_RATE", 2e-5),
         "weight_decay": 0.03,
         "num_train_epochs": 1,
         "gradient_accumulation_steps": 16,
@@ -122,7 +131,7 @@ MODEL_CONFIG: dict[str, Any] = {
         },
         "encoder_layer_numbers_for_training": "all",
         "decoder_layer_numbers_for_training": "all",
-        "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
+        "target_total_ttt_items": _env_int("CODET5_TTT_ITEMS", _default_ttt_items()),
         "max_support_pairs": _env_optional_positive_int("CODET5_TTT_MAX_SUPPORT_PAIRS")
         or _CODET5_MAX_SUPPORT_PAIRS,
         "logging_steps": 10,
@@ -194,9 +203,7 @@ MODEL_CONFIG: dict[str, Any] = {
         },
     },
     "inference": {
-        "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
-        if env_mod.TEST_MODE
-        else env_mod.GLOBAL_INF_SAMPLES,
+        "target_total_inference_items": _env_int("CODET5_INFERENCE_ITEMS", _default_inference_items()),
         "max_support_pairs": _env_optional_positive_int("CODET5_INFERENCE_MAX_SUPPORT_PAIRS")
         or _CODET5_MAX_SUPPORT_PAIRS,
         "eval_batch_size": _env_int("CODET5_EVAL_BATCH_SIZE", 7 if not env_mod.USE_FLAX else 9),

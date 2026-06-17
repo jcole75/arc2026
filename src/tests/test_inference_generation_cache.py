@@ -59,6 +59,34 @@ class _FakeT5Gemma2Model:
         )
 
 
+class _FakeConstrainedT5Gemma2Model(_FakeT5Gemma2Model):
+    def __call__(self, **kwargs):
+        self.forward_calls.append(kwargs)
+        batch_size = kwargs["decoder_input_ids"].shape[0]
+        vocab_size = 8
+        logits = torch.full((batch_size, 1, vocab_size), -100.0)
+        if len(self.forward_calls) == 1:
+            logits[:, :, 7] = 100.0
+            logits[:, :, 5] = 50.0
+        else:
+            logits[:, :, 1] = 100.0
+        encoder_last_hidden_state = None
+        if kwargs.get("encoder_outputs") is None:
+            encoder_last_hidden_state = torch.ones((batch_size, 3, 4))
+        return SimpleNamespace(
+            logits=logits,
+            past_key_values=object(),
+            encoder_last_hidden_state=encoder_last_hidden_state,
+        )
+
+
+class _ConstrainedTokenizer(_FakeTokenizer):
+    def encode(self, text, add_special_tokens=False):
+        if text == "2":
+            return [5]
+        return []
+
+
 def test_t5gemma2_generation_uses_manual_loop_without_decoder_attention_mask():
     model = _FakeT5Gemma2Model()
 
@@ -76,6 +104,28 @@ def test_t5gemma2_generation_uses_manual_loop_without_decoder_attention_mask():
     assert all(call["decoder_attention_mask"] is None for call in model.forward_calls)
     assert model.forward_calls[0]["input_ids"].shape == (2, 3)
     assert "encoder_outputs" in model.forward_calls[1]
+
+
+def test_t5gemma2_manual_generation_applies_single_char_constraint():
+    model = _FakeConstrainedT5Gemma2Model()
+
+    iw.multipredict(
+        model,
+        _ConstrainedTokenizer(),
+        torch.device("cpu"),
+        ["prompt"],
+        generation=iw.GenerationConfig(
+            max_generation_length=3,
+            max_input_length=16,
+            temperature=0.0,
+            force_single_char_decoding=True,
+            single_char_allowed_chars="2",
+            single_char_min_new_tokens=1,
+        ),
+    )
+
+    assert len(model.forward_calls) == 2
+    assert model.forward_calls[1]["decoder_input_ids"].tolist() == [[5]]
 
 
 def test_generation_use_cache_override_wins_for_t5gemma2():
