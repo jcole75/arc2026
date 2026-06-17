@@ -219,8 +219,17 @@ def main() -> int:
             )
             return 1
         expected_notebook_accelerator = normalize_notebook_accelerator(effective_accelerator or effective_machine_shape)
-        print(f"Remote notebook accelerator: {remote_notebook_accelerator}")
-        if expected_notebook_accelerator and remote_notebook_accelerator != expected_notebook_accelerator:
+        remote_code_file = remote_metadata.get("code_file")
+        if isinstance(remote_code_file, str) and remote_code_file.endswith(".ipynb"):
+            print(f"Remote notebook accelerator: {remote_notebook_accelerator}")
+        else:
+            print("Remote notebook accelerator: <not applicable for script kernel>")
+        if (
+            expected_notebook_accelerator
+            and isinstance(remote_code_file, str)
+            and remote_code_file.endswith(".ipynb")
+            and remote_notebook_accelerator != expected_notebook_accelerator
+        ):
             print(
                 "❌ Remote Kaggle notebook accelerator mismatch: "
                 f"expected {expected_notebook_accelerator}, got {remote_notebook_accelerator!r}. "

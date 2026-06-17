@@ -111,7 +111,7 @@ def _load_paths(args: argparse.Namespace) -> tuple[Path, Path, Path]:
     run_log = args.run_log
     challenges = args.challenges
     solutions = args.solutions
-    if args.posthoc_json:
+    if args.posthoc_json and str(args.posthoc_json).strip().lower() not in {"", "none", "null"}:
         posthoc = _load_json(args.posthoc_json)
         run_log = run_log or Path(posthoc["run_log"])
         challenges = challenges or Path(posthoc["challenges"])

@@ -161,6 +161,248 @@ coverage. The prefix-support reduced-context runs were faster but lost accuracy;
 enumerating or sampling support choices should test whether reduced-context TTT
 is intrinsically weaker or whether the support selection policy was too narrow.
 
+### T5Gemma2 1B Reduced-Support Prompts
+
+On 2026-06-12, reduced-support prompt modes were added for the
+T5Gemma2 1B numericchars pipeline. The first completed mode was
+`real1_color_row`: each prompt keeps one real support pair and replaces the
+remaining support pairs with one-row input/output color summaries built from
+colors encountered in the original support pair. TTT uses grouped batching so
+the paired augmentations for a task stay together in each mini-batch.
+
+The comparison below uses the same ARC 1.5 sampled 10-task slice
+(`TEST_MODE_NUM_TASKS=10`, seed `42`) and the same 10k-pretrained checkpoint:
+`/media/jcole75/Acer/arc2026-models/pretrained/t5gemma2_1b_numericchars_nvarc_v2_20260611_repretrain10k`.
+
+| Run | TTT/AIRV items | Support policy | Train/eval batch | Top1 | Top2 | Top-max | Duration | Notes |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Zero support matched AIRV | `1000 / 100` | no support pairs in TTT or inference | `3 / 50` | 3/10 | 3/10 | 4/10 | 3301s | Solved `task_20`, `task_24`, `task_40`; top-max also had `task_34` |
+| `real1_color_row` | `500 / 50` | one real pair plus color-row summaries | `2 / 50` | 4/10 | 4/10 | 5/10 | 2791s | Solved `task_20`, `task_24`, `task_40`, `task_87`; top-max also had `task_34` |
+| `original` same-budget control | `500 / 50` | all original support pairs | `2 / 50` | 4/10 | 4/10 | 6/10 | 3367s | Solved `task_20`, `task_24`, `task_40`, `task_87`; top-max also had `task_34`, `task_82` |
+| `color_row` same-budget | `500 / 50` | only color-row summaries, no real support pair | `2 / 50` | 3/10 | 4/10 | 5/10 | 2446s | Solved `task_20`, `task_24`, `task_34`, `task_40`; top-max also had `task_82` |
+| `half_both` same-budget | `500 / 50` | vertical left/right halves of every support pair | `2 / 50` | incomplete | incomplete | incomplete | stopped | First group was 0/10 and took 438.8s; stopped because it hit the full input-token cap and was slower than full support |
+| `real1_color_row` paired batch | `500 / 50` | one real pair plus color-row summaries | `4 / 50` | 3/10 | 3/10 | 4/10 | 1826s | Completed scoring but had TTT OOMs on several groups; solved `task_20`, `task_24`, `task_40`; top-max also had `task_34` |
+| `color_row` paired batch | `500 / 50` | only color-row summaries, no real support pair | `4 / 50` | 3/10 | 3/10 | 3/10 | 1946s | Clean run with no OOMs, but lost `task_34` and `task_82` candidate coverage versus batch size 2 |
+| `mixed_color_row` | `500 / 50` | per-augmentation deterministic mix of `color_row` and `real1_color_row` | `2 / 50` | 3/10 | 3/10 | 3/10 | 2643s | Clean run with no OOMs, but only solved the common tasks `task_20`, `task_24`, `task_40` |
+| `smart_color_row` | `500 / 50` | feature selector: compact all-color tasks use `color_row`, others use `real1_color_row` | `2 / 50` | 4/10 | 4/10 | 4/10 | 2785s | Clean run; solved `task_20`, `task_24`, `task_40`, `task_87`, but missed `task_34` even at top-max |
+| `real2_color_row` | `500 / 50` | two real pairs plus color-row summaries | `2 / 50` | 5/10 | 5/10 | 5/10 | 3084s | Best reduced-support result so far; solved `task_20`, `task_24`, `task_34`, `task_40`, `task_87` |
+
+Per-task deltas:
+
+- `task_87` is the exact-score gain: zero-support reached only `0.912` best
+  pixel at top2/topmax, while `real1_color_row` solved it exactly.
+- `task_34` remained top-max-only in both runs, but `real1_color_row` moved its
+  top2 pixel accuracy from `0.671` to `0.996`.
+- `task_11` stayed near-exact but wrong in both runs (`0.997` zero-support,
+  `0.994` `real1_color_row`).
+- `task_37` stayed near-exact but wrong (`0.985` zero-support, `0.974`
+  `real1_color_row`).
+- Pure `color_row` moved `task_34` into the top2 exactly, unlike
+  `real1_color_row` and `original`, where it remained top-max-only.
+- Pure `color_row` lost `task_87`, which both `real1_color_row` and
+  `original` solved in the top2. Its `task_87` best top2 pixel accuracy was
+  `0.948`, so this is a ranking/generation miss rather than a total failure.
+
+Interpretation:
+
+- The first reduced-support mode beat the stronger zero-support run despite
+  using half as many TTT and AIRV examples. This is the first positive evidence
+  that a tiny support summary can preserve useful task-conditioning signal while
+  reducing compute.
+- The clean same-budget `original` control matched `real1_color_row` on top1
+  and top2, but had a higher top-max (`6/10` vs. `5/10`). That means full
+  support still exposes more recoverable candidates, while the compact
+  `real1_color_row` prompt preserved the same final top2 score with less wall
+  time.
+- The completed full-support control was materially more expensive: several
+  task groups used the full 1,024,000 TTT input-token cap for 500 examples, and
+  total runtime was `3367s` versus `2791s` for `real1_color_row`. This supports
+  the working hypothesis that one real support pair plus compact
+  side-information can be a better compute/accuracy point than repeatedly
+  rendering all supports.
+- Pure `color_row` is the strongest efficiency result so far. It matched
+  full-support top2 (`4/10`) while finishing in `2446s`, about 27% faster than
+  `original` and 12% faster than `real1_color_row`. The cost is lower top1 and
+  lower top-max than full support, which suggests that the color summaries are
+  enough for some task conditioning but remove useful candidate diversity.
+- `half_both` did not act like a reduced-compute prompt. It expanded each task
+  group to `3000` final TTT support examples and `400` inference support
+  examples, hit the `1,024,000` input-token cap on the first group, and needed
+  `438.8s` for that group while scoring `0/10`. It was stopped early to avoid
+  spending the queue on a slower-than-full-support condition.
+- `real1_color_row` with whole-augmentation grouped batches
+  (`train_batch_size=4`) cut runtime substantially (`1826s`) but is not a clean
+  win: it OOMed during TTT on several groups, finished lower (`3/10` top2,
+  `4/10` top-max), and lost the `task_87` solve from batch size 2. Batch size
+  4 is therefore too aggressive for `real1_color_row` at 2048 input length.
+- Pure `color_row` with whole-augmentation grouped batches
+  (`train_batch_size=4`) ran cleanly with no OOMs and finished in `1946s`, but
+  it also lost accuracy (`3/10` top2 and top-max). The paired-batch idea is
+  useful for speed, but preserving the previous solve set seems to require
+  either batch size 2 or a less aggressive grouping strategy.
+- `real1_half_both` was also stopped early. It expanded each task group to
+  `2500` final TTT support examples and `350` inference support examples, so it
+  was not a reduced-compute condition.
+- The next follow-up should mix `real1_color_row` and pure `color_row` within
+  one 500/50 budget. These modes solve different tasks (`real1_color_row` gets
+  `task_87`; pure `color_row` gets `task_34`), so a mixed compact-support
+  policy is the most plausible way to improve top2 without paying for two full
+  runs.
+- Implemented `mixed_color_row` on 2026-06-13. It deterministically assigns
+  each task/augmentation group to either `color_row` or `real1_color_row`, so
+  TTT and matched AIRV replay the same support-policy mix within one 500/50
+  budget. Targeted tests pass:
+  `.venv/bin/python -m pytest -q src/tests/test_dataset_matched_airv.py`.
+  The batch-size-2 mixed run finished cleanly but worse (`3/10` top2 and
+  top-max). The simple random per-augmentation mix did not preserve either
+  unique gain from the two component modes, so the next direction should use a
+  task-level or feature-based selector rather than random mixing.
+- Implemented `smart_color_row` as a first feature-based selector. It chooses
+  pure `color_row` for compact tasks using all 10 colors, and
+  `real1_color_row` otherwise. This is intentionally a small heuristic derived
+  from the hard 10-task evidence: `task_34` was the pure-`color_row` unique
+  solve, while `task_87` needed a real support pair. The same targeted test
+  command now covers this selector too. The batch-size-2 run finished cleanly
+  but did not improve the frontier: it tied `real1_color_row` and full support
+  at `4/10` top1/top2 while dropping top-max to `4/10`. It kept the
+  `real1_color_row` solve set (`task_20`, `task_24`, `task_40`, `task_87`) but
+  did not recover `task_34`; `task_34` fell to `0.747` pixel@2 and was absent
+  from top-max. Full run:
+  `/media/jcole75/Acer/arc2026-runs/20260613_smart_color_row_10task`.
+- Implemented `real2_color_row` as the next conservative compact prompt. It
+  keeps the first two real support pairs and summarizes remaining support pairs
+  as color rows. This is intended to test whether one real pair was too little
+  structure while still reducing prompt cost versus full support. The focused
+  support-policy tests pass:
+  `.venv/bin/python -m pytest -q src/tests/test_dataset_matched_airv.py`.
+  The batch-size-2 run is the first condition that beats the same-budget
+  full-support control on top1/top2: `5/10` versus `4/10`, while finishing in
+  `3084s` versus `3367s` for full support. It recovered both component-mode
+  wins: `task_34` from pure `color_row` and `task_87` from real-support
+  prompts. It still does not match full support's candidate coverage
+  (`5/10` top-max versus full support's `6/10`), so the improvement is a
+  better front-slot/ranking behavior, not a larger recoverable pool.
+
+#### FLOP-Matched 8192-Context Reduced-Support Runs
+
+On 2026-06-14, the reduced-support conditions were rerun with `8192` input
+context and approximate TTT FLOP matching against the full-support
+`500`-item-per-group condition. The same ARC 1.5 sampled 10-task slice and the
+same 10k-pretrained T5Gemma2 1B checkpoint were used. These runs used
+`task_group_size=1`, so each parent task group was TTT-adapted separately.
+
+| Run | Support policy | TTT/AIRV per group | Train batch / GA | Top1 | Top2 | Top-max | Pixel@2 | Duration |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `fullsupport_8192_original` | all original support pairs | `500 / 50` | `1 / 2` | 5/10 | 5/10 | 6/10 | 96.2% | 7302s |
+| `color_row_bs4` | only color-row summaries | `2396 / 133` | `4 / 1` | 4/10 | 4/10 | 6/10 | 95.3% | 5208s |
+| `support1_half_bs2ga2` | one support pair split as half prompt | `1909 / 54` | `2 / 2` | 3/10 | 3/10 | 6/10 | 93.7% | 6758s |
+| `support1_random_half_bs2ga2` | one contiguous random half support | `1798 / 54` | `2 / 2` | 4/10 | 4/10 | 4/10 | 96.4% | 6358s |
+| `mixed_color_row_bs2ga2` | deterministic mix of `color_row` and `real1_color_row` | `1495 / 40` | `2 / 2` | 4/10 | 4/10 | 5/10 | 96.5% | 5505s |
+| `real1_color_row_bs2ga2` | one real support plus color rows | `1069 / 24` | `2 / 2` | 5/10 | 5/10 | 5/10 | 96.8% | 4319s |
+| `smart_color_row_bs2ga2` | feature-selected `color_row` versus `real1_color_row` | `1082 / 25` | `2 / 2` | 5/10 | 5/10 | 5/10 | 95.1% | 4472s |
+| `real2_color_row_bs2ga2` | two real supports plus color rows | `752 / 10` | `2 / 2` | 3/10 | 3/10 | 3/10 | 94.5% | 3007s |
+
+The strongest exact-score conditions were full support, `real1_color_row`, and
+`smart_color_row` at `5/10` top1/top2. Full support and pure `color_row_bs4`
+had the largest candidate coverage (`6/10` top-max), but pure color-row left
+two of those candidates below the first two slots. That makes `color_row_bs4`
+the most interesting compact-policy candidate for additional training: it is
+faster than full support, has strong top-max coverage, and may need the model
+to learn the color-row convention better rather than needing a different AIRV
+candidate pool.
+
+#### All-Items TTT Scope Check
+
+The follow-up all-items run repeated the same total item budgets with
+`task_group_size=0`, training one adapter across all 10 tasks rather than
+separate task adapters. This reduced wall time but hurt exact-match accuracy.
+
+| Run | Support policy | Total TTT/AIRV | Train batch / GA | Top1 | Top2 | Top-max | Pixel@2 | Duration |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `allitems_fullsupport_8192_original` | all original support pairs | `5000 / 500` | `1 / 2` | 4/10 | 4/10 | 5/10 | 95.3% | 4469s |
+| `allitems_support1_random_half_bs2ga2` | one contiguous random half support | `17980 / 540` | `2 / 2` | 3/10 | 3/10 | 3/10 | 91.5% | 5545s |
+| `allitems_mixed_color_row_bs2ga2` | deterministic mix of `color_row` and `real1_color_row` | `14950 / 400` | `2 / 2` | 3/10 | 3/10 | 3/10 | 91.4% | 4744s |
+| `allitems_real1_color_row_bs2ga2` | one real support plus color rows | `10690 / 240` | `2 / 2` | 3/10 | 4/10 | 4/10 | 96.2% | 3827s |
+
+The all-items scope did not answer the support-reduction question positively:
+it saved setup/runtime overhead but blurred task-specific TTT state enough to
+drop top1/top2 and top-max. The current best local comparison should keep
+`task_group_size=1` for these 10-task studies.
+
+#### Color-Row Pretraining Follow-Up
+
+The next run is a from-scratch T5Gemma2 1B numericchars pretraining run with
+`T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_PAIR_MODE=color_row`,
+`T5GEMMA2_1B_TRAIN_BATCH_SIZE=8`, `T5GEMMA2_1B_MAX_INPUT_LENGTH=1200`,
+and `30k` pretraining steps. The initial batch-4, 8192-context attempt was
+stopped before checkpointing after showing low memory use. A direct
+color-row LoRA smoke at `1200/1024` on top-long sampled records found batch
+`52` safe (`19.6` GB allocated, `20.5` GB reserved), batch `56` near the edge
+(`20.8` GB allocated, `21.9` GB reserved), and batch `60` OOM. However, a
+real Trainer smoke showed that filling VRAM is not faster for this workload:
+batch `8` was the best moderate setting in final Trainer throughput
+(`~995` tokens/s), with batch `16` at `~979`, batch `32` at `~963`, and batch
+`52` falling to about `1054` tokens/s at step 10 while implying a week-long
+30k-update run. The NVARC message pretraining converter now applies the same
+color-row convention used by TTT/AIRV: each support input/output grid is
+replaced by a one-row board of colors in first-encounter order, while the
+held-out query input and target output remain unchanged. The follow-up
+TTT/AIRV stage uses the best FLOP-matched pure color-row condition above
+except for the larger batch and shorter input cap:
+`task_group_size=1`, `2396` TTT items per group, `133` AIRV items per group,
+batch size `8`, gradient accumulation `1`, matched AIRV augmentations, and
+`1200/1024/1024` input/target/generation lengths.
+
+### Numericchars Causal-LM 1k-Pretrain Hard-3 Sweep
+
+Date: 2026-06-16. This was a small diagnostic comparison across text-only
+numericchars causal-LM exports: Qwen 3.5 9B, Gemma 4 12B IT, and LFM 2.5
+8B-A1B. All three exports use the same 16-token character vocabulary and drop
+the unused multimodal modules. The eval scope was the same ARC 1.5 hard subset
+of three tasks: `task_11`, `task_20`, and `task_21`.
+
+Important context caveat: Qwen and Gemma used 2048-token input context, while
+the LFM rows used the earlier OOM-safe 1024-token context. These LFM rows are
+also from the local `LFM2.5-8B-A1B` numericchars export, not the intended
+trainable `unsloth/LFM2-8B-A1B` base. They are therefore useful only as
+historical within-LFM2.5 scaling comparisons, not as a clean comparison against
+Qwen/Gemma or the LFM2 base. The LFM 1024 runs also reported heavy left
+truncation.
+
+The score rows below are local subset/debug scores. Exact solve counts are
+valid for the three attempted tasks, but the accompanying all-100 score logs
+are not official competition-style scores because the subset scaffold leaves
+invalid placeholder entries for unattempted tasks.
+
+Pretraining:
+
+| Model | Pretrain checkpoint | Steps | Context | Trainable params | Runtime | Final acc | Max acc | Min loss | Tokens/s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qwen 3.5 9B | `qwen35_9b_numericchars_pretrain1k_ttt128_airv50_hard3_20260615_135012_pretrained` | 1000 | 2048 | 29.2M | 16150s | 95.40% | 97.22% | 0.0175 | 810 |
+| Gemma 4 12B IT | `gemma4_12b_numericchars_pretrain1k_ttt128_airv50_hard3_20260615_205506_pretrained` | 1000 | 2048 | 65.7M | 30733s | 95.78% | 97.25% | 0.0127 | 426 |
+| LFM 2.5 8B-A1B | `lfm25_8b_a1b_numericchars_oomfix_full_ttt256_airv50_20260616_pretrained` | 1000 | 1024 | 1.23M | 3142s | 92.84% | 95.15% | 0.0255 | 2282 |
+
+TTT/AIRV after pretraining:
+
+| Model / run | TTT / AIRV | TTT+AIRV time | Exact | Best pixel@2 | Per-task best pixel@2 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Qwen 3.5 9B `clean_full` | 256 / 50 | 2225s | 0/3 | 61.1% | 0.972, 0.811, 0.050 |
+| Gemma 4 12B IT | 256 / 50 | 5746s | 0/3 | 54.3% | 0.834, 0.764, 0.032 |
+| LFM 2.5 8B-A1B `ttt128` | 128 / 50 | 1733s | 0/3 | 42.2% | 0.678, 0.553, 0.033 |
+| LFM 2.5 8B-A1B `oomfix` | 256 / 50 | 1964s | 0/3 | 48.2% | 0.670, 0.553, 0.222 |
+| LFM 2.5 8B-A1B `qwenmatch` | 290 / 57 | 2027s | 0/3 | 36.2% | 0.553, 0.373, 0.162 |
+
+Takeaways:
+
+- None of these causal-LM numericchars runs solved a hard-3 item exactly.
+- Qwen had the best partial accuracy at 256/50, while Gemma was much slower
+  and did not recover the gap.
+- LFM was the cheapest model to pretrain and evaluate. The 128/50 run was
+  faster than 256/50 (`1733s` vs. `1964s`) but lower on aggregate pixel@2
+  (`42.2%` vs. `48.2%`), mostly from one task collapsing to `0.033`.
+- The 290/57 compute-match run was worse than both lower-compute LFM settings.
+  LFM TTT/AIRV scaling was not monotonic in this small subset.
+
 ## ARC 1.5 Hard100 Consolidated Results
 
 This section consolidates the main ARC 1.5 hard100 results from Qwen, CodeT5,
@@ -349,6 +591,13 @@ Full hard100 follow-up, same CodeT5-small saved TTT lineage:
 | CodeT5-small Giotto decode, score-first default | 6/100 | 10/100 | 74/100 | 86.60% | Same sidecars; confirms score-first is unusable for this model |
 | Giotto LongT5 good baseline | 62/100 | 64/100 | 72/100 | 92.29% | Recent top-max-valid LongT5 hard100 run |
 
+Do not add the `20260601_191855` CodeT5-small reports to this hard100 table.
+Those artifacts have `hard100` in the filename/title because the wrapper name
+was stale, but the actual run log shows
+`DATA_PATH=/home/jcole75/arc2026/data/arc-agi-2_evaluation_challenges.json`
+and `TEST_MODE_NUM_TASKS=120`. They are ARC-AGI-2 evaluation results and are
+documented in the ARC2 section below.
+
 Against normal AIRV, occurrence-first Giotto decode is basically parity rather
 than a breakthrough: top2 is `+1`, top-max is identical, and pixel@2 is
 effectively unchanged. The top2 overlap is `52` tasks; Giotto decode adds
@@ -359,6 +608,32 @@ has `task_39`, `task_52`, and `task_100`.
 The sidecar reranker changes the CodeT5 readout from parity to a modest
 selection gain: the guarded hybrid reaches `63/100` top2, `+10` over normal AIRV
 top2, while top-max remains the same `74/100`.
+
+NextLat CodeT5-small AIRV check, 2026-06-03:
+
+- Full log:
+  `logs/codet5_small_nextlat_sidecarrank_airv_hard100_full2_20260603_075224.log`
+- Report:
+  `test_reports/codet5_small_nextlat_sidecarrank_airv_hard100_full2_20260603_075224_20260603_075225.json`
+- Setting: CodeT5-small standard TTT + AIRV with SidecarRank, hard100,
+  `70k` TTT rows, `30k` AIRV inference rows, NextLat SmoothL1-only decoder
+  objective with horizon `1`, `lambda_h=0.25`, no KL, MLP hidden multiplier
+  `1.0`.
+
+| Method | Top1 | Top2 | Top-Max | Pixel@2 | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| CodeT5-small NextLat AIRV before SidecarRank | 28/100 | 38/100 | 60/100 | 87.9% | raw consensus/vote ordering |
+| CodeT5-small NextLat AIRV + SidecarRank | 32/100 | 42/100 | 60/100 | 88.7% | SidecarRank adds `+4` top1 and `+4` top2 |
+| Prior normal CodeT5-small AIRV + saved rerank baseline | ~52/100 | 56-57/100 | ~67-71/100 | - | saved/posthoc baseline, not regenerated in this run |
+
+This is a negative result as configured. SidecarRank still moves candidates in
+the right direction inside the run, but the generated candidate pool is much
+weaker: top-max is only `60/100`, so reranking has little room to recover. The
+training telemetry looked mechanically healthy (`92.08%` final token accuracy,
+train loss `0.02135`, NextLat hidden loss `0.8119`), which points first to the
+training regime or NextLat weight rather than a pure scoring-side failure. A
+focused hard10 implicit grid is being used next to separate per-task training
+amount from NextLat settings.
 
 Compared with Giotto LongT5, the CodeT5-small Giotto decode pool has similar
 or slightly better availability (`74` top-max versus `72`) but still worse
@@ -1659,6 +1934,12 @@ signals by themselves.
   shift. Random held-out train pairs show even higher color-change rates than
   test pairs, so color-set features should be normalized against within-task
   train-pair variability.
+- NVARC Qwen2B DiffusionBlocks is not a current submission lever on hard100.
+  DB-lite auxiliary CE matched full LoRA on runtime but lost one top2 solve;
+  true block-local LoRA scaled with more training but peaked at only
+  `62/100` attempted and `30/100` top2 vs `94/100` attempted and `74/100` top2
+  for full LoRA. Further DB work should stay on the backlog unless memory
+  constraints on a larger model force another look.
 
 ## CodeT5 Grokking Follow-Up
 
@@ -1721,6 +2002,143 @@ Small-vs-large context table:
 
 <!-- CODET5_GROKKING_AUTO_RESULTS_END -->
 
+CodeT5-small ARC2 eval AIRV vs saved-TTT decode, started 2026-06-01:
+
+The `20260601_191855` reports are ARC-AGI-2 evaluation results despite their
+stale `hard100` report prefixes. The wrapper inherited the intended ARC2
+environment, and the log confirms
+`DATA_PATH=/home/jcole75/arc2026/data/arc-agi-2_evaluation_challenges.json`,
+`TEST_MODE_NUM_TASKS=120`, and `172` loaded test items.
+
+Source artifacts:
+
+- Normal AIRV report:
+  `test_reports/codet5_small_airv70k30k_hard100_20260601_191855_20260601_191855.json`
+- Saved-TTT decode report, completed combo 0:
+  `test_reports/codet5_small_savedttt_giotto_decode_hard100_20260601_191855_20260601_214055.json`
+- Wrapper log:
+  `logs/codet5_small_airv_vs_giotto_decode_20260601_191855.log`
+- Decode log:
+  `logs/codet5_small_savedttt_giotto_decode_hard100_20260601_191855.log`
+
+Current completed rows:
+
+| Row | Top-1 | IDs @1 | Top-2 | IDs @2 | Top-Max | IDs @max | Pixel @2 | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Normal AIRV, `70k` TTT rows + `30k` AIRV prompts | 3.5/120 | 3/120 | 5/120 | 5/120 | 12.83/120 | 12/120 | 76.40% | Saves `work/codet5_small_airv_vs_giotto_decode_20260601_191855/model_fine_tuned` |
+| Saved-TTT decode, combo 0 | 4.5/120 | 4/120 | 4.5/120 | 4/120 | 18.17/120 | 16/120 | 77.98% | Decode-only from the same saved TTT model; full decode grid still in progress |
+
+Comparison to the previous CodeT5-small ARC2 grid:
+
+- Versus the prior best small row, `23.3k x 3` with `20k` AIRV prompts, the
+  current normal AIRV row ties top-2 at `5/120`, ties weighted top-1 at
+  `3.5/120`, improves top-max by `+1.5` challenge-points, and improves
+  pixel@2 by `+0.28` points.
+- Versus the prior `70k x 1` row with `20k` AIRV prompts, the current normal
+  AIRV row is `-0.5` top-1, `+1.0` top-2, `+3.0` top-max, and `+1.24` points
+  pixel@2. The extra AIRV prompts help candidate availability and slot-2
+  recovery, but not top-1.
+- The saved-TTT decode row has much better candidate availability than the
+  current AIRV row: `+5.33` weighted top-max challenge-points and `+1.58`
+  points pixel@2. It also improves weighted top-1 by `+1.0`, but top-2 drops
+  by `0.5`, so the immediate readout is still a reranking problem rather than
+  a clean submitted-score improvement.
+
+Top-1 sidecar cross-validation on this ARC2 eval candidate pool, 2026-06-02:
+
+- Script:
+  `scripts/cross_validate_sidecar_top1.py`
+- Report:
+  `reports/sidecar_top1_arc2_eval_cv_20260602/summary.md`
+- Diagnostics:
+  `artifacts/giotto_diagnostics/run_20260601_214106_c622f466/`
+- Scope: posthoc replay over the completed combo-0 raw sidecar candidate pools,
+  `172` test items from `120` ARC2 eval challenges. This replay is not the same
+  as the runtime submitted order; it reorders saved candidates without
+  regenerating them.
+
+The hard100 top-1 sidecar result did not cross-validate as an exact top-1 gain
+on ARC2 eval. Occurrence-first replay gives `4.5/120` top1, `5.0/120` top2,
+and `18.17/120` top-max. The previous hard100 winner
+`slot1_guard_score_rank4_ratio2_occ16_spc0p9_d0p4` also gives `4.5/120` top1
+and `5.0/120` top2, with a tiny pixel@2 improvement but slightly worse
+pixel@1. Softer guard variants such as
+`slot1_guard_score_rank4_ratio2_occ2_spc0p8_d0p2` tie exact top1/top2 while
+improving pixel@1 from `0.7369` to `0.7426`.
+
+A 5-fold challenge-level policy-selection CV over the previous hard100 top-1
+guard winners plus the slot1 auxiliary rows selects the softer guard in every
+fold and aggregates to the same exact score: `4.5/120` top1, `5.0/120` top2,
+and `18.17/120` top-max. This is useful negative evidence: the hard100 `+2`
+top1 gain should be treated as split-specific unless it reproduces on another
+candidate pool.
+
+Top-2 sidecar follow-up on the same ARC2 eval pool, 2026-06-02:
+
+- Search script:
+  `scripts/search_sidecar_top2.py`
+- Broad no-CV search:
+  `reports/sidecar_top2_arc2_eval_search_20260602_nocv/summary.md`
+- Narrow conditional-family CV:
+  `reports/sidecar_top2_arc2_eval_condtop2_cv_20260602/summary.md`
+- Learned OOF slot2 check:
+  `reports/sidecar_top2_arc2_eval_learned_oof_20260602/summary.md`
+
+Occurrence-first top2 is only `5.0/120` against `18.17/120` top-max, leaving
+`13.17` weighted challenge-points theoretically recoverable. At item level,
+that gap is `16` top-max-not-top2 candidates. The easiest recoverable candidate
+is `8f3a5a89_0`: occurrence rank `4`, occurrence `27`, score-per-cell
+percentile `0.940`, and beam percentile `0.975`. A straight weighted top2
+rerank recovers it but loses `71e489b6_0`, where occurrence slot2 is correct
+despite poor score-per-cell.
+
+A ratio-gated weighted top2 policy avoids that observed loss: use occurrence
+top2 when the first two occurrence candidates are close, and only switch to
+weighted top2 when `occ1 / occ2 > 2.0-3.0`. The best full-set rows reach
+`6.0/120` top2 and `5.5/120` top1 with no occurrence-first top2 losses,
+recovering `8f3a5a89_0`. This is still only a full-set development result.
+Challenge-level policy-selection CV over occurrence-first plus this conditional
+family falls back to `5.0/120` top2 overall, because the held-out fold
+containing the gain selects occurrence-first from its training split.
+
+A learned slot2 selector also failed to validate the gain. The 5-fold OOF
+candidate matrix had `93,820` candidate rows but only `17` exact positives.
+Logistic regression tied occurrence-first at `5.0/120` top2 with lower pixel@2,
+and ExtraTrees dropped to `4.5/120` by losing `71e489b6_0`. Current sidecar
+features therefore show one plausible hand-tuned promotion, but not a robust
+top2 reranker for this ARC2 CodeT5-small pool.
+
+Additional top-2 sidecar exploration, 2026-06-02:
+
+- Script:
+  `scripts/explore_sidecar_top2_promotions.py`
+- Main compound report:
+  `reports/sidecar_top2_arc2_eval_feature_explore_compound_cv_20260602/summary.md`
+- Supporting reports:
+  `reports/sidecar_top2_arc2_eval_feature_explore_small_20260602_nocv/summary.md`,
+  `reports/sidecar_top2_arc2_eval_feature_explore_sourceview_20260602_nocv/summary.md`,
+  `reports/sidecar_top2_arc2_eval_feature_explore_highscore_wide_20260602_nocv/summary.md`
+
+The score/shape and source-view feature sweeps still only recovered
+`8f3a5a89_0`, reaching `6.0/120` top2. A high-SPC wider-window slot2 policy
+could recover `3a25b0d8_1` and `78332cb0_1`, but lost the occurrence-first hit
+`71e489b6_0`, for a net `5.5/120`.
+
+A compound policy fixed that specific tradeoff: first apply the ratio-gated
+occurrence+SPC+beam promotion that recovers `8f3a5a89_0`; then apply a high-SPC
+slot2 override only when the candidate matches slot1's shape/color cluster and
+the occurrence slot2 comes from a weaker shape/color cluster. The best full-set
+row, `compound_occspc_shapeshare_pr2_or30_curshare0p85_gain0p4`, reaches
+`7.0/120` top2 and `0.7729` pixel@2, with top2 gains
+`3a25b0d8_1`, `78332cb0_1`, and `8f3a5a89_0`, and no observed top2 losses.
+
+Challenge-level 5-fold policy-selection CV over occurrence-first plus the
+compound family aggregates to `6.0/120` top2, `4.5/120` top1, and `18.17/120`
+top-max. This is better than the prior conditional-family CV (`5.0/120`) but
+still weaker than the full-set `7.0/120` development row, so treat SidecarRank
+shape-cluster slot2 promotion as promising split-local evidence until it
+repeats on another candidate pool.
+
 An earlier CodeT5-large attempt, `codet5_large_arc2_grokking_20260530_095734`,
 was stopped and should be treated as invalid. It used the Hugging Face cache
 snapshot for `Salesforce/codet5-large`; that snapshot defaulted to
@@ -1737,3 +2155,270 @@ repetition" result transfers to CodeT5-large. If it does, the likely next step
 is to use the best CodeT5-large row as the CodeT5 sidecar setting for the
 Qwen/Giotto ensemble rather than spending submission time on the full small
 model grid.
+
+NVARC Qwen2B DiffusionBlocks hard100 fixed rerun, 2026-06-07:
+
+- Report:
+  `test_reports/nvarc_qwen2b_diffusionblocks_smoke_fixed_onfirst_20260607_105305_20260607_105305.json`
+- Log:
+  `logs/nvarc_qwen2b_diffusionblocks_smoke_fixed_onfirst_20260607_105305.log`
+- Model:
+  `/media/jcole75/8T/1aaa-2026-arc-data/work/checkpoints/nemo_rebuilt_2b_full_sft_step_12600`
+- Dataset:
+  `data/arc-agi-1-5_eval_set_100_hard_challenges.json`
+
+| Row | DiffusionBlocks | Lambda CE | Attempted | Top1 | Top2 | Top-Max | Pixel@2 | Runtime |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | on | 0.05 | 93/100 | 72/100 | 73/100 | 73/100 | 94.96% | 13702s / 3.81h |
+| 1 | off | 0.00 | 94/100 | 73/100 | 74/100 | 74/100 | 96.37% | 13599s / 3.78h |
+
+Read: the DB-lite auxiliary setting did not improve this NVARC Qwen2B path.
+The non-DB baseline was `+1` top1, `+1` top2, `+1` top-max, and `+1.41` pixel
+points at roughly the same runtime. DB-on uniquely solved `task_44`, while
+DB-off uniquely solved `task_7` and `task_58`. In both rows top-max equaled
+top2, so this run did not create reranking headroom. It also did not show a
+speed benefit. The block-local follow-up below tested the hoped-for memory/
+optimizer-state advantage; that path also underperformed full LoRA.
+
+DiffusionBlocks block-local setup, 2026-06-08:
+
+- Config:
+  `src/modules/config/model_configs/nvarc_qwen3_2b_diffusionblocks_blocklocal.py`
+- Smoke wrapper:
+  `scripts/run_nvarc_qwen2b_diffusionblocks_blocklocal_smoke.sh`
+- Default checkpoint:
+  `/media/jcole75/8T/1aaa-2026-arc-data/work/hf_exports/qwen3_2b_nemo_rebuilt_step12600_hf`
+
+This is the follow-up to the invalid "DB-lite gives no speedup" result above.
+The new branch does not rely on the auxiliary denoising loss by default.
+Instead, it applies a true block-local LoRA restriction before optimizer
+construction: split the Qwen layer stack into `NVARC_DIFFUSIONBLOCKS_NUM_BLOCKS`
+groups, keep only the selected group's adapter tensors trainable, and freeze all
+other LoRA tensors. The default smoke uses `4` blocks and `last`, so only the
+tail quarter of transformer layers is adapted during TTT. The legacy notebook
+worker is also patched to remove `embed_tokens` and `lm_head` from PEFT target
+modules unless explicitly re-enabled, because those adapters are large and would
+hide the memory savings.
+
+Forward compute still runs the normal model and inference is unchanged, so this is
+not a paper-complete DiffusionBlocks diffusion decoder. It is the first
+compatible block-local setup that can produce real TTT memory savings in the
+current HF/Unsloth NVARC path.
+
+DiffusionBlocks block-local hard100 results, 2026-06-09 to 2026-06-10:
+
+- Full100 wrapper:
+  `scripts/run_nvarc_qwen2b_diffusionblocks_blocklocal_full100.sh`
+- Run labels:
+  `scripts/_nvarc_blocklocal_run_labels.sh`
+- Dataset:
+  `data/arc-agi-1-5_eval_set_100_hard_challenges.json`
+- Checkpoint:
+  `step12600` via `NVARC_DIFFUSIONBLOCKS_MODEL_PATH`
+- Common settings:
+  left truncation on, `4` blocks, tail block (`last`), embed/lm_head LoRA off,
+  legacy single-task notebook worker, `1` TTT epoch
+
+Infra fixes required before the ON rows below were trustworthy:
+
+- `enabled=False` was ignored when `mode=block_local_lora`; baseline combo rows
+  in the first grid accidentally ran block-local LoRA.
+- Single-element grid values like `enabled: [true]` were misread as false, so one
+  run was a mislabelled full-LoRA baseline (`INVALID_not_blocklocal_*`).
+- The first valid ON patch attached default LoRA to all layers but only trained
+  the tail block, poisoning inference; fixed with `layers_to_transform` plus a
+  scope check (`inactive_layer_tensors=0`).
+- Notebook-runner jobs wasted 20-40+ minutes generating upfront TTT datasets
+  that the legacy worker rebuilds anyway; fixed in `pipeline_orchestrator.py`.
+- `NVARC_TRAIN_BATCH_SIZE` now patches legacy `make_train_args`.
+
+Invalid or failed runs (do not score):
+
+| Label | Issue | Attempted | Top1 | Top2 | Top-Max |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First A/B grid combo0/combo1 | `enabled=False` bug | 42/100 | 8-9/100 | 11-12/100 | 11-12/100 |
+| Mislabelled baseline | `[true]` grid unwrap bug | 95/100 | 73/100 | 74/100 | 74/100 |
+| Broken ON patch | untrained LoRA on inactive layers | 41/100 | 8/100 | 11/100 | 11/100 |
+| train_augs=48 bs=4/8/16 | CUDA OOM on RTX 3090 @ seq 4096 | — | — | — | — |
+
+Canonical valid block-local ON scaling (`NVARC_DBLOCK_LOCAL_GRID=on`):
+
+| train_augs | batch | Attempted | Top1 | Top2 | Top-Max | Pixel@2 | Runtime | Report |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 12 | 1 | 43/100 | 8/100 | 11/100 | 11/100 | 56.28% | 2.23h | `test_reports/nvarc_qwen2b_blocklocal_ON_hard100_20260609_201212_20260609_201212.json` |
+| 24 | 1 | 58/100 | 22/100 | 25/100 | 25/100 | 71.30% | 4.02h | `test_reports/nvarc_qwen2b_blocklocal_ON_trainaugs24_hard100_20260610_053400_20260610_053400.json` |
+| 48 | 2 | 62/100 | 26/100 | 30/100 | 30/100 | 77.11% | 6.07h | `test_reports/nvarc_qwen2b_blocklocal_ON_trainaugs48_bs2_hard100_20260610_103340_20260610_103341.json` |
+
+Reference full-LoRA baseline on the same branch/checkpoint:
+
+| Setting | Attempted | Top1 | Top2 | Top-Max | Pixel@2 | Runtime | Report |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| block_local.enabled=false | 94/100 | 73/100 | 74/100 | 74/100 | 96.37% | 4.29h | `test_reports/nvarc_qwen2b_dblocks_blocklocal_full100_20260609_073416_20260609_073416.json` combo0 |
+
+Read:
+
+- More block-local training helps monotonically on this path
+  (`43 -> 58 -> 62` attempted; top2 `11 -> 25 -> 30`), but the best valid ON row
+  is still `-32` attempted and `-44` top2 vs full LoRA.
+- Block-local ON is slower per solve, not faster: the best ON row took `6.07h`
+  for `30/100` top2 vs `4.29h` for `74/100` on full LoRA.
+- Memory savings exist in principle, but on the RTX 3090 with `max_seq=4096` the
+  practical training batch ceiling was `2` (~20 GB). Batch `4+` OOM'd even
+  though block-local trainable params are small; activation memory still scales
+  with batch at full context.
+- Smoke validation passed (`active_tensors=98`, `inactive=0`), so the remaining
+  gap looks like a quality/coverage issue from adapting only the tail block, not
+  an obvious infra bug.
+
+Recommendation: deprioritize further DiffusionBlocks work for submission time.
+Both DB-lite auxiliary CE (2026-06-07) and true block-local LoRA (2026-06-10)
+underperform full LoRA on hard100 with no convincing speed win. Revisit only if a
+future setup needs extreme memory reduction on larger models/contexts, or if a
+different adaptation strategy (more blocks, aux loss + block-local, etc.) has a
+clear hypothesis. Near-term effort is better spent on CodeT5/Giotto sidecars,
+NVARC rerank/ensemble, and the stronger solo NVARC Qwen paths already above.
+
+CodeT5-small hard100 TTT/AIRV scaling, consolidated 2026-06-08:
+
+Setting: CodeT5-small, hard100, ordinary CE (no NextLat), SidecarRank-AIRV
+consensus, `1` TTT epoch, deduplicated TTT keys. Results were split across
+several implicit-grid families and merged below. Where multiple runs exist for
+the same `(TTT, AIRV)` cell, the canonical row prefers the strict `finish2`
+rerun, then the June 5 dedicated scaling grid, then compatible CE-comparison
+anchors.
+
+Primary reports:
+
+- June 5 dedicated scaling:
+  `test_reports/codet5_small_airv_scaling_full100_grid_20260605_080634_20260605_085634.json`
+  `test_reports/codet5_small_airv_scaling_full100_grid_20260605_204338_resume_combo3_20260605_204338.json`
+- June 7-8 `finish2` queue (missing anchors + preserved `200k` AIRV sweep):
+  `logs/codet5_small_ttt_airv_scaling_finish2_20260607_225457.log`
+  `test_reports/codet5_small_ttt_airv_scaling_finish2_20260607_225457_ttt0_airv30000_20260607_225457.json`
+  `test_reports/codet5_small_ttt_airv_scaling_finish2_20260607_225457_ttt20000_airv30000_20260608_011449.json`
+  `test_reports/codet5_small_ttt_airv_scaling_finish2_20260607_225457_ttt200000_airv30000_20260608_031858.json`
+  `test_reports/codet5_small_ttt_airv_scaling_finish2_20260607_225457_ttt200000_airv_axis_decode_only_20260608_083533.json`
+- June 8 base-model low-AIRV anchors:
+  `test_reports/codet5_small_ttt_airv_missing_anchors_missing_anchors_20260608_094913_ttt0_airv_0_5k_10k_20260608_142117.json`
+- June 8 zero-shot anchor rerun (fixed `AIRV=0` handling):
+  `test_reports/codet5_small_ttt_airv_missing_anchors_20260608_184820_ttt0_airv_0_5k_10k_20260608_184820.json`
+  `test_reports/codet5_small_ttt_airv_missing_anchors_20260608_184820_ttt200000_airv0_20260608_185021.json`
+
+Canonical consolidated grid:
+
+| TTT rows | AIRV prompts | Mode | Top1 | Top2 | Top-Max | Gap | Pixel@2 | Runtime |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0 | zero-shot | 1/100 | 2/100 | 2/100 | 0 | 66.81% | 120s / 0.03h |
+| 0 | 5k | AIRV only | 4/100 | 4/100 | 9/100 | 5 | 71.22% | 1475s / 0.41h |
+| 0 | 10k | AIRV only | 5/100 | 5/100 | 9/100 | 4 | 73.98% | 2894s / 0.80h |
+| 0 | 30k | AIRV only | 5/100 | 5/100 | 14/100 | 9 | 73.86% | 8380s / 2.33h |
+| 20k | 30k | TTT + AIRV | 42/100 | 48/100 | 65/100 | 17 | 88.21% | 7459s / 2.07h |
+| 50k | 30k | TTT + AIRV | 44/100 | 49/100 | 65/100 | 16 | 89.28% | 9696s / 2.69h |
+| 100k | 30k | TTT + AIRV | 49/100 | 53/100 | 71/100 | 18 | 91.15% | 12396s / 3.44h |
+| 200k | 0 | zero-shot | 25/100 | 32/100 | 34/100 | 2 | 83.38% | 93s / 0.03h |
+| 200k | 5k | decode-only | 45/100 | 53/100 | 62/100 | 9 | 90.68% | 1034s / 0.29h |
+| 200k | 10k | decode-only | 50/100 | 55/100 | 65/100 | 10 | 91.00% | 1980s / 0.55h |
+| 200k | 30k | TTT + AIRV | 52/100 | 56/100 | 68/100 | 12 | 90.83% | 18972s / 5.27h |
+| 200k | 60k | decode-only | 50/100 | 58/100 | 71/100 | 13 | 91.35% | 11988s / 3.33h |
+
+Notes on the table:
+
+- `AIRV prompts = 0` now means zero-shot decode (`airv_enabled=False`), not
+  "AIRV on with zero items." The first missing-anchor pass incorrectly kept AIRV
+  enabled at `0` items and scored `0/0/0`; the June 8 rerun fixed that path in
+  `codet5_small_airv_decode_only.py` and `pipeline_orchestrator.py`.
+- Zero-shot reruns attempted `99/100` tasks; one prompt was filtered.
+- `200k / 5k-60k` decode-only rows all reuse the preserved
+  `work/codet5_small_ttt_airv_scaling_finish2_20260607_225457/model_ttt_200000`
+  checkpoint. Decode-only `30k` from that same checkpoint reached `52/57/69`,
+  slightly better on top2/top-max than the strict `200k/30k` retrain row above.
+- Superseded overlapping rows kept for traceability only: CE-comparison anchors
+  `20k/30k -> 40/50/64` and `200k/30k -> 52/55/65`; June 5 dedicated
+  `200k/10k -> 49/54/64` and `200k/60k -> 50/56/69`.
+
+TTT effect at fixed `30k` AIRV:
+
+| Step | d Top1 | d Top2 | d Top-Max | Read |
+| ---: | ---: | ---: | ---: | --- |
+| 0 -> 20k | +37 | +43 | +51 | TTT is the dominant lever; base AIRV alone is only `5/5/14` |
+| 20k -> 50k | +2 | +1 | 0 | Diminishing returns begin |
+| 50k -> 100k | +5 | +4 | +6 | Still meaningful; best top-max on this axis (`71`) |
+| 100k -> 200k | +3 | +3 | -3 | Exact scores improve, but candidate breadth shrinks |
+
+AIRV effect at fixed `200k` TTT (decode-only from one preserved checkpoint):
+
+| Step | d Top1 | d Top2 | d Top-Max | Runtime added |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 -> 5k | +20 | +21 | +28 | ~0.29h |
+| 5k -> 10k | +5 | +2 | +3 | +0.26h |
+| 10k -> 30k | +2 | +1 | +3 | +1.03h |
+| 30k -> 60k | -2 | +2 | +3 | +1.75h |
+
+Read:
+
+- TTT and AIRV are both necessary for strong performance, but they play
+  different roles. TTT builds the adapted model; AIRV mainly improves ranking
+  and slot coverage once a trained checkpoint exists.
+- More TTT helps up to about `100k` rows at fixed `30k` AIRV, then becomes
+  mixed: `200k/30k` improves top1/top2 over `100k/30k` but loses three top-max
+  tasks. The candidate pool shifts rather than monotonically accumulating
+  correct answers.
+- AIRV is essential for any meaningful solve rate. Zero-shot from the `200k`
+  checkpoint still reaches `25/32/34`, but that is far below even `200k/5k`
+  decode-only (`45/53/62`). Most AIRV value arrives by `10k` prompts; gains from
+  `30k -> 60k` are mostly top2/top-max rather than top1.
+- Best rows by objective:
+  - Top1: `200k / 30k` at `52/100`
+  - Top2: `200k / 60k` at `58/100`
+  - Top-max: `100k / 30k` or `200k / 60k` at `71/100`
+  - Efficiency: `200k / 5k` decode-only gives `53/100` top2 in `0.29h`
+- Versus the older normal AIRV baseline (`70k` TTT, `30k` AIRV, no
+  SidecarRank) at `52/53/74`, this grid matches prior top1, beats prior top2
+  (`58` vs `53`), but still trails on top-max (`71` vs `74`). The scaling grid
+  therefore looks most promising as a way to push slot coverage and exact top2,
+  not as a guaranteed top-max superset over the saved `70k/30k` lineage.
+
+Queue history:
+
+- `finish2`, 2026-06-07:
+  `codet5_ttt_airv_finish2_20260607_225457` filled the missing `0/30k` base
+  anchor, strict `20k/30k`, strict preserved `200k/30k`, and the preserved
+  `200k` decode-only AIRV sweep. The first launch exposed a left-truncation
+  scoping bug in `src/modules/dataset_generator.py`; the debug-only local
+  `import os` statements were removed and the rerun passed dataset creation.
+- Zero-shot anchor rerun, 2026-06-08:
+  `codet5_ttt_airv_zeroshot_20260608_184820` replaced the invalid `AIRV=0`
+  rows with true zero-shot baselines for base model (`1/2/2`) and preserved
+  `200k` TTT (`25/32/34`).
+
+T5Gemma2 color-row pretraining data-shape adjustment, 2026-06-14:
+
+The first `color_row` pretraining queue was stopped early because it still
+emitted one held-out target per NVARC messages row. That is a weak match for the
+intended behavior: the model should see the same transformed task over several
+updates, closer to repeated TTT on one item.
+
+Code changes:
+
+- `messages_to_holdout_records(...)` now supports leave-one-out records per row,
+  deterministic support-order variants, and a row-level `ttt_group_key`.
+- HF NVARC message pretraining can set:
+  `T5GEMMA2_1B_NVARC_PRETRAIN_HOLDOUTS_PER_ROW=-1`,
+  `T5GEMMA2_1B_NVARC_PRETRAIN_HOLDOUT_STRATEGY=all`, and
+  `T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_REORDERS_PER_HOLDOUT=N`.
+- Pretraining datasets now preserve `ttt_group_key`, so the existing grouped
+  trainer sampler can keep row-local examples adjacent.
+
+Queued run:
+
+- Session: `t5g_colorrow30k`
+- Checkpoint target:
+  `/media/jcole75/Acer/arc2026-models/pretrained/t5gemma2_1b_numericchars_nvarc_colorrow_bs8_in1200_multiheldout_r8_pretrain30k_20260614`
+- Log:
+  `/media/jcole75/Acer/arc2026-runs/20260614_t5gemma1b_colorrow_bs8_in1200_multiheldout_r8_pretrain30k_pretrain/pretrain.log`
+- Settings: batch 8, input 1200, 30k steps, color-row support, all holdouts,
+  8 support-order variants per holdout, grouped batches adjacent.
+- Loader/trainer sanity check: `150000` records from `4718` source rows
+  (`31.79` records per row), grouped sampler `groups=4718`, `batch_size=8`,
+  `batches=18750`, `chunks_adjacent=True`. This gives roughly four adjacent
+  optimizer steps per transformed row before moving to another row.

@@ -20,6 +20,7 @@ This project now includes comprehensive documentation for all aspects of develop
 |----------|---------|--------------|
 | **`ARC_TECHNICAL_REFERENCE.md`** | Competition format & data specs | Understanding ARC challenge |
 | **`RESULTS_2026_WRITEUP.md`** | Local 2026 result tables and writeup-ready takeaways | Preparing result summaries or model comparison notes |
+| **`SIDECARRANK_STATUS_AND_TODO.md`** | Current SidecarRank evidence, risks, and remaining work | Continuing sidecar reranking experiments |
 | **`KAGGLE_SETUP_GUIDE.md`** | Kaggle deployment guide | Setting up Kaggle environment |
 | **`TEST_RESULTS.md`** | Test validation results | Understanding current status |
 
