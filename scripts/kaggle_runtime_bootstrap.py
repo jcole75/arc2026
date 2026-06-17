@@ -37,11 +37,37 @@ TORCH_WHEEL_PATTERNS = (
     "torchaudio-2.5.1*cu118-*.whl",
 )
 TRUEISH = {"1", "true", "t", "yes", "y", "on"}
+FALSEISH = {"0", "false", "f", "no", "n", "off"}
+
+
+def _normalized_env_flag(name: str) -> str | None:
+    raw = os.getenv(name)
+    if raw is None:
+        return None
+    text = str(raw).strip().lower()
+    return text or None
+
+
+def resolve_test_mode_enabled() -> bool:
+    """Return True for editor/smoke runs, False for full competition submissions."""
+    repo_root = Path(__file__).resolve().parents[1]
+    root_str = str(repo_root)
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+    from src.modules.config.paths import is_kaggle_test_mode_enabled
+
+    return is_kaggle_test_mode_enabled()
 
 
 def is_competition_rerun() -> bool:
-    rerun_value = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()
-    return rerun_value in TRUEISH
+    """True when the run should use the competition test-challenge split."""
+    repo_root = Path(__file__).resolve().parents[1]
+    root_str = str(repo_root)
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+    from src.modules.config.paths import is_kaggle_competition_rerun
+
+    return is_kaggle_competition_rerun()
 
 
 def resolve_owner() -> str:
@@ -64,14 +90,16 @@ def resolve_competition_data_path(
 
 
 def configure_environment() -> dict[str, Any]:
+    test_mode = resolve_test_mode_enabled()
     rerun = is_competition_rerun()
     owner = resolve_owner()
 
-    os.environ["TEST_MODE"] = os.getenv("TEST_MODE", "false" if rerun else "true")
+    os.environ["TEST_MODE"] = "true" if test_mode else "false"
     os.environ["DETECT_TEST_MODE_ID"] = os.getenv("DETECT_TEST_MODE_ID", "false")
     if "TOTAL_TIME_HOURS" not in os.environ and "TOTAL_TIME_MINUTES" not in os.environ:
         os.environ["TOTAL_TIME_HOURS"] = "12" if rerun else "1.0"
-    os.environ["BUFFER_TIME_MINUTES"] = os.getenv("BUFFER_TIME_MINUTES", "15" if rerun else "2")
+    if not os.getenv("BUFFER_TIME_MINUTES", "").strip():
+        os.environ["BUFFER_TIME_MINUTES"] = "15" if rerun else "2"
     os.environ["MODEL_TIME_LIMIT_PROPORTIONAL"] = os.getenv("MODEL_TIME_LIMIT_PROPORTIONAL", "false")
 
     os.environ["TEST_MODE_NUM_TASKS"] = os.getenv("TEST_MODE_NUM_TASKS", "2")
@@ -91,7 +119,12 @@ def configure_environment() -> dict[str, Any]:
     os.environ["SYMBOL_ENCODING_ENABLED"] = os.getenv("SYMBOL_ENCODING_ENABLED", "false")
     os.environ["SYMBOL_ENCODING_SCHEME"] = os.getenv("SYMBOL_ENCODING_SCHEME", "letters")
     os.environ["MODEL_CONFIG_MODULES"] = os.getenv("MODEL_CONFIG_MODULES", DEFAULT_MODEL_CONFIG_MODULES)
-    os.environ["ARC_DATA_PATH"] = os.getenv("ARC_DATA_PATH", resolve_competition_data_path(rerun=rerun))
+    if not os.getenv("ARC_DATA_PATH", "").strip() and not os.getenv("ARC_DATA_PATH_OVERRIDE", "").strip():
+        os.environ["ARC_DATA_PATH"] = resolve_competition_data_path(rerun=rerun)
+    elif os.getenv("ARC_DATA_PATH_OVERRIDE", "").strip():
+        os.environ["ARC_DATA_PATH"] = os.getenv("ARC_DATA_PATH_OVERRIDE", "").strip()
+    else:
+        os.environ.setdefault("ARC_DATA_PATH", resolve_competition_data_path(rerun=rerun))
 
     return {
         "owner": owner,
@@ -99,6 +132,7 @@ def configure_environment() -> dict[str, Any]:
         "data_path": os.environ["ARC_DATA_PATH"],
         "model_config_modules": os.environ["MODEL_CONFIG_MODULES"],
         "test_mode": os.environ["TEST_MODE"],
+        "test_mode_enabled": test_mode,
     }
 
 

@@ -87,16 +87,30 @@ def calculate_row_pixel_accuracy(pred_row: list[int], true_row: list[int]) -> fl
 
 def rowwise_pixel_accuracy(pred: list[list[int]], true: list[list[int]]) -> float:
     """
-    Pixel accuracy on a row-by-row basis; compares only overlapping regions
-    and penalizes missing rows via the per-row denominator.
+    Pixel accuracy over the union of predicted and true grid extents.
+
+    Missing and extra predicted cells both count as wrong. The previous
+    row-wise helper only divided by true-row widths, which made oversized
+    or ragged predictions look better than they should in diagnostic reports.
     """
-    if not true:
+    pred_rows = _grid_rows(pred)
+    true_rows = _grid_rows(true)
+    rows = max(len(pred_rows), len(true_rows))
+    if rows <= 0:
         return 0.0
-    accs = []
-    for i, true_row in enumerate(true):
-        pred_row = pred[i] if i < len(pred) else []
-        accs.append(calculate_row_pixel_accuracy(pred_row, true_row))
-    return _avg(accs)
+    total = 0
+    matches = 0
+    for r in range(rows):
+        pred_width = len(pred_rows[r]) if r < len(pred_rows) else 0
+        true_width = len(true_rows[r]) if r < len(true_rows) else 0
+        cols = max(pred_width, true_width)
+        for c in range(cols):
+            pred_ok, pred_val = _grid_value(pred_rows, r, c)
+            true_ok, true_val = _grid_value(true_rows, r, c)
+            total += 1
+            if pred_ok and true_ok and pred_val == true_val:
+                matches += 1
+    return matches / total if total else 0.0
 
 
 def _empty_task_result(task_id: str, attempted: bool, reason: str) -> dict:
@@ -795,18 +809,80 @@ def print_scoring_summary(scoring_results: dict):
 # ------------------------------- Visuals -------------------------------
 
 
-def plot_grid_with_errors(ax, grid, correct_grid, title: str = "", gridlines: bool = True):
-    """
-    Plot a predicted grid and overlay red X on incorrect pixels when shapes match.
-    """
+def _grid_rows(grid: Any) -> list[list[Any]]:
+    if hasattr(grid, "tolist"):
+        grid = grid.tolist()
+    if not isinstance(grid, list):
+        return []
+    return [row if isinstance(row, list) else [] for row in grid]
+
+
+def _grid_shape(grid: Any) -> tuple[int, int]:
+    rows = _grid_rows(grid)
+    return len(rows), max((len(row) for row in rows), default=0)
+
+
+def _grid_value(rows: list[list[Any]], r: int, c: int) -> tuple[bool, Any]:
+    if r < 0 or r >= len(rows):
+        return False, None
+    row = rows[r]
+    if c < 0 or c >= len(row):
+        return False, None
+    return True, row[c]
+
+
+def _grid_mismatch_positions(grid: Any, correct_grid: Any) -> list[tuple[int, int]]:
+    pred_rows = _grid_rows(grid)
+    true_rows = _grid_rows(correct_grid)
+    row_count = max(len(pred_rows), len(true_rows))
+    positions: list[tuple[int, int]] = []
+    for r in range(row_count):
+        pred_width = len(pred_rows[r]) if r < len(pred_rows) else 0
+        true_width = len(true_rows[r]) if r < len(true_rows) else 0
+        for c in range(max(pred_width, true_width)):
+            pred_ok, pred_val = _grid_value(pred_rows, r, c)
+            true_ok, true_val = _grid_value(true_rows, r, c)
+            if pred_ok != true_ok or pred_val != true_val:
+                positions.append((r, c))
+    return positions
+
+
+def _display_grid_with_missing_cells(grid: Any, correct_grid: Any):
     import numpy as np
 
-    from .visuals import cmap_values, draw_grid, norm
+    pred_rows = _grid_rows(grid)
+    true_rows = _grid_rows(correct_grid)
+    rows = max(len(pred_rows), len(true_rows), 1)
+    cols = max(_grid_shape(grid)[1], _grid_shape(correct_grid)[1], 1)
+    display = np.full((rows, cols), 10, dtype=int)
+    for r, row in enumerate(pred_rows):
+        for c, value in enumerate(row):
+            try:
+                color = int(value)
+            except Exception:
+                color = 10
+            display[r, c] = color if 0 <= color <= 9 else 10
+    return display
 
-    g = np.array(grid, dtype=int)
-    gt = np.array(correct_grid, dtype=int)
 
-    ax.imshow(g, cmap=cmap_values, norm=norm, origin="upper")
+def plot_grid_with_errors(ax, grid, correct_grid, title: str = "", gridlines: bool = True):
+    """
+    Plot a predicted grid and overlay a small red marker on every differing cell.
+
+    Shape mismatches are visualized on the union grid. Missing predicted cells
+    are shown as light cells with an X, and extra predicted cells are also
+    marked as incorrect.
+    """
+    from matplotlib.colors import BoundaryNorm, ListedColormap
+
+    from .visuals import cmap_values, draw_grid
+
+    g = _display_grid_with_missing_cells(grid, correct_grid)
+    mismatch_positions = _grid_mismatch_positions(grid, correct_grid)
+    cmap = ListedColormap([*cmap_values.colors, "#f5f5f5"])
+    norm = BoundaryNorm([i - 0.5 for i in range(12)], cmap.N)
+
+    ax.imshow(g, cmap=cmap, norm=norm, origin="upper")
     ax.set_title(title)
     ax.set_xticks([])
     ax.set_yticks([])
@@ -814,13 +890,16 @@ def plot_grid_with_errors(ax, grid, correct_grid, title: str = "", gridlines: bo
         draw_grid(ax, g, 0.5)
     ax.set_aspect("equal", adjustable="box")
 
-    if g.shape == gt.shape:
-        rows, cols = g.shape
-        for i in range(rows):
-            for j in range(cols):
-                if g[i, j] != gt[i, j]:
-                    ax.plot([j - 0.3, j + 0.3], [i - 0.3, i + 0.3], "r-", linewidth=1.5, alpha=0.8)
-                    ax.plot([j - 0.3, j + 0.3], [i + 0.3, i - 0.3], "r-", linewidth=1.5, alpha=0.8)
+    for i, j in mismatch_positions:
+        ax.scatter(
+            [j],
+            [i],
+            marker="x",
+            s=18,
+            color="#d00000",
+            linewidths=1.0,
+            alpha=0.85,
+        )
 
 
 def plot_task_with_attempts(
@@ -945,6 +1024,11 @@ def visualize_sorted_tasks_by_pixel_accuracy(
     try:
         os.makedirs(plot_output_dir, exist_ok=True)
         print(f"\n🖼️ Saving task visualizations to: {os.path.abspath(plot_output_dir)}")
+        for stale_png in Path(plot_output_dir).glob("rank_*_task_*.png"):
+            try:
+                stale_png.unlink()
+            except OSError:
+                pass
         can_save = True
     except OSError as e:
         print(f"\n⚠️ Could not create directory '{plot_output_dir}': {e}. Plots will not be saved.")

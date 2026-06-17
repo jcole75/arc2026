@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import inspect
 import json
 import logging
 import os
+import types
 
 __all__ = [
     "allow_unsafe_torch_load_for_trusted_local_path",
+    "apply_seq2seq_decoder_label_prep_compat",
     "apply_tokenizer_specials_compat_patch",
     "apply_t5gemma_config_patch",
+    "call_prepare_decoder_input_ids_from_labels",
+    "configure_tokenizer_context_limits",
     "load_auto_tokenizer_with_local_fallback",
     "load_seq2seq_model_with_local_bin_fallback",
     "suppress_hf_progress_bars",
@@ -296,6 +301,66 @@ def _build_pretrained_tokenizer_fast(tokenizer_source: str, *, alpha: float | No
     return tok
 
 
+def call_prepare_decoder_input_ids_from_labels(model, labels):
+    """Call seq2seq decoder-input prep across HF model signature variants."""
+    prepare_ids = getattr(model, "prepare_decoder_input_ids_from_labels", None)
+    if not callable(prepare_ids):
+        return None
+    try:
+        return prepare_ids(labels=labels)
+    except TypeError:
+        return prepare_ids(labels)
+
+
+def apply_seq2seq_decoder_label_prep_compat(model) -> bool:
+    """Patch models whose decoder prep helper uses ``input_ids`` instead of ``labels``."""
+    prepare_ids = getattr(model, "prepare_decoder_input_ids_from_labels", None)
+    if not callable(prepare_ids) or getattr(prepare_ids, "_arc_labels_kwarg_patched", False):
+        return False
+    try:
+        params = list(inspect.signature(prepare_ids).parameters)
+    except (TypeError, ValueError):
+        params = []
+    if "labels" in params:
+        return False
+    if len(params) <= 1 and "input_ids" not in params:
+        return False
+
+    original = prepare_ids.__func__ if hasattr(prepare_ids, "__func__") else prepare_ids
+
+    def _compat(self, labels=None, input_ids=None, **kwargs):
+        ids = labels if labels is not None else input_ids
+        if ids is None:
+            raise TypeError("prepare_decoder_input_ids_from_labels requires labels or input_ids")
+        return original(self, ids)
+
+    _compat._arc_labels_kwarg_patched = True  # type: ignore[attr-defined]
+    model.prepare_decoder_input_ids_from_labels = types.MethodType(_compat, model)
+    logger.info("Patched prepare_decoder_input_ids_from_labels for %s", type(model).__name__)
+    return True
+
+
+def configure_tokenizer_context_limits(
+    tokenizer,
+    *,
+    max_input_length: int | None = None,
+    max_target_length: int | None = None,
+    left_truncation: bool = False,
+) -> None:
+    """Align tokenizer metadata with configured sequence limits."""
+    if tokenizer is None:
+        return
+    limits = [
+        value
+        for value in (max_input_length, max_target_length)
+        if isinstance(value, int) and value > 0
+    ]
+    if limits:
+        tokenizer.model_max_length = max(limits)
+    if left_truncation:
+        tokenizer.truncation_side = "left"
+
+
 def load_auto_tokenizer_with_local_fallback(tokenizer_source: str, **kwargs):
     AutoTokenizer, _ = _get_tokenizer_classes()
     tokenizer_json = os.path.join(tokenizer_source, "tokenizer.json")
@@ -343,6 +408,42 @@ def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
     from transformers import AutoConfig, AutoModelForSeq2SeqLM
 
     source = str(model_source)
+    try:
+        from .t5gemma_dropvision import (
+            apply_t5gemma2_dropvision_patch,
+            configure_t5gemma2_dropvision_config,
+            is_dropvision_t5gemma2_path,
+        )
+    except Exception:  # pragma: no cover - script mode fallback
+        try:
+            from t5gemma_dropvision import (  # type: ignore
+                apply_t5gemma2_dropvision_patch,
+                configure_t5gemma2_dropvision_config,
+                is_dropvision_t5gemma2_path,
+            )
+        except Exception:
+            apply_t5gemma2_dropvision_patch = None  # type: ignore[assignment]
+            configure_t5gemma2_dropvision_config = None  # type: ignore[assignment]
+            is_dropvision_t5gemma2_path = None  # type: ignore[assignment]
+
+    dropvision_t5gemma2 = bool(
+        is_dropvision_t5gemma2_path is not None and is_dropvision_t5gemma2_path(source)
+    )
+    if dropvision_t5gemma2:
+        if apply_t5gemma2_dropvision_patch is not None and apply_t5gemma2_dropvision_patch(source):
+            logger.info("Applied text-only T5Gemma2 dropvision patch for %s.", model_source)
+        config = kwargs.get("config")
+        if config is None:
+            config_kwargs = {
+                key: value
+                for key, value in kwargs.items()
+                if key in {"trust_remote_code", "local_files_only", "revision", "cache_dir", "token"}
+            }
+            config = AutoConfig.from_pretrained(model_source, **config_kwargs)
+        if configure_t5gemma2_dropvision_config is not None:
+            configure_t5gemma2_dropvision_config(config)
+        kwargs["config"] = config
+
     weights_path = os.path.join(source, "pytorch_model.bin")
     if not os.path.isdir(source) or not os.path.isfile(weights_path):
         return AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs)
@@ -358,7 +459,7 @@ def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
         }
         config = AutoConfig.from_pretrained(model_source, **config_kwargs)
     raw_config = _load_json_if_exists(os.path.join(source, "config.json"))
-    if "tie_word_embeddings" in raw_config:
+    if "tie_word_embeddings" in raw_config and not dropvision_t5gemma2:
         # Some newer Transformers builds restore T5Config with the class default
         # (True) even when the local CodeT5 config explicitly says False. If we
         # instantiate from that mutated config, shared.weight and lm_head.weight

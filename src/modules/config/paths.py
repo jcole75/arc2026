@@ -24,11 +24,37 @@ def _get_kaggle_dataset_owner() -> str:
 
 
 def _is_trueish(value: str | None) -> bool:
-    return bool(value and value.strip().lower() in {"true", "1", "yes", "t", "y"})
+    return bool(value and value.strip().lower() in {"true", "1", "yes", "t", "y", "on"})
+
+
+def _is_falseish(value: str | None) -> bool:
+    return bool(value and value.strip().lower() in {"false", "0", "no", "f", "n", "off"})
+
+
+def is_kaggle_test_mode_enabled() -> bool:
+    """True for editor/smoke runs; False for full competition submissions."""
+    rerun = os.environ.get("KAGGLE_IS_COMPETITION_RERUN")
+    if rerun is not None and str(rerun).strip():
+        if _is_trueish(str(rerun)):
+            return False
+        if _is_falseish(str(rerun)):
+            return True
+
+    explicit = os.environ.get("TEST_MODE")
+    if explicit is not None and str(explicit).strip():
+        text = str(explicit).strip().lower()
+        if _is_trueish(text):
+            return True
+        if _is_falseish(text):
+            return False
+
+    # Kaggle visible/editor runs do not set KAGGLE_IS_COMPETITION_RERUN. Keep
+    # those on the public evaluation split unless the hidden rerun flag is true.
+    return True
 
 
 def is_kaggle_competition_rerun() -> bool:
-    return _is_trueish(_get_env_value("KAGGLE_IS_COMPETITION_RERUN"))
+    return _is_trueish(os.environ.get("KAGGLE_IS_COMPETITION_RERUN"))
 
 
 def _kaggle_candidates_for_dataset(slug: str, relative_path: str) -> list[str]:

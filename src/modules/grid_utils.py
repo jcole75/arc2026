@@ -153,7 +153,7 @@ def grid_to_nvarc_string(grid: list[list[int]]) -> str:
 
 def prompt_style_uses_compact_suffix(style: str | None) -> bool:
     """Return True for prompt styles that should not receive a trailing space."""
-    return str(style or "").lower() in {"arc_diffusion", "nvarc_chat"}
+    return str(style or "").lower() in {"arc_diffusion", "nvarc_chat", "digits_holdout"}
 
 
 def format_grid_display(grid: list[list[int]]) -> str:
@@ -264,6 +264,14 @@ def makeprompt(task: dict, style: str = "legacy") -> str:
         except Exception:
             return "[prompt_error]"
 
+    if style_name == "digits_holdout":
+        try:
+            from .t5gemma_numeric_encoding import build_digits_holdout_prompt
+
+            return build_digits_holdout_prompt(task)
+        except Exception:
+            return "[prompt_error]"
+
     try:
         prompt = "solve: train"
         train_examples = task.get("train", [])
@@ -319,6 +327,22 @@ def output_to_string(output: str) -> str:
     # Normalize newlines for downstream parsing
     normalized_output = str(output).replace("\r\n", "\n").replace("\r", "\n")
 
+    # Digits-holdout / NVARC numeric targets are newline-delimited digit rows.
+    # Parse that format before the legacy "skip size/header fields" fallback.
+    digit_lines: list[str] = []
+    for line in normalized_output.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if not re.fullmatch(r"[0-9 ]+", stripped):
+            digit_lines = []
+            break
+        digits = re.findall(r"[0-9]", stripped)
+        if digits:
+            digit_lines.append("".join(digits))
+    if len(digit_lines) >= 2:
+        return " ".join(digit_lines)
+
     # remove anything non-numeric, non-literal-space, newline, or non-period
     cleaned_output = re.sub(r"[^0-9 .\n]", "", normalized_output)
     # take the part of the string before the period
@@ -333,7 +357,7 @@ def output_to_string(output: str) -> str:
         return result
 
     # Fallback: parse newline-delimited digit rows (Dream diffusion style)
-    digit_lines: list[str] = []
+    digit_lines = []
     for line in normalized_output.splitlines():
         digits = re.findall(r"[0-9]", line)
         if digits:

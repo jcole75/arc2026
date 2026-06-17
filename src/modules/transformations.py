@@ -84,6 +84,19 @@ GEOM_FUNCTIONS: dict[str, Callable[[list[list[int]]], list[list[int]]]] = {
 }
 GEOM_FUNCTION_NAMES: dict[Callable[[list[list[int]]], list[list[int]]], str] = {v: k for k, v in GEOM_FUNCTIONS.items()}
 
+
+def _coerce_color_map(cmap: Any) -> dict[int, int]:
+    if not isinstance(cmap, dict):
+        return {}
+    out: dict[int, int] = {}
+    for key, value in cmap.items():
+        try:
+            out[int(key)] = int(value)
+        except Exception:
+            continue
+    return out
+
+
 # -----------------------------------------------------------------------------
 # Decoder (legacy entry point maintained for compatibility)
 # -----------------------------------------------------------------------------
@@ -113,7 +126,7 @@ def apply_decoder_description(grid_to_decode: Any, decoder_desc: dict) -> list[l
 
     # Legacy: color inverse map + geometric function
     geom_name = decoder_desc.get("geom_name")
-    colmap_inv = decoder_desc.get("colmap_inv", {})
+    colmap_inv = _coerce_color_map(decoder_desc.get("colmap_inv", {}))
     if not geom_name and not colmap_inv:
         # nothing to do; return as-is if valid
         return grid_to_decode
