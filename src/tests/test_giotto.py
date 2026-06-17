@@ -516,8 +516,8 @@ def test_codet5_giotto_configs_use_legacy_serialization(monkeypatch):
         assert giotto_cfg["hybrid_slot2_small_consensus_raw_min_beam_rankpct"] == 0.98
         assert giotto_cfg["hybrid_slot2_small_consensus_raw_max_similarity_to_top1"] == 0.999
         assert giotto_cfg["hybrid_slot2_consensus_min_agreement"] == 0.9
-        assert giotto_cfg["hybrid_slot2_consensus_top_k"] == ["4", "8", "16"]
-        assert giotto_cfg["hybrid_slot2_consensus_weight_modes"] == ["occurrence", "rank"]
+        assert giotto_cfg["hybrid_slot2_consensus_top_k"] == ["4"]
+        assert giotto_cfg["hybrid_slot2_consensus_weight_modes"] == ["occurrence"]
         assert giotto_cfg["hybrid_slot2_consensus_score_per_cell_weight"] == 0.5
         assert giotto_cfg["hybrid_slot2_slot1_swap_enabled"] is False
         assert giotto_cfg["hybrid_slot2_slot1_swap_max_occ_ratio"] == 1.15
@@ -541,6 +541,39 @@ def test_codet5_giotto_configs_use_legacy_serialization(monkeypatch):
         assert module.MODEL_CONFIG["inference"]["max_tokens_per_batch"] == 12345
         assert module.MODEL_CONFIG["inference"]["dynamic_max_batch_size"] == 37
         assert module.MODEL_CONFIG["inference"]["giotto_oom_backoff_factor"] == 0.87
+
+
+def test_codet5_giotto_default_consensus_settings_do_not_expand_grid(monkeypatch):
+    monkeypatch.delenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_TOP_K", raising=False)
+    monkeypatch.delenv("GIOTTO_HYBRID_SLOT2_CONSENSUS_TOP_K", raising=False)
+    monkeypatch.delenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_WEIGHT_MODES", raising=False)
+    monkeypatch.delenv("GIOTTO_HYBRID_SLOT2_CONSENSUS_WEIGHT_MODES", raising=False)
+
+    module = importlib.import_module("src.modules.config.model_configs.codet5_small_giotto")
+    module = importlib.reload(module)
+
+    combos = expand_model_configurations({module.MODEL_PATH: module.MODEL_CONFIG})
+
+    assert len(combos) == 1
+    assert combos[0]["parameters_used"] == {}
+
+
+def test_codet5_giotto_consensus_env_lists_remain_explicit_grid(monkeypatch):
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_TOP_K", "3,5")
+    monkeypatch.setenv("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_WEIGHT_MODES", "occurrence,rank")
+
+    module = importlib.import_module("src.modules.config.model_configs.codet5_small_giotto")
+    module = importlib.reload(module)
+
+    combos = expand_model_configurations({module.MODEL_PATH: module.MODEL_CONFIG})
+
+    assert len(combos) == 4
+    params = [combo["parameters_used"] for combo in combos]
+    assert {item["inference.giotto.hybrid_slot2_consensus_top_k"] for item in params} == {"3", "5"}
+    assert {
+        item["inference.giotto.hybrid_slot2_consensus_weight_modes"]
+        for item in params
+    } == {"occurrence", "rank"}
 
 
 def test_codet5_giotto_rerank_policy_env_override(monkeypatch):
@@ -1157,6 +1190,44 @@ def test_select_giotto_candidates_occurrence_policy_keeps_ranked_order():
     selected = select_giotto_candidates(ranked, settings)
 
     assert [item["grid"] for item in selected] == [[[1]], [[2]]]
+
+
+def test_select_giotto_candidates_beam_similarity_slot2_overrides_low_occurrence_beam():
+    first = [[1 for _col in range(10)] for _row in range(10)]
+    similar = [row[:] for row in first]
+    similar[9][9] = 2
+    low_occurrence_beam = [[2 for _col in range(10)] for _row in range(10)]
+    settings = GiottoSettings(enabled=True, return_top_k=2, rerank_policy="beam_then_similarity_slot2")
+    ranked = [
+        {"grid": first, "occurrence_count": 100, "score": -10.0, "beam_logprob": -0.10},
+        {"grid": [[3]], "occurrence_count": 8, "score": -20.0, "beam_logprob": -0.50},
+        {"grid": low_occurrence_beam, "occurrence_count": 1, "score": -30.0, "beam_logprob": -0.01},
+        {"grid": similar, "occurrence_count": 4, "score": -40.0, "beam_logprob": -0.80},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [first, similar]
+    assert selected[1]["selection_reason"] == "beam_similarity_low_occurrence_override"
+    assert selected[1]["_giotto_same_shape_top1_similarity"] == 0.99
+
+
+def test_select_giotto_candidates_beam_similarity_slot2_keeps_nonweak_beam_candidate():
+    first = [[1 for _col in range(10)] for _row in range(10)]
+    similar = [row[:] for row in first]
+    similar[9][9] = 2
+    beam_candidate = [[2 for _col in range(10)] for _row in range(10)]
+    settings = GiottoSettings(enabled=True, return_top_k=2, rerank_policy="beam_then_similarity_slot2")
+    ranked = [
+        {"grid": first, "occurrence_count": 100, "score": -10.0, "beam_logprob": -0.10},
+        {"grid": beam_candidate, "occurrence_count": 2, "score": -30.0, "beam_logprob": -0.01},
+        {"grid": similar, "occurrence_count": 4, "score": -40.0, "beam_logprob": -0.80},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [first, beam_candidate]
+    assert selected[1]["selection_reason"] == "beam_similarity_slot2_beam"
 
 
 def test_select_giotto_candidates_hybrid_promotes_raw_score_per_cell_slot2():

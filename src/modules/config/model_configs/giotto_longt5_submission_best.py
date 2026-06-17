@@ -18,7 +18,14 @@ _env_int = _base_module._env_int
 _env_str = _base_module._env_str
 _env_str_list = _base_module._env_str_list
 
-_TRAIN_BATCH_SIZE = _env_int("GIOTTO_TRAIN_BATCH_SIZE", 2)
+_IS_KAGGLE = bool(getattr(_base_module, "_IS_KAGGLE", False))
+_RAW_TRAIN_BATCH_SIZE = _env_int("GIOTTO_TRAIN_BATCH_SIZE", 1 if _IS_KAGGLE else 2)
+_MAX_TRAIN_BATCH_SIZE = _env_int("GIOTTO_MAX_TRAIN_BATCH_SIZE", 2 if _IS_KAGGLE else 0)
+_TRAIN_BATCH_SIZE = (
+    max(1, min(_RAW_TRAIN_BATCH_SIZE, _MAX_TRAIN_BATCH_SIZE))
+    if _MAX_TRAIN_BATCH_SIZE > 0
+    else max(1, _RAW_TRAIN_BATCH_SIZE)
+)
 _TRAIN_EPOCHS = _env_int("GIOTTO_TRAIN_EPOCHS", 2)
 _GRADIENT_ACCUMULATION_STEPS = _env_int("GIOTTO_GRADIENT_ACCUMULATION_STEPS", 1)
 _GRADIENT_CHECKPOINTING = _env_bool("GIOTTO_USE_GRADIENT_CHECKPOINTING", True)

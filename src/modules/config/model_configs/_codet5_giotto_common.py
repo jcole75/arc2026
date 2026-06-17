@@ -417,14 +417,14 @@ def apply_codet5_giotto_profile(model_config: dict[str, Any], *, model_label: st
             ),
             "hybrid_slot2_consensus_top_k": _env_str_list(
                 ("CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_TOP_K", "GIOTTO_HYBRID_SLOT2_CONSENSUS_TOP_K"),
-                ["4", "8", "16"],
+                ["4"],
             ),
             "hybrid_slot2_consensus_weight_modes": _env_str_list(
                 (
                     "CODET5_GIOTTO_HYBRID_SLOT2_CONSENSUS_WEIGHT_MODES",
                     "GIOTTO_HYBRID_SLOT2_CONSENSUS_WEIGHT_MODES",
                 ),
-                ["occurrence", "rank"],
+                ["occurrence"],
             ),
             "hybrid_slot2_consensus_score_per_cell_weight": _env_float(
                 (

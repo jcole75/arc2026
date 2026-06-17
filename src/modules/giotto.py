@@ -136,8 +136,8 @@ class GiottoSettings:
     hybrid_slot2_small_consensus_raw_max_similarity_to_top1: float = 0.999
     hybrid_slot2_consensus_min_agreement: float = 0.90
     hybrid_slot2_consensus_min_group_size: int = 2
-    hybrid_slot2_consensus_top_k: tuple[int, ...] = (4, 8, 16)
-    hybrid_slot2_consensus_weight_modes: tuple[str, ...] = ("occurrence", "rank")
+    hybrid_slot2_consensus_top_k: tuple[int, ...] = (4,)
+    hybrid_slot2_consensus_weight_modes: tuple[str, ...] = ("occurrence",)
     hybrid_slot2_consensus_score_per_cell_weight: float = 0.5
     hybrid_slot2_consensus_new_bonus: float = 0.0
     hybrid_slot2_slot1_swap_enabled: bool = True
@@ -615,15 +615,15 @@ class GiottoSettings:
             hybrid_slot2_consensus_top_k=_normalize_int_tuple(
                 raw.get(
                     "hybrid_slot2_consensus_top_k",
-                    scoring.get("hybrid_slot2_consensus_top_k", (4, 8, 16)),
+                    scoring.get("hybrid_slot2_consensus_top_k", (4,)),
                 ),
-                default=(4, 8, 16),
+                default=(4,),
                 minimum=1,
             ),
             hybrid_slot2_consensus_weight_modes=_normalize_weight_modes(
                 raw.get(
                     "hybrid_slot2_consensus_weight_modes",
-                    scoring.get("hybrid_slot2_consensus_weight_modes", ("occurrence", "rank")),
+                    scoring.get("hybrid_slot2_consensus_weight_modes", ("occurrence",)),
                 )
             ),
             hybrid_slot2_consensus_score_per_cell_weight=max(
@@ -2139,6 +2139,107 @@ def _rank_hybrid_weak_raw_slot2(
     )
 
 
+def _rank_beam_then_similarity_slot2(
+    candidates: list[dict[str, Any]],
+    first_key: tuple[tuple[int, ...], ...],
+) -> list[dict[str, Any]]:
+    raw_candidates = [
+        candidate
+        for candidate in candidates
+        if not bool(candidate.get("is_consensus"))
+        and is_grid(candidate.get("grid"))
+        and _grid_key(candidate["grid"]) != first_key
+    ]
+    return sorted(
+        raw_candidates,
+        key=lambda item: (
+            _candidate_float(item, "_giotto_beam_logprob_rankpct", 0.0),
+            _candidate_float(item, "beam_logprob", 0.0),
+            _candidate_float(item, "occurrence_count", 0.0),
+            _candidate_float(item, "score", 0.0),
+        ),
+        reverse=True,
+    )
+
+
+def _rank_similarity_override_slot2(
+    candidates: list[dict[str, Any]],
+    first_key: tuple[tuple[int, ...], ...],
+    current_key: tuple[tuple[int, ...], ...] | None,
+) -> list[dict[str, Any]]:
+    raw_candidates = [
+        candidate
+        for candidate in candidates
+        if not bool(candidate.get("is_consensus"))
+        and is_grid(candidate.get("grid"))
+        and _grid_key(candidate["grid"]) != first_key
+        and (current_key is None or _grid_key(candidate["grid"]) != current_key)
+        and _candidate_float(candidate, "occurrence_count", 0.0) >= 4.0
+        and _candidate_float(candidate, "_giotto_same_shape_top1_similarity", 0.0) >= 0.98
+    ]
+    return sorted(
+        raw_candidates,
+        key=lambda item: (
+            _candidate_float(item, "_giotto_same_shape_top1_similarity", 0.0),
+            _candidate_float(item, "_giotto_occurrence_rankpct", 0.0),
+            _candidate_float(item, "_giotto_score_per_cell_rankpct", 0.0),
+            _candidate_float(item, "_giotto_beam_logprob_rankpct", 0.0),
+            _candidate_float(item, "occurrence_count", 0.0),
+        ),
+        reverse=True,
+    )
+
+
+def _select_beam_then_similarity_slot2_candidates(
+    ranked_candidates: list[dict[str, Any]],
+    settings: GiottoSettings,
+) -> list[dict[str, Any]]:
+    raw_order = select_top_candidates(ranked_candidates, max(settings.return_top_k, len(ranked_candidates) or 1))
+    if not raw_order:
+        return []
+    first = raw_order[0]
+    first_grid = first.get("grid")
+    if not is_grid(first_grid):
+        return select_top_candidates(ranked_candidates, settings.return_top_k)
+    first_key = _grid_key(first_grid)
+
+    _annotate_hybrid_rank_features(raw_order)
+    _annotate_hybrid_similarity_features(raw_order, first_grid)
+
+    beam_order = _rank_beam_then_similarity_slot2(raw_order, first_key)
+    order: list[dict[str, Any]] = [first] + beam_order
+    selected = select_top_candidates(order, settings.return_top_k)
+    if len(selected) >= 2 and is_grid(selected[1].get("grid")):
+        current_second = selected[1]
+        current_occurrence = _candidate_float(current_second, "occurrence_count", 0.0)
+        current_similarity = _candidate_float(current_second, "_giotto_same_shape_top1_similarity", 0.0)
+        current_key = _grid_key(current_second["grid"])
+        if current_occurrence <= 1.0:
+            for candidate in _rank_similarity_override_slot2(raw_order, first_key, current_key):
+                if (
+                    _candidate_float(candidate, "_giotto_same_shape_top1_similarity", 0.0)
+                    - current_similarity
+                    < 0.05
+                ):
+                    continue
+                candidate["selection_reason"] = "beam_similarity_low_occurrence_override"
+                replacement_order = [selected[0], candidate] + [
+                    item
+                    for item in selected[1:]
+                    if not is_grid(item.get("grid")) or _grid_key(item["grid"]) != _grid_key(candidate["grid"])
+                ]
+                selected = select_top_candidates(replacement_order + order, settings.return_top_k)
+                break
+
+    for idx, candidate in enumerate(selected, start=1):
+        candidate["rerank_policy"] = settings.rerank_policy
+        if candidate.get("selection_reason") != "beam_similarity_low_occurrence_override":
+            candidate["selection_reason"] = (
+                "beam_similarity_slot1_occurrence" if idx == 1 else "beam_similarity_slot2_beam"
+            )
+    return selected
+
+
 def _rank_hybrid_small_consensus_raw_slot2(
     candidates: list[dict[str, Any]],
     first: dict[str, Any],
@@ -2471,6 +2572,11 @@ def select_giotto_candidates(ranked_candidates: list[dict[str, Any]], settings: 
             reverse=True,
         )
         return select_top_candidates(ordered, top_k or settings.return_top_k)
+    if (
+        settings.rerank_policy == "beam_then_similarity_slot2"
+        and (top_k is None or int(top_k) == int(settings.return_top_k))
+    ):
+        return _select_beam_then_similarity_slot2_candidates(ranked_candidates, settings)
     if settings.rerank_policy == "hybrid_slot2" and (top_k is None or int(top_k) == int(settings.return_top_k)):
         return _select_hybrid_slot2_candidates(ranked_candidates, settings)
     return select_top_candidates(ranked_candidates, top_k or settings.return_top_k)
