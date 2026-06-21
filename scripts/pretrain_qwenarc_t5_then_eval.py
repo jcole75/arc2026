@@ -24,6 +24,16 @@ ASSISTANT_ID = 12
 PAD_ID = 13
 NEWLINE_ID = 10
 ALLOWED_ARC_IDS = list(range(10)) + [NEWLINE_ID, EOS_ID]
+GEOMETRY_AUGS = (
+    "identity",
+    "rot90",
+    "rot180",
+    "rot270",
+    "flip_h",
+    "flip_v",
+    "transpose",
+    "anti_transpose",
+)
 
 
 def grid_to_text(grid: list[list[int]]) -> str:
@@ -147,10 +157,77 @@ def inverse_perm_grid(grid: list[list[int]], perm: np.ndarray) -> list[list[int]
     return [[int(inv[int(cell)]) for cell in row] for row in grid]
 
 
+def _array_to_grid(array: np.ndarray) -> list[list[int]]:
+    return [[int(cell) for cell in row] for row in np.asarray(array, dtype=np.int64).tolist()]
+
+
+def apply_geom_grid(grid: list[list[int]], geom: str) -> list[list[int]]:
+    array = np.asarray(grid, dtype=np.int64)
+    if geom == "identity":
+        out = array
+    elif geom == "rot90":
+        out = np.rot90(array, 1)
+    elif geom == "rot180":
+        out = np.rot90(array, 2)
+    elif geom == "rot270":
+        out = np.rot90(array, -1)
+    elif geom == "flip_h":
+        out = np.fliplr(array)
+    elif geom == "flip_v":
+        out = np.flipud(array)
+    elif geom == "transpose":
+        out = array.T
+    elif geom == "anti_transpose":
+        out = np.flipud(np.fliplr(array)).T
+    else:
+        raise ValueError(f"Unknown geometry augmentation: {geom}")
+    return _array_to_grid(out)
+
+
+def inverse_geom_grid(grid: list[list[int]], geom: str) -> list[list[int]]:
+    if geom == "identity":
+        return grid
+    if geom == "rot90":
+        return apply_geom_grid(grid, "rot270")
+    if geom == "rot270":
+        return apply_geom_grid(grid, "rot90")
+    if geom in {"rot180", "flip_h", "flip_v", "transpose", "anti_transpose"}:
+        return apply_geom_grid(grid, geom)
+    raise ValueError(f"Unknown geometry augmentation: {geom}")
+
+
+def normalize_augmentation(augmentation: Any) -> dict[str, Any]:
+    if isinstance(augmentation, np.ndarray):
+        return {"perm": augmentation, "geom": "identity"}
+    if isinstance(augmentation, dict):
+        perm = augmentation.get("perm")
+        if not isinstance(perm, np.ndarray):
+            perm = np.asarray(perm, dtype=np.int64)
+        return {"perm": perm, "geom": str(augmentation.get("geom") or "identity")}
+    raise TypeError(f"Unsupported augmentation spec: {type(augmentation)!r}")
+
+
+def apply_aug_grid(grid: list[list[int]], augmentation: Any) -> list[list[int]]:
+    aug = normalize_augmentation(augmentation)
+    return apply_geom_grid(apply_perm_grid(grid, aug["perm"]), aug["geom"])
+
+
+def inverse_aug_grid(grid: list[list[int]], augmentation: Any) -> list[list[int]]:
+    aug = normalize_augmentation(augmentation)
+    return inverse_perm_grid(inverse_geom_grid(grid, aug["geom"]), aug["perm"])
+
+
 def permute_pair(pair: dict[str, Any], perm: np.ndarray) -> dict[str, Any]:
     return {
         "input": apply_perm_grid(pair["input"], perm),
         "output": apply_perm_grid(pair["output"], perm),
+    }
+
+
+def augment_pair(pair: dict[str, Any], augmentation: Any) -> dict[str, Any]:
+    return {
+        "input": apply_aug_grid(pair["input"], augmentation),
+        "output": apply_aug_grid(pair["output"], augmentation),
     }
 
 
@@ -162,6 +239,22 @@ def make_permutations(count: int, seed: int) -> list[np.ndarray]:
         if not any(np.array_equal(candidate, existing) for existing in perms):
             perms.append(candidate)
     return perms
+
+
+def make_augmentations(count: int, seed: int, include_geometric: bool = False) -> list[dict[str, Any]]:
+    rng = np.random.default_rng(seed)
+    geoms = GEOMETRY_AUGS if include_geometric else ("identity",)
+    augmentations = [{"perm": np.arange(10, dtype=np.int64), "geom": "identity"}]
+    seen = {(tuple(range(10)), "identity")}
+    while len(augmentations) < count:
+        perm = rng.permutation(10).astype(np.int64)
+        geom = geoms[len(augmentations) % len(geoms)]
+        key = (tuple(int(x) for x in perm.tolist()), geom)
+        if key in seen:
+            continue
+        seen.add(key)
+        augmentations.append({"perm": perm, "geom": geom})
+    return augmentations
 
 
 def parse_generated_grid(token_ids: list[int]) -> list[list[int]] | None:
@@ -198,14 +291,15 @@ def build_ttt_samples(
     color_augs: int,
     seed: int,
     max_source_tokens: int,
-) -> tuple[list[dict[str, Any]], list[np.ndarray]]:
+    geometric_augs: bool = False,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     samples = []
     train = task["train"]
-    perms = make_permutations(color_augs, seed)
-    for perm in perms:
-        permuted_train = [permute_pair(pair, perm) for pair in train]
-        for heldout_idx, heldout in enumerate(permuted_train):
-            context = [pair for i, pair in enumerate(permuted_train) if i != heldout_idx]
+    augmentations = make_augmentations(color_augs, seed, include_geometric=geometric_augs)
+    for augmentation in augmentations:
+        augmented_train = [augment_pair(pair, augmentation) for pair in train]
+        for heldout_idx, heldout in enumerate(augmented_train):
+            context = [pair for i, pair in enumerate(augmented_train) if i != heldout_idx]
             source = format_source(context, heldout["input"])
             target = format_target(heldout["output"])
             samples.append(
@@ -217,7 +311,7 @@ def build_ttt_samples(
                     max_source_tokens=max_source_tokens,
                 )
             )
-    return samples, perms
+    return samples, augmentations
 
 
 def maybe_init_wandb(args: argparse.Namespace):
@@ -558,9 +652,27 @@ def eval_task_airv(
     max_new_tokens: int,
     eval_batch_size: int,
     max_source_tokens: int | None = None,
+    augmentations: list[Any] | None = None,
 ) -> dict[str, Any]:
     model.eval()
-    perms = make_permutations(inference_items, seed)
+    if augmentations is None:
+        base_augmentations = make_augmentations(inference_items, seed, include_geometric=False)
+        aug_source = "sampled_color"
+    else:
+        if not augmentations:
+            raise ValueError("AIRV augmentations list cannot be empty")
+        base_augmentations = [normalize_augmentation(aug) for aug in augmentations]
+        aug_source = "ttt"
+    augs = [base_augmentations[index % len(base_augmentations)] for index in range(inference_items)]
+    unique_aug_count = len(
+        {
+            (
+                tuple(int(x) for x in normalize_augmentation(aug)["perm"].tolist()),
+                normalize_augmentation(aug)["geom"],
+            )
+            for aug in base_augmentations
+        }
+    )
     vote_counter: Counter[tuple[tuple[int, ...], ...]] = Counter()
     first_seen = {}
     attempts = []
@@ -568,22 +680,22 @@ def eval_task_airv(
     generated_lengths = []
     invalid = 0
     started = time.perf_counter()
-    total_batches = math.ceil(len(perms) / max(eval_batch_size, 1))
+    total_batches = math.ceil(len(augs) / max(eval_batch_size, 1))
     print(
-        f"    airv starting: items={len(perms)} eval_batch_size={eval_batch_size} "
-        f"batches={total_batches}",
+        f"    airv starting: items={len(augs)} eval_batch_size={eval_batch_size} "
+        f"batches={total_batches} aug_source={aug_source} unique_augs={unique_aug_count}",
         flush=True,
     )
-    for batch_num, batch_start in enumerate(range(0, len(perms), eval_batch_size), start=1):
-        batch_perms = perms[batch_start : batch_start + eval_batch_size]
+    for batch_num, batch_start in enumerate(range(0, len(augs), eval_batch_size), start=1):
+        batch_augs = augs[batch_start : batch_start + eval_batch_size]
         sources = []
-        for perm in batch_perms:
-            train_pairs = [permute_pair(pair, perm) for pair in task["train"]]
-            query = apply_perm_grid(task["test"][0]["input"], perm)
+        for augmentation in batch_augs:
+            train_pairs = [augment_pair(pair, augmentation) for pair in task["train"]]
+            query = apply_aug_grid(task["test"][0]["input"], augmentation)
             sources.append(format_source(train_pairs, query))
         print(
             f"    airv batch {batch_num}/{total_batches} starting "
-            f"prompts={len(sources)} overall={_progress_suffix(batch_start, len(perms), started)}",
+            f"prompts={len(sources)} overall={_progress_suffix(batch_start, len(augs), started)}",
             flush=True,
         )
         generated_batch, batch_source_lens = generate_batch(
@@ -596,11 +708,11 @@ def eval_task_airv(
             progress_label=f"airv batch {batch_num}/{total_batches}",
         )
         source_lens.extend(batch_source_lens)
-        for offset, (perm, generated_ids) in enumerate(zip(batch_perms, generated_batch)):
+        for offset, (augmentation, generated_ids) in enumerate(zip(batch_augs, generated_batch)):
             idx = batch_start + offset
             generated_lengths.append(len(generated_ids))
             pred_perm = parse_generated_grid(generated_ids)
-            pred = inverse_perm_grid(pred_perm, perm) if pred_perm is not None else None
+            pred = inverse_aug_grid(pred_perm, augmentation) if pred_perm is not None else None
             key = grid_key(pred)
             if key is None:
                 invalid += 1
@@ -609,7 +721,7 @@ def eval_task_airv(
             first_seen.setdefault(key, idx)
         print(
             f"    airv batch {batch_num}/{total_batches} done "
-            f"overall={_progress_suffix(min(batch_start + len(batch_perms), len(perms)), len(perms), started)} "
+            f"overall={_progress_suffix(min(batch_start + len(batch_augs), len(augs)), len(augs), started)} "
             f"unique={len(vote_counter)} invalid={invalid}",
             flush=True,
         )
@@ -637,6 +749,8 @@ def eval_task_airv(
         "best_pixel_2": best_pixel_2,
         "attempts": attempts[:10],
         "unique_predictions": len(attempts),
+        "airv_augmentation_source": aug_source,
+        "airv_unique_augmentations": unique_aug_count,
         "invalid_generations": invalid,
         "generated_lengths": generated_lengths,
         "source_len_max": max(source_lens) if source_lens else 0,

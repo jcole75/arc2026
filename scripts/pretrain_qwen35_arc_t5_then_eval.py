@@ -48,6 +48,8 @@ def main() -> None:
     parser.add_argument("--pretrain-batch-size", type=int, default=1)
     parser.add_argument("--pretrain-grad-accum", type=int, default=2)
     parser.add_argument("--pretrain-lr", type=float, default=5e-4)
+    parser.add_argument("--pretrained-state-path", type=Path, default=None)
+    parser.add_argument("--skip-pretrain", action="store_true")
     parser.add_argument("--shuffle-buffer", type=int, default=4096)
     parser.add_argument(
         "--challenges",
@@ -61,7 +63,16 @@ def main() -> None:
     )
     parser.add_argument("--task-ids", default="task_11,task_20,task_21")
     parser.add_argument("--color-augs", type=int, default=4)
+    parser.add_argument("--geometric-augs", action="store_true")
+    parser.add_argument("--airv-use-ttt-perms", action="store_true")
+    parser.add_argument("--airv-use-ttt-augs", action="store_true")
     parser.add_argument("--ttt-steps", type=int, default=256)
+    parser.add_argument(
+        "--ttt-examples",
+        type=int,
+        default=0,
+        help="If >0, override --ttt-steps with ceil(examples / ttt effective batch).",
+    )
     parser.add_argument("--ttt-batch-size", type=int, default=1)
     parser.add_argument("--ttt-grad-accum", type=int, default=1)
     parser.add_argument("--ttt-lr", type=float, default=5e-4)
@@ -138,48 +149,80 @@ def main() -> None:
         flush=True,
     )
 
-    needed_batches = args.pretrain_steps * args.pretrain_grad_accum * max(args.pretrain_batch_size, 1)
-    print(
-        f"Collecting pretrain batches: needed={needed_batches} pool={args.pretrain_pool_records}",
-        flush=True,
-    )
-    pretrain_batches, collect_stats = collect_pretrain_batches(
-        args.dataset,
-        tokenizer,
-        device,
-        args.max_source_tokens,
-        needed_batches,
-        args.pretrain_pool_records,
-        args.shuffle_buffer,
-        args.seed,
-    )
-    print(f"Pretrain collection stats: {collect_stats}", flush=True)
+    if args.skip_pretrain and args.pretrained_state_path is None:
+        raise ValueError("--skip-pretrain requires --pretrained-state-path")
 
-    pretrain_start = time.perf_counter()
-    pretrain_stats = train_on_batches(
-        model,
-        pretrain_batches,
-        steps=args.pretrain_steps,
-        lr=args.pretrain_lr,
-        grad_accum=args.pretrain_grad_accum,
-        log_every=args.log_every,
-        wandb=wandb,
-        log_prefix="pretrain",
-        batch_size=args.pretrain_batch_size,
-    )
-    pretrain_seconds = time.perf_counter() - pretrain_start
-    pretrained_state = model.trainable_state_dict_cpu()
-    checkpoint_path = args.output_dir / "pretrained_trainable_state.pt"
-    torch.save(
-        {
-            "state_dict": pretrained_state,
-            "args": vars(args),
-            "pretrain_stats": pretrain_stats,
-            "collect_stats": collect_stats,
-        },
-        checkpoint_path,
-    )
-    print(f"Saved pretrained trainable state: {checkpoint_path}", flush=True)
+    if args.pretrained_state_path is not None:
+        state_path = (
+            args.pretrained_state_path
+            if args.pretrained_state_path.is_absolute()
+            else Path.cwd() / args.pretrained_state_path
+        )
+        if not state_path.exists():
+            raise FileNotFoundError(f"Missing pretrained trainable state: {state_path}")
+        print(f"Loading pretrained trainable state: {state_path}", flush=True)
+        payload = torch.load(state_path, map_location="cpu", weights_only=False)
+        if isinstance(payload, dict) and "state_dict" in payload:
+            loaded_state = payload["state_dict"]
+            pretrain_stats = payload.get(
+                "pretrain_stats",
+                {"steps": 0, "loss_first": None, "loss_last": None, "loss_mean": None},
+            )
+            collect_stats = payload.get("collect_stats", {"seen": 0, "skipped": 0, "kept": 0})
+        elif isinstance(payload, dict):
+            loaded_state = payload
+            pretrain_stats = {"steps": 0, "loss_first": None, "loss_last": None, "loss_mean": None}
+            collect_stats = {"seen": 0, "skipped": 0, "kept": 0}
+        else:
+            raise TypeError(f"Unsupported pretrained state payload type: {type(payload)!r}")
+        model.load_trainable_state_dict_cpu(loaded_state)
+        pretrained_state = model.trainable_state_dict_cpu()
+        checkpoint_path = state_path
+        pretrain_seconds = 0.0
+        print(f"Restored {len(pretrained_state)} trainable tensors from pretrain checkpoint.", flush=True)
+    else:
+        needed_batches = args.pretrain_steps * args.pretrain_grad_accum * max(args.pretrain_batch_size, 1)
+        print(
+            f"Collecting pretrain batches: needed={needed_batches} pool={args.pretrain_pool_records}",
+            flush=True,
+        )
+        pretrain_batches, collect_stats = collect_pretrain_batches(
+            args.dataset,
+            tokenizer,
+            device,
+            args.max_source_tokens,
+            needed_batches,
+            args.pretrain_pool_records,
+            args.shuffle_buffer,
+            args.seed,
+        )
+        print(f"Pretrain collection stats: {collect_stats}", flush=True)
+
+        pretrain_start = time.perf_counter()
+        pretrain_stats = train_on_batches(
+            model,
+            pretrain_batches,
+            steps=args.pretrain_steps,
+            lr=args.pretrain_lr,
+            grad_accum=args.pretrain_grad_accum,
+            log_every=args.log_every,
+            wandb=wandb,
+            log_prefix="pretrain",
+            batch_size=args.pretrain_batch_size,
+        )
+        pretrain_seconds = time.perf_counter() - pretrain_start
+        pretrained_state = model.trainable_state_dict_cpu()
+        checkpoint_path = args.output_dir / "pretrained_trainable_state.pt"
+        torch.save(
+            {
+                "state_dict": pretrained_state,
+                "args": vars(args),
+                "pretrain_stats": pretrain_stats,
+                "collect_stats": collect_stats,
+            },
+            checkpoint_path,
+        )
+        print(f"Saved pretrained trainable state: {checkpoint_path}", flush=True)
 
     challenges_path = args.challenges if args.challenges.is_absolute() else Path.cwd() / args.challenges
     solutions_path = args.solutions if args.solutions.is_absolute() else Path.cwd() / args.solutions
@@ -197,20 +240,31 @@ def main() -> None:
             torch.cuda.empty_cache()
         task = challenges[key]
         expected = solutions[key][0]
-        ttt_samples, _ = build_ttt_samples(
+        ttt_samples, ttt_perms = build_ttt_samples(
             task,
             tokenizer,
             device,
             color_augs=args.color_augs,
             seed=args.seed + index,
             max_source_tokens=args.max_source_tokens,
+            geometric_augs=args.geometric_augs,
         )
-        print(f"    ttt_samples={len(ttt_samples)}", flush=True)
+        ttt_effective_batch = max(1, args.ttt_batch_size) * max(1, args.ttt_grad_accum)
+        ttt_steps = args.ttt_steps
+        if args.ttt_examples and args.ttt_examples > 0:
+            ttt_steps = math.ceil(args.ttt_examples / ttt_effective_batch)
+        ttt_examples_consumed = ttt_steps * ttt_effective_batch
+        print(
+            f"    ttt_samples={len(ttt_samples)} ttt_examples_budget={args.ttt_examples or 'steps'} "
+            f"ttt_steps={ttt_steps} effective_batch={ttt_effective_batch} "
+            f"examples_consumed={ttt_examples_consumed}",
+            flush=True,
+        )
         ttt_start = time.perf_counter()
         ttt_stats = train_on_batches(
             model,
             ttt_samples,
-            steps=args.ttt_steps,
+            steps=ttt_steps,
             lr=args.ttt_lr,
             grad_accum=args.ttt_grad_accum,
             log_every=max(args.log_every, 8),
@@ -230,10 +284,14 @@ def main() -> None:
             max_new_tokens=args.max_new_tokens,
             eval_batch_size=args.eval_batch_size,
             max_source_tokens=args.max_source_tokens,
+            augmentations=ttt_perms if (args.airv_use_ttt_augs or args.airv_use_ttt_perms) else None,
         )
         record = {
             "key": key,
             "ttt_samples": len(ttt_samples),
+            "ttt_examples_budget": args.ttt_examples,
+            "ttt_optimizer_steps": ttt_steps,
+            "ttt_examples_consumed": ttt_examples_consumed,
             "ttt": ttt_stats,
             "ttt_seconds": ttt_seconds,
             "eval": eval_stats,
@@ -291,7 +349,10 @@ def main() -> None:
         },
         "eval": {
             "keys": keys,
+            "geometric_augs": args.geometric_augs,
+            "airv_use_ttt_augs": args.airv_use_ttt_augs or args.airv_use_ttt_perms,
             "ttt_steps": args.ttt_steps,
+            "ttt_examples": args.ttt_examples,
             "ttt_batch_size": args.ttt_batch_size,
             "ttt_grad_accum": args.ttt_grad_accum,
             "ttt_effective_batch": args.ttt_batch_size * args.ttt_grad_accum,

@@ -134,6 +134,8 @@ def export_kernel_bundle(
     enable_tpu: bool,
     enable_internet: bool,
     is_private: bool,
+    docker_image: str | None = None,
+    docker_image_pinning_type: str | None = None,
 ) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     bundle_path = output_dir / kernel_id.split("/", 1)[1]
@@ -171,6 +173,10 @@ def export_kernel_bundle(
     }
     if machine_shape:
         metadata["machine_shape"] = machine_shape
+    if docker_image:
+        metadata["docker_image"] = docker_image
+    if docker_image_pinning_type:
+        metadata["docker_image_pinning_type"] = docker_image_pinning_type
     (bundle_path / "kernel-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     return bundle_path
 
@@ -208,6 +214,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-default-models", action="store_true", help="Do not attach the default model sources.")
     parser.add_argument("--machine-shape", default=None, help="Optional Kaggle machine shape override.")
     parser.add_argument("--accelerator", default=None, help="Optional notebook-level Kaggle accelerator hint.")
+    parser.add_argument("--docker-image", default=None, help="Optional Kaggle docker image digest to pin.")
+    parser.add_argument(
+        "--docker-image-pinning-type",
+        choices=("original", "latest"),
+        default=None,
+        help="Optional Kaggle docker image pinning type.",
+    )
     parser.add_argument("--no-default-datasets", action="store_true", help="Do not attach the default code/model datasets.")
     parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
     parser.add_argument("--tpu", action="store_true", help="Enable TPU in kernel metadata.")
@@ -243,6 +256,8 @@ def main() -> int:
         enable_tpu=args.tpu,
         enable_internet=not args.offline,
         is_private=not args.public,
+        docker_image=args.docker_image,
+        docker_image_pinning_type=args.docker_image_pinning_type,
     )
 
     print(f"✓ Exported Kaggle bundle to {bundle_path}")

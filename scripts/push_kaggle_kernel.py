@@ -25,6 +25,11 @@ from upload_to_kaggle import PROJECT_ROOT, setup_kaggle_credentials
 
 DEFAULT_TITLE = "ARC Prize 2026 - Jack Cole"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
+DEFAULT_UNSLOTH_UTILITY_KERNEL_SOURCE = "sorokin/pip-install-unsloth-flash-patch"
+DEFAULT_UNSLOTH_UTILITY_DOCKER_IMAGE = (
+    "gcr.io/kaggle-private-byod/python@sha256:"
+    "320043e14c68293f1c946585b9257123385205a58af4b94b17d31868cae4e868"
+)
 KAGGLE_CMD = [sys.executable, "-m", "kaggle"]
 
 
@@ -86,6 +91,33 @@ def _pull_remote_kernel_metadata(kernel_id: str) -> tuple[dict, str | None]:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+def _needs_unsloth_utility_source(source: Path) -> bool:
+    try:
+        text = source.read_text(errors="ignore")
+    except OSError:
+        return False
+    return (
+        "NVARC_REQUIRE_UNSLOTH_UTILITY_SOURCE" in text
+        and "pip-install-unsloth-flash-patch" in text
+    )
+
+
+def _with_required_kernel_sources(source: Path, kernel_sources: list[str]) -> list[str]:
+    if not _needs_unsloth_utility_source(source):
+        return kernel_sources
+    if DEFAULT_UNSLOTH_UTILITY_KERNEL_SOURCE in kernel_sources:
+        return kernel_sources
+    print(f"Adding required kernel source: {DEFAULT_UNSLOTH_UTILITY_KERNEL_SOURCE}")
+    return [*kernel_sources, DEFAULT_UNSLOTH_UTILITY_KERNEL_SOURCE]
+
+
+def _resolve_docker_image_args(source: Path, docker_image: str | None, pinning_type: str | None) -> tuple[str | None, str | None]:
+    if not _needs_unsloth_utility_source(source) or docker_image:
+        return docker_image, pinning_type
+    print(f"Pinning required utility-runtime Docker image: {DEFAULT_UNSLOTH_UTILITY_DOCKER_IMAGE}")
+    return DEFAULT_UNSLOTH_UTILITY_DOCKER_IMAGE, pinning_type or "original"
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export and push a Kaggle kernel.")
     parser.add_argument("--source", default=DEFAULT_NOTEBOOK, help="Notebook or script to package.")
@@ -118,6 +150,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--no-default-models", action="store_true", help="Do not attach the default model sources.")
     parser.add_argument("--machine-shape", default=None, help="Optional Kaggle machine shape override.")
+    parser.add_argument("--docker-image", default=None, help="Optional Kaggle docker image digest to pin.")
+    parser.add_argument(
+        "--docker-image-pinning-type",
+        choices=("original", "latest"),
+        default=None,
+        help="Optional Kaggle docker image pinning type.",
+    )
     parser.add_argument("--no-default-datasets", action="store_true", help="Do not attach the default code/model datasets.")
     parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
     parser.add_argument("--tpu", action="store_true", help="Enable TPU in kernel metadata.")
@@ -141,6 +180,13 @@ def main() -> int:
         print(f"❌ Source not found: {source}")
         return 1
 
+    kernel_sources = _with_required_kernel_sources(source, args.kernel_sources or [])
+    docker_image, docker_image_pinning_type = _resolve_docker_image_args(
+        source,
+        args.docker_image,
+        args.docker_image_pinning_type,
+    )
+
     if not args.cpu and not args.tpu:
         effective_machine_shape = normalize_kernel_accelerator(args.machine_shape)
         effective_accelerator = normalize_kernel_accelerator(args.accelerator) or effective_machine_shape
@@ -155,7 +201,7 @@ def main() -> int:
         title=args.title,
         competition_sources=args.competition_sources or [DEFAULT_COMPETITION_SOURCE],
         dataset_sources=args.dataset_sources or ([] if args.no_default_datasets else [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]),
-        kernel_sources=args.kernel_sources or [],
+        kernel_sources=kernel_sources,
         model_sources=resolve_model_sources(args.model_sources, args.no_default_models),
         machine_shape=effective_machine_shape,
         notebook_accelerator=normalize_notebook_accelerator(effective_accelerator),
@@ -163,6 +209,8 @@ def main() -> int:
         enable_tpu=args.tpu,
         enable_internet=not args.offline,
         is_private=not args.public,
+        docker_image=docker_image,
+        docker_image_pinning_type=docker_image_pinning_type,
     )
 
     metadata_file = bundle_path / "kernel-metadata.json"
@@ -234,6 +282,21 @@ def main() -> int:
                 "❌ Remote Kaggle notebook accelerator mismatch: "
                 f"expected {expected_notebook_accelerator}, got {remote_notebook_accelerator!r}. "
                 "Do not submit this version; the editor/runtime can attach the wrong GPU class."
+            )
+            return 1
+
+    if docker_image:
+        try:
+            remote_metadata, _ = _pull_remote_kernel_metadata(args.kernel_id)
+        except Exception as exc:
+            print(f"❌ Could not verify remote kernel docker image after push: {exc}")
+            return 1
+        remote_docker_image = remote_metadata.get("docker_image")
+        print(f"Remote docker_image: {remote_docker_image}")
+        if remote_docker_image != docker_image:
+            print(
+                "❌ Remote Kaggle kernel docker image mismatch: "
+                f"expected {docker_image!r}, got {remote_docker_image!r}."
             )
             return 1
 

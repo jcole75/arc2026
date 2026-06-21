@@ -403,6 +403,196 @@ Takeaways:
 - The 290/57 compute-match run was worse than both lower-compute LFM settings.
   LFM TTT/AIRV scaling was not monotonic in this small subset.
 
+### Qwen3.5 ARC-T5 9B/2B Prototype
+
+Date: 2026-06-17. This was a custom encoder-decoder experiment using
+Qwen3.5 backbones instead of a native seq2seq model. The goal was to test
+whether an unbalanced T5-style architecture could give stronger ARC
+conditioning than the causal numericchars path:
+
+- Encoder: `unsloth/Qwen3.5-9B`, converted to the ARC 16-token text-only
+  vocabulary at
+  `/media/jcole75/8T/arc2026-models/qwen35-arc16/qwen3.5-9b-arc16-textonly`.
+- Decoder: `unsloth/Qwen3.5-2B`, converted to the same ARC 16-token
+  vocabulary at
+  `/media/jcole75/8T/arc2026-models/qwen35-arc16/qwen3.5-2b-arc16-textonly`.
+- Model wrapper: `src/modules/qwen35_arc_t5_model.py`.
+- Runner: `scripts/run_qwen35_arc_t5_9b2b_pretrain1k_ttt_airv.sh`.
+- Train/eval driver: `scripts/pretrain_qwen35_arc_t5_then_eval.py`.
+
+Architecture details:
+
+- Full-attention Qwen3.5 encoder layers were run with `config.is_causal=False`.
+- Qwen3.5 DeltaNet / linear-attention layers remained directional. This is an
+  important limitation: the encoder was not a true fully bidirectional encoder.
+- The decoder remained causal.
+- Newly initialized gated cross-attention was inserted into the decoder upper
+  half.
+- Backbones were loaded in 4-bit. The main trainable state was cross-attention,
+  cross-attention norms, the output-logit adapter, decoder embeddings, and the
+  LM head.
+- The completed full-size run reported `4,331,964,752` total parameters and
+  `184,678,416` trainable parameters.
+
+Main pretraining run:
+
+- Run directory:
+  `/media/jcole75/8T/arc2026-runs/qwen35_arc_t5_9b2b_pretrain1k_ttt256_airv50_2048_bs2ga8_outhead_20260617_102728`.
+- Pretraining data: `mindware/nvarc-augmented-rebuilt-v2-balanced`.
+- Pool/kept records: `16,000` collected from the 50k pool target.
+- Steps: `1000`.
+- Batch/GA: `2 x 8`, effective batch `16`.
+- Max source tokens: `2048`.
+- Runtime: `5h27m52s`.
+- Final pretraining log point: loss `0.6042`, token accuracy `0.8110`.
+- Saved state:
+  `pretrained_trainable_state.pt`.
+
+Completed hard-3 TTT/AIRV run from that pretrained state:
+
+- Run directory:
+  `/media/jcole75/8T/arc2026-runs/qwen35_arc_t5_9b2b_pretrained1k_ttt256examples_airv50_2048_bs2ga4_outhead_20260617_161258`.
+- Tasks: `task_11`, `task_20`, `task_21`.
+- TTT: `256` examples, batch `2`, GA `4`, effective batch `8`.
+- AIRV: `50` inference items, eval batch `4`.
+- Eval runtime: `8845.8s` for three tasks.
+- Exact score: `0/3` top1, `0/3` top2, `0/3` top-max.
+- Mean best pixel accuracy: `38.8%` at top1, `52.6%` at top2.
+
+Additional fixes and observations:
+
+- The first AIRV implementation used mostly color-only augmentations and could
+  sample inference augmentations not seen during TTT. That made the result a
+  poor test of matched AIRV.
+- The runner was updated to support geometric augmentations and to replay the
+  exact TTT augmentation specs for AIRV (`QWEN35_ARC_T5_GEOMETRIC_AUGS=true`,
+  `QWEN35_ARC_T5_AIRV_USE_TTT_AUGS=true`).
+- A follow-up run with geometric/matched AIRV was started:
+  `/media/jcole75/8T/arc2026-runs/qwen35_arc_t5_9b2b_pretrained1k_ttt256examples_airv50_2048_geom50_tttaugs_20260617_184347`.
+  It was stopped during inference because the first task was still extremely
+  slow and the generated boards were qualitatively poor.
+- Generation is slow because the custom decoder path re-decodes the whole
+  decoder prefix at each generated token rather than using a KV cache. With
+  `max_new_tokens=930`, many AIRV batches ran to the full cap.
+- Prompt truncation was severe at `2048`: logs show source prompts with
+  original lengths around `3989` to `5951` tokens being truncated to `2048`.
+  A smoke test at `8192` worked mechanically, but the slower full run used
+  `2048` to keep runtime manageable.
+- The output visualizations suggested the model was learning a rough output
+  style rather than the exact task rule. Examples saved during the diagnostic:
+  `outputs/qwen35_hard3_model_top2_comparison_coloronly_unseenaugs.png`,
+  `outputs/qwen35_hard3_model_top2_comparison_partial.png`, and
+  `outputs/qwen35_hard3_test_inputs_answers.png`.
+
+Read:
+
+- This was a useful implementation probe but not a promising near-term
+  submission path.
+- The two biggest unresolved architecture issues are the not-fully-bidirectional
+  Qwen3.5 encoder and the no-cache autoregressive decoder loop.
+- The poor hard-3 result after 1k pretraining and 256/50 TTT/AIRV suggests that
+  this custom Qwen3.5 ARC-T5 path needs substantial model-engineering work
+  before it is comparable to native T5Gemma-style seq2seq models.
+- Given that T5Gemma2 uses the normal seq2seq pipeline and already supports the
+  required augmentation/reversal machinery, the practical next path is to spend
+  compute there rather than continuing this Qwen3.5 custom T5 wrapper.
+
+### Model Parameter Count Reference
+
+Updated 2026-06-19. These counts come from local run logs or direct local
+checkpoint tensor counts where available. They are loaded model parameter
+counts after our tokenizer reductions, dropped multimodal modules, wrappers, or
+quantized loading choices; they should not be read as the nominal model-card
+sizes. The trainable column is the trainable subset used in our LoRA/TTT setup,
+including preserved embeddings or output heads when those were enabled.
+
+| Model / local variant | Loaded total params | Trainable params in our setup | Source / caveat |
+| --- | ---: | ---: | --- |
+| CodeT5-small local NVARC checkpoint | 76,932,480 | full FT in old CodeT5 path | Direct count of `model_pretrained/codet5_small_nvarc_augmented/model.safetensors`; may not match later dropped-layer runtime variants. |
+| CodeT5-large | ~770M nominal | not standardized in logs | Provisional. We have not verified the actual local/pruned checkpoint count, and some CodeT5 variants dropped layers. |
+| T5Gemma2 1B/1B numericchars | 1,421,941,248 | 26,091,520 pretrain; 26,149,120 with preserved embed/head | From current 1B numericchars logs. |
+| T5Gemma 2B/2B UL2 numericchars | 4,465,313,280 | 47,996,928 to 48,033,792 | Difference is preserved module selection. |
+| T5Gemma2 4B/4B numericchars | 6,477,754,368 | 59,604,992 | From 4B/4B numericchars pretrain logs. |
+| T5Gemma 9B/2B UL2-IT numericchars | 10,867,417,856 | 82,239,488 | From 9B/2B ARC2 holdout30 run logs. |
+| Qwen3.5 4B numericchars | 3,591,449,600 | 21,315,584 | From Qwen3.5 4B ARC2 holdout30 queue logs. |
+| Qwen3.5 9B numericchars | 6,948,925,952 | 29,229,056 | From Qwen3.5 9B numericchars pretrain logs. |
+| Qwen3.5 ARC-T5 9B/2B wrapper | 4,331,964,752 | 184,678,416 | Custom wrapper count from completed full-size run; early smoke variants differ. |
+| QwenARC-T5 upperhalf | 5,224,464,384 | 181,435,904 | From `mindware/qwenarc-t5-4e2d16t-qwen4b-sft139-step27200-upperhalf` local summaries. |
+| LFM2 / LFM2.5 8B-A1B numericchars | 8,207,006,464 | 1,228,800 | Same count appeared for LFM2 and LFM2.5 numericchars runs. |
+| Gemma 4 12B IT numericchars | 10,966,531,840 | 65,691,648 | From Gemma4 numericchars pretrain logs. |
+
+Open items:
+
+- Recount CodeT5-small/large for the exact dropped-layer runtime checkpoints
+  before using those sizes in a final model-size comparison.
+- Verify exact loaded counts for the older NVARC Qwen 2B/4B notebooks and
+  LongT5/Giotto variants if they are included in the final writeup table.
+- Do not compare trainable percentages across families without checking the
+  logging path. Some logs report PEFT percentages against different effective
+  denominators after quantized loading or preserved-module injection.
+
+### T5Gemma Model-Size Timing and 9B/2B Probe
+
+Date: 2026-06-18 to 2026-06-19. These runs compared native T5Gemma-style
+numericchars seq2seq models under matched TTT/AIRV. The current 9B/2B run uses
+`google/t5gemma-9b-2b-ul2-it` converted to the same custom numericchars
+tokenizer strategy as the 1B and 2B/2B paths.
+
+Current 9B/2B ARC2 holdout30 run:
+
+- Session: `t5gemma9b2b_pretrain2k`.
+- Run directory:
+  `/media/jcole75/8T/arc2026-runs/t5gemma_9b2b_ul2_it_numericchars_pretrain2k_arc2_holdout30_ttt256_airv50_20260618_222510`.
+- Pretrained adapter:
+  `/media/jcole75/8T/arc2026-models/pretrained/t5gemma_9b2b_ul2_it_numericchars_pretrain2k_arc2_holdout30_ttt256_airv50_20260618_222510_pretrained`.
+- Settings: input `2048`, target/generation `1024`, train batch `4`, GA `1`,
+  eval batch `16`, 4-bit load, gradient checkpointing, generation KV cache
+  enabled, left truncation enabled.
+- Test split: ARC2 holdout30, itemized into `50` test items across `30`
+  parent challenges.
+- At run 20: `20` parent groups complete, `31/50` test items attempted,
+  elapsed `7.37h`. The confidence filter still showed `50` active task keys,
+  meaning no item keys had been filtered out of the scorer state.
+
+Pretraining timing:
+
+| Model checkpoint | Pretrain work | Runtime | Throughput | Notes |
+| --- | ---: | ---: | ---: | --- |
+| T5Gemma 9B/2B UL2-IT | 2,000 examples, 500 steps, 3.29M tokens | 2.26h | 406 tok/s | current run, effective batch 4 |
+| T5Gemma2 4B/4B | 2,000 examples, 1000 steps, 3.29M tokens | 1.25h | 730 tok/s | pretrain1k checkpoint used by 4B evals |
+| T5Gemma 2B/2B UL2 | 4,000 examples, 1000 steps, 8.83M tokens | 3.12h | 787 tok/s | pretrain1k checkpoint, 8192 context |
+| T5Gemma2 1B/1B | 20,000 examples, 10k steps, 32.8M tokens | 3.31h | 2756 tok/s | `repretrain10k`, much more pretraining exposure |
+
+TTT/AIRV timing after pretraining:
+
+| Run | Progress | Elapsed | Avg parent group | Median parent group |
+| --- | ---: | ---: | ---: | ---: |
+| 9B/2B ARC2 holdout30 | 20 groups, 31/50 items | 7.37h total; about 5.11h after pretraining | 918s | 849s |
+| 4B/4B ARC2 holdout30 | 19 groups, 19/50 items | 3.97h | 753s | 688s |
+| 2B/2B ARC2 holdout30 | 30 groups, 30/50 items | 3.68h | 441s | 398s |
+| 1B/1B ARC2 holdout30 | 30 groups, 30/50 items | 3.39h | 407s | 400s |
+| 4B/4B ARC1.5 hard10 | 10 groups | 3.46h | 1246s | 1319s |
+| 2B/2B ARC1.5 hard10 | 10 groups | 5.08h | 1830s | 1364s |
+
+Read:
+
+- The 9B/2B run is materially slower than the 1B and 2B/2B lines, but not
+  absurdly slower than the 4B line on per-parent-group time. The 4B ARC2 row is
+  not a fair coverage baseline because an earlier itemization bug left
+  multi-test-item challenges undercovered (`19/50` items attempted after 19
+  parent groups).
+- The 9B/2B pretraining phase alone was `2.26h`. The queued ARC1.5 hard10
+  follow-up reuses that adapter and should not pay this cost again.
+- The 1B/1B comparison is not training-budget matched: it saw `20,000`
+  pretraining examples and `10k` steps, while the 9B/2B run saw only `2,000`
+  examples and `500` optimizer steps. Its better throughput and stronger
+  historical behavior are therefore both architecture/size and exposure effects.
+- The hard10 follow-up queue is
+  `scripts/queue_t5gemma_9b2b_hard10_after_current_20260619.sh`, running in
+  tmux session `t5gemma9b2b_hard10_queue`. It waits for
+  `t5gemma9b2b_pretrain2k`, then evaluates the existing 9B/2B adapter on
+  `task_11,task_20,task_21,task_24,task_34,task_37,task_40,task_82,task_87,task_94`.
+
 ## ARC 1.5 Hard100 Consolidated Results
 
 This section consolidates the main ARC 1.5 hard100 results from Qwen, CodeT5,
@@ -467,6 +657,123 @@ improve top2 selection when combined with model-aware policies. Consensus
 synthesis helped CodeT5-large from `57/100` to `60/100` top2 with no losses in
 that run, and it also supplied useful candidates for the Qwen+CodeT5 policy
 grid.
+
+Submission-postprocessor read, 2026-06-19:
+
+- Evidence label: the `29` and `32` scores discussed for recent Kaggle
+  submissions are scored-rerun leaderboard results, not visible-notebook local
+  scores. Hidden rerun logs and task IDs are not exposed, so they should not be
+  overinterpreted as deterministic local regressions.
+- Local saved-candidate evidence favors the Qwen 4B + CodeT5-large policy grid
+  over plain consensus by a small but real margin: `82/100` top2 for the best
+  policy-grid sequence versus `81/100` for Qwen+CodeT5 consensus and fusion,
+  with no losses versus the Qwen baseline in the best policy-grid report.
+- The policy-grid advantage is posthoc-selected on hard100. That makes it less
+  conservative than the simpler consensus postprocessor, but several nearby
+  thresholds tie at `82/100`, which reduces concern that it is a one-threshold
+  accident.
+- Runtime feasibility changes the next-submission choice. The policy-grid
+  result above depends on a Qwen + CodeT5-large candidate pool, but the current
+  CodeT5 path is about `10h50m` by itself. Under a `12h` Kaggle budget that
+  leaves too little margin for Qwen, postprocessing, packaging, and failure
+  recovery, so it should not be included in the next submission as currently
+  configured.
+- Repeating the same Qwen-side consensus submission mainly measures hidden
+  rerun variance. It is useful if the priority is estimating score noise around
+  the current `29-32` band, and it is the safer 12-hour-feasible option until
+  CodeT5 runtime is reduced.
+- For the next score-seeking 12-hour submission, prefer the strongest
+  hidden-safe Qwen-only path available: Qwen KGMon plus the no-loss Qwen
+  consensus/postprocessor family. Do not switch to the Qwen+CodeT5 policy grid
+  until CodeT5 candidates can be produced within the remaining time budget, or
+  until an equivalent precomputed-candidate path is proven hidden-rerun safe.
+
+Qwen runtime cut, 2026-06-19:
+
+- The deployment notebook now uses generation-score KGMon by default:
+  `NVARC_NOTEBOOK_RERANK_SCORE_MODE=generation` and
+  `KGMON_RESCORING_MODE=inference`. This preserves the generated Qwen candidate
+  pool but skips the extra augmented model-scoring pass that full/both KGMon
+  performed after generation.
+- The Qwen worker now has separate support caps for TTT and inference. The
+  deployment profile keeps full-support TTT (`NVARC_MAX_TTT_SUPPORT_PAIRS`
+  unset) and caps only inference/scoring prompts to one support pair
+  (`NVARC_MAX_INFERENCE_SUPPORT_PAIRS=1`). This avoids the bad-loss behavior
+  seen when the old shared `NVARC_MAX_SUPPORT_PAIRS=1` cap was applied to TTT.
+- Prior fast-rerank notes measured about `2.7x` end-to-end speedup on a focused
+  no-TTT rerank probe. Full hidden Qwen runs will save less than that because
+  TTT still dominates some tasks, but multi-test-item tasks should benefit
+  materially because they spend much more time in inference and candidate
+  scoring.
+
+Qwen hard11 visible run, current deployment settings, 2026-06-20:
+
+- Evidence type: visible/editor hard11 run, not a hidden competition rerun.
+- Source progress CSV:
+  `run_logs/run_20260620_015021_4d419e00_progress.csv`.
+- Dataset override:
+  `/kaggle/input/datasets/jcole75/arc-1-5-hard-11`.
+- Current model-stage settings under test: full-support TTT, one-support
+  inference/scoring, and generation-score KGMon reuse. The notebook also has
+  Qwen-only consensus synthesis `qcons4v_fusion2div` enabled as a final
+  postprocessor, but this checkpoint row is the Qwen model-stage progress row.
+
+| Settings row | Checkpoint | Source progress CSV | Score | Delta | Solved | Delta | Active | Time | Status |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Runtime-cut deployment | `qwen3_4b_grids15_s` | `run_logs/run_20260620_015021_4d419e00_progress.csv` | 0.091 | +0.091 | 1/11 | +1 | 11 | 2568.1s | OK |
+| Original baseline knobs, consensus enabled | `qwen3_4b_grids15_s` | `run_logs/run_20260620_130326_2d94bad7_progress.csv` | 0.364 | +0.364 | 4/11 | +4 | 11 | 2693.1s | OK |
+| Full support plus generation-score KGMon | `qwen3_4b_grids15_s` | `run_logs/run_20260620_140823_bfb847d1_progress.csv` | 0.091 | +0.091 | 1/11 | +1 | 11 | 2702.0s | OK |
+| One support plus `both` KGMon rescoring | `qwen3_4b_grids15_s` | `run_logs/run_20260620_150137_94a9fd05_progress.csv` | 0.273 | +0.273 | 3/11 | +3 | 11 | 2535.0s | OK |
+| Aggressive speed: one-support TTT/inference, left truncation, max seq 4096 | `qwen3_4b_grids15_s` | `run_logs/run_20260620_154946_86350b2e_progress.csv` | 0.091 | +0.091 | 1/11 | +1 | 11 | 1328.1s | OK; 7/11 with model outputs in detailed scorer |
+| Full support TTT/inference, left truncation, max seq 4096 | `qwen3_4b_grids15_s` | `run_logs/run_20260620_163108_b966e13b_progress.csv` | 0.091 | +0.091 | 1/11 | +1 | 11 | 1988.8s | OK; 7/11 with model outputs in detailed scorer |
+
+Read: on this visible hard11 set, the runtime-cut deployment lost three solved
+items while saving only `125.0s` (`4.6%`) versus the original baseline knobs.
+Restoring full-support inference while keeping generation-score KGMon did not
+recover the loss (`1/11`, `2702.0s`). Restoring `both` KGMon rescoring with
+one-support inference recovered most of the accuracy (`3/11`) and was faster
+than the original baseline (`2535.0s`, `-158.1s`, `-5.9%`). The main accuracy
+signal is therefore the original model-rescoring path, while full inference
+support likely accounts for the remaining one-solve gap to the baseline.
+The aggressive speed rows improved wall time but fell back to `1/11`
+official-style score and only `7/11` items with usable model outputs in the
+detailed scorer. Full support at `4096` with left truncation still had the same
+output-coverage loss, so the problem is not just the one-support cap. The
+current evidence argues against global `4096`/left-truncation for score-seeking
+runs; it can turn long tasks into no-output or no-valid-output cases even though
+the final submission format is filled.
+
+Baseline settings to compare against the downloaded original
+`rescore-both-max-seconds-per-key-359619.ipynb`:
+
+| Knob | Original notebook baseline | Current deployment setting |
+| --- | --- | --- |
+| Visible task scope | `EVAL_ONLY_KEYS=["0934a4d8","36a08778","981571dc","aa4ec2a5"]` on the public evaluation file | hard11 dataset override, `TEST_MODE_NUM_TASKS=11`, no fixed IDs |
+| Time budget | `TOTAL_RUN_SECONDS=12h`, safety `10m`, `MAX_SECONDS_PER_KEY=1320` | visible/editor default is `TOTAL_TIME_HOURS=1.0`, buffer `2m`; hidden rerun default is `12h`, buffer `15m`; external worker default puzzle timeout is `1200s` unless `NVARC_PUZZLE_TIMEOUT` is set |
+| Runtime image/source | original utility runtime, `pip-install-unsloth-flash-patch`, pinned original Docker image | same restored utility runtime and Docker image |
+| Grouping | `GROUP_SIZE=1`, one task per worker group | global task queue, one task per NVARC worker group for external notebook runner |
+| Max sequence length | `MAX_SEQ_LENGTH=8192` | `NVARC_MAX_SEQ_LENGTH=8192` |
+| Generation budget | `QwenFormatter.max_new_tokens()`; matched in this repo as `931` | `NVARC_MAX_GENERATION_LENGTH=931` |
+| TTT augmentations | `8 * TRAIN_AUG_PERMUTE_N(16) = 128` rows per puzzle | same, `NVARC_TRAIN_AUGS=16` |
+| Inference augmentations | `8 * INFERENCE_AUG_PERMUTE_N(2) = 16` prompts per test item | same, `NVARC_EVAL_AUGS=2` |
+| Rescore augmentations | `8 * RESCORE_AUG_PERMUTE_N(1) = 8` prompts per candidate | currently not used by generation-score mode |
+| TTT support cap | full support, no cap | full support, `NVARC_MAX_TTT_SUPPORT_PAIRS` unset |
+| Inference support cap | full support, no cap | one support, `NVARC_MAX_INFERENCE_SUPPORT_PAIRS=1` |
+| KGMon scoring mode | `KGMON_RESCORING_MODE="both"` | `KGMON_RESCORING_MODE=inference` and `NVARC_NOTEBOOK_RERANK_SCORE_MODE=generation` |
+| Selection algorithm | `score_kgmon` | `score_kgmon` plus Qwen consensus postprocessor |
+| LoRA | `r=256`, `alpha=32`, RS-LoRA, dropout `0`, target includes attention, MLP, `embed_tokens`, `lm_head` | same rank/alpha/targets through NVARC env |
+| Optimizer/training | batch `1`, gradient accumulation `1`, one epoch, LR `5e-5`, `adamw_torch_fused`, bf16, no grad checkpointing | same |
+| Loader/attention | bf16, `load_in_4bit=False`, `attn_implementation="sdpa"` | same |
+
+For a fair hard11 baseline against the current row, keep the hard11 visible
+dataset override but restore the original inference/scoring knobs:
+`NVARC_MAX_INFERENCE_SUPPORT_PAIRS` unset,
+`KGMON_RESCORING_MODE=both`, and
+`NVARC_NOTEBOOK_RERANK_SCORE_MODE=full` or any non-generation value.
+`KGMON_RESCORING_MODE` takes precedence in the external notebook worker, and
+`both` means model-rescore vectors plus generated inference beam scores.
+Disable consensus synthesis if the goal is to isolate the original notebook
+candidate ranking exactly.
 
 ### CodeT5-Small Giotto Decode Rank-Order Probe
 
@@ -2422,3 +2729,421 @@ Queued run:
   (`31.79` records per row), grouped sampler `groups=4718`, `batch_size=8`,
   `batches=18750`, `chunks_adjacent=True`. This gives roughly four adjacent
   optimizer steps per transformed row before moving to another row.
+
+Pixel-vote uncertainty and per-pixel majority postprocess, 2026-06-20:
+
+The item-diff explorer made it visually clear that many wrong pixels have
+plausible alternative colors in the AIRV vote pool. I added
+`scripts/analyze_pixel_vote_uncertainty_cv.py` to cross-validate simple
+pixel-level uncertainty and replacement rules over recorded
+`scoring_visualizations/item_diff_data.json` files. The script intentionally
+uses normalized/rank features instead of raw vote counts because AIRV vote
+counts vary across runs.
+
+Definitions:
+
+- Precision: of pixels flagged suspicious, the fraction that are actually wrong.
+- Recall: of actually wrong pixels, the fraction flagged suspicious.
+- `rank1` means the displayed first candidate's pixel color.
+- `majority` means the per-pixel most-voted color after AIRV augmentation
+  reversal/voting.
+- The usable CV set is restricted to reports with enough real vote metadata and
+  meaningful pixel accuracy. One-item smoke reports are printed by the analyzer
+  but not used for the replacement CV.
+
+Usable reports:
+
+| Report | Vote pixels | Rank1 pixel acc | Majority pixel acc | Delta |
+| --- | ---: | ---: | ---: | ---: |
+| current `arc2026` report | 13932 | 78.6% | 84.7% | +6.1 pp |
+| `arc15_hard10_fullsupport8192_es100p3_max2000` | 3100 | 93.0% | 96.3% | +3.3 pp |
+| `eval_arc15_hard10_fullsupport8192` | 3100 | 93.5% | 95.9% | +2.4 pp |
+| `t5gemma2_1b_good10k_fullsupport8192_arc2_holdout30_ttt500_airv50` | 12065 | 81.3% | 84.1% | +2.9 pp |
+
+Leave-one-report-out replacement CV:
+
+| Strategy | Base pixel acc | New pixel acc | Delta | Net pixels | Changed | Fixes | Breaks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Per-pixel majority | 82.43% | 86.67% | +4.24 pp | +1365 | 3101 | 1966 | 601 |
+| Rank1 missing only | 82.43% | 84.48% | +2.05 pp | +660 | 755 | 660 | 0 |
+| `gap >= 0.05` | 82.43% | 86.65% | +4.22 pp | +1360 | 2990 | 1922 | 562 |
+| `rank1_conf <= 0.5`-ish | 82.43% | 86.66% | +4.23 pp | +1361 | 3093 | 1960 | 599 |
+
+Detector quality on pooled usable pixels:
+
+| Rule | Precision | Recall | Read |
+| --- | ---: | ---: | --- |
+| `rank1_not_majority` | 80.6% | 44.2% | High-confidence suspicious-pixel marker |
+| `gap >= 0.05` | 82.0% | 42.5% | Similar to rank disagreement, slightly more conservative |
+| `rank1_conf <= 0.60` | 65.9% | 60.4% | Better catch rate, more false positives |
+| `rank1_missing` | 100.0% | 21.8% | Safe but narrow repair signal |
+| `entropy >= 1.0` | 46.7% | 48.1% | Too weak alone |
+| `unique >= 3` | 34.6% | 66.5% | Catches many wrong pixels but too noisy |
+
+Top-2 effect:
+
+The direct top-2 check uses the real `submission.json` beside each report. It
+compares original `(attempt_1, attempt_2)` against three majority-grid uses:
+majority replacing slot 1, majority replacing slot 2, and majority as an extra
+candidate/oracle availability check.
+
+| Majority use | Exact top1 | Exact top2 | Pixel@2 | Read |
+| --- | ---: | ---: | ---: | --- |
+| Original submissions | 10/84 | 11/84 | 84.90% | Vote-metadata subset only |
+| Majority as slot 1, keep original slot 2 | 10/84 | 10/84 | 85.48% | Loses `task_11_0` in one ARC1.5 report |
+| Keep original slot 1, majority as slot 2 | 10/84 | 11/84 | 86.35% | No exact top2 gain/loss; better pixel@2 |
+| Majority as extra candidate/oracle | 10/84 | 11/84 | 86.60% | No hidden exact top2 gains in recorded reports |
+
+Read:
+
+- Per-pixel majority is real pixel-quality signal, but it is not yet an exact
+  top-2 solver. Across recorded usable reports it did not add any exact top2
+  solves.
+- Replacing slot 1 is risky because it can break an already-exact first answer;
+  this happened once (`task_11_0`). For submission use, do not blindly replace
+  slot 1.
+- If this becomes a postprocess, the safer first variant is either:
+  keep original slot 1 and put majority-grid in slot 2, or use majority-grid as
+  a candidate passed to an existing ranker. That preserves observed exact top2
+  while improving pixel@2.
+- The most useful UI/debug signals are `rank1_not_majority`, vote-share gap, and
+  rank1 confidence. Unique-colors and entropy are useful for visual context but
+  not strong enough as standalone rules.
+
+Top-2 failure detection for ensemble gating, 2026-06-20:
+
+I added `scripts/analyze_top2_failure_detection_cv.py` to test whether we can
+identify item-level top-2 failures using solution-free features. The intended
+use is not "delete the task" but "this model/run is probably unreliable on this
+item, so downweight or drop its candidates when another model has stronger
+evidence."
+
+The most useful deployable features are whole-grid AIRV vote features:
+
+- `whole_top1_share`: votes for the highest-voted full grid divided by total
+  AIRV votes.
+- `whole_top2_mass`: vote share of the first two full grids.
+- `unique_pred_ratio`: unique full-grid predictions divided by total votes.
+- `whole_rank_entropy`: entropy of the full-grid vote distribution.
+
+Recent usable vote-metadata subset after removing the invalid artifact:
+
+| Reports | Items | Top2 successes | Top2 failures |
+| --- | ---: | ---: | ---: |
+| current `arc2026`, two ARC1.5 hard10 T5Gemma reports, ARC2 holdout30 T5Gemma report | 84 | 11 | 73 |
+
+Fixed deployable rules on that subset:
+
+| Rule | Flagged | Failure precision | Failure recall | Solved top2 falsely dropped |
+| --- | ---: | ---: | ---: | ---: |
+| `whole_top1_share <= 0.12` | 59 | 100.0% | 80.8% | 0/11 |
+| `whole_top2_mass <= 0.20` | 59 | 100.0% | 80.8% | 0/11 |
+| `unique_pred_ratio >= 0.80` | 54 | 98.1% | 72.6% | 1/11 |
+| `whole_rank_entropy >= 3.97` | 22 | 100.0% | 30.1% | 0/11 |
+| `attempt1_color_count <= 2` | 12 | 100.0% | 16.4% | 0/11 |
+| `whole_top1_share <= 0.12 OR whole_rank_entropy >= 3.97` | 63 | 100.0% | 86.3% | 0/11 |
+
+Leave-one-report-out on the usable subset, selecting deployable one-feature
+thresholds on the other reports with a `<=20%` training solved-drop constraint:
+
+| CV setting | Flagged | Failure precision | Failure recall | Solved top2 falsely dropped |
+| --- | ---: | ---: | ---: | ---: |
+| Threshold selected per holdout | 61 | 96.7% | 80.8% | 2/11 |
+
+The fixed `whole_top1_share <= 0.12` rule was cleaner than the automatically
+selected threshold on this small sample: it had no solved-item false drops in
+the usable subset and flagged `59/73` failures. Per-report behavior:
+
+| Report | Top2 successes | Failures flagged | Solved top2 falsely dropped |
+| --- | ---: | ---: | ---: |
+| current `arc2026` | 0 | 26/34 | 0 |
+| `arc15_hard10_fullsupport8192_es100p3_max2000` | 6 | 3/4 | 0 |
+| `eval_arc15_hard10_fullsupport8192` | 5 | 5/5 | 0 |
+| ARC2 holdout30 T5Gemma | 0 | 25/30 | 0 |
+
+Expanded scan after deleting the invalid artifact:
+
+The broader scan covers `/home/jcole75/arc2026`,
+`/media/jcole75/8T/arc2026-runs`, and
+`/media/jcole75/Acer/arc2026-runs`. It found `105` vote-metadata items with
+`18` exact top2 successes and `87` top2 failures. Several Acer entries are
+one-item smoke reports, so the curated usable subset above remains the main
+calibration set, but the fixed low-consensus rule still held up.
+
+| Rule | Flagged | Failure precision | Failure recall | Solved top2 falsely dropped |
+| --- | ---: | ---: | ---: | ---: |
+| `whole_top1_share <= 0.12` | 63 | 100.0% | 72.4% | 0/18 |
+| `whole_top2_mass <= 0.20` | 61 | 100.0% | 70.1% | 0/18 |
+| `whole_rank_entropy >= 3.97` | 27 | 100.0% | 31.0% | 0/18 |
+| `attempt1_color_count <= 2` | 24 | 100.0% | 27.6% | 0/18 |
+| `whole_top1_share <= 0.12 OR whole_rank_entropy >= 3.97` | 69 | 100.0% | 79.3% | 0/18 |
+| `whole_top1_share <= 0.12 AND whole_rank_entropy >= 3.0` | 45 | 100.0% | 51.7% | 0/18 |
+
+Read:
+
+- Low whole-grid consensus is a strong top-2 failure signal for the recent
+  T5Gemma/AIRV reports. If the highest-voted full grid has only `<=12%` AIRV
+  support, this model's top2 is very likely not exact.
+- The signal is deployable because it uses only AIRV vote metadata, not solution
+  pixels.
+- It still needs per-source calibration before submission use. The expanded
+  scan is encouraging, but the exact-solve positive class is small and several
+  additional Acer reports are one-item smokes.
+- Suggested first ensemble gate:
+  if a candidate source has AIRV metadata and `whole_top1_share <= 0.12`, mark
+  that source/item as low reliability and either drop its candidates or give
+  them a large negative weight, unless all sources for the item are also
+  flagged. For a more conservative cross-family gate, use
+  `whole_rank_entropy >= 3.97` or `attempt1_color_count <= 2`; those also had
+  zero solved-item drops across the remaining recorded artifacts but much lower
+  recall.
+
+Cross-family check on older Qwen/Giotto artifacts, 2026-06-20:
+
+I checked whether the same low-consensus idea transfers to the older stronger
+Qwen and Giotto-style saved runs.
+
+Relevant existing data:
+
+- Qwen 4B hard100 saved NVARC candidate run:
+  `artifacts/arc15_hard_eval_set_100_hard_nvarc_qwen_experiments/exp52_hard100_4b_normal_ttt_infctx2_trainaugs4_epoch2/run`.
+  The summary in
+  `reports/qwen4b_only_consensus_ablation_hard100_exp52/summary.md` has Qwen
+  KGMon at `76/100` top1, `78/100` top2, `81/100` top-max, and Qwen-only
+  consensus at `79/100` top2.
+- Qwen 4B + CodeT5-large policy-grid report:
+  `reports/qwen4b_codet5_large_policy_grid_hard100_exp52/summary.md`.
+  The best no-loss policy reached `82/100` top2 with gains on
+  `task_17_0`, `task_27_0`, `task_28_0`, and `task_6_0`.
+- Giotto LongT5 good baseline:
+  `test_reports/giotto_goodbaseline_hard100_20260531_055005_20260531_055005.json`,
+  with `62/100` top1, `64/100` top2, `72/100` top-max.
+- CodeT5-small Giotto-style sidecars:
+  `artifacts/giotto_diagnostics/full100_occfirst_schema2_20260601_094811/`.
+  Occurrence-first sidecar decode had `51/100` top1, `54/100` top2, `74/100`
+  top-max; the best hybrid sidecar rerank reached `57/100` to `58/100` top2
+  depending on the report.
+
+The older reports do not contain the newer `scoring_visualizations/item_diff_data.json`
+vote-metadata format, so this is not an apples-to-apples test of
+`whole_top1_share`. I reconstructed source-specific analogues:
+
+- For Qwen, I aggregated unique decoded grids from the compressed
+  `inference_outputs` files and compared the top raw vote share against the
+  saved KGMon top2 solved set. Raw outputs existed for `96/100` tasks; the four
+  missing tasks (`task_35_0`, `task_38_0`, `task_41_0`, `task_54_0`) were all
+  KGMon top2 failures.
+- For Giotto sidecars, I used occurrence count over the raw sidecar candidate
+  pool as the analogue of vote share.
+
+Results:
+
+| Source | Items | Top2 successes | Rule | Flagged | Failure precision | Failure recall | Solved top2 falsely dropped |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| T5Gemma/AIRV usable subset | 84 | 11 | `whole_top1_share <= 0.12` | 59 | 100.0% | 80.8% | 0/11 |
+| Qwen 4B raw-output analogue | 96 | 78 | `top1_raw_vote_share <= 0.12` | 4 | 50.0% | 11.1% | 2/78 |
+| Qwen 4B raw-output analogue | 96 | 78 | `top1_raw_vote_share <= 0.10` | 1 | 100.0% | 5.6% | 0/78 |
+| Giotto sidecar occurrence-first | 100 | 54 | `top1_occurrence_share <= 0.12` | 53 | 71.7% | 82.6% | 15/54 |
+| Giotto sidecar occurrence-first | 100 | 54 | `top1_occurrence_count <= 4` | 15 | 100.0% | 32.6% | 0/54 |
+
+Read:
+
+- The strong `<=0.12` low-consensus gate appears source-specific to the recent
+  T5Gemma/AIRV metadata. It should not be blindly applied to Qwen or Giotto.
+- Qwen's old raw vote share is too sparse and not aligned enough with KGMon
+  selection to be a useful drop signal. At a no-loss threshold it only catches
+  `1/18` reconstructed failures.
+- Giotto has a conservative no-loss signal, but it is much more extreme:
+  `top1_occurrence_count <= 4` catches `15/46` occurrence-first top2 failures
+  with no solved drops. The broader `<=0.12` occurrence-share rule catches many
+  failures but also falsely drops `15` solved items.
+- For ensembling, use per-source reliability gates:
+  T5Gemma/AIRV can use `whole_top1_share <= 0.12`; Giotto can use a stricter
+  very-low-occurrence flag; Qwen should rely on its tested consensus/policy-grid
+  candidate ordering rather than a raw low-consensus drop rule.
+
+TTT instrumentation added for routing and stopping, 2026-06-20:
+
+The low-consensus top2 failure gate is promising enough that future runs should
+record more TTT-side evidence, not just final AIRV votes. I updated
+`src/modules/training_worker.py` so run-level training metrics now preserve
+additional scalar fields in the metrics JSON and `training_overall.csv`.
+
+New fields include:
+
+- Loss trends: first/final/min loss, first-5 and last-5 means, first-10 and
+  last-10 means, loss drop, slope per step, and fraction of log steps where
+  loss improved.
+- Accuracy trends: same first/last mean and slope summaries for token
+  `accuracy_pct`, plus counts and final streak lengths for `>=90`, `>=95`,
+  `>=99`, and `>=100`.
+- NVARC split metrics when masks are present: support-token loss/accuracy
+  trends and final-answer-token loss/accuracy trends. These are important
+  because a run can memorize support tokens while still failing the held-out
+  final answer.
+- Token/context shape: input tokens per example, target tokens per example,
+  target/input token ratio, and mean context utilization.
+- Dataset/TTT diversity: unique `task_key`, `augmentation`, and
+  `ttt_group_key` counts, plus min/mean/median/max examples per task,
+  augmentation, and group when those metadata columns are present.
+- Early-stop metadata: triggered flag, reason, metric, best value/step, last
+  value, patience, and consecutive threshold hits.
+
+Use:
+
+- Screen/drop candidates after inference with AIRV vote metadata:
+  `whole_top1_share <= 0.12` is the current strongest fixed rule.
+- Quick-stop or early-stop during TTT with the new accuracy streak fields,
+  especially `nvarc_final_answer_accuracy_pct_ge_100_final_streak` when final
+  masks exist.
+- Route extra compute toward cases with poor TTT convergence but not obviously
+  hopeless AIRV consensus: falling loss plus weak final-answer accuracy is a
+  better "keep running" candidate than flat loss and low whole-grid consensus.
+- Compare encoding/support strategies by context utilization and support-vs-
+  final-answer accuracy rather than only by wall time or final pixel accuracy.
+
+## Current Model Results and Next Direction
+
+Updated 2026-06-20. This section is the compact decision table for the current
+model families. Older sections above contain the run-by-run detail.
+
+### Submission-strength baselines
+
+| Family / setting | Dataset | Result | Runtime / type | Read |
+| --- | --- | ---: | ---: | --- |
+| NVARC Qwen 4B only, KGMon baseline | ARC1.5 hard100 saved pool | 76/100 top1, 78/100 top2, 81/100 top-max | saved candidates | Strongest current single-family path. |
+| NVARC Qwen 4B + CodeT5-large policy grid | ARC1.5 hard100 saved pool | 76/100 top1, 82/100 top2, 85/100 top-max | posthoc selector | Best local hard100 top2 so far. |
+| NVARC Qwen 4B + CodeT5-large fusion | ARC1.5 hard100 saved pool | 78/100 top1, 81/100 top2, 85/100 top-max | posthoc selector | Similar oracle, slightly different front-slot behavior. |
+| NVARC Qwen 2B step17800 + CodeT5-large policy grid | ARC1.5 hard100 saved pool | 72/100 top1, 80/100 top2, 85/100 top-max | posthoc selector | 2B remains relevant for lower-compute paths. |
+| Giotto LongT5 full FT support1 | ARC1.5 hard100 | 62/100 top1, 64/100 top2/top-max | 4h08m | Useful diversity, weaker than Qwen. |
+| CodeT5-large consensus/symbolic family | ARC1.5 hard100 | 49/100 top1, 57-60/100 top2, 70-71/100 top-max | saved/posthoc | Useful as sidecar candidate source, not main solver. |
+
+The NVARC Qwen notebook parity issue has been fixed and the Qwen path is
+working again. That makes Qwen 4B the practical submission backbone. The
+remaining submission work should be around reliable private-rerun packaging,
+multi-test-item handling, and candidate selection, not replacing Qwen with a
+less-trained family.
+
+### T5Gemma-style seq2seq results
+
+| Model / checkpoint | Dataset | TTT/AIRV | Result | Runtime | Read |
+| --- | --- | ---: | ---: | ---: | --- |
+| T5Gemma2 1B/1B good10k, full support 8192 | ARC1.5 hard10 | 500/50 | 4/10 top1, 5/10 top2, 6/10 top-max, 94.6% pixel@2 | 1.57h | Strong small-slice signal. |
+| T5Gemma2 1B/1B ArcMega, early-stop 8192 | ARC1.5 hard10 | max 2000 | 6/10 top1/top2, 7/10 top-max, 94.7% pixel@2 | 4.40h | Best T5Gemma hard10 result. |
+| T5Gemma2 1B/1B ArcMega, full support 2048 | ARC2 holdout30 / 50 items | 500/50 | 0/30 top1/top2/top-max challenge score; 2/50 item-level top-max hits, 82.4% pixel@2 | 2.67h | High pixel quality but exact answers still not front-ranked. |
+| T5Gemma2 1B/1B ArcMega, early-stop 8192 | ARC2 holdout30 / 50 items | max 2000 | 0/30 top1/top2; 1/50 item-level top-max hit, 78.7% pixel@2 | 9.66h | More context/TTT did not improve exact ARC2. |
+| T5Gemma 9B/2B UL2-IT numericchars | ARC2 holdout30 / 50 items | 256/50 | 1/30 top1/top2, 1/50 top-max item, 79.3% pixel@2 | 9.58h | Some signal, but too slow for the gain so far. |
+| Qwen3.5 4B numericchars seq2seq-style eval | ARC2 holdout30 / 50 items | 256/50 | 0/30 top1/top2, 1/50 top-max item, 78.3% pixel@2 | 4.87h | Not competitive with NVARC Qwen. |
+| T5Gemma 2B/2B UL2 numericchars | ARC2 holdout30 / 50 items | 256/50 | 0/30 top1/top2/top-max, 57.2% pixel@2 | 3.68h | Underperformed; not worth prioritizing. |
+| T5Gemma2 4B/4B numericchars | ARC2 holdout30 | partial/buggy earlier run | incomplete; inference slow and itemization had issues | - | Needs a cleaner rerun before conclusions. |
+
+The T5Gemma conclusion is not "the model family is bad." It is "the family is
+undertrained and under-tuned relative to NVARC Qwen." The 1B/1B model showed
+real hard10 exact-match signal after modest training, but ARC2 exact top2 is
+still poor. The strongest current T5Gemma evidence is pixel quality and a few
+deep top-max hits, not submission-ready top2.
+
+#### T5Gemma TTT Fit, Early Stop, And Exact Accuracy
+
+On 2026-06-20, the ArcMega-trained T5Gemma2 1B/1B hard10 fixed-budget run was
+compared against the follow-up run that continued TTT until `100%` token
+accuracy for `3` consecutive logging points, capped by `max2000` generated TTT
+items. Both runs used the same ARC1.5 hard10 task slice, full support, 8192
+context, and matched AIRV.
+
+Summary:
+
+- Fixed `500/50`: `4/10` top1, `5/10` top2, `6/10` top-max, `94.56%`
+  pixel@2, `5667s`.
+- Continue-to-100%: `6/10` top1, `6/10` top2, `7/10` top-max, `94.67%`
+  pixel@2, `15837s`.
+- TTT optimizer steps were `2500` total for fixed budget versus `8150` total
+  for continue-to-100%.
+
+Per-task comparison:
+
+| Task | Fixed top2/topmax | Fixed first acc log | Fixed acc @250 | 100%-stop top2/topmax | 100%-stop steps | First 100% step | Result |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `task_11` | `0/1` | `97.92%` | `99.95%` | `1/1` | 630 | 480 | New top2 solve |
+| `task_20` | `1/1` | `61.22%` | `99.89%` | `1/1` | 170 | 130 | Kept top2, fewer steps |
+| `task_21` | `0/0` | `93.33%` | `99.91%` | `0/0` | 1180 | 920 | Still missed |
+| `task_24` | `1/1` | `58.33%` | `100.00%` | `1/1` | 650 | 260 | Kept top2 |
+| `task_34` | `1/1` | `82.78%` | `99.96%` | `1/1` | 830 | 570 | Kept top2; moved to top1 |
+| `task_37` | `0/0` | `98.10%` | `99.55%` | `0/0` | 1080 | 870 | Still missed |
+| `task_40` | `1/1` | `95.55%` | `99.98%` | `1/1` | 690 | 330 | Kept top2 |
+| `task_82` | `0/0` | `96.18%` | `99.55%` | `0/0` | 1220 | 1030 | Still missed |
+| `task_87` | `1/1` | `94.06%` | `99.99%` | `1/1` | 770 | 410 | Kept top2 |
+| `task_94` | `0/0` | `80.77%` | `91.19%` | `0/1` | 1130 | 1000 | New top-max only |
+
+Interpretation:
+
+- TTT token accuracy is a support-fit metric, not a reliable exact-solve
+  confidence metric. `task_21`, `task_37`, and `task_82` all eventually reached
+  `100%` TTT token accuracy but remained exact misses.
+- Poor fit at step 250 is still useful. `task_94` was the clean case:
+  `91.19%` at step 250, then continued to `100%` and gained a top-max
+  candidate. This is a reasonable "recovery TTT" pattern.
+- Near-saturated support fit at step 250 can still improve ranking, but only
+  selectively. `task_11` moved from top-max-only to top2 after continuing, but
+  similar high-fit failures did not.
+- A deployable TTT policy should separate three cases:
+  quick stop when the support fit is clearly saturated, recovery continuation
+  when support fit is poor but still improving, and AIRV/reranking work when
+  support fit is saturated but the correct answer is only deep in the vote pool.
+
+### Other research paths
+
+| Family | Best/current result | Read |
+| --- | --- | --- |
+| Qwen3.5 ARC-T5 9B/2B wrapper | hard3: 0/3 exact, 52.6% pixel@2; very slow | Useful engineering probe, not a near-term path. Encoder was not fully bidirectional and decoder lacked KV-cache generation. |
+| Numericchars causal LM sweep: Qwen3.5 9B, Gemma4 12B, LFM2.5 8B-A1B | hard3: all 0/3 exact | Qwen had best partial accuracy, LFM was fastest, none justified more submission compute yet. |
+| DiffusionBlocks Qwen2B | hard100 best DB row: 26/100 top1, 30/100 top2/top-max; full LoRA baseline 73/100 top1, 74/100 top2 | Deprioritized for submission. Current DB implementation is not competitive. |
+
+### Decision
+
+Near-term submission work should stay on NVARC Qwen 4B. That path now works
+again and has the best local exact-match evidence by a large margin. The next
+submission-facing work is:
+
+- preserve the fixed Qwen notebook behavior in Kaggle private reruns;
+- make sure each parent challenge trains once and all test items infer from the
+  same adapted state;
+- keep all support pairs/settings aligned with the known-good notebook unless a
+  targeted ablation proves otherwise;
+- use L4x4 for independent task/model parallelism rather than fragile DDP over
+  tiny per-task datasets;
+- add T5Gemma/CodeT5/Giotto candidates only when their runtime leaves enough
+  budget and their source-specific reliability gate does not mark the item as
+  low-confidence.
+
+For T5Gemma, the next useful experiment is a longer training run, not a large
+new inference path. Current inference improvements can mostly rerank or repair
+existing candidates; they cannot compensate for the ARC2 pool having very few
+exact candidates near the front. A better inference path becomes valuable after
+the model produces more exact candidates in the pool.
+
+Recommended T5Gemma research sequence:
+
+1. Run a long T5Gemma2 1B/1B training curve first, because it is cheap enough
+   to iterate and already has the clearest signal. Use the known-good 2048
+   left-truncated numericchars setup, final test input on the right, matched
+   geometric+color augmentations, KV-cache eval, and online W&B logging.
+2. Save checkpoints at fixed exposure points, for example 10k, 30k, 60k, and
+   100k optimizer steps or matched token counts. Evaluate the same ARC1.5
+   hard10 and ARC2 holdout30 after each checkpoint with unchanged TTT/AIRV.
+3. Include a conservative second variant only after the baseline curve is
+   healthy: train embeddings/lm head plus LoRA, and optionally mix in about 5%
+   contiguous random-half supports while always keeping at least one full
+   support pair when it fits.
+4. If the 1B curve moves ARC2 from "0 top2 with a few deep hits" to real top2
+   solves, scale the same recipe to 4B/4B or 9B/2B on H100x8. If the 1B curve
+   only improves pixel accuracy, spend H100 time elsewhere.
+5. After a better-trained checkpoint exists, build the better inference path:
+   source-specific low-consensus gates, majority grid as a candidate/reranker
+   feature, and a small policy grid over T5Gemma candidates plus Qwen/CodeT5
+   candidates.
+
+If Lambda Labs H100x8 is available, it should be used for the scale-up stage,
+not for blind exploration. The best use of the credit is: prove the long-run
+training curve on 1B locally or cheaply, then spend H100 time on a longer
+4B/4B or 9B/2B run with the exact same data path and evaluation harness.

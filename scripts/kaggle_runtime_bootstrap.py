@@ -89,6 +89,24 @@ def resolve_competition_data_path(
     return str(resolved)
 
 
+def _resolve_arc_challenges_path(path: str) -> str:
+    repo_root = Path(__file__).resolve().parents[1]
+    root_str = str(repo_root)
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+    from src.modules.config.paths import resolve_arc_challenges_path
+
+    return resolve_arc_challenges_path(path)
+
+
+def _public_data_path_override() -> str:
+    for key in ("ARC_PUBLIC_DATA_PATH", "ARC_PUBLIC_TEST_DATA_PATH", "ARC_DATA_PATH_OVERRIDE"):
+        value = os.getenv(key, "").strip()
+        if value:
+            return value
+    return ""
+
+
 def configure_environment() -> dict[str, Any]:
     test_mode = resolve_test_mode_enabled()
     rerun = is_competition_rerun()
@@ -106,6 +124,13 @@ def configure_environment() -> dict[str, Any]:
     os.environ["TEST_MODE_SAMPLE_SEED"] = os.getenv("TEST_MODE_SAMPLE_SEED", "42")
     os.environ["TEST_MODE_TTT_ITEMS"] = os.getenv("TEST_MODE_TTT_ITEMS", "40")
     os.environ["TEST_MODE_INFERENCE_ITEMS"] = os.getenv("TEST_MODE_INFERENCE_ITEMS", "40")
+    if not rerun:
+        public_task_ids = os.getenv("ARC_PUBLIC_TEST_MODE_TASK_IDS")
+        if public_task_ids is not None:
+            os.environ["TEST_MODE_TASK_IDS"] = public_task_ids
+        public_num_tasks = os.getenv("ARC_PUBLIC_TEST_MODE_NUM_TASKS", "").strip()
+        if public_num_tasks:
+            os.environ["TEST_MODE_NUM_TASKS"] = public_num_tasks
 
     os.environ["GLOBAL_TTT_ENABLED"] = os.getenv("GLOBAL_TTT_ENABLED", "true")
     os.environ["USE_TPU"] = os.getenv("USE_TPU", "false")
@@ -119,10 +144,15 @@ def configure_environment() -> dict[str, Any]:
     os.environ["SYMBOL_ENCODING_ENABLED"] = os.getenv("SYMBOL_ENCODING_ENABLED", "false")
     os.environ["SYMBOL_ENCODING_SCHEME"] = os.getenv("SYMBOL_ENCODING_SCHEME", "letters")
     os.environ["MODEL_CONFIG_MODULES"] = os.getenv("MODEL_CONFIG_MODULES", DEFAULT_MODEL_CONFIG_MODULES)
-    if not os.getenv("ARC_DATA_PATH", "").strip() and not os.getenv("ARC_DATA_PATH_OVERRIDE", "").strip():
-        os.environ["ARC_DATA_PATH"] = resolve_competition_data_path(rerun=rerun)
-    elif os.getenv("ARC_DATA_PATH_OVERRIDE", "").strip():
-        os.environ["ARC_DATA_PATH"] = os.getenv("ARC_DATA_PATH_OVERRIDE", "").strip()
+    if rerun:
+        # Hidden competition reruns must never inherit visible/editor data
+        # overrides. Fixed public IDs or public datasets are not meaningful on
+        # the hidden split.
+        os.environ["ARC_DATA_PATH"] = resolve_competition_data_path(rerun=True)
+    elif _public_data_path_override():
+        os.environ["ARC_DATA_PATH"] = _resolve_arc_challenges_path(_public_data_path_override())
+    elif os.getenv("ARC_DATA_PATH", "").strip():
+        os.environ["ARC_DATA_PATH"] = _resolve_arc_challenges_path(os.getenv("ARC_DATA_PATH", "").strip())
     else:
         os.environ.setdefault("ARC_DATA_PATH", resolve_competition_data_path(rerun=rerun))
 

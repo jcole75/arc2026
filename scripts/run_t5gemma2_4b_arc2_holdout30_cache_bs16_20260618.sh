@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="${ROOT_DIR:-/home/jcole75/arc2026}"
+RUN_STAMP="${RUN_STAMP:-$(date +%Y%m%d_%H%M%S)}"
+RUN_NAME="${RUN_NAME:-t5gemma2_4b_pretrain1k_arc2_holdout30_ttt256_airv50_cache_bs16_${RUN_STAMP}}"
+
+HOLDOUT_DIR="${HOLDOUT_DIR:-/media/jcole75/8T/1aaa-2026-arc-data/work/arc_agi2_eval_holdout30}"
+HOLDOUT_IDS_FILE="${HOLDOUT_IDS_FILE:-$HOLDOUT_DIR/holdout_ids.txt}"
+HOLDOUT_IDS="$(paste -sd, "$HOLDOUT_IDS_FILE")"
+
+export ROOT_DIR
+export RUN_NAME
+export RUN_ROOT="${RUN_ROOT:-/media/jcole75/8T/arc2026-runs/$RUN_NAME}"
+export BASE_MODEL="${BASE_MODEL:-/media/jcole75/8T/arc2026-models/pretrained/t5gemma2_4b_numericchars_pretrain1k_ttt256_airv50_hard3_20260616_172106_pretrained}"
+export DATA_PATH="${DATA_PATH:-$HOLDOUT_DIR/arc-agi-2_evaluation_holdout30_challenges.json}"
+export TEST_MODE_TASK_IDS="${TEST_MODE_TASK_IDS:-$HOLDOUT_IDS}"
+export TEST_MODE_NUM_TASKS="${TEST_MODE_NUM_TASKS:-30}"
+
+export PRETRAINING_EXAMPLES="${PRETRAINING_EXAMPLES:-0}"
+export PRETRAINING_STEPS="${PRETRAINING_STEPS:-0}"
+export T5GEMMA2_4B_REQUIRE_PRETRAINING_SUCCESS="${T5GEMMA2_4B_REQUIRE_PRETRAINING_SUCCESS:-false}"
+
+export T5GEMMA2_4B_TTT_ITEMS="${T5GEMMA2_4B_TTT_ITEMS:-256}"
+export T5GEMMA2_4B_INFERENCE_ITEMS="${T5GEMMA2_4B_INFERENCE_ITEMS:-50}"
+export T5GEMMA2_4B_TASK_GROUP_SIZE="${T5GEMMA2_4B_TASK_GROUP_SIZE:-1}"
+export T5GEMMA2_4B_GROUP_ITEMIZED_TEST_ITEMS="${T5GEMMA2_4B_GROUP_ITEMIZED_TEST_ITEMS:-true}"
+export T5GEMMA2_4B_MAX_INPUT_LENGTH="${T5GEMMA2_4B_MAX_INPUT_LENGTH:-2048}"
+export T5GEMMA2_4B_MAX_TARGET_LENGTH="${T5GEMMA2_4B_MAX_TARGET_LENGTH:-1024}"
+export T5GEMMA2_4B_MAX_GENERATION_LENGTH="${T5GEMMA2_4B_MAX_GENERATION_LENGTH:-1024}"
+export T5GEMMA2_4B_TRAIN_BATCH_SIZE="${T5GEMMA2_4B_TRAIN_BATCH_SIZE:-1}"
+export T5GEMMA2_4B_GRADIENT_ACCUMULATION_STEPS="${T5GEMMA2_4B_GRADIENT_ACCUMULATION_STEPS:-2}"
+export T5GEMMA2_4B_EVAL_BATCH_SIZE="${T5GEMMA2_4B_EVAL_BATCH_SIZE:-16}"
+export T5GEMMA2_4B_GENERATION_USE_CACHE="${T5GEMMA2_4B_GENERATION_USE_CACHE:-true}"
+
+export WANDB_PROJECT="${WANDB_PROJECT:-arc2026-t5gemma4b}"
+export WANDB_NAME="${WANDB_NAME:-$RUN_NAME}"
+export WANDB_TAGS="${WANDB_TAGS:-t5gemma2-4b,numericchars,arc2-holdout30,ttt256,airv50,cache,eval-bs16}"
+export EXPERIMENT_NOTES="${EXPERIMENT_NOTES:-ARC2 holdout30 eval from the saved 1k-pretrained T5Gemma2 4B checkpoint, with generation cache enabled and eval batch 16.}"
+
+exec "$ROOT_DIR/scripts/run_t5gemma2_4b_numericchars_pretrain1k_ttt_airv.sh"

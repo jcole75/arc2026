@@ -77,27 +77,67 @@ def _build_row_map(source_tokenizer: Any, numeric_vocab: dict[str, int]) -> tupl
     return row_ids, details
 
 
-def _modify_t5gemma2_config(config: dict[str, Any], vocab_size: int) -> dict[str, Any]:
+def _has_nested(data: dict[str, Any], path: tuple[str, ...]) -> bool:
+    cur: Any = data
+    for key in path:
+        if not isinstance(cur, dict) or key not in cur:
+            return False
+        cur = cur[key]
+    return True
+
+
+def _set_if_present_or_forced(
+    data: dict[str, Any],
+    path: tuple[str, ...],
+    value: Any,
+    *,
+    force: bool = False,
+) -> None:
+    if force or _has_nested(data, path):
+        _set_nested(data, path, value)
+
+
+def _modify_t5gemma_config(
+    config: dict[str, Any],
+    vocab_size: int,
+    *,
+    vision_tower_dropped: bool,
+) -> dict[str, Any]:
     config = json.loads(json.dumps(config))
+    model_type = str(config.get("model_type") or "").lower()
     for path in (
         ("vocab_size",),
         ("encoder", "vocab_size"),
         ("encoder", "text_config", "vocab_size"),
         ("decoder", "vocab_size"),
     ):
-        _set_nested(config, path, vocab_size)
+        _set_if_present_or_forced(
+            config,
+            path,
+            vocab_size,
+            force=path != ("vocab_size",) or model_type in {"t5gemma", "t5gemma2"},
+        )
     for path in (
         ("tie_word_embeddings",),
         ("encoder", "tie_word_embeddings"),
         ("encoder", "text_config", "tie_word_embeddings"),
         ("decoder", "tie_word_embeddings"),
     ):
-        _set_nested(config, path, True)
+        if model_type == "t5gemma2":
+            # The drop-vision runtime patch disables invalid tying before load.
+            # Preserve this legacy flag for old T5Gemma2 numeric exports.
+            _set_nested(config, path, True)
+        else:
+            # Plain text-only T5Gemma has distinct encoder/decoder embeddings
+            # in the source checkpoint and no separate LM-head tensor.
+            _set_if_present_or_forced(config, path, False, force=model_type == "t5gemma")
     for scope in ((), ("encoder", "text_config"), ("decoder",)):
-        _set_nested(config, (*scope, "pad_token_id"), 0)
-        _set_nested(config, (*scope, "eos_token_id"), 1)
-        _set_nested(config, (*scope, "bos_token_id"), 2)
-    config["arc_dropvision_text_only"] = True
+        force = scope == ()
+        _set_if_present_or_forced(config, (*scope, "pad_token_id"), 0, force=force)
+        _set_if_present_or_forced(config, (*scope, "eos_token_id"), 1, force=force)
+        _set_if_present_or_forced(config, (*scope, "bos_token_id"), 2, force=force)
+    config["arc_numericchars_text_only"] = True
+    config["arc_dropvision_text_only"] = bool(vision_tower_dropped)
     return config
 
 
@@ -115,6 +155,16 @@ def _download_file(repo_id: str, filename: str, *, token: bool, cache_dir: Path)
 
 def _is_dropped_key(key: str) -> bool:
     return ".vision_tower." in key or ".multi_modal_projector." in key
+
+
+def _is_vocab_sized_key(key: str) -> bool:
+    return key in {
+        "model.encoder.embed_tokens.weight",
+        "model.decoder.embed_tokens.weight",
+        "lm_head.out_proj.weight",
+        "lm_head.weight",
+        "shared.weight",
+    }
 
 
 def _tensor_nbytes(tensor: torch.Tensor) -> int:
@@ -172,19 +222,31 @@ def prepare(args: argparse.Namespace) -> None:
     print(f"Numeric vocab size: {vocab_size}")
     print(f"Embedding row map: {row_ids}")
 
-    config = _modify_t5gemma2_config(_read_json(source_dir / "config.json"), vocab_size)
-    _write_json(output_dir / "config.json", config)
-
-    gen_config = _read_json(source_dir / "generation_config.json")
-    gen_config["pad_token_id"] = 0
-    gen_config["eos_token_id"] = 1
-    gen_config["bos_token_id"] = 2
-    _write_json(output_dir / "generation_config.json", gen_config)
-
     source_index = _read_json(source_dir / "model.safetensors.index.json")
     weight_map = source_index.get("weight_map")
     if not isinstance(weight_map, dict):
         raise ValueError("Source checkpoint is expected to be a sharded safetensors checkpoint")
+
+    vision_tower_dropped = any(_is_dropped_key(str(key)) for key in weight_map)
+    source_vocab_keys = {str(key) for key in weight_map if _is_vocab_sized_key(str(key))}
+    source_eoi_keys = {str(key) for key in weight_map if str(key).endswith(".eoi_embedding")}
+
+    source_config = _read_json(source_dir / "config.json")
+    config = _modify_t5gemma_config(
+        source_config,
+        vocab_size,
+        vision_tower_dropped=vision_tower_dropped,
+    )
+    model_type = str(config.get("model_type") or "").lower()
+    _write_json(output_dir / "config.json", config)
+
+    gen_config_path = source_dir / "generation_config.json"
+    if gen_config_path.exists():
+        gen_config = _read_json(gen_config_path)
+        gen_config["pad_token_id"] = 0
+        gen_config["eos_token_id"] = 1
+        gen_config["bos_token_id"] = 2
+        _write_json(output_dir / "generation_config.json", gen_config)
 
     shard_to_keys: dict[str, list[str]] = defaultdict(list)
     for key, shard_name in weight_map.items():
@@ -203,22 +265,50 @@ def prepare(args: argparse.Namespace) -> None:
             for key in shard_to_keys[shard_name]:
                 if _is_dropped_key(key):
                     continue
-                if key == "model.encoder.embed_tokens.weight":
+                if _is_vocab_sized_key(key):
                     embedding = handle.get_tensor(key)
                     small = embedding.index_select(0, row_index).contiguous()
-                    for out_key in (
-                        "model.encoder.embed_tokens.weight",
-                        "model.decoder.embed_tokens.weight",
-                        "lm_head.out_proj.weight",
-                    ):
-                        tensors[out_key] = small.clone()
+                    tensors[key] = small
                     continue
-                if key == "model.encoder.embed_tokens.eoi_embedding":
+                if key.endswith(".eoi_embedding"):
                     eoi = handle.get_tensor(key).contiguous()
-                    tensors["model.encoder.embed_tokens.eoi_embedding"] = eoi
-                    tensors["model.decoder.embed_tokens.eoi_embedding"] = eoi.clone()
+                    tensors[key] = eoi
                     continue
                 tensors[key] = handle.get_tensor(key).contiguous()
+
+        if (
+            "model.encoder.embed_tokens.weight" in tensors
+            and "model.decoder.embed_tokens.weight" not in source_vocab_keys
+            and "model.decoder.embed_tokens.weight" not in written_keys
+        ):
+            tensors["model.decoder.embed_tokens.weight"] = tensors["model.encoder.embed_tokens.weight"].clone()
+        if (
+            "model.encoder.embed_tokens.weight" in tensors
+            and "lm_head.out_proj.weight" not in source_vocab_keys
+            and "lm_head.out_proj.weight" not in written_keys
+            and model_type == "t5gemma2"
+        ):
+            tensors["lm_head.out_proj.weight"] = tensors["model.encoder.embed_tokens.weight"].clone()
+        if (
+            "lm_head.out_proj.weight" not in source_vocab_keys
+            and "lm_head.out_proj.weight" not in written_keys
+            and model_type == "t5gemma"
+        ):
+            if "model.decoder.embed_tokens.weight" in tensors:
+                tensors["lm_head.out_proj.weight"] = tensors["model.decoder.embed_tokens.weight"].clone()
+            elif (
+                "model.decoder.embed_tokens.weight" not in source_vocab_keys
+                and "model.encoder.embed_tokens.weight" in tensors
+            ):
+                tensors["lm_head.out_proj.weight"] = tensors["model.encoder.embed_tokens.weight"].clone()
+        if (
+            "model.encoder.embed_tokens.eoi_embedding" in tensors
+            and "model.decoder.embed_tokens.eoi_embedding" not in source_eoi_keys
+            and "model.decoder.embed_tokens.eoi_embedding" not in written_keys
+        ):
+            tensors["model.decoder.embed_tokens.eoi_embedding"] = tensors[
+                "model.encoder.embed_tokens.eoi_embedding"
+            ].clone()
 
         save_file(tensors, output_dir / output_shard, metadata={"format": "pt"})
         for key, tensor in tensors.items():
@@ -229,13 +319,15 @@ def prepare(args: argparse.Namespace) -> None:
 
     if any(_is_dropped_key(key) for key in output_weight_map):
         raise RuntimeError("Internal error: dropped vision/projector key was written")
-    for required in (
+    required_keys = {
         "model.encoder.embed_tokens.weight",
         "model.decoder.embed_tokens.weight",
-        "lm_head.out_proj.weight",
-        "model.encoder.embed_tokens.eoi_embedding",
-        "model.decoder.embed_tokens.eoi_embedding",
-    ):
+    }
+    if model_type in {"t5gemma", "t5gemma2"}:
+        required_keys.add("lm_head.out_proj.weight")
+    required_keys.update(key for key in source_vocab_keys if key.startswith("lm_head."))
+    required_keys.update(source_eoi_keys)
+    for required in sorted(required_keys):
         if required not in written_keys:
             raise RuntimeError(f"Missing required output tensor: {required}")
 
@@ -252,7 +344,9 @@ def prepare(args: argparse.Namespace) -> None:
             "base_model": args.source_model,
             "numeric_tokenizer_repo": args.numeric_tokenizer_repo,
             "tokenizer_mode": "numeric_chars",
-            "vision_tower_dropped": True,
+            "vision_tower_dropped": vision_tower_dropped,
+            "source_vocab_keys": sorted(source_vocab_keys),
+            "source_eoi_keys": sorted(source_eoi_keys),
             "vocab_size": vocab_size,
             "dtype": str(args.dtype),
             "row_map": row_map_details,
@@ -271,7 +365,7 @@ def prepare(args: argparse.Namespace) -> None:
                 "library_name: transformers",
                 "pipeline_tag: text2text-generation",
                 "tags:",
-                "  - t5gemma2",
+                "  - t5gemma",
                 "  - text2text-generation",
                 "  - arc",
                 "  - nvarc",
@@ -286,17 +380,17 @@ def prepare(args: argparse.Namespace) -> None:
                 "",
                 "- copied the 16-token numeric character tokenizer from "
                 f"`{args.numeric_tokenizer_repo}`",
-                "- resized encoder embeddings, decoder embeddings, and LM head to 16 rows",
+                "- resized vocabulary-sized embedding/output tensors to 16 rows",
                 "- initialized numeric rows from matching upstream tokenizer rows",
-                "- omitted vision tower and multimodal projector weights",
+                "- omitted vision tower and multimodal projector weights when present",
                 "",
-                "Use the repo runtime dropvision patch before loading this checkpoint.",
+                "For T5Gemma2 exports with dropped vision weights, use the repo runtime dropvision patch before loading.",
                 "",
             ]
         )
     )
 
-    print(f"Prepared T5Gemma2 numericchars dropvision checkpoint: {output_dir}")
+    print(f"Prepared T5Gemma numericchars checkpoint: {output_dir}")
 
 
 def main() -> int:
