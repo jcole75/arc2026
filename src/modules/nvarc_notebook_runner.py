@@ -351,6 +351,10 @@ def _is_timeout_like_error(exc: BaseException) -> bool:
     )
 
 
+def _should_raise_notebook_worker_error(exc: BaseException) -> bool:
+    return _env_truthy("NVARC_NOTEBOOK_RAISE_ON_WORKER_ERROR") and not _is_timeout_like_error(exc)
+
+
 def _positive_limit(value: Any) -> int | None:
     try:
         limit = int(value)
@@ -428,6 +432,12 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         or os.environ.get("NVARC_MAX_SUPPORT_PAIRS")
         or ""
     )
+    max_ttt_support_pairs = (
+        training.get("nvarc_notebook_max_ttt_support_pairs")
+        or os.environ.get("NVARC_MAX_TTT_SUPPORT_PAIRS")
+        or max_support_pairs
+        or ""
+    )
     max_ttt_prompt_tokens = (
         training.get("nvarc_notebook_max_ttt_prompt_tokens")
         or os.environ.get("NVARC_MAX_TTT_PROMPT_TOKENS")
@@ -444,6 +454,12 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
     max_inference_prompt_tokens = (
         inference.get("nvarc_notebook_max_inference_prompt_tokens")
         or os.environ.get("NVARC_MAX_INFERENCE_PROMPT_TOKENS")
+        or ""
+    )
+    max_inference_support_pairs = (
+        inference.get("nvarc_notebook_max_inference_support_pairs")
+        or os.environ.get("NVARC_MAX_INFERENCE_SUPPORT_PAIRS")
+        or max_support_pairs
         or ""
     )
     left_truncation = _bool_setting(
@@ -504,9 +520,11 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         "NVARC_TRAIN_AUGS": str(train_augs),
         "NVARC_TTT_DATASET_MODE": ttt_dataset_mode,
         "NVARC_MAX_SUPPORT_PAIRS": str(max_support_pairs or ""),
+        "NVARC_MAX_TTT_SUPPORT_PAIRS": str(max_ttt_support_pairs or ""),
         "NVARC_MAX_TTT_PROMPT_TOKENS": str(max_ttt_prompt_tokens or ""),
         "NVARC_EVAL_AUGS": str(eval_augs),
         "NVARC_NOTEBOOK_DFS_BATCH_SIZE": str(dfs_batch_size or ""),
+        "NVARC_MAX_INFERENCE_SUPPORT_PAIRS": str(max_inference_support_pairs or ""),
         "NVARC_MAX_INFERENCE_PROMPT_TOKENS": str(max_inference_prompt_tokens or ""),
         "LEFT_TRUNCATION": _bool_env(left_truncation, False),
         "NVARC_LEFT_TRUNCATION": _bool_env(left_truncation, False),
@@ -521,6 +539,7 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         "NVARC_TTT_NUM_TRAIN_EPOCHS": str(int(training.get("num_train_epochs") or 1)),
         "NVARC_TTT_MAX_STEPS": str(int(training.get("max_steps") or -1)),
         "NVARC_TTT_LOSS_MODE": str(training.get("loss_mode") or "standard").strip().lower(),
+        "NVARC_PUZZLE_TIMEOUT": str(os.environ.get("NVARC_PUZZLE_TIMEOUT") or 1320),
         "NVARC_NOTEBOOK_DFS_MIN_PROB": format(dfs_min_prob, ".12g"),
         "NVARC_NOTEBOOK_RERANK_ENABLED": _bool_env(
             bool(inference.get("nvarc_notebook_rerank_enabled", True)),
@@ -617,15 +636,57 @@ def _collect_output_file_metrics(
     output_dir: Path,
     selected_keys: list[str],
     raw_pred: dict[str, list[dict[str, Any]]],
+    timeout_marker_dir: Path | None = None,
 ) -> dict[str, dict[str, Any]]:
     per_task: dict[str, dict[str, Any]] = {
         str(key): {
             "written_prediction_files": 0,
             "written_prediction_file_examples": [],
             "decoded_prediction_groups": len(raw_pred.get(str(key)) or []),
+            "timed_out": False,
+            "timeout_reason": "",
+            "timeout_elapsed_seconds": None,
         }
         for key in selected_keys
     }
+    timeout_markers: dict[str, dict[str, Any]] = {}
+    marker_dir = timeout_marker_dir or (output_dir.parent / "timeout_markers")
+    if marker_dir.is_dir():
+        for path in sorted(marker_dir.glob("*.json")):
+            marker_key = path.stem
+            marker: dict[str, Any] = {"task_key": marker_key}
+            try:
+                with open(path) as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    marker.update(loaded)
+            except Exception:
+                pass
+            timeout_markers[str(marker.get("task_key") or marker_key)] = marker
+
+    for key in selected_keys:
+        selected_key = str(key)
+        base_key, _item_idx = _split_task_item_key(selected_key)
+        marker = timeout_markers.get(selected_key) or timeout_markers.get(base_key)
+        if not marker:
+            continue
+        entry = per_task.setdefault(
+            selected_key,
+            {
+                "written_prediction_files": 0,
+                "written_prediction_file_examples": [],
+                "decoded_prediction_groups": len(raw_pred.get(selected_key) or []),
+                "timed_out": False,
+                "timeout_reason": "",
+                "timeout_elapsed_seconds": None,
+            },
+        )
+        entry["timed_out"] = True
+        entry["timeout_reason"] = str(marker.get("reason") or "timeout")
+        elapsed = marker.get("elapsed_seconds")
+        if isinstance(elapsed, (int, float)):
+            entry["timeout_elapsed_seconds"] = float(elapsed)
+
     if not output_dir.is_dir():
         return per_task
 
@@ -643,7 +704,14 @@ def _collect_output_file_metrics(
             continue
         entry = per_task.setdefault(
             matched_key,
-            {"written_prediction_files": 0, "written_prediction_file_examples": [], "decoded_prediction_groups": 0},
+            {
+                "written_prediction_files": 0,
+                "written_prediction_file_examples": [],
+                "decoded_prediction_groups": 0,
+                "timed_out": False,
+                "timeout_reason": "",
+                "timeout_elapsed_seconds": None,
+            },
         )
         entry["written_prediction_files"] = int(entry.get("written_prediction_files") or 0) + 1
         examples = entry.setdefault("written_prediction_file_examples", [])
@@ -882,6 +950,27 @@ def _notebook_max_support_pairs(training: dict[str, Any]) -> int | None:
         parsed = int(raw)
     except (TypeError, ValueError):
         return None
+    return parsed if parsed > 0 else None
+
+
+def _notebook_max_ttt_support_pairs(training: dict[str, Any], fallback: int | None) -> int | None:
+    raw = training.get("nvarc_notebook_max_ttt_support_pairs") or os.environ.get("NVARC_MAX_TTT_SUPPORT_PAIRS")
+    try:
+        parsed = int(raw)
+    except (TypeError, ValueError):
+        return fallback
+    return parsed if parsed > 0 else None
+
+
+def _notebook_max_inference_support_pairs(inference: dict[str, Any], fallback: int | None) -> int | None:
+    raw = (
+        inference.get("nvarc_notebook_max_inference_support_pairs")
+        or os.environ.get("NVARC_MAX_INFERENCE_SUPPORT_PAIRS")
+    )
+    try:
+        parsed = int(raw)
+    except (TypeError, ValueError):
+        return fallback
     return parsed if parsed > 0 else None
 
 
@@ -2092,7 +2181,7 @@ def _configure_arc_solver_token_ids(arc_solver, tokenizer) -> None:
     print(
         "[NVARC notebook] configured ARC token ids: "
         f"digits={[arc_vocab[str(digit)] for digit in range(10)]}, "
-        f"newline={arc_vocab['Ċ']}, im_end={arc_vocab['<|im_end|>']}, pad={arc_solver.PAD_ID}",
+        f"newline={arc_vocab['Ċ']}, im_end={arc_vocab['<|im_end|>']}, pad={getattr(arc_solver, 'PAD_ID', None)}",
         flush=True,
     )
 
@@ -3180,7 +3269,7 @@ def _run_seq2seq_notebook_subset(
     else:
         configured_group_size = int(configured_group_size)
     configured_puzzle_timeout = int(
-        inference.get("nvarc_notebook_puzzle_timeout") or training.get("nvarc_notebook_puzzle_timeout") or 1200
+        inference.get("nvarc_notebook_puzzle_timeout") or training.get("nvarc_notebook_puzzle_timeout") or 1320
     )
     puzzle_timeout = configured_puzzle_timeout if configured_group_size == 1 else None
     train_mixed_precision = bool(training.get("use_fp16") or training.get("use_bf16"))
@@ -3469,12 +3558,18 @@ def _run_seq2seq_notebook_subset(
                 "partial_predictions_preserved": bool(raw_pred),
             }
         )
-        if raw_pred and _is_timeout_like_error(worker_exc):
+        if raw_pred:
             print(
-                "⚠️ Returning partial seq2seq notebook predictions after timeout/interruption "
+                "⚠️ Returning partial seq2seq notebook predictions after worker interruption/error "
                 f"({len(raw_pred)} task keys preserved)."
             )
-        elif not _is_timeout_like_error(worker_exc):
+        else:
+            print(
+                "⚠️ Seq2seq notebook worker interrupted before decoded predictions were available; "
+                "continuing with empty predictions so final submission fallback rows can be written.",
+                flush=True,
+            )
+        if _should_raise_notebook_worker_error(worker_exc):
             raise worker_exc
     return raw_pred, metrics
 
@@ -3538,10 +3633,12 @@ def _run_causal_combined_notebook_subset(
     ttt_dataset_mode = _notebook_ttt_dataset_mode(training, default="direct")
     train_aug_exact_count = _notebook_train_aug_exact_count(training)
     max_support_pairs = _notebook_max_support_pairs(training)
+    max_ttt_support_pairs = _notebook_max_ttt_support_pairs(training, max_support_pairs)
     max_ttt_prompt_tokens = _notebook_positive_int(
         training.get("nvarc_notebook_max_ttt_prompt_tokens") or os.getenv("NVARC_MAX_TTT_PROMPT_TOKENS")
     )
     eval_aug_count = int(inference.get("nvarc_notebook_eval_augs") or 2)
+    max_inference_support_pairs = _notebook_max_inference_support_pairs(inference, max_support_pairs)
     max_inference_prompt_tokens = _notebook_positive_int(
         inference.get("nvarc_notebook_max_inference_prompt_tokens")
         or os.getenv("NVARC_MAX_INFERENCE_PROMPT_TOKENS")
@@ -3645,7 +3742,10 @@ def _run_causal_combined_notebook_subset(
         f"Starting run {run_num + 1} for {len(selected_keys)} task(s) on cuda: "
         f"train_augs={train_aug_count}, eval_augs={eval_aug_count}, ttt_mode={ttt_dataset_mode}, "
         f"train_aug_exact_count={train_aug_exact_count or 'none'}, "
-        f"max_support_pairs={max_support_pairs or 'none'}, max_seq={max_seq_length}, "
+        f"max_support_pairs={max_support_pairs or 'none'}, "
+        f"max_ttt_support_pairs={max_ttt_support_pairs or 'none'}, "
+        f"max_inference_support_pairs={max_inference_support_pairs or 'none'}, "
+        f"max_seq={max_seq_length}, "
         f"max_ttt_prompt_tokens={max_ttt_prompt_tokens or 'none'}, "
         f"max_inference_prompt_tokens={max_inference_prompt_tokens or 'none'}, "
         f"left_truncation={left_truncation}, "
@@ -3762,7 +3862,7 @@ def _run_causal_combined_notebook_subset(
                 shfl_keys=True,
                 seed=1,
             )
-            train_ds = _limit_notebook_support_pairs(train_ds, max_support_pairs)
+            train_ds = _limit_notebook_support_pairs(train_ds, max_ttt_support_pairs)
             train_max_len = min(max_seq_length, max_ttt_prompt_tokens) if max_ttt_prompt_tokens else max_seq_length
             train_ds = train_ds.cut_to_len(
                 formatter=formatter,
@@ -3844,7 +3944,7 @@ def _run_causal_combined_notebook_subset(
         torch.cuda.reset_peak_memory_stats()
         eval_ds_base = arc_test_set.split_multi_replies()
         eval_ds = eval_ds_base.augment(n=eval_aug_count, seed=2)
-        eval_ds = _limit_notebook_support_pairs(eval_ds, max_support_pairs)
+        eval_ds = _limit_notebook_support_pairs(eval_ds, max_inference_support_pairs)
         inference_max_len = max_seq_length - max_new_tokens
         if max_inference_prompt_tokens:
             inference_max_len = min(inference_max_len, max_inference_prompt_tokens)
@@ -4125,7 +4225,7 @@ def _run_causal_combined_notebook_subset(
                     max_input_length=inference_max_len,
                     aug_limit=rerank_aug_limit,
                     score_batch_size=rerank_score_batch_size,
-                    max_support_pairs=max_support_pairs,
+                    max_support_pairs=max_inference_support_pairs,
                     left_truncation=left_truncation,
                 )
                 for grid_key, augmented_scores in scored_requests.items():
@@ -4263,12 +4363,18 @@ def _run_causal_combined_notebook_subset(
                 "partial_predictions_preserved": bool(raw_pred),
             }
         )
-        if raw_pred and _is_timeout_like_error(worker_exc):
+        if raw_pred:
             print(
-                "⚠️ Returning partial causal combined notebook predictions after timeout/interruption "
+                "⚠️ Returning partial causal combined notebook predictions after worker interruption/error "
                 f"({len(raw_pred)} task keys preserved)."
             )
-        elif not _is_timeout_like_error(worker_exc):
+        else:
+            print(
+                "⚠️ Causal combined notebook worker interrupted before decoded predictions were available; "
+                "continuing with empty predictions so final submission fallback rows can be written.",
+                flush=True,
+            )
+        if _should_raise_notebook_worker_error(worker_exc):
             raise worker_exc
     return raw_pred, metrics
 
@@ -4421,12 +4527,18 @@ def _run_causal_legacy_multiprocess_notebook_subset(
                 "partial_predictions_preserved": bool(raw_pred),
             }
         )
-        if raw_pred and _is_timeout_like_error(worker_exc):
+        if raw_pred:
             print(
-                "⚠️ Returning partial multiprocess NVARC notebook predictions after timeout/interruption "
+                "⚠️ Returning partial multiprocess NVARC notebook predictions after worker interruption/error "
                 f"({len(raw_pred)} task keys preserved)."
             )
-        elif not _is_timeout_like_error(worker_exc):
+        else:
+            print(
+                "⚠️ Multiprocess NVARC notebook worker interrupted before decoded predictions were available; "
+                "continuing with empty predictions so final submission fallback rows can be written.",
+                flush=True,
+            )
+        if _should_raise_notebook_worker_error(worker_exc):
             raise worker_exc
     return raw_pred, metrics
 
@@ -4569,11 +4681,17 @@ def run_nvarc_notebook_subset(
             "partial_predictions_preserved": bool(raw_pred),
         }
         metrics["nvarc_notebook_runner"].update(worker_meta)
-        if raw_pred and _is_timeout_like_error(worker_exc):
+        if raw_pred:
             print(
-                "⚠️ Returning partial NVARC notebook predictions after timeout/interruption "
+                "⚠️ Returning partial NVARC notebook predictions after worker interruption/error "
                 f"({len(raw_pred)} task keys preserved)."
             )
-        elif not _is_timeout_like_error(worker_exc):
+        else:
+            print(
+                "⚠️ NVARC notebook worker interrupted before decoded predictions were available; "
+                "continuing with empty predictions so final submission fallback rows can be written.",
+                flush=True,
+            )
+        if _should_raise_notebook_worker_error(worker_exc):
             raise worker_exc
     return raw_pred, metrics

@@ -1021,6 +1021,54 @@ def _apply_pretraining_step_budget(args: dict, dataset_len: int, explicit_steps:
     return auto_steps
 
 
+def _get_early_stopping_config(mc: ModelContext) -> dict[str, Any]:
+    cfg = mc.get("early_stopping", "training", None)
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def _apply_train_until_early_stop_budget(
+    args: dict[str, Any],
+    dataset_len: int,
+    mc: ModelContext,
+) -> int | None:
+    early_stop_cfg = _get_early_stopping_config(mc)
+    if not early_stop_cfg:
+        return None
+    if not _truthy(early_stop_cfg.get("enabled")):
+        return None
+    if not _truthy(
+        early_stop_cfg.get("train_until_stop")
+        or early_stop_cfg.get("train_until_early_stop")
+        or early_stop_cfg.get("continue_until_stop")
+    ):
+        return None
+
+    max_steps = _coerce_int_value(
+        early_stop_cfg.get("max_steps")
+        if early_stop_cfg.get("max_steps") is not None
+        else args.get("max_steps")
+    )
+    if max_steps is None or max_steps <= 0:
+        max_epochs = _coerce_int_value(early_stop_cfg.get("max_epochs"))
+        if max_epochs is None or max_epochs <= 0:
+            max_epochs = 20
+        per_device = _coerce_int_value(args.get("per_device_train_batch_size")) or 1
+        grad_accum = _coerce_int_value(args.get("gradient_accumulation_steps")) or 1
+        global_batch = _estimate_global_batch(per_device, grad_accum)
+        steps_per_epoch = max(1, math.ceil(max(1, dataset_len) / global_batch))
+        max_steps = max(1, steps_per_epoch * max_epochs)
+
+    args["max_steps"] = int(max_steps)
+    target = early_stop_cfg.get("accuracy_pct_target", early_stop_cfg.get("target", ""))
+    patience = early_stop_cfg.get("patience", 1)
+    print(
+        "  • Early-stop train-until-stop enabled: "
+        f"target={target}, patience={patience}, max_steps={max_steps}",
+        flush=True,
+    )
+    return int(max_steps)
+
+
 def _determine_save_steps(dataset_len: int, args: dict[str, Any], fallback: int | None = None) -> int:
     env_override = getattr(config, "SAVE_STEPS", None)
     base: int | None = None
@@ -1044,8 +1092,11 @@ def _determine_save_steps(dataset_len: int, args: dict[str, Any], fallback: int 
         epochs = max(1, math.ceil(float(epochs_raw)))
     except Exception:
         epochs = 1
+    max_steps = _coerce_int_value(args.get("max_steps"))
     total_updates = 1
-    if dataset_len > 0:
+    if max_steps is not None and max_steps > 0:
+        total_updates = max(1, max_steps)
+    elif dataset_len > 0:
         total_updates = max(1, math.ceil(dataset_len / global_batch) * epochs)
 
     if base is None:
@@ -2273,6 +2324,9 @@ def _ensure_task_postprocess_debug(store: dict[str, dict[str, Any]], task_key: s
             "zero_length_outputs": 0,
             "parse_failed_outputs": 0,
             "invalid_decoded_outputs": 0,
+            "notebook_timed_out": False,
+            "timeout_reason": "",
+            "timeout_elapsed_seconds": None,
             "samples": [],
         },
     )
@@ -2333,10 +2387,13 @@ def _build_task_coverage_details(
                 "final_prediction_count": 0,
                 "zero_length_outputs": 0,
                 "parse_failed_outputs": 0,
-                "invalid_decoded_outputs": 0,
-                "vote_metadata_present": False,
-                "notebook_written_prediction_files": 0,
-                "notebook_decoded_prediction_groups": 0,
+            "invalid_decoded_outputs": 0,
+            "notebook_timed_out": False,
+            "timeout_reason": "",
+            "timeout_elapsed_seconds": None,
+            "vote_metadata_present": False,
+            "notebook_written_prediction_files": 0,
+            "notebook_decoded_prediction_groups": 0,
                 "samples": [],
             },
         )
@@ -2356,6 +2413,11 @@ def _build_task_coverage_details(
             entry["vote_metadata_present"] = True
         entry["notebook_written_prediction_files"] += int(debug_entry.get("notebook_written_prediction_files") or 0)
         entry["notebook_decoded_prediction_groups"] += int(debug_entry.get("notebook_decoded_prediction_groups") or 0)
+        entry["notebook_timed_out"] = bool(entry.get("notebook_timed_out")) or bool(debug_entry.get("notebook_timed_out"))
+        if debug_entry.get("timeout_reason") and not entry.get("timeout_reason"):
+            entry["timeout_reason"] = str(debug_entry.get("timeout_reason"))
+        if debug_entry.get("timeout_elapsed_seconds") is not None and entry.get("timeout_elapsed_seconds") is None:
+            entry["timeout_elapsed_seconds"] = debug_entry.get("timeout_elapsed_seconds")
         for sample in debug_entry.get("samples") or []:
             if len(entry["samples"]) >= 3:
                 break
@@ -2383,7 +2445,9 @@ def _build_task_coverage_details(
             detail["stage"] = "attempted"
             attempted_task_ids.append(task_id)
             continue
-        if detail["raw_outputs"] <= 0:
+        if detail.get("notebook_timed_out"):
+            stage = "timed_out"
+        elif detail["raw_outputs"] <= 0:
             if detail["notebook_written_prediction_files"] > 0 or detail["notebook_decoded_prediction_groups"] > 0:
                 stage = "no_notebook_decoded_output"
             else:
@@ -2400,6 +2464,82 @@ def _build_task_coverage_details(
         unattempted_task_ids.append(task_id)
         unattempted_task_details.append(detail)
         reason_summary[stage] = reason_summary.get(stage, 0) + 1
+
+    item_result_map: dict[str, dict[str, Any]] = {}
+    for row in scoring.get("item_results") or []:
+        if not isinstance(row, dict):
+            continue
+        task_id = row.get("task_id")
+        item_index = row.get("item_index")
+        if task_id is None or item_index is None:
+            continue
+        item_result_map[f"{task_id}_{item_index}"] = row
+
+    per_item: dict[str, dict[str, Any]] = {}
+    unattempted_item_ids: list[str] = []
+    unattempted_item_details: list[dict[str, Any]] = []
+    unattempted_item_reason_summary: dict[str, int] = {}
+    timed_out_item_ids: list[str] = []
+
+    def item_debug_for(item_key: str, task_id: str) -> dict[str, Any]:
+        direct = task_postprocess_debug.get(item_key)
+        if isinstance(direct, dict) and direct:
+            return direct
+        base = task_postprocess_debug.get(task_id)
+        if isinstance(base, dict):
+            return base
+        return {}
+
+    def stage_for_detail(detail: dict[str, Any]) -> str:
+        if detail.get("notebook_timed_out"):
+            return "timed_out"
+        if int(detail.get("raw_outputs") or 0) <= 0:
+            if int(detail.get("notebook_written_prediction_files") or 0) > 0 or int(
+                detail.get("notebook_decoded_prediction_groups") or 0
+            ) > 0:
+                return "no_notebook_decoded_output"
+            return "no_notebook_output_files"
+        if int(detail.get("parsed_outputs") or 0) <= 0:
+            return "all_parse_failed"
+        if int(detail.get("valid_outputs") or 0) <= 0:
+            return "no_valid_prediction"
+        if int(detail.get("final_prediction_count") or 0) <= 0:
+            return "no_final_prediction"
+        return "unattempted_unknown"
+
+    for item_key in sorted(item_result_map.keys()):
+        row = item_result_map[item_key]
+        task_id = str(row.get("task_id"))
+        debug_entry = item_debug_for(item_key, task_id)
+        detail = {
+            "item_key": item_key,
+            "task_id": task_id,
+            "item_index": row.get("item_index"),
+            "raw_outputs": int(debug_entry.get("raw_outputs") or 0),
+            "parsed_outputs": int(debug_entry.get("parsed_outputs") or 0),
+            "valid_outputs": int(debug_entry.get("valid_outputs") or 0),
+            "final_prediction_count": len(aggregated_predictions.get(item_key) or aggregated_predictions.get(task_id) or []),
+            "zero_length_outputs": int(debug_entry.get("zero_length_outputs") or 0),
+            "parse_failed_outputs": int(debug_entry.get("parse_failed_outputs") or 0),
+            "invalid_decoded_outputs": int(debug_entry.get("invalid_decoded_outputs") or 0),
+            "notebook_written_prediction_files": int(debug_entry.get("notebook_written_prediction_files") or 0),
+            "notebook_decoded_prediction_groups": int(debug_entry.get("notebook_decoded_prediction_groups") or 0),
+            "notebook_timed_out": bool(debug_entry.get("notebook_timed_out")),
+            "timeout_reason": str(debug_entry.get("timeout_reason") or ""),
+            "timeout_elapsed_seconds": debug_entry.get("timeout_elapsed_seconds"),
+            "samples": list(debug_entry.get("samples") or [])[:3],
+        }
+        attempted = bool(row.get("attempted")) or detail["final_prediction_count"] > 0
+        detail["attempted"] = attempted
+        detail["stage"] = "model_output" if attempted else stage_for_detail(detail)
+        per_item[item_key] = detail
+        if attempted:
+            continue
+        unattempted_item_ids.append(item_key)
+        unattempted_item_details.append(detail)
+        unattempted_item_reason_summary[detail["stage"]] = unattempted_item_reason_summary.get(detail["stage"], 0) + 1
+        if detail["stage"] == "timed_out":
+            timed_out_item_ids.append(item_key)
 
     metric_outcomes: dict[str, Any] = {}
     for metric_key, metric_name in (
@@ -2434,9 +2574,14 @@ def _build_task_coverage_details(
         "unattempted_task_ids": unattempted_task_ids,
         "unattempted_task_details": unattempted_task_details,
         "unattempted_reason_summary": reason_summary,
+        "unattempted_item_ids": unattempted_item_ids,
+        "unattempted_item_details": unattempted_item_details,
+        "unattempted_item_reason_summary": unattempted_item_reason_summary,
+        "timed_out_item_ids": timed_out_item_ids,
         "incorrect_task_ids": metric_outcomes.get("top2_incorrect_task_ids", []),
         **metric_outcomes,
         "per_task": per_task,
+        "per_item": per_item,
     }
 
 
@@ -3032,6 +3177,7 @@ class RuntimeContext:
     world_size: int = 1
     current_model_deadline: float | None = None
     current_model_budget_info: dict[str, Any] = field(default_factory=dict)
+    pretraining_exit_requested: bool = False
 
 
 def initialize_environment(start_time: float) -> RuntimeContext:
@@ -3257,6 +3403,9 @@ def _record_nvarc_notebook_runner_metrics(
         metrics = per_task.get(task_key) or {}
         entry["notebook_written_prediction_files"] = int(metrics.get("written_prediction_files") or 0)
         entry["notebook_decoded_prediction_groups"] = int(metrics.get("decoded_prediction_groups") or 0)
+        entry["notebook_timed_out"] = bool(metrics.get("timed_out"))
+        entry["timeout_reason"] = str(metrics.get("timeout_reason") or "")
+        entry["timeout_elapsed_seconds"] = metrics.get("timeout_elapsed_seconds")
         file_examples = metrics.get("written_prediction_file_examples")
         if isinstance(file_examples, list) and file_examples and not entry.get("samples"):
             entry["samples"] = [
@@ -3886,6 +4035,9 @@ def process_models(runtime: RuntimeContext, tasks: TaskLoadResult, state: Pipeli
         _process_single_model(runtime, tasks, state, model_idx, model_path_current)
         runtime.current_model_deadline = None
         runtime.current_model_budget_info = {}
+        if runtime.pretraining_exit_requested:
+            print("Stopping model loop after pretraining-only run.")
+            break
 
 # -----------------------------------------------------------------------------
 # Helper data structures
@@ -4177,7 +4329,7 @@ def _build_train_args(
             "focal_gamma_scaling_enabled", "focal_gamma_start", "focal_gamma_end", "focal_dice_weight",
             "tversky_alpha", "tversky_beta", "tversky_gamma", "ghm_bins", "ghm_momentum", "cb_beta",
             "poly_epsilon", "poly_degree", "eos_weight", "position_weight_scheme", "position_weight_max",
-            "per_device_eval_batch_size", "pretraining_objective", "num_processes",
+            "per_device_eval_batch_size", "pretraining_objective", "num_processes", "max_steps",
             "pretraining_objective_settings", "save_adapter_only", "save_optimizer",
             "force_single_char_targets", "skip_preprocess_token_filtering", "preprocessing_num_workers",
             "ttt_grouped_batching", "ttt_group_chunks_adjacent",
@@ -7510,6 +7662,7 @@ def _run_ttt(
     )
     if runtime_budget_seconds is not None:
         args["runtime_budget_seconds"] = runtime_budget_seconds
+    _apply_train_until_early_stop_budget(args, len(train_ds), mc)
     # Save strategy
     save_default = mc.get("save_steps", "training", None)
     save_steps = _determine_save_steps(len(train_ds), args, save_default)
@@ -8006,6 +8159,14 @@ def _score_and_log(
         "run_info": f"Model {mc.model_basename}, Run {run_num + 1}/{mc.self_ensemble_runs}",
     }
     scoring_keys = _attempted_task_keys_for_scoring(state.aggregated_predictions, tasks.loaded_keys)
+    def attach_coverage(scoring_result: dict[str, Any]) -> None:
+        scoring_result["task_coverage"] = _build_task_coverage_details(
+            tasks.loaded_keys,
+            state.aggregated_predictions,
+            state.task_postprocess_debug,
+            scoring_result,
+        )
+
     inter = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
@@ -8013,6 +8174,7 @@ def _score_and_log(
         run_aug_meta,
         run_logger.run_data,
         state.aggregated_predictions,
+        scoring_result_callback=attach_coverage,
         skip_visuals=skip_visuals,
     )
     if not inter:
@@ -8254,6 +8416,9 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
         config.MODEL_PATHS[mc.model_idx] = target_dir_str
         if state.model_paths_for_tracking:
             state.model_paths_for_tracking[-1] = target_dir_str
+        if _truthy(os.environ.get("ARC_PRETRAIN_ONLY")) or _truthy(os.environ.get("ARC_EXIT_AFTER_PRETRAINING")):
+            runtime.pretraining_exit_requested = True
+            print("🛑 Pretraining-only mode enabled; skipping downstream TTT/inference.")
         return target_dir_str
     target_dir.mkdir(parents=True, exist_ok=True)
     target_dir_str = str(target_dir)
@@ -8302,6 +8467,9 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
         pass
 
     mc.model_path = new_model_path
+    if _truthy(os.environ.get("ARC_PRETRAIN_ONLY")) or _truthy(os.environ.get("ARC_EXIT_AFTER_PRETRAINING")):
+        runtime.pretraining_exit_requested = True
+        print("🛑 Pretraining-only mode enabled; skipping downstream TTT/inference.")
     return new_model_path
 
 
@@ -8431,6 +8599,8 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
 
     # ---- Pretraining hook (parity) ----
     mc.model_path = _maybe_run_pretraining_hook(runtime, mc, state)
+    if runtime.pretraining_exit_requested:
+        return
 
     # ---- Optional task grouping ----
     model_task_groups, _grouping_total = _prepare_task_groups(
@@ -8523,6 +8693,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                     enable_tf=mc.get("enable_token_filtering", "general", True),
                     phase="ttt",
                 )
+                _apply_train_until_early_stop_budget(args, len(train_ds), mc)
                 save_default = mc.get("save_steps", "training", None)
                 save_steps = _determine_save_steps(len(train_ds), args, save_default)
                 args.update({"save_steps": save_steps, "save_strategy": "steps"})
@@ -9053,6 +9224,14 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
     }
     run_log_data = run_logger.run_data
     scoring_keys = _attempted_task_keys_for_scoring(state.aggregated_predictions, all_task_keys_loaded)
+    def attach_model_coverage(scoring_result: dict[str, Any]) -> None:
+        scoring_result["task_coverage"] = _build_task_coverage_details(
+            all_task_keys_loaded,
+            state.aggregated_predictions,
+            state.task_postprocess_debug,
+            scoring_result,
+        )
+
     mres = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
@@ -9060,6 +9239,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         model_aug_meta,
         run_log_data,
         state.aggregated_predictions,
+        scoring_result_callback=attach_model_coverage,
         skip_visuals=mc.scaling_enabled_for_model,
     )
     if mres:
@@ -9393,6 +9573,17 @@ def _score_submission_and_update_progress(
     progress_log = state.progress_log
 
     scoring_keys = _attempted_task_keys_for_scoring(aggregated_predictions, all_task_keys_loaded)
+    task_coverage_holder: dict[str, Any] = {}
+    def attach_final_coverage(scoring_result: dict[str, Any]) -> None:
+        task_coverage = _build_task_coverage_details(
+            all_task_keys_loaded,
+            aggregated_predictions,
+            state.task_postprocess_debug,
+            scoring_result,
+        )
+        scoring_result["task_coverage"] = task_coverage
+        task_coverage_holder["task_coverage"] = task_coverage
+
     scoring_result = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
@@ -9401,9 +9592,10 @@ def _score_submission_and_update_progress(
         run_logger.run_data,
         aggregated_predictions,
         granular_scoring_data=granular_data,
+        scoring_result_callback=attach_final_coverage,
         skip_visuals=bool(scaling_collector),
     )
-    task_coverage = _build_task_coverage_details(
+    task_coverage = task_coverage_holder.get("task_coverage") or _build_task_coverage_details(
         all_task_keys_loaded,
         aggregated_predictions,
         state.task_postprocess_debug,

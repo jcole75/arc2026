@@ -311,6 +311,17 @@ def _sample_arc_json_partition(
     if count <= 0:
         return []
     arc_json_cfg = dict(part_cfg.get("arc_json_settings") or {})
+    for key in (
+        "apply_augs",
+        "variants_per_task",
+        "enable_color_shift",
+        "prompt_format",
+        "use_augmentation_framework",
+        "augmentation_use_case",
+        "task_pool_size",
+    ):
+        if key in part_cfg and key not in arc_json_cfg:
+            arc_json_cfg[key] = part_cfg[key]
     arc_json_cfg["apply_augs"] = bool(
         _coerce_bool(arc_json_cfg.get("apply_augs") or part_cfg.get("apply_augs"), default=False)
     )
@@ -416,42 +427,49 @@ class ArcJsonFormatter:
         variants = self._generate_variants(task)
         records: list[dict[str, Any]] = []
         for variant in variants:
-            train_examples = [ex for ex in variant.get("train", []) if _valid_example(ex)]
-            if not train_examples:
-                continue
-            for idx, test_example in enumerate(variant.get("test", [])):
-                if not _valid_example(test_example):
-                    continue
-                prompt_task = {"train": train_examples, "test": [{"input": test_example["input"]}]}
-                prompt_base = makeprompt(prompt_task, style=self.prompt_format).rstrip()
-                prompt = (
-                    prompt_base
-                    if prompt_style_uses_compact_suffix(self.prompt_format)
-                    else f"{prompt_base} "
-                )
-                target_grid = test_example.get("output")
-                if not is_grid(target_grid):
-                    continue
-                prompt_style = self.prompt_format.strip().lower()
-                if prompt_style == "nvarc_chat":
-                    target = f"{grid_to_nvarc_string(target_grid)}<|im_end|>"
-                elif prompt_style == "digits_holdout":
-                    target = grid_to_nvarc_string(target_grid)
-                else:
-                    target = " " + output_prefix(target_grid) + grid_to_string(target_grid) + "."
-                record = {
-                    "prompt": prompt,
-                    "correct_answer": target,
-                    "metadata": {
-                        "source": "arc_json",
-                        "variant_index": idx,
-                        "apply_augs": self.apply_augs,
-                    },
-                }
-                if task.get("task_id"):
-                    record["metadata"]["task_id"] = task["task_id"]
-                records.append(record)
+            records.extend(self._variant_to_records(task, variant))
+        if not records and self.apply_augs:
+            records.extend(self._variant_to_records(task, task))
         self._update_task_pool(task)
+        return records
+
+    def _variant_to_records(self, task: dict[str, Any], variant: dict[str, Any]) -> list[dict[str, Any]]:
+        train_examples = [ex for ex in variant.get("train", []) if _valid_example(ex)]
+        if not train_examples:
+            return []
+        records: list[dict[str, Any]] = []
+        for idx, test_example in enumerate(variant.get("test", [])):
+            if not _valid_example(test_example):
+                continue
+            prompt_task = {"train": train_examples, "test": [{"input": test_example["input"]}]}
+            prompt_base = makeprompt(prompt_task, style=self.prompt_format).rstrip()
+            prompt = (
+                prompt_base
+                if prompt_style_uses_compact_suffix(self.prompt_format)
+                else f"{prompt_base} "
+            )
+            target_grid = test_example.get("output")
+            if not is_grid(target_grid):
+                continue
+            prompt_style = self.prompt_format.strip().lower()
+            if prompt_style == "nvarc_chat":
+                target = f"{grid_to_nvarc_string(target_grid)}<|im_end|>"
+            elif prompt_style == "digits_holdout":
+                target = grid_to_nvarc_string(target_grid)
+            else:
+                target = " " + output_prefix(target_grid) + grid_to_string(target_grid) + "."
+            record = {
+                "prompt": prompt,
+                "correct_answer": target,
+                "metadata": {
+                    "source": "arc_json",
+                    "variant_index": idx,
+                    "apply_augs": self.apply_augs,
+                },
+            }
+            if task.get("task_id"):
+                record["metadata"]["task_id"] = task["task_id"]
+            records.append(record)
         return records
 
     def _generate_variants(self, task: dict[str, Any]) -> list[dict[str, Any]]:

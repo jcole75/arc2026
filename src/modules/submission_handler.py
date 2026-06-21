@@ -8,6 +8,7 @@ import os
 import sys
 from collections import Counter
 from copy import deepcopy
+from typing import Any
 
 try:  # Optional; only needed for model-based vote refinement.
     import joblib
@@ -16,6 +17,122 @@ except ImportError:  # pragma: no cover - optional dependency
 from .consensus_synthesis import synthesize_consensus_attempts, update_vote_metadata_with_consensus
 from .grid_utils import is_valid_prediction
 from .vote_refinement import build_vote_counters, refine_with_model, refine_with_runner_up
+
+
+_DEFAULT_SUBMISSION_MAX_GRID_SIZE = 30
+_OVERSIZE_GRID_POLICIES = {"allow", "clamp", "drop"}
+
+
+def _env_first(*names: str) -> str | None:
+    for name in names:
+        value = os.environ.get(name)
+        if value is not None and str(value).strip():
+            return str(value)
+    return None
+
+
+def _normalize_oversize_grid_policy(policy: str | None = None) -> str:
+    raw = policy or _env_first(
+        "ARC_SUBMISSION_OVERSIZE_GRID_POLICY",
+        "SUBMISSION_OVERSIZE_GRID_POLICY",
+    )
+    normalized = str(raw or "clamp").strip().lower().replace("-", "_")
+    if normalized in {"crop", "truncate", "trunc"}:
+        normalized = "clamp"
+    if normalized not in _OVERSIZE_GRID_POLICIES:
+        print(
+            f"Unknown submission oversize grid policy {raw!r}; using 'clamp'. "
+            f"Valid values: {sorted(_OVERSIZE_GRID_POLICIES)}",
+            file=sys.stderr,
+        )
+        normalized = "clamp"
+    return normalized
+
+
+def _submission_max_grid_size(max_grid_size: int | None = None) -> int:
+    if max_grid_size is not None:
+        raw: Any = max_grid_size
+    else:
+        raw = _env_first("ARC_SUBMISSION_MAX_GRID_SIZE", "SUBMISSION_MAX_GRID_SIZE")
+    try:
+        value = int(raw) if raw is not None else _DEFAULT_SUBMISSION_MAX_GRID_SIZE
+    except (TypeError, ValueError):
+        value = _DEFAULT_SUBMISSION_MAX_GRID_SIZE
+    return max(1, value)
+
+
+def _submission_grid_shape(grid) -> tuple[int, int]:
+    if not isinstance(grid, list) or not grid or not isinstance(grid[0], list):
+        return (0, 0)
+    return (len(grid), len(grid[0]))
+
+
+def _sanitize_grid_for_submission(
+    grid,
+    *,
+    policy: str,
+    max_grid_size: int,
+    stats: Counter | None = None,
+    source: str = "selected",
+):
+    """Apply the output-size policy to one already parsed candidate grid."""
+    if not is_valid_prediction(grid):
+        return None
+
+    rows, cols = _submission_grid_shape(grid)
+    if rows <= max_grid_size and cols <= max_grid_size:
+        return grid
+
+    if stats is not None:
+        stats[f"{source}_oversize_seen"] += 1
+
+    if policy == "allow":
+        if stats is not None:
+            stats[f"{source}_oversize_allowed"] += 1
+        return grid
+
+    if policy == "drop":
+        if stats is not None:
+            stats[f"{source}_oversize_dropped"] += 1
+        return None
+
+    clamped = [list(row[:max_grid_size]) for row in grid[:max_grid_size]]
+    if stats is not None:
+        stats[f"{source}_oversize_clamped"] += 1
+    return clamped if is_valid_prediction(clamped) else None
+
+
+def _sanitize_attempts_for_submission(
+    attempts: list,
+    *,
+    policy: str,
+    max_grid_size: int,
+    stats: Counter | None = None,
+    source: str = "attempt",
+) -> list:
+    sanitized = []
+    for grid in attempts:
+        clean = _sanitize_grid_for_submission(
+            grid,
+            policy=policy,
+            max_grid_size=max_grid_size,
+            stats=stats,
+            source=source,
+        )
+        if clean is not None:
+            sanitized.append(clean)
+    return sanitized
+
+
+def _print_grid_policy_summary(policy: str, max_grid_size: int, stats: Counter, *, prefix: str = "Submission") -> None:
+    if not stats:
+        return
+    pieces = []
+    for key in sorted(stats):
+        if stats[key]:
+            pieces.append(f"{key}={stats[key]}")
+    if pieces:
+        print(f"{prefix} grid-size policy: {policy} max={max_grid_size}; " + ", ".join(pieces))
 
 
 def _prediction_grid_and_metadata(pred_item):
@@ -80,8 +197,16 @@ def _record_sample_metadata(
         entry["samples"].extend(samples)
 
 
-def _collect_vote_grids(preds_for_task_key: list) -> tuple[list, list, dict]:
+def _collect_vote_grids(
+    preds_for_task_key: list,
+    *,
+    oversize_grid_policy: str | None = None,
+    max_submission_grid_size: int | None = None,
+    policy_stats: Counter | None = None,
+) -> tuple[list, list, dict]:
     """Return selected grids, diagnostic candidate-pool grids, and metadata by grid."""
+    policy = _normalize_oversize_grid_policy(oversize_grid_policy)
+    max_grid_size = _submission_max_grid_size(max_submission_grid_size)
     task_grids = []
     candidate_pool_grids = []
     metadata_by_grid = {}
@@ -89,12 +214,28 @@ def _collect_vote_grids(preds_for_task_key: list) -> tuple[list, list, dict]:
         grid, metadata = _prediction_grid_and_metadata(pred_item)
 
         # Use validation that excludes fallback patterns
-        if is_valid_prediction(grid):
+        grid = _sanitize_grid_for_submission(
+            grid,
+            policy=policy,
+            max_grid_size=max_grid_size,
+            stats=policy_stats,
+            source="selected",
+        )
+        if grid is not None:
             task_grids.append(grid)
             _record_sample_metadata(metadata_by_grid, grid, metadata)
 
         if isinstance(metadata, dict):
             for pool_grid, pool_rank in _iter_candidate_pool_grids(metadata):
+                pool_grid = _sanitize_grid_for_submission(
+                    pool_grid,
+                    policy=policy,
+                    max_grid_size=max_grid_size,
+                    stats=policy_stats,
+                    source="candidate_pool",
+                )
+                if pool_grid is None:
+                    continue
                 candidate_pool_grids.append(pool_grid)
                 _record_sample_metadata(
                     metadata_by_grid,
@@ -106,7 +247,13 @@ def _collect_vote_grids(preds_for_task_key: list) -> tuple[list, list, dict]:
     return task_grids, candidate_pool_grids, metadata_by_grid
 
 
-def extract_vote_metadata(predictions: dict[str, list], all_task_keys: list[str]) -> dict:
+def extract_vote_metadata(
+    predictions: dict[str, list],
+    all_task_keys: list[str],
+    *,
+    oversize_grid_policy: str | None = None,
+    max_submission_grid_size: int | None = None,
+) -> dict:
     """Extract vote metadata from predictions without creating submission file.
 
     Args:
@@ -121,7 +268,11 @@ def extract_vote_metadata(predictions: dict[str, list], all_task_keys: list[str]
     for task_key in all_task_keys:
         preds_for_task_key = predictions.get(task_key, [])
 
-        task_grids, candidate_pool_grids, metadata_by_grid = _collect_vote_grids(preds_for_task_key)
+        task_grids, candidate_pool_grids, metadata_by_grid = _collect_vote_grids(
+            preds_for_task_key,
+            oversize_grid_policy=oversize_grid_policy,
+            max_submission_grid_size=max_submission_grid_size,
+        )
         task_grids_unique = _unique_grids_in_order(task_grids)
         topmax_grids_unique = _unique_grids_in_order(task_grids + candidate_pool_grids)
 
@@ -159,14 +310,32 @@ def keysplit(key: str) -> tuple[str, int]:
     return key, 0
 
 
-def make_submission(predictions: dict[str, list], all_task_keys: list[str], output_path: str) -> dict:
+def make_submission(
+    predictions: dict[str, list],
+    all_task_keys: list[str],
+    output_path: str,
+    *,
+    oversize_grid_policy: str | None = None,
+    max_submission_grid_size: int | None = None,
+) -> dict:
     """Creates and saves submission file in the specified JSON format."""
-    submission_dict, _ = make_submission_with_vote_metadata(predictions, all_task_keys, output_path)
+    submission_dict, _ = make_submission_with_vote_metadata(
+        predictions,
+        all_task_keys,
+        output_path,
+        oversize_grid_policy=oversize_grid_policy,
+        max_submission_grid_size=max_submission_grid_size,
+    )
     return submission_dict
 
 
 def make_submission_with_vote_metadata(
-    predictions: dict[str, list], all_task_keys: list[str], output_path: str
+    predictions: dict[str, list],
+    all_task_keys: list[str],
+    output_path: str,
+    *,
+    oversize_grid_policy: str | None = None,
+    max_submission_grid_size: int | None = None,
 ) -> tuple[dict, dict]:
     """Creates and saves submission file in the specified JSON format.
 
@@ -174,6 +343,10 @@ def make_submission_with_vote_metadata(
         Tuple of (submission_dict, vote_metadata) where vote_metadata contains
         vote counts for all unique predictions per task for true Top-Max scoring.
     """
+
+    policy = _normalize_oversize_grid_policy(oversize_grid_policy)
+    max_grid_size = _submission_max_grid_size(max_submission_grid_size)
+    policy_stats: Counter = Counter()
 
     # Group task keys by their base challenge ID
     challenge_id_to_task_keys = {}
@@ -198,7 +371,12 @@ def make_submission_with_vote_metadata(
         for task_key in task_keys_for_cid:
             preds_for_task_key = predictions.get(task_key, [])
 
-            task_grids, candidate_pool_grids, metadata_by_grid = _collect_vote_grids(preds_for_task_key)
+            task_grids, candidate_pool_grids, metadata_by_grid = _collect_vote_grids(
+                preds_for_task_key,
+                oversize_grid_policy=policy,
+                max_submission_grid_size=max_grid_size,
+                policy_stats=policy_stats,
+            )
 
             # Simple deduplication and counting (like original solution)
             task_grids_unique = _unique_grids_in_order(task_grids)
@@ -237,6 +415,8 @@ def make_submission_with_vote_metadata(
 
             final_submission_dict[cid].append({"attempt_1": attempt1_grid, "attempt_2": attempt2_grid})
 
+    _print_grid_policy_summary(policy, max_grid_size, policy_stats)
+
     # Save submission to file
     if output_path:
         print(f"Saving submission with {len(final_submission_dict)} challenge IDs to {output_path}...")
@@ -257,10 +437,22 @@ def make_submission_with_consensus(
     consensus_settings: dict | None = None,
     solutions_path: str | None = None,
     all_task_data: dict[str, dict] | None = None,
+    *,
+    oversize_grid_policy: str | None = None,
+    max_submission_grid_size: int | None = None,
 ) -> tuple[dict, dict]:
     """Create a submission with consensus-synthesized attempt_2 where available."""
 
-    submission, vote_metadata = make_submission_with_vote_metadata(predictions, all_task_keys, output_path=None)
+    policy = _normalize_oversize_grid_policy(oversize_grid_policy)
+    max_grid_size = _submission_max_grid_size(max_submission_grid_size)
+    policy_stats: Counter = Counter()
+    submission, vote_metadata = make_submission_with_vote_metadata(
+        predictions,
+        all_task_keys,
+        output_path=None,
+        oversize_grid_policy=policy,
+        max_submission_grid_size=max_grid_size,
+    )
     baseline_submission = deepcopy(submission)
     consensus_settings = consensus_settings or {}
     verbose = bool(consensus_settings.get("verbose", True))
@@ -311,6 +503,16 @@ def make_submission_with_consensus(
             if not attempts:
                 stats["no_valid_candidates"] += 1
                 continue
+            attempts = _sanitize_attempts_for_submission(
+                attempts,
+                policy=policy,
+                max_grid_size=max_grid_size,
+                stats=policy_stats,
+                source="consensus",
+            )
+            if not attempts:
+                stats["no_valid_candidates"] += 1
+                continue
             stats["candidate_tasks"] += 1
             while len(attempts) < 2:
                 attempts.append([[0]])
@@ -343,6 +545,8 @@ def make_submission_with_consensus(
                     "changed_attempt_2": changed_2,
                 }
             )
+
+    _print_grid_policy_summary(policy, max_grid_size, policy_stats, prefix="Consensus submission")
 
     if verbose:
         _print_consensus_summary(
@@ -549,6 +753,9 @@ def make_submission_with_refinement(
     all_task_keys: list[str],
     output_path: str | None,
     refinement_settings: dict | None = None,
+    *,
+    oversize_grid_policy: str | None = None,
+    max_submission_grid_size: int | None = None,
 ) -> tuple[dict, dict]:
     """Create a submission that includes a refinement-based second attempt.
 
@@ -557,6 +764,9 @@ def make_submission_with_refinement(
     """
 
     refinement_settings = refinement_settings or {}
+    policy = _normalize_oversize_grid_policy(oversize_grid_policy)
+    max_grid_size = _submission_max_grid_size(max_submission_grid_size)
+    policy_stats: Counter = Counter()
     strategy = refinement_settings.get("strategy", "heuristic")
     model_cfg = refinement_settings.get("model", {}) or {}
     model = None
@@ -571,7 +781,13 @@ def make_submission_with_refinement(
                 print(f"Model-based refinement requested but failed to load model at {model_cfg['path']}: {exc}")
                 strategy = "heuristic"
 
-    submission, vote_metadata = make_submission_with_vote_metadata(predictions, all_task_keys, output_path=None)
+    submission, vote_metadata = make_submission_with_vote_metadata(
+        predictions,
+        all_task_keys,
+        output_path=None,
+        oversize_grid_policy=policy,
+        max_submission_grid_size=max_grid_size,
+    )
 
     # Rebuild with refined attempt_2
     for cid, tasks in submission.items():
@@ -584,7 +800,14 @@ def make_submission_with_refinement(
                     grid = pred_item["final_decoded_grid"]
                 else:
                     grid = pred_item
-                if is_valid_prediction(grid):
+                grid = _sanitize_grid_for_submission(
+                    grid,
+                    policy=policy,
+                    max_grid_size=max_grid_size,
+                    stats=policy_stats,
+                    source="refinement",
+                )
+                if grid is not None:
                     task_grids.append(grid)
 
             counters = build_vote_counters(task_grids)
@@ -610,12 +833,21 @@ def make_submission_with_refinement(
             else:
                 base_grid, refined_grid, info = refine_with_runner_up(counters, max_swap_ratio=0.0)
 
+            refined_grid = _sanitize_grid_for_submission(
+                refined_grid,
+                policy=policy,
+                max_grid_size=max_grid_size,
+                stats=policy_stats,
+                source="refinement",
+            )
             if refined_grid:
                 attempt_entry["attempt_2"] = refined_grid
                 # Attach a hint for downstream reporting
                 meta = vote_metadata.get(task_key, {})
                 meta["refinement_swaps"] = info.get("swaps", 0)
                 vote_metadata[task_key] = meta
+
+    _print_grid_policy_summary(policy, max_grid_size, policy_stats, prefix="Refinement submission")
 
     # Save submission to file if provided
     if output_path:

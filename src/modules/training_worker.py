@@ -3080,7 +3080,59 @@ def _log_refine_dataset_stats(ds, name: str, k: int = 3):
         logger.warning(f"[Refine] {name} stats failed: {e}")
 
 
-def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
+def _summarize_training_metadata(token_train) -> dict[str, Any]:
+    summary: dict[str, Any] = {}
+    try:
+        summary["ttt_metadata_examples"] = len(token_train)
+    except Exception:
+        pass
+
+    def _column_values(column: str) -> list[str]:
+        try:
+            if not hasattr(token_train, "column_names") or column not in token_train.column_names:
+                return []
+            values = token_train[column]
+            if hasattr(values, "to_pylist"):
+                values = values.to_pylist()
+            return [str(value) for value in values if value is not None and str(value) != ""]
+        except Exception:
+            return []
+
+    def _add_unique(column: str, key: str) -> list[str]:
+        values = _column_values(column)
+        if values:
+            summary[f"{key}_present"] = True
+            summary[f"{key}_unique"] = len(set(values))
+        else:
+            summary[f"{key}_present"] = False
+            summary[f"{key}_unique"] = 0
+        return values
+
+    task_values = _add_unique("task_key", "ttt_task_key")
+    aug_values = _add_unique("augmentation", "ttt_augmentation")
+    group_values = _add_unique("ttt_group_key", "ttt_group_key")
+
+    def _add_count_stats(values: list[str], prefix: str) -> None:
+        if not values:
+            return
+        counts: dict[str, int] = {}
+        for value in values:
+            counts[value] = counts.get(value, 0) + 1
+        count_values = list(counts.values())
+        if not count_values:
+            return
+        summary[f"{prefix}_count_min"] = min(count_values)
+        summary[f"{prefix}_count_max"] = max(count_values)
+        summary[f"{prefix}_count_mean"] = statistics.mean(count_values)
+        summary[f"{prefix}_count_median"] = statistics.median(count_values)
+
+    _add_count_stats(task_values, "ttt_examples_per_task")
+    _add_count_stats(aug_values, "ttt_examples_per_augmentation")
+    _add_count_stats(group_values, "ttt_examples_per_group")
+    return summary
+
+
+def _build_training_metrics(args, trainer, train_result, train_ds, token_train, train_metadata_summary=None):
     metrics = dict(getattr(train_result, "metrics", {}) or {})
     world_size = 1
     try:
@@ -3096,6 +3148,151 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
             return float(val)
         except Exception:
             return None
+
+    def _mean(values: list[float]) -> float | None:
+        clean: list[float] = []
+        for value in values:
+            try:
+                value_f = float(value)
+            except Exception:
+                continue
+            if math.isfinite(value_f):
+                clean.append(value_f)
+        return statistics.mean(clean) if clean else None
+
+    def _mean_first(values: list[float], count: int) -> float | None:
+        if count <= 0:
+            return None
+        return _mean(values[:count])
+
+    def _mean_last(values: list[float], count: int) -> float | None:
+        if count <= 0:
+            return None
+        return _mean(values[-count:])
+
+    def _linear_slope(values: list[float], steps: list[int | None] | None = None) -> float | None:
+        if len(values) < 2:
+            return None
+        xs: list[float] = []
+        ys: list[float] = []
+        for idx, value in enumerate(values):
+            try:
+                y = float(value)
+            except Exception:
+                continue
+            if not math.isfinite(y):
+                continue
+            x_val = None
+            if steps is not None and idx < len(steps):
+                x_val = steps[idx]
+            try:
+                x = float(x_val if x_val is not None else idx)
+            except Exception:
+                x = float(idx)
+            if math.isfinite(x):
+                xs.append(x)
+                ys.append(y)
+        if len(xs) < 2:
+            return None
+        x_mean = statistics.mean(xs)
+        y_mean = statistics.mean(ys)
+        denom = sum((x - x_mean) ** 2 for x in xs)
+        if denom <= 0:
+            return None
+        return sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys, strict=False)) / denom
+
+    def _improving_step_frac(values: list[float], *, lower_is_better: bool) -> float | None:
+        if len(values) < 2:
+            return None
+        better = 0
+        total = 0
+        for prev, curr in zip(values, values[1:], strict=False):
+            try:
+                prev_f = float(prev)
+                curr_f = float(curr)
+            except Exception:
+                continue
+            if not (math.isfinite(prev_f) and math.isfinite(curr_f)):
+                continue
+            total += 1
+            improved = curr_f <= prev_f if lower_is_better else curr_f >= prev_f
+            if improved:
+                better += 1
+        return better / total if total else None
+
+    def _threshold_count(values: list[float], threshold: float) -> int | None:
+        if not values:
+            return None
+        total = 0
+        for value in values:
+            try:
+                value_f = float(value)
+            except Exception:
+                continue
+            if math.isfinite(value_f) and value_f >= threshold:
+                total += 1
+        return total
+
+    def _final_threshold_streak(values: list[float], threshold: float) -> int | None:
+        if not values:
+            return None
+        streak = 0
+        for value in reversed(values):
+            try:
+                value_f = float(value)
+            except Exception:
+                break
+            if not math.isfinite(value_f) or value_f < threshold:
+                break
+            streak += 1
+        return streak
+
+    def _add_loss_trend(payload: dict[str, Any], prefix: str, values: list[float], steps=None) -> None:
+        if not values:
+            return
+        first_5 = _mean_first(values, 5)
+        last_5 = _mean_last(values, 5)
+        first_10 = _mean_first(values, 10)
+        last_10 = _mean_last(values, 10)
+        payload[f"{prefix}_first"] = values[0]
+        payload[f"{prefix}_final"] = values[-1]
+        payload[f"{prefix}_min"] = min(values)
+        payload[f"{prefix}_mean_first_5"] = first_5
+        payload[f"{prefix}_mean_last_5"] = last_5
+        payload[f"{prefix}_mean_first_10"] = first_10
+        payload[f"{prefix}_mean_last_10"] = last_10
+        payload[f"{prefix}_drop_first5_to_last5"] = (first_5 - last_5) if first_5 is not None and last_5 is not None else None
+        payload[f"{prefix}_drop_first10_to_last10"] = (
+            first_10 - last_10 if first_10 is not None and last_10 is not None else None
+        )
+        payload[f"{prefix}_slope_per_step"] = _linear_slope(values, steps)
+        payload[f"{prefix}_decrease_step_frac"] = _improving_step_frac(values, lower_is_better=True)
+
+    def _add_accuracy_trend(payload: dict[str, Any], prefix: str, values: list[float], steps=None) -> None:
+        if not values:
+            return
+        first_5 = _mean_first(values, 5)
+        last_5 = _mean_last(values, 5)
+        first_10 = _mean_first(values, 10)
+        last_10 = _mean_last(values, 10)
+        payload[f"{prefix}_first"] = values[0]
+        payload[f"{prefix}_final"] = values[-1]
+        payload[f"{prefix}_max"] = max(values)
+        payload[f"{prefix}_mean_first_5"] = first_5
+        payload[f"{prefix}_mean_last_5"] = last_5
+        payload[f"{prefix}_mean_first_10"] = first_10
+        payload[f"{prefix}_mean_last_10"] = last_10
+        payload[f"{prefix}_delta_first_to_final"] = values[-1] - values[0]
+        payload[f"{prefix}_gain_first5_to_last5"] = (last_5 - first_5) if first_5 is not None and last_5 is not None else None
+        payload[f"{prefix}_gain_first10_to_last10"] = (
+            last_10 - first_10 if first_10 is not None and last_10 is not None else None
+        )
+        payload[f"{prefix}_slope_per_step"] = _linear_slope(values, steps)
+        payload[f"{prefix}_increase_step_frac"] = _improving_step_frac(values, lower_is_better=False)
+        for threshold in (90.0, 95.0, 99.0, 100.0):
+            suffix = str(int(threshold))
+            payload[f"{prefix}_ge_{suffix}_count"] = _threshold_count(values, threshold)
+            payload[f"{prefix}_ge_{suffix}_final_streak"] = _final_threshold_streak(values, threshold)
 
     train_runtime = _safe_float(metrics.get("train_runtime"))
     try:
@@ -3181,6 +3378,12 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
     base_accuracy_history: list[float] = []
     refine_accuracy_history: list[float] = []
     trm_accuracy_history: list[float] = []
+    nvarc_support_accuracy_history: list[float] = []
+    nvarc_final_answer_accuracy_history: list[float] = []
+    nvarc_support_loss_history: list[float] = []
+    nvarc_final_answer_loss_history: list[float] = []
+    nvarc_support_steps: list[int | None] = []
+    nvarc_final_answer_steps: list[int | None] = []
     try:
         max_grad_norm = float(args.max_grad_norm) if getattr(args, "max_grad_norm", None) else None
     except Exception:
@@ -3252,6 +3455,50 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
                     pass
                 else:
                     trm_accuracy_history.append(trm_acc)
+            if "nvarc_support_accuracy_pct" in entry:
+                try:
+                    support_acc = float(entry["nvarc_support_accuracy_pct"])
+                except Exception:
+                    pass
+                else:
+                    nvarc_support_accuracy_history.append(support_acc)
+                    step_val = entry.get("step")
+                    if step_val is not None:
+                        try:
+                            nvarc_support_steps.append(int(step_val))
+                        except Exception:
+                            nvarc_support_steps.append(None)
+                    else:
+                        nvarc_support_steps.append(None)
+            if "nvarc_final_answer_accuracy_pct" in entry:
+                try:
+                    final_acc = float(entry["nvarc_final_answer_accuracy_pct"])
+                except Exception:
+                    pass
+                else:
+                    nvarc_final_answer_accuracy_history.append(final_acc)
+                    step_val = entry.get("step")
+                    if step_val is not None:
+                        try:
+                            nvarc_final_answer_steps.append(int(step_val))
+                        except Exception:
+                            nvarc_final_answer_steps.append(None)
+                    else:
+                        nvarc_final_answer_steps.append(None)
+            if "nvarc_support_loss" in entry:
+                try:
+                    support_loss = float(entry["nvarc_support_loss"])
+                except Exception:
+                    pass
+                else:
+                    nvarc_support_loss_history.append(support_loss)
+            if "nvarc_final_answer_loss" in entry:
+                try:
+                    final_loss = float(entry["nvarc_final_answer_loss"])
+                except Exception:
+                    pass
+                else:
+                    nvarc_final_answer_loss_history.append(final_loss)
     except Exception:
         loss_history = []
         grad_norms = []
@@ -3264,6 +3511,12 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         base_accuracy_history = []
         refine_accuracy_history = []
         trm_accuracy_history = []
+        nvarc_support_accuracy_history = []
+        nvarc_final_answer_accuracy_history = []
+        nvarc_support_loss_history = []
+        nvarc_final_answer_loss_history = []
+        nvarc_support_steps = []
+        nvarc_final_answer_steps = []
 
     loss_train_min = min(loss_history) if loss_history else None
     loss_train_first = loss_history[0] if loss_history else None
@@ -3285,6 +3538,18 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
     base_accuracy_pct_max = max(base_accuracy_history) if base_accuracy_history else None
     refine_accuracy_pct_max = max(refine_accuracy_history) if refine_accuracy_history else None
     trm_accuracy_pct_max = max(trm_accuracy_history) if trm_accuracy_history else None
+    nvarc_support_accuracy_pct_max = (
+        max(nvarc_support_accuracy_history) if nvarc_support_accuracy_history else None
+    )
+    nvarc_support_accuracy_pct_final = (
+        nvarc_support_accuracy_history[-1] if nvarc_support_accuracy_history else None
+    )
+    nvarc_final_answer_accuracy_pct_max = (
+        max(nvarc_final_answer_accuracy_history) if nvarc_final_answer_accuracy_history else None
+    )
+    nvarc_final_answer_accuracy_pct_final = (
+        nvarc_final_answer_accuracy_history[-1] if nvarc_final_answer_accuracy_history else None
+    )
 
     grad_norm_mean = statistics.mean(grad_norms) if grad_norms else None
     grad_norm_std = statistics.stdev(grad_norms) if len(grad_norms) > 1 else None
@@ -3360,6 +3625,26 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         if throughput_tokens_per_s is not None
         else _safe_float(metrics.get("train_tokens_per_second"))
     )
+    target_tokens_per_example = (
+        (target_tokens_seen / examples_seen)
+        if (target_tokens_seen is not None and examples_seen)
+        else None
+    )
+    input_tokens_per_example = (
+        (tokens_seen / examples_seen)
+        if (tokens_seen is not None and examples_seen)
+        else seq_len_effective_mean
+    )
+    target_input_token_ratio = (
+        (target_tokens_seen / tokens_seen)
+        if (target_tokens_seen is not None and tokens_seen)
+        else None
+    )
+    context_utilization_mean = (
+        (seq_len_effective_mean / context_length)
+        if (seq_len_effective_mean is not None and context_length)
+        else None
+    )
 
     metrics_payload = {
         "steps_total": steps_total if steps_total else None,
@@ -3370,7 +3655,11 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         "throughput_tokens_per_s": throughput_tokens_per_s,
         "examples_per_s": examples_per_s,
         "seq_len_effective_mean": seq_len_effective_mean,
+        "input_tokens_per_example": input_tokens_per_example,
+        "target_tokens_per_example": target_tokens_per_example,
+        "target_input_token_ratio": target_input_token_ratio,
         "context_length": context_length,
+        "context_utilization_mean": context_utilization_mean,
         "loss_train_final": loss_train_final,
         "loss_train_min": loss_train_min,
         "train_loss_first": loss_train_first,
@@ -3418,7 +3707,29 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         "base_accuracy_pct_max": base_accuracy_pct_max,
         "refine_accuracy_pct_max": refine_accuracy_pct_max,
         "trm_accuracy_pct_max": trm_accuracy_pct_max,
+        "nvarc_support_accuracy_pct_max": nvarc_support_accuracy_pct_max,
+        "nvarc_support_accuracy_pct_final": nvarc_support_accuracy_pct_final,
+        "nvarc_final_answer_accuracy_pct_max": nvarc_final_answer_accuracy_pct_max,
+        "nvarc_final_answer_accuracy_pct_final": nvarc_final_answer_accuracy_pct_final,
     }
+    _add_loss_trend(metrics_payload, "loss_train", loss_history, [step for step, _ in step_loss_pairs] or None)
+    _add_loss_trend(metrics_payload, "nvarc_support_loss", nvarc_support_loss_history)
+    _add_loss_trend(metrics_payload, "nvarc_final_answer_loss", nvarc_final_answer_loss_history)
+    _add_accuracy_trend(metrics_payload, "accuracy_pct", accuracy_history, accuracy_steps)
+    _add_accuracy_trend(
+        metrics_payload,
+        "nvarc_support_accuracy_pct",
+        nvarc_support_accuracy_history,
+        nvarc_support_steps,
+    )
+    _add_accuracy_trend(
+        metrics_payload,
+        "nvarc_final_answer_accuracy_pct",
+        nvarc_final_answer_accuracy_history,
+        nvarc_final_answer_steps,
+    )
+    if isinstance(train_metadata_summary, dict):
+        metrics_payload.update(train_metadata_summary)
     early_stop_cb = getattr(trainer, "_arc_early_stop_cb", None)
     if early_stop_cb is not None:
         triggered = bool(getattr(early_stop_cb, "stop_reason", None))
@@ -3437,8 +3748,17 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train):
         last_val = getattr(early_stop_cb, "_last_value", None)
         if last_val is not None:
             metrics_payload["early_stop_last_value"] = last_val
+        patience = getattr(early_stop_cb, "patience", None)
+        if patience is not None:
+            metrics_payload["early_stop_patience"] = patience
+        consecutive_hits = getattr(early_stop_cb, "_consecutive_hits", None)
+        if consecutive_hits is not None:
+            metrics_payload["early_stop_consecutive_hits"] = consecutive_hits
     try:
         if isinstance(getattr(train_result, "metrics", None), dict):
+            for key, value in metrics_payload.items():
+                if value is None or isinstance(value, (int, float, bool, str)):
+                    train_result.metrics[key] = value
             if tokens_seen is not None:
                 train_result.metrics["num_input_tokens_seen"] = tokens_seen
             if target_tokens_seen is not None:
@@ -4535,6 +4855,7 @@ class AccuracyThresholdEarlyStoppingCallback(TrainerCallback):
         model_name: str | None,
         metric_name: str,
         target: float,
+        patience: int = 1,
         warmup_steps: int = 0,
     ):
         self.model_name = model_name or ""
@@ -4547,11 +4868,17 @@ class AccuracyThresholdEarlyStoppingCallback(TrainerCallback):
             self.warmup_steps = max(0, int(warmup_steps))
         except Exception:
             self.warmup_steps = 0
+        try:
+            self.patience = max(1, int(patience))
+        except Exception:
+            self.patience = 1
         self.metric_used = metric_name
         self.stop_reason: str | None = None
         self.best_value: float | None = None
         self.best_step: int | None = None
         self._last_value: float | None = None
+        self._consecutive_hits = 0
+        self._first_hit_step: int | None = None
         self._triggered = False
 
     def _emit(self, message: str) -> None:
@@ -4575,13 +4902,22 @@ class AccuracyThresholdEarlyStoppingCallback(TrainerCallback):
             self.best_value = value
             self.best_step = step
         if value >= self.target:
-            self.stop_reason = (
-                f"{self.metric_name}={value:.4f} reached target {self.target:.4f} at step {step}"
-            )
-            self._emit(self.stop_reason)
-            self._triggered = True
-            control.should_training_stop = True
-            control.should_save = True
+            self._consecutive_hits += 1
+            if self._first_hit_step is None:
+                self._first_hit_step = step
+            if self._consecutive_hits >= self.patience:
+                self.stop_reason = (
+                    f"{self.metric_name}={value:.4f} met target {self.target:.4f} for "
+                    f"{self._consecutive_hits} consecutive log step(s) "
+                    f"(required {self.patience}) ending at step {step}"
+                )
+                self._emit(self.stop_reason)
+                self._triggered = True
+                control.should_training_stop = True
+                control.should_save = True
+        else:
+            self._consecutive_hits = 0
+            self._first_hit_step = None
 
 
 class MetricEarlyStoppingCallback(TrainerCallback):
@@ -5214,6 +5550,7 @@ def main():
             _validate_causal_label_health(token_train, args, split_name="train")
             if token_eval is not None:
                 _validate_causal_label_health(token_eval, args, split_name="eval")
+        train_metadata_summary = _summarize_training_metadata(token_train)
         ttt_group_keys: list[str] | None = None
         if bool(getattr(args, "ttt_grouped_batching", False)) and "ttt_group_key" in token_train.column_names:
             try:
@@ -5943,14 +6280,20 @@ def main():
                     target_f = None
                 if target_f is not None:
                     warmup_steps = early_stop_cfg.get("warmup_steps", 0)
+                    patience = early_stop_cfg.get("patience", 1)
                     try:
                         warmup_i = int(warmup_steps)
                     except Exception:
                         warmup_i = 0
+                    try:
+                        patience_i = int(patience)
+                    except Exception:
+                        patience_i = 1
                     threshold_cb = AccuracyThresholdEarlyStoppingCallback(
                         model_name=os.path.basename(args.model_path),
                         metric_name=metric_name,
                         target=target_f,
+                        patience=patience_i,
                         warmup_steps=warmup_i,
                     )
                     trainer.add_callback(threshold_cb)
@@ -6016,7 +6359,14 @@ def main():
 
         metrics_payload = None
         try:
-            metrics_payload = _build_training_metrics(args, trainer, train_result, train_ds, token_train)
+            metrics_payload = _build_training_metrics(
+                args,
+                trainer,
+                train_result,
+                train_ds,
+                token_train,
+                train_metadata_summary=train_metadata_summary,
+            )
         except Exception as metrics_err:
             print(f"Training metrics build warn: {metrics_err}", flush=True)
             metrics_payload = None

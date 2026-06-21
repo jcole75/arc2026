@@ -661,6 +661,60 @@ def score_submission(
 # ------------------------------- Console summary -------------------------------
 
 
+def _coverage_stage_label(stage: str) -> str:
+    labels = {
+        "timed_out": "timed out",
+        "no_notebook_output_files": "no notebook output files",
+        "no_notebook_decoded_output": "output files not decoded",
+        "all_parse_failed": "all parse failed",
+        "no_valid_prediction": "no valid prediction",
+        "no_final_prediction": "no final prediction",
+        "unattempted_unknown": "unknown no-output reason",
+    }
+    return labels.get(str(stage), str(stage).replace("_", " "))
+
+
+def _print_model_output_diagnostics(stats: dict, scoring_results: dict) -> None:
+    coverage = scoring_results.get("task_coverage") or scoring_results.get("coverage_diagnostics") or {}
+    if not isinstance(coverage, dict):
+        return
+
+    total_items = int(stats.get("total_items") or 0)
+    total_tasks = int(stats.get("total_tasks") or 0)
+    item_reasons = coverage.get("unattempted_item_reason_summary") or {}
+    item_ids = coverage.get("unattempted_item_ids") or []
+    if isinstance(item_reasons, dict) and total_items:
+        timed_out = int(item_reasons.get("timed_out") or 0)
+        if timed_out:
+            print(f"  • Items timed out: {timed_out}/{total_items}")
+        missing_items = len(item_ids) if isinstance(item_ids, list) else sum(int(v or 0) for v in item_reasons.values())
+        if missing_items:
+            reason_bits = [
+                f"{_coverage_stage_label(stage)}={int(count)}"
+                for stage, count in sorted(item_reasons.items())
+                if int(count or 0) > 0 and stage != "timed_out"
+            ]
+            suffix = f" ({', '.join(reason_bits)})" if reason_bits else ""
+            print(f"  • Items without model outputs: {missing_items}/{total_items}{suffix}")
+        return
+
+    task_reasons = coverage.get("unattempted_reason_summary") or {}
+    task_ids = coverage.get("unattempted_task_ids") or []
+    if isinstance(task_reasons, dict) and total_tasks:
+        timed_out = int(task_reasons.get("timed_out") or 0)
+        if timed_out:
+            print(f"  • Challenge IDs timed out: {timed_out}/{total_tasks}")
+        missing_tasks = len(task_ids) if isinstance(task_ids, list) else sum(int(v or 0) for v in task_reasons.values())
+        if missing_tasks:
+            reason_bits = [
+                f"{_coverage_stage_label(stage)}={int(count)}"
+                for stage, count in sorted(task_reasons.items())
+                if int(count or 0) > 0 and stage != "timed_out"
+            ]
+            suffix = f" ({', '.join(reason_bits)})" if reason_bits else ""
+            print(f"  • Challenge IDs without model outputs: {missing_tasks}/{total_tasks}{suffix}")
+
+
 def print_scoring_summary(scoring_results: dict):
     if "error" in scoring_results:
         print(f"❌ Scoring Error: {scoring_results['error']}")
@@ -673,16 +727,17 @@ def print_scoring_summary(scoring_results: dict):
     print("🎯 SCORING RESULTS")
     print("=" * 60)
 
-    print("\n📊 Task Coverage:")
+    print("\n📊 Model Output Coverage:")
     print(
-        f"  • Challenge IDs: {stats['attempted_tasks']}/{stats['total_tasks']} attempted "
+        f"  • Challenge IDs with model outputs: {stats['attempted_tasks']}/{stats['total_tasks']} "
         f"({stats['attempted_percentage']:.1f}%)"
     )
     if "total_items" in stats:
         print(
-            f"  • Test items: {stats.get('attempted_items', 0)}/{stats['total_items']} attempted "
+            f"  • Test items with model outputs: {stats.get('attempted_items', 0)}/{stats['total_items']} "
             f"({stats.get('attempted_item_percentage', 0.0):.1f}%)"
         )
+    _print_model_output_diagnostics(stats, scoring_results)
     validation = scoring_results.get("submission_validation") or {}
     if validation:
         status = "valid" if validation.get("valid") else f"INVALID ({validation.get('error_count', 0)} issue(s))"
@@ -692,7 +747,7 @@ def print_scoring_summary(scoring_results: dict):
             f"{validation.get('submitted_item_count', 0)}/{validation.get('expected_item_count', 0)} test items"
         )
 
-    print("\n🎯 Accuracy (Attempted Tasks Only):")
+    print("\n🎯 Accuracy (Model Outputs Only):")
     a1 = _score_count(stats["attempted_top1_score"], stats["attempted_tasks"])
     a2 = _score_count(stats["attempted_top2_score"], stats["attempted_tasks"])
     amax = _score_count(stats["attempted_top_max_score"], stats["attempted_tasks"])
@@ -1007,11 +1062,23 @@ def plot_task_with_attempts(
         plt.close(fig)
 
 
+def _task_report_sort_key(row: dict) -> tuple[bool, float, float, float, float]:
+    """Rank report task cards by exact progress before pixel near-misses."""
+    return (
+        not bool(row.get("attempted")),
+        -float(row.get("top_max_score") or 0.0),
+        -float(row.get("top2_score") or 0.0),
+        -float(row.get("top1_score") or 0.0),
+        -float(row.get("pixel_accuracy_top2") or 0.0),
+    )
+
+
 def visualize_sorted_tasks_by_pixel_accuracy(
     scoring_results: dict, data_path: str, submission_path: str, top_n: int = 10, run_log_data: dict | None = None
 ):
     """
-    Save (or display) top-N task visuals sorted by attempted status first, then pixel acc.
+    Save (or display) top-N task visuals sorted by attempted status first,
+    exact score second, then pixel acc.
     """
     if "error" in scoring_results:
         print(f"❌ Cannot visualize due to scoring error: {scoring_results['error']}")
@@ -1060,11 +1127,11 @@ def visualize_sorted_tasks_by_pixel_accuracy(
 
     # sort results and iterate
     tasks = scoring_results["task_results"]
-    sorted_tasks = sorted(tasks, key=lambda x: (not x["attempted"], -x["pixel_accuracy_top2"]))
+    sorted_tasks = sorted(tasks, key=_task_report_sort_key)
 
     import time as _time
 
-    print(f"\n🎨 TOP {min(top_n, len(sorted_tasks))} TASKS (ATTEMPTED FIRST, THEN BY PIXEL ACCURACY)")
+    print(f"\n🎨 TOP {min(top_n, len(sorted_tasks))} TASKS (MODEL OUTPUTS FIRST, THEN BY EXACT SCORE, THEN PIXEL ACCURACY)")
     print("=" * 80)
 
     viz_start_total = _time.perf_counter()
@@ -1074,7 +1141,7 @@ def visualize_sorted_tasks_by_pixel_accuracy(
         top2 = tr["top2_score"]
         attempted = tr["attempted"]
         print(f"\n📋 Rank {i + 1}: {task_id}")
-        print(f"   Best Pixel Acc @2: {pix:.3f} | Top-2 Score: {top2:.3f} | Attempted: {'✓' if attempted else '✗'}")
+        print(f"   Best Pixel Acc @2: {pix:.3f} | Top-2 Score: {top2:.3f} | Model output: {'✓' if attempted else '✗'}")
 
         task_data = challenges_data.get(task_id)
         if task_data is None and "_" in task_id and task_id.rsplit("_", 1)[-1].isdigit():
@@ -1195,6 +1262,7 @@ def score_if_solutions_available(
     granular_scoring_data: dict | None = None,
     *,
     skip_visuals: bool = False,
+    scoring_result_callback: Any | None = None,
 ):
     """
     Main entry: run scoring if a matching solutions file exists for `data_path`.
@@ -1233,6 +1301,8 @@ def score_if_solutions_available(
         vote_metadata,
         challenges_path=data_path,
     )
+    if callable(scoring_result_callback):
+        scoring_result_callback(scoring_results)
     print_scoring_summary(scoring_results)
     if not skip_visuals:
         visualize_sorted_tasks_by_pixel_accuracy(
@@ -1311,10 +1381,15 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;margin:0;padding:20
 .diff-grid-label{font-weight:700;margin-bottom:6px;color:var(--text)}
 .diff-grid{display:grid;gap:4px;align-items:center}
 .diff-cell{position:relative;min-width:28px;min-height:28px;border:1px solid #ddd;border-radius:4px;box-shadow:inset 0 1px 2px rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;font-weight:700;color:#1b1b1b;outline:none}
-.diff-cell .cell-wrong{position:absolute;top:2px;left:3px;font-size:.82em;font-weight:900;color:#c62828;line-height:1;text-shadow:0 0 2px rgba(255,255,255,.7)}
-.diff-cell .cell-count{position:absolute;top:2px;right:4px;font-size:.75em;color:#fff;font-weight:800;text-shadow:0 0 2px rgba(0,0,0,.75);background:rgba(0,0,0,.25);padding:0 3px;border-radius:4px}
-.diff-cell .cell-count.rank-mode{background:#1565c0}
-.diff-cell .cell-color{position:absolute;bottom:2px;left:4px;font-size:.7em;font-weight:700;color:#333;text-shadow:0 1px 2px rgba(255,255,255,.6)}
+.diff-cell .cell-wrong{position:absolute;top:-4px;left:-4px;font-size:.95em;font-weight:900;color:#fff;line-height:1;background:#b00020;border:1px solid #fff;border-radius:999px;width:14px;height:14px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.diff-cell .cell-count{position:absolute;top:2px;right:2px;font-size:.54em;color:#fff;font-weight:900;text-shadow:none;background:#111;padding:1px 2px;border-radius:3px;border:1px solid rgba(255,255,255,.75);letter-spacing:0;line-height:1.05;max-width:20px;overflow:hidden}
+.diff-cell .cell-color{position:absolute;bottom:2px;left:3px;font-size:.7em;font-weight:900;color:#fff;text-shadow:none;background:rgba(0,0,0,.65);padding:0 3px;border-radius:4px;line-height:1.15}
+.diff-cell.wrong .cell-color{display:none}
+.diff-cell .cell-correction{display:none}
+.diff-cell.wrong .cell-correction{display:none}
+.corr-swatch{width:8px;height:8px;border:1px solid #fff;border-radius:2px;display:inline-block;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.corr-swatch.missing{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.35) 0 2px,rgba(255,255,255,.8) 2px 4px)}
+.corr-arrow{font-size:8px;font-weight:950;color:#fff;line-height:1}
 .diff-cell.agree{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #2e7d32}
 .diff-cell.wrong{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #c62828}
 .diff-cell.agree.wrong{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #2e7d32,0 0 0 4px #c62828}
@@ -1323,6 +1398,29 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;margin:0;padding:20
 .diff-cell.showing-wrong{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #c62828}
 .diff-cell.showing-wrong.agree{box-shadow:inset 0 1px 2px rgba(0,0,0,.08),0 0 0 2px #2e7d32,0 0 0 4px #c62828}
 .diff-cell.toggleable{cursor:pointer}
+.diff-cell.uncertain{outline:2px solid #f9a825;outline-offset:1px}
+.diff-cell.uncertain .cell-count{background:#111;border-color:#ffd54f}
+.diff-cell .pixel-popover{display:none;position:absolute;z-index:40;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);min-width:260px;max-width:360px;padding:10px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.25);font-size:12px;font-weight:500;line-height:1.25;text-align:left;pointer-events:auto}
+.diff-cell .pixel-popover::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:7px solid transparent;border-top-color:var(--border)}
+.diff-cell:hover .pixel-popover,.diff-cell:focus .pixel-popover{display:block}
+.pixel-popover-header{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:6px;font-weight:800}
+.pixel-popover-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;margin-bottom:8px;color:var(--muted)}
+.pixel-selected-info{padding:7px;border:1px solid #90caf9;border-radius:6px;background:rgba(25,118,210,.12);margin-bottom:7px}
+.pixel-selected-title{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:900;margin-bottom:4px}
+.pixel-choice{display:grid;grid-template-columns:22px 1fr auto;gap:7px;align-items:center;padding:5px;border:1px solid var(--chip-border);border-radius:6px;background:var(--chip);margin-top:5px}
+.pixel-choice.selected{border-color:#1976d2;box-shadow:0 0 0 1px #1976d2}
+.pixel-choice.hidden-selected-duplicate{display:none}
+.pixel-choice.correct{border-color:#1b5e20;background:rgba(76,175,80,.18);box-shadow:inset 3px 0 0 #1b5e20}
+.pixel-choice.wrong{border-color:#ef9a9a}
+.pixel-badge{display:inline-block;margin-left:5px;padding:1px 5px;border-radius:999px;font-size:10px;font-weight:900;text-transform:uppercase;vertical-align:1px}
+.pixel-badge.correct-answer{background:#1b5e20;color:#fff}
+.pixel-swatch{width:20px;height:20px;border-radius:4px;border:1px solid rgba(0,0,0,.25)}
+.pixel-swatch.missing{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.35) 0 3px,rgba(255,255,255,.8) 3px 6px)}
+.pixel-choice-title{font-weight:800;color:var(--text)}
+.pixel-choice-sub{font-size:11px;color:var(--muted)}
+.pixel-confidence{min-width:54px;text-align:right;font-weight:800;color:var(--text)}
+.pixel-confidence-bar{grid-column:2 / 4;height:4px;background:rgba(127,127,127,.25);border-radius:999px;overflow:hidden}
+.pixel-confidence-bar span{display:block;height:100%;background:#1976d2;border-radius:999px}
 .diff-legend{font-size:.9em;color:var(--muted);margin-top:6px}
 .diff-note{margin-top:8px;color:var(--muted);font-size:.9em}
 """
@@ -1494,11 +1592,11 @@ def _stats_section_overall(stats: dict) -> str:
     # Card 1: coverage
     cov = (
         _metric_row(
-            "Challenge IDs attempted:",
+            "Challenge IDs with model outputs:",
             f"{stats['attempted_tasks']}/{stats['total_tasks']} ({stats['attempted_percentage']:.1f}%)",
         )
         + _metric_row(
-            "Test items attempted:",
+            "Test items with model outputs:",
             f"{stats.get('attempted_items', 0)}/{stats.get('total_items', 0)} "
             f"({stats.get('attempted_item_percentage', 0.0):.1f}%)",
         )
@@ -1597,7 +1695,7 @@ def _stats_section_overall(stats: dict) -> str:
             f"{stats['overall_pixel_accuracy_top5']:.3f} ({stats['overall_pixel_accuracy_top5'] * 100:.1f}%)",
         )
     )
-    return f"<div id='overall-stats' class='stats-grid'>{_stats_card('📊 Task Coverage', cov)}{_stats_card('🎯 Attempted Tasks Accuracy', att)}{_stats_card('🌍 Overall Accuracy (All Tasks)', ov)}</div>"
+    return f"<div id='overall-stats' class='stats-grid'>{_stats_card('📊 Model Output Coverage', cov)}{_stats_card('🎯 Model Output Accuracy', att)}{_stats_card('🌍 Overall Accuracy (All Tasks)', ov)}</div>"
 
 
 def _run_summary_table(run_log_data: dict, scoring_results: dict) -> str:
@@ -1883,7 +1981,7 @@ def _task_card(rank: int, tr: dict, plot_output_dir: str, vote_metadata: dict, s
     return (
         f"<div class='task-card' id='task-{task_id}'>"
         f"<div class='task-header {attempted_cls}'>Rank {rank}: {task_id}"
-        f"<span style='float:right;'>{'✓ Attempted' if attempted else '✗ Not Attempted'}</span></div>"
+        f"<span style='float:right;'>{'✓ Model output' if attempted else '✗ No model output'}</span></div>"
         f"{stats_html}{votes_block}<div class='task-image'>{img_html}</div></div>"
     )
 
@@ -1933,7 +2031,7 @@ def generate_html_report(
         submission_data = {}
     print(f"   ⏱️ Data loading took {_time.perf_counter() - load_start:.2f}s")
 
-    sorted_tasks = sorted(task_results, key=lambda x: (not x["attempted"], -x["pixel_accuracy_top2"]))
+    sorted_tasks = sorted(task_results, key=_task_report_sort_key)
 
     print("   Building HTML sections...")
     sections_start = _time.perf_counter()
@@ -1947,8 +2045,8 @@ def generate_html_report(
 
     intro = (
         "<div class='summary-section'>"
-        f"<h2 id='task-details'>🎨 Top {min(top_n, len(sorted_tasks))} Tasks (Attempted First, Then By Best Pixel Acc @2)</h2>"
-        "<p>Click on any image to view it in full size. Tasks are sorted by attempted status first, then by best pixel accuracy across the first two attempts.</p>"
+        f"<h2 id='task-details'>🎨 Top {min(top_n, len(sorted_tasks))} Tasks (Attempted First, Then By Exact Score, Then Best Pixel Acc @2)</h2>"
+        "<p>Click on any image to view it in full size. Tasks are sorted by attempted status first, exact task score, then best pixel accuracy across the first two attempts.</p>"
         "</div>"
     )
     print(f"   Building {min(top_n, len(sorted_tasks))} task cards...")
@@ -2096,15 +2194,35 @@ def _compute_diff_map(correct_grid: Any, ranked_predictions: list[tuple[int, lis
                     entry["votes"] += votes
                     if rank < entry["best_rank"]:
                         entry["best_rank"] = rank
-            # Keep only the top variants by votes to keep the payload small
-            variants = sorted(color_votes.values(), key=lambda x: (-x["votes"], x["best_rank"]))[:8]
+            all_variants = sorted(color_votes.values(), key=lambda x: (-x["votes"], x["best_rank"]))
+            # Keep only the top variants in the payload; compute uncertainty over all colors.
+            variants = all_variants[:8]
             total_votes = correct_votes + diff_count
             entropy = 0.0
             if total_votes > 0:
-                for cnt in [correct_votes] + [v["votes"] for v in variants]:
+                for cnt in [correct_votes] + [v["votes"] for v in all_variants]:
                     if cnt > 0:
                         p = cnt / total_votes
                         entropy -= p * math.log2(p)
+            ranked_color_votes: list[dict[str, Any]] = []
+            ranked_color_votes.append(
+                {
+                    "color": correct_val,
+                    "votes": correct_votes,
+                    "rank": correct_best_rank,
+                    "best_rank": correct_best_rank,
+                    "correct": True,
+                }
+            )
+            ranked_color_votes.extend({**v, "rank": v.get("best_rank"), "correct": False} for v in all_variants)
+            ranked_color_votes.sort(
+                key=lambda x: (
+                    -int(x.get("votes") or 0),
+                    int(x.get("best_rank") or 999999),
+                    0 if x.get("correct") else 1,
+                )
+            )
+            majority = ranked_color_votes[0] if ranked_color_votes else {}
             row_cells.append(
                 {
                     "color": correct_val,
@@ -2115,8 +2233,14 @@ def _compute_diff_map(correct_grid: Any, ranked_predictions: list[tuple[int, lis
                     "correct_best_rank": correct_best_rank,
                     "total_votes": total_votes,
                     "diff_z": 0.0,  # placeholder; fill after stats
-                    "unique_colors_total": len(variants) + (1 if correct_votes > 0 else 0),
+                    "unique_colors_total": len(color_votes) + (1 if correct_votes > 0 else 0),
                     "entropy": entropy,
+                    "correct_confidence": (correct_votes / total_votes) if total_votes else 0.0,
+                    "wrong_confidence": (diff_count / total_votes) if total_votes else 0.0,
+                    "majority_color": majority.get("color"),
+                    "majority_votes": int(majority.get("votes") or 0) if majority else 0,
+                    "majority_confidence": (float(majority.get("votes") or 0) / total_votes) if total_votes else 0.0,
+                    "ranked_values": ranked_color_votes,
                 }
             )
             diff_counts.append(float(diff_count))
@@ -2270,7 +2394,7 @@ def generate_item_diff_explorer(
   </div>
   <div class='diff-controls depth-row'>
     <button id='view-back' title='Go up one level'>⬅️ Back</button>
-    <div class='control-label'>View: <span id='view-label'>Overview</span></div>
+    <div class='control-label'>View: <span id='view-label'>Diff Map</span></div>
     <button id='view-forward' title='Go deeper'>Forward ➡️</button>
   </div>
   <div class='diff-toolbar'>
@@ -2282,7 +2406,7 @@ def generate_item_diff_explorer(
       <option value='unique_colors'>Unique colors</option>
       <option value='entropy'>Entropy</option>
     </select>
-    <span class='diff-note'>Forward shows per-pixel overlays; hover to see vote details. Metric toggle changes the red number.</span>
+    <span class='diff-note'>Pixel detail v8. Badge labels: W=wrong votes, U=unique colors, H=entropy. Wrong cells are split left/right: shown prediction → correct answer. Hover/focus shows alternatives and confidence.</span>
   </div>
   <div id='diff-content' class='diff-card'></div>
 </div>
@@ -2294,7 +2418,7 @@ let loaded = false;
   const palette = ["#000000","#1f77b4","#d62728","#2ca02c","#ffbf00","#7f7f7f","#9467bd","#ff7f0e","#17becf","#8c564b","#fafafa"];
   let items = [];
   let idx = 0;
-  let depth = 0;
+  let depth = 1;
   const container = document.getElementById("diff-content");
   const posEl = document.getElementById("item-position");
   const totalEl = document.getElementById("item-total");
@@ -2308,8 +2432,140 @@ let loaded = false;
     const n = Number(val);
     return Number.isFinite(n) && n >= 0 && n < palette.length - 1 ? palette[n] : palette[10];
   }}
+  function cellBackground(displayColor, correctColor) {{
+    if (displayColor !== correctColor) {{
+      return "linear-gradient(90deg, " + colorHex(displayColor) + " 0 50%, " + colorHex(correctColor) + " 50% 100%)";
+    }}
+    return colorHex(displayColor);
+  }}
+  function isMissingColor(val) {{
+    return val === null || val === undefined;
+  }}
   function colorLabel(val) {{
-    return val === null || val === undefined ? "∅" : String(val);
+    return isMissingColor(val) ? "missing" : String(val);
+  }}
+  function escapeHtml(value) {{
+    return String(value ?? "").replace(/[&<>"']/g, function(ch) {{
+      return ({{ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }})[ch] || ch;
+    }});
+  }}
+  function swatchClass(val) {{
+    return isMissingColor(val) ? " missing" : "";
+  }}
+  function renderCorrection(fromColor, toColor) {{
+    return "<span class='corr-swatch" + swatchClass(fromColor) + "' style='background:" + colorHex(fromColor) + "' title='shown " + escapeHtml(colorLabel(fromColor)) + "'></span>" +
+      "<span class='corr-arrow'>→</span>" +
+      "<span class='corr-swatch" + swatchClass(toColor) + "' style='background:" + colorHex(toColor) + "' title='correct " + escapeHtml(colorLabel(toColor)) + "'></span>";
+  }}
+  function isFiniteRank(value) {{
+    if (value === null || value === undefined || value === "") return false;
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 && n < 9999;
+  }}
+  function buildColorEntries(cell) {{
+    if (!cell) return [];
+    const total = Number(cell.total_votes || 0);
+    const source = Array.isArray(cell.ranked_values) && cell.ranked_values.length ? cell.ranked_values : null;
+    const entries = [];
+    if (source) {{
+      source.forEach((entry) => {{
+        const rankRaw = entry.rank ?? entry.best_rank;
+        entries.push({{
+          color: entry.color,
+          votes: Number(entry.votes || 0),
+          rank: isFiniteRank(rankRaw) ? Number(rankRaw) : 9999,
+          correct: !!entry.correct
+        }});
+      }});
+    }} else {{
+      const correctRank = isFiniteRank(cell.correct_best_rank) ? Number(cell.correct_best_rank) : 9999;
+      entries.push({{ color: cell.color, votes: Number(cell.correct_votes || 0), rank: correctRank, correct: true }});
+      const variants = Array.isArray(cell.variants) ? cell.variants : [];
+      variants.forEach((v) => {{
+        const rankRaw = v.rank ?? v.best_rank;
+        entries.push({{
+          color: v.color,
+          votes: Number(v.votes || 0),
+          rank: isFiniteRank(rankRaw) ? Number(rankRaw) : 9999,
+          correct: false
+        }});
+      }});
+    }}
+    const filtered = entries.filter((entry) => entry.votes > 0 || entry.correct);
+    filtered.sort((a, b) => (b.votes || 0) - (a.votes || 0) || (a.rank || 9999) - (b.rank || 9999) || (a.correct === b.correct ? 0 : (a.correct ? -1 : 1)));
+    return filtered.map((entry) => ({{ ...entry, confidence: total > 0 ? (entry.votes || 0) / total : 0 }}));
+  }}
+  function pixelEntryKey(entry) {{
+    return colorLabel(entry?.color) + "|" + (entry?.correct ? "1" : "0");
+  }}
+  function normalizeDisplayEntry(cell, entry, useCorrectLabel = false) {{
+    const total = Number(cell?.total_votes || 0);
+    if (useCorrectLabel || !entry) {{
+      const votes = Number(cell?.correct_votes || 0);
+      const rankRaw = cell?.correct_best_rank;
+      return {{
+        color: cell?.color,
+        votes,
+        rank: isFiniteRank(rankRaw) ? Number(rankRaw) : 9999,
+        correct: true,
+        confidence: total > 0 ? votes / total : 0
+      }};
+    }}
+    const votes = Number(entry.votes || 0);
+    const rankRaw = entry.rank ?? entry.best_rank;
+    return {{
+      color: entry.color,
+      votes,
+      rank: isFiniteRank(rankRaw) ? Number(rankRaw) : 9999,
+      correct: !!entry.correct,
+      confidence: total > 0 ? votes / total : 0
+    }};
+  }}
+  function renderPixelChoice(entry, selected = false) {{
+    const confidence = Number.isFinite(entry.confidence) ? entry.confidence : 0;
+    const width = Math.max(2, Math.min(100, Math.round(confidence * 100)));
+    const rankLabel = isFiniteRank(entry.rank) ? "#" + entry.rank : "n/a";
+    const role = selected ? (entry.correct ? "shown correct" : "shown prediction") : (entry.correct ? "correct answer" : "candidate");
+    const badge = entry.correct ? " <span class='pixel-badge correct-answer'>correct</span>" : "";
+    return "<div class='pixel-choice " + (entry.correct ? "correct" : "wrong") + (selected ? " selected" : "") + "' data-entry-key='" + escapeHtml(pixelEntryKey(entry)) + "'>" +
+      "<span class='pixel-swatch" + swatchClass(entry.color) + "' style='background:" + colorHex(entry.color) + "'></span>" +
+      "<span><span class='pixel-choice-title'>" + escapeHtml(colorLabel(entry.color)) + " · " + role + badge + "</span><br>" +
+      "<span class='pixel-choice-sub'>" + escapeHtml(rankLabel) + " · " + entry.votes + " vote" + (entry.votes === 1 ? "" : "s") + "</span></span>" +
+      "<span class='pixel-confidence'>" + (confidence * 100).toFixed(1) + "%</span>" +
+      "<span class='pixel-confidence-bar'><span style='width:" + width + "%'></span></span>" +
+      "</div>";
+  }}
+  function updatePixelPopoverSelection(cellEl, cellData, entry, useCorrectLabel = false) {{
+    const selectedEntry = normalizeDisplayEntry(cellData, entry, useCorrectLabel);
+    const selectedInfo = cellEl.querySelector(".pixel-selected-info");
+    if (selectedInfo) {{
+      selectedInfo.innerHTML = "<div class='pixel-selected-title'>Currently shown</div>" + renderPixelChoice(selectedEntry, true);
+    }}
+    const selectedKey = pixelEntryKey(selectedEntry);
+    cellEl.querySelectorAll(".pixel-popover > .pixel-choice").forEach((choiceEl) => {{
+      choiceEl.classList.toggle("selected", choiceEl.getAttribute("data-entry-key") === selectedKey);
+      choiceEl.classList.toggle("hidden-selected-duplicate", choiceEl.getAttribute("data-entry-key") === selectedKey);
+    }});
+  }}
+  function buildPixelPopover(cell, rIdx, cIdx) {{
+    if (!cell) return "";
+    const total = Number(cell.total_votes || 0);
+    const entropy = Number.isFinite(cell.entropy) ? cell.entropy : 0;
+    const uniqueColors = Number(cell.unique_colors_total || 0);
+    const majority = Object.prototype.hasOwnProperty.call(cell, "majority_color") ? colorLabel(cell.majority_color) : "n/a";
+    const entries = buildColorEntries(cell).slice(0, 12);
+    const choices = entries.map((entry) => {{
+      return renderPixelChoice(entry);
+    }}).join("");
+    return "<div class='pixel-popover' role='tooltip'>" +
+      "<div class='pixel-popover-header'><span>Pixel (" + rIdx + ", " + cIdx + ")</span><span>true " + escapeHtml(colorLabel(cell.color)) + "</span></div>" +
+      "<div class='pixel-popover-meta'>" +
+        "<span>Total votes: " + total + "</span><span>Unique: " + uniqueColors + "</span>" +
+        "<span>Entropy: " + entropy.toFixed(2) + "</span><span>Majority: " + escapeHtml(majority) + "</span>" +
+      "</div>" +
+      "<div class='pixel-selected-info'></div>" +
+      (choices || "<div class='diff-note'>No vote choices stored for this pixel.</div>") +
+      "</div>";
   }}
   function buildTooltip(cell) {{
     if (!cell) {{
@@ -2344,19 +2600,30 @@ let loaded = false;
   }}
   function getRankEntries(cell) {{
     if (Array.isArray(cell?.ranked_values) && cell.ranked_values.length) {{
-      return cell.ranked_values;
+      const entries = cell.ranked_values.map((entry) => {{
+        const rankRaw = entry.rank ?? entry.best_rank;
+        return {{
+          rank: isFiniteRank(rankRaw) ? Number(rankRaw) : 9999,
+          color: entry.color,
+          votes: Number(entry.votes || 0),
+          correct: !!entry.correct
+        }};
+      }});
+      entries.sort((a, b) => a.rank - b.rank || (b.votes ?? 0) - (a.votes ?? 0) || (a.correct === b.correct ? 0 : (a.correct ? -1 : 1)));
+      return entries;
     }}
     const variants = Array.isArray(cell?.variants) ? cell.variants : [];
     const entries = variants.map(v => (({{
-      rank: Number.isFinite(v.best_rank) ? v.best_rank : 9999,
+      rank: isFiniteRank(v.best_rank) ? Number(v.best_rank) : 9999,
       color: v.color,
-      votes: v.votes ?? 0
+      votes: v.votes ?? 0,
+      correct: false
     }})));
     if (cell && Object.prototype.hasOwnProperty.call(cell, "color")) {{
-      const correctRank = Number.isFinite(cell.correct_best_rank) ? cell.correct_best_rank : 9999;
-      entries.push({{ rank: correctRank, color: cell.color, votes: cell.correct_votes ?? 0 }});
+      const correctRank = isFiniteRank(cell.correct_best_rank) ? Number(cell.correct_best_rank) : 9999;
+      entries.push({{ rank: correctRank, color: cell.color, votes: cell.correct_votes ?? 0, correct: true }});
     }}
-    entries.sort((a, b) => a.rank - b.rank || (b.votes ?? 0) - (a.votes ?? 0));
+    entries.sort((a, b) => a.rank - b.rank || (b.votes ?? 0) - (a.votes ?? 0) || (a.correct === b.correct ? 0 : (a.correct ? -1 : 1)));
     return entries;
   }}
   function resolveEntryColor(entry, fallback) {{
@@ -2367,26 +2634,21 @@ let loaded = false;
     const useCorrectLabel = !!opts.showCorrectLabel;
     const colorVal = resolveEntryColor(entry, cellData.color);
     const label = colorLabel(colorVal);
-    cellEl.style.background = colorHex(colorVal);
+    cellEl.style.background = cellBackground(colorVal, cellData.color);
     const isCorrectShown = colorVal === cellData.color || useCorrectLabel;
     cellEl.classList.toggle("showing-correct", isCorrectShown);
     cellEl.classList.toggle("showing-wrong", !isCorrectShown);
     const colorEl = cellEl.querySelector(".cell-color");
     if (colorEl) colorEl.textContent = label;
+    const correctionEl = cellEl.querySelector(".cell-correction");
+    if (correctionEl) {{
+      correctionEl.innerHTML = colorVal !== cellData.color ? renderCorrection(colorVal, cellData.color) : "";
+    }}
     const countEl = cellEl.querySelector(".cell-count");
     if (countEl) {{
-      if (useCorrectLabel) {{
-        countEl.textContent = colorLabel(cellData.color);
-        countEl.classList.remove("rank-mode");
-      }} else if (entry && entry.rank !== undefined && colorVal !== cellData.color) {{
-        const votes = entry.votes ?? 0;
-        countEl.textContent = "#" + entry.rank + " (" + votes + ")";
-        countEl.classList.add("rank-mode");
-      }} else {{
-        countEl.textContent = metricText;
-        countEl.classList.remove("rank-mode");
-      }}
+      countEl.textContent = metricText;
     }}
+    updatePixelPopoverSelection(cellEl, cellData, entry, useCorrectLabel);
   }}
   function nextVoteIndex(cellData, currentIdx) {{
     const ranked = getRankEntries(cellData);
@@ -2422,16 +2684,6 @@ let loaded = false;
       // ensure initial display matches default state
       applyCellDisplay(cellEl, cellData, defaultEntry, metricText);
 
-      if (cellData.wrong) {{
-        cellEl.addEventListener("mouseenter", () => {{
-          if (cellEl.dataset.locked === "1") return;
-          applyCellDisplay(cellEl, cellData, null, metricText, {{ showCorrectLabel: true }});
-        }});
-        cellEl.addEventListener("mouseleave", () => {{
-          if (cellEl.dataset.locked === "1") return;
-          applyCellDisplay(cellEl, cellData, defaultEntry, metricText);
-        }});
-      }}
       if (ranked.length > 1) {{
         cellEl.addEventListener("click", (ev) => {{
           if (ev && (ev.metaKey || ev.ctrlKey)) {{
@@ -2457,7 +2709,7 @@ let loaded = false;
   }}
   function renderOverviewVotes(voteSummary) {{
     if (!voteSummary || !voteSummary.top_ranks || !voteSummary.top_ranks.length) {{
-      return "<p class='diff-note'>No vote data found; Forward still shows the correct grid with zero diff counts.</p>";
+      return "<p class='diff-note'>No vote data found; the diff map still shows the correct grid with zero diff counts.</p>";
     }}
     const rows = voteSummary.top_ranks.slice(0, 8).map(r => "<span class='item'>Rank " + r.rank + ": " + r.votes + " vote" + (r.votes === 1 ? "" : "s") + "</span>");
     return "<div class='diff-summary'>" + rows.join("") + "</div>";
@@ -2474,34 +2726,41 @@ let loaded = false;
         const wrong = !!cell.wrong;
         const totalVotes = cell.total_votes || 0;
         const uniqueColors = cell.unique_colors_total || 0;
+        const entropy = Number.isFinite(cell.entropy) ? cell.entropy : 0;
         const allAgree = totalVotes > 0 && uniqueColors === 1;
-        const tooltip = buildTooltip(cell).replace(/"/g, "'");
+        const uncertain = uniqueColors >= 3 || entropy >= 0.5;
+        const aria = escapeHtml(buildTooltip(cell));
+        const popover = buildPixelPopover(cell, rIdx, cIdx);
         let cls = "diff-cell";
         if (allAgree) cls += " agree";
         if (wrong) cls += " wrong";
+        if (uncertain) cls += " uncertain";
         if (getRankEntries(cell).length > 1) cls += " toggleable";
         const wrongMark = wrong ? "<span class='cell-wrong'>×</span>" : "";
         let metricText;
         if (metricMode === "wrong_votes") {{
-          metricText = diff ? String(diff) : "";
+          metricText = "W" + String(diff);
         }} else if (metricMode === "unique_colors") {{
           const uniqueColors = cell.unique_colors_total || 0;
-          metricText = String(uniqueColors);
+          metricText = "U" + String(uniqueColors);
         }} else {{
           const entropy = Number.isFinite(cell.entropy) ? cell.entropy : 0;
-          metricText = entropy ? entropy.toFixed(1) : "0.0";
+          metricText = "H" + (entropy ? entropy.toFixed(1) : "0.0");
         }}
         const ranked = getRankEntries(cell);
         const topEntry = ranked[0];
         const displayColor = wrong && topEntry ? resolveEntryColor(topEntry, cell.color) : cell.color;
         const metricAttr = String(metricText || "").replace(/\"/g, "&quot;");
-        const countText = wrong && topEntry ? ("#" + topEntry.rank + " (" + (topEntry.votes ?? 0) + ")") : metricText;
+        const countText = metricText;
         const showingCorrect = displayColor === cell.color;
         const showingClass = showingCorrect ? " showing-correct" : " showing-wrong";
-        gridHtml += '<div class=\"' + cls + showingClass + '\" title=\"' + tooltip + '\" data-row=\"' + rIdx + '\" data-col=\"' + cIdx + '\" data-metric=\"' + metricAttr + '\" style=\"background:' + colorHex(displayColor) + ';\">' +
+        const correctionHtml = wrong && !showingCorrect ? renderCorrection(displayColor, cell.color) : "";
+        gridHtml += '<div class=\"' + cls + showingClass + '\" tabindex=\"0\" aria-label=\"' + aria + '\" data-row=\"' + rIdx + '\" data-col=\"' + cIdx + '\" data-metric=\"' + metricAttr + '\" style=\"background:' + cellBackground(displayColor, cell.color) + ';\">' +
                     wrongMark +
+                    "<span class='cell-correction'>" + correctionHtml + "</span>" +
                     \"<span class='cell-color'>\" + colorLabel(displayColor) + \"</span>\" +
                     \"<span class='cell-count'>\" + countText + \"</span>\" +
+                    popover +
                     \"</div>\";
       }});
     }});
@@ -2509,11 +2768,32 @@ let loaded = false;
     const legend = [
       "<strong>How to read:</strong>",
       "• Cell background = color for the current view (top vote by default).",
-      "• Red outline/× = top vote disagrees with the solution; hover shows the correct answer (green outline).",
-      "• Badge `#rank (votes)` = which vote level you are viewing after clicking; correct pixels start at the top vote, wrong pixels start at the top wrong vote.",
+      "• Amber outline = high uncertainty (entropy ≥ 0.5 bits or at least 3 unique colors).",
+      "• Red outline/× = top vote disagrees with the solution; split cell is shown prediction on the left, correct answer on the right.",
+      "• Hover/focus a pixel for the currently shown value, color alternatives, vote count, confidence, and best rank.",
+      "• The top-right badge always shows the selected metric: W=wrong votes, U=unique colors, H=entropy.",
       "• Click cycles through vote-ranked colors; Ctrl/Cmd-click resets. Metric number stays tied to your selected metric."
     ].join(" ");
     return "<div class='diff-grid-wrapper'><div class='diff-grid-label'>Correct grid with per-pixel metrics</div>" + gridHtml + "<div class='diff-legend'>" + legend + "</div></div>";
+  }}
+  function summarizePixelUncertainty(item) {{
+    const stats = {{ variable: 0, highEntropy: 0, wrong: 0, wrongUncertain: 0, maxEntropy: 0, maxUnique: 0 }};
+    const rows = item?.diff_map || [];
+    rows.forEach((row) => {{
+      (row || []).forEach((cell) => {{
+        if (!cell) return;
+        const uniqueColors = Number(cell.unique_colors_total || 0);
+        const entropy = Number.isFinite(cell.entropy) ? cell.entropy : 0;
+        const wrong = !!cell.wrong;
+        if (uniqueColors > 1) stats.variable += 1;
+        if (entropy >= 0.5) stats.highEntropy += 1;
+        if (wrong) stats.wrong += 1;
+        if (wrong && (uniqueColors >= 3 || entropy >= 0.5)) stats.wrongUncertain += 1;
+        stats.maxEntropy = Math.max(stats.maxEntropy, entropy);
+        stats.maxUnique = Math.max(stats.maxUnique, uniqueColors);
+      }});
+    }});
+    return stats;
   }}
   function render() {{
     const item = items[idx];
@@ -2526,8 +2806,9 @@ let loaded = false;
     viewLabel.textContent = depth === 0 ? "Overview" : "Diff Map";
     jump.value = String(idx);
     const voteSummary = item.vote_summary || {{}};
+    const pixelStats = summarizePixelUncertainty(item);
     const attemptedBadge =
-      "<span class='diff-badge" + (item.attempted ? "" : " warning") + "'>" + (item.attempted ? "Attempted" : "Not attempted") + "</span>";
+      "<span class='diff-badge" + (item.attempted ? "" : " warning") + "'>" + (item.attempted ? "Model output" : "No model output") + "</span>";
     let html = "<div class='diff-card-header'><div><strong>" + item.task_id + "</strong> · Item " + item.item_index + "</div>" + attemptedBadge + "</div>";
     html += "<div class='diff-summary'>";
     html += "<span class='item'>Best Pixel Acc @1: <strong>" + (item.pixel_accuracy_top1 || 0).toFixed(3) + "</strong></span>";
@@ -2535,6 +2816,12 @@ let loaded = false;
     html += "<span class='item'>Unique Predictions: " + (voteSummary.unique_predictions || 0) + "</span>";
     html += "<span class='item'>Total Votes: " + (voteSummary.total_votes || 0) + "</span>";
     html += "<span class='item'>Source: " + (voteSummary.source || "unknown") + "</span>";
+    html += "<span class='item'>Wrong Pixels: " + pixelStats.wrong + "</span>";
+    html += "<span class='item'>Wrong+Uncertain: " + pixelStats.wrongUncertain + "</span>";
+    html += "<span class='item'>Variable Pixels: " + pixelStats.variable + "</span>";
+    html += "<span class='item'>High Entropy: " + pixelStats.highEntropy + "</span>";
+    html += "<span class='item'>Max Entropy: " + pixelStats.maxEntropy.toFixed(2) + "</span>";
+    html += "<span class='item'>Max Unique Colors: " + pixelStats.maxUnique + "</span>";
     html += "</div>";
     if (item.status) {{
       html += "<p class='diff-note'>" + item.status + "</p>";

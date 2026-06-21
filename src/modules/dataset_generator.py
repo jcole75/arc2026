@@ -778,6 +778,24 @@ def _append_replayable_ttt_specs(
         by_task.setdefault(task_key, []).append(spec)
 
 
+def _copy_replayable_ttt_specs(
+    source_specs: list[dict[str, Any]],
+    *,
+    dest_key: str,
+    by_key: dict[str, list[dict[str, Any]]],
+    seen: dict[str, set[tuple[Any, ...]]],
+) -> None:
+    for spec in source_specs:
+        signature = _augmentation_replay_signature(spec)
+        if signature is None:
+            continue
+        key_seen = seen.setdefault(dest_key, set())
+        if signature in key_seen:
+            continue
+        key_seen.add(signature)
+        by_key.setdefault(dest_key, []).append(spec)
+
+
 def _forward_color_map_from_decoder(desc: dict[str, Any]) -> dict[int, int]:
     inverse = _coerce_int_map(desc.get("colmap_inv", {}))
     return {orig: transformed for transformed, orig in inverse.items()}
@@ -1389,6 +1407,35 @@ def make_datasets(
     }
     ttt_replay_specs_by_task: dict[str, list[dict[str, Any]]] = {}
     ttt_replay_signatures_by_task: dict[str, set[tuple[Any, ...]]] = {}
+    ttt_replay_specs_by_challenge: dict[str, list[dict[str, Any]]] = {}
+    ttt_replay_signatures_by_challenge: dict[str, set[tuple[Any, ...]]] = {}
+
+    def _remember_ttt_replay_specs(task_key: str, desc: Any) -> None:
+        before = len(ttt_replay_specs_by_task.get(task_key, []))
+        _append_replayable_ttt_specs(
+            ttt_replay_specs_by_task,
+            task_key,
+            desc,
+            ttt_replay_signatures_by_task,
+        )
+        new_specs = ttt_replay_specs_by_task.get(task_key, [])[before:]
+        if new_specs:
+            _copy_replayable_ttt_specs(
+                new_specs,
+                dest_key=_task_challenge_id(task_key),
+                by_key=ttt_replay_specs_by_challenge,
+                seen=ttt_replay_signatures_by_challenge,
+            )
+
+    def _matched_ttt_replay_specs_for_task(task_key: str) -> tuple[list[dict[str, Any]], str]:
+        direct_specs = ttt_replay_specs_by_task.get(task_key, [])
+        if direct_specs:
+            return direct_specs, "representative_item"
+        challenge_specs = ttt_replay_specs_by_challenge.get(_task_challenge_id(task_key), [])
+        if challenge_specs:
+            return challenge_specs, "parent_challenge"
+        return [], "none"
+
     sampler_settings = PowerSamplingSettings.from_config(power_sampling_cfg)
     power_sampler_ttt: PowerSampler | None = None
     power_sampler_inference: PowerSampler | None = None
@@ -1492,12 +1539,7 @@ def make_datasets(
                     if nvarc_items:
                         ttt_items.extend(nvarc_items)
                         for item in nvarc_items:
-                            _append_replayable_ttt_specs(
-                                ttt_replay_specs_by_task,
-                                task_key,
-                                item.get("augmentation"),
-                                ttt_replay_signatures_by_task,
-                            )
+                            _remember_ttt_replay_specs(task_key, item.get("augmentation"))
                         pbar.update(len(nvarc_items))
             else:
                 max_passes = max(10, (target_ttt // max(1, len(ttt_keys) if ttt_keys else 1)) + 20)
@@ -1675,12 +1717,7 @@ def make_datasets(
 
                             aug_info_cleaned = convert_int_keys_to_strings(aug_info)
                             ttt_group_key = _stable_support_group_key(task_key, aug_info_cleaned)
-                            _append_replayable_ttt_specs(
-                                ttt_replay_specs_by_task,
-                                task_key,
-                                aug_info_cleaned,
-                                ttt_replay_signatures_by_task,
-                            )
+                            _remember_ttt_replay_specs(task_key, aug_info_cleaned)
 
                             ttt_items.append(
                                 {
@@ -1805,12 +1842,34 @@ def make_datasets(
             else:
                 print(f"  AIRV enabled: Generating augmented inference data (target: {target_inference} augmentations)...")
             if match_ttt_augmentations:
-                replay_task_count = sum(1 for task_key in keys if ttt_replay_specs_by_task.get(task_key))
-                replay_spec_count = sum(len(specs) for specs in ttt_replay_specs_by_task.values())
+                representative_item_count = sum(1 for task_key in keys if ttt_replay_specs_by_task.get(task_key))
+                parent_inherited_item_count = sum(
+                    1
+                    for task_key in keys
+                    if (
+                        not ttt_replay_specs_by_task.get(task_key)
+                        and ttt_replay_specs_by_challenge.get(_task_challenge_id(task_key))
+                    )
+                )
+                covered_item_count = representative_item_count + parent_inherited_item_count
+                covered_parent_count = len(
+                    {
+                        _task_challenge_id(task_key)
+                        for task_key in keys
+                        if (
+                            ttt_replay_specs_by_task.get(task_key)
+                            or ttt_replay_specs_by_challenge.get(_task_challenge_id(task_key))
+                        )
+                    }
+                )
+                replay_spec_count = sum(len(specs) for specs in ttt_replay_specs_by_challenge.values())
                 print(
                     "  AIRV matched-TTT mode: "
-                    f"{replay_spec_count} replayable TTT augmentation spec(s) across "
-                    f"{replay_task_count}/{len(keys)} task key(s); "
+                    f"{replay_spec_count} parent-task replay spec(s); "
+                    f"covered {covered_item_count}/{len(keys)} inference item(s) "
+                    f"from {covered_parent_count}/{challenge_count} parent challenge(s) "
+                    f"(representative item key(s)={representative_item_count}, "
+                    f"parent-inherited item key(s)={parent_inherited_item_count}); "
                     f"fallback={match_ttt_augmentations_fallback}"
                 )
             num_tasks = len(keys)
@@ -1864,7 +1923,10 @@ def make_datasets(
                         for k in keys
                         if k in train_data
                     ]
-                    matched_specs = ttt_replay_specs_by_task.get(task_key, []) if match_ttt_augmentations else []
+                    matched_specs: list[dict[str, Any]] = []
+                    matched_specs_source = "none"
+                    if match_ttt_augmentations:
+                        matched_specs, matched_specs_source = _matched_ttt_replay_specs_for_task(task_key)
                     if matched_specs:
                         augmented_task_dicts_list, decoder_descs_list, inf_aug_stats = _build_matched_ttt_inference_augs(
                             task_key,
@@ -1872,6 +1934,7 @@ def make_datasets(
                             matched_specs,
                             augs_for_this_task,
                         )
+                        inf_aug_stats["matched_ttt_source"] = matched_specs_source
                     elif match_ttt_augmentations and match_ttt_augmentations_fallback not in {"normal", "fresh"}:
                         augmented_task_dicts_list, decoder_descs_list = [], []
                         inf_aug_stats = {
