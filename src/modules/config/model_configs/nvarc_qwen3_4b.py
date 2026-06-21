@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
 from typing import Any
 
 from .. import env as env_mod
@@ -65,6 +66,8 @@ def _env_optimizer(name: str, default: str) -> str:
     text = str(raw or default).strip().lower()
     if text == "adamw_torch":
         return "adamw"
+    if text in {"adamw_torch_fused", "adamw_fused"}:
+        return "adamw_torch_fused"
     if text in {"adamw", "muon", "adamuon", "adafactor"}:
         return text
     return default
@@ -93,27 +96,87 @@ def _iter_candidate_roots(candidate: str | None):
         return
 
 
+def _find_config_parent(path: Path) -> Path | None:
+    if (path / "config.json").is_file():
+        return path
+    if not path.is_dir():
+        return None
+    try:
+        matches = sorted(path.rglob("config.json"))
+    except OSError:
+        return None
+    return matches[0].parent if matches else None
+
+
+def _model_key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(text).lower())
+
+
+def _model_path_score(path: Path, model_name: str) -> int:
+    normalized_path = _model_key(str(path))
+    normalized_name = _model_key(model_name)
+    tokens = [_model_key(part) for part in re.split(r"[_\-]+", model_name) if part]
+    score = 0
+    if normalized_name and normalized_name in normalized_path:
+        score += 100
+    score += sum(10 for token in tokens if token and token in normalized_path)
+    if "qwen" in normalized_path:
+        score += 10
+    if "transformers" in normalized_path:
+        score += 5
+    if "bfloat16" in normalized_path:
+        score += 5
+    return score
+
+
 def _resolve_model_path() -> str:
     env_override = (
         os.environ.get("NVARC_MODEL_PATH")
         or os.environ.get("QWEN3_4B_GRIDS15_SFT139_PATH")
     )
+    default_model_name = "qwen3_4b_grids15_sft139"
+    hyphen_model_name = default_model_name.replace("_", "-")
     candidates = [
         env_override,
         "/media/jcole75/Acer/arc2026-models/nvarc/qwen3_4b_grids15_sft139",
         "/media/jcole75/Seagate Expansion Drive/arc2026-models/nvarc/qwen3_4b_grids15_sft139",
         "/media/jcole75/NetworkDisk/arc2026-models/nvarc/qwen3_4b_grids15_sft139",
         "/kaggle/input/qwen3_4b_grids15_sft139",
+        f"/kaggle/input/{hyphen_model_name}",
         "/kaggle/input/qwen3_4b_grids15_sft139/transformers/bfloat16/1",
         "/kaggle/input/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
+        f"/kaggle/input/{hyphen_model_name}/transformers/bfloat16/1",
+        f"/kaggle/input/{hyphen_model_name}/Transformers/bfloat16/1",
         "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/transformers/bfloat16/1",
         "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
+        f"/kaggle/input/models/sorokin/{hyphen_model_name}/transformers/bfloat16/1",
+        f"/kaggle/input/models/sorokin/{hyphen_model_name}/Transformers/bfloat16/1",
+        "/kaggle/input/models/jcole75/qwen3_4b_grids15_sft139/transformers/bfloat16/1",
+        "/kaggle/input/models/jcole75/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
+        f"/kaggle/input/models/jcole75/{hyphen_model_name}/transformers/bfloat16/1",
+        f"/kaggle/input/models/jcole75/{hyphen_model_name}/Transformers/bfloat16/1",
     ]
     for candidate in candidates:
         for root in _iter_candidate_roots(candidate):
-            config_path = root / "config.json"
-            if config_path.is_file():
-                return str(config_path.parent)
+            resolved = _find_config_parent(root)
+            if resolved is not None:
+                return str(resolved)
+
+    kaggle_root = Path("/kaggle/input")
+    if kaggle_root.exists():
+        scored: list[tuple[int, str]] = []
+        try:
+            config_paths = sorted(kaggle_root.rglob("config.json"))
+        except OSError:
+            config_paths = []
+        for config_path in config_paths:
+            parent = config_path.parent
+            score = _model_path_score(parent, default_model_name)
+            if score > 0:
+                scored.append((score, str(parent)))
+        if scored:
+            scored.sort(reverse=True)
+            return scored[0][1]
     return str(candidates[1])
 
 
@@ -192,8 +255,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "nvarc_notebook_ttt_dataset_mode": str(_env_lookup("NVARC_TTT_DATASET_MODE") or "direct").strip().lower(),
         "nvarc_notebook_train_aug_exact_count": _env_optional_positive_int("NVARC_TRAIN_AUG_EXACT_COUNT"),
         "nvarc_notebook_max_support_pairs": _env_optional_positive_int("NVARC_MAX_SUPPORT_PAIRS"),
+        "nvarc_notebook_max_ttt_support_pairs": _env_optional_positive_int("NVARC_MAX_TTT_SUPPORT_PAIRS")
+        or _env_optional_positive_int("NVARC_MAX_SUPPORT_PAIRS"),
         "nvarc_notebook_max_ttt_prompt_tokens": _env_optional_positive_int("NVARC_MAX_TTT_PROMPT_TOKENS"),
-        "use_bf16": False,
+        "use_bf16": _env_bool("NVARC_USE_BF16", _env_bool("NVARC_USE_MIXED_PRECISION", False)),
         "use_fp16": False,
         "max_length": _DEFAULT_MAX_LENGTH,
         "target_total_ttt_items": env_mod.TEST_MODE_TTT_ITEMS if env_mod.TEST_MODE else env_mod.GLOBAL_TTT_SAMPLES,
@@ -232,7 +297,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
-        "eval_batch_size": _env_int("NVARC_EVAL_BATCH_SIZE", 16),
+        "eval_batch_size": _env_int("NVARC_EVAL_BATCH_SIZE", 4),
         "num_beams": 1,
         "num_return_sequences": 2,
         "top_k": 50,
@@ -248,10 +313,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "nvarc_notebook_rerank_enabled": _env_bool("NVARC_NOTEBOOK_RERANK_ENABLED", True),
         "nvarc_notebook_rerank_candidates": _env_int("NVARC_NOTEBOOK_RERANK_CANDIDATES", 4),
         "nvarc_notebook_rerank_aug_limit": _env_int("NVARC_NOTEBOOK_RERANK_AUG_LIMIT", 0),
-        "nvarc_notebook_rerank_score_batch_size": _env_int("NVARC_NOTEBOOK_RERANK_SCORE_BATCH_SIZE", 16),
+        "nvarc_notebook_rerank_score_batch_size": _env_int("NVARC_NOTEBOOK_RERANK_SCORE_BATCH_SIZE", 4),
         "nvarc_notebook_dfs_batch_size": _env_int(
             "NVARC_NOTEBOOK_DFS_BATCH_SIZE",
-            _env_int("NVARC_EVAL_BATCH_SIZE", 16),
+            _env_int("NVARC_EVAL_BATCH_SIZE", 4),
         ),
         "nvarc_notebook_num_guesses": _env_int("NVARC_NOTEBOOK_NUM_GUESSES", 2),
         "nvarc_notebook_num_processes": _env_int(
@@ -273,6 +338,10 @@ MODEL_CONFIG: dict[str, Any] = {
         ).strip().lower(),
         "nvarc_use_notebook_aug_counts": _env_bool("NVARC_USE_NOTEBOOK_AUG_COUNTS", True),
         "nvarc_notebook_eval_augs": _env_int("NVARC_EVAL_AUGS", 2),
+        "nvarc_notebook_max_inference_support_pairs": _env_optional_positive_int(
+            "NVARC_MAX_INFERENCE_SUPPORT_PAIRS",
+        )
+        or _env_optional_positive_int("NVARC_MAX_SUPPORT_PAIRS"),
         "nvarc_notebook_max_inference_prompt_tokens": _env_optional_positive_int(
             "NVARC_MAX_INFERENCE_PROMPT_TOKENS",
             None,

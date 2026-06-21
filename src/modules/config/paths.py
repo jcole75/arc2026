@@ -72,12 +72,34 @@ def _kaggle_candidates_for_competition(slug: str, relative_path: str) -> list[st
     ]
 
 
+ARC_CHALLENGE_FILENAMES = (
+    "arc-agi_evaluation_challenges.json",
+    "challenges.json",
+    "arc-agi_test_challenges.json",
+    "arc-agi_training_challenges.json",
+)
+
+
 def resolve_kaggle_input_path(path: str) -> str:
     if not path.startswith("/kaggle/input/") or os.path.exists(path):
         return path
     rel = path.removeprefix("/kaggle/input/")
     if "/" not in rel:
         return path
+    if rel.startswith("datasets/"):
+        dataset_rel = rel.removeprefix("datasets/")
+        parts = dataset_rel.split("/", 2)
+        if len(parts) >= 2:
+            _owner, slug = parts[:2]
+            suffix = parts[2] if len(parts) > 2 else ""
+            candidates = [
+                f"/kaggle/input/{slug}/{suffix}".rstrip("/"),
+                path,
+            ]
+            for candidate in candidates:
+                if os.path.exists(candidate):
+                    return candidate
+            return candidates[0]
     slug, suffix = rel.split("/", 1)
     candidates = [
         f"/kaggle/input/competitions/{slug}/{suffix}",
@@ -87,6 +109,26 @@ def resolve_kaggle_input_path(path: str) -> str:
         if os.path.exists(candidate):
             return candidate
     return path
+
+
+def resolve_arc_challenges_path(path: str) -> str:
+    """Resolve a file or mounted dataset directory to an ARC challenges JSON."""
+    resolved = resolve_kaggle_input_path(str(path).strip())
+    if not resolved:
+        return resolved
+    if resolved.endswith(".json"):
+        return resolved
+
+    base = Path(resolved)
+    candidates = [base / filename for filename in ARC_CHALLENGE_FILENAMES]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+
+    # Kaggle paths may not exist during local export/tests. Return the expected
+    # mounted challenge file rather than the bare directory so downstream
+    # solution-path derivation still works once the dataset is attached.
+    return str(candidates[0])
 
 
 def get_data_path() -> str:
@@ -102,7 +144,7 @@ def get_data_path() -> str:
     for key in ("ARC_DATA_PATH", "DATA_PATH"):
         env_path = _get_env_value(key)
         if env_path:
-            return resolve_kaggle_input_path(env_path)
+            return resolve_arc_challenges_path(env_path)
 
     # 2) Kaggle paths (only if they exist; harmless on local)
     kaggle_candidates = []

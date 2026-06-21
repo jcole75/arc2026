@@ -126,6 +126,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "optimizer": _env_str("T5GEMMA2_1B_OPTIMIZER", "adamw"),
         "lr_scheduler_type": _env_str("T5GEMMA2_1B_LR_SCHEDULER_TYPE", "linear"),
         "num_train_epochs": 1,
+        "max_steps": _env_int("T5GEMMA2_1B_MAX_STEPS", -1),
         "train_batch_size": _env_int("T5GEMMA2_1B_TRAIN_BATCH_SIZE", 2),
         "per_device_train_batch_size": _env_int("T5GEMMA2_1B_TRAIN_BATCH_SIZE", 2),
         "gradient_accumulation_steps": _env_int("T5GEMMA2_1B_GRADIENT_ACCUMULATION_STEPS", 8),
@@ -169,8 +170,13 @@ MODEL_CONFIG: dict[str, Any] = {
                 "mindware/nvarc-augmented-rebuilt-v2-balanced",
             ),
             "split": "train",
-            "arc_source": "nvarc_messages",
+            "arc_source": _env_str("T5GEMMA2_1B_NVARC_HF_ARC_SOURCE", "nvarc_messages"),
             "non_arc_fraction": 0.0,
+            "arc_json": {
+                "prompt_format": _env_str("T5GEMMA2_1B_NVARC_HF_ARC_JSON_PROMPT_FORMAT", "digits_holdout"),
+                "apply_augs": _env_bool("T5GEMMA2_1B_NVARC_HF_ARC_JSON_APPLY_AUGS", False),
+                "variants_per_task": _env_int("T5GEMMA2_1B_NVARC_HF_ARC_JSON_VARIANTS_PER_TASK", 1),
+            },
             "support_pair_mode": _env_str(
                 "T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_PAIR_MODE",
                 "original",
@@ -209,8 +215,19 @@ MODEL_CONFIG: dict[str, Any] = {
             ),
         },
         "early_stopping": {
-            "enabled": False,
-            "accuracy_pct_target": 100.0,
+            "enabled": _env_bool("T5GEMMA2_1B_EARLY_STOP_ENABLED", False),
+            "accuracy_pct_target": _env_float(
+                "T5GEMMA2_1B_EARLY_STOP_ACCURACY",
+                _env_float("T5GEMMA2_1B_EARLY_STOP_THRESHOLD", 100.0),
+            ),
+            "patience": _env_int("T5GEMMA2_1B_EARLY_STOP_PATIENCE", 1),
+            "warmup_steps": _env_int("T5GEMMA2_1B_EARLY_STOP_WARMUP_STEPS", 0),
+            "train_until_stop": _env_bool(
+                "T5GEMMA2_1B_EARLY_STOP_TRAIN_UNTIL_STOP",
+                _env_bool("T5GEMMA2_1B_TRAIN_UNTIL_EARLY_STOP", False),
+            ),
+            "max_steps": _env_int("T5GEMMA2_1B_EARLY_STOP_MAX_STEPS", 0),
+            "max_epochs": _env_int("T5GEMMA2_1B_EARLY_STOP_MAX_EPOCHS", 20),
         },
     },
     "inference": {
