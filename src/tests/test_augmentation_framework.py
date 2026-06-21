@@ -36,7 +36,7 @@ def test_augmentation_framework():
         task = train_data[task_key]
 
         # Generate TTT augmentations
-        ttt_augs, ttt_decoders = get_n_augs_flexible(task, 2, "ttt")
+        ttt_augs, ttt_decoders, _ = get_n_augs_flexible(task, 2, "ttt")
         print(f"  Generated {len(ttt_augs)} TTT augmentations")
 
         if ttt_augs:
@@ -58,7 +58,7 @@ def test_augmentation_framework():
         task = train_data[task_key]
 
         # Generate inference augmentations
-        inf_augs, inf_decoders = get_n_augs_flexible(task, 3, "inference")
+        inf_augs, inf_decoders, _ = get_n_augs_flexible(task, 3, "inference")
         print(f"  Generated {len(inf_augs)} inference augmentations")
 
         if inf_augs:
@@ -151,7 +151,7 @@ def test_backward_compatibility():
 
         # Test new function with same task
         try:
-            new_augs, new_decoders = get_n_augs_flexible(task, 2, "inference")
+            new_augs, new_decoders, _ = get_n_augs_flexible(task, 2, "inference")
             print(f"✓ New get_n_augs_flexible works: {len(new_augs)} augmentations")
         except Exception as e:
             print(f"✗ New get_n_augs_flexible failed: {e}")

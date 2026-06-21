@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 
 from src.modules.data_loader import load_data
 
@@ -24,3 +25,25 @@ def test_load_data_accepts_full_task_keys():
     loaded = load_data(str(data_path), task_ids=["025d127b_0"])
 
     assert list(loaded.keys()) == ["025d127b_0"]
+
+
+def test_load_data_base_task_id_expands_all_test_items(tmp_path):
+    data_path = tmp_path / "challenges.json"
+    data_path.write_text(
+        json.dumps(
+            {
+                "multi": {
+                    "train": [{"input": [[1]], "output": [[2]]}],
+                    "test": [{"input": [[3]]}, {"input": [[4]]}, {"input": [[5]]}],
+                },
+                "single": {
+                    "train": [{"input": [[6]], "output": [[7]]}],
+                    "test": [{"input": [[8]]}],
+                },
+            }
+        )
+    )
+
+    loaded = load_data(str(data_path), task_ids=["multi"])
+
+    assert list(loaded.keys()) == ["multi_0", "multi_1", "multi_2"]

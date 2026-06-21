@@ -106,3 +106,41 @@ def test_build_task_coverage_details_classifies_drop_stages_and_keeps_samples():
     assert details["task_4"]["stage"] == "no_notebook_decoded_output"
     assert details["task_4"]["notebook_written_prediction_files"] == 2
     assert details["task_4"]["notebook_decoded_prediction_groups"] == 0
+
+
+def test_build_task_coverage_details_reports_item_timeouts():
+    loaded_task_keys = ["task_1_0", "task_2_0"]
+    aggregated_predictions = {"task_1_0": [[[1]]], "task_2_0": []}
+    task_postprocess_debug = {
+        "task_2_0": {
+            "challenge_id": "task_2",
+            "raw_outputs": 0,
+            "parsed_outputs": 0,
+            "valid_outputs": 0,
+            "notebook_timed_out": True,
+            "timeout_reason": "puzzle_timeout",
+            "timeout_elapsed_seconds": 1204.5,
+        }
+    }
+    scoring_result = {
+        "task_results": [
+            {"task_id": "task_1", "attempted": True, "top1_score": 1.0, "top2_score": 1.0, "top_max_score": 1.0},
+            {"task_id": "task_2", "attempted": False, "top1_score": 0.0, "top2_score": 0.0, "top_max_score": 0.0},
+        ],
+        "item_results": [
+            {"task_id": "task_1", "item_index": 0, "attempted": True},
+            {"task_id": "task_2", "item_index": 0, "attempted": False},
+        ],
+    }
+
+    coverage = _build_task_coverage_details(
+        loaded_task_keys,
+        aggregated_predictions,
+        task_postprocess_debug,
+        scoring_result,
+    )
+
+    assert coverage["unattempted_item_reason_summary"] == {"timed_out": 1}
+    assert coverage["timed_out_item_ids"] == ["task_2_0"]
+    assert coverage["per_item"]["task_2_0"]["stage"] == "timed_out"
+    assert coverage["per_item"]["task_2_0"]["timeout_reason"] == "puzzle_timeout"

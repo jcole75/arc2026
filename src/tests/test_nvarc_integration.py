@@ -266,7 +266,9 @@ def test_nvarc_model_config_enables_unsloth_backend(monkeypatch):
 
 
 def test_nvarc_model_config_defaults_to_notebook_runner(monkeypatch):
+    import src.modules.config.env as env_mod
     monkeypatch.delenv("NVARC_USE_NOTEBOOK_RUNNER", raising=False)
+    monkeypatch.delitem(env_mod._ENV, "NVARC_USE_NOTEBOOK_RUNNER", raising=False)
 
     module = importlib.import_module("src.modules.config.model_configs.nvarc_qwen3_4b")
     module = importlib.reload(module)
@@ -296,6 +298,7 @@ def test_resolve_notebook_runner_settings():
         airv_enabled=True,
         self_ensemble_runs=1,
         task_group_size=None,
+        group_itemized_test_items=False,
         model_averaging=False,
         ensemble={},
         scaling_enabled_for_model=False,
@@ -336,9 +339,9 @@ def test_nvarc_model_config_defaults_match_best_single_task_sweep(monkeypatch):
     general_cfg = module.MODEL_CONFIG["general"]
     training_cfg = module.MODEL_CONFIG["training"]
     assert general_cfg["enable_embed_lora"] is False
-    assert training_cfg["task_group_size"] == 1
+    assert training_cfg["task_group_size"] == 0
     assert training_cfg["learning_rate"] == 5e-6
-    assert training_cfg["gradient_checkpointing"] is True
+    assert training_cfg["gradient_checkpointing"] is False
     assert training_cfg["use_bf16"] is False
     assert training_cfg["lora"]["r"] == 64
     assert training_cfg["lora"]["alpha"] == 128.0
@@ -525,7 +528,7 @@ def test_seq2seq_model_config_can_enable_unsloth_backend(monkeypatch):
 
 
 def test_seq2seq_model_config_can_enable_notebook_runner(monkeypatch):
-    monkeypatch.setenv("NVARC_USE_NOTEBOOK_RUNNER", "true")
+    monkeypatch.setenv("CODET5_USE_NOTEBOOK_RUNNER", "true")
 
     module = importlib.import_module("src.modules.config.model_configs.codet5_small")
     module = importlib.reload(module)
@@ -1291,10 +1294,12 @@ def test_nvarc_qwen_single_task_joint_grid_search_sets_up_curated_profiles(monke
 
     module.setup_grid(
         SimpleNamespace(
-            train_augs=8,
+            train_augs="8",
             eval_augs=2,
             max_seq_length=4096,
             max_combinations=None,
+            learning_rates="5e-6,8e-6",
+            gradient_accumulation_steps="1",
         )
     )
     combos = module.CFG.expand_model_configurations(module.CFG.MODEL_SETTINGS)
@@ -1308,9 +1313,15 @@ def test_nvarc_qwen_single_task_joint_grid_search_sets_up_curated_profiles(monke
     assert training_cfg["task_group_size"] == 1
     assert training_cfg["gradient_checkpointing"] is True
     assert training_cfg["use_bf16"] is False
-    assert training_cfg["lora"]["r"] == [64, 64, 64, 64, 128, 128, 128, 128]
-    assert training_cfg["lora"]["alpha"] == [128.0, 128.0, 128.0, 128.0, 64.0, 64.0, 64.0, 64.0]
-    assert len(combos) == len(module.JOINT_PROFILES)
+    assert training_cfg["lora"]["r"] == [64, 64, 64, 64, 64, 64, 64, 64]
+    assert training_cfg["lora"]["alpha"] == [128.0, 128.0, 128.0, 128.0, 128.0, 128.0, 128.0, 128.0]
+    
+    profiles = module._build_joint_profiles(
+        learning_rates=[5e-6, 8e-6],
+        train_augs=[8],
+        gradient_accumulation_steps=[1],
+    )
+    assert len(combos) == len(profiles)
 
     params = [combo["parameters_used"] for combo in combos]
     assert {
@@ -1329,12 +1340,12 @@ def test_nvarc_qwen_single_task_joint_grid_search_sets_up_curated_profiles(monke
         (5e-6, 64, 128.0, 0.20, 2, "score_full_probmul_3", True),
         (5e-6, 64, 128.0, 0.25, 2, "score_full_probmul_3", True),
         (5e-6, 64, 128.0, 0.15, 3, "score_beam_only_probmul_3", False),
-        (8e-6, 128, 64.0, 0.25, 2, "score_kgmon", True),
-        (8e-6, 128, 64.0, 0.20, 2, "score_full_probmul_3", True),
-        (8e-6, 128, 64.0, 0.25, 2, "score_full_probmul_3", True),
-        (8e-6, 128, 64.0, 0.15, 3, "score_beam_only_probmul_3", False),
+        (8e-6, 64, 128.0, 0.25, 2, "score_kgmon", True),
+        (8e-6, 64, 128.0, 0.20, 2, "score_full_probmul_3", True),
+        (8e-6, 64, 128.0, 0.25, 2, "score_full_probmul_3", True),
+        (8e-6, 64, 128.0, 0.15, 3, "score_beam_only_probmul_3", False),
     }
-    assert inference_cfg["nvarc_notebook_num_guesses"] == [2, 2, 2, 3, 2, 2, 2, 3]
+    assert inference_cfg["nvarc_notebook_num_guesses"] == [2, 2, 2, 2, 2, 2, 3, 3]
 
 
 def test_nvarc_qwen_single_task_joint_grid_search_detects_prior_inference_sweep_combo(tmp_path):
@@ -1359,9 +1370,14 @@ def test_nvarc_qwen_single_task_joint_grid_search_detects_prior_inference_sweep_
         )
     )
 
-    duplicates = module.find_duplicate_profiles(module.JOINT_PROFILES, report_dir)
+    profiles = module._build_joint_profiles(
+        learning_rates=[5e-6, 8e-6],
+        train_augs=[8, 4],
+        gradient_accumulation_steps=[1],
+    )
+    duplicates = module.find_duplicate_profiles(profiles, report_dir)
 
-    assert duplicates == {("5e-06", 64, "128", "0.25", 2, "score_kgmon", True): ["nvarc_qwen_single_task_inference_grid_search_report_prior.json"]}
+    assert duplicates == {("5e-06", 64, "128", 1, "0.25", 2, "score_kgmon", True, 8): ["nvarc_qwen_single_task_inference_grid_search_report_prior.json"]}
 
 
 def test_nvarc_qwen_single_task_joint_grid_search_select_profiles_skips_seen_combo(tmp_path):
@@ -1393,13 +1409,22 @@ def test_nvarc_qwen_single_task_joint_grid_search_select_profiles_skips_seen_com
             resume_report=[],
             reports_dir=report_dir,
             allow_repeats=False,
+            learning_rates="5e-6,8e-6",
+            train_augs="8,4",
+            gradient_accumulation_steps="1",
         )
+    )
+
+    all_profiles = module._build_joint_profiles(
+        learning_rates=[5e-6, 8e-6],
+        train_augs=[8, 4],
+        gradient_accumulation_steps=[1],
     )
 
     assert completed == {}
     assert resume_artifacts == []
-    assert duplicates == {("5e-06", 64, "128", "0.25", 2, "score_kgmon", True): [report_path.name]}
-    assert len(profiles) == len(module.JOINT_PROFILES) - 1
+    assert duplicates == {("5e-06", 64, "128", 1, "0.25", 2, "score_kgmon", True, 8): [report_path.name]}
+    assert len(profiles) == len(all_profiles) - 1
     assert all(profile["name"] != "r64_lr5e-6_kgmon_p025_g2" for profile in profiles)
 
 
@@ -1478,12 +1503,16 @@ def test_external_nvarc_arc_solver_resolves_input_device_from_active_embedding_a
     monkeypatch.setitem(
         sys.modules,
         "transformers",
-        SimpleNamespace(DataCollatorForLanguageModeling=DummyCollator),
+        SimpleNamespace(
+            DataCollatorForLanguageModeling=DummyCollator,
+            TrainerCallback=type("TrainerCallback", (), {}),
+        ),
     )
     monkeypatch.setitem(
         sys.modules,
         "peft",
         SimpleNamespace(
+            PeftModel=type("PeftModel", (), {}),
             get_peft_model_state_dict=lambda *args, **kwargs: {},
             set_peft_model_state_dict=lambda *args, **kwargs: None,
         ),
@@ -1772,7 +1801,9 @@ def test_seq2seq_notebook_runner_combines_selected_tasks_into_single_scope(monke
         "transformers",
         SimpleNamespace(
             AutoTokenizer=FakeTokenizer,
+            PreTrainedTokenizerFast=FakeTokenizer,
             AutoModelForSeq2SeqLM=FakeModel,
+            AutoConfig=FakeModel,
         ),
     )
     monkeypatch.setattr(
@@ -1935,7 +1966,9 @@ def test_seq2seq_notebook_runner_honors_target_total_caps(monkeypatch, tmp_path)
         "transformers",
         SimpleNamespace(
             AutoTokenizer=FakeTokenizer,
+            PreTrainedTokenizerFast=FakeTokenizer,
             AutoModelForSeq2SeqLM=FakeModel,
+            AutoConfig=FakeModel,
         ),
     )
     monkeypatch.setattr(
@@ -2010,8 +2043,8 @@ def test_causal_notebook_runner_combines_selected_tasks_into_single_scope(monkey
     torch_module = __import__("torch")
 
     class FakeTokenizer:
-        def encode(self, text):
-            return [1, 2, 3]
+        def encode(self, text, *args, **kwargs):
+            return [1]
 
     class FakeModel:
         def to(self, device):
@@ -2145,6 +2178,7 @@ def test_causal_notebook_runner_combines_selected_tasks_into_single_scope(monkey
         QwenFormatter=FakeFormatter,
     )
     fake_arc_solver = SimpleNamespace(
+        _resolve_input_device=lambda model: torch.device("cpu"),
         FastLanguageModel=SimpleNamespace(
             from_pretrained=lambda **kwargs: (FakeModel(), FakeTokenizer()),
             get_peft_model=fake_get_peft_model,
@@ -2175,7 +2209,11 @@ def test_causal_notebook_runner_combines_selected_tasks_into_single_scope(monkey
             "task_2": {"train": [{"input": [[3]], "output": [[3]]}], "test": [{"input": [[4]]}]},
         },
         selected_keys=["task_1", "task_2"],
-        settings={"general": {"model_type": "causal_lm"}},
+        settings={
+            "general": {"model_type": "causal_lm"},
+            "training": {"nvarc_notebook_ttt_dataset_mode": "leave_one_out"},
+            "inference": {"nvarc_notebook_unsloth_generation_mode": "dfs"},
+        },
         run_id="testrun",
         run_num=0,
         end_time=10**12,
@@ -2205,8 +2243,8 @@ def test_causal_notebook_runner_honors_target_total_caps(monkeypatch, tmp_path):
     torch_module = __import__("torch")
 
     class FakeTokenizer:
-        def encode(self, text):
-            return [1, 2, 3]
+        def encode(self, text, *args, **kwargs):
+            return [1]
 
     class FakeModel:
         def to(self, device):
@@ -2303,6 +2341,7 @@ def test_causal_notebook_runner_honors_target_total_caps(monkeypatch, tmp_path):
         QwenFormatter=FakeFormatter,
     )
     fake_arc_solver = SimpleNamespace(
+        _resolve_input_device=lambda model: torch.device("cpu"),
         FastLanguageModel=SimpleNamespace(
             from_pretrained=lambda **kwargs: (FakeModel(), FakeTokenizer()),
             get_peft_model=lambda model, **kwargs: model,
@@ -2337,6 +2376,7 @@ def test_causal_notebook_runner_honors_target_total_caps(monkeypatch, tmp_path):
             "inference": {
                 "target_total_inference_items": 1,
                 "nvarc_notebook_rerank_enabled": False,
+                "nvarc_notebook_unsloth_generation_mode": "dfs",
             },
         },
         run_id="testrun",
@@ -2358,8 +2398,8 @@ def test_causal_notebook_runner_can_use_vllm_backend_for_global_inference(monkey
     class FakeTokenizer:
         eos_token_id = 15
 
-        def encode(self, text):
-            return [1, 2, 3]
+        def encode(self, text, *args, **kwargs):
+            return [1]
 
     class FakeModel:
         def to(self, device):
@@ -2487,6 +2527,7 @@ def test_causal_notebook_runner_can_use_vllm_backend_for_global_inference(monkey
         QwenFormatter=FakeFormatter,
     )
     fake_arc_solver = SimpleNamespace(
+        _resolve_input_device=lambda model: torch.device("cpu"),
         FastLanguageModel=SimpleNamespace(
             get_peft_model=lambda model, **kwargs: model,
             for_training=lambda model: model,
@@ -2533,8 +2574,8 @@ def test_causal_notebook_runner_inference_only_skips_ttt(monkeypatch, tmp_path):
     class FakeTokenizer:
         eos_token_id = 15
 
-        def encode(self, text):
-            return [1, 2, 3]
+        def encode(self, text, *args, **kwargs):
+            return [1]
 
     class FakeModel:
         def save_pretrained(self, path):
@@ -2632,6 +2673,7 @@ def test_causal_notebook_runner_inference_only_skips_ttt(monkeypatch, tmp_path):
         QwenFormatter=FakeFormatter,
     )
     fake_arc_solver = SimpleNamespace(
+        _resolve_input_device=lambda model: torch.device("cpu"),
         FastLanguageModel=SimpleNamespace(
             for_inference=lambda model: model,
         ),
@@ -2676,6 +2718,9 @@ def test_causal_notebook_runner_vllm_can_skip_notebook_rerank(monkeypatch, tmp_p
 
         def decode(self, token_ids):
             return "12\n34"
+
+        def encode(self, text, *args, **kwargs):
+            return [15]
 
     class FakeModel:
         def __init__(self):
@@ -2790,6 +2835,7 @@ def test_causal_notebook_runner_vllm_can_skip_notebook_rerank(monkeypatch, tmp_p
         QwenFormatter=FakeFormatter,
     )
     fake_arc_solver = SimpleNamespace(
+        _resolve_input_device=lambda model: torch.device("cpu"),
         FastLanguageModel=SimpleNamespace(
             get_peft_model=lambda model, **kwargs: model,
             for_training=lambda model: model,
@@ -3285,7 +3331,9 @@ def test_seq2seq_notebook_runner_keeps_timeout_for_group_size_one(monkeypatch, t
         "transformers",
         SimpleNamespace(
             AutoTokenizer=FakeTokenizer,
+            PreTrainedTokenizerFast=FakeTokenizer,
             AutoModelForSeq2SeqLM=FakeModel,
+            AutoConfig=FakeModel,
         ),
     )
     monkeypatch.setattr(
@@ -3441,7 +3489,19 @@ def test_nvarc_inference_keeps_adapter_unmerged_with_unsloth(monkeypatch):
     assert loader._using_unsloth is True
 
 
-def test_nvarc_notebook_runner_preserves_partial_predictions_on_timeout(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("worker_error", "expected_timed_out"),
+    [
+        (TimeoutError("simulated timeout"), True),
+        (RuntimeError("CUDA out of memory. simulated oom"), False),
+    ],
+)
+def test_nvarc_notebook_runner_preserves_partial_predictions_on_worker_error(
+    monkeypatch,
+    tmp_path,
+    worker_error,
+    expected_timed_out,
+):
     class FakeDataset:
         def __init__(self, keys):
             self.keys = list(keys)
@@ -3491,7 +3551,7 @@ def test_nvarc_notebook_runner_preserves_partial_predictions_on_timeout(monkeypa
         ]
         with bz2.BZ2File(output_dir / "task_1_0", "wb") as fh:
             pickle.dump(payload, fh)
-        raise TimeoutError("simulated timeout")
+        raise worker_error
 
     import os
     import src.modules.nvarc_notebook_runner as runner
@@ -3518,9 +3578,9 @@ def test_nvarc_notebook_runner_preserves_partial_predictions_on_timeout(monkeypa
         end_time=10**12,
     )
 
-    assert "task_1" in raw_pred
-    assert raw_pred["task_1"][0]["texts"][0] == "12\n34"
-    assert metrics["nvarc_notebook_runner"]["timed_out"] is True
+    assert "task_1_0" in raw_pred
+    assert raw_pred["task_1_0"][0]["texts"][0] == "12\n34"
+    assert metrics["nvarc_notebook_runner"]["timed_out"] is expected_timed_out
     assert metrics["nvarc_notebook_runner"]["partial_predictions_preserved"] is True
 
 

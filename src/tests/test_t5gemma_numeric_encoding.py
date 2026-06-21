@@ -190,14 +190,50 @@ def test_t5gemma2_1b_numericchars_config():
     assert inference["force_single_char_decoding"] is True
 
 
+def test_t5gemma_9b2b_ul2_it_numericchars_config(monkeypatch):
+    import importlib
+    import sys
+
+    module_names = [
+        "src.modules.config.model_configs.t5gemma_9b2b_ul2_it_numericchars_nvarc",
+        "src.modules.config.model_configs.t5gemma2_1b_numericchars_nvarc",
+    ]
+    for module_name in module_names:
+        sys.modules.pop(module_name, None)
+
+    monkeypatch.setenv(
+        "T5GEMMA_9B2B_NUMERICCHARS_MODEL_PATH",
+        "/tmp/t5gemma-9b-2b-ul2-it-numericchars",
+    )
+    monkeypatch.setenv("T5GEMMA_9B2B_LOAD_IN_4BIT", "true")
+    monkeypatch.setenv("T5GEMMA_9B2B_TRAIN_EMBEDDINGS_AND_LM_HEAD", "false")
+    monkeypatch.setenv("T5GEMMA_9B2B_LORA_MODULES_TO_SAVE", "")
+
+    module = importlib.import_module(
+        "src.modules.config.model_configs.t5gemma_9b2b_ul2_it_numericchars_nvarc"
+    )
+    general = module.MODEL_CONFIG["general"]
+    training = module.MODEL_CONFIG["training"]
+
+    assert module.MODEL_PATH == "/tmp/t5gemma-9b-2b-ul2-it-numericchars"
+    assert general["model_variant"] == "t5gemma_9b2b_ul2_it_numericchars"
+    assert general["prompt_format"] == "digits_holdout"
+    assert general["bitsandbytes"]["load_in_4bit"] is True
+    assert training["lora"]["modules_to_save"] == []
+
+
 def test_retie_embeddings_preserves_t5gemma2_untied_checkpoint():
     import torch
     from transformers import AutoModelForSeq2SeqLM
 
+    from src.modules.t5gemma_dropvision import apply_t5gemma2_dropvision_patch
     from src.modules.training_worker import _retie_embeddings
 
+    model_name = "mindware/t5gemma2-1b-1b-custom-numericchars-dropvision"
+    apply_t5gemma2_dropvision_patch(model_name)
+
     model = AutoModelForSeq2SeqLM.from_pretrained(
-        "mindware/t5gemma2-1b-1b-custom-numericchars-dropvision",
+        model_name,
         trust_remote_code=True,
         device_map="cpu",
         dtype=torch.bfloat16,

@@ -162,6 +162,7 @@ def test_combine_pipeline_multi_candidate_decoding():
             per_run_store={},
             per_model_store={},
             aggregated_store={},
+            task_postprocess_debug={},
             model_idx=0,
             run_idx=0,
             enable_self_ensemble=False,

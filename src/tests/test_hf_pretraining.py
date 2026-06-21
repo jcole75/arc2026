@@ -66,6 +66,30 @@ def test_hf_pretraining_arc_json_with_simple_augs():
     assert all(rec.get("metadata", {}).get("apply_augs") for rec in records)
 
 
+def test_hf_pretraining_arc_json_digits_holdout_prompt():
+    cfg = {
+        "enabled": True,
+        "dataset_name": "json",
+        "split": "train",
+        "arc_source": "arc_json",
+        "non_arc_fraction": 0.0,
+        "streaming": False,
+        "arc_json": {
+            "dataset_name": "json",
+            "data_files": {"train": _fixture("arc_tasks.jsonl")},
+            "apply_augs": False,
+            "prompt_format": "digits_holdout",
+        },
+    }
+    records, meta = load_hf_pretraining_records(cfg, record_limit=1, rng=random.Random(0))
+    assert len(records) == 1
+    assert meta["partition_counts"]["arc_json"] == 1
+    assert "solve: train" not in records[0]["prompt"]
+    assert records[0]["prompt"].endswith("=")
+    assert ";" in records[0]["prompt"]
+    assert records[0]["correct_answer"].strip()
+
+
 def test_hf_pretraining_mindsai_and_non_arc_mix():
     cfg = {
         "enabled": True,

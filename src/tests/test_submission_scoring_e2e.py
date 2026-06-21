@@ -244,6 +244,76 @@ def test_real_arc_agi2_empty_submission_has_one_row_per_test_pair(tmp_path):
     assert scored["overall_stats"]["official_total_items"] == 172
 
 
+def test_submission_oversized_grid_policy_defaults_to_clamp(tmp_path, monkeypatch):
+    challenges_path, solutions_path, _challenges, _solutions = _toy_arc_agi2_fixture(tmp_path)
+    monkeypatch.delenv("ARC_SUBMISSION_OVERSIZE_GRID_POLICY", raising=False)
+    monkeypatch.delenv("SUBMISSION_OVERSIZE_GRID_POLICY", raising=False)
+
+    oversized = [[1 for _ in range(31)] for _ in range(31)]
+    submission_path = tmp_path / "submission_clamp.json"
+    all_task_keys = ["alpha_0", "beta_0", "beta_1", "gamma_0", "gamma_1", "gamma_2"]
+    submission, metadata = make_submission_with_vote_metadata(
+        {"alpha_0": [oversized, [[2]]]},
+        all_task_keys,
+        str(submission_path),
+    )
+
+    attempt_1 = submission["alpha"][0]["attempt_1"]
+    assert len(attempt_1) == 30
+    assert all(len(row) == 30 for row in attempt_1)
+    assert metadata["alpha_0"]["total_predictions"] == 2
+
+    scored = score_submission(
+        str(submission_path),
+        str(solutions_path),
+        all_task_keys,
+        vote_metadata=metadata,
+        challenges_path=str(challenges_path),
+    )
+    assert scored["submission_validation"]["valid"] is True
+
+
+def test_submission_oversized_grid_policy_can_allow_invalid_grid(tmp_path):
+    challenges_path, solutions_path, _challenges, _solutions = _toy_arc_agi2_fixture(tmp_path)
+    oversized = [[1 for _ in range(31)] for _ in range(31)]
+    submission_path = tmp_path / "submission_allow.json"
+
+    submission = make_submission(
+        {"alpha_0": [oversized, [[2]]]},
+        ["alpha_0"],
+        str(submission_path),
+        oversize_grid_policy="allow",
+    )
+
+    assert len(submission["alpha"][0]["attempt_1"]) == 31
+    scored = score_submission(
+        str(submission_path),
+        str(solutions_path),
+        ["alpha_0"],
+        challenges_path=str(challenges_path),
+    )
+    assert scored["submission_validation"]["valid"] is False
+    assert any("grid exceeds 30x30" in err for err in scored["submission_validation"]["errors"])
+
+
+def test_submission_oversized_grid_policy_can_drop_candidates(tmp_path):
+    oversized = [[1 for _ in range(31)] for _ in range(31)]
+    submission_path = tmp_path / "submission_drop.json"
+
+    submission, metadata = make_submission_with_vote_metadata(
+        {"alpha_0": [oversized, oversized, [[2]], [[3]]]},
+        ["alpha_0"],
+        str(submission_path),
+        oversize_grid_policy="drop",
+    )
+
+    row = submission["alpha"][0]
+    assert row["attempt_1"] == [[2]]
+    assert row["attempt_2"] == [[3]]
+    assert metadata["alpha_0"]["total_predictions"] == 2
+    assert metadata["alpha_0"]["selected_unique_grids"] == [[[2]], [[3]]]
+
+
 def test_consensus_submission_preserves_multi_test_item_rows(tmp_path):
     challenges_path, solutions_path, _challenges, _solutions = _toy_arc_agi2_fixture(tmp_path)
 

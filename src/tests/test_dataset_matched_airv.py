@@ -113,6 +113,65 @@ def test_matched_airv_strict_mode_does_not_invent_augmentations_without_ttt(monk
     assert inference_data["task_a"]["decs"] == []
 
 
+def test_matched_airv_reuses_challenge_specs_for_itemized_sibling_keys(monkeypatch, capsys):
+    from src.modules import augmentation_framework
+    from src.modules import config
+    from src.modules import dataset_generator
+
+    aug_config = copy.deepcopy(config.AUGMENTATION_CONFIG)
+    for aug in aug_config.values():
+        if isinstance(aug, dict):
+            aug["enabled"] = False
+    aug_config["geometric_color"] = {
+        "enabled": True,
+        "reversible": True,
+        "use_for_ttt": True,
+        "use_for_inference": True,
+        "weight": 1.0,
+    }
+    monkeypatch.setattr(config, "AUGMENTATION_CONFIG", aug_config)
+    monkeypatch.setattr(augmentation_framework, "AUGMENTATION_CONFIG", aug_config)
+
+    model_path = "matched-airv-itemized-sibling-test-model"
+    monkeypatch.setitem(
+        config.MODEL_SETTINGS,
+        model_path,
+        {
+            "general": {"prompt_format": "digits_holdout"},
+            "training": {"deduplicate_ttt_keys": True},
+            "inference": {
+                "match_ttt_augmentations": True,
+                "match_ttt_augmentations_fallback": "none",
+            },
+        },
+    )
+
+    task0 = _toy_task()
+    task1 = copy.deepcopy(_toy_task())
+    task1["test"] = [{"input": [[2, 0], [0, 2]]}]
+
+    _ttt_items, inference_data, _stats = dataset_generator.make_datasets(
+        {"task_a_0": task0, "task_a_1": task1},
+        ["task_a_0", "task_a_1"],
+        target_ttt=8,
+        target_inference=4,
+        model_path=model_path,
+        airv_enabled_for_model=True,
+        enable_token_filtering=False,
+    )
+
+    assert len(inference_data["task_a_0"]["tasks"]) == 2
+    assert len(inference_data["task_a_1"]["tasks"]) == 2
+    assert all(dec.get("matched_ttt_replay") for dec in inference_data["task_a_1"]["decs"])
+
+    log_output = capsys.readouterr().out
+    assert "covered 2/2 inference item(s)" in log_output
+    assert "representative item key(s)=1" in log_output
+    assert "parent-inherited item key(s)=1" in log_output
+    assert "direct task key" not in log_output
+    assert "sibling-covered" not in log_output
+
+
 def test_matched_airv_decoder_color_map_survives_json_serialization():
     from src.modules import dataset_generator
     from src.modules.transformations import apply_decoder_description
