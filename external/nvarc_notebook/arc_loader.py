@@ -236,11 +236,15 @@ class ArcDataset:
         query = formatter.fmt_query(self.queries[key]['test'])
         reply = formatter.fmt_reply(self.replies[key]) if key in self.replies else ''
         input_text = train + query
-        text = input_text + reply if reply else input_text
+        text = input_text + reply if reply else formatter.fmt_train(
+            self.queries[key]['train'],
+            last_is_challenge=True,
+        )
         overrides = self.text_overrides.get(key, {})
         if "input" in overrides:
             input_text = overrides["input"]
-            text = input_text + reply if reply else input_text
+            if reply:
+                text = input_text + reply
         if "text" in overrides:
             text = overrides["text"]
         return dict(key=key, train=train, query=query, reply=reply, input=input_text, text=text)

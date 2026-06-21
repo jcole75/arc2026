@@ -2,9 +2,11 @@ from unsloth import FastLanguageModel, UnslothTrainingArguments, UnslothTrainer
 from arc_loader import ArcDataset, QwenFormatter
 
 import gc
+import hashlib
 import os
 import io
 import json
+import re
 import sys
 import time
 import torch
@@ -450,16 +452,12 @@ def turbo_dfs(model, logits, max_new_tokens, max_score, scores, pos, cache, star
     return suffixes
 
 
-@torch.no_grad()
-def inference_turbo_dfs(model, prefix_tokens, max_new_tokens, max_score, end_time):
-    grouped_prefixes = defaultdict(list)
-    for batch_id, tokens in enumerate(prefix_tokens):
-        grouped_prefixes[len(tokens)].append((batch_id, tokens))
+def _is_oom_like(exc):
+    return isinstance(exc, torch.OutOfMemoryError) or "out of memory" in str(exc).lower()
 
-    result = []
-    for group in grouped_prefixes.values():
-        group_batch_ids = [batch_id for batch_id, _ in group]
-        group_tokens = [tokens for _, tokens in group]
+
+def _inference_turbo_dfs_group(model, group_batch_ids, group_tokens, max_new_tokens, max_score, end_time):
+    try:
         input_device = _resolve_input_device(model)
         input_ids = torch.tensor(group_tokens, device=input_device, dtype=torch.long)
         outputs = _forward_with_token_inputs(model, input_ids, use_cache=True)
@@ -474,9 +472,62 @@ def inference_turbo_dfs(model, prefix_tokens, max_new_tokens, max_score, end_tim
             start_time=time.time(),
             end_time=end_time,
         )
+        result = []
         for group_batch_id, beams in suffixes.items():
-            sorted_beams = sorted(beams, key=lambda x:x[0])
+            sorted_beams = sorted(beams, key=lambda x: x[0])
             result.append((group_batch_ids[group_batch_id], sorted_beams))
+        return result
+    except BaseException as exc:
+        if not _is_oom_like(exc) or len(group_tokens) <= 1:
+            raise
+        split_at = max(1, len(group_tokens) // 2)
+        print(
+            f"[NVARC notebook] DFS inference OOM at batch={len(group_tokens)}; retrying as "
+            f"{split_at}+{len(group_tokens) - split_at}",
+            flush=True,
+        )
+        gc.collect()
+        torch.cuda.empty_cache()
+        return (
+            _inference_turbo_dfs_group(
+                model,
+                group_batch_ids[:split_at],
+                group_tokens[:split_at],
+                max_new_tokens,
+                max_score,
+                end_time,
+            )
+            + _inference_turbo_dfs_group(
+                model,
+                group_batch_ids[split_at:],
+                group_tokens[split_at:],
+                max_new_tokens,
+                max_score,
+                end_time,
+            )
+        )
+
+
+@torch.no_grad()
+def inference_turbo_dfs(model, prefix_tokens, max_new_tokens, max_score, end_time):
+    grouped_prefixes = defaultdict(list)
+    for batch_id, tokens in enumerate(prefix_tokens):
+        grouped_prefixes[len(tokens)].append((batch_id, tokens))
+
+    result = []
+    for group in grouped_prefixes.values():
+        group_batch_ids = [batch_id for batch_id, _ in group]
+        group_tokens = [tokens for _, tokens in group]
+        result.extend(
+            _inference_turbo_dfs_group(
+                model,
+                group_batch_ids,
+                group_tokens,
+                max_new_tokens,
+                max_score,
+                end_time,
+            )
+        )
 
     result.sort(key=lambda x: x[0])
     return result
@@ -552,6 +603,109 @@ def env_optional_int(name, default=None):
         return default
     parsed = int(text)
     return parsed if parsed > 0 else default
+
+
+def make_unsloth_training_arguments(train_args):
+    args = dict(train_args)
+    dropped = []
+    while True:
+        try:
+            if dropped:
+                print(
+                    "[NVARC notebook] dropped unsupported UnslothTrainingArguments keys: "
+                    + ", ".join(dropped)
+                )
+            return UnslothTrainingArguments(**args)
+        except TypeError as exc:
+            match = re.search(r"unexpected keyword argument '([^']+)'", str(exc))
+            if not match:
+                raise
+            key = match.group(1)
+            if key not in args:
+                raise
+            dropped.append(key)
+            args.pop(key)
+
+
+def stable_seed(text: str, modulo: int = 1024**2) -> int:
+    return int(hashlib.md5(str(text).encode("utf-8")).hexdigest()[:8], 16) % modulo
+
+
+def calc_scores_batched(queries, answers, tokenizer, model, batch_size: int):
+    all_scores = []
+    batch_size = max(1, int(batch_size or 1))
+    for start in range(0, len(queries), batch_size):
+        all_scores.extend(calc_scores(queries[start:start + batch_size], answers[start:start + batch_size], tokenizer, model))
+    return all_scores
+
+
+def normalize_kgmon_rescoring_mode(value):
+    mode = str(value or "rescore").strip().lower()
+    if mode in {"full", "model", "models", "score", "scores"}:
+        return "rescore"
+    if mode in {"generation", "generated", "reuse_generation", "reuse_inference", "observed", "beam", "fast"}:
+        return "inference"
+    if mode in {"both", "all"}:
+        return "both"
+    if mode in {"inference", "beam_only"}:
+        return "inference"
+    return "rescore"
+
+
+def score_aug_for_grid(
+    grid_id,
+    beam_score,
+    model_scores_cache,
+    inference_score_bank,
+    *,
+    rerank_enabled: bool,
+    use_generation_score_rerank: bool,
+    kgmon_rescoring_mode: str,
+):
+    inference_scores = list(inference_score_bank.get(grid_id, [])) or [float(beam_score)]
+    if not rerank_enabled or use_generation_score_rerank:
+        return inference_scores
+    if kgmon_rescoring_mode == "inference":
+        return inference_scores
+    model_scores = list(model_scores_cache.get(grid_id, []))
+    if kgmon_rescoring_mode == "both":
+        return model_scores + inference_scores if model_scores else inference_scores
+    return model_scores if model_scores else inference_scores
+
+
+def materialize_decoded_entries(
+    entries,
+    model_scores_cache,
+    inference_score_bank,
+    *,
+    rerank_enabled: bool,
+    use_generation_score_rerank: bool,
+    kgmon_rescoring_mode: str,
+):
+    materialized = []
+    for entry in entries:
+        sample = {
+            "beam_score": entry["beam_score"],
+            "score_aug": score_aug_for_grid(
+                entry["_grid_id"],
+                entry["beam_score"],
+                model_scores_cache,
+                inference_score_bank,
+                rerank_enabled=rerank_enabled,
+                use_generation_score_rerank=use_generation_score_rerank,
+                kgmon_rescoring_mode=kgmon_rescoring_mode,
+            ),
+            "solution": entry["solution"],
+        }
+        materialized.append(sample)
+    return materialized
+
+
+def write_decoded_result(path, decoded_result):
+    tmp_path = f"{path}.tmp.{os.getpid()}"
+    with bz2.BZ2File(tmp_path, "w") as f:
+        pickle.dump(decoded_result, f)
+    os.replace(tmp_path, path)
 
 
 def normalize_ttt_dataset_mode(value):
@@ -632,6 +786,25 @@ def is_competition_rerun():
     return value in {"1", "true", "t", "yes", "y", "on"}
 
 
+def write_timeout_marker(dir_outputs: str, key: str, rank: int, elapsed_seconds: float, reason: str) -> None:
+    try:
+        marker_dir = os.path.join(os.path.dirname(dir_outputs), "timeout_markers")
+        os.makedirs(marker_dir, exist_ok=True)
+        safe_key = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(key))
+        with open(os.path.join(marker_dir, f"{safe_key}.json"), "w") as f:
+            json.dump(
+                {
+                    "task_key": str(key),
+                    "rank": int(rank),
+                    "elapsed_seconds": float(elapsed_seconds),
+                    "reason": str(reason),
+                },
+                f,
+            )
+    except Exception as exc:
+        print(f"[Rank {rank}] failed to write timeout marker for {key}: {exc}")
+
+
 def worker(rank, queue, end_time):
 
     rerun_mode = is_competition_rerun()
@@ -654,16 +827,24 @@ def worker(rank, queue, end_time):
     train_aug_count = env_int("NVARC_TRAIN_AUGS", 16)
     train_aug_exact_count = env_optional_int("NVARC_TRAIN_AUG_EXACT_COUNT", None)
     max_support_pairs = env_optional_int("NVARC_MAX_SUPPORT_PAIRS", None)
+    max_ttt_support_pairs = env_optional_int("NVARC_MAX_TTT_SUPPORT_PAIRS", max_support_pairs)
+    max_inference_support_pairs = env_optional_int("NVARC_MAX_INFERENCE_SUPPORT_PAIRS", max_support_pairs)
     max_ttt_prompt_tokens = env_optional_int("NVARC_MAX_TTT_PROMPT_TOKENS", None)
     max_inference_prompt_tokens = env_optional_int("NVARC_MAX_INFERENCE_PROMPT_TOKENS", None)
     eval_aug_count = env_int("NVARC_EVAL_AUGS", 2)
     dfs_batch_size = env_int("NVARC_NOTEBOOK_DFS_BATCH_SIZE", env_int("NVARC_EVAL_BATCH_SIZE", 4))
-    puzzle_timeout = env_int("NVARC_PUZZLE_TIMEOUT", 1200)
+    rescore_aug_count = env_int("RESCORE_AUG_PERMUTE_N", 1)
+    rescore_aug_exact_count = env_optional_int("RESCORE_AUG_EXACT_COUNT", None)
+    rescore_batch_size = env_int("RESCORE_BATCH_SIZE", env_int("NVARC_NOTEBOOK_RERANK_SCORE_BATCH_SIZE", 4))
+    kgmon_rescoring_mode = normalize_kgmon_rescoring_mode(
+        os.getenv("KGMON_RESCORING_MODE") or os.getenv("NVARC_NOTEBOOK_RERANK_SCORE_MODE") or "rescore"
+    )
+    puzzle_timeout = env_int("NVARC_PUZZLE_TIMEOUT", 1320)
     model_path = os.getenv("NVARC_MODEL_PATH", "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/transformers/bfloat16/1")
-    load_in_4bit = os.getenv("NVARC_LOAD_IN_4BIT", "1") == "1"
+    load_in_4bit = env_bool("NVARC_LOAD_IN_4BIT", True)
     trainable_fp32 = env_bool("NVARC_TRAINABLE_FP32", False)
-    use_gradient_checkpointing = os.getenv("NVARC_USE_GRADIENT_CHECKPOINTING", "1") == "1"
-    use_mixed_precision = os.getenv("NVARC_USE_MIXED_PRECISION", "0") == "1"
+    use_gradient_checkpointing = env_bool("NVARC_USE_GRADIENT_CHECKPOINTING", True)
+    use_mixed_precision = env_bool("NVARC_USE_MIXED_PRECISION", False)
     ttt_enabled = env_bool("NVARC_TTT_ENABLED", True)
     left_truncation = env_bool("NVARC_LEFT_TRUNCATION", env_bool("LEFT_TRUNCATION", False))
     attn_implementation_raw = os.getenv("NVARC_ATTN_IMPLEMENTATION", "").strip()
@@ -690,14 +871,19 @@ def worker(rank, queue, end_time):
         f"[Rank {rank}] device={device_name} capability={capability} bf16={use_bf16} mixed_precision={use_mixed_precision} "
         f"4bit={load_in_4bit} max_seq_length={max_seq_length} train_augs={train_aug_count} eval_augs={eval_aug_count} "
         f"max_support_pairs={max_support_pairs or 'none'} "
+        f"max_ttt_support_pairs={max_ttt_support_pairs or 'none'} "
+        f"max_inference_support_pairs={max_inference_support_pairs or 'none'} "
         f"max_ttt_prompt_tokens={max_ttt_prompt_tokens or 'none'} "
         f"max_inference_prompt_tokens={max_inference_prompt_tokens or 'none'} "
         f"dfs_batch_size={dfs_batch_size} "
+        f"puzzle_timeout={puzzle_timeout}s "
         f"lora_r={lora_r} lr={learning_rate} optim={optim_name} grad_ckpt={use_gradient_checkpointing} "
         f"trainable_fp32={trainable_fp32} ttt_enabled={ttt_enabled} "
         f"left_truncation={left_truncation} "
         f"ttt_max_steps={ttt_max_steps} loss_mode={ttt_loss_mode} ttt_mode={ttt_dataset_mode} "
         f"train_aug_exact_count={train_aug_exact_count or 'none'} "
+        f"kgmon_rescore={kgmon_rescoring_mode} rescore_aug_permute_n={rescore_aug_count} "
+        f"rescore_aug_exact_count={rescore_aug_exact_count or 'none'} "
         f"attn={attn_implementation or 'auto'} global_adapter={global_adapter_path or 'none'}"
     )
 
@@ -739,6 +925,8 @@ def worker(rank, queue, end_time):
         ddp_find_unused_parameters=False,
         dataloader_num_workers=0,
         gradient_checkpointing=use_gradient_checkpointing,
+        half_precision_backend="cpu_amp",
+        no_cuda=False,
     )
 
     model_kwargs = dict(
@@ -832,7 +1020,7 @@ def worker(rank, queue, end_time):
                 shfl_keys=True,
                 seed=1,
             )
-            train_ds = train_ds.limit_train_examples(max_support_pairs)
+            train_ds = train_ds.limit_train_examples(max_ttt_support_pairs)
             train_max_len = min(max_seq_length, max_ttt_prompt_tokens) if max_ttt_prompt_tokens else max_seq_length
             train_ds = train_ds.cut_to_len(
                 formatter=formatter,
@@ -843,7 +1031,8 @@ def worker(rank, queue, end_time):
             print(
                 f"[Rank {rank}] built {len(train_ds.keys)} supervised TTT examples for {key} "
                 f"(mode={ttt_dataset_mode}, train_aug_permute_n={train_aug_count}, "
-                f"exact_count={train_aug_exact_count or 'none'}, max_support_pairs={max_support_pairs or 'none'})"
+                f"exact_count={train_aug_exact_count or 'none'}, "
+                f"max_ttt_support_pairs={max_ttt_support_pairs or 'none'})"
             )
 
             with io.StringIO() as buf, redirect_stdout(buf), redirect_stderr(buf):
@@ -856,7 +1045,7 @@ def worker(rank, queue, end_time):
                     train_dataset=Dataset.from_list(train_ds.as_list(formatter)),
                     dataset_text_field="text",
                     max_seq_length=max_seq_length,
-                    args=UnslothTrainingArguments(**train_args),
+                    args=make_unsloth_training_arguments(train_args),
                 )
                 if hasattr(trainer, "add_callback"):
                     trainer.add_callback(
@@ -894,7 +1083,7 @@ def worker(rank, queue, end_time):
         puzzle_ds_multi = puzzle_ds.split_multi_replies()
 
         eval_ds = puzzle_ds_multi.augment(n=eval_aug_count, seed=2)
-        eval_ds = eval_ds.limit_train_examples(max_support_pairs)
+        eval_ds = eval_ds.limit_train_examples(max_inference_support_pairs)
         inference_max_len = max_seq_length - max_new_tokens
         if max_inference_prompt_tokens:
             inference_max_len = min(inference_max_len, max_inference_prompt_tokens)
@@ -940,20 +1129,25 @@ def worker(rank, queue, end_time):
         batches = merge_prompt_batches(batches, dfs_batch_size)
 
         with torch.inference_mode():
-                
-            known_scores = {}
+            model_scores_cache = {}
+            inference_score_bank = defaultdict(list)
+            decoded_entries_by_subkey = defaultdict(list)
             rerank_enabled = _rerank_enabled()
             use_generation_score_rerank = _use_generation_score_rerank()
             if not rerank_enabled:
                 print(f"[Rank {rank}] reranking disabled; using DFS beam scores")
             elif use_generation_score_rerank:
                 print(f"[Rank {rank}] using generation NLLs for KGmon reranking")
+            else:
+                print(f"[Rank {rank}] using KGmon reranking mode={kgmon_rescoring_mode}")
 
             for subkeys in batches:
 
                 spend_time = time.time() - start_time
                 if spend_time > puzzle_timeout or time.time() > end_time:
-                    print(f"[Rank {rank}] timeout after {spend_time:.1f}s for puzzle {key}")
+                    reason = "puzzle_timeout" if spend_time > puzzle_timeout else "global_deadline"
+                    write_timeout_marker(dir_outputs, key, rank, spend_time, reason)
+                    print(f"[Rank {rank}] timeout after {spend_time:.1f}s for puzzle {key} ({reason})")
                     break
 
                 if not subkeys:
@@ -972,7 +1166,6 @@ def worker(rank, queue, end_time):
 
                     subkey = subkeys[subkey_id]
                     bk = subkey.split(".")[0]
-                    decoded_result = []
 
                     for beam_score, tokens in scored_beams:
 
@@ -983,20 +1176,26 @@ def worker(rank, queue, end_time):
                         solution = puzzle_ds_multi.invert_mod(array, subkey, inv_perm=True)
 
                         grid_id = (bk, tuple(map(tuple, solution)))
+                        inference_score_bank[grid_id].append(float(beam_score))
 
-                        if not rerank_enabled or use_generation_score_rerank:
-                            augmented_scores = [float(beam_score)]
-                        elif grid_id in known_scores:
-                            augmented_scores = known_scores[grid_id]
-                        else:
-                            print(f"[Rank {rank}] scoring {subkey} #{len(decoded_result)}")
+                        if (
+                            rerank_enabled
+                            and not use_generation_score_rerank
+                            and kgmon_rescoring_mode in {"rescore", "both"}
+                            and grid_id not in model_scores_cache
+                        ):
+                            print(f"[Rank {rank}] scoring {subkey} #{len(decoded_entries_by_subkey[subkey])}")
                             aug_dataset = ArcDataset(
                                 keys=[bk],
                                 queries={bk: puzzle_ds_multi.queries.get(bk)},
                                 replies={bk: [solution.tolist()]},
                             )
-                            aug_dataset = aug_dataset.augment(seed=hash(bk) % 1024**2)
-                            aug_dataset = aug_dataset.limit_train_examples(max_support_pairs)
+                            aug_dataset = aug_dataset.augment_count(
+                                exact_count=rescore_aug_exact_count,
+                                permute_n=rescore_aug_count,
+                                seed=stable_seed(bk),
+                            )
+                            aug_dataset = aug_dataset.limit_train_examples(max_inference_support_pairs)
                             aug_dataset = aug_dataset.cut_to_len(
                                 formatter=formatter,
                                 name="input",
@@ -1008,20 +1207,30 @@ def worker(rank, queue, end_time):
                             for augmented_sample in aug_dataset.as_list(formatter):
                                 aug_queries.append(augmented_sample["input"])
                                 aug_answers.append(augmented_sample["reply"])
-                            augmented_scores1 = calc_scores(aug_queries[:4], aug_answers[:4], tokenizer, model)
-                            augmented_scores2 = calc_scores(aug_queries[4:], aug_answers[4:], tokenizer, model)
-                            augmented_scores = augmented_scores1 + augmented_scores2
-                            known_scores[grid_id] = augmented_scores
+                            model_scores_cache[grid_id] = calc_scores_batched(
+                                aug_queries,
+                                aug_answers,
+                                tokenizer,
+                                model,
+                                rescore_batch_size,
+                            )
                         
-                        decoded_result.append({
-                            "beam_score": beam_score,
-                            "score_aug": augmented_scores,
+                        decoded_entries_by_subkey[subkey].append({
+                            "beam_score": float(beam_score),
                             "solution": solution,
+                            "_grid_id": grid_id,
                         })
 
-                    if len(decoded_result):
-                        with bz2.BZ2File(os.path.join(dir_outputs, subkey), "w") as f:
-                            pickle.dump(decoded_result, f)
+                    if decoded_entries_by_subkey.get(subkey):
+                        decoded_result = materialize_decoded_entries(
+                            decoded_entries_by_subkey[subkey],
+                            model_scores_cache,
+                            inference_score_bank,
+                            rerank_enabled=rerank_enabled,
+                            use_generation_score_rerank=use_generation_score_rerank,
+                            kgmon_rescoring_mode=kgmon_rescoring_mode,
+                        )
+                        write_decoded_result(os.path.join(dir_outputs, subkey), decoded_result)
                     else:
                         debug_dir = os.path.join(os.path.dirname(dir_outputs), "failed_inference_debug")
                         os.makedirs(debug_dir, exist_ok=True)
@@ -1051,6 +1260,21 @@ def worker(rank, queue, end_time):
                                 f,
                                 indent=2,
                             )
+
+            for subkey, entries in decoded_entries_by_subkey.items():
+                if not entries:
+                    continue
+                decoded_result = materialize_decoded_entries(
+                    entries,
+                    model_scores_cache,
+                    inference_score_bank,
+                    rerank_enabled=rerank_enabled,
+                    use_generation_score_rerank=use_generation_score_rerank,
+                    kgmon_rescoring_mode=kgmon_rescoring_mode,
+                )
+                write_decoded_result(os.path.join(dir_outputs, subkey), decoded_result)
+            if decoded_entries_by_subkey:
+                print(f"[Rank {rank}] flushed {len(decoded_entries_by_subkey)} decoded subkey files")
 
         memory_allocated = torch.cuda.max_memory_allocated() // 1024**2
         print(f"[Rank {rank}] allocated {memory_allocated}MB for inference")

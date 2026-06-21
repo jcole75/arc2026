@@ -109,6 +109,7 @@ PTXAS_WHEEL_PATTERNS = [
     'nvidia_cuda_nvcc_cu12-*.whl',
     'nvidia_cuda_nvcc_cu11-*.whl',
 ]
+DEFAULT_UNSLOTH_UTILITY_SLUG = 'pip-install-unsloth-flash-patch'
 
 
 def run(cmd, check=True):
@@ -118,6 +119,10 @@ def run(cmd, check=True):
 
 def runtime_uninstalls_enabled() -> bool:
     return os.environ.get('NVARC_ALLOW_RUNTIME_UNINSTALLS', '0').strip().lower() in {'1', 'true', 'yes', 'y'}
+
+
+def env_truthy(name: str, default: str = '0') -> bool:
+    return os.environ.get(name, default).strip().lower() in {'1', 'true', 'yes', 'y', 'on'}
 
 
 def maybe_uninstall(packages: list[str]):
@@ -269,6 +274,123 @@ def find_dataset_root(slug: str) -> Path | None:
         if candidate.exists():
             return candidate
     return None
+
+
+def prepend_pythonpath(path: Path) -> None:
+    text = str(path)
+    if text not in sys.path:
+        sys.path.insert(0, text)
+    existing = [part for part in os.environ.get('PYTHONPATH', '').split(os.pathsep) if part]
+    existing = [part for part in existing if part != text]
+    os.environ['PYTHONPATH'] = os.pathsep.join([text, *existing])
+
+
+def looks_like_unsloth_utility_runtime(path: Path) -> bool:
+    return (
+        path.is_dir()
+        and (path / 'unsloth').is_dir()
+        and (path / 'unsloth_zoo').is_dir()
+    )
+
+
+def find_unsloth_utility_runtime_root() -> Path | None:
+    explicit = os.environ.get('NVARC_UNSLOTH_UTILITY_ROOT', '').strip()
+    if explicit:
+        root = Path(explicit)
+        return root if looks_like_unsloth_utility_runtime(root) else None
+
+    slug = os.environ.get('NVARC_UNSLOTH_UTILITY_SOURCE_SLUG', DEFAULT_UNSLOTH_UTILITY_SLUG).strip()
+    owner = os.environ.get('NVARC_UNSLOTH_UTILITY_SOURCE_OWNER', 'sorokin').strip() or 'sorokin'
+    underscored_slug = slug.replace('-', '_')
+    candidates = [
+        Path('/kaggle/input') / slug,
+        Path('/kaggle/input') / underscored_slug,
+        Path('/kaggle/input') / f'{owner}-{slug}',
+        Path('/kaggle/input/kernels') / owner / slug,
+        Path('/kaggle/input/code') / owner / slug,
+        Path('/kaggle/input/datasets/jcole75') / slug,
+        Path('/kaggle/input/datasets') / owner / slug,
+        Path('/kaggle/usr/lib') / slug,
+        Path('/kaggle/usr/lib') / underscored_slug,
+    ]
+    seen: set[Path] = set()
+    existing: list[str] = []
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        if candidate.exists():
+            existing.append(str(candidate))
+        if looks_like_unsloth_utility_runtime(candidate):
+            return candidate
+
+    for search_root in [Path('/kaggle/input'), Path('/kaggle/usr/lib')]:
+        if not search_root.exists():
+            continue
+        frontier = [(search_root, 0)]
+        while frontier:
+            current, depth = frontier.pop(0)
+            if current in seen:
+                continue
+            seen.add(current)
+            if current.exists():
+                existing.append(str(current))
+            if looks_like_unsloth_utility_runtime(current):
+                return current
+            if depth >= 4:
+                continue
+            try:
+                children = sorted(child for child in current.iterdir() if child.is_dir())
+            except OSError:
+                continue
+            frontier.extend((child, depth + 1) for child in children)
+
+    if existing:
+        preview = ', '.join(existing[:20])
+        suffix = ' ...' if len(existing) > 20 else ''
+        print(f'Unsloth utility runtime not found under existing candidate roots: {preview}{suffix}')
+    return None
+
+
+def missing_unsloth_utility_runtime_message() -> str:
+    slug = os.environ.get('NVARC_UNSLOTH_UTILITY_SOURCE_SLUG', DEFAULT_UNSLOTH_UTILITY_SLUG).strip()
+    owner = os.environ.get('NVARC_UNSLOTH_UTILITY_SOURCE_OWNER', 'sorokin').strip() or 'sorokin'
+    explicit = os.environ.get('NVARC_UNSLOTH_UTILITY_ROOT', '').strip()
+    if explicit:
+        return (
+            f'NVARC_UNSLOTH_UTILITY_ROOT={explicit!r} does not contain an Unsloth utility runtime. '
+            'It must contain both unsloth/ and unsloth_zoo/.'
+        )
+    return (
+        'Requested the original NVARC Unsloth utility runtime, but it was not mounted. '
+        f'Attach Kaggle code source {owner}/{slug}, or set NVARC_REQUIRE_UNSLOTH_UTILITY_SOURCE=0 '
+        'to allow falling back to the wheelhouse runtime.'
+    )
+
+
+def require_unsloth_utility_runtime() -> bool:
+    return env_truthy('NVARC_REQUIRE_UNSLOTH_UTILITY_SOURCE', '0')
+
+
+def activate_unsloth_utility_runtime(root: Path) -> None:
+    prepend_pythonpath(root)
+    print(f'Using Unsloth utility-script runtime from {root}')
+    try:
+        version_files = sorted(root.glob('unsloth-*.dist-info/METADATA')) + sorted(root.glob('unsloth_zoo-*.dist-info/METADATA'))
+        for metadata_file in version_files[:4]:
+            name = ''
+            version = ''
+            for line in metadata_file.read_text(errors='ignore').splitlines():
+                if line.startswith('Name: '):
+                    name = line.split(':', 1)[1].strip()
+                elif line.startswith('Version: '):
+                    version = line.split(':', 1)[1].strip()
+                if name and version:
+                    break
+            if name or version:
+                print(f'  {metadata_file.parent.name}: {name}=={version}')
+    except Exception as exc:
+        print(f'WARNING: could not summarize utility runtime versions: {exc}')
 
 
 def find_dataset_roots(*slugs: str) -> list[Path]:
@@ -593,6 +715,13 @@ def install_nvarc_runtime():
     use_modern_torch_stack = (not needs_pascal_stack) and (
         requested_backend == 'vllm' or os.environ.get('NVARC_FORCE_MODERN_TORCH_STACK', '0') == '1'
     )
+    prefer_utility_runtime = env_truthy('NVARC_PREFER_UNSLOTH_UTILITY_SOURCE', '1')
+    utility_runtime_root = None
+    utility_runtime_applicable = prefer_utility_runtime and not needs_pascal_stack and not use_modern_torch_stack
+    if utility_runtime_applicable:
+        utility_runtime_root = find_unsloth_utility_runtime_root()
+        if utility_runtime_root is None and require_unsloth_utility_runtime():
+            raise FileNotFoundError(missing_unsloth_utility_runtime_message())
 
     if needs_pascal_stack:
         maybe_uninstall(['flash-attn', 'xformers', 'bitsandbytes', 'torch', 'torchvision', 'torchaudio', 'triton'])
@@ -602,7 +731,10 @@ def install_nvarc_runtime():
             uninstall_targets.extend(['xformers', 'bitsandbytes', 'torch', 'torchvision', 'torchaudio', 'triton'])
         maybe_uninstall(uninstall_targets)
 
-    if wheelhouse_root is not None:
+    if utility_runtime_root is not None:
+        activate_unsloth_utility_runtime(utility_runtime_root)
+        configure_triton_ptxas_path()
+    elif wheelhouse_root is not None:
         install_from_wheelhouse(wheelhouse_root, needs_pascal_stack=needs_pascal_stack, allow_internet=allow_internet)
         maybe_install_vllm(wheelhouse_root, needs_pascal_stack=needs_pascal_stack, allow_internet=allow_internet)
     elif allow_internet:
