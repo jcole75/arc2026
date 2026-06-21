@@ -249,8 +249,10 @@ arc-prize-2024-solution-by-the-architects.ipynb
 # Root-level scratch and experimental notebooks
 /4b-consensus-synthesis-consensus-min-agreement*.ipynb
 /Pasted text.txt
+/rescore-both-max-seconds-per-key-359619.ipynb
 scratch/
 work/
+outputs/
 
 
 # Generated benchmarks and logs
