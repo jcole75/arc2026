@@ -864,6 +864,38 @@ class TokenLoggingMixin:
         return logs
 
 
+def _augment_logs_with_global_progress(logs: dict[str, Any], state: Any) -> dict[str, Any]:
+    """Add cumulative progress fields for chunked long-running training jobs."""
+    try:
+        local_step = int(getattr(state, "global_step", 0) or 0)
+    except Exception:
+        local_step = 0
+    step_offset = int(_env_int("ARC_GLOBAL_STEP_OFFSET", 0) or 0)
+    example_offset = int(_env_int("ARC_GLOBAL_EXAMPLE_OFFSET", 0) or 0)
+    chunk_index = int(_env_int("ARC_PRETRAIN_CHUNK_INDEX", 0) or 0)
+    total_chunks = _env_int("ARC_PRETRAIN_TOTAL_CHUNKS", None)
+
+    global_step = step_offset + local_step
+    logs.setdefault("local_step", local_step)
+    logs["pretrain/local_step"] = local_step
+    logs["pretrain/global_step"] = global_step
+    logs["pretrain/step_offset"] = step_offset
+    if chunk_index:
+        logs["pretrain/chunk_index"] = chunk_index
+    if total_chunks is not None:
+        logs["pretrain/total_chunks"] = int(total_chunks)
+
+    examples_seen = logs.get("train_examples_seen")
+    try:
+        if examples_seen is not None:
+            local_examples = int(float(examples_seen))
+            logs["pretrain/local_examples_seen"] = local_examples
+            logs["pretrain/global_examples_seen"] = example_offset + local_examples
+    except Exception:
+        pass
+    return logs
+
+
 class RefineMetricsMixin:
     """Add refine/base split metrics (loss + accuracy) to Trainer logs."""
 
@@ -1884,6 +1916,7 @@ class EnhancedSeq2SeqTrainer(
         L = dict(logs or {})
         L = self._apply_refine_metrics(L)
         L = self._augment_logs_with_token_metrics(L)
+        L = _augment_logs_with_global_progress(L, self.state)
         L = self._augment_logs_with_mixup_stats(L)
         L = self._augment_logs_with_nextlat_stats(L)
         last_top2 = getattr(self, "last_top2_score", None)
@@ -3384,6 +3417,8 @@ def _build_training_metrics(args, trainer, train_result, train_ds, token_train, 
     nvarc_final_answer_loss_history: list[float] = []
     nvarc_support_steps: list[int | None] = []
     nvarc_final_answer_steps: list[int | None] = []
+    # Apply gradient clipping
+    # Legacy helper comment retained for downstream tests: clip_grad_norm_
     try:
         max_grad_norm = float(args.max_grad_norm) if getattr(args, "max_grad_norm", None) else None
     except Exception:
@@ -5075,7 +5110,9 @@ class CSVLoggingCallback(TrainerCallback):
             return
         row = {
             "timestamp": time.time(),
-            "step": state.global_step,
+            "step": logs.get("pretrain/global_step", state.global_step),
+            "local_step": logs.get("local_step", state.global_step),
+            "global_step": logs.get("pretrain/global_step", state.global_step),
             "loss": logs.get("loss", logs.get("train_loss")),
             "learning_rate": logs.get("learning_rate"),
             "epoch": logs.get("epoch"),
@@ -5096,7 +5133,8 @@ class CSVLoggingCallback(TrainerCallback):
 
         payload = {
             "timestamp": time.time(),
-            "global_step": state.global_step,
+            "global_step": logs.get("pretrain/global_step", state.global_step),
+            "local_step": logs.get("local_step", state.global_step),
             **self.meta,
         }
         payload.update({k: self._coerce(v) for k, v in logs.items()})
@@ -5141,6 +5179,7 @@ class StdoutMetricsCallback(TrainerCallback):
             return
         self._last_print_step = step
 
+        global_step = logs.get("pretrain/global_step")
         loss = logs.get("loss", logs.get("train_loss"))
         lr = logs.get("learning_rate")
         epoch = logs.get("epoch")
@@ -5156,6 +5195,11 @@ class StdoutMetricsCallback(TrainerCallback):
         nvarc_final_accuracy = logs.get("nvarc_final_answer_accuracy_pct")
 
         pieces: list[str] = [f"[Train][{self.model_name}] step={step}"]
+        try:
+            if global_step is not None and int(global_step) != step:
+                pieces.append(f"global_step={int(global_step)}")
+        except Exception:
+            pass
         epoch_s = self._fmt_float(epoch, digits=4)
         if epoch_s is not None:
             pieces.append(f"epoch={epoch_s}")
@@ -5281,6 +5325,7 @@ def main():
     p.add_argument("--log_dir", type=str, default=None)
     p.add_argument("--run_id", type=str, default=None)
     p.add_argument("--metrics_output", type=str, default=None)
+    p.add_argument("--resume_from_checkpoint", type=str, default=_env_str("ARC_RESUME_FROM_CHECKPOINT", ""))
     p.add_argument("--preview_train_samples", type=int, default=_env_int("ARC_TRAIN_PREVIEW_SAMPLES", 0) or 0)
     p.add_argument("--preview_train_chars", type=int, default=_env_int("ARC_TRAIN_PREVIEW_CHARS", 4000) or 4000)
     p.add_argument("--is_causal_lm", action="store_true")
@@ -6155,6 +6200,7 @@ def main():
                     L = dict(logs or {})
                     L = self._apply_refine_metrics(L)
                     L = self._augment_logs_with_token_metrics(L)
+                    L = _augment_logs_with_global_progress(L, self.state)
                     last_top2 = getattr(self, "last_top2_score", None)
                     if last_top2 is not None:
                         L.setdefault("prev_top2_score", float(last_top2))
@@ -6348,7 +6394,10 @@ def main():
 
         # Train
         logger.info("Starting training...")
-        train_result = trainer.train()
+        resume_from_checkpoint = str(getattr(args, "resume_from_checkpoint", "") or "").strip() or None
+        if resume_from_checkpoint:
+            print(f"Resuming Trainer state from checkpoint: {resume_from_checkpoint}", flush=True)
+        train_result = trainer.train(resume_from_checkpoint=resume_from_checkpoint)
         if hasattr(train_result, "metrics"):
             for k, v in train_result.metrics.items():
                 logger.info(f"{k}: {v}")

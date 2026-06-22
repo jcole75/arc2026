@@ -1766,18 +1766,39 @@ def select_refine_after_vote_source(model_paths: list[str], model_settings: dict
     best_priority = -1
     best_cfg = {}
     for path in model_paths:
-        cfg = model_settings.get(path, {})
-        refine_cfg = cfg.get("inference", {}).get("refine_after_vote", {})
-        priority = refine_cfg.get("priority", 0)
-        if priority > best_priority:
-            best = path
-            best_priority = priority
-            best_cfg = refine_cfg
+        cfg = model_settings.get(path, {}) or {}
+        refine_cfg = (cfg.get("inference", {}) or {}).get("refine", {}).get("after_vote", {}) or (cfg.get("inference", {}) or {}).get("refine_after_vote", {})
+        if refine_cfg.get("enabled"):
+            priority = refine_cfg.get("priority", 0)
+            if priority > best_priority:
+                best = path
+                best_priority = priority
+                best_cfg = refine_cfg
+    if best is None and model_paths:
+        default_path = model_paths[0]
+        cfg = model_settings.get(default_path, {}) or {}
+        refine_cfg = (cfg.get("inference", {}) or {}).get("refine", {}).get("after_vote", {}) or (cfg.get("inference", {}) or {}).get("refine_after_vote", {})
+        return default_path, refine_cfg
     return best, best_cfg
 
 
 def resolve_refine_model_path(rfv_cfg: dict, default_model_path: str) -> str:
-    return rfv_cfg.get("model_path") or default_model_path
+    """Select which model path to use for refine-after-vote.
+    Preference order:
+      1) rfv_cfg['model_path'] if provided and not 'reload'
+      2) config.RELOAD_PATH if it appears to contain a saved model
+      3) default_model_path
+    """
+    mp = (rfv_cfg or {}).get("model_path")
+    if isinstance(mp, str) and mp.strip() and mp.strip().lower() != "reload":
+        return mp
+    try:
+        saved_files = ["config.json", "pytorch_model.bin", "model.safetensors", "pytorch_model.safetensors", "model.bin"]
+        if os.path.isdir(config.RELOAD_PATH) and any(os.path.exists(os.path.join(config.RELOAD_PATH, f)) for f in saved_files):
+            return config.RELOAD_PATH
+    except Exception:
+        pass
+    return default_model_path
 
 
 def refine_after_vote_enhancement(
@@ -4332,7 +4353,7 @@ def _build_train_args(
             "per_device_eval_batch_size", "pretraining_objective", "num_processes", "max_steps",
             "pretraining_objective_settings", "save_adapter_only", "save_optimizer",
             "force_single_char_targets", "skip_preprocess_token_filtering", "preprocessing_num_workers",
-            "ttt_grouped_batching", "ttt_group_chunks_adjacent",
+            "ttt_grouped_batching", "ttt_group_chunks_adjacent", "resume_from_checkpoint",
         ] if mc.get(k, "training") is not None
     }
     settings_blob = args.get("pretraining_objective_settings")
