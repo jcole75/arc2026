@@ -10,8 +10,8 @@ class TestRefineAfterVote(unittest.TestCase):
         return {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[0]]}]}
 
     def test_refine_after_vote_appends_refined(self):
-        from src import main as main_mod
         from src.modules import inference_worker as iw
+        from src.modules import pipeline_orchestrator as po
 
         # Aggregated predictions with votes: grid [[1]] appears twice, [[2]] once
         aggregated = {"task_001": [[[1]], [[2]], [[1]]]}
@@ -36,9 +36,9 @@ class TestRefineAfterVote(unittest.TestCase):
         orig_get_model = iw.get_model
         from src.modules import span_corruption_refine as scr
 
-        orig_refine = scr.refine_grid_predictions
+        orig_refine = po.refine_grid_predictions
         iw.get_model = fake_get_model  # type: ignore
-        scr.refine_grid_predictions = fake_refine_grids  # type: ignore
+        po.refine_grid_predictions = fake_refine_grids  # type: ignore
         try:
             # Run enhancement with masking enabled to exercise the masking path
             rfv = {
@@ -48,10 +48,10 @@ class TestRefineAfterVote(unittest.TestCase):
                 "top_k": 1,
             }
             before = len(aggregated["task_001"])
-            stats = main_mod.refine_after_vote_enhancement(
+            stats = po.refine_after_vote_enhancement(
                 aggregated,
                 task_data,
-                model_path_for_refine="/kaggle/input/codet5-small",
+                refine_model_path="/kaggle/input/codet5-small",
                 top_k=1,
                 steps=2,
                 rfv_settings=rfv,
@@ -63,27 +63,27 @@ class TestRefineAfterVote(unittest.TestCase):
             self.assertEqual(stats.get("refined_predictions"), 1)
         finally:
             iw.get_model = orig_get_model
-            scr.refine_grid_predictions = orig_refine
+            po.refine_grid_predictions = orig_refine
 
     def test_resolve_refine_model_path_prefers_reload(self):
-        from src import main as main_mod
+        from src.modules import pipeline_orchestrator as po
 
         with tempfile.TemporaryDirectory() as tmpd:
             # Create a dummy model indicator file
             with open(os.path.join(tmpd, "config.json"), "w") as f:
                 json.dump({"architectures": []}, f)
             # Monkeypatch RELOAD_PATH to point to tmp dir
-            old_reload = main_mod.RELOAD_PATH
-            main_mod.RELOAD_PATH = tmpd
+            old_reload = po.config.RELOAD_PATH
+            po.config.RELOAD_PATH = tmpd
             try:
                 rfv = {"enabled": True}
-                sel = main_mod.resolve_refine_model_path(rfv, default_model_path="/kaggle/input/base-model")
+                sel = po.resolve_refine_model_path(rfv, default_model_path="/kaggle/input/base-model")
                 self.assertEqual(sel, tmpd)
             finally:
-                main_mod.RELOAD_PATH = old_reload
+                po.config.RELOAD_PATH = old_reload
 
     def test_select_refine_after_vote_source_prefers_enabled_model(self):
-        from src import main as main_mod
+        from src.modules import pipeline_orchestrator as po
 
         model_paths = ["/kaggle/input/codet5-large", "/kaggle/input/codet5-large-v3"]
         model_settings = {
@@ -108,12 +108,12 @@ class TestRefineAfterVote(unittest.TestCase):
             },
         }
 
-        path, rfv = main_mod.select_refine_after_vote_source(model_paths, model_settings)
+        path, rfv = po.select_refine_after_vote_source(model_paths, model_settings)
         self.assertEqual(path, "/kaggle/input/codet5-large-v3")
         self.assertTrue(rfv.get("enabled"))
 
     def test_refine_during_inference_knob(self):
-        from src import main as main_mod
+        from src.modules import pipeline_orchestrator as po
 
         model_cfg = {
             "training": {
@@ -131,11 +131,11 @@ class TestRefineAfterVote(unittest.TestCase):
             },
         }
 
-        settings = main_mod.build_inference_settings(model_cfg, "dummy-model", airv_enabled=False)
+        settings = po.build_inference_settings(model_cfg, "dummy-model", airv_enabled=False)
         self.assertFalse(settings.get("use_refine_predict", True))
         # Flip the knob to ensure override to True works
         model_cfg["inference"]["refine"]["during"]["enabled"] = True
-        settings_enabled = main_mod.build_inference_settings(model_cfg, "dummy-model", airv_enabled=False)
+        settings_enabled = po.build_inference_settings(model_cfg, "dummy-model", airv_enabled=False)
         self.assertTrue(settings_enabled.get("use_refine_predict", False))
 
 

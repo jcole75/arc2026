@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import importlib
-
+import sys
+import pathlib
 import pytest
 
 
@@ -10,56 +10,84 @@ _SENTINEL = object()
 
 @pytest.fixture
 def reload_models(monkeypatch):
-    def _loader(value=_SENTINEL):
+    # Mock Path.exists to prevent reading the local .env file
+    orig_exists = pathlib.Path.exists
+
+    def mock_exists(self):
+        if self.name == ".env":
+            return False
+        return orig_exists(self)
+
+    monkeypatch.setattr(pathlib.Path, "exists", mock_exists)
+
+    def _loader(value=_SENTINEL, env_overrides=None):
+        # Clear sys.modules cache to force fresh configuration imports
+        for key in list(sys.modules.keys()):
+            if "modules.config" in key:
+                sys.modules.pop(key, None)
+
+        if env_overrides:
+            for k, v in env_overrides.items():
+                monkeypatch.setenv(k, v)
+        else:
+            monkeypatch.delenv("CODET5_SMALL_MODEL_PATH", raising=False)
+
         if value is _SENTINEL:
             monkeypatch.delenv("MODEL_CONFIG_MODULES", raising=False)
         else:
             monkeypatch.setenv("MODEL_CONFIG_MODULES", value)
-        import modules.config.models as models
 
-        return importlib.reload(models)
+        import src.modules.config.models as models
+        return models
 
     yield _loader
 
+    # Cleanup sys.modules cache
+    for key in list(sys.modules.keys()):
+        if "modules.config" in key:
+            sys.modules.pop(key, None)
+
     monkeypatch.delenv("MODEL_CONFIG_MODULES", raising=False)
-    import modules.config.models as models
-
-    importlib.reload(models)
+    monkeypatch.delenv("CODET5_SMALL_MODEL_PATH", raising=False)
 
 
-def test_default_modules_from_env(reload_models):
+def test_default_modules_from_env(reload_models, monkeypatch):
+    monkeypatch.delenv("CODET5_SMALL_MODEL_PATH", raising=False)
     models = reload_models()
     assert models.MODEL_PATHS == [
-        "/kaggle/input/codet5-small",
+        "mindware/arc-codet5-660m",
     ]
     assert models.MODEL_CONFIG_MODULES == [
-        "modules.config.model_configs.codet5_small",
+        "src.modules.config.model_configs.codet5_660m_arcmega",
     ]
 
 
-def test_env_override_uses_explicit_list(reload_models):
-    models = reload_models('["codet5_small", "codet5_large_v3"]')
+def test_env_override_uses_explicit_list(reload_models, monkeypatch):
+    models = reload_models(
+        '["codet5_small", "codet5_large_v3"]',
+        env_overrides={"CODET5_SMALL_MODEL_PATH": "/kaggle/input/codet5-small"}
+    )
     assert models.MODEL_PATHS == [
         "/kaggle/input/codet5-small",
         "/kaggle/input/codet5-large-v3",
     ]
     assert models.MODEL_CONFIG_MODULES == [
-        "modules.config.model_configs.codet5_small",
-        "modules.config.model_configs.codet5_large_v3",
+        "src.modules.config.model_configs.codet5_small",
+        "src.modules.config.model_configs.codet5_large_v3",
     ]
 
 
 def test_custom_modules_from_modelslib_split(reload_models):
-    modules = '["t5gemma_2b", "arc_lt5_xl_mod", "arc_codet5_large_ar_refine"]'
+    modules = '["codet5_large_v2", "codet5_large_v3", "codet5_large_ar_refine"]'
     models = reload_models(modules)
     assert models.MODEL_PATHS == [
-        "google/t5gemma-2b-2b-ul2-it",
-        "/mnt/models/jack-arc/arc-lt5-xl-mod/arc-lt5-xl-mod",
+        "/kaggle/input/codet5-large-v2",
+        "/kaggle/input/codet5-large-v3",
         "/mnt/models/jack-arc/arc-codet5-large-ar-refine",
     ]
     assert models.MODEL_CONFIG_MODULES == [
-        "modules.config.model_configs.t5gemma_2b",
-        "modules.config.model_configs.arc_lt5_xl_mod",
-        "modules.config.model_configs.arc_codet5_large_ar_refine",
+        "src.modules.config.model_configs.codet5_large_v2",
+        "src.modules.config.model_configs.codet5_large_v3",
+        "src.modules.config.model_configs.codet5_large_ar_refine",
     ]
-    assert models.MODEL_CONFIG_SOURCES["google/t5gemma-2b-2b-ul2-it"] == "modules.config.model_configs.t5gemma_2b"
+    assert models.MODEL_CONFIG_SOURCES["/kaggle/input/codet5-large-v2"] == "src.modules.config.model_configs.codet5_large_v2"

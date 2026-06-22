@@ -1646,7 +1646,7 @@ def test_run_giotto_task_ttt_saves_adapter_only_checkpoint(monkeypatch, tmp_path
     settings = GiottoSettings(enabled=True, ttt_train_epochs=2)
 
     model_path, metrics = _run_giotto_task_ttt(
-        SimpleNamespace(model_path="base-model"),
+        SimpleNamespace(model_path="base-model", get=lambda name, section=None, default=None: default),
         settings,
         "task_0",
         0,
@@ -1897,6 +1897,7 @@ def test_run_giotto_mode_persists_submission_after_each_task(monkeypatch):
         airv_enabled=False,
         self_ensemble_runs=1,
         task_group_size=None,
+        group_itemized_test_items=False,
         model_averaging=False,
         ensemble={
             "enable_self_ensemble": True,
@@ -2032,6 +2033,7 @@ def test_run_giotto_mode_falls_back_to_base_inference_after_ttt_timeout(monkeypa
         airv_enabled=False,
         self_ensemble_runs=1,
         task_group_size=None,
+        group_itemized_test_items=False,
         model_averaging=False,
         ensemble={
             "enable_self_ensemble": True,
@@ -2165,6 +2167,7 @@ def test_run_giotto_mode_decode_only_uses_base_model_without_task_ttt(monkeypatc
         airv_enabled=False,
         self_ensemble_runs=1,
         task_group_size=None,
+        group_itemized_test_items=False,
         model_averaging=False,
         ensemble={
             "enable_self_ensemble": True,
@@ -2280,6 +2283,7 @@ def test_giotto_multiprocess_persists_partial_wave_before_stop(monkeypatch):
         airv_enabled=False,
         self_ensemble_runs=1,
         task_group_size=None,
+        group_itemized_test_items=False,
         model_averaging=False,
         ensemble={
             "enable_self_ensemble": True,
