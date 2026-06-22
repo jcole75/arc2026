@@ -510,11 +510,11 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         "MAX_SCORE": str(os.environ.get("MAX_SCORE") or "none"),
         "DFS_MIN_PROB": format(dfs_min_prob, ".12g"),
         "DFS_BATCH_TIMEOUT_SECONDS": str(os.environ.get("DFS_BATCH_TIMEOUT_SECONDS") or 180),
-        "RESCORE_CANDIDATE_LIMIT": str(os.environ.get("RESCORE_CANDIDATE_LIMIT") or 64),
+        "RESCORE_CANDIDATE_LIMIT": str(os.environ.get("RESCORE_CANDIDATE_LIMIT") or 32),
         "SELECTION_ALGORITHM": str(
             inference.get("nvarc_notebook_selection_algorithm") or "score_kgmon"
         ).strip(),
-        "KGMON_RESCORING_MODE": str(os.environ.get("KGMON_RESCORING_MODE") or "rescore"),
+        "KGMON_RESCORING_MODE": str(os.environ.get("KGMON_RESCORING_MODE") or "both"),
         "NVARC_TTT_ENABLED": _bool_env(bool(general.get("ttt_enabled", True)), True),
         "NVARC_MAX_SEQ_LENGTH": str(max_seq_length),
         "NVARC_TRAIN_AUGS": str(train_augs),
@@ -539,7 +539,9 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         "NVARC_TTT_NUM_TRAIN_EPOCHS": str(int(training.get("num_train_epochs") or 1)),
         "NVARC_TTT_MAX_STEPS": str(int(training.get("max_steps") or -1)),
         "NVARC_TTT_LOSS_MODE": str(training.get("loss_mode") or "standard").strip().lower(),
-        "NVARC_PUZZLE_TIMEOUT": str(os.environ.get("NVARC_PUZZLE_TIMEOUT") or 1320),
+        "NVARC_PUZZLE_TIMEOUT": str(os.environ.get("NVARC_PUZZLE_TIMEOUT") or 1200),
+        "NVARC_MIN_START_SECONDS": str(os.environ.get("NVARC_MIN_START_SECONDS") or 180),
+        "NVARC_QUEUE_ORDER": str(os.environ.get("NVARC_QUEUE_ORDER") or "cost_desc"),
         "NVARC_NOTEBOOK_DFS_MIN_PROB": format(dfs_min_prob, ".12g"),
         "NVARC_NOTEBOOK_RERANK_ENABLED": _bool_env(
             bool(inference.get("nvarc_notebook_rerank_enabled", True)),
@@ -646,6 +648,7 @@ def _collect_output_file_metrics(
             "timed_out": False,
             "timeout_reason": "",
             "timeout_elapsed_seconds": None,
+            "nvarc_timing": {},
         }
         for key in selected_keys
     }
@@ -679,6 +682,7 @@ def _collect_output_file_metrics(
                 "timed_out": False,
                 "timeout_reason": "",
                 "timeout_elapsed_seconds": None,
+                "nvarc_timing": {},
             },
         )
         entry["timed_out"] = True
@@ -686,6 +690,41 @@ def _collect_output_file_metrics(
         elapsed = marker.get("elapsed_seconds")
         if isinstance(elapsed, (int, float)):
             entry["timeout_elapsed_seconds"] = float(elapsed)
+
+    timing_markers: dict[str, dict[str, Any]] = {}
+    timing_dir = output_dir.parent / "task_timings"
+    if timing_dir.is_dir():
+        for path in sorted(timing_dir.glob("*.json")):
+            marker_key = path.stem
+            marker: dict[str, Any] = {"task_key": marker_key}
+            try:
+                with open(path) as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    marker.update(loaded)
+            except Exception:
+                pass
+            timing_markers[str(marker.get("task_key") or marker_key)] = marker
+
+    for key in selected_keys:
+        selected_key = str(key)
+        base_key, _item_idx = _split_task_item_key(selected_key)
+        marker = timing_markers.get(selected_key) or timing_markers.get(base_key)
+        if not marker:
+            continue
+        entry = per_task.setdefault(
+            selected_key,
+            {
+                "written_prediction_files": 0,
+                "written_prediction_file_examples": [],
+                "decoded_prediction_groups": len(raw_pred.get(selected_key) or []),
+                "timed_out": False,
+                "timeout_reason": "",
+                "timeout_elapsed_seconds": None,
+                "nvarc_timing": {},
+            },
+        )
+        entry["nvarc_timing"] = marker
 
     if not output_dir.is_dir():
         return per_task
@@ -711,6 +750,7 @@ def _collect_output_file_metrics(
                 "timed_out": False,
                 "timeout_reason": "",
                 "timeout_elapsed_seconds": None,
+                "nvarc_timing": {},
             },
         )
         entry["written_prediction_files"] = int(entry.get("written_prediction_files") or 0) + 1
@@ -3269,7 +3309,7 @@ def _run_seq2seq_notebook_subset(
     else:
         configured_group_size = int(configured_group_size)
     configured_puzzle_timeout = int(
-        inference.get("nvarc_notebook_puzzle_timeout") or training.get("nvarc_notebook_puzzle_timeout") or 1320
+        inference.get("nvarc_notebook_puzzle_timeout") or training.get("nvarc_notebook_puzzle_timeout") or 1200
     )
     puzzle_timeout = configured_puzzle_timeout if configured_group_size == 1 else None
     train_mixed_precision = bool(training.get("use_fp16") or training.get("use_bf16"))

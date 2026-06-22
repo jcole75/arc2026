@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -43,6 +44,18 @@ def _env_csv(name: str, default: str | list[str]) -> list[str]:
     if not text or text.lower() in {"0", "false", "none", "off", "disabled"}:
         return []
     return [part.strip() for part in text.split(",") if part.strip()]
+
+
+def _env_json(name: str) -> Any | None:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    if raw in (None, ""):
+        return None
+    if isinstance(raw, (dict, list)):
+        return raw
+    try:
+        return json.loads(str(raw))
+    except Exception:
+        return None
 
 
 def _env_int(name: str, default: int) -> int:
@@ -282,3 +295,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "airv_last_cycle_only": False,
     },
 }
+
+_hf_sources_json = _env_json("T5GEMMA2_1B_NVARC_HF_SOURCES_JSON")
+if _hf_sources_json is None:
+    _hf_sources_json = _env_json("T5GEMMA2_1B_NVARC_HF_MIXTURE_JSON")
+if _hf_sources_json:
+    MODEL_CONFIG["training"]["hf_pretraining"]["sources"] = _hf_sources_json

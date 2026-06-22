@@ -805,6 +805,22 @@ def write_timeout_marker(dir_outputs: str, key: str, rank: int, elapsed_seconds:
         print(f"[Rank {rank}] failed to write timeout marker for {key}: {exc}")
 
 
+def write_task_timing_marker(dir_outputs: str, key: str, rank: int, payload: dict[str, Any]) -> None:
+    try:
+        marker_dir = os.path.join(os.path.dirname(dir_outputs), "task_timings")
+        os.makedirs(marker_dir, exist_ok=True)
+        safe_key = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(key))
+        serializable = {
+            **payload,
+            "task_key": str(key),
+            "rank": int(rank),
+        }
+        with open(os.path.join(marker_dir, f"{safe_key}.json"), "w") as f:
+            json.dump(serializable, f, indent=2, sort_keys=True)
+    except Exception as exc:
+        print(f"[Rank {rank}] failed to write timing marker for {key}: {exc}")
+
+
 def worker(rank, queue, end_time):
 
     rerun_mode = is_competition_rerun()
@@ -839,7 +855,9 @@ def worker(rank, queue, end_time):
     kgmon_rescoring_mode = normalize_kgmon_rescoring_mode(
         os.getenv("KGMON_RESCORING_MODE") or os.getenv("NVARC_NOTEBOOK_RERANK_SCORE_MODE") or "rescore"
     )
-    puzzle_timeout = env_int("NVARC_PUZZLE_TIMEOUT", 1320)
+    puzzle_timeout = env_int("NVARC_PUZZLE_TIMEOUT", 1200)
+    min_start_seconds = env_int("NVARC_MIN_START_SECONDS", 180)
+    rescore_candidate_limit = env_optional_int("RESCORE_CANDIDATE_LIMIT", env_optional_int("NVARC_RESCORE_CANDIDATE_LIMIT", 32))
     model_path = os.getenv("NVARC_MODEL_PATH", "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/transformers/bfloat16/1")
     load_in_4bit = env_bool("NVARC_LOAD_IN_4BIT", True)
     trainable_fp32 = env_bool("NVARC_TRAINABLE_FP32", False)
@@ -877,6 +895,7 @@ def worker(rank, queue, end_time):
         f"max_inference_prompt_tokens={max_inference_prompt_tokens or 'none'} "
         f"dfs_batch_size={dfs_batch_size} "
         f"puzzle_timeout={puzzle_timeout}s "
+        f"min_start_seconds={min_start_seconds}s "
         f"lora_r={lora_r} lr={learning_rate} optim={optim_name} grad_ckpt={use_gradient_checkpointing} "
         f"trainable_fp32={trainable_fp32} ttt_enabled={ttt_enabled} "
         f"left_truncation={left_truncation} "
@@ -884,6 +903,7 @@ def worker(rank, queue, end_time):
         f"train_aug_exact_count={train_aug_exact_count or 'none'} "
         f"kgmon_rescore={kgmon_rescoring_mode} rescore_aug_permute_n={rescore_aug_count} "
         f"rescore_aug_exact_count={rescore_aug_exact_count or 'none'} "
+        f"rescore_candidate_limit={rescore_candidate_limit or 'none'} "
         f"attn={attn_implementation or 'auto'} global_adapter={global_adapter_path or 'none'}"
     )
 
@@ -988,17 +1008,45 @@ def worker(rank, queue, end_time):
     dir_outputs = os.getenv("NVARC_OUTPUT_DIR", "/kaggle/inference_outputs")
     os.makedirs(dir_outputs, exist_ok=True)
 
-    while not queue.empty():
+    while True:
 
         if time.time() > end_time:
             print(f"[Rank {rank}] stop!")
             break
+        if end_time and min_start_seconds > 0:
+            remaining = float(end_time - time.time())
+            if remaining < min_start_seconds:
+                print(
+                    f"[Rank {rank}] stop before taking another puzzle; "
+                    f"remaining={remaining:.1f}s < min_start_seconds={min_start_seconds}s"
+                )
+                break
 
         key = queue.get()
         if key is None:
             break
         
         start_time = time.time()
+        timing = {
+            "status": "started",
+            "started_at": float(start_time),
+            "ttt_seconds": 0.0,
+            "inference_seconds": 0.0,
+            "generation_seconds": 0.0,
+            "rescore_seconds": 0.0,
+            "final_flush_seconds": 0.0,
+            "train_rows": 0,
+            "train_text_chars_max": 0,
+            "train_text_chars_mean": 0.0,
+            "eval_subkeys": 0,
+            "eval_batches": 0,
+            "eval_prompt_tokens": 0,
+            "decoded_subkeys": 0,
+            "decoded_candidates": 0,
+            "rescored_candidates": 0,
+            "skipped_rescore_candidates": 0,
+            "timeout_reason": None,
+        }
         
         torch.cuda.reset_peak_memory_stats()
 
@@ -1011,6 +1059,7 @@ def worker(rank, queue, end_time):
         puzzle_ds = arc_test_set.change_keys([key])
 
         if ttt_enabled:
+            train_phase_start = time.time()
             model = FastLanguageModel.for_training(model)
 
             ttt_source_ds = build_supervised_ttt_dataset(puzzle_ds, ttt_dataset_mode)
@@ -1037,12 +1086,18 @@ def worker(rank, queue, end_time):
 
             with io.StringIO() as buf, redirect_stdout(buf), redirect_stderr(buf):
                 
+                train_records = train_ds.as_list(formatter)
+                timing["train_rows"] = len(train_records)
+                if train_records:
+                    text_lengths = [len(str(record.get("text", ""))) for record in train_records]
+                    timing["train_text_chars_max"] = max(text_lengths)
+                    timing["train_text_chars_mean"] = float(sum(text_lengths) / len(text_lengths))
                 trainer_cls = build_loss_trainer(ttt_loss_mode)
                 trainer = trainer_cls(
                     model=model,
                     tokenizer=tokenizer,
                     data_collator=collator,
-                    train_dataset=Dataset.from_list(train_ds.as_list(formatter)),
+                    train_dataset=Dataset.from_list(train_records),
                     dataset_text_field="text",
                     max_seq_length=max_seq_length,
                     args=make_unsloth_training_arguments(train_args),
@@ -1073,6 +1128,7 @@ def worker(rank, queue, end_time):
             torch.cuda.reset_peak_memory_stats()
             
             print(f"[Rank {rank}] training stats for puzzle {key}: {stats}")
+            timing["ttt_seconds"] = float(time.time() - train_phase_start)
         else:
             print(f"[Rank {rank}] skipping TTT for puzzle {key} because NVARC_TTT_ENABLED=0")
             model = FastLanguageModel.for_inference(model)
@@ -1127,11 +1183,15 @@ def worker(rank, queue, end_time):
                 batch.extend(subkeys[offset:offset+2])
             batches.append(batch)
         batches = merge_prompt_batches(batches, dfs_batch_size)
+        timing["eval_subkeys"] = int(len(eval_ds.keys))
+        timing["eval_batches"] = int(len(batches))
 
+        inference_phase_start = time.time()
         with torch.inference_mode():
             model_scores_cache = {}
             inference_score_bank = defaultdict(list)
             decoded_entries_by_subkey = defaultdict(list)
+            rescore_counts_by_bk = defaultdict(int)
             rerank_enabled = _rerank_enabled()
             use_generation_score_rerank = _use_generation_score_rerank()
             if not rerank_enabled:
@@ -1146,6 +1206,8 @@ def worker(rank, queue, end_time):
                 spend_time = time.time() - start_time
                 if spend_time > puzzle_timeout or time.time() > end_time:
                     reason = "puzzle_timeout" if spend_time > puzzle_timeout else "global_deadline"
+                    timing["status"] = "timeout"
+                    timing["timeout_reason"] = reason
                     write_timeout_marker(dir_outputs, key, rank, spend_time, reason)
                     print(f"[Rank {rank}] timeout after {spend_time:.1f}s for puzzle {key} ({reason})")
                     break
@@ -1158,9 +1220,13 @@ def worker(rank, queue, end_time):
                 tokens = []
                 for subkey in subkeys:
                     data = eval_ds.get(subkey, formatter)
-                    tokens.append(tokenizer.encode(data["input"]))
+                    encoded = tokenizer.encode(data["input"])
+                    timing["eval_prompt_tokens"] += int(len(encoded))
+                    tokens.append(encoded)
 
+                generation_start = time.time()
                 dfs_result = inference_turbo_dfs(model, tokens, max_new_tokens, max_score, end_time)
+                timing["generation_seconds"] += float(time.time() - generation_start)
 
                 for subkey_id, scored_beams in dfs_result:
 
@@ -1177,13 +1243,17 @@ def worker(rank, queue, end_time):
 
                         grid_id = (bk, tuple(map(tuple, solution)))
                         inference_score_bank[grid_id].append(float(beam_score))
-
-                        if (
+                        should_rescore = (
                             rerank_enabled
                             and not use_generation_score_rerank
                             and kgmon_rescoring_mode in {"rescore", "both"}
                             and grid_id not in model_scores_cache
-                        ):
+                        )
+                        if should_rescore and rescore_candidate_limit and rescore_counts_by_bk[bk] >= rescore_candidate_limit:
+                            should_rescore = False
+                            timing["skipped_rescore_candidates"] += 1
+
+                        if should_rescore:
                             print(f"[Rank {rank}] scoring {subkey} #{len(decoded_entries_by_subkey[subkey])}")
                             aug_dataset = ArcDataset(
                                 keys=[bk],
@@ -1207,6 +1277,7 @@ def worker(rank, queue, end_time):
                             for augmented_sample in aug_dataset.as_list(formatter):
                                 aug_queries.append(augmented_sample["input"])
                                 aug_answers.append(augmented_sample["reply"])
+                            rescore_start = time.time()
                             model_scores_cache[grid_id] = calc_scores_batched(
                                 aug_queries,
                                 aug_answers,
@@ -1214,12 +1285,16 @@ def worker(rank, queue, end_time):
                                 model,
                                 rescore_batch_size,
                             )
+                            timing["rescore_seconds"] += float(time.time() - rescore_start)
+                            timing["rescored_candidates"] += 1
+                            rescore_counts_by_bk[bk] += 1
                         
                         decoded_entries_by_subkey[subkey].append({
                             "beam_score": float(beam_score),
                             "solution": solution,
                             "_grid_id": grid_id,
                         })
+                        timing["decoded_candidates"] += 1
 
                     if decoded_entries_by_subkey.get(subkey):
                         decoded_result = materialize_decoded_entries(
@@ -1231,6 +1306,7 @@ def worker(rank, queue, end_time):
                             kgmon_rescoring_mode=kgmon_rescoring_mode,
                         )
                         write_decoded_result(os.path.join(dir_outputs, subkey), decoded_result)
+                        timing["decoded_subkeys"] = int(len(decoded_entries_by_subkey))
                     else:
                         debug_dir = os.path.join(os.path.dirname(dir_outputs), "failed_inference_debug")
                         os.makedirs(debug_dir, exist_ok=True)
@@ -1261,6 +1337,7 @@ def worker(rank, queue, end_time):
                                 indent=2,
                             )
 
+            final_flush_start = time.time()
             for subkey, entries in decoded_entries_by_subkey.items():
                 if not entries:
                     continue
@@ -1275,9 +1352,26 @@ def worker(rank, queue, end_time):
                 write_decoded_result(os.path.join(dir_outputs, subkey), decoded_result)
             if decoded_entries_by_subkey:
                 print(f"[Rank {rank}] flushed {len(decoded_entries_by_subkey)} decoded subkey files")
+            timing["final_flush_seconds"] = float(time.time() - final_flush_start)
+            timing["inference_seconds"] = float(time.time() - inference_phase_start)
 
         memory_allocated = torch.cuda.max_memory_allocated() // 1024**2
         print(f"[Rank {rank}] allocated {memory_allocated}MB for inference")
         
         spend_time = time.time() - start_time
+        if timing["status"] == "started":
+            timing["status"] = "finished"
+        timing["elapsed_seconds"] = float(spend_time)
+        timing["memory_allocated_mb"] = int(memory_allocated)
+        write_task_timing_marker(dir_outputs, key, rank, timing)
+        print(
+            f"[Rank {rank}] timing {key}: "
+            f"total={spend_time:.1f}s ttt={timing['ttt_seconds']:.1f}s "
+            f"inference={timing['inference_seconds']:.1f}s "
+            f"generation={timing['generation_seconds']:.1f}s "
+            f"rescore={timing['rescore_seconds']:.1f}s "
+            f"rescored={timing['rescored_candidates']} "
+            f"skipped_rescore={timing['skipped_rescore_candidates']} "
+            f"decoded_subkeys={timing['decoded_subkeys']}/{timing['eval_subkeys']}"
+        )
         print(f"[Rank {rank}] finished {key} in {spend_time:.1f}s")

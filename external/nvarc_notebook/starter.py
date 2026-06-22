@@ -14,9 +14,101 @@ def parse_public_keys(value):
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+def env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return bool(default)
+    return str(value).strip().lower() in {"1", "true", "t", "yes", "y", "on"}
+
+
 def is_competition_rerun():
     value = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()
     return value in {"1", "true", "t", "yes", "y", "on"}
+
+
+def grid_area(grid):
+    if not isinstance(grid, list) or not grid:
+        return 0
+    width = len(grid[0]) if isinstance(grid[0], list) else 0
+    return len(grid) * width
+
+
+def estimate_puzzle_cost(task):
+    """Estimate hidden-safe relative runtime from challenge contents only.
+
+    Test solutions are unavailable in hidden reruns, so this intentionally uses
+    train input/output grids and test input grids. The score is only for queue
+    ordering; it is not used to skip tasks.
+    """
+    if not isinstance(task, dict):
+        return {
+            "cost": 0,
+            "train_pairs": 0,
+            "test_items": 0,
+            "train_cells": 0,
+            "test_input_cells": 0,
+            "estimated_output_cells": 0,
+        }
+
+    train = list(task.get("train") or [])
+    tests = list(task.get("test") or [])
+    train_input_cells = sum(grid_area(pair.get("input")) for pair in train if isinstance(pair, dict))
+    train_output_cells = sum(grid_area(pair.get("output")) for pair in train if isinstance(pair, dict))
+    test_input_cells = sum(grid_area(item.get("input")) for item in tests if isinstance(item, dict))
+
+    train_pairs = max(1, len(train))
+    test_items = max(1, len(tests))
+    avg_train_input = train_input_cells / train_pairs
+    avg_train_output = train_output_cells / train_pairs
+    output_ratio = avg_train_output / max(1.0, avg_train_input)
+    estimated_output_cells = int(round(test_input_cells * max(0.25, min(4.0, output_ratio))))
+
+    train_aug = int(os.getenv("NVARC_TRAIN_AUGS", os.getenv("TRAIN_AUG_PERMUTE_N", "16")) or 16)
+    eval_aug = int(os.getenv("NVARC_EVAL_AUGS", os.getenv("INFERENCE_AUG_PERMUTE_N", "2")) or 2)
+    rescore_aug = int(os.getenv("RESCORE_AUG_PERMUTE_N", "1") or 1)
+
+    support_cells = train_input_cells + train_output_cells
+    train_cost = train_aug * (support_cells + avg_train_input + avg_train_output)
+    inference_cost = eval_aug * test_items * (support_cells + test_input_cells + estimated_output_cells)
+    rescore_cost = rescore_aug * test_items * (support_cells + estimated_output_cells)
+    multi_item_penalty = max(0, test_items - 1) * support_cells
+
+    return {
+        "cost": float(train_cost + inference_cost + rescore_cost + multi_item_penalty),
+        "train_pairs": len(train),
+        "test_items": len(tests),
+        "train_cells": int(support_cells),
+        "test_input_cells": int(test_input_cells),
+        "estimated_output_cells": int(estimated_output_cells),
+    }
+
+
+def order_selected_keys(data, selected_keys):
+    order = str(os.getenv("NVARC_QUEUE_ORDER", "cost_desc") or "cost_desc").strip().lower()
+    if order in {"key", "key_asc", "sorted", "lex"}:
+        ordered = sorted(selected_keys)
+    elif order in {"input", "original", "none", "off"}:
+        ordered = list(selected_keys)
+    elif order in {"cost_asc", "small_first"}:
+        ordered = sorted(selected_keys, key=lambda key: (estimate_puzzle_cost(data.get(key))["cost"], key))
+    else:
+        order = "cost_desc"
+        ordered = sorted(selected_keys, key=lambda key: (-estimate_puzzle_cost(data.get(key))["cost"], key))
+
+    if env_bool("NVARC_QUEUE_PRINT_COSTS", True):
+        estimates = [(key, estimate_puzzle_cost(data.get(key))) for key in ordered]
+        print(f"[NVARC scheduler] queue_order={order}; puzzle_count={len(estimates)}")
+        for key, est in estimates[:20]:
+            print(
+                "[NVARC scheduler] "
+                f"{key}: cost={est['cost']:.0f} train_pairs={est['train_pairs']} "
+                f"test_items={est['test_items']} train_cells={est['train_cells']} "
+                f"test_input_cells={est['test_input_cells']} "
+                f"estimated_output_cells={est['estimated_output_cells']}"
+            )
+        if len(estimates) > 20:
+            print(f"[NVARC scheduler] ... {len(estimates) - 20} more queued puzzle(s)")
+    return ordered
 
 
 def device_for_rank(rank):
@@ -91,6 +183,8 @@ if __name__ == "__main__":
 
     if not selected_keys:
         raise RuntimeError("No puzzles selected for the current NVARC run.")
+
+    selected_keys = order_selected_keys(data, selected_keys)
 
     nprocs = min(nprocs, len(selected_keys))
 
