@@ -688,18 +688,29 @@ Submission-postprocessor read, 2026-06-19:
   until CodeT5 candidates can be produced within the remaining time budget, or
   until an equivalent precomputed-candidate path is proven hidden-rerun safe.
 
-Qwen runtime cut, 2026-06-19:
+Qwen deployment tuning, 2026-06-19 to 2026-06-22:
 
-- The deployment notebook now uses generation-score KGMon by default:
-  `NVARC_NOTEBOOK_RERANK_SCORE_MODE=generation` and
-  `KGMON_RESCORING_MODE=inference`. This preserves the generated Qwen candidate
-  pool but skips the extra augmented model-scoring pass that full/both KGMon
-  performed after generation.
+- The deployment notebook uses full KGMon scoring by default:
+  `NVARC_NOTEBOOK_RERANK_SCORE_MODE=full` and
+  `KGMON_RESCORING_MODE=both`. The generation-score shortcut was faster, but
+  hard11 and leaderboard evidence favored the original model-rescore path.
 - The Qwen worker now has separate support caps for TTT and inference. The
   deployment profile keeps full-support TTT (`NVARC_MAX_TTT_SUPPORT_PAIRS`
   unset) and caps only inference/scoring prompts to one support pair
   (`NVARC_MAX_INFERENCE_SUPPORT_PAIRS=1`). This avoids the bad-loss behavior
   seen when the old shared `NVARC_MAX_SUPPORT_PAIRS=1` cap was applied to TTT.
+- The current per-puzzle timeout default is back to
+  `NVARC_PUZZLE_TIMEOUT=1200`. A subsequent hidden submission with `1250` plus
+  one inference support scored `23.33`, so the deployment profile now favors
+  coverage over giving each straggler extra time.
+- The external NVARC scheduler now uses `NVARC_QUEUE_ORDER=cost_desc` by
+  default. The cost estimate is hidden-safe: it uses only train grids and test
+  input grids from the active challenge file, then starts estimated-expensive
+  puzzles first to reduce late-run straggler risk.
+- The deployment profile caps unique model-rescored candidates per test item
+  with `RESCORE_CANDIDATE_LIMIT=32`. Extra candidates still keep their
+  generation/inference scores under `KGMON_RESCORING_MODE=both`, but they do
+  not trigger more augmented model-score passes.
 - Prior fast-rerank notes measured about `2.7x` end-to-end speedup on a focused
   no-TTT rerank probe. Full hidden Qwen runs will save less than that because
   TTT still dominates some tasks, but multi-test-item tasks should benefit
@@ -713,10 +724,10 @@ Qwen hard11 visible run, current deployment settings, 2026-06-20:
   `run_logs/run_20260620_015021_4d419e00_progress.csv`.
 - Dataset override:
   `/kaggle/input/datasets/jcole75/arc-1-5-hard-11`.
-- Current model-stage settings under test: full-support TTT, one-support
-  inference/scoring, and generation-score KGMon reuse. The notebook also has
-  Qwen-only consensus synthesis `qcons4v_fusion2div` enabled as a final
-  postprocessor, but this checkpoint row is the Qwen model-stage progress row.
+- Model-stage settings varied by row. The current deployment profile is
+  full-support TTT, one-support inference/scoring, full KGMon scoring
+  (`KGMON_RESCORING_MODE=both`), cost-descending queue order, and Qwen-only
+  consensus synthesis `qcons4v_fusion2div` as a final postprocessor.
 
 | Settings row | Checkpoint | Source progress CSV | Score | Delta | Solved | Delta | Active | Time | Status |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -724,6 +735,7 @@ Qwen hard11 visible run, current deployment settings, 2026-06-20:
 | Original baseline knobs, consensus enabled | `qwen3_4b_grids15_s` | `run_logs/run_20260620_130326_2d94bad7_progress.csv` | 0.364 | +0.364 | 4/11 | +4 | 11 | 2693.1s | OK |
 | Full support plus generation-score KGMon | `qwen3_4b_grids15_s` | `run_logs/run_20260620_140823_bfb847d1_progress.csv` | 0.091 | +0.091 | 1/11 | +1 | 11 | 2702.0s | OK |
 | One support plus `both` KGMon rescoring | `qwen3_4b_grids15_s` | `run_logs/run_20260620_150137_94a9fd05_progress.csv` | 0.273 | +0.273 | 3/11 | +3 | 11 | 2535.0s | OK |
+| One-support inference plus `both` KGMon, fixed `NVARC_PUZZLE_TIMEOUT=1320` | `qwen3_4b_grids15_s` | `run_logs/run_20260621_135543_5b5371d3_progress.csv` | 0.364 | +0.364 | 4/11 | +4 | 11 | 2917.2s | OK; 11/11 with model outputs |
 | Aggressive speed: one-support TTT/inference, left truncation, max seq 4096 | `qwen3_4b_grids15_s` | `run_logs/run_20260620_154946_86350b2e_progress.csv` | 0.091 | +0.091 | 1/11 | +1 | 11 | 1328.1s | OK; 7/11 with model outputs in detailed scorer |
 | Full support TTT/inference, left truncation, max seq 4096 | `qwen3_4b_grids15_s` | `run_logs/run_20260620_163108_b966e13b_progress.csv` | 0.091 | +0.091 | 1/11 | +1 | 11 | 1988.8s | OK; 7/11 with model outputs in detailed scorer |
 
@@ -735,6 +747,24 @@ one-support inference recovered most of the accuracy (`3/11`) and was faster
 than the original baseline (`2535.0s`, `-158.1s`, `-5.9%`). The main accuracy
 signal is therefore the original model-rescoring path, while full inference
 support likely accounts for the remaining one-solve gap to the baseline.
+After explicitly passing `NVARC_PUZZLE_TIMEOUT=1320`, the one-support inference
+plus `both` KGMon row recovered the original `4/11` exact score with full
+`11/11` output coverage, but its wall time rose to `2917.2s`. That timing
+should be treated as straggler/noise-sensitive rather than a clean lower bound:
+one-support inference shortens inference/rescore prompts, but TTT still runs
+with the full support set and the total visible wall time is governed by the
+slowest L4 worker/task.
+The subsequent hidden submission with full inference support and a `1320s`
+per-puzzle timeout scored `25.97`, below the prior high-20s results seen with a
+`1200s` timeout. A later hidden submission with `1250s` plus one inference
+support scored `23.33`. Because hidden rerun logs are unavailable, neither
+score can be attributed to a specific task, but the code path makes the
+coverage risk clear: raising the per-puzzle timeout lets stragglers occupy
+workers longer under the fixed 12-hour rerun budget. The next deployment
+default is therefore `NVARC_PUZZLE_TIMEOUT=1200`, full TTT support, one
+inference support pair, `NVARC_QUEUE_ORDER=cost_desc`,
+`RESCORE_CANDIDATE_LIMIT=32`, `NVARC_NOTEBOOK_RERANK_SCORE_MODE=full`, and
+`KGMON_RESCORING_MODE=both`.
 The aggressive speed rows improved wall time but fell back to `1/11`
 official-style score and only `7/11` items with usable model outputs in the
 detailed scorer. Full support at `4096` with left truncation still had the same
@@ -749,17 +779,18 @@ Baseline settings to compare against the downloaded original
 | Knob | Original notebook baseline | Current deployment setting |
 | --- | --- | --- |
 | Visible task scope | `EVAL_ONLY_KEYS=["0934a4d8","36a08778","981571dc","aa4ec2a5"]` on the public evaluation file | hard11 dataset override, `TEST_MODE_NUM_TASKS=11`, no fixed IDs |
-| Time budget | `TOTAL_RUN_SECONDS=12h`, safety `10m`, `MAX_SECONDS_PER_KEY=1320` | visible/editor default is `TOTAL_TIME_HOURS=1.0`, buffer `2m`; hidden rerun default is `12h`, buffer `15m`; external worker default puzzle timeout is `1200s` unless `NVARC_PUZZLE_TIMEOUT` is set |
+| Time budget | `TOTAL_RUN_SECONDS=12h`, safety `10m`, `MAX_SECONDS_PER_KEY=1320` | visible/editor default is `TOTAL_TIME_HOURS=1.0`, buffer `2m`; hidden rerun default is `12h`, buffer `15m`; current external worker default puzzle timeout is `1200s` unless `NVARC_PUZZLE_TIMEOUT` is set |
+| Queue order | sorted challenge IDs | cost-descending by hidden-safe challenge features: train grid cells, test input cells, test item count, and estimated output cells |
 | Runtime image/source | original utility runtime, `pip-install-unsloth-flash-patch`, pinned original Docker image | same restored utility runtime and Docker image |
 | Grouping | `GROUP_SIZE=1`, one task per worker group | global task queue, one task per NVARC worker group for external notebook runner |
 | Max sequence length | `MAX_SEQ_LENGTH=8192` | `NVARC_MAX_SEQ_LENGTH=8192` |
 | Generation budget | `QwenFormatter.max_new_tokens()`; matched in this repo as `931` | `NVARC_MAX_GENERATION_LENGTH=931` |
 | TTT augmentations | `8 * TRAIN_AUG_PERMUTE_N(16) = 128` rows per puzzle | same, `NVARC_TRAIN_AUGS=16` |
 | Inference augmentations | `8 * INFERENCE_AUG_PERMUTE_N(2) = 16` prompts per test item | same, `NVARC_EVAL_AUGS=2` |
-| Rescore augmentations | `8 * RESCORE_AUG_PERMUTE_N(1) = 8` prompts per candidate | currently not used by generation-score mode |
+| Rescore augmentations | `8 * RESCORE_AUG_PERMUTE_N(1) = 8` prompts per candidate | same for rescored candidates, capped by `RESCORE_CANDIDATE_LIMIT=32` per test item |
 | TTT support cap | full support, no cap | full support, `NVARC_MAX_TTT_SUPPORT_PAIRS` unset |
 | Inference support cap | full support, no cap | one support, `NVARC_MAX_INFERENCE_SUPPORT_PAIRS=1` |
-| KGMon scoring mode | `KGMON_RESCORING_MODE="both"` | `KGMON_RESCORING_MODE=inference` and `NVARC_NOTEBOOK_RERANK_SCORE_MODE=generation` |
+| KGMon scoring mode | `KGMON_RESCORING_MODE="both"` | `KGMON_RESCORING_MODE=both` and `NVARC_NOTEBOOK_RERANK_SCORE_MODE=full` |
 | Selection algorithm | `score_kgmon` | `score_kgmon` plus Qwen consensus postprocessor |
 | LoRA | `r=256`, `alpha=32`, RS-LoRA, dropout `0`, target includes attention, MLP, `embed_tokens`, `lm_head` | same rank/alpha/targets through NVARC env |
 | Optimizer/training | batch `1`, gradient accumulation `1`, one epoch, LR `5e-5`, `adamw_torch_fused`, bf16, no grad checkpointing | same |
@@ -3091,6 +3122,79 @@ Interpretation:
   when support fit is poor but still improving, and AIRV/reranking work when
   support fit is saturated but the correct answer is only deep in the vote pool.
 
+#### T5Gemma ArcMega 2048 Stop-Policy Sweep
+
+On 2026-06-20/21, the ArcMega-trained T5Gemma2 1B/1B checkpoint was rerun with
+the known-good 2048 left-truncated prompt cap. These runs used full support,
+matched AIRV, and `airv=50`. The goal was to see whether the early-stop policy
+still helped when the context/runtime was kept closer to the practical 2048
+submission path.
+
+Run artifacts:
+
+- root:
+  `/media/jcole75/8T/arc2026-runs/t5gemma2_1b_arcmega_stop_policy_grid_2048_20260620_194646`
+- reports:
+  `test_reports/t5gemma2_1b_arcmega_arc15_hard10_2048_fixed500_airv50_20260620_194646_20260620_194646.json`,
+  `test_reports/t5gemma2_1b_arcmega_arc15_hard10_2048_es100p3_max2000_airv50_20260620_194646_20260620_203825.json`,
+  `test_reports/t5gemma2_1b_arcmega_arc15_hard30_2048_fixed500_airv50_20260620_194646_20260620_225533.json`,
+  `test_reports/t5gemma2_1b_arcmega_arc15_hard30_2048_es999p3_max2000_airv50_20260620_194646_20260621_012539.json`,
+  `test_reports/t5gemma2_1b_arcmega_arc15_hard30_2048_es100p3_max2000_airv50_20260620_194646_20260621_053914.json`
+
+Results:
+
+| Policy | Slice | Top1 | Top2 | Top-max | Pixel@1 | Pixel@2 | Runtime |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed `500/50` | hard10 | 6/10 | 6/10 | 6/10 | 91.7% | 93.8% | 51.6m |
+| `100%`, patience 3, max 2000 | hard10 | 5/10 | 5/10 | 6/10 | 86.7% | 90.4% | 2h17m |
+| fixed `500/50` | hard30 | 12/30 | 12/30 | 15/30 | 75.7% | 77.9% | 2h30m |
+| `99.9%`, patience 3, max 2000 | hard30 | 12/30 | 14/30 | 16/30 | 74.5% | 78.1% | 4h13m |
+| `100%`, patience 3, max 2000 | hard30 | 13/30 | 13/30 | 17/30 | 75.9% | 78.5% | 6h59m |
+
+Hard30 solved sets:
+
+- fixed `500/50` top2:
+  `task_1`, `task_10`, `task_12`, `task_19`, `task_2`, `task_20`,
+  `task_23`, `task_24`, `task_34`, `task_40`, `task_87`, `task_9`
+- `99.9%` stop top2:
+  `task_1`, `task_10`, `task_11`, `task_12`, `task_19`, `task_2`,
+  `task_20`, `task_23`, `task_24`, `task_34`, `task_4`, `task_40`,
+  `task_87`, `task_9`
+- `100%` stop top2:
+  `task_1`, `task_10`, `task_11`, `task_12`, `task_19`, `task_2`,
+  `task_20`, `task_23`, `task_24`, `task_34`, `task_40`, `task_87`,
+  `task_9`
+
+Interpretation:
+
+- At 2048 context, fixed `500/50` is the best hard10 point. The continue-to-100%
+  policy was slower and worse on top1/top2, so the hard10 result alone would not
+  justify more TTT.
+- On the larger hard30 slice, `99.9%` with patience 3 is the best top2 point:
+  `14/30`, up from fixed `12/30`, at about 1.7x the fixed-runtime cost.
+- The stricter `100%` policy improves top1 and top-max, but it is too expensive
+  for the top2 gain: `13/30` top2 in nearly 7 hours.
+- The added top2 solves under `99.9%` were `task_11` and `task_4`. The `100%`
+  policy kept `task_11` but lost `task_4` from top2 while adding more deep
+  top-max candidates.
+- This reinforces the earlier conclusion: TTT support accuracy is useful as a
+  control signal, but forcing perfect support fit is not the right default.
+  A threshold just below perfection can improve top2 while avoiding the long
+  tail of exact 100% fitting.
+
+Recommended follow-up:
+
+- Do not run a broad stop-policy grid yet. The next focused check should be
+  ARC2 holdout30 at 2048 with only two policies: fixed `500/50` and `99.9%`,
+  patience 3, max 2000. That tells us whether the hard30 top2 gain transfers
+  to the target split.
+- If ARC2 still has no top2 exact solves, stop tuning TTT policy and wait for
+  better checkpoints from the long pretraining curve. More TTT can move
+  near-candidates around, but it is unlikely to fix a candidate pool that lacks
+  exact answers.
+- If ARC2 gains exact top2 solves, test a cheaper max cap such as 1000 or 1500
+  with the same `99.9%` threshold to recover most of the benefit at lower cost.
+
 ### Other research paths
 
 | Family | Best/current result | Read |
@@ -3147,3 +3251,177 @@ If Lambda Labs H100x8 is available, it should be used for the scale-up stage,
 not for blind exploration. The best use of the credit is: prove the long-run
 training curve on 1B locally or cheaply, then spend H100 time on a longer
 4B/4B or 9B/2B run with the exact same data path and evaluation harness.
+
+### Long T5Gemma checkpoint curve setup
+
+Added a reusable long-run path for T5Gemma2 1B checkpoint curves:
+
+- `src/modules/hf_pretraining.py` now supports weighted HF source mixtures via
+  `hf_pretraining.sources` / `hf_pretraining.mixture`.
+- `T5GEMMA2_1B_NVARC_HF_SOURCES_JSON` can override the T5Gemma HF mixture from
+  the environment.
+- `scripts/long_pretrain_eval_harness.py` evaluates step checkpoints on ARC2
+  holdout30, logging eval loss, zero-shot exact/pixel metrics, and TTT/AIRV
+  exact/pixel metrics to W&B by pretraining step.
+- `scripts/queue_t5gemma2_1b_longmix_pretrain_evals_20260621.sh` queues the
+  first long run after the active stop-grid sweep. It preserves pretraining
+  checkpoints at a configurable interval while forcing TTT eval subprocesses
+  back to cleanup mode so per-item adapters do not fill disk.
+
+Initial long-run data mix:
+
+| Source | Dataset | Loader | Weight |
+| --- | --- | --- | ---: |
+| ARC Mega | `mindware/arc-agi-mega` | `arc_json`, `digits_holdout` | 70% |
+| ARC-gen v2 addon | `mindware/nvarc-arc-gen-v2-addon` | `nvarc_messages` | 5% |
+| Rebuilt NVARC augmented | `mindware/nvarc-augmented-rebuilt-v2-balanced` | `nvarc_messages` | 25% |
+
+Default run settings are intentionally the known-good local T5Gemma path:
+2048 left-truncated inputs, 1024 targets/generation, LoRA-only pretraining by
+default, online W&B training logs, preserved 20k-step checkpoints, and ARC2
+holdout30 evals with `ttt=500` and `airv=50` per test item. The queue script is
+parameterized for Lambda by overriding batch size, process count, training
+steps, save interval, and eval step list.
+
+Earlier local queue, now superseded by the Lambda launch below:
+
+- tmux session: `t5gemma1b_longmix_20260621`, waiting for
+  `t5gemma1b_stopgrid_2048`.
+- run root:
+  `/media/jcole75/8T/arc2026-runs/t5gemma2_1b_longmix_pretrain_20260621_123221`.
+- checkpoint root:
+  `/media/jcole75/8T/arc2026-models/pretrained/t5gemma2_1b_longmix_pretrain_20260621_123221`.
+- purpose: local pretraining-only smoke before any expensive 5M run starts.
+- settings: 1,000 optimizer steps, 10,000 sampled examples, save every 500
+  steps, no base eval, no checkpoint eval harness.
+- context: 2048 input tokens for pretraining, and 2048 remains the cap for
+  future TTT/AIRV evals.
+
+Deferred 5M target:
+
+- target exposure: 5,000,000 training examples seen.
+- at the current local batch 2, grad accum 1, one process, that would require
+  2,500,000 optimizer steps.
+- previous observed local throughput was about 1.97 examples/s, so the 5M run
+  would take roughly 29 days of pretraining plus checkpoint eval time if run
+  unchanged locally.
+- do not let the 5M queue run locally until after batch/throughput smokes. If
+  the local smoke does not show a large throughput improvement, move the 5M run
+  to Lambda/H100 with larger process/batch settings.
+
+Cache note: KV cache is enabled for generation/eval through
+`T5GEMMA2_1B_GENERATION_USE_CACHE=true` in the eval harness, but it is not
+enabled for pretraining or TTT training. The training worker explicitly sets
+`model.config.use_cache = False` before supervised training. That is expected:
+teacher-forced seq2seq training does not use generation KV cache, and cache
+state is generally undesirable for backpropagation.
+
+After the current sweep finishes, run local batch/throughput smokes before
+letting the 5M queue continue: pretraining batch/grad-acc, TTT batch/grad-acc,
+eval generation batch size, and AIRV/inference item batching. The goal is to
+find the largest stable local settings, then either requeue locally with better
+throughput or move the same script to Lambda with larger process/batch settings.
+
+### Lambda long-mix pretraining launch, 2026-06-21
+
+Set up Lambda Cloud persistent-storage execution for the T5Gemma2 1B long-mix
+run:
+
+- helper: `scripts/lambda_t5gemma_longmix.py`
+- chunk runner: `scripts/run_t5gemma2_1b_longmix_chunked_pretrain.sh`
+- instance: Lambda `gpu_1x_gh200`, `us-east-3`, filesystem `east-3`
+- remote root: `/lambda/nfs/east-3/arc2026-t5gemma-longmix`
+- remote venv: Python 3.10 with system Torch 2.7.0 CUDA 12.8, Transformers
+  5.5.0, PEFT 0.18.1, datasets 4.1.1, W&B 0.27.2
+
+Remote setup fixes required:
+
+- The Lambda GH200 image is ARM64/Python 3.10, so local NumPy 2.x pins were not
+  viable with system Torch/SciPy. Remote setup pins NumPy to 1.24.4.
+- The working local T5Gemma2 path uses Transformers 5.5.0; Transformers 4.57.6
+  did not expose the required T5Gemma2 module in this environment.
+- System Pillow was too old for Transformers 5.5.0; the venv installs Pillow
+  11.3.0.
+- BitsAndBytes caused duplicate kernel registration in the Lambda ARM/Torch
+  stack and is not needed for this LoRA run, so the remote setup uninstalls it.
+- `src.main` now skips final submission/report generation in pretraining-only
+  mode, avoiding empty scoring reports after every chunk.
+
+Lambda smoke results:
+
+| Smoke | Result |
+| --- | --- |
+| batch 16, 2048 context | OOM before step 1 on 94.5 GB VRAM. |
+| batch 12, 2048 context | OOM before step 1. |
+| batch 8, 2048 context | Passed 100 steps and saved checkpoints. |
+
+Batch-8 smoke details:
+
+- run root:
+  `/lambda/nfs/east-3/arc2026-t5gemma-longmix/runs/t5gemma2_1b_longmix_pretrain_20260621_lambda_smoke_bs8`
+- checkpoint root:
+  `/lambda/nfs/east-3/arc2026-t5gemma-longmix/models/pretrained/t5gemma2_1b_longmix_pretrain_20260621_lambda_smoke_bs8`
+- trainable params: 26,091,520 LoRA params, 1.835% of 1.422B total params
+- observed post-warmup speed: roughly 1.1-1.3 sec/step, with logged training
+  throughput around 6k-8k tokens/s
+
+The original one-shot 5M-example plan is not safe because the current HF
+pretraining loader materializes the requested records into a Python list and
+then a `Dataset.from_dict`. The Lambda run therefore uses chunking:
+
+- active tmux session: `arc_t5gemma_longmix_5m`
+- run id: `t5gemma2_1b_longmix_5m_20260621_lambda`
+- W&B run for chunk 1: `mindware/arc2026-t5gemma/bz9k8tic`
+- total target: 5,000,000 examples
+- chunk size: 100,000 examples
+- chunks: 50
+- per chunk: batch 8, grad accum 1, 12,500 optimizer steps, 2048 input context
+- checkpoint layout:
+  `/lambda/nfs/east-3/arc2026-t5gemma-longmix/models/pretrained/t5gemma2_1b_longmix_5m_20260621_lambda/chunk_XXXX`
+
+Chunk 1 reached training normally. Preparing 100k records took about 5.5
+minutes, preprocessing took about 1 minute, and training began with the expected
+batch-8 speed. This run is pretraining-only; checkpoint evals should be launched
+separately on selected chunks rather than automatically evaluating every chunk.
+
+Status check later on 2026-06-21:
+
+- chunk 1 was healthy at about `6220 / 12500` optimizer steps, just under 50%
+  complete.
+- elapsed/remaining for chunk 1 was about `1h 52m / 1h 54m`, or roughly
+  3h 45m-4h per 100k-example chunk after the initial data-prep cost.
+- latest logged training metrics around this point: loss `0.136`, token
+  accuracy `94.9%`, learning rate `2.59e-05`, throughput about 11.7k
+  train tokens/sec.
+- monitor command:
+  `python3 scripts/lambda_t5gemma_longmix.py status --session arc_t5gemma_longmix_5m --lines 120`.
+
+Follow-up fix after inspecting the live Lambda run:
+
+- The first chunked implementation was useful as a throughput smoke, but it was
+  not the final long-run design. It launched a fresh Trainer/W&B run per chunk,
+  so local step axes reset to zero and LR scheduling restarted every 100k
+  examples. Optimizer state also did not carry across chunks.
+- A stop watcher was installed on Lambda to halt the live run after chunk 2 is
+  recorded. This preserves the first 200k examples for later analysis without
+  continuing the flawed 50-chunk pattern.
+- `scripts/run_t5gemma2_1b_longmix_chunked_pretrain.sh` now supports cumulative
+  example/step offsets, stable W&B run IDs, `STOP_AFTER_CHUNK`, a
+  stop-after-current sentinel, constant-LR chunk continuation defaults, and
+  optional chunk eval hooks.
+- The training worker now logs both local and cumulative progress fields:
+  `pretrain/local_step`, `pretrain/global_step`,
+  `pretrain/local_examples_seen`, and `pretrain/global_examples_seen`.
+- `scripts/long_pretrain_eval_harness.py` now accepts explicit checkpoint specs
+  such as `25000=/path/to/chunk_0002`, so base/chunk evals can be recovered
+  manually even when checkpoint directories are named by chunk instead of
+  `checkpoint-STEP`.
+- The worker and distributed launcher now expose `resume_from_checkpoint` for
+  future crash recovery from true Trainer checkpoints.
+
+Practical implication: for the next serious Lambda continuation, prefer one
+continuous Trainer run from the selected base/chunk checkpoint with 20k-step
+saves, rather than many 100k-example training chunks. That is the only clean
+way to preserve optimizer state and avoid repeated warmup/decay resets. The
+chunk wrapper remains useful for bounded smokes and manual stop points, but not
+as the default scientific 5M-example run.

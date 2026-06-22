@@ -61,6 +61,9 @@ def main() -> None:
     state = prepare_initial_state(tasks)
     prepare_scaling(runtime)
     process_models(runtime, tasks, state)
+    if getattr(runtime, "pretraining_exit_requested", False):
+        print("Pretraining-only run complete; skipping submission finalization.")
+        return
     finalize_pipeline(runtime, tasks, state)
 
 

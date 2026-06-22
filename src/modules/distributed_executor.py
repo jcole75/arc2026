@@ -625,6 +625,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "position_weight_scheme",
         "position_weight_max",
         "metrics_output",
+        "resume_from_checkpoint",
         "last_top2_score",
         "pretraining_objective",
         "pretraining_objective_settings",

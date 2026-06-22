@@ -70,6 +70,128 @@ def load_hf_pretraining_records(
     verbose:
         Emit debug prints.
     """
+    if isinstance(hf_cfg, dict):
+        raw_sources = hf_cfg.get("sources")
+        if raw_sources is None:
+            raw_sources = hf_cfg.get("mixture")
+        if raw_sources:
+            return _load_hf_pretraining_mixture(
+                hf_cfg,
+                raw_sources,
+                record_limit=record_limit,
+                rng=rng,
+                verbose=verbose,
+            )
+
+    return _load_single_hf_pretraining_records(
+        hf_cfg,
+        record_limit=record_limit,
+        rng=rng,
+        verbose=verbose,
+    )
+
+
+def _load_hf_pretraining_mixture(
+    hf_cfg: dict[str, Any],
+    raw_sources: Any,
+    *,
+    record_limit: int,
+    rng: random.Random | None,
+    verbose: bool,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Load a weighted mixture of HuggingFace-backed pretraining sources."""
+    if record_limit <= 0:
+        raise HuggingFacePretrainError("record_limit must be > 0 for HuggingFace pretraining.")
+    rng = rng or random.Random()
+    sources = _normalise_mixture_sources(raw_sources)
+    if not sources:
+        raise HuggingFacePretrainError("hf_pretraining.sources/mixture did not contain any enabled sources.")
+
+    weights = [_source_weight(src) for src in sources]
+    if not any(weight > 0 for weight in weights):
+        raise HuggingFacePretrainError("hf_pretraining mixture source weights must sum to > 0.")
+    counts = _allocate_weighted_counts(record_limit, weights)
+
+    base_cfg = {
+        key: copy.deepcopy(value)
+        for key, value in hf_cfg.items()
+        if key not in {"sources", "mixture"}
+    }
+    combined: list[dict[str, Any]] = []
+    source_meta: list[dict[str, Any]] = []
+
+    for idx, (source, requested) in enumerate(zip(sources, counts)):
+        if requested <= 0:
+            continue
+        source_cfg = _deep_update(copy.deepcopy(base_cfg), source)
+        source_cfg.pop("weight", None)
+        source_cfg.pop("fraction", None)
+        source_cfg.pop("percentage", None)
+        source_cfg.pop("enabled", None)
+        if "dataset" in source_cfg and "dataset_name" not in source_cfg:
+            source_cfg["dataset_name"] = source_cfg["dataset"]
+        if "name" not in source_cfg:
+            source_cfg["name"] = f"source_{idx}"
+        seed = _coerce_int(source_cfg.get("seed"), allow_zero=True)
+        if seed is None:
+            base_seed = _coerce_int(base_cfg.get("seed"), allow_zero=True)
+            if base_seed is not None:
+                source_cfg["seed"] = base_seed + idx * 997
+
+        source_name = str(source_cfg.get("name") or f"source_{idx}")
+        source_records, meta = _load_single_hf_pretraining_records(
+            source_cfg,
+            record_limit=requested,
+            rng=rng,
+            verbose=verbose,
+        )
+        tagged_records: list[dict[str, Any]] = []
+        for record in source_records:
+            tagged = dict(record)
+            metadata = dict(tagged.get("metadata") or {})
+            metadata.setdefault("hf_mixture_source", source_name)
+            metadata.setdefault("hf_mixture_dataset", source_cfg.get("dataset_name"))
+            tagged["metadata"] = metadata
+            tagged_records.append(tagged)
+        combined.extend(tagged_records)
+        source_meta.append(
+            {
+                "name": source_name,
+                "dataset_name": source_cfg.get("dataset_name"),
+                "arc_source": source_cfg.get("arc_source"),
+                "weight": _source_weight(source),
+                "records_requested": requested,
+                "records_loaded": len(source_records),
+                "meta": meta,
+            }
+        )
+
+    if len(combined) < record_limit:
+        raise HuggingFacePretrainError(
+            f"Requested {record_limit} mixture records but only produced {len(combined)}."
+        )
+
+    if not _coerce_bool(hf_cfg.get("preserve_record_order"), default=False):
+        rng.shuffle(combined)
+    return (
+        combined[:record_limit],
+        {
+            "source": "hf_pretraining_mixture",
+            "records_requested": record_limit,
+            "records_loaded": len(combined),
+            "source_counts": source_meta,
+        },
+    )
+
+
+def _load_single_hf_pretraining_records(
+    hf_cfg: dict[str, Any],
+    *,
+    record_limit: int,
+    rng: random.Random | None = None,
+    verbose: bool = False,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Build prompt/answer records from one HuggingFace dataset configuration."""
 
     if load_dataset is None:  # pragma: no cover - import guarded earlier
         raise HuggingFacePretrainError("datasets package is not available. Install 'datasets' to enable HF loading.")
@@ -180,6 +302,69 @@ def load_hf_pretraining_records(
             "partition_counts": partition_counts,
         },
     )
+
+
+def _normalise_mixture_sources(raw_sources: Any) -> list[dict[str, Any]]:
+    if isinstance(raw_sources, dict):
+        items = []
+        for key, value in raw_sources.items():
+            if not isinstance(value, dict):
+                continue
+            source = copy.deepcopy(value)
+            source.setdefault("name", str(key))
+            items.append(source)
+    elif isinstance(raw_sources, (list, tuple)):
+        items = [copy.deepcopy(item) for item in raw_sources if isinstance(item, dict)]
+    else:
+        items = []
+    return [
+        item
+        for item in items
+        if _coerce_bool(item.get("enabled"), default=True)
+    ]
+
+
+def _source_weight(source: dict[str, Any]) -> float:
+    for key in ("weight", "fraction", "percentage"):
+        if key not in source:
+            continue
+        try:
+            value = float(source.get(key))
+        except Exception:
+            continue
+        if key == "percentage" and value > 1.0:
+            value = value / 100.0
+        return max(0.0, value)
+    return 1.0
+
+
+def _allocate_weighted_counts(total: int, weights: list[float]) -> list[int]:
+    if total <= 0:
+        return [0 for _ in weights]
+    weight_sum = sum(max(0.0, weight) for weight in weights)
+    if weight_sum <= 0:
+        raise HuggingFacePretrainError("Mixture source weights must sum to > 0.")
+    exact = [(max(0.0, weight) / weight_sum) * total for weight in weights]
+    counts = [int(math.floor(value)) for value in exact]
+    remaining = total - sum(counts)
+    order = sorted(
+        range(len(weights)),
+        key=lambda idx: (exact[idx] - counts[idx], weights[idx]),
+        reverse=True,
+    )
+    for idx in order[:remaining]:
+        counts[idx] += 1
+    return counts
+
+
+def _deep_update(base: dict[str, Any], updates: dict[str, Any]) -> dict[str, Any]:
+    for key, value in updates.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            nested = copy.deepcopy(base[key])
+            base[key] = _deep_update(nested, value)
+        else:
+            base[key] = copy.deepcopy(value)
+    return base
 
 
 def _merge_partition_cfg(
