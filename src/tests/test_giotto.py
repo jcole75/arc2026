@@ -180,6 +180,64 @@ def test_legacy_encoding_uses_plain_codet5_prompt_contract():
     assert tokenizer.calls[1][0] == ["prompt a", "prompt b"]
 
 
+def test_digits_holdout_serialization_uses_t5gemma_numeric_contract():
+    task = {
+        "train": [
+            {"input": [[1, 2], [3, 4]], "output": [[5, 6], [7, 8]]},
+            {"input": [[0]], "output": [[9]]},
+        ],
+        "test": [{"input": [[2, 1], [4, 3]]}],
+    }
+    settings = GiottoSettings(
+        enabled=True,
+        serialization_format="digits_holdout",
+        ttt_use_all_d4=False,
+        ttt_color_permutations=1,
+        ttt_demo_reorders=1,
+    )
+
+    prompt = format_task_prompt(task, "row_by_row", settings.serialization_format)
+    target = format_output_target([[5, 6], [7, 8]], "row_by_row", settings.serialization_format)
+    items = build_giotto_ttt_items(task, settings, task_key="abc", seed=7)
+
+    assert prompt == "12\n34=56\n78;0=9;21\n43="
+    assert target == "56\n78"
+    assert items
+    assert all("=" in item["prompt"] for item in items)
+    assert all(not item["prompt"].endswith("</s>") for item in items)
+    assert all("<|start_output|>" not in item["target"] for item in items)
+
+
+def test_parse_digits_holdout_candidate_token_ids_uses_text_grid_parser():
+    class DigitsDecodeTokenizer:
+        def decode(self, _token_ids, skip_special_tokens=True):
+            return "12\n34"
+
+    assert parse_candidate_token_ids(
+        DigitsDecodeTokenizer(),
+        [1, 2, 3],
+        serialization_format="digits_holdout",
+    ) == [[1, 2], [3, 4]]
+
+
+def test_digits_holdout_encoding_uses_plain_text_contract():
+    class Tokenizer:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, payload, **kwargs):
+            self.calls.append((payload, kwargs))
+            return {}
+
+    tokenizer = Tokenizer()
+
+    giotto_mod._encode_text(tokenizer, "12=34;56=", 128, None, "digits_holdout")
+    giotto_mod._encode_texts(tokenizer, ["12=34;56=", "00=11;22="], 128, None, "digits_holdout")
+
+    assert tokenizer.calls[0][0] == "12=34;56="
+    assert tokenizer.calls[1][0] == ["12=34;56=", "00=11;22="]
+
+
 def test_giotto_token_encoding_keeps_empty_target_pair_contract():
     class Tokenizer:
         def __init__(self):
@@ -1897,7 +1955,7 @@ def test_run_giotto_mode_persists_submission_after_each_task(monkeypatch):
         airv_enabled=False,
         self_ensemble_runs=1,
         task_group_size=None,
-        group_itemized_test_items=False,
+        group_itemized_test_items=True,
         model_averaging=False,
         ensemble={
             "enable_self_ensemble": True,
@@ -2033,7 +2091,7 @@ def test_run_giotto_mode_falls_back_to_base_inference_after_ttt_timeout(monkeypa
         airv_enabled=False,
         self_ensemble_runs=1,
         task_group_size=None,
-        group_itemized_test_items=False,
+        group_itemized_test_items=True,
         model_averaging=False,
         ensemble={
             "enable_self_ensemble": True,
@@ -2167,7 +2225,7 @@ def test_run_giotto_mode_decode_only_uses_base_model_without_task_ttt(monkeypatc
         airv_enabled=False,
         self_ensemble_runs=1,
         task_group_size=None,
-        group_itemized_test_items=False,
+        group_itemized_test_items=True,
         model_averaging=False,
         ensemble={
             "enable_self_ensemble": True,
@@ -2283,7 +2341,7 @@ def test_giotto_multiprocess_persists_partial_wave_before_stop(monkeypatch):
         airv_enabled=False,
         self_ensemble_runs=1,
         task_group_size=None,
-        group_itemized_test_items=False,
+        group_itemized_test_items=True,
         model_averaging=False,
         ensemble={
             "enable_self_ensemble": True,

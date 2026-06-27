@@ -4354,6 +4354,7 @@ def _build_train_args(
             "pretraining_objective_settings", "save_adapter_only", "save_optimizer",
             "force_single_char_targets", "skip_preprocess_token_filtering", "preprocessing_num_workers",
             "ttt_grouped_batching", "ttt_group_chunks_adjacent", "resume_from_checkpoint",
+            "ttt_cohort_batching", "ttt_cohort_tasks", "ttt_examples_per_group_per_batch",
         ] if mc.get(k, "training") is not None
     }
     settings_blob = args.get("pretraining_objective_settings")
@@ -5663,7 +5664,13 @@ def _giotto_base_task_id(task_key: str) -> str:
     return str(task_key)
 
 
-def _build_giotto_work_units(active_task_keys: list[str], *, group_all_tasks: bool = False) -> list[dict[str, Any]]:
+def _build_giotto_work_units(
+    active_task_keys: list[str],
+    *,
+    group_all_tasks: bool = False,
+    task_group_size: int | None = 1,
+    group_itemized_test_items: bool = False,
+) -> list[dict[str, Any]]:
     if group_all_tasks:
         return [
             {
@@ -5672,6 +5679,14 @@ def _build_giotto_work_units(active_task_keys: list[str], *, group_all_tasks: bo
                 "group_all_tasks": True,
             }
         ] if active_task_keys else []
+    
+    should_group = group_itemized_test_items or (task_group_size is not None and task_group_size > 1)
+    
+    if not should_group:
+        return [
+            {"base_key": str(task_key), "task_keys": [str(task_key)], "group_all_tasks": False}
+            for task_key in active_task_keys
+        ]
     grouped: dict[str, list[str]] = {}
     for task_key in active_task_keys:
         base_key = _giotto_base_task_id(task_key)
@@ -5680,6 +5695,7 @@ def _build_giotto_work_units(active_task_keys: list[str], *, group_all_tasks: bo
         {"base_key": base_key, "task_keys": task_keys, "group_all_tasks": False}
         for base_key, task_keys in grouped.items()
     ]
+
 
 
 def _build_giotto_group_training_task(all_task_data: dict[str, Any], item_keys: list[str]) -> dict[str, Any] | None:
@@ -6264,6 +6280,8 @@ def _run_giotto_mode_multiprocess(
         work_units_for_run = _build_giotto_work_units(
             list(active_task_keys),
             group_all_tasks=bool(giotto_settings.group_all_tasks),
+            task_group_size=mc.task_group_size,
+            group_itemized_test_items=bool(mc.group_itemized_test_items),
         )
         print(
             f"[Giotto] Grouped {len(active_task_keys)} active test item(s) into "
@@ -6585,6 +6603,8 @@ def _run_giotto_mode(
         _build_giotto_work_units(
             list(active_task_keys),
             group_all_tasks=bool(giotto_settings.group_all_tasks),
+            task_group_size=mc.task_group_size,
+            group_itemized_test_items=bool(mc.group_itemized_test_items),
         )
     )
     worker_count = _resolve_giotto_worker_processes(giotto_settings, giotto_group_count)
@@ -6642,6 +6662,8 @@ def _run_giotto_mode(
         work_units_for_run = _build_giotto_work_units(
             list(active_task_keys),
             group_all_tasks=bool(giotto_settings.group_all_tasks),
+            task_group_size=mc.task_group_size,
+            group_itemized_test_items=bool(mc.group_itemized_test_items),
         )
         print(
             f"[Giotto] Grouped {len(active_task_keys)} active test item(s) into "
