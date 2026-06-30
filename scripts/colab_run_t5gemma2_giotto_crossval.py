@@ -57,7 +57,9 @@ def install_dependencies() -> None:
         "tokenizers==0.22.1",
         "sentencepiece==0.2.1",
         "bitsandbytes==0.48.1",
-        "numpy==2.3.3",
+        "numpy==2.2.6",
+        "scipy==1.16.2",
+        "scikit-learn==1.7.2",
         "pandas==2.3.3",
         "pyarrow==21.0.0",
         "psutil==7.1.0",
@@ -66,12 +68,19 @@ def install_dependencies() -> None:
         "tqdm==4.67.1",
     ]
     run([sys.executable, "-m", "pip", "install", "-q", "--upgrade", *packages])
-    import transformers
-
-    print(f"transformers={transformers.__version__}", flush=True)
-    from transformers.models.t5gemma2.modeling_t5gemma2 import T5Gemma2ForConditionalGeneration
-
-    print(f"T5Gemma2 import ok: {T5Gemma2ForConditionalGeneration.__name__}", flush=True)
+    run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import transformers; "
+                "print('transformers=' + transformers.__version__, flush=True); "
+                "from transformers.models.t5gemma2.modeling_t5gemma2 "
+                "import T5Gemma2ForConditionalGeneration; "
+                "print('T5Gemma2 import ok', flush=True)"
+            ),
+        ]
+    )
 
 
 def collect_report_summaries(stamp: str) -> list[dict[str, object]]:
