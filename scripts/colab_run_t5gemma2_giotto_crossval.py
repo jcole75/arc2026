@@ -26,24 +26,76 @@ DEFAULT_TASK_IDS = (
 )
 DEFAULT_RUN_CASES = "baseline_current,ttt192_scoring_identity,baseline_self2_current"
 
+ASSET_REQUIRED_FILES = (
+    ASSET_ROOT / "chunk_0050" / "adapter_config.json",
+    ASSET_ROOT / "chunk_0050" / "adapter_model.safetensors",
+    ASSET_ROOT / "arc_agi2_eval_holdout30" / "arc-agi-2_evaluation_holdout30_challenges.json",
+    ASSET_ROOT / "arc_agi2_eval_holdout30" / "arc-agi-2_evaluation_holdout30_solutions.json",
+)
 
-def run(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
+
+def run(
+    cmd: list[str],
+    *,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    heartbeat_seconds: int | None = None,
+) -> None:
     printable = " ".join(cmd)
     print(f"\n$ {printable}", flush=True)
-    subprocess.run(cmd, cwd=str(cwd) if cwd else None, env=env, check=True)
+    if not heartbeat_seconds:
+        subprocess.run(cmd, cwd=str(cwd) if cwd else None, env=env, check=True)
+        return
+
+    start = time.monotonic()
+    proc = subprocess.Popen(cmd, cwd=str(cwd) if cwd else None, env=env)
+    while True:
+        return_code = proc.poll()
+        if return_code is not None:
+            if return_code != 0:
+                raise subprocess.CalledProcessError(return_code, cmd)
+            return
+        elapsed = int(time.monotonic() - start)
+        print(f"[heartbeat] still running after {elapsed}s: {printable}", flush=True)
+        time.sleep(heartbeat_seconds)
 
 
-def extract_tarball(tarball: Path, target_root: Path, expected: Path) -> None:
-    if expected.exists():
+def missing_paths(paths: tuple[Path, ...] | list[Path]) -> list[Path]:
+    return [path for path in paths if not path.exists()]
+
+
+def extract_tarball(
+    tarball: Path,
+    target_root: Path,
+    expected: Path,
+    *,
+    required_files: tuple[Path, ...] | None = None,
+) -> None:
+    required_files = required_files or ()
+    missing_required = missing_paths(required_files)
+    if expected.exists() and not missing_required:
         print(f"Using existing {expected}", flush=True)
         return
     if not tarball.exists():
         raise FileNotFoundError(f"Missing required tarball: {tarball}")
+    if expected.exists() and missing_required:
+        print(
+            "Existing extraction is incomplete; re-extracting because these files are missing: "
+            + ", ".join(str(path) for path in missing_required),
+            flush=True,
+        )
+        shutil.rmtree(expected)
     print(f"Extracting {tarball} -> {target_root}", flush=True)
     with tarfile.open(tarball, "r:gz") as tf:
         tf.extractall(target_root)
     if not expected.exists():
         raise FileNotFoundError(f"Tarball did not create expected path: {expected}")
+    missing_required = missing_paths(required_files)
+    if missing_required:
+        raise FileNotFoundError(
+            "Tarball extraction is missing required files: "
+            + ", ".join(str(path) for path in missing_required)
+        )
 
 
 def install_dependencies() -> None:
@@ -130,7 +182,7 @@ def main() -> None:
     if REPO_DIR.exists():
         shutil.rmtree(REPO_DIR)
     extract_tarball(SOURCE_TARBALL, CONTENT, REPO_DIR)
-    extract_tarball(ASSET_TARBALL, CONTENT, ASSET_ROOT)
+    extract_tarball(ASSET_TARBALL, CONTENT, ASSET_ROOT, required_files=ASSET_REQUIRED_FILES)
 
     install_dependencies()
 
@@ -163,7 +215,12 @@ def main() -> None:
         }
     )
 
-    run(["bash", "scripts/run_t5gemma2_giotto_crossval_pool.sh"], cwd=REPO_DIR, env=env)
+    run(
+        ["bash", "scripts/run_t5gemma2_giotto_crossval_pool.sh"],
+        cwd=REPO_DIR,
+        env=env,
+        heartbeat_seconds=60,
+    )
 
     rows = collect_report_summaries(stamp)
     summary_path = CONTENT / f"t5gemma2_giotto_colab_crossval_{stamp}.json"
