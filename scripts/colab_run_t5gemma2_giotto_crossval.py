@@ -48,11 +48,11 @@ def extract_tarball(tarball: Path, target_root: Path, expected: Path) -> None:
 
 def install_dependencies() -> None:
     packages = [
-        "transformers==4.57.6",
+        "transformers==5.5.0",
         "accelerate==1.10.1",
         "peft==0.18.1",
         "datasets==4.1.1",
-        "huggingface-hub==0.35.3",
+        "huggingface-hub==1.13.0",
         "safetensors==0.6.2",
         "tokenizers==0.22.1",
         "sentencepiece==0.2.1",
@@ -66,6 +66,12 @@ def install_dependencies() -> None:
         "tqdm==4.67.1",
     ]
     run([sys.executable, "-m", "pip", "install", "-q", "--upgrade", *packages])
+    import transformers
+
+    print(f"transformers={transformers.__version__}", flush=True)
+    from transformers.models.t5gemma2.modeling_t5gemma2 import T5Gemma2ForConditionalGeneration
+
+    print(f"T5Gemma2 import ok: {T5Gemma2ForConditionalGeneration.__name__}", flush=True)
 
 
 def collect_report_summaries(stamp: str) -> list[dict[str, object]]:
