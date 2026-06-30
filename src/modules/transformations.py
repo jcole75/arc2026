@@ -97,6 +97,18 @@ def _coerce_color_map(cmap: Any) -> dict[int, int]:
     return out
 
 
+def _apply_safe_uniform_crop_restore(grid: Any, decoder_desc: Any) -> Any:
+    try:
+        try:
+            from .safe_uniform_crop import apply_safe_uniform_crop_restore_from_decoder
+        except ImportError:  # pragma: no cover - script-style fallback
+            from safe_uniform_crop import apply_safe_uniform_crop_restore_from_decoder  # type: ignore
+
+        return apply_safe_uniform_crop_restore_from_decoder(grid, decoder_desc)
+    except Exception:
+        return grid
+
+
 # -----------------------------------------------------------------------------
 # Decoder (legacy entry point maintained for compatibility)
 # -----------------------------------------------------------------------------
@@ -120,6 +132,7 @@ def apply_decoder_description(grid_to_decode: Any, decoder_desc: dict) -> list[l
             from .augmentation_framework import apply_decoder_description_flexible  # local import avoids circularity
 
             out = apply_decoder_description_flexible(grid_to_decode, decoder_desc)
+            out = _apply_safe_uniform_crop_restore(out, decoder_desc)
             return out if is_grid(out) else [[0]]
     except Exception as e:
         debug_print(f"apply_decoder_description: flexible path failed ({e}); falling back to legacy.")
@@ -128,8 +141,8 @@ def apply_decoder_description(grid_to_decode: Any, decoder_desc: dict) -> list[l
     geom_name = decoder_desc.get("geom_name")
     colmap_inv = _coerce_color_map(decoder_desc.get("colmap_inv", {}))
     if not geom_name and not colmap_inv:
-        # nothing to do; return as-is if valid
-        return grid_to_decode
+        restored = _apply_safe_uniform_crop_restore(grid_to_decode, decoder_desc)
+        return restored if is_grid(restored) else [[0]]
 
     geom_fn = GEOM_FUNCTIONS.get(geom_name or "identity", identity)
     try:
@@ -140,6 +153,7 @@ def apply_decoder_description(grid_to_decode: Any, decoder_desc: dict) -> list[l
             return [[0]]
         # geometric
         decoded = geom_fn(mapped)
+        decoded = _apply_safe_uniform_crop_restore(decoded, decoder_desc)
         return decoded if is_grid(decoded) else [[0]]
     except Exception as e:
         debug_print(f"apply_decoder_description: legacy decode error: {e}")

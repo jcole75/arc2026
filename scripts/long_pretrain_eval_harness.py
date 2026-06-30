@@ -227,6 +227,8 @@ def _grid_env(
             "T5GEMMA2_1B_GRID_INFERENCE_ITEMS_PER_TEST_ITEM": str(inf_per_item),
             "T5GEMMA2_1B_TTT_SUPPORT_PAIR_MODE": args.support_pair_mode,
             "T5GEMMA2_1B_INFERENCE_SUPPORT_PAIR_MODE": args.support_pair_mode,
+            "T5GEMMA2_1B_TTT_SUPPORT_PACK_POLICY": args.support_pack_policy,
+            "T5GEMMA2_1B_INFERENCE_SUPPORT_PACK_POLICY": args.support_pack_policy,
             "T5GEMMA2_1B_TTT_MAX_SUPPORT_PAIRS": str(args.max_support_pairs),
             "T5GEMMA2_1B_INFERENCE_MAX_SUPPORT_PAIRS": str(args.max_support_pairs),
             "T5GEMMA2_1B_MATCH_TTT_AUGMENTATIONS": "true",
@@ -485,6 +487,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-generation-length", type=int, default=int(os.environ.get("LONG_EVAL_MAX_GENERATION_LENGTH", "1024")))
     parser.add_argument("--ttt-learning-rate", default=os.environ.get("LONG_EVAL_TTT_LR", "5e-5"))
     parser.add_argument("--support-pair-mode", default=os.environ.get("LONG_EVAL_SUPPORT_PAIR_MODE", "original"))
+    parser.add_argument(
+        "--support-pack-policy",
+        default=os.environ.get("LONG_EVAL_SUPPORT_PACK_POLICY", "anchor_then_left_trunc"),
+    )
     parser.add_argument("--max-support-pairs", type=int, default=int(os.environ.get("LONG_EVAL_MAX_SUPPORT_PAIRS", "-1")))
     parser.add_argument("--task-group-size", type=int, default=int(os.environ.get("LONG_EVAL_TASK_GROUP_SIZE", "1")))
     parser.add_argument("--eval-total-time-hours", type=float, default=float(os.environ.get("LONG_EVAL_TOTAL_TIME_HOURS", "48")))

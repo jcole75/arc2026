@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import math
 import os
 import random
@@ -257,7 +259,7 @@ def _load_single_hf_pretraining_records(
             )
         else:
             arc_records = _sample_arc_json_partition(
-                {**arc_json_cfg, "dataset_name": arc_json_cfg.get("dataset_name") or dataset_name},
+                {**hf_cfg, **arc_json_cfg, "dataset_name": arc_json_cfg.get("dataset_name") or dataset_name},
                 arc_count,
                 rng,
                 streaming,
@@ -402,6 +404,7 @@ def _sample_nvarc_messages_partition(
 
     iterator = _build_dataset_iterator(part_cfg, streaming, shuffle_buffer, seed)
     support_pair_mode = part_cfg.get("support_pair_mode", "original")
+    support_pack_policy = part_cfg.get("support_pack_policy", "none")
     max_support_pairs = part_cfg.get("max_support_pairs")
     holdouts_per_row = part_cfg.get("holdouts_per_row", 1)
     holdout_strategy = part_cfg.get("holdout_strategy", "last")
@@ -417,6 +420,7 @@ def _sample_nvarc_messages_partition(
         records = messages_to_holdout_records(
             raw.get("messages"),
             support_pair_mode=support_pair_mode,
+            support_pack_policy=support_pack_policy,
             max_support_pairs=max_support_pairs,
             holdouts_per_row=holdouts_per_row,
             holdout_strategy=holdout_strategy,
@@ -504,6 +508,14 @@ def _sample_arc_json_partition(
         "use_augmentation_framework",
         "augmentation_use_case",
         "task_pool_size",
+        "train_pairs_as_tests",
+        "pair_holdout",
+        "support_pair_mode",
+        "support_pack_policy",
+        "max_support_pairs",
+        "holdouts_per_row",
+        "holdout_strategy",
+        "support_reorders_per_holdout",
     ):
         if key in part_cfg and key not in arc_json_cfg:
             arc_json_cfg[key] = part_cfg[key]
@@ -591,6 +603,9 @@ def _normalize_arc_task(raw: dict[str, Any]) -> dict[str, Any] | None:
     for key in ("task_id", "metadata"):
         if key in raw:
             normalized[key] = copy.deepcopy(raw[key])
+    for key in ("id", "challenge_id"):
+        if key in raw and "task_id" not in normalized:
+            normalized["task_id"] = copy.deepcopy(raw[key])
     return normalized
 
 
@@ -606,6 +621,16 @@ class ArcJsonFormatter:
         self.augmentation_use_case = str(cfg.get("augmentation_use_case") or "ttt")
         self.task_pool_size = max(0, int(cfg.get("task_pool_size") or 64))
         self.task_pool: list[dict[str, Any]] = []
+        self.train_pairs_as_tests = bool(
+            _coerce_bool(cfg.get("train_pairs_as_tests"), default=False)
+            or _coerce_bool(cfg.get("pair_holdout"), default=False)
+        )
+        self.support_pair_mode = cfg.get("support_pair_mode", "original")
+        self.support_pack_policy = cfg.get("support_pack_policy", "none")
+        self.max_support_pairs = cfg.get("max_support_pairs")
+        self.holdouts_per_row = cfg.get("holdouts_per_row", 1)
+        self.holdout_strategy = cfg.get("holdout_strategy", "last")
+        self.support_reorders_per_holdout = cfg.get("support_reorders_per_holdout", 1)
         self.rng = rng
 
     def task_to_records(self, task: dict[str, Any]) -> list[dict[str, Any]]:
@@ -619,6 +644,9 @@ class ArcJsonFormatter:
         return records
 
     def _variant_to_records(self, task: dict[str, Any], variant: dict[str, Any]) -> list[dict[str, Any]]:
+        if self.train_pairs_as_tests:
+            return self._variant_to_pair_holdout_records(task, variant)
+
         train_examples = [ex for ex in variant.get("train", []) if _valid_example(ex)]
         if not train_examples:
             return []
@@ -646,15 +674,70 @@ class ArcJsonFormatter:
             record = {
                 "prompt": prompt,
                 "correct_answer": target,
+                "ttt_group_key": self._group_key(task, variant),
                 "metadata": {
                     "source": "arc_json",
                     "variant_index": idx,
                     "apply_augs": self.apply_augs,
+                    "ttt_group_key": self._group_key(task, variant),
                 },
             }
             if task.get("task_id"):
                 record["metadata"]["task_id"] = task["task_id"]
             records.append(record)
+        return records
+
+    def _group_key(self, task: dict[str, Any], variant: dict[str, Any]) -> str:
+        task_id = task.get("task_id") or variant.get("task_id")
+        if task_id:
+            return f"arc_json:{task_id}"
+        pairs = []
+        for section in ("train", "test"):
+            for ex in variant.get(section, []) or []:
+                if _valid_example(ex):
+                    pairs.append((ex.get("input"), ex.get("output")))
+        try:
+            text = json.dumps(pairs, sort_keys=True, default=str)
+        except Exception:
+            text = repr(pairs)
+        digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+        return f"arc_json:{digest}"
+
+    def _variant_to_pair_holdout_records(self, task: dict[str, Any], variant: dict[str, Any]) -> list[dict[str, Any]]:
+        from .t5gemma_numeric_encoding import grid_to_digits_string, pairs_to_holdout_records
+
+        pairs: list[tuple[str, str]] = []
+        for section in ("train", "test"):
+            for ex in variant.get(section, []) or []:
+                if not _valid_example(ex):
+                    continue
+                pairs.append((grid_to_digits_string(ex["input"]), grid_to_digits_string(ex["output"])))
+        if len(pairs) < 2:
+            return []
+        group_key = self._group_key(task, variant)
+        records = pairs_to_holdout_records(
+            pairs,
+            support_pair_mode=self.support_pair_mode,
+            support_pack_policy=self.support_pack_policy,
+            max_support_pairs=self.max_support_pairs,
+            holdouts_per_row=self.holdouts_per_row,
+            holdout_strategy=self.holdout_strategy,
+            support_reorders_per_holdout=self.support_reorders_per_holdout,
+            group_key=group_key,
+        )
+        for idx, record in enumerate(records):
+            metadata = dict(record.get("metadata") or {})
+            metadata.update(
+                {
+                    "source": "arc_json",
+                    "variant_index": idx,
+                    "apply_augs": self.apply_augs,
+                    "train_pairs_as_tests": True,
+                    "ttt_group_key": group_key,
+                }
+            )
+            record["metadata"] = metadata
+            record["ttt_group_key"] = group_key
         return records
 
     def _generate_variants(self, task: dict[str, Any]) -> list[dict[str, Any]]:

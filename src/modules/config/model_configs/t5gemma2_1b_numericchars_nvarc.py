@@ -100,6 +100,14 @@ _MAX_GENERATION_LENGTH = _env_int("T5GEMMA2_1B_MAX_GENERATION_LENGTH", 1024)
 _TTT_ITEMS = _env_int("T5GEMMA2_1B_TTT_ITEMS", 20_000)
 _INFERENCE_ITEMS = _env_int("T5GEMMA2_1B_INFERENCE_ITEMS", 5_000)
 _TRAIN_EMBEDDINGS_AND_HEAD = _env_bool("T5GEMMA2_1B_TRAIN_EMBEDDINGS_AND_LM_HEAD", True)
+_SAFE_UNIFORM_CROP = _env_bool(
+    "T5GEMMA2_1B_SAFE_UNIFORM_CROP",
+    _env_bool("ARC_SAFE_UNIFORM_CROP", False),
+)
+_SAFE_UNIFORM_CROP_BORDER_ONLY = _env_bool(
+    "T5GEMMA2_1B_SAFE_UNIFORM_CROP_BORDER_ONLY",
+    _env_bool("ARC_SAFE_UNIFORM_CROP_BORDER_ONLY", False),
+)
 
 MODEL_CONFIG: dict[str, Any] = {
     "general": {
@@ -115,6 +123,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "enable_token_filtering": True,
         "left_truncation": _env_bool("T5GEMMA2_1B_LEFT_TRUNCATION", True),
         "attn_implementation": _env_str("T5GEMMA2_1B_ATTN_IMPLEMENTATION", "sdpa"),
+        "safe_uniform_crop": {
+            "enabled": _SAFE_UNIFORM_CROP,
+            "border_only": _SAFE_UNIFORM_CROP_BORDER_ONLY,
+        },
         "tokenizer_dropout": {
             "train": {"enabled": False, "rate": 0.0, "apply_to_labels": False},
             "inference": {"enabled": False, "rate": 0.0},
@@ -151,10 +163,18 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_ttt_items": _TTT_ITEMS if not env_mod.TEST_MODE else env_mod.TEST_MODE_TTT_ITEMS,
         "max_support_pairs": _env_int("T5GEMMA2_1B_TTT_MAX_SUPPORT_PAIRS", -1),
         "support_pair_mode": _env_str("T5GEMMA2_1B_TTT_SUPPORT_PAIR_MODE", "original"),
+        "support_pack_policy": _env_str("T5GEMMA2_1B_TTT_SUPPORT_PACK_POLICY", "none"),
         "ttt_grouped_batching": _env_bool("T5GEMMA2_1B_GROUP_TTT_BATCHES", False),
         "ttt_group_chunks_adjacent": _env_bool("T5GEMMA2_1B_GROUP_CHUNKS_ADJACENT", False),
+        "ttt_cohort_batching": _env_bool("T5GEMMA2_1B_COHORT_BATCHING", False),
+        "ttt_cohort_tasks": _env_int("T5GEMMA2_1B_COHORT_TASKS", 4),
+        "ttt_examples_per_group_per_batch": _env_int("T5GEMMA2_1B_EXAMPLES_PER_GROUP_PER_BATCH", 2),
         "logging_steps": _env_int("T5GEMMA2_1B_LOGGING_STEPS", 10),
         "warmup_ratio": _env_float("T5GEMMA2_1B_WARMUP_RATIO", 0.03),
+        "use_swp": _env_bool("T5GEMMA2_1B_USE_SWP", False),
+        "swp_scale": _env_float("T5GEMMA2_1B_SWP_SCALE", 0.0),
+        "swp_step_interval": _env_int("T5GEMMA2_1B_SWP_STEP_INTERVAL", 1),
+        "swp_apply_at_start": _env_bool("T5GEMMA2_1B_SWP_APPLY_AT_START", False),
         "dataloader_num_workers": 0,
         "save_steps": _env_int("T5GEMMA2_1B_SAVE_STEPS", 1000),
         "save_strategy": "no",
@@ -194,6 +214,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_PAIR_MODE",
                 "original",
             ),
+            "support_pack_policy": _env_str("T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_PACK_POLICY", "none"),
             "max_support_pairs": _env_int("T5GEMMA2_1B_NVARC_PRETRAIN_MAX_SUPPORT_PAIRS", -1),
             "holdouts_per_row": _env_int("T5GEMMA2_1B_NVARC_PRETRAIN_HOLDOUTS_PER_ROW", 1),
             "holdout_strategy": _env_str("T5GEMMA2_1B_NVARC_PRETRAIN_HOLDOUT_STRATEGY", "last"),
@@ -249,6 +270,7 @@ MODEL_CONFIG: dict[str, Any] = {
         else env_mod.TEST_MODE_INFERENCE_ITEMS,
         "max_support_pairs": _env_int("T5GEMMA2_1B_INFERENCE_MAX_SUPPORT_PAIRS", -1),
         "support_pair_mode": _env_str("T5GEMMA2_1B_INFERENCE_SUPPORT_PAIR_MODE", "original"),
+        "support_pack_policy": _env_str("T5GEMMA2_1B_INFERENCE_SUPPORT_PACK_POLICY", "none"),
         "match_ttt_augmentations": _env_bool("T5GEMMA2_1B_MATCH_TTT_AUGMENTATIONS", False),
         "match_ttt_augmentations_fallback": _env_str(
             "T5GEMMA2_1B_MATCH_TTT_AUGMENTATIONS_FALLBACK",

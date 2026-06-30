@@ -368,7 +368,8 @@ def load_auto_tokenizer_with_local_fallback(tokenizer_source: str, **kwargs):
     tokenizer_config = _load_json_if_exists(os.path.join(tokenizer_source, "tokenizer_config.json"))
     tokenizer_class = str(tokenizer_config.get("tokenizer_class") or "").strip()
 
-    if os.path.exists(tokenizer_json) and not os.path.exists(spiece_model) and tokenizer_class in {"T5Tokenizer", "T5TokenizerFast"}:
+    local_fast_classes = {"T5Tokenizer", "T5TokenizerFast", "TokenizersBackend", "PreTrainedTokenizerFast"}
+    if os.path.exists(tokenizer_json) and not os.path.exists(spiece_model) and tokenizer_class in local_fast_classes:
         logger.warning(
             "Tokenizer config for %s advertises %s without spiece.model; using PreTrainedTokenizerFast(tokenizer_file=...).",
             tokenizer_source,
@@ -412,6 +413,7 @@ def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
         from .t5gemma_dropvision import (
             apply_t5gemma2_dropvision_patch,
             configure_t5gemma2_dropvision_config,
+            finalize_t5gemma2_dropvision_model,
             is_dropvision_t5gemma2_path,
         )
     except Exception:  # pragma: no cover - script mode fallback
@@ -419,19 +421,44 @@ def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
             from t5gemma_dropvision import (  # type: ignore
                 apply_t5gemma2_dropvision_patch,
                 configure_t5gemma2_dropvision_config,
+                finalize_t5gemma2_dropvision_model,
                 is_dropvision_t5gemma2_path,
             )
         except Exception:
             apply_t5gemma2_dropvision_patch = None  # type: ignore[assignment]
             configure_t5gemma2_dropvision_config = None  # type: ignore[assignment]
+            finalize_t5gemma2_dropvision_model = None  # type: ignore[assignment]
             is_dropvision_t5gemma2_path = None  # type: ignore[assignment]
 
+    raw_config = _load_json_if_exists(os.path.join(source, "config.json"))
+    raw_meta = _load_json_if_exists(os.path.join(source, "nvarc_export_metadata.json"))
     dropvision_t5gemma2 = bool(
         is_dropvision_t5gemma2_path is not None and is_dropvision_t5gemma2_path(source)
     )
+    dropvision_t5gemma2 = bool(
+        dropvision_t5gemma2
+        or (
+            str(raw_config.get("model_type") or "").lower() == "t5gemma2"
+            and (
+                bool(raw_config.get("arc_dropvision_text_only"))
+                or bool(raw_meta.get("vision_tower_dropped"))
+                or str(os.environ.get("ARC_FORCE_T5GEMMA2_DROPVISION_PATCH") or "").strip().lower()
+                in {"1", "true", "yes", "on"}
+            )
+        )
+    )
+
+    def _finalize_model(model):
+        if dropvision_t5gemma2 and finalize_t5gemma2_dropvision_model is not None:
+            if finalize_t5gemma2_dropvision_model(model):
+                logger.info("Finalized text-only T5Gemma2 model for %s.", model_source)
+        return model
+
     if dropvision_t5gemma2:
-        if apply_t5gemma2_dropvision_patch is not None and apply_t5gemma2_dropvision_patch(source):
-            logger.info("Applied text-only T5Gemma2 dropvision patch for %s.", model_source)
+        patch_applied = bool(
+            apply_t5gemma2_dropvision_patch is not None and apply_t5gemma2_dropvision_patch(source)
+        )
+        logger.info("T5Gemma2 text-only dropvision patch applied=%s for %s.", patch_applied, model_source)
         config = kwargs.get("config")
         if config is None:
             config_kwargs = {
@@ -446,9 +473,9 @@ def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
 
     weights_path = os.path.join(source, "pytorch_model.bin")
     if not os.path.isdir(source) or not os.path.isfile(weights_path):
-        return AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs)
+        return _finalize_model(AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs))
     if any(key in kwargs for key in ("quantization_config", "load_in_4bit", "load_in_8bit", "from_flax")):
-        return AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs)
+        return _finalize_model(AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs))
 
     config = kwargs.get("config")
     if config is None:
@@ -458,7 +485,6 @@ def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
             if key in {"trust_remote_code", "local_files_only", "revision", "cache_dir", "token"}
         }
         config = AutoConfig.from_pretrained(model_source, **config_kwargs)
-    raw_config = _load_json_if_exists(os.path.join(source, "config.json"))
     if "tie_word_embeddings" in raw_config and not dropvision_t5gemma2:
         # Some newer Transformers builds restore T5Config with the class default
         # (True) even when the local CodeT5 config explicitly says False. If we
@@ -475,7 +501,7 @@ def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
     architectures = " ".join(str(item).lower() for item in (getattr(config, "architectures", None) or []))
     source_lower = source.lower()
     if "t5" not in model_type and "t5" not in architectures and "codet5" not in source_lower:
-        return AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs)
+        return _finalize_model(AutoModelForSeq2SeqLM.from_pretrained(model_source, **kwargs))
 
     logger.warning(
         "Loading local %s weights via manual config + pytorch_model.bin path to avoid slow from_pretrained.",
@@ -498,4 +524,4 @@ def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
     dtype = kwargs.get("torch_dtype")
     if isinstance(dtype, torch.dtype):
         model.to(dtype=dtype)
-    return model
+    return _finalize_model(model)

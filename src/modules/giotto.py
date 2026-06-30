@@ -18,6 +18,11 @@ except Exception:  # pragma: no cover - torch is optional for import-time tests
 
 try:
     from .grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid
+    from .safe_uniform_crop import (
+        SAFE_UNIFORM_CROP_DECODER_KEY,
+        crop_task_with_safe_uniform_crop,
+        restore_grid_with_spec,
+    )
     from .transformations import GEOM_FUNCTIONS
 except Exception:  # pragma: no cover - script fallback
     import os
@@ -25,6 +30,11 @@ except Exception:  # pragma: no cover - script fallback
 
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from grid_utils import grid_to_string, is_grid, makeprompt, output_prefix, output_to_grid  # type: ignore
+    from safe_uniform_crop import (  # type: ignore
+        SAFE_UNIFORM_CROP_DECODER_KEY,
+        crop_task_with_safe_uniform_crop,
+        restore_grid_with_spec,
+    )
     from transformations import GEOM_FUNCTIONS  # type: ignore
 
 
@@ -44,6 +54,7 @@ SPECIAL_STOP_TOKENS = {END_OUTPUT, END_EXAMPLE, "</s>", "<pad>"}
 TOKENIZER_EMPTY_TARGET_SUFFIX = "</s>"
 SERIALIZATION_GIOTTO_TOKENS = "giotto_tokens"
 SERIALIZATION_LEGACY = "legacy"
+SERIALIZATION_DIGITS_HOLDOUT = "digits_holdout"
 COLOR_TOKENS = {idx: f"<|color_{idx}|>" for idx in range(10)}
 TOKEN_TO_COLOR = {token: idx for idx, token in COLOR_TOKENS.items()}
 
@@ -91,11 +102,15 @@ class GiottoSettings:
     ttt_use_all_d4: bool = True
     ttt_color_permutations: int = 1
     ttt_demo_reorders: int = 1
+    ttt_match_generation_views: bool = False
+    ttt_views_per_support: int = 0
     ttt_traversals: tuple[str, ...] = ("row_by_row",)
     ttt_max_items: int = 0
     ttt_max_support_pairs: int = 0
     skip_task_ttt: bool = False
     inference_max_support_pairs: int = 0
+    safe_uniform_crop_enabled: bool = False
+    safe_uniform_crop_border_only: bool = False
     filtering_enabled: bool = True
     filtering_fallback_enabled: bool = True
     scoring_enabled: bool = True
@@ -180,6 +195,16 @@ class GiottoSettings:
         scoring = raw.get("scoring") if isinstance(raw.get("scoring"), dict) else {}
         ttt = raw.get("ttt") if isinstance(raw.get("ttt"), dict) else {}
         diagnostics = raw.get("diagnostics") if isinstance(raw.get("diagnostics"), dict) else {}
+        safe_crop = raw.get("safe_uniform_crop") if isinstance(raw.get("safe_uniform_crop"), dict) else {}
+        general_safe_crop = (
+            general.get("safe_uniform_crop") if isinstance(general.get("safe_uniform_crop"), dict) else {}
+        )
+        training_safe_crop = (
+            training.get("safe_uniform_crop") if isinstance(training.get("safe_uniform_crop"), dict) else {}
+        )
+        inference_safe_crop = (
+            inference.get("safe_uniform_crop") if isinstance(inference.get("safe_uniform_crop"), dict) else {}
+        )
         diagnostics_enabled: bool | None
         if "enabled" in diagnostics:
             diagnostics_enabled = bool(diagnostics.get("enabled"))
@@ -270,6 +295,8 @@ class GiottoSettings:
             ttt_use_all_d4=bool(ttt.get("use_all_d4", True)),
             ttt_color_permutations=max(1, int(ttt.get("color_permutations", 1) or 1)),
             ttt_demo_reorders=max(1, int(ttt.get("demo_reorders", 1) or 1)),
+            ttt_match_generation_views=bool(ttt.get("match_generation_views", False)),
+            ttt_views_per_support=max(0, int(ttt.get("views_per_support", 0) or 0)),
             ttt_traversals=_normalize_traversals(ttt.get("traversals", ("row_by_row",))),
             ttt_max_items=max(0, int(ttt.get("max_items", raw.get("ttt_max_items", 0)) or 0)),
             ttt_max_support_pairs=max(0, int(ttt.get("max_support_pairs", raw.get("ttt_max_support_pairs", 0)) or 0)),
@@ -283,6 +310,32 @@ class GiottoSettings:
                     )
                     or 0
                 ),
+            ),
+            safe_uniform_crop_enabled=_bool_setting(
+                raw.get(
+                    "safe_uniform_crop_enabled",
+                    safe_crop.get(
+                        "enabled",
+                        inference_safe_crop.get(
+                            "enabled",
+                            training_safe_crop.get("enabled", general_safe_crop.get("enabled", False)),
+                        ),
+                    ),
+                ),
+                False,
+            ),
+            safe_uniform_crop_border_only=_bool_setting(
+                raw.get(
+                    "safe_uniform_crop_border_only",
+                    safe_crop.get(
+                        "border_only",
+                        inference_safe_crop.get(
+                            "border_only",
+                            training_safe_crop.get("border_only", general_safe_crop.get("border_only", False)),
+                        ),
+                    ),
+                ),
+                False,
             ),
             filtering_enabled=bool(raw.get("filtering_enabled", True)),
             filtering_fallback_enabled=bool(raw.get("filtering_fallback_enabled", True)),
@@ -764,7 +817,13 @@ def _normalize_serialization_format(value: Any) -> str:
     candidate = str(value or SERIALIZATION_GIOTTO_TOKENS).strip().lower().replace("-", "_")
     if candidate in {"legacy", "codet5", "codet5_legacy", "nvarc_legacy"}:
         return SERIALIZATION_LEGACY
+    if candidate in {"digits", "digits_holdout", "numeric", "numericchars", "t5gemma", "t5gemma_numericchars"}:
+        return SERIALIZATION_DIGITS_HOLDOUT
     return SERIALIZATION_GIOTTO_TOKENS
+
+
+def _uses_giotto_pair_tokenization(serialization_format: str) -> bool:
+    return _normalize_serialization_format(serialization_format) == SERIALIZATION_GIOTTO_TOKENS
 
 
 def _normalize_traversals(value: Any) -> tuple[str, ...]:
@@ -960,9 +1019,12 @@ def format_task_prompt(
     traversal: str = "row_by_row",
     serialization_format: str = SERIALIZATION_GIOTTO_TOKENS,
 ) -> str:
-    if _normalize_serialization_format(serialization_format) == SERIALIZATION_LEGACY:
+    normalized = _normalize_serialization_format(serialization_format)
+    if normalized == SERIALIZATION_LEGACY:
         prompt = makeprompt(task, style="legacy").rstrip()
         return f"{prompt} " if prompt else prompt
+    if normalized == SERIALIZATION_DIGITS_HOLDOUT:
+        return makeprompt(task, style="digits_holdout")
     return serialize_task_prompt(task, traversal)
 
 
@@ -971,8 +1033,16 @@ def format_output_target(
     traversal: str = "row_by_row",
     serialization_format: str = SERIALIZATION_GIOTTO_TOKENS,
 ) -> str:
-    if _normalize_serialization_format(serialization_format) == SERIALIZATION_LEGACY:
+    normalized = _normalize_serialization_format(serialization_format)
+    if normalized == SERIALIZATION_LEGACY:
         return f" {output_prefix(grid)}{grid_to_string(grid)}."
+    if normalized == SERIALIZATION_DIGITS_HOLDOUT:
+        try:
+            from .t5gemma_numeric_encoding import build_digits_holdout_target
+        except Exception:  # pragma: no cover - script fallback
+            from t5gemma_numeric_encoding import build_digits_holdout_target  # type: ignore
+
+        return build_digits_holdout_target(grid)
     return serialize_output_target(grid, traversal)
 
 
@@ -1195,12 +1265,20 @@ def _sample_support_orders(
 
 def build_giotto_inference_payload(task: dict[str, Any], settings: GiottoSettings, *, seed: int) -> dict[str, Any]:
     rng = random.Random(seed)
+    prompt_task = task
+    crop_spec: dict[str, Any] | None = None
+    if settings.safe_uniform_crop_enabled:
+        prompt_task, crop_spec = crop_task_with_safe_uniform_crop(
+            task,
+            require_test_match=True,
+            border_only=settings.safe_uniform_crop_border_only,
+        )
     tasks: list[dict[str, Any]] = []
     views: list[dict[str, Any]] = []
     transforms = list(_TRANSFORM_SPECS)
     rng.shuffle(transforms)
     support_orders = _sample_support_orders(
-        len(task.get("train", []) or []),
+        len(prompt_task.get("train", []) or []),
         settings.inference_max_support_pairs,
         settings.generation_num_views,
         rng,
@@ -1210,21 +1288,22 @@ def build_giotto_inference_payload(task: dict[str, Any], settings: GiottoSetting
         color_map = _make_color_map(rng)
         inverse_color_map = _invert_color_map(color_map)
         permutation = support_orders[idx % len(support_orders)]
-        transformed = _apply_task_transform(task, geom_name)
+        transformed = _apply_task_transform(prompt_task, geom_name)
         transformed = _apply_color_map_to_task(transformed, color_map)
         transformed = _reorder_train_examples(transformed, permutation)
         tasks.append(transformed)
-        views.append(
-            {
-                "transform_name": geom_name,
-                "inverse_transform_name": inverse_geom,
-                "color_inverse": inverse_color_map,
-                "traversal": settings.generation_traversal,
-                "demo_permutation": permutation,
-            }
-        )
+        view_meta = {
+            "transform_name": geom_name,
+            "inverse_transform_name": inverse_geom,
+            "color_inverse": inverse_color_map,
+            "traversal": settings.generation_traversal,
+            "demo_permutation": permutation,
+        }
+        if crop_spec:
+            view_meta[SAFE_UNIFORM_CROP_DECODER_KEY] = crop_spec
+        views.append(view_meta)
     return {
-        "original_task": _reorder_train_examples(_deep_copy_task(task), support_orders[0]),
+        "original_task": _reorder_train_examples(_deep_copy_task(prompt_task), support_orders[0]),
         "scoring_task": _deep_copy_task(task),
         "tasks": tasks,
         "decs": [{} for _ in tasks],
@@ -1240,10 +1319,53 @@ def build_giotto_ttt_items(
     seed: int = 0,
 ) -> list[dict[str, Any]]:
     rng = random.Random(seed or _seed_from_text(task_key or "giotto"))
-    train_examples = task.get("train", []) or []
+    prompt_task = task
+    if settings.safe_uniform_crop_enabled:
+        prompt_task, _crop_spec = crop_task_with_safe_uniform_crop(
+            task,
+            require_test_match=True,
+            border_only=settings.safe_uniform_crop_border_only,
+        )
+    train_examples = prompt_task.get("train", []) or []
     if len(train_examples) < 2:
         return []
     transforms = list(_TRANSFORM_SPECS) if settings.ttt_use_all_d4 else [("identity", "identity")]
+    if settings.ttt_match_generation_views:
+        target_views = max(1, int(settings.ttt_views_per_support or settings.generation_num_views or 1))
+        items: list[dict[str, Any]] = []
+        for held_out_idx, held_out in enumerate(train_examples):
+            if not (is_grid(held_out.get("input")) and is_grid(held_out.get("output"))):
+                continue
+            context_pairs = [ex for idx, ex in enumerate(train_examples) if idx != held_out_idx]
+            support_orders = _sample_support_orders(
+                len(context_pairs),
+                settings.ttt_max_support_pairs,
+                target_views,
+                rng,
+            )
+            view_transforms = list(transforms)
+            rng.shuffle(view_transforms)
+            base_task = {"train": context_pairs, "test": [{"input": held_out["input"]}]}
+            for view_idx in range(target_views):
+                geom_name, _inverse_name = view_transforms[view_idx % len(view_transforms)]
+                color_map = _make_color_map(rng)
+                permutation = support_orders[view_idx % len(support_orders)]
+                transformed = _apply_task_transform(base_task, geom_name)
+                transformed_color = _apply_color_map_to_task(transformed, color_map)
+                target_grid = _apply_transform(held_out["output"], geom_name)
+                target_color = _apply_color_map_to_grid(target_grid, color_map)
+                reordered = _reorder_train_examples(transformed_color, permutation)
+                for traversal in settings.ttt_traversals:
+                    items.append(
+                        {
+                            "task_key": task_key,
+                            "augmentation": f"matched_view{view_idx}:{geom_name}:{traversal}",
+                            "prompt": format_ttt_prompt(reordered, traversal, settings.serialization_format),
+                            "target": format_output_target(target_color, traversal, settings.serialization_format),
+                        }
+                    )
+        return items
+
     color_maps = [_make_color_map(rng) for _ in range(settings.ttt_color_permutations)]
     items: list[dict[str, Any]] = []
     for held_out_idx, held_out in enumerate(train_examples):
@@ -1439,7 +1561,10 @@ def invert_view_on_output(grid: list[list[int]], view: dict[str, Any]) -> list[l
     color_inverse = view.get("color_inverse") if isinstance(view, dict) else {}
     inverse_transform = view.get("inverse_transform_name") if isinstance(view, dict) else "identity"
     transformed = _apply_color_map_to_grid(grid, color_inverse if isinstance(color_inverse, dict) else {})
-    return _apply_transform(transformed, str(inverse_transform or "identity"))
+    decoded = _apply_transform(transformed, str(inverse_transform or "identity"))
+    crop_spec = view.get(SAFE_UNIFORM_CROP_DECODER_KEY) if isinstance(view, dict) else None
+    restored = restore_grid_with_spec(decoded, crop_spec if isinstance(crop_spec, dict) else None)
+    return restored if is_grid(restored) else decoded
 
 
 def _encode_text(
@@ -1450,10 +1575,10 @@ def _encode_text(
     serialization_format: str = SERIALIZATION_GIOTTO_TOKENS,
 ) -> dict[str, Any]:
     payload: Any
-    if _normalize_serialization_format(serialization_format) == SERIALIZATION_LEGACY:
-        payload = text
-    else:
+    if _uses_giotto_pair_tokenization(serialization_format):
         payload = [(text, "")]
+    else:
+        payload = text
     encoded = tokenizer(payload, return_tensors="pt", truncation=True, max_length=max_length)
     encoded.pop("token_type_ids", None)
     return {key: value.to(device) for key, value in encoded.items() if hasattr(value, "to")}
@@ -1467,10 +1592,10 @@ def _encode_texts(
     serialization_format: str = SERIALIZATION_GIOTTO_TOKENS,
 ) -> dict[str, Any]:
     payload: Any
-    if _normalize_serialization_format(serialization_format) == SERIALIZATION_LEGACY:
-        payload = texts
-    else:
+    if _uses_giotto_pair_tokenization(serialization_format):
         payload = [(text, "") for text in texts]
+    else:
+        payload = texts
     encoded = tokenizer(
         payload,
         return_tensors="pt",
@@ -2665,10 +2790,10 @@ def _estimate_giotto_prompt_tokens(
 ) -> int:
     try:
         payload: Any
-        if _normalize_serialization_format(serialization_format) == SERIALIZATION_LEGACY:
-            payload = text
-        else:
+        if _uses_giotto_pair_tokenization(serialization_format):
             payload = [(text, "")]
+        else:
+            payload = text
         encoded = tokenizer(
             payload,
             truncation=True,

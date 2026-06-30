@@ -190,6 +190,28 @@ def test_t5gemma2_1b_numericchars_config():
     assert inference["force_single_char_decoding"] is True
 
 
+def test_t5gemma2_1b_numericchars_swp_env(monkeypatch):
+    import importlib
+    import sys
+
+    module_name = "src.modules.config.model_configs.t5gemma2_1b_numericchars_nvarc"
+    sys.modules.pop(module_name, None)
+    monkeypatch.setenv("T5GEMMA2_1B_USE_SWP", "true")
+    monkeypatch.setenv("T5GEMMA2_1B_SWP_SCALE", "0.25")
+    monkeypatch.setenv("T5GEMMA2_1B_SWP_STEP_INTERVAL", "0")
+    monkeypatch.setenv("T5GEMMA2_1B_SWP_APPLY_AT_START", "true")
+
+    module = importlib.import_module(module_name)
+    training = module.MODEL_CONFIG["training"]
+
+    assert training["use_swp"] is True
+    assert training["swp_scale"] == 0.25
+    assert training["swp_step_interval"] == 0
+    assert training["swp_apply_at_start"] is True
+
+    sys.modules.pop(module_name, None)
+
+
 def test_t5gemma_9b2b_ul2_it_numericchars_config(monkeypatch):
     import importlib
     import sys

@@ -109,6 +109,13 @@ general_cfg["max_input_length"] = _env_int("T5GEMMA2_1B_MAX_INPUT_LENGTH", 2048)
 general_cfg["max_target_length"] = _env_int("T5GEMMA2_1B_MAX_TARGET_LENGTH", 1024)
 general_cfg["max_generation_length"] = _env_int("T5GEMMA2_1B_MAX_GENERATION_LENGTH", 1024)
 general_cfg["left_truncation"] = _env_bool("T5GEMMA2_1B_LEFT_TRUNCATION", True)
+general_cfg["safe_uniform_crop"] = {
+    "enabled": _env_bool("T5GEMMA2_1B_SAFE_UNIFORM_CROP", _env_bool("ARC_SAFE_UNIFORM_CROP", False)),
+    "border_only": _env_bool(
+        "T5GEMMA2_1B_SAFE_UNIFORM_CROP_BORDER_ONLY",
+        _env_bool("ARC_SAFE_UNIFORM_CROP_BORDER_ONLY", False),
+    ),
+}
 
 training_cfg = MODEL_CONFIG.setdefault("training", {})
 training_cfg["task_group_size"] = _env_int("T5GEMMA2_1B_TASK_GROUP_SIZE", 0)

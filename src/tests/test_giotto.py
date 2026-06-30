@@ -505,6 +505,39 @@ def test_giotto_model_config_respects_ttt_and_inference_knobs(monkeypatch):
     assert giotto_cfg["adaptive"]["max_seconds_per_task"] == 1200.0
 
 
+def test_t5gemma_giotto_defaults_to_task_parallel_not_ddp(monkeypatch):
+    monkeypatch.setenv("T5GEMMA2_1B_TRAIN_NUM_PROCESSES", "4")
+    monkeypatch.delenv("T5GEMMA2_1B_GIOTTO_TRAIN_NUM_PROCESSES", raising=False)
+    monkeypatch.delenv("GIOTTO_TRAIN_NUM_PROCESSES", raising=False)
+
+    module = importlib.import_module("src.modules.config.model_configs.t5gemma2_1b_numericchars_giotto")
+    module = importlib.reload(module)
+
+    assert module.MODEL_CONFIG["training"]["num_processes"] == 1
+    assert module.MODEL_CONFIG["inference"]["giotto"]["worker_processes"] == 0
+
+
+def test_t5gemma_giotto_scoring_enabled_env_override(monkeypatch):
+    monkeypatch.setenv("T5GEMMA2_1B_GIOTTO_SCORING_ENABLED", "false")
+
+    module = importlib.import_module("src.modules.config.model_configs.t5gemma2_1b_numericchars_giotto")
+    module = importlib.reload(module)
+
+    giotto_cfg = module.MODEL_CONFIG["inference"]["giotto"]
+    assert giotto_cfg["scoring_enabled"] is False
+    assert GiottoSettings.from_model_settings(module.MODEL_CONFIG).scoring_enabled is False
+
+
+def test_t5gemma_giotto_train_process_override_is_explicit(monkeypatch):
+    monkeypatch.setenv("T5GEMMA2_1B_TRAIN_NUM_PROCESSES", "4")
+    monkeypatch.setenv("T5GEMMA2_1B_GIOTTO_TRAIN_NUM_PROCESSES", "2")
+
+    module = importlib.import_module("src.modules.config.model_configs.t5gemma2_1b_numericchars_giotto")
+    module = importlib.reload(module)
+
+    assert module.MODEL_CONFIG["training"]["num_processes"] == 2
+
+
 def test_codet5_giotto_configs_use_legacy_serialization(monkeypatch):
     monkeypatch.setenv("CODET5_GIOTTO_GENERATION_NUM_VIEWS", "6")
     monkeypatch.setenv("CODET5_GIOTTO_GENERATION_BEAM_SIZE", "4")
@@ -1127,6 +1160,38 @@ def test_build_train_args_preserves_focal_loss_knobs():
     assert args["eos_weight"] == 1.2
     assert args["position_weight_scheme"] == "exp"
     assert args["position_weight_max"] == 1.0
+
+
+def test_build_train_args_allows_swp_start_only_interval():
+    settings = {
+        "general": {
+            "max_input_length": 4096,
+            "max_target_length": 1024,
+        },
+        "training": {
+            "use_swp": True,
+            "swp_scale": 0.25,
+            "swp_step_interval": 0,
+            "swp_apply_at_start": True,
+            "train_batch_size": 1,
+            "gradient_checkpointing": True,
+            "use_bf16": False,
+            "use_fp16": False,
+        },
+    }
+
+    def _getter(name, section=None, default=None):
+        if section is None:
+            return settings.get(name, default)
+        block = settings.get(section, {})
+        return block.get(name, default) if isinstance(block, dict) else default
+
+    args = _build_train_args(SimpleNamespace(get=_getter, is_coda=False), seed=123, enable_tf=False)
+
+    assert args["use_swp"] is True
+    assert args["swp_scale"] == 0.25
+    assert args["swp_step_interval"] == 0
+    assert args["swp_apply_at_start"] is True
 
 
 def test_giotto_loss_grid_config_expands_to_standard_and_focal():

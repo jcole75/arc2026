@@ -122,6 +122,25 @@ def _normalize_support_pair_mode(mode: Any) -> str:
     return aliases.get(text, text)
 
 
+def _normalize_support_pack_policy(policy: Any) -> str:
+    text = str(policy or "none").strip().lower().replace("-", "_").replace(" ", "_")
+    aliases = {
+        "": "none",
+        "off": "none",
+        "false": "none",
+        "0": "none",
+        "default": "none",
+        "anchor": "anchor_then_left_trunc",
+        "anchor_left_trunc": "anchor_then_left_trunc",
+        "anchor_then_trunc": "anchor_then_left_trunc",
+        "anchor_then_left_truncate": "anchor_then_left_trunc",
+        "anchor_left_truncate": "anchor_then_left_trunc",
+        "full_anchor": "anchor_then_left_trunc",
+        "one_full_anchor": "anchor_then_left_trunc",
+    }
+    return aliases.get(text, text)
+
+
 def _support_pair_limit(value: Any) -> int | None:
     if value in (None, "", -1, "-1"):
         return None
@@ -158,6 +177,51 @@ def _selector_index(count: int, selector: Any = None, *, salt: str = "") -> int:
 def _selector_percent(selector: Any = None, *, salt: str = "") -> int:
     digest = _selector_digest(selector, salt=salt)
     return int.from_bytes(digest[:4], byteorder="big", signed=False) % 100
+
+
+def _pair_size(pair: tuple[str, str]) -> int:
+    return len(str(pair[0] or "")) + len(str(pair[1] or ""))
+
+
+def _apply_support_pack_policy_to_pairs(
+    demo_pairs: list[tuple[str, str]],
+    *,
+    support_pack_policy: Any = "none",
+    support_selector: Any = None,
+) -> tuple[list[tuple[str, str]], dict[str, Any]]:
+    policy = _normalize_support_pack_policy(support_pack_policy)
+    if policy in {"none", "original"} or len(demo_pairs) <= 1:
+        return list(demo_pairs), {
+            "support_pack_policy": policy,
+            "support_pack_applied": False,
+            "anchor_full_support_index": None,
+            "overflow_support_pairs": max(0, len(demo_pairs) - 1),
+        }
+    if policy != "anchor_then_left_trunc":
+        return list(demo_pairs), {
+            "support_pack_policy": policy,
+            "support_pack_applied": False,
+            "anchor_full_support_index": None,
+            "overflow_support_pairs": max(0, len(demo_pairs) - 1),
+            "unsupported_support_pack_policy": True,
+        }
+
+    # Keep one short, complete support pair adjacent to the query input. Any
+    # remaining supports stay on the left and can be partially removed by left
+    # truncation without damaging the query suffix.
+    selector_offset = _selector_index(len(demo_pairs), support_selector, salt="anchor_tie")
+    order = list(range(len(demo_pairs)))
+    order = order[selector_offset:] + order[:selector_offset]
+    anchor_idx = min(order, key=lambda idx: (_pair_size(demo_pairs[idx]), idx))
+    packed = [pair for idx, pair in enumerate(demo_pairs) if idx != anchor_idx]
+    packed.append(demo_pairs[anchor_idx])
+    return packed, {
+        "support_pack_policy": policy,
+        "support_pack_applied": True,
+        "anchor_full_support_index": anchor_idx,
+        "anchor_full_support_moved": anchor_idx != len(demo_pairs) - 1,
+        "overflow_support_pairs": max(0, len(demo_pairs) - 1),
+    }
 
 
 def _digits_grid_to_string(grid: list[list[int]]) -> str:
@@ -397,6 +461,7 @@ def _build_holdout_record_from_pairs(
     holdout_index: int,
     support_order_variant: int = 0,
     support_pair_mode: Any = "original",
+    support_pack_policy: Any = "none",
     max_support_pairs: Any = None,
     group_key: Any = None,
 ) -> dict[str, Any] | None:
@@ -433,6 +498,14 @@ def _build_holdout_record_from_pairs(
             demo_pairs = demo_pairs[offset:] + demo_pairs[:offset]
             if (support_order_variant // count) % 2:
                 demo_pairs = list(reversed(demo_pairs))
+    demo_pairs, pack_meta = _apply_support_pack_policy_to_pairs(
+        demo_pairs,
+        support_pack_policy=support_pack_policy,
+        support_selector={
+            **support_selector,
+            "support_order_variant": support_order_variant,
+        },
+    )
     try:
         prompt = build_digits_holdout_source(demo_pairs, test_input)
     except ValueError:
@@ -450,21 +523,22 @@ def _build_holdout_record_from_pairs(
             "support_order_variant": support_order_variant,
             **({"ttt_group_key": normalized_group_key} if normalized_group_key else {}),
             **support_meta,
+            **pack_meta,
         },
     }
 
 
-def messages_to_holdout_records(
-    messages: Any,
+def pairs_to_holdout_records(
+    pairs: list[tuple[str, str]],
     *,
     support_pair_mode: Any = "original",
+    support_pack_policy: Any = "none",
     max_support_pairs: Any = None,
     holdouts_per_row: Any = 1,
     holdout_strategy: Any = "last",
     support_reorders_per_holdout: Any = 1,
     group_key: Any = None,
 ) -> list[dict[str, Any]]:
-    pairs = _messages_to_pairs(messages)
     if not pairs:
         return []
 
@@ -482,6 +556,7 @@ def messages_to_holdout_records(
                 holdout_index=holdout_index,
                 support_order_variant=variant,
                 support_pair_mode=support_pair_mode,
+                support_pack_policy=support_pack_policy,
                 max_support_pairs=max_support_pairs,
                 group_key=group_key,
             )
@@ -490,15 +565,43 @@ def messages_to_holdout_records(
     return records
 
 
+def messages_to_holdout_records(
+    messages: Any,
+    *,
+    support_pair_mode: Any = "original",
+    support_pack_policy: Any = "none",
+    max_support_pairs: Any = None,
+    holdouts_per_row: Any = 1,
+    holdout_strategy: Any = "last",
+    support_reorders_per_holdout: Any = 1,
+    group_key: Any = None,
+) -> list[dict[str, Any]]:
+    pairs = _messages_to_pairs(messages)
+    if not pairs:
+        return []
+    return pairs_to_holdout_records(
+        pairs,
+        support_pair_mode=support_pair_mode,
+        support_pack_policy=support_pack_policy,
+        max_support_pairs=max_support_pairs,
+        holdouts_per_row=holdouts_per_row,
+        holdout_strategy=holdout_strategy,
+        support_reorders_per_holdout=support_reorders_per_holdout,
+        group_key=group_key,
+    )
+
+
 def messages_to_holdout_record(
     messages: Any,
     *,
     support_pair_mode: Any = "original",
+    support_pack_policy: Any = "none",
     max_support_pairs: Any = None,
 ) -> dict[str, Any] | None:
     records = messages_to_holdout_records(
         messages,
         support_pair_mode=support_pair_mode,
+        support_pack_policy=support_pack_policy,
         max_support_pairs=max_support_pairs,
         holdouts_per_row=1,
         holdout_strategy="last",

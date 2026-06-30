@@ -33,6 +33,7 @@ Evaluates submission against ground truth solutions when available.
 from __future__ import annotations
 
 from datetime import datetime
+import html
 import math
 import json
 import os
@@ -966,6 +967,7 @@ def plot_task_with_attempts(
     rank: int,
     save_location: str | None = None,
     vote_metadata: dict | None = None,
+    focus_item_index: int | None = None,
 ):
     """
     2-row layout:
@@ -981,13 +983,17 @@ def plot_task_with_attempts(
     train_examples = task_data.get("train", []) or []
     test_examples = task_data.get("test", []) or []
     n_train, n_test = len(train_examples), len(test_examples)
+    if focus_item_index is not None and 0 <= focus_item_index < n_test:
+        test_indices = [focus_item_index]
+    else:
+        test_indices = list(range(n_test))
 
     if n_train == 0 and n_test == 0:
         print(f"   ⚠️ No examples found for task {task_id}")
         return
 
     train_cols = n_train
-    test_cols = n_test * 2 if n_test > 0 else 0
+    test_cols = len(test_indices) * 2 if n_test > 0 else 0
     total_cols = train_cols + test_cols
     if total_cols == 0:
         print(f"   ⚠️ No examples to display for task {task_id}")
@@ -1018,9 +1024,16 @@ def plot_task_with_attempts(
         predictions = submission_data[submission_key]
         correct_outputs = solutions_data[solutions_key]
 
-        for i, (ex, pred, correct) in enumerate(zip(test_examples, predictions, correct_outputs, strict=False)):
-            plot_grid(axs[0, col], ex["input"], title=f"Test {i + 1} Input", gridlines=True)
-            plot_grid(axs[1, col], correct, title=f"Test {i + 1} Output", gridlines=True)
+        for i in test_indices:
+            ex = test_examples[i]
+            pred = predictions[i] if isinstance(predictions, list) and i < len(predictions) else {}
+            correct = correct_outputs[i] if isinstance(correct_outputs, list) and i < len(correct_outputs) else None
+            focus_suffix = " (focused)" if focus_item_index is not None and n_test > 1 else ""
+            plot_grid(axs[0, col], ex["input"], title=f"Test {i + 1} Input{focus_suffix}", gridlines=True)
+            if correct is not None:
+                plot_grid(axs[1, col], correct, title=f"Test {i + 1} Output", gridlines=True)
+            else:
+                _safe_blank(axs[1, col], f"No Test {i + 1} Output")
             col += 1
 
             if isinstance(pred, dict):
@@ -1028,18 +1041,19 @@ def plot_task_with_attempts(
             else:
                 a1 = a2 = []
 
-            if a1:
+            if a1 and correct is not None:
                 plot_grid_with_errors(axs[0, col], a1, correct, title="Attempt 1", gridlines=True)
             else:
                 _safe_blank(axs[0, col], "No Attempt 1")
 
-            if a2:
+            if a2 and correct is not None:
                 plot_grid_with_errors(axs[1, col], a2, correct, title="Attempt 2", gridlines=True)
             else:
                 _safe_blank(axs[1, col], "No Attempt 2")
             col += 1
     elif n_test > 0:
-        for i, ex in enumerate(test_examples):
+        for i in test_indices:
+            ex = test_examples[i]
             plot_grid(axs[0, col], ex["input"], title=f"Test {i + 1} Input", gridlines=True)
             if "output" in ex:
                 plot_grid(axs[1, col], ex["output"], title=f"Test {i + 1} Output", gridlines=True)
@@ -1050,7 +1064,12 @@ def plot_task_with_attempts(
             axs[1, col].axis("off")
             col += 1
 
-    fig.suptitle(f"Rank {rank}: {task_id} (Pixel Acc: {pixel_acc:.3f})", fontsize=14, y=0.95)
+    focus_label = (
+        f" | Focus: Test {focus_item_index + 1}/{n_test}"
+        if focus_item_index is not None and 0 <= focus_item_index < n_test and n_test > 1
+        else ""
+    )
+    fig.suptitle(f"Rank {rank}: {task_id} (Pixel Acc: {pixel_acc:.3f}){focus_label}", fontsize=14, y=0.95)
     try:
         if save_location:
             fig.savefig(save_location, dpi=150, bbox_inches="tight")
@@ -1063,14 +1082,57 @@ def plot_task_with_attempts(
 
 
 def _task_report_sort_key(row: dict) -> tuple[bool, float, float, float, float]:
-    """Rank report task cards by exact progress before pixel near-misses."""
+    """Rank report task cards by Top-2 exact accuracy, then Top-2 pixel accuracy."""
     return (
         not bool(row.get("attempted")),
-        -float(row.get("top_max_score") or 0.0),
         -float(row.get("top2_score") or 0.0),
-        -float(row.get("top1_score") or 0.0),
         -float(row.get("pixel_accuracy_top2") or 0.0),
+        -float(row.get("top1_score") or 0.0),
+        -float(row.get("top_max_score") or 0.0),
     )
+
+
+def _item_results_by_task(scoring_results: dict) -> dict[str, list[dict]]:
+    rows_by_task: dict[str, list[dict]] = {}
+    for row in scoring_results.get("item_results") or []:
+        task_id = str(row.get("task_id") or "")
+        if not task_id:
+            continue
+        rows_by_task.setdefault(task_id, []).append(row)
+    for rows in rows_by_task.values():
+        rows.sort(key=lambda x: int(x.get("item_index") or 0))
+    return rows_by_task
+
+
+def _select_task_focus_item_index(task_row: dict, item_results_by_task: dict[str, list[dict]]) -> int | None:
+    """Pick the item a task-level report card should display.
+
+    Task-level ARC scores are averaged across test outputs. When a multi-output
+    task is solved only on item 2/3, the top-task card should focus that item
+    instead of visually defaulting to item 0.
+    """
+    task_id = str(task_row.get("task_id") or "")
+    rows = item_results_by_task.get(task_id) or []
+    if len(rows) <= 1:
+        return None
+
+    def _score(row: dict) -> tuple[int, int, float, int, int, float, int]:
+        idx = int(row.get("item_index") or 0)
+        return (
+            1 if row.get("attempted") else 0,
+            1 if float(row.get("top2_score") or 0.0) > 0.0 else 0,
+            float(row.get("pixel_accuracy_top2") or 0.0),
+            1 if float(row.get("top1_score") or 0.0) > 0.0 else 0,
+            1 if float(row.get("top_max_score") or 0.0) > 0.0 else 0,
+            float(row.get("pixel_accuracy_top1") or 0.0),
+            -idx,
+        )
+
+    best = max(rows, key=_score)
+    try:
+        return int(best.get("item_index") or 0)
+    except Exception:
+        return None
 
 
 def visualize_sorted_tasks_by_pixel_accuracy(
@@ -1128,10 +1190,11 @@ def visualize_sorted_tasks_by_pixel_accuracy(
     # sort results and iterate
     tasks = scoring_results["task_results"]
     sorted_tasks = sorted(tasks, key=_task_report_sort_key)
+    item_results_by_task = _item_results_by_task(scoring_results)
 
     import time as _time
 
-    print(f"\n🎨 TOP {min(top_n, len(sorted_tasks))} TASKS (MODEL OUTPUTS FIRST, THEN BY EXACT SCORE, THEN PIXEL ACCURACY)")
+    print(f"\n🎨 TOP {min(top_n, len(sorted_tasks))} TASKS (MODEL OUTPUTS FIRST, THEN TOP-2 SCORE, THEN TOP-2 PIXEL ACCURACY)")
     print("=" * 80)
 
     viz_start_total = _time.perf_counter()
@@ -1152,8 +1215,31 @@ def visualize_sorted_tasks_by_pixel_accuracy(
             try:
                 plot_start = _time.perf_counter()
                 plot_task_with_attempts(
-                    task_data, task_id, submission_data, solutions_data, pix, i + 1, save_location=save_as
+                    task_data,
+                    task_id,
+                    submission_data,
+                    solutions_data,
+                    pix,
+                    i + 1,
+                    save_location=save_as,
                 )
+                if can_save:
+                    for item_row in item_results_by_task.get(task_id, []):
+                        try:
+                            item_index = int(item_row.get("item_index") or 0)
+                        except Exception:
+                            continue
+                        item_save_as = os.path.join(plot_output_dir, f"rank_{i + 1}_task_{task_id}_item_{item_index}.png")
+                        plot_task_with_attempts(
+                            task_data,
+                            task_id,
+                            submission_data,
+                            solutions_data,
+                            float(item_row.get("pixel_accuracy_top2") or pix),
+                            i + 1,
+                            save_location=item_save_as,
+                            focus_item_index=item_index,
+                        )
                 plot_elapsed = _time.perf_counter() - plot_start
                 print(f"   ⏱️ Visualization took {plot_elapsed:.2f}s")
             except Exception as e:
@@ -1349,21 +1435,33 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;margin:0;padding:20
 .vote-counts{margin:15px 0;padding:15px;background:var(--chip);border-radius:8px;border-left:4px solid #007bff}
 .vote-badge{padding:4px 8px;border-radius:12px;font-size:.85em;font-weight:700;cursor:pointer;transition:.2s;border:2px solid transparent}
 .vote-badge:hover{transform:scale(1.05);border-color:var(--text)}
+.vote-badge.active{outline:3px solid var(--text);outline-offset:2px}
 .vote-badge.correct{background:#28a745;color:#fff;border-color:#1e7e34}
 .vote-badge.one-off{background:#6f42c1;color:#fff;border-color:#5a2d91}
 .vote-badge.two-off{background:#fd7e14;color:#fff;border-color:#e55100}
 .vote-badge.few-off{background:#e83e8c;color:#fff;border-color:#d91a72}
 .vote-badge.many-off{background:#dc3545;color:#fff;border-color:#c82333}
+.vote-badge.shape-off{background:#795548;color:#fff;border-color:#5d4037}
 .vote-badge.invalid{background:#6c757d;color:#fff;border-color:#5a6268}
+.vote-badge.all-items{background:#263238;color:#fff;border-color:#111}
 .vote-expand-btn{background:#007bff;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-size:.9em;margin-top:8px}
 .vote-expand-btn:hover{background:#0056b3}
 .vote-details{display:none;margin-top:15px;padding:15px;background:var(--card);border-radius:6px;border:1px solid #dee2e6}
 .vote-details.expanded{display:block}
+.vote-detail-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px 0}
+.vote-detail-controls button{background:#455a64;color:#fff;border:none;border-radius:4px;padding:5px 9px;font-weight:700;cursor:pointer}
+.vote-detail-controls button.active{background:#1976d2}
+.vote-focus-label{font-weight:700;color:var(--muted)}
 .prediction-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:15px;margin-top:15px}
 .prediction-item{background:var(--chip);border:1px solid #dee2e6;border-radius:6px;padding:12px}
 .prediction-header{font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
 .prediction-votes{background:#007bff;color:#fff;padding:2px 6px;border-radius:10px;font-size:.8em}
-.prediction-grid-display{font-family:monospace;font-size:.8em;background:var(--card);padding:8px;border-radius:4px;border:1px solid #dee2e6;overflow-x:auto}
+.prediction-grid-display{font-family:monospace;font-size:.8em;background:var(--card);padding:8px;border-radius:4px;border:1px solid #dee2e6;overflow:auto}
+.mini-arc-grid{display:grid;gap:1px;justify-content:start;align-items:start}
+.mini-arc-cell{width:11px;height:11px;border:1px solid rgba(128,128,128,.55);box-sizing:border-box;position:relative}
+.mini-arc-cell.missing{background:#f5f5f5;background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.25) 0 2px,rgba(255,255,255,.85) 2px 4px)}
+.mini-arc-cell.wrong::after{content:"×";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#d00000;font-size:12px;font-weight:950;line-height:1;text-shadow:0 0 2px #fff}
+.prediction-meta{font-size:.82em;color:var(--muted);margin-top:6px}
 .diff-explorer{margin-top:20px;background:var(--card);border:1px solid #e0e0e0;border-radius:10px;padding:20px;box-shadow:0 4px 8px var(--shadow)}
 .diff-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .diff-controls .control-label{font-weight:600;color:var(--text)}
@@ -1429,6 +1527,10 @@ _COMMON_JS = """
 (function(){const KEY='arc-theme';function applyTheme(t){document.documentElement.setAttribute('data-theme',t);}const stored=localStorage.getItem(KEY);if(stored){applyTheme(stored);}window.toggleTheme=function(){const current=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light';const next=current==='dark'?'light':'dark';applyTheme(next);localStorage.setItem(KEY,next);const btn=document.getElementById('theme-toggle');if(btn){btn.textContent=next==='dark'?'☀️ Light Mode':'🌙 Dark Mode';}};window.setThemeButtonLabel=function(){const btn=document.getElementById('theme-toggle');if(btn){const current=document.documentElement.getAttribute('data-theme')==='dark';btn.textContent=current?'☀️ Light Mode':'🌙 Dark Mode';}};document.addEventListener('DOMContentLoaded',()=>{setThemeButtonLabel();});})();
 function scrollToTask(taskId){const el=document.getElementById('task-'+taskId);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.style.background='#fffacd';setTimeout(()=>{el.style.background='';},2000);}}
 function toggleVoteDetails(taskId){const d=document.getElementById('vote-details-'+taskId);const b=document.getElementById('vote-expand-btn-'+taskId);if(d.classList.contains('expanded')){d.classList.remove('expanded');b.textContent='Show All Predictions';}else{d.classList.add('expanded');b.textContent='Hide Predictions';}}
+function selectTaskItemFocus(taskId,itemIndex){const card=document.getElementById('task-'+taskId);if(!card)return;const idx=String(itemIndex);const img=card.querySelector('.task-image img');const link=card.querySelector('.task-image a');const imageSrc=idx==='all'?card.getAttribute('data-default-image'):card.getAttribute('data-item-image-'+idx);if(img&&imageSrc){img.setAttribute('src',imageSrc);}if(link&&imageSrc){link.setAttribute('href',imageSrc);}card.querySelectorAll('.vote-badge[data-item-index]').forEach(btn=>btn.classList.toggle('active',btn.getAttribute('data-item-index')===idx));const label=card.querySelector('.vote-focus-label');if(label){label.textContent=idx==='all'?'Viewing all test items':'Viewing item '+idx;}card.setAttribute('data-active-item',idx);filterPredictionCards(taskId);}
+function filterPredictionCards(taskId){const card=document.getElementById('task-'+taskId);if(!card)return;const idx=card.getAttribute('data-active-item')||'all';card.querySelectorAll('.prediction-item[data-item-index]').forEach(el=>{const show=idx==='all'||el.getAttribute('data-item-index')===idx;el.style.display=show?'':'none';});}
+function sortPredictionCards(taskId,mode){const card=document.getElementById('task-'+taskId);if(!card)return;const grid=card.querySelector('.prediction-grid');if(!grid)return;const cards=Array.from(grid.querySelectorAll('.prediction-item[data-item-index]'));cards.sort((a,b)=>{if(mode==='pixel'){const d=(parseFloat(b.dataset.pixel||'0')-parseFloat(a.dataset.pixel||'0'));if(Math.abs(d)>1e-12)return d;}const v=(parseFloat(b.dataset.votes||'0')-parseFloat(a.dataset.votes||'0'));if(Math.abs(v)>1e-12)return v;return (parseFloat(a.dataset.rank||'999999')-parseFloat(b.dataset.rank||'999999'));});cards.forEach(el=>grid.appendChild(el));card.querySelectorAll('.vote-sort-btn').forEach(btn=>btn.classList.toggle('active',btn.getAttribute('data-sort')===mode));card.setAttribute('data-sort-mode',mode);filterPredictionCards(taskId);}
+document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.task-card[data-active-item]').forEach(card=>{const taskId=card.id?card.id.replace(/^task-/,''):'';if(taskId){filterPredictionCards(taskId);}});});
 """
 
 
@@ -1845,21 +1947,116 @@ def _position_stats_section(position_stats: dict) -> str:
 
 
 def _quality_label(grid, correct):
-    if not grid or not correct:
+    summary = _quality_summary(grid, correct)
+    if summary["invalid"]:
         return "invalid"
+    if summary["wrong_cells"] == 0 and summary["shape_match"]:
+        return "correct"
+    if not summary["shape_match"]:
+        return "shape-off"
+    wrong_cells = summary["wrong_cells"]
+    if wrong_cells == 1:
+        return "one-off"
+    if wrong_cells == 2:
+        return "two-off"
+    few_threshold = max(5, math.ceil(summary["total_cells"] * 0.02))
+    if wrong_cells <= few_threshold:
+        return "few-off"
+    return "many-off"
+
+
+def _quality_summary(grid, correct) -> dict[str, Any]:
+    pred_rows = _grid_rows(grid)
+    true_rows = _grid_rows(correct)
+    if not pred_rows or not true_rows:
+        return {
+            "invalid": True,
+            "shape_match": False,
+            "wrong_cells": 0,
+            "total_cells": 0,
+            "pixel_accuracy": 0.0,
+            "detail": "invalid grid",
+        }
+    pred_shape = (len(pred_rows), tuple(len(row) for row in pred_rows))
+    true_shape = (len(true_rows), tuple(len(row) for row in true_rows))
+    rows = max(len(pred_rows), len(true_rows))
+    total_cells = 0
+    for r in range(rows):
+        pred_width = len(pred_rows[r]) if r < len(pred_rows) else 0
+        true_width = len(true_rows[r]) if r < len(true_rows) else 0
+        total_cells += max(pred_width, true_width)
+    wrong_cells = len(_grid_mismatch_positions(grid, correct))
+    pixel_accuracy = rowwise_pixel_accuracy(grid, correct)
+    shape_match = pred_shape == true_shape
+    if wrong_cells == 0 and shape_match:
+        detail = "exact"
+    elif not shape_match:
+        pred_h, pred_w = _grid_shape(grid)
+        true_h, true_w = _grid_shape(correct)
+        detail = f"{wrong_cells} wrong; shape {pred_h}x{pred_w} vs {true_h}x{true_w}"
+    else:
+        cell_word = "cell" if wrong_cells == 1 else "cells"
+        detail = f"{wrong_cells} wrong {cell_word}"
+    return {
+        "invalid": False,
+        "shape_match": shape_match,
+        "wrong_cells": wrong_cells,
+        "total_cells": total_cells,
+        "pixel_accuracy": pixel_accuracy,
+        "detail": detail,
+    }
+
+
+_ARC_MINI_COLORS = {
+    0: "#000000",
+    1: "#1f77b4",
+    2: "#d62728",
+    3: "#2ca02c",
+    4: "#ffbf00",
+    5: "#7f7f7f",
+    6: "#9467bd",
+    7: "#ff7f0e",
+    8: "#17becf",
+    9: "#8c564b",
+}
+
+
+def _mini_color(value: Any) -> str:
     try:
-        if grid == correct:
-            return "correct"
-        pa = rowwise_pixel_accuracy(grid, correct)
-        if pa >= 0.95:
-            return "one-off"
-        if pa >= 0.85:
-            return "two-off"
-        if pa >= 0.5:
-            return "few-off"
-        return "many-off"
+        ivalue = int(value)
     except Exception:
-        return "invalid"
+        return "#fafafa"
+    return _ARC_MINI_COLORS.get(ivalue, "#fafafa")
+
+
+def _prediction_grid_html(grid: Any, correct_grid: Any) -> str:
+    pred_rows = _grid_rows(grid)
+    true_rows = _grid_rows(correct_grid)
+    rows = max(len(pred_rows), len(true_rows), 1)
+    cols = max(_grid_shape(grid)[1], _grid_shape(correct_grid)[1], 1)
+    cells: list[str] = []
+    for r in range(rows):
+        for c in range(cols):
+            pred_ok, pred_val = _grid_value(pred_rows, r, c)
+            true_ok, true_val = _grid_value(true_rows, r, c)
+            classes = ["mini-arc-cell"]
+            if not pred_ok:
+                classes.append("missing")
+            if (pred_ok != true_ok) or (pred_val != true_val):
+                classes.append("wrong")
+            title = (
+                f"r{r} c{c}: pred={pred_val if pred_ok else 'missing'}"
+                + (f", true={true_val if true_ok else 'missing'}" if true_rows else "")
+            )
+            style = "" if not pred_ok else f"background:{_mini_color(pred_val)}"
+            cells.append(
+                f"<span class='{' '.join(classes)}' style='{style}' title='{html.escape(title)}'></span>"
+            )
+    return (
+        f"<div class='mini-arc-grid' style='grid-template-columns:repeat({cols},11px)'>"
+        + "".join(cells)
+        + "</div>"
+    )
 
 
 def _vote_badges(task_id: str, vote_metadata: dict, solutions_data: dict) -> str:
@@ -1879,11 +2076,17 @@ def _vote_badges(task_id: str, vote_metadata: dict, solutions_data: dict) -> str
         correct = solutions_data.get(task_id, [])
         correct = correct[idx] if idx < len(correct) else None
         q = _quality_label(top_grid, correct)
+        summary = _quality_summary(top_grid, correct) if correct is not None else {"detail": "no solution"}
         entries.append(
-            f"<span class='vote-badge {q}' title='Item {idx}: {len(uniques)} unique, top {top_votes} votes, quality={q}'>Item {idx}: {top_votes}/{total}</span>"
+            f"<span class='vote-badge {q}' data-item-index='{idx}' onclick=\"selectTaskItemFocus('{task_id}', '{idx}')\" "
+            f"title='Item {idx}: {len(uniques)} unique, top {top_votes} votes, quality={q}, {html.escape(str(summary['detail']))}'>Item {idx}: {top_votes}/{total}</span>"
         )
     if not entries:
         return ""
+    all_badge = (
+        f"<span class='vote-badge all-items active' data-item-index='all' "
+        f"onclick=\"selectTaskItemFocus('{task_id}', 'all')\" title='Show all test items'>All items</span>"
+    )
     legend = (
         "<div style='margin-top:8px;font-size:.8em;color:#666;'><strong>Quality Legend:</strong>"
         "<span class='vote-badge correct' style='font-size:.7em;'>Correct</span>"
@@ -1891,14 +2094,19 @@ def _vote_badges(task_id: str, vote_metadata: dict, solutions_data: dict) -> str
         "<span class='vote-badge two-off' style='font-size:.7em;'>2-off</span>"
         "<span class='vote-badge few-off' style='font-size:.7em;'>Few-off</span>"
         "<span class='vote-badge many-off' style='font-size:.7em;'>Many-off</span>"
+        "<span class='vote-badge shape-off' style='font-size:.7em;'>Shape</span>"
         "<span class='vote-badge invalid' style='font-size:.7em;'>Invalid</span></div>"
     )
     return (
         "<div class='vote-counts'><h4>🗳️ Prediction Vote Counts</h4>"
-        f"<div class='vote-count-summary'>{''.join(entries)}</div>"
+        f"<div class='vote-count-summary'>{all_badge}{''.join(entries)}</div>"
         f"{legend}"
         f"<button class='vote-expand-btn' id='vote-expand-btn-{task_id}' onclick=\"toggleVoteDetails('{task_id}')\">Show All Predictions</button>"
-        f"<div class='vote-details' id='vote-details-{task_id}'><h5>Detailed Prediction Analysis</h5><div class='prediction-grid'>"
+        f"<div class='vote-details' id='vote-details-{task_id}'><h5>Detailed Prediction Analysis</h5>"
+        f"<div class='vote-detail-controls'><span class='vote-focus-label'>Viewing all test items</span>"
+        f"<button class='vote-sort-btn active' data-sort='votes' onclick=\"sortPredictionCards('{task_id}', 'votes')\">Order by votes</button>"
+        f"<button class='vote-sort-btn' data-sort='pixel' onclick=\"sortPredictionCards('{task_id}', 'pixel')\">Order by pixel acc</button></div>"
+        "<div class='prediction-grid'>"
     )
 
 
@@ -1914,41 +2122,37 @@ def _vote_prediction_cards(task_id: str, vote_metadata: dict, solutions_data: di
             continue
         correct = solutions_data.get(task_id, [])
         correct = correct[idx] if idx < len(correct) else None
-        for rank, grid in enumerate(sorted(uniques, key=lambda g: counts.get(str(g), 0), reverse=True)[:5]):
+        ranked = sorted(
+            uniques,
+            key=lambda g: (-int(counts.get(str(g), 0) or 0), -rowwise_pixel_accuracy(g, correct) if correct is not None else 0.0),
+        )
+        for rank, grid in enumerate(ranked):
             votes = counts.get(str(grid), 0)
+            pixel_acc = rowwise_pixel_accuracy(grid, correct) if correct is not None else 0.0
             q = _quality_label(grid, correct) if correct is not None else "unknown"
-            # Compact grid (highlight errors); limit size for HTML
-            grid_html = ""
-            if isinstance(grid, list) and grid:
-                for r_i, row in enumerate(grid[:8]):
-                    if isinstance(row, list):
-                        row_html = []
-                        for c_i, cell in enumerate(row[:12]):
-                            err = (
-                                correct and r_i < len(correct) and c_i < len(correct[r_i]) and correct[r_i][c_i] != cell
-                            )
-                            style = "background:#ffebee;color:#c62828;font-weight:700;padding:1px 2px;" if err else ""
-                            row_html.append(f"<span style='{style}'>{cell}</span>")
-                        grid_html += " ".join(row_html)
-                        if r_i < len(grid) - 1 and r_i < 7:
-                            grid_html += "<br>"
-                if len(grid) > 8:
-                    grid_html += "<br>..."
-            else:
-                s = str(grid)
-                grid_html = (s[:200] + "...") if len(s) > 200 else s
+            summary = _quality_summary(grid, correct) if correct is not None else {"detail": "no solution", "wrong_cells": 0}
+            grid_html = _prediction_grid_html(grid, correct)
             blocks.append(
-                "<div class='prediction-item'>"
-                f"<div class='prediction-header'><span>Item {idx} - Rank {rank + 1} ({q})</span>"
+                f"<div class='prediction-item' data-item-index='{idx}' data-votes='{int(votes or 0)}' "
+                f"data-pixel='{pixel_acc:.12f}' data-rank='{rank + 1}' data-errors='{int(summary.get('wrong_cells') or 0)}'>"
+                f"<div class='prediction-header'><span>Item {idx} - Rank {rank + 1} ({q} · {html.escape(str(summary['detail']))})</span>"
                 f"<span class='prediction-votes'>{votes} votes</span></div>"
-                f"<div class='prediction-grid-display'>{grid_html}</div></div>"
+                f"<div class='prediction-grid-display'>{grid_html}</div>"
+                f"<div class='prediction-meta'>Pixel acc: {pixel_acc:.3f} · {html.escape(str(summary['detail']))}</div></div>"
             )
     if not blocks:
         return ""
     return "".join(blocks) + "</div></div></div>"  # close .prediction-grid, .vote-details, .vote-counts
 
 
-def _task_card(rank: int, tr: dict, plot_output_dir: str, vote_metadata: dict, solutions_data: dict) -> str:
+def _task_card(
+    rank: int,
+    tr: dict,
+    plot_output_dir: str,
+    vote_metadata: dict,
+    solutions_data: dict,
+    item_rows: list[dict] | None = None,
+) -> str:
     task_id = tr["task_id"]
     pix2 = tr["pixel_accuracy_top2"]
     pix1 = tr["pixel_accuracy_top1"]
@@ -1959,13 +2163,21 @@ def _task_card(rank: int, tr: dict, plot_output_dir: str, vote_metadata: dict, s
     attempted_cls = "attempted" if attempted else "not-attempted"
     image_filename = f"rank_{rank}_task_{task_id}.png"
     image_path = os.path.join(plot_output_dir, image_filename)
+    item_rows = item_rows or []
+    item_image_attrs = []
+    for item_row in item_rows:
+        try:
+            item_index = int(item_row.get("item_index") or 0)
+        except Exception:
+            continue
+        item_image_attrs.append(f"data-item-image-{item_index}='rank_{rank}_task_{task_id}_item_{item_index}.png'")
     stats_html = (
         "<div class='task-stats'>"
         f"<div class='stat'><span class='label'>Best Pixel Acc @2:</span><span class='value {score_class}'>{pix2:.3f}</span></div>"
         f"<div class='stat'><span class='label'>Best Pixel Acc @1:</span><span class='value'>{pix1:.3f}</span></div>"
         f"<div class='stat'><span class='label'>Top-1 Score:</span><span class='value'>{top1:.3f}</span></div>"
         f"<div class='stat'><span class='label'>Top-2 Score:</span><span class='value {score_class}'>{top2:.3f}</span></div>"
-        "</div>"
+        + "</div>"
     )
     votes_block = ""
     if vote_metadata:
@@ -1979,7 +2191,7 @@ def _task_card(rank: int, tr: dict, plot_output_dir: str, vote_metadata: dict, s
         else "<p style='color:#e74c3c;font-style:italic;'>⚠️ Visualization not available for this task</p>"
     )
     return (
-        f"<div class='task-card' id='task-{task_id}'>"
+        f"<div class='task-card' id='task-{task_id}' data-active-item='all' data-default-image='{image_filename}' {' '.join(item_image_attrs)}>"
         f"<div class='task-header {attempted_cls}'>Rank {rank}: {task_id}"
         f"<span style='float:right;'>{'✓ Model output' if attempted else '✗ No model output'}</span></div>"
         f"{stats_html}{votes_block}<div class='task-image'>{img_html}</div></div>"
@@ -2032,6 +2244,7 @@ def generate_html_report(
     print(f"   ⏱️ Data loading took {_time.perf_counter() - load_start:.2f}s")
 
     sorted_tasks = sorted(task_results, key=_task_report_sort_key)
+    item_results_by_task = _item_results_by_task(scoring_results)
 
     print("   Building HTML sections...")
     sections_start = _time.perf_counter()
@@ -2045,14 +2258,21 @@ def generate_html_report(
 
     intro = (
         "<div class='summary-section'>"
-        f"<h2 id='task-details'>🎨 Top {min(top_n, len(sorted_tasks))} Tasks (Attempted First, Then By Exact Score, Then Best Pixel Acc @2)</h2>"
-        "<p>Click on any image to view it in full size. Tasks are sorted by attempted status first, exact task score, then best pixel accuracy across the first two attempts.</p>"
+        f"<h2 id='task-details'>🎨 Top {min(top_n, len(sorted_tasks))} Tasks (Attempted First, Then Top-2 Score, Then Best Pixel Acc @2)</h2>"
+        "<p>Click on any image to view it in full size. Tasks are sorted by attempted status first, Top-2 exact score, then best pixel accuracy across the first two attempts.</p>"
         "</div>"
     )
     print(f"   Building {min(top_n, len(sorted_tasks))} task cards...")
     cards_start = _time.perf_counter()
     cards = "".join(
-        _task_card(i + 1, tr, plot_output_dir, vote_metadata, solutions_data)
+        _task_card(
+            i + 1,
+            tr,
+            plot_output_dir,
+            vote_metadata,
+            solutions_data,
+            item_rows=item_results_by_task.get(str(tr.get("task_id") or ""), []),
+        )
         for i, tr in enumerate(sorted_tasks[:top_n])
     )
     print(f"   ⏱️ Task cards took {_time.perf_counter() - cards_start:.2f}s")
@@ -2294,7 +2514,14 @@ def _build_item_diff_records(
 
     sorted_items = sorted(
         item_results,
-        key=lambda x: (-x.get("pixel_accuracy_top1", 0.0), x.get("task_id", ""), x.get("item_index", 0)),
+        key=lambda x: (
+            -float(x.get("top2_score") or 0.0),
+            -float(x.get("pixel_accuracy_top2") or 0.0),
+            -float(x.get("top1_score") or 0.0),
+            -float(x.get("pixel_accuracy_top1") or 0.0),
+            x.get("task_id", ""),
+            x.get("item_index", 0),
+        ),
     )
 
     for item in sorted_items:
@@ -2338,6 +2565,9 @@ def _build_item_diff_records(
                 "item_index": item_index,
                 "task_key": task_key,
                 "attempted": bool(item.get("attempted", False)),
+                "top1_score": float(item.get("top1_score", 0.0)),
+                "top2_score": float(item.get("top2_score", 0.0)),
+                "top_max_score": float(item.get("top_max_score", 0.0)),
                 "pixel_accuracy_top1": float(item.get("pixel_accuracy_top1", 0.0)),
                 "pixel_accuracy_top2": float(item.get("pixel_accuracy_top2", 0.0)),
                 "rows": len(solution_grid) if _is_grid_like(solution_grid) else 0,
@@ -2375,7 +2605,7 @@ def generate_item_diff_explorer(
     # Inline copy as a fallback to avoid fetch issues when opened via file://.
     inline_data = json.dumps(diff_records).replace("</script", "<\\/script")
 
-    header = _page_header("Item Diff Explorer", "Per-item vote-aware difference overlay (sorted by Top-1 pixel accuracy)")
+    header = _page_header("Item Diff Explorer", "Per-item vote-aware difference overlay (sorted by Top-2 score, then Top-2 pixel accuracy)")
     nav = (
         "<div class='navigation'>"
         "<a href='scoring_report.html'>⬅️ Back to Score Report</a>"
@@ -2384,12 +2614,12 @@ def generate_item_diff_explorer(
     )
     explorer = f"""
 <div class='summary-section'>
-  <p>Browse every task item sorted by Top-1 pixel accuracy. Use the item arrows to move through the list and the Forward/Back controls to toggle the diff overlay. Hover over any pixel to see which vote ranks chose a different color.</p>
+  <p>Browse every task item sorted by Top-2 exact score, then Top-2 pixel accuracy. Use the item arrows to move through the list and the Forward/Back controls to toggle the diff overlay. Hover over any pixel to see which vote ranks chose a different color.</p>
 </div>
 <div class='diff-explorer'>
   <div class='diff-controls'>
     <button id='prev-item' title='Previous item'>← Prev Item</button>
-    <div class='control-label'>Item <span id='item-position'>1</span> of <span id='item-total'>{len(diff_records)}</span> • Sorted by Best Pixel Acc @1</div>
+    <div class='control-label'>Item <span id='item-position'>1</span> of <span id='item-total'>{len(diff_records)}</span> • Sorted by Top-2 Score, then Best Pixel Acc @2</div>
     <button id='next-item' title='Next item'>Next Item →</button>
   </div>
   <div class='diff-controls depth-row'>
@@ -2833,7 +3063,7 @@ let loaded = false;
     }}
   }}
   function rebuildJump() {{
-    const opts = items.map((item, i) => "<option value='" + i + "'>" + item.task_id + " · item " + item.item_index + " (pix " + (item.pixel_accuracy_top1 || 0).toFixed(3) + ")</option>");
+    const opts = items.map((item, i) => "<option value='" + i + "'>" + item.task_id + " · item " + item.item_index + " (top2 " + (item.top2_score || 0).toFixed(3) + ", pix2 " + (item.pixel_accuracy_top2 || 0).toFixed(3) + ")</option>");
     jump.innerHTML = opts.join("");
   }}
 

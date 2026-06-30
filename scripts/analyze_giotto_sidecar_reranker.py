@@ -324,6 +324,39 @@ def _raw_candidate_rows(payload: dict[str, Any]) -> list[CandidateRow]:
     return rows
 
 
+def _iter_diagnostic_paths(diagnostics_dir: Path) -> list[Path]:
+    return sorted(path for path in diagnostics_dir.rglob("*.json") if path.is_file())
+
+
+def _merge_raw_candidate_rows(existing: list[CandidateRow], incoming: list[CandidateRow]) -> list[CandidateRow]:
+    merged = list(existing)
+    by_grid = {_grid_key(candidate.grid): candidate for candidate in merged}
+    for candidate in incoming:
+        key = _grid_key(candidate.grid)
+        prior = by_grid.get(key)
+        if prior is None:
+            candidate.first_seen = len(merged)
+            candidate.raw = dict(candidate.raw)
+            candidate.raw["sidecar_seen_count"] = int(candidate.raw.get("sidecar_seen_count", 1) or 1)
+            merged.append(candidate)
+            by_grid[key] = candidate
+            continue
+
+        prior.raw["sidecar_seen_count"] = int(prior.raw.get("sidecar_seen_count", 1) or 1) + 1
+        prior.raw["occurrence_count"] = _finite_float(prior.raw.get("occurrence_count"), 1.0) + _finite_float(
+            candidate.raw.get("occurrence_count"),
+            1.0,
+        )
+        for metric in ("score", "selection_score", "beam_logprob"):
+            new_value = _finite_float(candidate.raw.get(metric), float("-inf"))
+            old_value = _finite_float(prior.raw.get(metric), float("-inf"))
+            if new_value > old_value:
+                prior.raw[metric] = candidate.raw.get(metric)
+        if bool(candidate.raw.get("unscored")) is False:
+            prior.raw["unscored"] = False
+    return merged
+
+
 def _candidate_weight(candidate: CandidateRow, mode: str, rank: int) -> float:
     if mode == "flat":
         return 1.0
@@ -594,8 +627,8 @@ def _load_task_rows(
     consensus_weight_modes: tuple[str, ...],
     consensus_min_group_size: int,
 ) -> list[TaskRows]:
-    rows: list[TaskRows] = []
-    for path in sorted(diagnostics_dir.glob("*.json")):
+    grouped: dict[str, dict[str, Any]] = {}
+    for path in _iter_diagnostic_paths(diagnostics_dir):
         try:
             payload = json.loads(path.read_text())
         except Exception:
@@ -608,6 +641,22 @@ def _load_task_rows(
             continue
         raw_candidates = _raw_candidate_rows(payload)
         task = _task_from_payload(payload, challenges)
+        group = grouped.setdefault(
+            task_key,
+            {
+                "correct": correct,
+                "task": task,
+                "raw_candidates": [],
+            },
+        )
+        if group.get("task") is None and task is not None:
+            group["task"] = task
+        group["raw_candidates"] = _merge_raw_candidate_rows(group["raw_candidates"], raw_candidates)
+
+    rows: list[TaskRows] = []
+    for task_key in sorted(grouped):
+        group = grouped[task_key]
+        raw_candidates = group["raw_candidates"]
         consensus = _consensus_rows(
             raw_candidates,
             top_k_values=consensus_top_k,
@@ -616,8 +665,8 @@ def _load_task_rows(
         )
         record = TaskRows(
             task_key=task_key,
-            correct=correct,
-            task=task,
+            correct=group["correct"],
+            task=group.get("task"),
             raw_candidates=raw_candidates,
             all_candidates=raw_candidates + consensus,
         )
@@ -631,7 +680,7 @@ def _path_fingerprint(path: Path | None) -> dict[str, Any] | None:
         return None
     resolved = path.resolve()
     if resolved.is_dir():
-        files = sorted(item for item in resolved.glob("*.json") if item.is_file())
+        files = sorted(item for item in resolved.rglob("*.json") if item.is_file())
         return {
             "path": str(resolved),
             "kind": "dir",
@@ -659,7 +708,7 @@ def _records_cache_meta(
     consensus_min_group_size: int,
 ) -> dict[str, Any]:
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "diagnostics": _path_fingerprint(diagnostics_dir),
         "solutions": _path_fingerprint(solutions),
         "challenges": _path_fingerprint(challenges),

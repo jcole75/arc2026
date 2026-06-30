@@ -57,6 +57,7 @@ from .grid_utils import (
 )
 from .refine_utils import ensure_general_prompt_prefix
 from .power_sampling import PowerSampler, PowerSamplingSettings, estimate_task_weight
+from .safe_uniform_crop import attach_safe_uniform_crop_to_decoder, crop_task_with_safe_uniform_crop
 from .transformations import GEOM_FUNCTIONS
 
 
@@ -218,6 +219,25 @@ def _normalize_support_pair_mode(value: Any) -> str:
     return aliases.get(mode, mode)
 
 
+def _normalize_support_pack_policy(value: Any) -> str:
+    policy = str(value or "none").strip().lower().replace("-", "_").replace(" ", "_")
+    aliases = {
+        "": "none",
+        "off": "none",
+        "false": "none",
+        "0": "none",
+        "default": "none",
+        "anchor": "anchor_then_left_trunc",
+        "anchor_left_trunc": "anchor_then_left_trunc",
+        "anchor_then_trunc": "anchor_then_left_trunc",
+        "anchor_then_left_truncate": "anchor_then_left_trunc",
+        "anchor_left_truncate": "anchor_then_left_trunc",
+        "full_anchor": "anchor_then_left_trunc",
+        "one_full_anchor": "anchor_then_left_trunc",
+    }
+    return aliases.get(policy, policy)
+
+
 def _mixed_support_selector_text(selector: Any) -> str:
     if selector is None:
         return ""
@@ -305,6 +325,10 @@ def _copy_support_example(example: dict[str, Any]) -> dict[str, Any]:
         "input": _copy_grid(example["input"]),
         "output": _copy_grid(example["output"]),
     }
+
+
+def _support_example_size(example: dict[str, Any]) -> int:
+    return _grid_area_or_zero(example.get("input")) + _grid_area_or_zero(example.get("output"))
 
 
 def _valid_support_examples(task: dict) -> list[dict[str, Any]]:
@@ -536,6 +560,48 @@ def _apply_support_pair_policy(
         "source_examples": len(source_examples),
         "final_examples": len(transformed_examples),
         "transformed": True,
+    }
+
+
+def _apply_support_pack_policy(
+    task: dict,
+    support_pack_policy: Any,
+    support_selector: Any = None,
+) -> tuple[dict, dict[str, Any]]:
+    """Reorder supports so one complete pair is adjacent to the query suffix."""
+    policy = _normalize_support_pack_policy(support_pack_policy)
+    train_examples = list(task.get("train", []) or []) if isinstance(task, dict) else []
+    if policy in {"none", "original"} or len(train_examples) <= 1:
+        return task, {
+            "support_pack_policy": policy,
+            "support_pack_applied": False,
+            "final_examples": len(train_examples),
+            "anchor_full_support_index": None,
+        }
+    if policy != "anchor_then_left_trunc":
+        return task, {
+            "support_pack_policy": policy,
+            "support_pack_applied": False,
+            "final_examples": len(train_examples),
+            "anchor_full_support_index": None,
+            "unsupported_support_pack_policy": True,
+        }
+
+    selector_offset = _selector_index(len(train_examples), support_selector, salt="anchor_tie")
+    order = list(range(len(train_examples)))
+    order = order[selector_offset:] + order[:selector_offset]
+    anchor_idx = min(order, key=lambda idx: (_support_example_size(train_examples[idx]), idx))
+    packed = [example for idx, example in enumerate(train_examples) if idx != anchor_idx]
+    packed.append(train_examples[anchor_idx])
+    packed_task = dict(task)
+    packed_task["train"] = packed
+    return packed_task, {
+        "support_pack_policy": policy,
+        "support_pack_applied": True,
+        "final_examples": len(packed),
+        "anchor_full_support_index": anchor_idx,
+        "anchor_full_support_moved": anchor_idx != len(train_examples) - 1,
+        "overflow_support_pairs": max(0, len(train_examples) - 1),
     }
 
 
@@ -1181,6 +1247,7 @@ def make_datasets(
     prompt_general_prefix = ""
     prompt_refine_prefix = ""
     prompt_style = "legacy"
+    general_settings: dict[str, Any] = {}
     training_settings: dict[str, Any] = {}
     inference_settings: dict[str, Any] = {}
     nvarc_use_notebook_aug_counts = False
@@ -1191,8 +1258,12 @@ def make_datasets(
     max_inference_support_pairs: int | None = None
     ttt_support_pair_mode = "original"
     inference_support_pair_mode = "original"
+    ttt_support_pack_policy = "none"
+    inference_support_pack_policy = "none"
     match_ttt_augmentations = False
     match_ttt_augmentations_fallback = "none"
+    safe_uniform_crop_enabled = False
+    safe_uniform_crop_border_only = False
     nvarc_left_truncation = _bool_setting(
         getattr(config, "NVARC_LEFT_TRUNCATION", os.environ.get("NVARC_LEFT_TRUNCATION")),
         False,
@@ -1228,10 +1299,22 @@ def make_datasets(
                     general_settings.get("support_pair_mode", "original"),
                 )
             )
+            ttt_support_pack_policy = _normalize_support_pack_policy(
+                training_settings.get(
+                    "support_pack_policy",
+                    general_settings.get("support_pack_policy", "none"),
+                )
+            )
             inference_support_pair_mode = _normalize_support_pair_mode(
                 inference_settings.get(
                     "support_pair_mode",
                     general_settings.get("support_pair_mode", ttt_support_pair_mode),
+                )
+            )
+            inference_support_pack_policy = _normalize_support_pack_policy(
+                inference_settings.get(
+                    "support_pack_policy",
+                    general_settings.get("support_pack_policy", ttt_support_pack_policy),
                 )
             )
             match_ttt_augmentations = _bool_setting(
@@ -1278,8 +1361,41 @@ def make_datasets(
             max_inference_support_pairs = None
             ttt_support_pair_mode = "original"
             inference_support_pair_mode = "original"
+            ttt_support_pack_policy = "none"
+            inference_support_pack_policy = "none"
             match_ttt_augmentations = False
             match_ttt_augmentations_fallback = "none"
+
+    def _safe_crop_bool_from_settings(name: str, default: bool) -> bool:
+        value = default
+        for section in (general_settings, training_settings, inference_settings):
+            if not isinstance(section, dict):
+                continue
+            nested = section.get("safe_uniform_crop")
+            if isinstance(nested, dict) and name in nested:
+                value = _bool_setting(nested.get(name), value)
+            for key in (f"safe_uniform_crop_{name}", f"safe_crop_{name}"):
+                if key in section:
+                    value = _bool_setting(section.get(key), value)
+        return value
+
+    def _first_env(names: tuple[str, ...]) -> Any:
+        for name in names:
+            raw = os.environ.get(name)
+            if raw is not None and str(raw).strip() != "":
+                return raw
+        return None
+
+    safe_uniform_crop_enabled = _safe_crop_bool_from_settings("enabled", safe_uniform_crop_enabled)
+    safe_uniform_crop_border_only = _safe_crop_bool_from_settings("border_only", safe_uniform_crop_border_only)
+    safe_uniform_crop_enabled = _bool_setting(
+        _first_env(("T5GEMMA2_1B_SAFE_UNIFORM_CROP", "ARC_SAFE_UNIFORM_CROP")),
+        safe_uniform_crop_enabled,
+    )
+    safe_uniform_crop_border_only = _bool_setting(
+        _first_env(("T5GEMMA2_1B_SAFE_UNIFORM_CROP_BORDER_ONLY", "ARC_SAFE_UNIFORM_CROP_BORDER_ONLY")),
+        safe_uniform_crop_border_only,
+    )
 
     def _count_valid_nvarc_train_examples(task: dict[str, Any] | None) -> int:
         if not isinstance(task, dict):
@@ -1320,7 +1436,7 @@ def make_datasets(
 
     if enable_token_filtering and model_path and not model_path.startswith("local-dummy"):
         try:
-            tokenizer = AutoTokenizer.from_pretrained(model_path)
+            tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
             configure_tokenizer_context_limits(
                 tokenizer,
                 max_input_length=max_input_tokens,
@@ -1350,6 +1466,8 @@ def make_datasets(
     inference_support_transformed_examples = 0
     ttt_support_effective_modes: dict[str, dict[str, int]] = {}
     inference_support_effective_modes: dict[str, dict[str, int]] = {}
+    ttt_support_pack_counts: dict[str, dict[str, int]] = {}
+    inference_support_pack_counts: dict[str, dict[str, int]] = {}
     ttt_left_truncation_stats = {
         "prompts": 0,
         "tokens": 0,
@@ -1383,6 +1501,28 @@ def make_datasets(
             )
         return "; ".join(parts)
 
+    def _record_support_pack_policy(target: str, info: dict[str, Any]) -> None:
+        policy = str(info.get("support_pack_policy") or "none")
+        bucket = ttt_support_pack_counts if target == "ttt" else inference_support_pack_counts
+        entry = bucket.setdefault(policy, {"prompts": 0, "applied": 0, "final_examples": 0})
+        entry["prompts"] += 1
+        entry["applied"] += 1 if info.get("support_pack_applied") else 0
+        entry["final_examples"] += int(info.get("final_examples", 0) or 0)
+
+    def _format_support_pack_breakdown(counts: dict[str, dict[str, int]]) -> str:
+        if not counts:
+            return "none"
+        parts: list[str] = []
+        for policy in sorted(counts):
+            entry = counts[policy]
+            prompts = max(1, int(entry.get("prompts", 0) or 0))
+            parts.append(
+                f"{policy}: prompts={entry.get('prompts', 0)}, "
+                f"applied={entry.get('applied', 0)}, "
+                f"avg_support={entry.get('final_examples', 0) / prompts:.2f}"
+            )
+        return "; ".join(parts)
+
     deduplicate_ttt_keys = bool(training_settings.get("deduplicate_ttt_keys", True))
     if deduplicate_ttt_keys:
         seen_challenges = set()
@@ -1397,6 +1537,53 @@ def make_datasets(
 
     if not enable_token_filtering:
         debug_print("Token filtering completely disabled for this model.")
+
+    safe_crop_tasks_by_key: dict[str, dict[str, Any]] = {}
+    safe_crop_specs_by_key: dict[str, dict[str, Any]] = {}
+    if safe_uniform_crop_enabled:
+        for task_key in keys:
+            task = train_data.get(task_key)
+            if not isinstance(task, dict):
+                continue
+            cropped_task, crop_spec = crop_task_with_safe_uniform_crop(
+                task,
+                require_test_match=True,
+                border_only=safe_uniform_crop_border_only,
+            )
+            if crop_spec:
+                safe_crop_tasks_by_key[task_key] = cropped_task
+                safe_crop_specs_by_key[task_key] = crop_spec
+        removed_rows = sum(len(spec.get("rows") or []) for spec in safe_crop_specs_by_key.values())
+        removed_cols = sum(len(spec.get("cols") or []) for spec in safe_crop_specs_by_key.values())
+        print(
+            "Safe uniform crop: "
+            f"enabled, eligible={len(safe_crop_specs_by_key)}/{len(keys)} task key(s), "
+            f"rows={removed_rows}, cols={removed_cols}, "
+            f"mode={'border' if safe_uniform_crop_border_only else 'all-lines'}"
+        )
+
+    def _prompt_task_for_key(task_key: str) -> dict[str, Any] | None:
+        return safe_crop_tasks_by_key.get(task_key, train_data.get(task_key))
+
+    def _decoder_for_key(task_key: str, decoder: Any) -> dict[str, Any]:
+        return attach_safe_uniform_crop_to_decoder(decoder, safe_crop_specs_by_key.get(task_key))
+
+    def _task_pool_plain() -> list[dict[str, Any]]:
+        return [
+            safe_crop_tasks_by_key.get(task_key, train_data[task_key])
+            for task_key in keys
+            if task_key in train_data
+        ]
+
+    def _task_pool_structured() -> list[dict[str, Any]]:
+        return [
+            {
+                "task_key": task_key,
+                "task": safe_crop_tasks_by_key.get(task_key, train_data[task_key]),
+            }
+            for task_key in keys
+            if task_key in train_data
+        ]
 
     # Track augmentation statistics
     augmentation_stats = {
@@ -1518,7 +1705,7 @@ def make_datasets(
             if prompt_style == "nvarc_chat" and nvarc_use_notebook_aug_counts:
                 task_order = _next_task_batch("ttt", power_sampler_ttt)
                 for task_key in task_order:
-                    original_task = train_data.get(task_key)
+                    original_task = _prompt_task_for_key(task_key)
                     if original_task is None:
                         continue
                     nvarc_items, nvarc_stats = _build_nvarc_notebook_ttt_items(
@@ -1555,12 +1742,12 @@ def make_datasets(
                         if len(ttt_items) >= target_ttt:
                             break
 
-                        original_task = train_data.get(task_key)
+                        original_task = _prompt_task_for_key(task_key)
                         if original_task is None:
                             continue
 
                         augmented_tasks_list, aug_decoder_descriptions, ttt_aug_stats = get_n_augs_flexible(
-                            original_task, 1, "ttt", list(train_data.values())
+                            original_task, 1, "ttt", _task_pool_plain()
                         )
 
                         # Update augmentation statistics for TTT
@@ -1632,6 +1819,18 @@ def make_datasets(
                                 ttt_support_transformed_examples += int(
                                     support_policy_info.get("final_examples", 0) or 0
                                 )
+                            prompt_gen_task_dict, support_pack_info = _apply_support_pack_policy(
+                                prompt_gen_task_dict,
+                                ttt_support_pack_policy,
+                                {
+                                    "kind": "ttt",
+                                    "task_key": task_key,
+                                    "loo_index": loo_idx,
+                                    "augmentation_signature": _augmentation_replay_signature(aug_info),
+                                    "augmentation": aug_info,
+                                },
+                            )
+                            _record_support_pack_policy("ttt", support_pack_info)
 
                             (
                                 prompt_gen_task_dict,
@@ -1754,7 +1953,7 @@ def make_datasets(
             else:
                 inference_order = list(keys)
             for task_key in tqdm.tqdm(inference_order, desc="0-Shot Inference Prep", unit="task"):
-                original_task = train_data.get(task_key)
+                original_task = _prompt_task_for_key(task_key)
                 if original_task is None:
                     continue
                 (
@@ -1778,6 +1977,16 @@ def make_datasets(
                 if support_policy_info.get("transformed"):
                     inference_support_transformed_prompts += 1
                     inference_support_transformed_examples += int(support_policy_info.get("final_examples", 0) or 0)
+                prompt_task, support_pack_info = _apply_support_pack_policy(
+                    prompt_task,
+                    inference_support_pack_policy,
+                    {
+                        "kind": "inference",
+                        "task_key": task_key,
+                        "augmentation_signature": None,
+                    },
+                )
+                _record_support_pack_policy("inference", support_pack_info)
 
                 # Create the prompt string for filtering
                 (
@@ -1812,7 +2021,9 @@ def make_datasets(
 
                 # For 0-shot, the 'task' is the possibly trimmed original task, decoder is identity
                 inference_data_dict[task_key]["tasks"].append(trimmed_task)
-                inference_data_dict[task_key]["decs"].append({"geom_name": "identity", "colmap_inv": {}})
+                inference_data_dict[task_key]["decs"].append(
+                    _decoder_for_key(task_key, {"geom_name": "identity", "colmap_inv": {}})
+                )
                 items_added_0_shot += 1
 
             print(f"  Generated {items_added_0_shot} 0-shot inference prompts for {len(keys)} tasks (after filtering).")
@@ -1914,15 +2125,11 @@ def make_datasets(
                     if augs_for_this_task == 0:  # if still 0, skip
                         continue
 
-                    original_task = train_data.get(task_key)
+                    original_task = _prompt_task_for_key(task_key)
                     if original_task is None:
                         continue
                     # Provide a pool with task keys so mixup_combine can record source IDs
-                    task_pool = [
-                        {"task_key": k, "task": train_data[k]}
-                        for k in keys
-                        if k in train_data
-                    ]
+                    task_pool = _task_pool_structured()
                     matched_specs: list[dict[str, Any]] = []
                     matched_specs_source = "none"
                     if match_ttt_augmentations:
@@ -2023,6 +2230,18 @@ def make_datasets(
                                 inference_support_transformed_examples += int(
                                     support_policy_info.get("final_examples", 0) or 0
                                 )
+                            aug, support_pack_info = _apply_support_pack_policy(
+                                aug,
+                                inference_support_pack_policy,
+                                {
+                                    "kind": "inference",
+                                    "task_key": task_key,
+                                    "augmentation_signature": _augmentation_replay_signature(dec),
+                                    "augmentation": dec,
+                                    "augmentation_index": aug_idx_loop,
+                                },
+                            )
+                            _record_support_pack_policy("inference", support_pack_info)
                             (
                                 trimmed_aug,
                                 raw_prompt,
@@ -2068,7 +2287,7 @@ def make_datasets(
                                     continue
 
                             valid_aug_tasks.append(trimmed_aug)
-                            valid_decs.append(dec)
+                            valid_decs.append(_decoder_for_key(task_key, dec))
 
                         if not valid_aug_tasks and augmented_task_dicts_list:
                             message = (
@@ -2170,6 +2389,8 @@ def make_datasets(
         or max_inference_support_pairs is not None
         or ttt_support_pair_mode != "original"
         or inference_support_pair_mode != "original"
+        or ttt_support_pack_policy != "none"
+        or inference_support_pack_policy != "none"
         or ttt_support_limited_prompts > 0
         or inference_support_limited_prompts > 0
     ):
@@ -2195,6 +2416,14 @@ def make_datasets(
                 "Support Pair Effective Modes: "
                 f"TTT [{_format_support_policy_breakdown(ttt_support_effective_modes)}]; "
                 f"Inference [{_format_support_policy_breakdown(inference_support_effective_modes)}]"
+            )
+        if ttt_support_pack_policy != "none" or inference_support_pack_policy != "none":
+            print(
+                "Support Pack Policy: "
+                f"TTT policy={ttt_support_pack_policy} "
+                f"[{_format_support_pack_breakdown(ttt_support_pack_counts)}]; "
+                f"Inference policy={inference_support_pack_policy} "
+                f"[{_format_support_pack_breakdown(inference_support_pack_counts)}]"
             )
 
     from .config import DEBUG_MODE  # Re-import to ensure it's up-to-date

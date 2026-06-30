@@ -340,6 +340,25 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         self.assertTrue(trainer._swp_applied_at_start)
         self.assertEqual(trainer._swp_last_applied_step, -1)
 
+    def test_swp_step_interval_zero_disables_periodic_perturbation(self):
+        """SWP interval 0 allows start-only perturbation without per-step noise."""
+        trainer = self._make_trainer(use_swp=True, swp_scale=0.5, swp_step_interval=0)
+        trainer.state.global_step = 1
+        trainer.optimizer = types.SimpleNamespace(param_groups=[{"lr": 0.01}])
+
+        embed_param, weight_param, bias_param = self.mock_model.parameters.return_value
+        embed_before = embed_param.detach().clone()
+        weight_before = weight_param.detach().clone()
+        bias_before = bias_param.detach().clone()
+
+        with patch("src.modules.training_worker.torch.randn_like", side_effect=lambda x: torch.ones_like(x)):
+            trainer._maybe_apply_swp()
+
+        self.assertTrue(torch.allclose(embed_param, embed_before))
+        self.assertTrue(torch.allclose(weight_param, weight_before))
+        self.assertTrue(torch.allclose(bias_param, bias_before))
+        self.assertEqual(trainer._swp_last_applied_step, -1)
+
     def test_single_character_target_preprocessing_preserves_text(self):
         tokenizer = _CharTokenizer()
         answer = " 7 3 3 12 123 456."

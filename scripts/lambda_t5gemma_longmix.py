@@ -126,9 +126,12 @@ def _request(method: str, path: str, body: dict[str, Any] | None = None) -> dict
         raise RuntimeError(f"Lambda API {method} {path} failed with {exc.code}: {detail}") from exc
 
 
-def _save_state(state: dict[str, Any]) -> None:
+def _save_state(state: dict[str, Any], path: Path | None = None) -> None:
+    state_path = path or STATE_PATH
+    state_path = state_path.expanduser()
+    state_path.parent.mkdir(parents=True, exist_ok=True)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    STATE_PATH.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
+    state_path.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
 
 
 def _load_state(path: Path | None = None) -> dict[str, Any]:
@@ -259,8 +262,8 @@ def cmd_launch(args: argparse.Namespace) -> None:
         "ssh_user": args.ssh_user,
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
-    _save_state(state)
-    print(f"Launched {instance_id}; state={STATE_PATH}")
+    _save_state(state, args.state)
+    print(f"Launched {instance_id}; state={args.state}")
 
 
 def cmd_wait(args: argparse.Namespace) -> None:
@@ -275,7 +278,7 @@ def cmd_wait(args: argparse.Namespace) -> None:
             if ip:
                 state["ip"] = ip
                 state["status"] = status
-                _save_state(state)
+                _save_state(state, args.state)
                 break
             print(f"Waiting for IP: status={status}")
         else:
@@ -488,6 +491,10 @@ export STAMP={shlex.quote(args.stamp)}
 export RUN_ID={shlex.quote(args.run_id)}
 export TOTAL_EXAMPLES={int(args.total_examples)}
 export CHUNK_EXAMPLES={int(args.chunk_examples)}
+export BASE_MODEL_INITIAL={shlex.quote(args.base_model_initial)}
+export INITIAL_COMPLETED_EXAMPLES={int(args.initial_completed_examples)}
+export INITIAL_COMPLETED_STEPS={int(args.initial_completed_steps)}
+export CHUNK_INDEX_OFFSET={int(args.chunk_index_offset)}
 export TRAIN_BATCH_SIZE={int(args.batch_size)}
 export GRAD_ACC={int(args.grad_acc)}
 export NUM_PROCESSES=1
@@ -501,6 +508,55 @@ tmux capture-pane -pt {shlex.quote(args.session)} -S -80
 """
     _ssh(state, command)
     print(f"Started remote chunked tmux session: {args.session}")
+
+
+def cmd_start_illada(args: argparse.Namespace) -> None:
+    state = _load_state(args.state)
+    remote_base = state["remote_base"]
+    repo = f"{remote_base}/repo"
+    venv = f"{remote_base}/venv"
+    run_base = f"{remote_base}/runs"
+    model_base = f"{remote_base}/models"
+    command = f"""
+set -euo pipefail
+tmux has-session -t {shlex.quote(args.session)} 2>/dev/null && tmux kill-session -t {shlex.quote(args.session)}
+tmux new-session -d -s {shlex.quote(args.session)} bash -lc {shlex.quote(f'''
+set -euo pipefail
+cd {shlex.quote(repo)}
+set -a
+source {shlex.quote(remote_base)}/secrets.env
+set +a
+export ROOT_DIR={shlex.quote(repo)}
+export PYTHON_BIN={shlex.quote(venv)}/bin/python
+export RUN_BASE={shlex.quote(run_base)}
+export MODEL_BASE={shlex.quote(model_base)}
+export HF_HOME={shlex.quote(remote_base)}/hf_cache
+export HF_HUB_CACHE={shlex.quote(remote_base)}/hf_cache/hub
+export HF_DATASETS_CACHE={shlex.quote(remote_base)}/hf_cache/datasets
+export TRANSFORMERS_CACHE={shlex.quote(remote_base)}/hf_cache/transformers
+export HF_XET_CACHE={shlex.quote(remote_base)}/hf_cache/xet
+export STAMP={shlex.quote(args.stamp)}
+export RUN_STAMP={shlex.quote(args.stamp)}
+export PRETRAIN_EXAMPLES_SEEN_TARGET={int(args.pretrain_examples)}
+export PRETRAINING_STEPS={int(args.pretrain_steps)}
+export ILLADA_COMPARE_TTT_ITEMS={int(args.ttt_items)}
+export ILLADA_COMPARE_INFERENCE_ITEMS={int(args.inference_items)}
+export ILLADA_COMPARE_TASK_GROUP_SIZE={int(args.task_group_size)}
+export ILLADA_COMPARE_MAX_GENERATION_LENGTH={int(args.max_generation_length)}
+export ILLADA_COMPARE_DIFFUSION_STEPS={int(args.diffusion_steps)}
+export ILLADA_COMPARE_BLOCK_LENGTH={int(args.block_length)}
+export ILLADA_COMPARE_TRAIN_BATCH_SIZE={int(args.batch_size)}
+export ILLADA_COMPARE_GRAD_ACC={int(args.grad_acc)}
+export ILLADA_COMPARE_EVAL_BATCH_SIZE={int(args.eval_batch_size)}
+export ARC_PRETRAIN_ONLY={str(bool(args.pretrain_only)).lower()}
+export WANDB_PROJECT=${{WANDB_PROJECT:-arc2026-illada}}
+{shlex.quote(venv)}/bin/python -m pip install --upgrade --no-cache-dir bitsandbytes==0.48.1 'networkx>=3.3'
+bash scripts/run_illada_8b_numericchars_a100_hard10_compare.sh
+''')}
+tmux capture-pane -pt {shlex.quote(args.session)} -S -80
+"""
+    _ssh(state, command)
+    print(f"Started remote iLLaDA tmux session: {args.session}")
 
 
 def cmd_status(args: argparse.Namespace) -> None:
@@ -524,6 +580,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("inventory").set_defaults(func=cmd_inventory)
 
     launch = sub.add_parser("launch")
+    launch.add_argument("--state", type=Path, default=STATE_PATH)
     launch.add_argument("--instance-type", default=DEFAULT_INSTANCE_TYPE)
     launch.add_argument("--region", default=DEFAULT_REGION)
     launch.add_argument("--file-system", default=DEFAULT_FILE_SYSTEM)
@@ -569,12 +626,34 @@ def build_parser() -> argparse.ArgumentParser:
     chunked.add_argument("--run-id", default=f"t5gemma2_1b_longmix_5m_{time.strftime('%Y%m%d_%H%M%S')}")
     chunked.add_argument("--total-examples", type=int, default=5_000_000)
     chunked.add_argument("--chunk-examples", type=int, default=100_000)
+    chunked.add_argument("--base-model-initial", default="mindware/t5gemma2-1b-1b-custom-numericchars-dropvision")
+    chunked.add_argument("--initial-completed-examples", type=int, default=0)
+    chunked.add_argument("--initial-completed-steps", type=int, default=0)
+    chunked.add_argument("--chunk-index-offset", type=int, default=0)
     chunked.add_argument("--batch-size", type=int, default=8)
     chunked.add_argument("--grad-acc", type=int, default=1)
     chunked.add_argument("--max-input-length", type=int, default=2048)
     chunked.add_argument("--save-steps", type=int, default=0)
     chunked.add_argument("--save-total-limit", type=int, default=2)
     chunked.set_defaults(func=cmd_start_chunked)
+
+    illada = sub.add_parser("start-illada")
+    illada.add_argument("--state", type=Path, default=STATE_PATH)
+    illada.add_argument("--session", default="illada_a100_hard10_compare")
+    illada.add_argument("--stamp", default=time.strftime("%Y%m%d_%H%M%S"))
+    illada.add_argument("--pretrain-examples", type=int, default=2000)
+    illada.add_argument("--pretrain-steps", type=int, default=500)
+    illada.add_argument("--ttt-items", type=int, default=256)
+    illada.add_argument("--inference-items", type=int, default=50)
+    illada.add_argument("--task-group-size", type=int, default=10)
+    illada.add_argument("--max-generation-length", type=int, default=768)
+    illada.add_argument("--diffusion-steps", type=int, default=128)
+    illada.add_argument("--block-length", type=int, default=32)
+    illada.add_argument("--batch-size", type=int, default=1)
+    illada.add_argument("--grad-acc", type=int, default=4)
+    illada.add_argument("--eval-batch-size", type=int, default=1)
+    illada.add_argument("--pretrain-only", action="store_true")
+    illada.set_defaults(func=cmd_start_illada)
 
     status = sub.add_parser("status")
     status.add_argument("--state", type=Path, default=STATE_PATH)

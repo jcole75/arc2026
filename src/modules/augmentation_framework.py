@@ -2539,6 +2539,14 @@ class AugmentationManager:
             for sub in desc.get("sequence", []):
                 out = self.apply_decoder(out, sub)
             return out
+        if t == "safe_uniform_crop_restore":
+            try:
+                from .safe_uniform_crop import restore_grid_with_spec
+            except ImportError:  # pragma: no cover - script-style fallback
+                from safe_uniform_crop import restore_grid_with_spec  # type: ignore
+
+            restored = restore_grid_with_spec(grid, desc)
+            return restored if isinstance(restored, list) else grid
         aug = self.augmentations.get(t)
         return aug.apply_decoder(grid, desc) if aug else grid
 

@@ -20,6 +20,10 @@ NUMERIC_TOKENIZER_FILES = (
     "special_tokens_map.json",
 )
 
+ARC_NUMERIC_TOKENS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "\n", "=", ";"]
+DEFAULT_PRESERVED_LOWERCASE = "abcdefghij"
+PRESERVED_CONTROL_TOKENS = ("<start_of_turn>", "<end_of_turn>")
+
 
 def _read_json(path: Path) -> dict[str, Any]:
     with path.open() as fh:
@@ -52,6 +56,163 @@ def _numeric_vocab(tokenizer_json: Path) -> dict[str, int]:
     return {str(token): int(idx) for token, idx in model["vocab"].items()}
 
 
+def _source_token_id(source_tokenizer: Any, token: str) -> int | None:
+    try:
+        token_id = source_tokenizer.convert_tokens_to_ids(token)
+    except Exception:
+        token_id = None
+    unk_id = getattr(source_tokenizer, "unk_token_id", None)
+    if token_id is not None and token_id != unk_id:
+        return int(token_id)
+    if token == getattr(source_tokenizer, "unk_token", None) and unk_id is not None:
+        return int(unk_id)
+    return None
+
+
+def _add_unique_token(tokens: list[str], token: str | None) -> None:
+    if token is not None and token and token not in tokens:
+        tokens.append(token)
+
+
+def _build_preserved_numeric_vocab(
+    source_tokenizer: Any,
+    *,
+    lowercase_tokens: str,
+    unused_count: int,
+) -> tuple[dict[str, int], list[str], dict[str, Any]]:
+    tokens: list[str] = []
+    special_tokens: list[str] = []
+    for attr in ("pad_token", "eos_token", "bos_token", "unk_token"):
+        token = getattr(source_tokenizer, attr, None)
+        _add_unique_token(tokens, token)
+        _add_unique_token(special_tokens, token)
+    mask_literal = "<mask>" if _source_token_id(source_tokenizer, "<mask>") is not None else None
+    _add_unique_token(tokens, mask_literal)
+    _add_unique_token(special_tokens, mask_literal)
+    _add_unique_token(tokens, getattr(source_tokenizer, "mask_token", None))
+    _add_unique_token(special_tokens, getattr(source_tokenizer, "mask_token", None))
+
+    for token in ("<2mass>", "[@BOS@]"):
+        if _source_token_id(source_tokenizer, token) is not None:
+            _add_unique_token(tokens, token)
+            _add_unique_token(special_tokens, token)
+    for idx in range(max(0, int(unused_count))):
+        token = f"<unused{idx}>"
+        if _source_token_id(source_tokenizer, token) is not None:
+            _add_unique_token(tokens, token)
+            _add_unique_token(special_tokens, token)
+    for token in PRESERVED_CONTROL_TOKENS:
+        if _source_token_id(source_tokenizer, token) is not None:
+            _add_unique_token(tokens, token)
+            _add_unique_token(special_tokens, token)
+
+    additional = getattr(source_tokenizer, "additional_special_tokens", None) or []
+    for token in additional:
+        _add_unique_token(tokens, str(token))
+        _add_unique_token(special_tokens, str(token))
+    for token in getattr(source_tokenizer, "all_special_tokens", None) or []:
+        if str(token) not in {"<pad>", "<eos>", "<bos>", "<unk>"}:
+            _add_unique_token(tokens, str(token))
+            _add_unique_token(special_tokens, str(token))
+
+    for token in ARC_NUMERIC_TOKENS:
+        _add_unique_token(tokens, token)
+    for token in lowercase_tokens:
+        _add_unique_token(tokens, token)
+
+    vocab = {token: idx for idx, token in enumerate(tokens)}
+    metadata = {
+        "arc_numeric_tokens": list(ARC_NUMERIC_TOKENS),
+        "lowercase_tokens": list(lowercase_tokens),
+        "unused_requested": int(unused_count),
+        "unused_kept": [token for token in tokens if token.startswith("<unused")],
+        "special_tokens_kept": list(special_tokens),
+    }
+    return vocab, special_tokens, metadata
+
+
+def _write_wordlevel_tokenizer_files(
+    output_dir: Path,
+    vocab: dict[str, int],
+    special_tokens: list[str],
+    *,
+    model_max_length: int,
+) -> None:
+    eos_id = vocab.get("<eos>")
+    if eos_id is None:
+        raise ValueError("Reduced tokenizer must contain <eos>")
+    added_tokens = [
+        {
+            "id": int(vocab[token]),
+            "content": token,
+            "single_word": False,
+            "lstrip": False,
+            "rstrip": False,
+            "normalized": False,
+            "special": token in special_tokens,
+        }
+        for token in sorted(vocab, key=vocab.get)
+        if token in special_tokens
+    ]
+    tokenizer_json = {
+        "version": "1.0",
+        "truncation": None,
+        "padding": None,
+        "added_tokens": added_tokens,
+        "normalizer": None,
+        "pre_tokenizer": {
+            "type": "Split",
+            "pattern": {"Regex": "[\\s\\S]"},
+            "behavior": "Isolated",
+            "invert": False,
+        },
+        "post_processor": {
+            "type": "TemplateProcessing",
+            "single": [{"Sequence": {"id": "A", "type_id": 0}}, {"SpecialToken": {"id": "<eos>", "type_id": 0}}],
+            "pair": [
+                {"Sequence": {"id": "A", "type_id": 0}},
+                {"SpecialToken": {"id": "<eos>", "type_id": 0}},
+                {"Sequence": {"id": "B", "type_id": 0}},
+                {"SpecialToken": {"id": "<eos>", "type_id": 0}},
+            ],
+            "special_tokens": {"<eos>": {"id": "<eos>", "ids": [int(eos_id)], "tokens": ["<eos>"]}},
+        },
+        "decoder": {"type": "Replace", "pattern": {"String": " "}, "content": ""},
+        "model": {"type": "WordLevel", "vocab": vocab, "unk_token": "<unk>"},
+    }
+    _write_json(output_dir / "tokenizer.json", tokenizer_json)
+
+    tokenizer_config: dict[str, Any] = {
+        "backend": "tokenizers",
+        "eos_token": "<eos>",
+        "model_max_length": int(model_max_length),
+        "pad_token": "<pad>",
+        "tokenizer_class": "TokenizersBackend",
+        "unk_token": "<unk>",
+    }
+    special_map: dict[str, Any] = {
+        "eos_token": "<eos>",
+        "pad_token": "<pad>",
+        "unk_token": "<unk>",
+    }
+    if "<bos>" in vocab:
+        tokenizer_config["bos_token"] = "<bos>"
+        special_map["bos_token"] = "<bos>"
+    if "<mask>" in vocab:
+        tokenizer_config["mask_token"] = "<mask>"
+        special_map["mask_token"] = "<mask>"
+    additional_special_tokens = [
+        token
+        for token in special_tokens
+        if token not in {"<pad>", "<eos>", "<bos>", "<unk>", "<mask>"}
+    ]
+    tokenizer_config["additional_special_tokens"] = additional_special_tokens
+    tokenizer_config["extra_special_tokens"] = additional_special_tokens
+    special_map["additional_special_tokens"] = additional_special_tokens
+    _write_json(output_dir / "tokenizer_config.json", tokenizer_config)
+    _write_json(output_dir / "special_tokens_map.json", special_map)
+
+
 def _build_row_map(source_tokenizer: Any, numeric_vocab: dict[str, int]) -> tuple[list[int], dict[str, Any]]:
     special_ids = {
         "<pad>": int(source_tokenizer.pad_token_id),
@@ -61,7 +222,10 @@ def _build_row_map(source_tokenizer: Any, numeric_vocab: dict[str, int]) -> tupl
     row_ids = [0] * len(numeric_vocab)
     details: dict[str, Any] = {}
     for token, numeric_id in sorted(numeric_vocab.items(), key=lambda item: item[1]):
-        if token in special_ids:
+        exact_source_id = _source_token_id(source_tokenizer, token)
+        if exact_source_id is not None:
+            source_ids = [exact_source_id]
+        elif token in special_ids:
             source_ids = [special_ids[token]]
         else:
             source_ids = [int(tok) for tok in source_tokenizer.encode(token, add_special_tokens=False)]
@@ -102,9 +266,11 @@ def _modify_t5gemma_config(
     vocab_size: int,
     *,
     vision_tower_dropped: bool,
+    token_ids: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     config = json.loads(json.dumps(config))
     model_type = str(config.get("model_type") or "").lower()
+    token_ids = token_ids or {}
     for path in (
         ("vocab_size",),
         ("encoder", "vocab_size"),
@@ -133,9 +299,13 @@ def _modify_t5gemma_config(
             _set_if_present_or_forced(config, path, False, force=model_type == "t5gemma")
     for scope in ((), ("encoder", "text_config"), ("decoder",)):
         force = scope == ()
-        _set_if_present_or_forced(config, (*scope, "pad_token_id"), 0, force=force)
-        _set_if_present_or_forced(config, (*scope, "eos_token_id"), 1, force=force)
-        _set_if_present_or_forced(config, (*scope, "bos_token_id"), 2, force=force)
+        _set_if_present_or_forced(config, (*scope, "pad_token_id"), token_ids.get("<pad>", 0), force=force)
+        _set_if_present_or_forced(config, (*scope, "eos_token_id"), token_ids.get("<eos>", 1), force=force)
+        _set_if_present_or_forced(config, (*scope, "bos_token_id"), token_ids.get("<bos>", 2), force=force)
+        if "<unk>" in token_ids:
+            _set_if_present_or_forced(config, (*scope, "unk_token_id"), token_ids["<unk>"], force=force)
+        if "<mask>" in token_ids:
+            _set_if_present_or_forced(config, (*scope, "mask_token_id"), token_ids["<mask>"], force=force)
     config["arc_numericchars_text_only"] = True
     config["arc_dropvision_text_only"] = bool(vision_tower_dropped)
     return config
@@ -198,15 +368,6 @@ def prepare(args: argparse.Namespace) -> None:
     )
     print(f"Source snapshot: {source_dir}")
 
-    numeric_files: dict[str, Path] = {}
-    for filename in NUMERIC_TOKENIZER_FILES:
-        path = _download_file(args.numeric_tokenizer_repo, filename, token=True, cache_dir=cache_dir)
-        if path is not None:
-            numeric_files[filename] = path
-            shutil.copy2(path, output_dir / filename)
-    if "tokenizer.json" not in numeric_files or "tokenizer_config.json" not in numeric_files:
-        raise RuntimeError(f"Missing numeric tokenizer files from {args.numeric_tokenizer_repo}")
-
     from transformers import AutoTokenizer
 
     source_tokenizer = AutoTokenizer.from_pretrained(
@@ -215,7 +376,30 @@ def prepare(args: argparse.Namespace) -> None:
         trust_remote_code=True,
         cache_dir=str(cache_dir),
     )
-    numeric_vocab = _numeric_vocab(numeric_files["tokenizer.json"])
+    tokenizer_metadata: dict[str, Any] = {}
+    if args.tokenizer_mode == "preserve_ul2_numericchars":
+        numeric_vocab, special_tokens, tokenizer_metadata = _build_preserved_numeric_vocab(
+            source_tokenizer,
+            lowercase_tokens=str(args.preserved_lowercase_tokens or ""),
+            unused_count=int(args.preserved_unused_count),
+        )
+        _write_wordlevel_tokenizer_files(
+            output_dir,
+            numeric_vocab,
+            special_tokens,
+            model_max_length=int(args.model_max_length),
+        )
+    else:
+        numeric_files: dict[str, Path] = {}
+        for filename in NUMERIC_TOKENIZER_FILES:
+            path = _download_file(args.numeric_tokenizer_repo, filename, token=True, cache_dir=cache_dir)
+            if path is not None:
+                numeric_files[filename] = path
+                shutil.copy2(path, output_dir / filename)
+        if "tokenizer.json" not in numeric_files or "tokenizer_config.json" not in numeric_files:
+            raise RuntimeError(f"Missing numeric tokenizer files from {args.numeric_tokenizer_repo}")
+        numeric_vocab = _numeric_vocab(numeric_files["tokenizer.json"])
+        tokenizer_metadata = {"copied_tokenizer_files": sorted(str(k) for k in numeric_files)}
     row_ids, row_map_details = _build_row_map(source_tokenizer, numeric_vocab)
     vocab_size = len(row_ids)
     row_index = torch.tensor(row_ids, dtype=torch.long)
@@ -236,6 +420,7 @@ def prepare(args: argparse.Namespace) -> None:
         source_config,
         vocab_size,
         vision_tower_dropped=vision_tower_dropped,
+        token_ids=numeric_vocab,
     )
     model_type = str(config.get("model_type") or "").lower()
     _write_json(output_dir / "config.json", config)
@@ -243,9 +428,11 @@ def prepare(args: argparse.Namespace) -> None:
     gen_config_path = source_dir / "generation_config.json"
     if gen_config_path.exists():
         gen_config = _read_json(gen_config_path)
-        gen_config["pad_token_id"] = 0
-        gen_config["eos_token_id"] = 1
-        gen_config["bos_token_id"] = 2
+        gen_config["pad_token_id"] = numeric_vocab.get("<pad>", 0)
+        gen_config["eos_token_id"] = numeric_vocab.get("<eos>", 1)
+        gen_config["bos_token_id"] = numeric_vocab.get("<bos>", 2)
+        if "<mask>" in numeric_vocab:
+            gen_config["mask_token_id"] = numeric_vocab["<mask>"]
         _write_json(output_dir / "generation_config.json", gen_config)
 
     shard_to_keys: dict[str, list[str]] = defaultdict(list)
@@ -343,7 +530,8 @@ def prepare(args: argparse.Namespace) -> None:
         {
             "base_model": args.source_model,
             "numeric_tokenizer_repo": args.numeric_tokenizer_repo,
-            "tokenizer_mode": "numeric_chars",
+            "tokenizer_mode": args.tokenizer_mode,
+            "tokenizer_metadata": tokenizer_metadata,
             "vision_tower_dropped": vision_tower_dropped,
             "source_vocab_keys": sorted(source_vocab_keys),
             "source_eoi_keys": sorted(source_eoi_keys),
@@ -353,9 +541,10 @@ def prepare(args: argparse.Namespace) -> None:
         },
     )
 
-    notice = _download_file(args.numeric_tokenizer_repo, "NOTICE", token=True, cache_dir=cache_dir)
-    if notice is not None:
-        shutil.copy2(notice, output_dir / "NOTICE")
+    if args.tokenizer_mode == "repo_numericchars":
+        notice = _download_file(args.numeric_tokenizer_repo, "NOTICE", token=True, cache_dir=cache_dir)
+        if notice is not None:
+            shutil.copy2(notice, output_dir / "NOTICE")
 
     (output_dir / "README.md").write_text(
         "\n".join(
@@ -378,9 +567,14 @@ def prepare(args: argparse.Namespace) -> None:
                 "",
                 "Modifications:",
                 "",
-                "- copied the 16-token numeric character tokenizer from "
-                f"`{args.numeric_tokenizer_repo}`",
-                "- resized vocabulary-sized embedding/output tensors to 16 rows",
+                (
+                    "- copied the 16-token numeric character tokenizer from "
+                    f"`{args.numeric_tokenizer_repo}`"
+                    if args.tokenizer_mode == "repo_numericchars"
+                    else "- built a reduced tokenizer preserving ARC numeric characters, source UL2/control tokens, "
+                    "chat turn tokens, `<mask>`, and selected lowercase letters"
+                ),
+                f"- resized vocabulary-sized embedding/output tensors to {vocab_size} rows",
                 "- initialized numeric rows from matching upstream tokenizer rows",
                 "- omitted vision tower and multimodal projector weights when present",
                 "",
@@ -406,6 +600,14 @@ def main() -> int:
     )
     parser.add_argument("--cache-dir", default="/media/jcole75/8T/hf_cache")
     parser.add_argument("--dtype", default="bfloat16")
+    parser.add_argument(
+        "--tokenizer-mode",
+        choices=["repo_numericchars", "preserve_ul2_numericchars"],
+        default="repo_numericchars",
+    )
+    parser.add_argument("--preserved-unused-count", type=int, default=100)
+    parser.add_argument("--preserved-lowercase-tokens", default=DEFAULT_PRESERVED_LOWERCASE)
+    parser.add_argument("--model-max-length", type=int, default=8192)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     prepare(args)

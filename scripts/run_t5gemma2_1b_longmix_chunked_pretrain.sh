@@ -72,10 +72,7 @@ completed_chunks="$CHUNK_INDEX_OFFSET"
 if [[ -s "$STATE_DIR/progress.tsv" ]]; then
   completed_chunks="$(awk 'NF && $1 ~ /^[0-9]+$/ {c=$1} END {print c+0}' "$STATE_DIR/progress.tsv")"
   completed_examples="$(awk 'NF && $1 ~ /^[0-9]+$/ {e=$2} END {print e+0}' "$STATE_DIR/progress.tsv")"
-  completed_steps="$(awk 'NF && $1 ~ /^[0-9]+$/ {s+=$3} END {print s+0}' "$STATE_DIR/progress.tsv")"
-  if (( INITIAL_COMPLETED_STEPS > 0 )); then
-    completed_steps=$(( completed_steps + INITIAL_COMPLETED_STEPS ))
-  fi
+  completed_steps="$(awk 'NF && $1 ~ /^[0-9]+$/ {s=$4} END {print s+0}' "$STATE_DIR/progress.tsv")"
 fi
 if [[ -f "$CURRENT_MODEL_FILE" ]]; then
   current_model="$(<"$CURRENT_MODEL_FILE")"

@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import importlib.util
 from typing import Any, Dict, Tuple
 
 from contextlib import suppress
 
 import torch
+
+with suppress(Exception):
+    import numpy as np  # type: ignore
+
+    if not hasattr(np, "int"):
+        np.int = int  # type: ignore[attr-defined]
 
 try:  # transformers>=4.31 exposes BitsAndBytesConfig
     from transformers import BitsAndBytesConfig  # type: ignore
@@ -38,11 +45,7 @@ def _resolve_torch_dtype(dtype_name: Any) -> torch.dtype | None:
 
 
 def _bitsandbytes_available() -> bool:
-    with suppress(Exception):
-        import bitsandbytes  # type: ignore  # noqa: F401
-
-        return True
-    return False
+    return importlib.util.find_spec("bitsandbytes") is not None
 
 
 def build_bitsandbytes_kwargs(

@@ -247,7 +247,7 @@ def _estimate_inference_token_stats(
     tokenizer = TOKENIZER_CACHE.get(model_path)
     if tokenizer is None and AutoTokenizer is not None:
         try:
-            tokenizer = AutoTokenizer.from_pretrained(model_path)
+            tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
             TOKENIZER_CACHE[model_path] = tokenizer
         except Exception:
             tokenizer = None

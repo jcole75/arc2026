@@ -136,7 +136,11 @@ PRETRAIN_MIXTURE_JSON_DEFAULT='[
     "arc_json": {
       "prompt_format": "digits_holdout",
       "apply_augs": false,
-      "variants_per_task": 1
+      "variants_per_task": 1,
+      "train_pairs_as_tests": true,
+      "support_pack_policy": "anchor_then_left_trunc",
+      "holdouts_per_row": "all",
+      "holdout_strategy": "all"
     }
   },
   {
@@ -145,9 +149,10 @@ PRETRAIN_MIXTURE_JSON_DEFAULT='[
     "weight": 0.05,
     "arc_source": "nvarc_messages",
     "support_pair_mode": "original",
+    "support_pack_policy": "anchor_then_left_trunc",
     "max_support_pairs": -1,
-    "holdouts_per_row": 1,
-    "holdout_strategy": "last",
+    "holdouts_per_row": "all",
+    "holdout_strategy": "all",
     "support_reorders_per_holdout": 1
   },
   {
@@ -156,9 +161,10 @@ PRETRAIN_MIXTURE_JSON_DEFAULT='[
     "weight": 0.25,
     "arc_source": "nvarc_messages",
     "support_pair_mode": "original",
+    "support_pack_policy": "anchor_then_left_trunc",
     "max_support_pairs": -1,
-    "holdouts_per_row": 1,
-    "holdout_strategy": "last",
+    "holdouts_per_row": "all",
+    "holdout_strategy": "all",
     "support_reorders_per_holdout": 1
   }
 ]'
@@ -201,6 +207,15 @@ run_pretrain() {
   local phase_root="$RUN_ROOT/pretrain"
   mkdir -p "$phase_root/logs" "$phase_root/training_logs"
 
+  local runtime_env_file="${LONG_PRETRAIN_RUNTIME_ENV_FILE:-$RUN_ROOT/../state/pretrain_runtime.env}"
+  if [[ -f "$runtime_env_file" ]]; then
+    echo "[$(date -Is)] Sourcing runtime pretrain env: $runtime_env_file"
+    set -a
+    # shellcheck disable=SC1090
+    source "$runtime_env_file"
+    set +a
+  fi
+
   base_env
   wandb_pretrain_env
 
@@ -238,6 +253,7 @@ run_pretrain() {
   export T5GEMMA2_1B_NVARC_HF_SHUFFLE_BUFFER="${T5GEMMA2_1B_NVARC_HF_SHUFFLE_BUFFER:-8192}"
   export T5GEMMA2_1B_NVARC_PRETRAIN_SEED="${T5GEMMA2_1B_NVARC_PRETRAIN_SEED:-42}"
   export T5GEMMA2_1B_REQUIRE_PRETRAINING_SUCCESS=true
+  export T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_PACK_POLICY="${T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_PACK_POLICY:-anchor_then_left_trunc}"
 
   export T5GEMMA2_1B_MAX_INPUT_LENGTH="${LONG_PRETRAIN_MAX_INPUT_LENGTH:-2048}"
   export T5GEMMA2_1B_MAX_TARGET_LENGTH="${LONG_PRETRAIN_MAX_TARGET_LENGTH:-1024}"
@@ -247,10 +263,17 @@ run_pretrain() {
   export T5GEMMA2_1B_TRAIN_BATCH_SIZE="$LONG_PRETRAIN_BATCH_SIZE"
   export T5GEMMA2_1B_GRADIENT_ACCUMULATION_STEPS="$LONG_PRETRAIN_GRAD_ACC"
   export T5GEMMA2_1B_TRAIN_NUM_PROCESSES="$LONG_PRETRAIN_NUM_PROCESSES"
+  export T5GEMMA2_1B_COHORT_BATCHING="${LONG_PRETRAIN_COHORT_BATCHING:-true}"
+  export T5GEMMA2_1B_COHORT_TASKS="${LONG_PRETRAIN_COHORT_TASKS:-4}"
+  export T5GEMMA2_1B_EXAMPLES_PER_GROUP_PER_BATCH="${LONG_PRETRAIN_EXAMPLES_PER_GROUP_PER_BATCH:-2}"
   export T5GEMMA2_1B_LEARNING_RATE="${LONG_PRETRAIN_LR:-5e-5}"
   export T5GEMMA2_1B_WEIGHT_DECAY="${LONG_PRETRAIN_WEIGHT_DECAY:-0.01}"
   export T5GEMMA2_1B_WARMUP_RATIO="${LONG_PRETRAIN_WARMUP_RATIO:-0.03}"
   export T5GEMMA2_1B_LR_SCHEDULER_TYPE="${LONG_PRETRAIN_LR_SCHEDULER_TYPE:-linear}"
+  export T5GEMMA2_1B_USE_SWP="${LONG_PRETRAIN_USE_SWP:-false}"
+  export T5GEMMA2_1B_SWP_SCALE="${LONG_PRETRAIN_SWP_SCALE:-0.0}"
+  export T5GEMMA2_1B_SWP_STEP_INTERVAL="${LONG_PRETRAIN_SWP_STEP_INTERVAL:-1}"
+  export T5GEMMA2_1B_SWP_APPLY_AT_START="${LONG_PRETRAIN_SWP_APPLY_AT_START:-false}"
   export ARC_GLOBAL_STEP_OFFSET="${LONG_PRETRAIN_GLOBAL_STEP_OFFSET:-${ARC_GLOBAL_STEP_OFFSET:-0}}"
   export ARC_GLOBAL_EXAMPLE_OFFSET="${LONG_PRETRAIN_GLOBAL_EXAMPLE_OFFSET:-${ARC_GLOBAL_EXAMPLE_OFFSET:-0}}"
   export ARC_PRETRAIN_CHUNK_INDEX="${LONG_PRETRAIN_CHUNK_INDEX:-${ARC_PRETRAIN_CHUNK_INDEX:-0}}"
@@ -292,6 +315,14 @@ num_processes=$T5GEMMA2_1B_TRAIN_NUM_PROCESSES
 learning_rate=$T5GEMMA2_1B_LEARNING_RATE
 lr_scheduler_type=$T5GEMMA2_1B_LR_SCHEDULER_TYPE
 warmup_ratio=$T5GEMMA2_1B_WARMUP_RATIO
+use_swp=$T5GEMMA2_1B_USE_SWP
+swp_scale=$T5GEMMA2_1B_SWP_SCALE
+swp_step_interval=$T5GEMMA2_1B_SWP_STEP_INTERVAL
+swp_apply_at_start=$T5GEMMA2_1B_SWP_APPLY_AT_START
+cohort_batching=$T5GEMMA2_1B_COHORT_BATCHING
+cohort_tasks=$T5GEMMA2_1B_COHORT_TASKS
+examples_per_group_per_batch=$T5GEMMA2_1B_EXAMPLES_PER_GROUP_PER_BATCH
+support_pack_policy=$T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_PACK_POLICY
 global_step_offset=$ARC_GLOBAL_STEP_OFFSET
 global_example_offset=$ARC_GLOBAL_EXAMPLE_OFFSET
 chunk_index=$ARC_PRETRAIN_CHUNK_INDEX

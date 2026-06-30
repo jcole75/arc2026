@@ -1551,7 +1551,7 @@ def _apply_refine_training_mask(ttt_items, refine_cfg: dict, *, rng: random.Rand
         try:
             from transformers import AutoTokenizer  # type: ignore
 
-            tok = AutoTokenizer.from_pretrained(tokenizer_path)
+            tok = AutoTokenizer.from_pretrained(tokenizer_path, trust_remote_code=True)
         except Exception as exc:  # pragma: no cover - optional dependency
             print(f"[Refine] Unable to load tokenizer {tokenizer_path}: {exc}")
             tok = None
@@ -2134,6 +2134,12 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         "diffusion_eps",
         "diffusion_alg",
         "diffusion_alg_temp",
+        "llada_block_length",
+        "llada_remasking",
+        "llada_cfg_scale",
+        "llada_mask_token_id",
+        "llada_logits_eos_inf",
+        "llada_confidence_eos_eot_inf",
         "coda_quality_profile",
         "coda_quality_presets",
         "dfs_min_prob",
@@ -4403,7 +4409,7 @@ def _build_train_args(
         swp_interval = int(swp_interval_raw if swp_interval_raw is not None else 1)
     except Exception:
         swp_interval = 1
-    args["swp_step_interval"] = max(swp_interval, 1)
+    args["swp_step_interval"] = max(swp_interval, 0)
 
     add_noise_flag = mc.get("add_gradient_noise", "training", False)
     args["add_gradient_noise"] = bool(add_noise_flag)
@@ -4551,6 +4557,8 @@ def _build_train_args(
                         raise ValueError(f"LoRA config value '{src}'={val!r} could not be cast with {caster.__name__}.")
         if lora_cfg.get("use_dora"):
             args["lora_use_dora"] = True
+        if lora_cfg.get("ensure_weight_tying"):
+            args["lora_ensure_weight_tying"] = True
         if lora_cfg.get("skip_kbit_prepare"):
             args["lora_skip_kbit_prepare"] = True
         for src, dest in [
@@ -5502,6 +5510,17 @@ def _build_giotto_reload_path(task_key: str, run_num: int) -> str:
     return os.path.join(root, f"run_{run_num + 1}", _sanitize_task_dirname(task_key))
 
 
+def _build_giotto_diagnostics_dir(run_id: str | None, run_num: int) -> str | None:
+    if not run_id:
+        return None
+    return os.path.join(
+        "artifacts",
+        "giotto_diagnostics",
+        _sanitize_task_dirname(str(run_id)),
+        f"run_{run_num + 1}",
+    )
+
+
 def _estimate_giotto_optimizer_steps(num_items: int, epochs: int, mc: ModelContext) -> int:
     try:
         batch_size = max(1, int(mc.get("train_batch_size", "training", 1) or 1))
@@ -6051,6 +6070,10 @@ def _giotto_task_wave_worker(rank: int, payload: dict[str, Any], shared_dict, wo
                 inference_overrides = _build_giotto_inference_overrides(task_settings)
                 if run_id:
                     inference_overrides["giotto_run_id"] = run_id
+                    if int(payload.get("self_ensemble_runs", 1) or 1) > 1:
+                        diagnostics_dir = _build_giotto_diagnostics_dir(run_id, run_num)
+                        if diagnostics_dir:
+                            inference_overrides["giotto_diagnostics_dir"] = diagnostics_dir
                 inference_overrides["giotto_log_prefix"] = f"[Giotto Rank {rank}][Infer] "
                 raw_pred = _infer_for_payload(
                     model_for_run,
@@ -6740,6 +6763,8 @@ def _run_giotto_mode(
                 int(task_settings.max_tokens_per_batch),
                 int(task_settings.dynamic_max_batch_size),
                 int(task_settings.ttt_max_items),
+                bool(task_settings.ttt_match_generation_views),
+                int(task_settings.ttt_views_per_support),
                 int(task_settings.scoring_candidate_limit),
                 bool(task_settings.scoring_use_d4),
                 bool(task_settings.ttt_use_all_d4),
@@ -6756,7 +6781,10 @@ def _run_giotto_mode(
                     f"remaining={remaining_h:.2f}h | sec/task={sec_per_task:.0f} | "
                     f"ttt epochs={task_settings.ttt_train_epochs} d4={task_settings.ttt_use_all_d4} "
                     f"colors={task_settings.ttt_color_permutations} reorders={task_settings.ttt_demo_reorders} "
-                    f"max_items={task_settings.ttt_max_items or 'all'} skip_ttt={task_settings.skip_task_ttt} | "
+                    f"max_items={task_settings.ttt_max_items or 'all'} "
+                    f"match_views={task_settings.ttt_match_generation_views} "
+                    f"views_per_support={task_settings.ttt_views_per_support or task_settings.generation_num_views} "
+                    f"skip_ttt={task_settings.skip_task_ttt} | "
                     f"views={task_settings.generation_num_views} | beam={task_settings.generation_beam_size} | "
                     f"dynamic_batching={task_settings.use_dynamic_batching} "
                     f"tokens={task_settings.max_tokens_per_batch or 'off'} "
@@ -6910,6 +6938,10 @@ def _run_giotto_mode(
                     inference_overrides = _build_giotto_inference_overrides(task_settings)
                     if hasattr(run_logger, "run_id"):
                         inference_overrides["giotto_run_id"] = run_logger.run_id
+                        if mc.self_ensemble_runs > 1:
+                            diagnostics_dir = _build_giotto_diagnostics_dir(run_logger.run_id, run_num)
+                            if diagnostics_dir:
+                                inference_overrides["giotto_diagnostics_dir"] = diagnostics_dir
                     raw_pred = _infer_for_payload(
                         model_for_run,
                         inf_payload,
@@ -8445,7 +8477,12 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
     else:
         print(f"  • Step budget: {steps_applied} step(s) (save every {save_steps} step(s))")
 
-    pretrained_root = Path(os.environ.get("ARC_PRETRAINED_DIR") or "model_pretrained").expanduser()
+    pretrained_root_setting = (
+        (training_cfg or {}).get("pretraining_root")
+        or os.environ.get("ARC_PRETRAINED_DIR")
+        or "model_pretrained"
+    )
+    pretrained_root = Path(pretrained_root_setting).expanduser()
     pretrained_root.mkdir(parents=True, exist_ok=True)
     target_dir = _resolve_pretrained_output_dir(pretrained_root, mc.model_basename, training_cfg or {}).resolve()
     force_overwrite = _truthy(

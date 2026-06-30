@@ -650,6 +650,19 @@ individual support1 at `64/100` top2 in `4h08m`, compared with the prior LoRA
 all-TTT row at `63/100` top2 in `5h36m`. Group-all full FT was faster at
 `3h39m`, but lower exact score at `60/100`.
 
+T5Gemma2/Giotto submission-speed tuning, 2026-06-30: on the three-parent,
+five-output diagnostic set (`7666fa5d`, `7b0280bc`, `b6f77b65`), the speed
+candidate `T5GEMMA2_1B_GIOTTO_TTT_MAX_ITEMS=192` plus
+`T5GEMMA2_1B_GIOTTO_SCORING_USE_D4=false` preserved the baseline Top-2 exact
+solved set (`7666fa5d`, `7b0280bc`) in two repeats while cutting progress-table
+model time from `636.7s` to `491.9s` and `494.3s` (`22%+` faster). A more
+aggressive `TTT_MAX_ITEMS=128` nearly hit the speed target but lost
+`7b0280bc`, so it is rejected. Identity-only scoring by itself preserved Top-2
+but only saved about `6.6%` model time. The T5Gemma2 submission notebook
+generator now uses the 192/identity-scoring speed profile; treat it as the next
+broader confirmation candidate rather than as a proven representative score
+improvement from this small diagnostic alone.
+
 Symbolic filters and consensus synthesis are useful mostly as reranking and
 pool-pruning tools. The hard filters did not create new top-max candidates by
 definition, but they remove bad candidates from the available pool and can
@@ -3425,3 +3438,340 @@ saves, rather than many 100k-example training chunks. That is the only clean
 way to preserve optimizer state and avoid repeated warmup/decay resets. The
 chunk wrapper remains useful for bounded smokes and manual stop points, but not
 as the default scientific 5M-example run.
+
+### Long-mix support packing and checkpoint evals, 2026-06-24
+
+Added the support-packing / cohort-batching changes needed for the next
+T5Gemma2 long-mix experiments:
+
+- `src/modules/t5gemma_numeric_encoding.py` now has a shared
+  `anchor_then_left_trunc` support-pack policy and reusable
+  `pairs_to_holdout_records`. The policy keeps one complete support pair
+  nearest the query and leaves overflow support pairs on the left, where normal
+  left truncation can remove them first.
+- `src/modules/hf_pretraining.py` can now treat ARC JSON train/test pairs as
+  interchangeable holdout examples for pretraining with
+  `train_pairs_as_tests=true`. Records carry a deterministic `ttt_group_key`
+  so same-task examples can be kept adjacent.
+- `src/modules/dataset_generator.py` now applies separate TTT and inference
+  support-pack policies. TTT can use leave-one-out packed support prompts.
+  AIRV still generates only actual test items; it only reorders support pairs
+  inside each real-test prompt or augmented real-test prompt.
+- `src/modules/training_worker.py` now supports cohort burst batching:
+  multiple task groups per batch, a small number of examples from each group,
+  and repeated exposure to the same cohort across adjacent batches. The sampler
+  is rank-sharded and padded for DDP so multi-GPU runs keep equal dataloader
+  lengths.
+- The T5Gemma2 1B config exposes:
+  `T5GEMMA2_1B_TTT_SUPPORT_PACK_POLICY`,
+  `T5GEMMA2_1B_INFERENCE_SUPPORT_PACK_POLICY`,
+  `T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_PACK_POLICY`,
+  `T5GEMMA2_1B_COHORT_BATCHING`, `T5GEMMA2_1B_COHORT_TASKS`, and
+  `T5GEMMA2_1B_EXAMPLES_PER_GROUP_PER_BATCH`.
+- `scripts/long_pretrain_eval_harness.py` forwards the support-pack policy into
+  eval subprocesses.
+- `scripts/queue_t5gemma2_1b_longmix_pretrain_evals_20260621.sh` now defaults
+  the long-mix data sources to `anchor_then_left_trunc`, with ARC Mega using
+  train/test pair holdouts and NVARC message sources using all available
+  holdouts.
+- `scripts/watch_lambda_t5gemma_longmix_chunks.sh` now treats any active
+  `t5gemma1b_longmix_*arc2*` tmux session as an eval that should block/chained
+  queueing. This fixed the local collision where the watcher started chunk16
+  while a manual chunk15 support-pack A/B eval was already using the GPU.
+
+Lambda verification on 2026-06-24:
+
+- The new data path was not active for `chunk_0014` through `chunk_0017`; those
+  manifests do not contain the support-pack/cohort fields. In step terms,
+  `chunk_0016` is the 200k checkpoint and `chunk_0017` is the 212.5k
+  checkpoint, so neither of those was pretrained with the new technique.
+- The new path is active starting with output `chunk_0018`, which is the 225k
+  checkpoint, and continuing with the live `chunk_0019`.
+- `chunk_0018` and `chunk_0019` manifests show `train_pairs_as_tests=true`,
+  `support_pack_policy=anchor_then_left_trunc`, `holdouts_per_row=all`,
+  `cohort_batching=true`, and `examples_per_group_per_batch=2`.
+- The live `chunk_0019` trainer command includes `--ttt_cohort_batching`,
+  `--ttt_cohort_tasks 4`, and `--ttt_examples_per_group_per_batch 2`; the
+  runtime log reports `cohort=True cohort_tasks=4 examples_per_group=2`.
+
+The first support-pack A/B attempt was invalid: the watcher queued chunk16 with
+`wait_session=none`, the two evals oversubscribed the single local GPU, TTT hit
+CUDA OOM, and the pipeline continued into inference for a partially failed task.
+That run should be ignored. On 2026-06-24 the contaminated local run
+directories were deleted so they cannot be picked up again by report scans:
+
+- `t5gemma2_1b_longmix_chunk16_arc2_30_tttairv_bs1ga2_20260624_102022`
+- `t5gemma2_1b_longmix_chunk16_arc2_30_tttairv_bs1ga2_20260624_130644_after_supportpack`
+- `t5gemma2_1b_longmix_chunk17_arc2_30_tttairv_bs1ga2_20260624_140836`
+
+No completed `step0200000` or `step0212500` JSON reports existed for those
+contaminated attempts. The clean support-pack A/B rerun,
+`t5gemma1b_longmix_chunk15_arc2_supportpack_rerun`, completed on chunk15 /
+step `187,500`. It scored top-1 `0.0111`, top-2 `0.0444`, top-max `0.1333`,
+pixel@1 `0.8254`, and pixel@2 `0.8553`. Compared with the earlier non-pack
+chunk15 eval, support packing hurt top-1/top-2 ranking but improved top-max and
+pixel accuracy, suggesting better candidate quality/depth but worse selection.
+Early logs showed the expected prompt behavior: for the first ARC2 task, TTT
+leave-one-out had only one remaining support pair so the packer could not
+change TTT prompts, while AIRV had two support pairs and applied the packer to
+all 50 inference augmentations.
+
+Current ARC2 holdout30 checkpoint evals use `ttt=500`, `airv=50`, 2048 input
+context, left truncation, batch 1 / grad accumulation 2 for TTT, and generation
+batch 50. Scores below are the report's challenge-score fractions, not integer
+task counts. Pixel accuracy is the report's best-pixel accuracy at the selected
+top-1/top-2 candidates. The table keeps notable reruns and path variants. The
+chart/CSV artifacts below use the latest completed run per checkpoint.
+
+Chart artifacts generated on 2026-06-28 and refreshed through `chunk_0055` /
+`687,500` pretraining steps on 2026-06-29:
+
+- Parsed latest-run CSV:
+  `docs/t5gemma2_longmix_arc2_holdout30_checkpoint_evals_20260628.csv`
+- Exact-score curve:
+  `docs/images/t5gemma2_longmix_arc2_holdout30_scores_20260628.png`
+- Eval-loss / pixel-accuracy curve:
+  `docs/images/t5gemma2_longmix_arc2_holdout30_loss_pixel_20260628.png`
+
+![T5Gemma2 long-mix ARC2 holdout30 exact-score curve](images/t5gemma2_longmix_arc2_holdout30_scores_20260628.png)
+
+![T5Gemma2 long-mix ARC2 holdout30 eval-loss and pixel-accuracy curve](images/t5gemma2_longmix_arc2_holdout30_loss_pixel_20260628.png)
+
+Important eval-path note: chunks `0018+` were pretrained with the new
+support-pack/cohort data path, but checkpoint evals through `250,000` still used
+the standard eval prompt path because the eval wrapper default was `none`.
+The `262,500` through `337,500` evals used the matched
+`anchor_then_left_trunc` support-pack eval path. We briefly switched the
+`350,000` through `375,000` chain back to standard eval to test whether the
+older prompt path still ranked better. It did not recover the 200k top-2
+signal, so on 2026-06-26 the checkpoint eval default was switched back to
+support-pack and chunk31+ (`387,500` and later) was restarted with
+`LONG_EVAL_SUPPORT_PACK_POLICY=anchor_then_left_trunc`.
+
+| Pretrain step | Eval path | Top-1 | Top-2 | Top-max | Pixel @1 | Pixel @2 | Runtime | Report |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 12,500 | standard | 0.0000 | 0.0000 | 0.0278 | 0.810 | 0.826 | 3.28h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0012500_1782089584_20260621_195304.json` |
+| 25,000 | standard | 0.0000 | 0.0111 | 0.0611 | 0.799 | 0.821 | 3.29h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0025000_1782101465_20260621_231105.json` |
+| 37,500 | standard | 0.0000 | 0.0000 | 0.0778 | 0.804 | 0.829 | 3.27h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0037500_1782125511_20260622_055152.json` |
+| 50,000 | standard | 0.0000 | 0.0000 | 0.0889 | 0.829 | 0.843 | 3.33h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0050000_1782137385_20260622_090945.json` |
+| 62,500 | standard | 0.0000 | 0.0222 | 0.1111 | 0.823 | 0.846 | 3.23h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0062500_1782149420_20260622_123020.json` |
+| 75,000 | standard | 0.0111 | 0.0111 | 0.0778 | 0.834 | 0.849 | 3.25h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0075000_1782161220_20260622_154700.json` |
+| 87,500 | standard | 0.0278 | 0.0278 | 0.1056 | 0.821 | 0.850 | 2.10h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0087500_1782173238_20260622_190719.json` |
+| 100,000 | standard | 0.0000 | 0.0000 | 0.0778 | 0.805 | 0.841 | 3.32h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0100000_1782182039_20260622_213359.json` |
+| 112,500 | standard | 0.0111 | 0.0111 | 0.1278 | 0.831 | 0.848 | 3.34h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0112500_1782196513_20260623_013513.json` |
+| 125,000 | standard | 0.0167 | 0.0278 | 0.1056 | 0.839 | 0.858 | 3.29h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0125000_1782210952_20260623_053552.json` |
+| 125,000 | standard rerun | 0.0444 | 0.0444 | 0.0778 | 0.807 | 0.824 | 3.92h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0125000_1782226879_20260623_100119.json` |
+| 137,500 | standard | 0.0333 | 0.0333 | 0.1278 | 0.825 | 0.855 | 3.32h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0137500_1782245769_20260623_151609.json` |
+| 150,000 | standard | 0.0444 | 0.0778 | 0.1333 | 0.851 | 0.868 | 3.29h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0150000_1782257769_20260623_183609.json` |
+| 162,500 | standard | 0.0111 | 0.0111 | 0.0944 | 0.823 | 0.852 | 3.37h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0162500_1782271040_20260623_221720.json` |
+| 175,000 | standard | 0.0000 | 0.0444 | 0.1500 | 0.828 | 0.850 | 3.28h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0175000_1782285592_20260624_021952.json` |
+| 187,500 | standard | 0.0611 | 0.0611 | 0.0944 | 0.819 | 0.845 | 3.31h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0187500_1782299679_20260624_061439.json` |
+| 187,500 | support-pack A/B | 0.0111 | 0.0444 | 0.1333 | 0.825 | 0.855 | 3.31h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0187500_1782315680_20260624_104120.json` |
+| 200,000 | standard | 0.0722 | 0.1056 | 0.1611 | 0.826 | 0.852 | 3.29h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0200000_1782330405_20260624_144645.json` |
+| 212,500 | standard | 0.0444 | 0.0444 | 0.1056 | 0.850 | 0.870 | 3.26h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0212500_1782354508_20260624_212828.json` |
+| 225,000 | standard | 0.0000 | 0.0167 | 0.0667 | 0.854 | 0.862 | 3.29h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0225000_1782342506_20260624_180826.json` |
+| 237,500 | standard | 0.0278 | 0.0611 | 0.1222 | 0.852 | 0.867 | 3.27h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0237500_1782366561_20260625_004921.json` |
+| 250,000 | standard | 0.0500 | 0.0778 | 0.1667 | 0.817 | 0.856 | 3.26h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0250000_1782378615_20260625_041015.json` |
+| 262,500 | support-pack | 0.0611 | 0.0722 | 0.1556 | 0.842 | 0.867 | 3.30h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0262500_1782390522_20260625_072842.json` |
+| 275,000 | support-pack | 0.0444 | 0.0444 | 0.0833 | 0.835 | 0.860 | 3.25h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0275000_1782402523_20260625_104843.json` |
+| 287,500 | support-pack | 0.0333 | 0.0778 | 0.1278 | 0.840 | 0.862 | 3.28h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0287500_1782414490_20260625_140810.json` |
+| 300,000 | support-pack | 0.0500 | 0.0944 | 0.1167 | 0.828 | 0.849 | 3.30h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0300000_1782426571_20260625_172931.json` |
+| 312,500 | support-pack | 0.0444 | 0.0556 | 0.1722 | 0.833 | 0.853 | 3.25h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0312500_1782438674_20260625_205114.json` |
+| 325,000 | support-pack | 0.0611 | 0.0611 | 0.1333 | 0.846 | 0.867 | 3.23h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0325000_1782450453_20260626_000733.json` |
+| 337,500 | support-pack | 0.0111 | 0.0944 | 0.1222 | 0.825 | 0.876 | 3.25h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0337500_1782462215_20260626_032335.json` |
+| 350,000 | standard rerun | 0.0500 | 0.0500 | 0.1667 | 0.843 | 0.868 | 3.26h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0350000_1782476673_20260626_072433.json` |
+| 362,500 | standard rerun | 0.0000 | 0.0333 | 0.1389 | 0.836 | 0.858 | 3.27h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0362500_1782488673_20260626_104433.json` |
+| 375,000 | standard rerun | 0.0667 | 0.0667 | 0.1444 | 0.836 | 0.861 | 3.23h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0375000_1782500673_20260626_140433.json` |
+| 387,500 | support-pack | 0.0278 | 0.0389 | 0.1667 | 0.852 | 0.868 | 3.36h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0387500_1782516111_20260626_182151.json` |
+| 425,000 | support-pack | 0.0611 | 0.0611 | 0.1833 | 0.842 | 0.870 | 4.05h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0425000_1782569340_20260627_090900.json` |
+| 450,000 | support-pack | 0.0333 | 0.0611 | 0.1222 | 0.824 | 0.853 | 3.14h | `run_20260627_215638_bddb9443.json` |
+| 462,500 | support-pack | 0.0111 | 0.0444 | 0.1222 | 0.826 | 0.860 | 3.16h | `run_20260628_010611_2a4d9fc8.json` |
+| 575,000 | support-pack | 0.0333 | 0.0778 | 0.1333 | 0.826 | 0.846 | 3.21h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0575000_1782644460_20260628_060100.json` |
+| 587,500 | support-pack | 0.0778 | 0.0944 | 0.1278 | 0.846 | 0.867 | 3.16h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0587500_1782656201_20260628_091641.json` |
+| 600,000 | support-pack | 0.0556 | 0.1000 | 0.1778 | 0.831 | 0.858 | 3.16h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0600000_1782667641_20260628_122721.json` |
+| 612,500 | support-pack + safe crop | 0.0444 | 0.0944 | 0.1833 | 0.848 | 0.865 | 3.23h | `run_20260628_153957_861e98dd.json` |
+| 625,000 | support-pack + safe crop | 0.0778 | 0.0778 | 0.1833 | 0.833 | 0.859 | 3.22h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0625000_1782690855_20260628_185415.json` |
+| 637,500 | support-pack + safe crop | 0.0556 | 0.1000 | 0.1500 | 0.838 | 0.869 | 3.21h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0637500_1782708211_20260628_234331.json` |
+| 650,000 | support-pack + safe crop | 0.0278 | 0.0444 | 0.0889 | 0.830 | 0.851 | 3.20h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0650000_1782719937_20260629_025857.json` |
+| 662,500 | support-pack + safe crop | 0.0778 | 0.0778 | 0.1722 | 0.862 | 0.871 | 3.19h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0662500_1782731663_20260629_061423.json` |
+| 675,000 | support-pack + safe crop | 0.0167 | 0.0667 | 0.1389 | 0.832 | 0.864 | 3.28h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0675000_1782743440_20260629_093040.json` |
+| 687,500 | support-pack + safe crop | 0.0889 | 0.0889 | 0.1222 | 0.856 | 0.882 | 3.31h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0687500_1782755507_20260629_125147.json` |
+
+Read so far:
+
+- Exact-match progress is noisy rather than monotonic. The best top-2 row in
+  this standard/support-pack TTT/AIRV series remains the 200k standard eval
+  (`0.1056`). The strongest late-curve rows are 600k support-pack and 637.5k
+  support-pack + safe crop at `0.1000` top-2. The latest completed row, 687.5k
+  with safe crop, is `0.0889` top-1/top-2. The best top-1 row is now 687.5k
+  safe crop (`0.0889`), and the best top-max rows are tied between 425k
+  support-pack, 612.5k safe crop, and 625k safe crop (`0.1833`).
+- A submission using the 425k support-pack checkpoint scored `8.33` on the
+  ARC-AGI-2 semi-public (private) eval. This external result is directionally
+  consistent with the holdout table in the sense that 425k had one of the
+  strongest top-max rows, but it did not have the best holdout top-1/top-2
+  ranking.
+- Among matched support-pack/safe-crop evals, the strongest top-2 rows are 600k
+  and 637.5k at `0.1000`, followed by 300k, 337.5k, 587.5k, and 612.5k at
+  `0.0944`, then 687.5k at `0.0889`. The support-pack path has still not
+  beaten the 200k standard row, but the resumed 575k through 687.5k sequence is
+  the strongest late-curve ranking signal so far.
+- The 450k and 462.5k support-pack rows did not improve the curve, but the
+  later 575k through 612.5k rows recovered. This argues against reading the
+  450k/462.5k dip as a permanent degradation from longer pretraining.
+- Pixel accuracy improved relative to the earliest checkpoints but also is not
+  monotonic. The best pixel@1 row is now 662.5k safe crop (`0.862`), and the
+  best pixel@2 row is 687.5k safe crop (`0.882`). Those are high-pixel rows
+  with weaker exact ranking than the 200k top-2 row, so pixel quality and exact
+  candidate selection are still partially decoupled.
+- Eval loss continued to improve at the end of the measured curve: 600k has the
+  lowest recorded eval loss (`0.08756`). The safe-crop evals from 612.5k onward
+  did not record separate eval-loss measurements. The exact-score curve does
+  not track loss directly, so checkpoint selection should keep using actual
+  TTT/AIRV evals rather than loss alone.
+- The long-mix curve has not yet produced a clear ARC2 breakthrough. It is
+  producing high pixel-quality candidates and occasional exact hits, but top-2
+  exact score remains low enough that inference/reranking changes should be
+  tested against checkpoint choice rather than assumed to transfer.
+- The current operational choice is to continue checkpoint evals with
+  support-pack plus safe crop. The later standard reruns gave one decent top-1
+  row at 375k (`0.0667`) and one good top-max row at 350k (`0.1667`), but they
+  ranked worse in top-2 than the immediately preceding support-pack rows. As of
+  2026-06-29, chunk56 / 700k is the next local eval in progress.
+
+Operational update on 2026-06-28/29:
+
+- iLLaDA hard10 inference was stopped because generation was too slow and the
+  first outputs were not promising enough to block the checkpoint-eval queue.
+- A later Lambda A100 iLLaDA hard10 comparison run
+  (`pretrain40000_ttt1280_airv50_gen768`) completed mechanically but should be
+  treated as a failed generation-format experiment rather than a meaningful
+  healthy zero-score eval. It finished 10k pretraining steps / 40k examples,
+  320 TTT steps / 1280 examples, and 50 AIRV inference prompts over the 10 hard
+  tasks, with no worker crash. However only 3/50 raw model outputs parsed as
+  ARC grids (`6%` parse rate), covering 3/10 active hard10 tasks. The remaining
+  active tasks parse-failed, mostly from degenerate repeated-digit text such as
+  long runs of one color token. The 3 parsed tasks (`task_20`, `task_37`, and
+  `task_94`) solved 0 exact; attempted-task pixel@2 was only `0.0366`, and the
+  full-file scorer reported `0.000` top1/top2/top-max because the hard10 subset
+  was scored against the 100-task hard file. Local mirror:
+  `/media/jcole75/8T/arc2026-lambda-runs/illada_a100_hard10_20260628_101237/`.
+- Local checkpoint evals resumed from Lambda checkpoints. Chunk36/450k and
+  chunk37/462.5k completed. Chunk38/475k was later interrupted after TTT and
+  before a completed score so we could skip ahead. Chunks 39 through 45 are
+  deferred for now; chunk46/575k through chunk55/687.5k have completed.
+  Chunk56/700k is running locally and has no completed normal TTT/AIRV score
+  yet.
+- The safe uniform row/column crop feature was implemented and enabled in the
+  checkpoint eval launcher after chunk48. Therefore the completed rows through
+  600k do not include that feature; chunk49 is the first completed normal
+  checkpoint eval to test it. It has not beaten the 200k top-2 row, but 637.5k
+  tied the late-curve best top-2 (`0.1000`), 612.5k and 625k tied the best
+  observed top-max (`0.1833`), and 687.5k set the current best pixel@2
+  (`0.882`).
+- The Lambda checkpoint watcher previously treated any run-log JSON as a
+  completed eval, including stale `status=running` snapshots with empty
+  `scoring_results`. `scripts/watch_lambda_t5gemma_longmix_chunks.sh` now
+  requires `status=completed` and non-empty `scoring_results.task_results`
+  before skipping a chunk. Chunk42 had one of those stale JSONs, so it was
+  reinserted into the queue before chunk43, then deferred again when the queue
+  was restarted from chunk46.
+- Normal long-mix pretraining was resumed from `chunk_0050` / 5M examples toward
+  a 15M-example target on a GH200. The local watcher for that continuation is
+  download-only, so it pulls new chunks without queueing checkpoint evals.
+
+### T5Gemma2 1B Giotto-style eval on ARC2 holdout30, 2026-06-27 to 2026-06-29
+
+After fixing the Giotto formatting path for numeric-character T5Gemma2
+checkpoints, we evaluated `chunk_0035` and later `chunk_0050` from
+`t5gemma2_1b_longmix_2048_from_3072chunk13_20260624` on the ARC2 holdout30 set.
+This is a different inference path from the normal TTT/AIRV eval above: it does
+task-local Giotto-style TTT, generates multiple augmented views/beams, scores
+candidates, and returns the selected top-2. Its `top-max` is the max over the
+Giotto candidate pool, not the same AIRV vote-pool top-max used in the
+checkpoint table.
+
+| Eval path | Top-1 | Top-2 | Top-max | Pixel @1 | Pixel @2 | Runtime | Report |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Giotto v4/b4, TTT16 | 0.0500 | 0.0833 | 0.0944 | 0.827 | 0.846 | 0.83h | `t5gemma2_1b_giotto_digits_chunk_0035_arc2holdout30_v4_b4_ttt16_20260626_224529_20260626_224530.json` |
+| Giotto item-by-item v4/b4, TTT16 | 0.0000 | 0.0500 | 0.0500 | 0.804 | 0.832 | 1.64h | `t5gemma2_1b_giotto_digits_chunk_0035_arc2holdout30_v4_b4_ttt16_itembyitem_20260627_060629.json` |
+| Giotto item-by-item aug3x3 restart, v4/b4, TTT16 | 0.0944 | 0.1222 | 0.1222 | 0.829 | 0.860 | 3.06h | `t5gemma2_1b_giotto_digits_chunk_0035_arc2holdout30_v4_b4_ttt16_itembyitem_aug3x3_restart_20260627_092445.json` |
+| Giotto parity attempt, TTT500/AIRV50 color32 | 0.0333 | 0.0500 | 0.0500 | 0.535 | 0.554 | incomplete | partial `submission.json`, run `run_20260627_141157_37e8e646` |
+| GH200 Giotto chunk50 safe crop v100/b4, TTT16, eval batch 100 | 0.0778 | 0.0944 | 0.1611 | 0.824 | 0.838 | 3.05h | `t5gemma2_1b_giotto_digits_chunk_0050_chunk0050_arc2holdout30_v100b4_ttt16_safecrop_evalbs100_20260628_170249_20260628_220252.json` |
+
+Read:
+
+- The strongest Giotto variant so far, item-by-item aug3x3 restart, is the best
+  top-1/top-2 exact result we have seen on the ARC2 holdout30 checkpoint-eval
+  set: `0.0944` / `0.1222`. It beats the best normal TTT/AIRV top-2 row
+  (`0.1056` at 200k standard) and the late normal rows through 612.5k.
+- The GH200 chunk50 safe-crop Giotto run did not match the chunk35 aug3x3
+  top-2 result, but it did reach `0.0944` top-2 and `0.1611` top-max on the
+  latest 625k checkpoint. That makes it comparable to the late normal TTT/AIRV
+  top-2 rows while still having lower pixel@2 than the normal chunk49 safe-crop
+  row.
+- Giotto's top-max is lower than normal TTT/AIRV top-max because the candidate
+  pool is narrower and more aggressively selected. The 425k support-pack and
+  612.5k safe-crop TTT/AIRV rows reached `0.1833` top-max, while the best
+  Giotto top-max so far is `0.1611` from the GH200 chunk50 safe-crop run. That
+  suggests Giotto ranking/selection can be strong, but AIRV-style broader
+  generation still finds some additional correct answers that Giotto is not yet
+  surfacing.
+- Runtime is competitive. Normal TTT/AIRV checkpoint evals have a median runtime
+  of about `3.28h` across completed reports, with recent support-pack rows at
+  about `3.15h` to `3.23h`. The strongest Giotto aug3x3 run took `3.06h`, the
+  GH200 chunk50 safe-crop run took `3.05h`, and the lighter v4/b4 Giotto run
+  took only `0.83h`.
+- The TTT500/AIRV50 color32 parity attempt should not be used for model
+  selection. It was scored directly from a partial `submission.json` after the
+  run failed to finalize: `30/120` challenge IDs and `50/172` evaluation test
+  items had outputs, the full submission format was invalid, the run log still
+  showed `status=running`, and the last task emitted fallback-style outputs.
+  On its own 30-task/50-item partial output it solved only `1/30` top-1
+  challenge-points and `1.5/30` top-2 challenge-points, with only `2/50`
+  top-2 test items correct.
+- Operational recommendation: use the original Giotto-style settings as the
+  first-class Giotto eval path rather than the parity attempt, and keep normal
+  TTT/AIRV checkpoint evals running for checkpoint selection. The failed parity
+  run suggests that simply scaling Giotto's augmentation counts toward the AIRV
+  budget is not equivalent to the normal TTT/AIRV path and can degrade both
+  ranking and pixel quality.
+
+Submission/tuning update, 2026-06-29:
+
+- Kaggle submission `54153941`, `Notebook t5g2 tbs4,2 CP6 DR4 evbs20 4->6EV
+  chpt 50 safe crp | Version 3`, scored `9.58` public. The scored rerun
+  completed in just over 6 hours by user observation, leaving room to spend more
+  compute in the Giotto path.
+- The active baseline settings are chunk 50, safe crop, v6/b4 generation,
+  candidate pool/scoring limit 16, scoring D4, CP6/DR4 TTT, TTT max 256, train
+  batch 8, GA1, eval batch 20.
+- A dedicated tuning plan and five-output diagnostic set are recorded in
+  `docs/GIOTTO_SUBMISSION_OPTIMIZATION_20260629.md`. The primary diagnostic set
+  is `TEST_MODE_TASK_IDS=7666fa5d,7b0280bc,b6f77b65`, which expands to exactly
+  five outputs and targets checkpoints that are sometimes solved.
+- The five-output Giotto tuning sweep completed on 2026-06-29. The current
+  chunk50 / 2048-token / TTT256 / train batch 8 baseline remained the cleanest
+  submission default: top-2 `0.778`, top-max `0.778`, pixel@2 `0.951`, and
+  average correct position `1.67` on the diagnostic set. Chunk49 was worse on
+  challenge-weighted top-2 (`0.667`) despite better top-1. TTT512, LR `2e-5`,
+  candidate/scoring width 32, aggressive accuracy early stop, and global
+  3072-token input prompts all hurt exact ranking.
+- The only useful non-baseline signal was `baseline_ttt256_bs4_lr5e5`: it tied
+  top-2 (`0.778`) and improved top-max (`0.889`), but with worse average
+  correct position (`5.00`) and slightly lower pixel@2 (`0.948`). Treat this as
+  evidence for reranking/selection work, not as a global default. Next
+  submission should either repeat the current baseline for variation or wait
+  for a reranker/policy-grid improvement that can promote deeper correct
+  candidates without increasing top-2 noise.
+- A focused two-run self-ensemble check on the same five-output diagnostic
+  finished in `1409.2s`. It preserved top-2 (`0.778`) but did not improve
+  top-max (`0.778`) or solved IDs, while pixel@2 fell to `0.941`. Run 1 scored
+  `0.778`; run 2 alone scored `0.667`, and the aggregate stayed flat. This is
+  not worth spending submission runtime on unless a pooled sidecar reranker can
+  use the extra candidates.
+- Follow-up implementation: the Giotto config now exposes
+  `T5GEMMA2_1B_GIOTTO_SELF_ENSEMBLE_RUNS`; self-ensemble diagnostics are written
+  to per-run sidecar directories; and the Giotto sidecar reranker recursively
+  merges repeated task keys so a policy grid can evaluate pooled candidates
+  from multiple TTT/inference passes.

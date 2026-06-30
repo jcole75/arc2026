@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 try:
     import src.modules.nvarc_notebook_runner as nvarc_runner
     from src.modules.pipeline_orchestrator import (
@@ -17,7 +19,10 @@ try:
     from src.modules.t5gemma_dropvision import (
         apply_t5gemma2_dropvision_patch,
         configure_t5gemma2_dropvision_config,
+        finalize_t5gemma2_dropvision_model,
         is_dropvision_t5gemma2_path,
+        sanitize_t5gemma2_dropvision_config_dict,
+        t5gemma2_lora_adapter_namespace_for_model,
     )
 except ModuleNotFoundError:  # pragma: no cover - path fallback for direct invocation
     project_root = Path(__file__).resolve().parents[2]
@@ -32,7 +37,10 @@ except ModuleNotFoundError:  # pragma: no cover - path fallback for direct invoc
     from src.modules.t5gemma_dropvision import (  # type: ignore
         apply_t5gemma2_dropvision_patch,
         configure_t5gemma2_dropvision_config,
+        finalize_t5gemma2_dropvision_model,
         is_dropvision_t5gemma2_path,
+        sanitize_t5gemma2_dropvision_config_dict,
+        t5gemma2_lora_adapter_namespace_for_model,
     )
 
 
@@ -185,6 +193,48 @@ def test_dropvision_detection_uses_export_metadata(tmp_path):
     assert is_dropvision_t5gemma2_path(model_dir)
 
 
+def test_dropvision_detection_can_be_forced_for_t5gemma2_path(monkeypatch, tmp_path):
+    model_dir = tmp_path / "t5gemma2-adapter-runtime"
+    model_dir.mkdir()
+    monkeypatch.setenv("ARC_FORCE_T5GEMMA2_DROPVISION_PATCH", "1")
+
+    assert is_dropvision_t5gemma2_path(model_dir)
+
+
+def test_dropvision_patch_adds_vision_missing_key_filters(monkeypatch, tmp_path):
+    pytest.importorskip("transformers")
+    pytest.importorskip("transformers.models.t5gemma2")
+
+    model_dir = tmp_path / "t5gemma2-adapter-runtime"
+    model_dir.mkdir()
+    monkeypatch.setenv("ARC_FORCE_T5GEMMA2_DROPVISION_PATCH", "1")
+
+    assert apply_t5gemma2_dropvision_patch(model_dir)
+
+    from transformers.models.t5gemma2 import modeling_t5gemma2 as modeling
+
+    patterns = getattr(modeling.T5Gemma2ForConditionalGeneration, "_keys_to_ignore_on_load_missing", None) or []
+    assert any("vision_tower" in pattern for pattern in patterns)
+    assert any("multi_modal_projector" in pattern for pattern in patterns)
+
+
+def test_finalize_dropvision_model_strips_vision_modules_and_disables_tying():
+    encoder = SimpleNamespace(vision_tower=object(), multi_modal_projector=object())
+    config = SimpleNamespace(
+        tie_word_embeddings=True,
+        encoder=SimpleNamespace(tie_word_embeddings=True),
+        decoder=SimpleNamespace(tie_word_embeddings=True),
+    )
+    model = SimpleNamespace(model=SimpleNamespace(encoder=encoder), config=config)
+
+    assert finalize_t5gemma2_dropvision_model(model)
+    assert encoder.vision_tower is None
+    assert encoder.multi_modal_projector is None
+    assert config.tie_word_embeddings is False
+    assert config.encoder.tie_word_embeddings is False
+    assert config.decoder.tie_word_embeddings is False
+
+
 def test_dropvision_config_disables_invalid_weight_tying():
     config = SimpleNamespace(
         model_type="t5gemma2",
@@ -200,6 +250,91 @@ def test_dropvision_config_disables_invalid_weight_tying():
     assert config.arc_dropvision_text_only is True
 
 
+def test_dropvision_config_dict_sanitizer_preserves_nested_vision_config_for_attn_setter():
+    config = {
+        "model_type": "t5gemma2",
+        "tie_word_embeddings": True,
+        "encoder": {
+            "model_type": "t5gemma2_encoder",
+            "tie_word_embeddings": True,
+            "vision_config": {"model_type": "siglip_vision_model", "num_hidden_layers": 27},
+            "text_config": {"model_type": "t5gemma2_text", "tie_word_embeddings": True},
+        },
+        "decoder": {"model_type": "t5gemma2_decoder", "tie_word_embeddings": True},
+    }
+    original_vision_config = config["encoder"]["vision_config"]
+
+    assert sanitize_t5gemma2_dropvision_config_dict(config)
+    assert config["arc_dropvision_text_only"] is True
+    assert config["tie_word_embeddings"] is False
+    assert config["encoder"]["vision_config"] is original_vision_config
+    assert config["encoder"]["arc_dropvision_text_only"] is True
+    assert config["encoder"]["tie_word_embeddings"] is False
+    assert config["encoder"]["text_config"]["tie_word_embeddings"] is False
+    assert config["decoder"]["tie_word_embeddings"] is False
+
+
 def test_dropvision_patch_can_be_disabled_by_env(monkeypatch):
     monkeypatch.setenv("ARC_DISABLE_T5GEMMA2_DROPVISION_PATCH", "true")
     assert not apply_t5gemma2_dropvision_patch("mindware/t5gemma2-1b-1b-custom-numericchars-dropvision")
+
+
+def test_t5gemma2_giotto_notebook_preserves_text_model_lora_namespace():
+    from scripts import create_t5gemma2_submission_notebook as notebook
+
+    assert '"ARC_T5GEMMA2_REWRITE_ENCODER_LORA_NAMESPACE": "0"' in notebook.USER_CONFIG_CELL
+    assert "preserving keys" in notebook.MODEL_RESOLVE_CELL
+    assert 'os.environ.get("ARC_T5GEMMA2_REWRITE_ENCODER_LORA_NAMESPACE", "0")' in notebook.MODEL_RESOLVE_CELL
+    assert '("T5GEMMA2_1B_GIOTTO_TTT_MAX_SUPPORT_PAIRS", "T5GEMMA2_1B_TTT_MAX_SUPPORT_PAIRS")' in notebook.USER_CONFIG_CELL
+
+
+def test_t5gemma2_lora_namespace_rewrites_temp_copy_for_direct_encoder_model(tmp_path):
+    torch = pytest.importorskip("torch")
+    safetensors_torch = pytest.importorskip("safetensors.torch")
+
+    adapter_dir = tmp_path / "adapter"
+    adapter_dir.mkdir()
+    (adapter_dir / "adapter_config.json").write_text(json.dumps({"peft_type": "LORA"}))
+    safetensors_torch.save_file(
+        {
+            "base_model.model.model.encoder.text_model.layers.0.self_attn.q_proj.lora_A.default.weight": torch.ones(1, 1),
+            "base_model.model.model.decoder.layers.0.self_attn.q_proj.lora_A.default.weight": torch.ones(1, 1),
+        },
+        str(adapter_dir / "adapter_model.safetensors"),
+    )
+
+    class DirectEncoderModel:
+        def named_modules(self):
+            yield "model.encoder.layers.0.self_attn.q_proj", object()
+            yield "model.decoder.layers.0.self_attn.q_proj", object()
+
+    with t5gemma2_lora_adapter_namespace_for_model(DirectEncoderModel(), adapter_dir) as load_path:
+        assert Path(str(load_path)) != adapter_dir
+        rewritten = safetensors_torch.load_file(str(Path(str(load_path)) / "adapter_model.safetensors"))
+        assert "base_model.model.model.encoder.layers.0.self_attn.q_proj.lora_A.default.weight" in rewritten
+        assert "base_model.model.model.encoder.text_model.layers.0.self_attn.q_proj.lora_A.default.weight" not in rewritten
+        assert "base_model.model.model.decoder.layers.0.self_attn.q_proj.lora_A.default.weight" in rewritten
+
+    original = safetensors_torch.load_file(str(adapter_dir / "adapter_model.safetensors"))
+    assert "base_model.model.model.encoder.text_model.layers.0.self_attn.q_proj.lora_A.default.weight" in original
+
+
+def test_t5gemma2_lora_namespace_keeps_matching_text_encoder_adapter(tmp_path):
+    torch = pytest.importorskip("torch")
+    safetensors_torch = pytest.importorskip("safetensors.torch")
+
+    adapter_dir = tmp_path / "adapter"
+    adapter_dir.mkdir()
+    safetensors_torch.save_file(
+        {
+            "base_model.model.model.encoder.text_model.layers.0.self_attn.q_proj.lora_A.default.weight": torch.ones(1, 1),
+        },
+        str(adapter_dir / "adapter_model.safetensors"),
+    )
+
+    class TextEncoderModel:
+        def named_modules(self):
+            yield "model.encoder.text_model.layers.0.self_attn.q_proj", object()
+
+    with t5gemma2_lora_adapter_namespace_for_model(TextEncoderModel(), adapter_dir) as load_path:
+        assert Path(str(load_path)) == adapter_dir

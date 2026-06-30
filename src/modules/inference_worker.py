@@ -15,6 +15,7 @@ import signal
 import sys
 import textwrap
 import time
+import types
 from typing import Any
 import warnings
 
@@ -36,6 +37,7 @@ except Exception:  # pragma: no cover - script mode fallback
 
 import torch  # noqa: E402
 from torch.cuda import empty_cache  # noqa: E402
+import torch.nn.functional as F  # noqa: E402
 import tqdm  # noqa: E402
 from transformers import AutoConfig, AutoModelForCausalLM, AutoModelForSeq2SeqLM, AutoTokenizer  # noqa: E402
 from transformers.modeling_outputs import BaseModelOutput  # noqa: E402
@@ -356,6 +358,12 @@ class GenerationConfig:
     force_single_char_decoding: bool = False
     single_char_allowed_chars: str = "0123456789 .\\n"
     single_char_min_new_tokens: int = 0
+    llada_block_length: int | None = None
+    llada_remasking: str = "low_confidence"
+    llada_cfg_scale: float = 0.0
+    llada_mask_token_id: int | None = None
+    llada_logits_eos_inf: bool = False
+    llada_confidence_eos_eot_inf: bool = False
     # Graph decoding support removed.
     # Refinement mode: "none", "span", "latent", "both" (latent=TRM)
     refine_mode: str = "none"
@@ -1171,9 +1179,17 @@ class _ModelLoader:
             return model
         try:
             from peft import PeftModel  # type: ignore
+            try:
+                from .t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model
+            except Exception:  # pragma: no cover - script mode fallback
+                from t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model  # type: ignore
 
-            with suppress_hf_progress_bars():
-                model = PeftModel.from_pretrained(model, self._adapter_path, is_trainable=False)
+            self._ensure_prepare_inputs_for_generation_compat(model)
+            with suppress_hf_progress_bars(), t5gemma2_lora_adapter_namespace_for_model(
+                model,
+                self._adapter_path,
+            ) as adapter_load_path:
+                model = PeftModel.from_pretrained(model, adapter_load_path, is_trainable=False)
             logger.info("Loaded LoRA adapters from %s for inference.", self._adapter_path)
             prompt_style = str(self.general_settings.get("prompt_format") or "").strip().lower()
             if prompt_style == "nvarc_chat" and self._using_unsloth:
@@ -1190,6 +1206,28 @@ class _ModelLoader:
             logger.warning("Adapter load failed (%s): %s", self._adapter_path, exc)
             raise
         return model
+
+    def _ensure_prepare_inputs_for_generation_compat(self, model) -> None:
+        if hasattr(model, "prepare_inputs_for_generation"):
+            return
+
+        def _prepare_inputs_for_generation(self_model, input_ids, past_key_values=None, attention_mask=None, **kwargs):
+            prepared = {"input_ids": input_ids}
+            if past_key_values is not None:
+                prepared["past_key_values"] = past_key_values
+            if attention_mask is not None:
+                attn = attention_mask
+                if isinstance(attn, torch.Tensor) and attn.dim() == 2:
+                    attn_bool = attn.to(torch.bool)
+                    attn = torch.logical_and(
+                        attn_bool.unsqueeze(1).unsqueeze(-2),
+                        attn_bool.unsqueeze(1).unsqueeze(-1),
+                    )
+                prepared["attention_mask"] = attn
+            prepared.update(kwargs)
+            return prepared
+
+        model.prepare_inputs_for_generation = types.MethodType(_prepare_inputs_for_generation, model)
 
     def _resize_token_embeddings_if_needed(self, model, tokenizer) -> None:
         if not getattr(self, "_prompt_tokens_added", False):
@@ -1578,6 +1616,225 @@ def multipredict_coda(
             samples.append(text)
         decoded_batches.append(samples)
     return decoded_batches
+
+
+def _llada_add_gumbel_noise(logits: torch.Tensor, temperature: float) -> torch.Tensor:
+    if not temperature or temperature <= 0:
+        return logits
+    logits64 = logits.to(torch.float64)
+    noise = torch.rand_like(logits64, dtype=torch.float64)
+    gumbel_noise = (-torch.log(noise.clamp_min(1e-12))) ** float(temperature)
+    return logits64.exp() / gumbel_noise.clamp_min(1e-12)
+
+
+def _llada_num_transfer_tokens(mask_index: torch.Tensor, steps: int) -> torch.Tensor:
+    steps = max(1, int(steps))
+    mask_num = mask_index.sum(dim=1, keepdim=True)
+    base = mask_num // steps
+    remainder = mask_num % steps
+    num_transfer_tokens = torch.zeros(mask_num.size(0), steps, device=mask_index.device, dtype=torch.int64) + base
+    for row_idx in range(mask_num.size(0)):
+        rem = int(remainder[row_idx].item())
+        if rem > 0:
+            num_transfer_tokens[row_idx, :rem] += 1
+    return num_transfer_tokens
+
+
+def _llada_normalize_block_length(gen_length: int, block_length: int | None) -> int:
+    gen_length = max(1, int(gen_length))
+    block = int(block_length or gen_length)
+    if block <= 0 or block > gen_length:
+        block = gen_length
+    while block > 1 and gen_length % block != 0:
+        block -= 1
+    return max(1, block)
+
+
+def _llada_mask_logits_to_allowed(logits: torch.Tensor, allowed_token_ids: list[int] | None) -> torch.Tensor:
+    if not allowed_token_ids:
+        return logits
+    allowed_index = torch.tensor(allowed_token_ids, dtype=torch.long, device=logits.device)
+    allowed_index = allowed_index[(allowed_index >= 0) & (allowed_index < logits.shape[-1])]
+    if allowed_index.numel() == 0:
+        return logits
+    masked = torch.full_like(logits, float("-inf"))
+    selected = logits.index_select(-1, allowed_index)
+    masked.index_copy_(-1, allowed_index, selected)
+    return masked
+
+
+def _resolve_llada_mask_token_id(model, tokenizer, cfg: GenerationConfig) -> int:
+    for candidate in (
+        cfg.llada_mask_token_id,
+        getattr(model.config, "mask_token_id", None),
+        getattr(tokenizer, "mask_token_id", None),
+    ):
+        if candidate is None:
+            continue
+        try:
+            return int(candidate)
+        except Exception:
+            pass
+    mask_token = getattr(tokenizer, "mask_token", None)
+    if mask_token:
+        token_id = tokenizer.convert_tokens_to_ids(mask_token)
+        if token_id is not None:
+            return int(token_id)
+    raise ValueError("LLaDA generation requires llada_mask_token_id, model.config.mask_token_id, or tokenizer.mask_token_id.")
+
+
+def _trim_llada_generated_ids(token_ids: list[int], *, eos_id: int | None, pad_id: int | None, mask_id: int) -> list[int]:
+    trimmed: list[int] = []
+    stop_ids = {int(mask_id)}
+    if eos_id is not None:
+        stop_ids.add(int(eos_id))
+    if pad_id is not None:
+        stop_ids.add(int(pad_id))
+    for token_id in token_ids:
+        if int(token_id) in stop_ids:
+            break
+        trimmed.append(int(token_id))
+    return trimmed
+
+
+@torch.no_grad()
+def multipredict_llada(
+    model,
+    tokenizer,
+    device,
+    prompts_for_batch,
+    *,
+    generation: GenerationConfig | None = None,
+    payloads_for_batch: list[dict[str, Any]] | None = None,
+) -> list[list[str]]:
+    if not prompts_for_batch:
+        return []
+    cfg = generation or GenerationConfig()
+    nrs = max(1, int(cfg.num_return_sequences))
+    max_prompt_length = max(1, int((cfg.max_length or 8192) - max(1, int(cfg.max_generation_length or 1))))
+    max_prompt_length = min(max_prompt_length, max(1, int(cfg.max_input_length or max_prompt_length)))
+    old_padding_side = getattr(tokenizer, "padding_side", "right")
+    try:
+        tokenizer.padding_side = "left"
+        tokenized = tokenizer(
+            prompts_for_batch,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=max_prompt_length,
+            add_special_tokens=False,
+        )
+    except Exception as exc:
+        logger.error(f"Tokenize fail (LLaDA): {exc}")
+        empty = [""] * nrs
+        return [empty for _ in prompts_for_batch]
+    finally:
+        with suppress(Exception):
+            tokenizer.padding_side = old_padding_side
+
+    input_ids = tokenized.input_ids.to(device)
+    attention_mask = tokenized.attention_mask.to(device) if "attention_mask" in tokenized else torch.ones_like(input_ids)
+    if nrs > 1:
+        input_ids = input_ids.repeat_interleave(nrs, dim=0)
+        attention_mask = attention_mask.repeat_interleave(nrs, dim=0)
+
+    mask_id = _resolve_llada_mask_token_id(model, tokenizer, cfg)
+    gen_length = max(1, int(cfg.max_generation_length))
+    block_length = _llada_normalize_block_length(gen_length, cfg.llada_block_length)
+    num_blocks = max(1, gen_length // block_length)
+    total_steps = max(1, int(cfg.diffusion_steps or gen_length))
+    steps_per_block = max(1, math.ceil(total_steps / num_blocks))
+    remasking = str(cfg.llada_remasking or "low_confidence").strip().lower()
+    min_new_tokens = min(gen_length, max(0, int(cfg.single_char_min_new_tokens or 0)))
+    allowed_token_ids = (
+        list(_single_character_allowed_token_ids(tokenizer, cfg.single_char_allowed_chars))
+        if cfg.force_single_char_decoding
+        else None
+    )
+
+    prompt_width = int(input_ids.shape[1])
+    x = torch.full(
+        (input_ids.shape[0], prompt_width + gen_length),
+        int(mask_id),
+        dtype=torch.long,
+        device=device,
+    )
+    x[:, :prompt_width] = input_ids
+    full_attention_mask = torch.cat(
+        [
+            attention_mask,
+            torch.ones((attention_mask.shape[0], gen_length), dtype=attention_mask.dtype, device=device),
+        ],
+        dim=-1,
+    )
+    prompt_index = torch.zeros_like(x, dtype=torch.bool, device=device)
+    prompt_index[:, :prompt_width] = attention_mask.to(torch.bool)
+
+    eos_id = tokenizer.eos_token_id
+    pad_id = tokenizer.pad_token_id
+    if pad_id is None:
+        pad_id = eos_id
+
+    with _maybe_autocast(cfg.use_mixed_precision):
+        for block_idx in range(num_blocks):
+            block_start = prompt_width + block_idx * block_length
+            block_end = prompt_width + (block_idx + 1) * block_length
+            block_mask_index = x[:, block_start:block_end].eq(int(mask_id))
+            num_transfer_tokens = _llada_num_transfer_tokens(block_mask_index, steps_per_block)
+            for step_idx in range(steps_per_block):
+                mask_index = x.eq(int(mask_id))
+                if cfg.llada_cfg_scale and cfg.llada_cfg_scale > 0.0:
+                    uncond = x.clone()
+                    uncond[prompt_index] = int(mask_id)
+                    model_input = torch.cat([x, uncond], dim=0)
+                    attn = torch.cat([full_attention_mask, full_attention_mask], dim=0)
+                    logits = model(model_input, attention_mask=attn).logits
+                    logits, uncond_logits = torch.chunk(logits, 2, dim=0)
+                    logits = uncond_logits + (float(cfg.llada_cfg_scale) + 1.0) * (logits - uncond_logits)
+                else:
+                    logits = model(x, attention_mask=full_attention_mask).logits
+
+                if cfg.llada_logits_eos_inf and eos_id is not None and 0 <= int(eos_id) < logits.shape[-1]:
+                    logits[:, :, int(eos_id)] = -torch.inf
+                logits = _llada_mask_logits_to_allowed(logits, allowed_token_ids)
+                if min_new_tokens > 0 and eos_id is not None and 0 <= int(eos_id) < logits.shape[-1]:
+                    logits[:, prompt_width : prompt_width + min_new_tokens, int(eos_id)] = -torch.inf
+                logits_with_noise = _llada_add_gumbel_noise(logits, float(cfg.temperature or 0.0))
+                x0 = torch.argmax(logits_with_noise, dim=-1)
+
+                confidence_logits = logits
+                if cfg.llada_confidence_eos_eot_inf and eos_id is not None and 0 <= int(eos_id) < logits.shape[-1]:
+                    confidence_logits = confidence_logits.clone()
+                    confidence_logits[:, :, int(eos_id)] = -torch.inf
+
+                if remasking == "low_confidence":
+                    probs = F.softmax(confidence_logits, dim=-1)
+                    x0_p = torch.gather(probs, dim=-1, index=x0.unsqueeze(-1)).squeeze(-1)
+                elif remasking == "random":
+                    x0_p = torch.rand((x0.shape[0], x0.shape[1]), device=x0.device)
+                else:
+                    raise NotImplementedError(f"Unsupported LLaDA remasking strategy: {cfg.llada_remasking}")
+
+                x0_p[:, block_end:] = -np.inf
+                x0 = torch.where(mask_index, x0, x)
+                confidence = torch.where(mask_index, x0_p, -np.inf)
+                transfer_index = torch.zeros_like(x0, dtype=torch.bool, device=device)
+                for row_idx in range(confidence.shape[0]):
+                    k = int(num_transfer_tokens[row_idx, step_idx].item())
+                    if k <= 0:
+                        continue
+                    k = min(k, int(confidence.shape[1]))
+                    _, selected = torch.topk(confidence[row_idx], k=k)
+                    transfer_index[row_idx, selected] = True
+                x[transfer_index] = x0[transfer_index]
+
+    suffixes = x[:, prompt_width:].detach().cpu().tolist()
+    decoded: list[str] = []
+    for suffix in suffixes:
+        trimmed = _trim_llada_generated_ids(suffix, eos_id=eos_id, pad_id=pad_id, mask_id=mask_id)
+        decoded.append(tokenizer.decode(trimmed, skip_special_tokens=True).strip())
+
+    return [decoded[i * nrs : (i + 1) * nrs] for i in range(len(prompts_for_batch))]
 
 
 def _iter_model_wrappers(model):
@@ -3848,6 +4105,15 @@ def multipredict(
     if not prompts_for_batch:
         return []
     cfg = generation or GenerationConfig()
+    if cfg.generation_mode == "llada_diffusion":
+        return multipredict_llada(
+            model,
+            tokenizer,
+            device,
+            prompts_for_batch,
+            generation=cfg,
+            payloads_for_batch=payloads_for_batch,
+        )
     if cfg.generation_mode == "diffusion":
         return multipredict_coda(
             model,
@@ -4382,6 +4648,12 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         force_single_char_decoding=bool(worker_settings.get("force_single_char_decoding", False)),
         single_char_allowed_chars=str(worker_settings.get("single_char_allowed_chars") or "0123456789 .\\n"),
         single_char_min_new_tokens=_safe_int(worker_settings.get("single_char_min_new_tokens"), 0),
+        llada_block_length=_safe_int(worker_settings.get("llada_block_length"), None),
+        llada_remasking=str(worker_settings.get("llada_remasking") or "low_confidence"),
+        llada_cfg_scale=_safe_float(worker_settings.get("llada_cfg_scale"), 0.0) or 0.0,
+        llada_mask_token_id=_safe_int(worker_settings.get("llada_mask_token_id"), None),
+        llada_logits_eos_inf=bool(worker_settings.get("llada_logits_eos_inf", False)),
+        llada_confidence_eos_eot_inf=bool(worker_settings.get("llada_confidence_eos_eot_inf", False)),
     )
 
     if generation_mode not in {"dfs", "nvarc_notebook_dfs"}:
@@ -4390,10 +4662,10 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         generation.dfs_max_expansions = None
         generation.dfs_suppress_tokens = None
 
-    if generation.generation_mode == "diffusion":
+    if generation.generation_mode in {"diffusion", "llada_diffusion"}:
         presets = generation.coda_quality_presets or {}
         profile = generation.coda_quality_profile or worker_settings.get("coda_quality_profile")
-        if profile and isinstance(presets, dict):
+        if generation.generation_mode == "diffusion" and profile and isinstance(presets, dict):
             preset_vals = presets.get(profile)
             if isinstance(preset_vals, dict):
                 if preset_vals.get("diffusion_steps") is not None:
@@ -4408,7 +4680,7 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
             generation.diffusion_steps = 128
         if generation.diffusion_eps is None:
             generation.diffusion_eps = 1e-3
-        if not generation.diffusion_alg:
+        if generation.generation_mode == "diffusion" and not generation.diffusion_alg:
             generation.diffusion_alg = "origin"
 
     adaptive = AdaptiveConfig(
@@ -4613,10 +4885,11 @@ def _update_worker_model_flags(model, worker_settings: dict[str, Any]) -> None:
     if not coda_flag:
         coda_flag = model_type_name == "coda"
     if not dream_flag:
-        dream_flag = model_type_name == "dream"
+        dream_flag = model_type_name in {"dream", "llada", "illada"}
     worker_settings["is_coda_model"] = coda_flag
     worker_settings["is_dream_model"] = dream_flag
-    diffusion_active = coda_flag or dream_flag or str(worker_settings.get("generation_mode", "")).lower() == "diffusion"
+    diffusion_mode = str(worker_settings.get("generation_mode", "")).lower()
+    diffusion_active = coda_flag or dream_flag or diffusion_mode in {"diffusion", "llada_diffusion"}
     if diffusion_active and worker_settings.get("generation_mode") is None:
         worker_settings["generation_mode"] = "diffusion"
     if diffusion_active:

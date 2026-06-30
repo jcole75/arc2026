@@ -10,7 +10,17 @@ MODEL_BASE="${MODEL_BASE:-/media/jcole75/8T/arc2026-models/t5gemma}"
 PRETRAINED_BASE="${PRETRAINED_BASE:-/media/jcole75/8T/arc2026-models/pretrained}"
 SOURCE_MODEL="${SOURCE_MODEL:-google/t5gemma-9b-2b-ul2-it}"
 NUMERIC_TOKENIZER_REPO="${NUMERIC_TOKENIZER_REPO:-mindware/t5gemma2-1b-1b-custom-numericchars-dropvision}"
-NUMERIC_MODEL_DIR="${NUMERIC_MODEL_DIR:-$MODEL_BASE/t5gemma-9b-2b-ul2-it-numericchars}"
+TOKENIZER_MODE="${T5GEMMA_9B2B_TOKENIZER_MODE:-${TOKENIZER_MODE:-repo_numericchars}}"
+PRESERVED_UNUSED_COUNT="${T5GEMMA_9B2B_PRESERVED_UNUSED_COUNT:-${PRESERVED_UNUSED_COUNT:-100}}"
+PRESERVED_LOWERCASE_TOKENS="${T5GEMMA_9B2B_PRESERVED_LOWERCASE_TOKENS:-${PRESERVED_LOWERCASE_TOKENS:-abcdefghij}}"
+PRESERVED_MODEL_MAX_LENGTH="${T5GEMMA_9B2B_MODEL_MAX_LENGTH:-${T5GEMMA_9B2B_MAX_INPUT_LENGTH:-8192}}"
+if [[ -z "${NUMERIC_MODEL_DIR:-}" ]]; then
+  if [[ "$TOKENIZER_MODE" == "preserve_ul2_numericchars" ]]; then
+    NUMERIC_MODEL_DIR="$MODEL_BASE/t5gemma-9b-2b-ul2-it-numericchars-ul2preserved"
+  else
+    NUMERIC_MODEL_DIR="$MODEL_BASE/t5gemma-9b-2b-ul2-it-numericchars"
+  fi
+fi
 PRETRAIN_SUBDIR="${PRETRAIN_SUBDIR:-${RUN_NAME}_pretrained}"
 HF_CACHE_DIR="${HF_CACHE_DIR:-/media/jcole75/8T/hf_cache}"
 HOLDOUT_DIR="${HOLDOUT_DIR:-/media/jcole75/8T/1aaa-2026-arc-data/work/arc_agi2_eval_holdout30}"
@@ -55,6 +65,10 @@ if [[ "${FORCE_PREPARE_NUMERIC_MODEL:-false}" =~ ^(1|true|yes|on)$ || ! -f "$NUM
     "$ROOT_DIR/scripts/prepare_t5gemma2_numericchars_dropvision.py"
     --source-model "$SOURCE_MODEL"
     --numeric-tokenizer-repo "$NUMERIC_TOKENIZER_REPO"
+    --tokenizer-mode "$TOKENIZER_MODE"
+    --preserved-unused-count "$PRESERVED_UNUSED_COUNT"
+    --preserved-lowercase-tokens "$PRESERVED_LOWERCASE_TOKENS"
+    --model-max-length "$PRESERVED_MODEL_MAX_LENGTH"
     --output-dir "$NUMERIC_MODEL_DIR"
     --cache-dir "$HF_CACHE_DIR"
   )
@@ -181,6 +195,10 @@ cat > "$RUN_ROOT/experiment_manifest.txt" <<EOF
 run_name=$RUN_NAME
 source_model=$SOURCE_MODEL
 numeric_tokenizer_repo=$NUMERIC_TOKENIZER_REPO
+tokenizer_mode=$TOKENIZER_MODE
+preserved_unused_count=$PRESERVED_UNUSED_COUNT
+preserved_lowercase_tokens=$PRESERVED_LOWERCASE_TOKENS
+preserved_model_max_length=$PRESERVED_MODEL_MAX_LENGTH
 numeric_model_dir=$NUMERIC_MODEL_DIR
 pretrain_checkpoint=$PRETRAINED_BASE/$PRETRAIN_SUBDIR
 data_path=$DATA_PATH

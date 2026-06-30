@@ -46,6 +46,8 @@ import statistics  # noqa: E402
 
 try:
     import numpy as np  # noqa: E402
+    if not hasattr(np, "int"):
+        np.int = int  # type: ignore[attr-defined]
 except Exception:  # pragma: no cover - optional numpy dependency
     np = None  # type: ignore
 import torch  # noqa: E402
@@ -77,10 +79,20 @@ except Exception:  # pragma: no cover - optional dependency
 from transformers.optimization import Adafactor  # noqa: E402
 from transformers.trainer_callback import TrainerCallback  # noqa: E402
 
-try:  # noqa: E402 - optional dependency for quantized fine-tuning
-    import bitsandbytes as bnb  # type: ignore
-except Exception:  # pragma: no cover - optional
-    bnb = None  # type: ignore
+bnb = None  # type: ignore[assignment]
+
+
+def _bitsandbytes_module():
+    """Import bitsandbytes lazily after Transformers owns quantized model loading."""
+    global bnb
+    if bnb is not None:
+        return bnb
+    with suppress(Exception):
+        import bitsandbytes as _bnb  # type: ignore
+
+        bnb = _bnb  # type: ignore[assignment]
+        return _bnb
+    return None
 
 
 _TRAINER_SUPPORTS_PROCESSING = "processing_class" in inspect.signature(Trainer.__init__).parameters
@@ -398,6 +410,29 @@ def _ensure_generation_config_compat(model) -> None:
     _visit(model)
 
 
+def _ensure_prepare_inputs_for_generation_compat(model) -> None:
+    if hasattr(model, "prepare_inputs_for_generation"):
+        return
+
+    def _dream_prepare_inputs_for_generation(self, input_ids, past_key_values=None, attention_mask=None, **kwargs):
+        prepared = {"input_ids": input_ids}
+        if past_key_values is not None:
+            prepared["past_key_values"] = past_key_values
+        if attention_mask is not None:
+            attn = attention_mask
+            if isinstance(attn, torch.Tensor) and attn.dim() == 2:
+                attn_bool = attn.to(torch.bool)
+                attn = torch.logical_and(
+                    attn_bool.unsqueeze(1).unsqueeze(-2),
+                    attn_bool.unsqueeze(1).unsqueeze(-1),
+                )
+            prepared["attention_mask"] = attn
+        prepared.update(kwargs)
+        return prepared
+
+    model.prepare_inputs_for_generation = types.MethodType(_dream_prepare_inputs_for_generation, model)
+
+
 def _mk_adamw(trainer, dec, nodec):
     groups = []
     if dec:
@@ -413,12 +448,13 @@ def _mk_adamw(trainer, dec, nodec):
         ]
 
     use_bnb = bool(getattr(trainer.args, "bitsandbytes_is_4bit", False) or getattr(trainer.args, "bitsandbytes_is_8bit", False))
-    if use_bnb and bnb is not None:
+    bnb_mod = _bitsandbytes_module() if use_bnb else None
+    if use_bnb and bnb_mod is not None:
         try:
             if getattr(trainer.args, "bitsandbytes_is_4bit", False):
-                OptimCls = getattr(bnb.optim, "PagedAdamW32bit")
+                OptimCls = getattr(bnb_mod.optim, "PagedAdamW32bit")
             else:
-                OptimCls = getattr(bnb.optim, "AdamW8bit")
+                OptimCls = getattr(bnb_mod.optim, "AdamW8bit")
         except AttributeError:
             OptimCls = None
         if OptimCls is not None:
@@ -445,12 +481,13 @@ def _mk_adamw_groups(trainer, groups: list[dict[str, Any]]):
     use_bnb = bool(
         getattr(trainer.args, "bitsandbytes_is_4bit", False) or getattr(trainer.args, "bitsandbytes_is_8bit", False)
     )
-    if use_bnb and bnb is not None:
+    bnb_mod = _bitsandbytes_module() if use_bnb else None
+    if use_bnb and bnb_mod is not None:
         try:
             if getattr(trainer.args, "bitsandbytes_is_4bit", False):
-                OptimCls = getattr(bnb.optim, "PagedAdamW32bit")
+                OptimCls = getattr(bnb_mod.optim, "PagedAdamW32bit")
             else:
-                OptimCls = getattr(bnb.optim, "AdamW8bit")
+                OptimCls = getattr(bnb_mod.optim, "AdamW8bit")
         except AttributeError:
             OptimCls = None
         if OptimCls is not None:
@@ -1216,6 +1253,109 @@ class _GroupedBatchSampler(Sampler[list[int]]):
         return self._length
 
 
+class _CohortBurstBatchSampler(Sampler[list[int]]):
+    """Yield batches with a small number of examples from each task group.
+
+    This preserves TTT-like repeated exposure by keeping the same cohort of
+    groups across consecutive optimizer steps, while still filling a larger
+    batch with multiple independent tasks.
+    """
+
+    def __init__(
+        self,
+        group_keys: list[str],
+        *,
+        batch_size: int,
+        cohort_tasks: int = 4,
+        examples_per_group_per_batch: int = 2,
+        seed: int = 42,
+        drop_last: bool = False,
+        rank: int = 0,
+        world_size: int = 1,
+    ) -> None:
+        self.group_keys = [str(key or "") for key in group_keys]
+        self.batch_size = max(1, int(batch_size or 1))
+        self.cohort_tasks = max(1, int(cohort_tasks or 1))
+        self.examples_per_group_per_batch = max(1, int(examples_per_group_per_batch or 1))
+        self.seed = int(seed or 0)
+        self.drop_last = bool(drop_last)
+        self.world_size = max(1, int(world_size or 1))
+        self.rank = max(0, int(rank or 0)) % self.world_size
+        self.epoch = 0
+        self._length = self._compute_length()
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = int(epoch or 0)
+
+    def _groups(self) -> dict[str, list[int]]:
+        groups: dict[str, list[int]] = {}
+        for idx, key in enumerate(self.group_keys):
+            groups.setdefault(key, []).append(idx)
+        return groups
+
+    def _batches_for_groups(self, group_items: list[tuple[str, list[int]]]) -> list[list[int]]:
+        batches: list[list[int]] = []
+        for cohort_start in range(0, len(group_items), self.cohort_tasks):
+            cohort = [(key, list(indices)) for key, indices in group_items[cohort_start : cohort_start + self.cohort_tasks]]
+            positions = {key: 0 for key, _indices in cohort}
+            while True:
+                batch: list[int] = []
+                any_remaining = False
+                for key, indices in cohort:
+                    pos = positions[key]
+                    if pos < len(indices):
+                        any_remaining = True
+                    take = 0
+                    while (
+                        pos < len(indices)
+                        and take < self.examples_per_group_per_batch
+                        and len(batch) < self.batch_size
+                    ):
+                        batch.append(indices[pos])
+                        pos += 1
+                        take += 1
+                    positions[key] = pos
+                    if len(batch) >= self.batch_size:
+                        break
+                if not batch:
+                    break
+                if not self.drop_last or len(batch) == self.batch_size:
+                    batches.append(batch)
+                if not any_remaining:
+                    break
+        return batches
+
+    def _rank_batches(self, batches: list[list[int]]) -> list[list[int]]:
+        if self.world_size <= 1:
+            return batches
+        if not batches:
+            return []
+        target_len = math.ceil(len(batches) / self.world_size)
+        local = [list(batch) for idx, batch in enumerate(batches) if idx % self.world_size == self.rank]
+        if not local:
+            local = [list(batches[self.rank % len(batches)])]
+        while len(local) < target_len:
+            local.append(list(local[len(local) % len(local)]))
+        return local[:target_len]
+
+    def _compute_length(self) -> int:
+        return len(self._rank_batches(self._batches_for_groups(list(self._groups().items()))))
+
+    def __iter__(self):
+        rng = random.Random(self.seed + self.epoch)
+        group_items = list(self._groups().items())
+        rng.shuffle(group_items)
+        shuffled: list[tuple[str, list[int]]] = []
+        for key, indices in group_items:
+            indices = list(indices)
+            rng.shuffle(indices)
+            shuffled.append((key, indices))
+        yield from self._rank_batches(self._batches_for_groups(shuffled))
+
+    def __len__(self) -> int:
+        return self._length
+
+
 class EnhancedSeq2SeqTrainer(
     StochasticWeightPerturbationMixin, TokenLoggingMixin, RefineMetricsMixin, Seq2SeqTrainer
 ):
@@ -1260,6 +1400,9 @@ class EnhancedSeq2SeqTrainer(
         trm_lr_mult: float | None = None,
         ttt_grouped_batching=False,
         ttt_group_chunks_adjacent=False,
+        ttt_cohort_batching=False,
+        ttt_cohort_tasks=4,
+        ttt_examples_per_group_per_batch=2,
         ttt_group_keys: list[str] | None = None,
         **kw,
     ):
@@ -1305,6 +1448,9 @@ class EnhancedSeq2SeqTrainer(
         self.trm_lr_mult = float(trm_lr_mult) if trm_lr_mult is not None else 1.0
         self.ttt_grouped_batching = bool(ttt_grouped_batching)
         self.ttt_group_chunks_adjacent = bool(ttt_group_chunks_adjacent)
+        self.ttt_cohort_batching = bool(ttt_cohort_batching)
+        self.ttt_cohort_tasks = max(1, int(ttt_cohort_tasks or 1))
+        self.ttt_examples_per_group_per_batch = max(1, int(ttt_examples_per_group_per_batch or 1))
         self.ttt_group_keys = [str(key or "") for key in (ttt_group_keys or [])]
         self.initial_lr = float(self.args.learning_rate)
         self._init_token_logging()
@@ -1313,13 +1459,17 @@ class EnhancedSeq2SeqTrainer(
         self._reset_nextlat_stats()
 
     def get_train_dataloader(self):
-        if not self.ttt_grouped_batching:
+        if not self.ttt_grouped_batching and not self.ttt_cohort_batching:
             return super().get_train_dataloader()
         try:
             world_size = int(getattr(self.accelerator, "num_processes", 1) or 1)
         except Exception:
             world_size = 1
-        if world_size > 1:
+        try:
+            rank = int(getattr(self.accelerator, "process_index", _local_rank()) or 0)
+        except Exception:
+            rank = _local_rank()
+        if world_size > 1 and not self.ttt_cohort_batching:
             print(
                 "[TTT grouped batching] Disabled for distributed training "
                 f"(world_size={world_size}); using default Trainer distributed sampler.",
@@ -1340,18 +1490,33 @@ class EnhancedSeq2SeqTrainer(
             return super().get_train_dataloader()
 
         batch_size = int(getattr(self, "_train_batch_size", 0) or self.args.per_device_train_batch_size or 1)
-        batch_sampler = _GroupedBatchSampler(
-            self.ttt_group_keys,
-            batch_size=batch_size,
-            seed=int(getattr(self.args, "seed", 42) or 42),
-            drop_last=bool(getattr(self.args, "dataloader_drop_last", False)),
-            keep_group_chunks_adjacent=self.ttt_group_chunks_adjacent,
-        )
+        if self.ttt_cohort_batching:
+            batch_sampler = _CohortBurstBatchSampler(
+                self.ttt_group_keys,
+                batch_size=batch_size,
+                cohort_tasks=self.ttt_cohort_tasks,
+                examples_per_group_per_batch=self.ttt_examples_per_group_per_batch,
+                seed=int(getattr(self.args, "seed", 42) or 42),
+                drop_last=bool(getattr(self.args, "dataloader_drop_last", False)),
+                rank=rank,
+                world_size=world_size,
+            )
+        else:
+            batch_sampler = _GroupedBatchSampler(
+                self.ttt_group_keys,
+                batch_size=batch_size,
+                seed=int(getattr(self.args, "seed", 42) or 42),
+                drop_last=bool(getattr(self.args, "dataloader_drop_last", False)),
+                keep_group_chunks_adjacent=self.ttt_group_chunks_adjacent,
+            )
         unique_groups = len(set(self.ttt_group_keys))
         print(
             "[TTT grouped batching] "
             f"groups={unique_groups} examples={dataset_len} batch_size={batch_size} "
-            f"batches={len(batch_sampler)} chunks_adjacent={self.ttt_group_chunks_adjacent}",
+            f"batches={len(batch_sampler)} chunks_adjacent={self.ttt_group_chunks_adjacent} "
+            f"cohort={self.ttt_cohort_batching} cohort_tasks={self.ttt_cohort_tasks} "
+            f"examples_per_group={self.ttt_examples_per_group_per_batch} "
+            f"rank={rank} world_size={world_size}",
             flush=True,
         )
         dataloader_params: dict[str, Any] = {
@@ -2428,6 +2593,26 @@ def _apply_lora_if_enabled(model, args):
         lora_kwargs["layers_pattern"] = layers_pattern
     if bool(getattr(args, "lora_use_dora", False)):
         lora_kwargs["use_dora"] = True
+    ensure_weight_tying = bool(getattr(args, "lora_ensure_weight_tying", False))
+    if not ensure_weight_tying and bool(getattr(getattr(model, "config", None), "tie_word_embeddings", False)):
+        saved = {str(name).split(".")[-1] for name in (modules_to_save or [])}
+        if {"embed_tokens", "lm_head"} & saved:
+            ensure_weight_tying = True
+            print(
+                "LoRA ensure_weight_tying auto-enabled for tied embedding/lm_head adapter modules.",
+                flush=True,
+            )
+    if ensure_weight_tying:
+        try:
+            if "ensure_weight_tying" in inspect.signature(LoraConfig.__init__).parameters:
+                lora_kwargs["ensure_weight_tying"] = True
+            else:
+                print(
+                    "LoRA ensure_weight_tying requested but unsupported by installed PEFT; continuing without it.",
+                    flush=True,
+                )
+        except Exception:
+            pass
 
     def _apply_with_config(config_kwargs, *, fallback=False):
         cfg = LoraConfig(**config_kwargs)
@@ -2442,24 +2627,7 @@ def _apply_lora_if_enabled(model, args):
 
     lora_config = _apply_with_config(lora_kwargs)
 
-    if not hasattr(model, "prepare_inputs_for_generation"):
-        def _dream_prepare_inputs_for_generation(self, input_ids, past_key_values=None, attention_mask=None, **kwargs):
-            prepared = {"input_ids": input_ids}
-            if past_key_values is not None:
-                prepared["past_key_values"] = past_key_values
-            if attention_mask is not None:
-                attn = attention_mask
-                if isinstance(attn, torch.Tensor) and attn.dim() == 2:
-                    attn_bool = attn.to(torch.bool)
-                    attn = torch.logical_and(
-                        attn_bool.unsqueeze(1).unsqueeze(-2),
-                        attn_bool.unsqueeze(1).unsqueeze(-1),
-                    )
-                prepared["attention_mask"] = attn
-            prepared.update(kwargs)
-            return prepared
-
-        model.prepare_inputs_for_generation = types.MethodType(_dream_prepare_inputs_for_generation, model)
+    _ensure_prepare_inputs_for_generation_compat(model)
 
     try:
         model = get_peft_model(model, lora_config)
@@ -2707,7 +2875,7 @@ def _load_model_and_tokenizer(args, model_id: str):
         args.is_causal_lm = not is_encdec
         model_type_name = str(getattr(base_cfg, "model_type", "") or "").lower()
         is_coda = is_coda or (model_type_name == "coda")
-        is_dream = is_dream or (model_type_name == "dream")
+        is_dream = is_dream or (model_type_name in {"dream", "llada", "illada"})
     except Exception as e:
         print(f"AutoConfig load failed ({model_load_path}): {e}", flush=True)
 
@@ -2887,13 +3055,21 @@ def _load_model_and_tokenizer(args, model_id: str):
         try:
             from peft import PeftModel  # type: ignore
             from peft.utils.other import _set_trainable  # type: ignore
+            try:
+                from .t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model
+            except Exception:  # pragma: no cover - script mode fallback
+                from t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model  # type: ignore
 
             is_trainable = bool(getattr(args, "use_lora", False))
             requested_modules_to_save = _normalize_lora_list(getattr(args, "lora_modules_to_save", None)) or []
-            with suppress_hf_progress_bars():
+            _ensure_prepare_inputs_for_generation_compat(model)
+            with suppress_hf_progress_bars(), t5gemma2_lora_adapter_namespace_for_model(
+                model,
+                adapter_path,
+            ) as adapter_load_path:
                 model = PeftModel.from_pretrained(
                     model,
-                    adapter_path,
+                    adapter_load_path,
                     is_trainable=is_trainable,
                 )
             if requested_modules_to_save:
@@ -3030,6 +3206,17 @@ def _load_model_and_tokenizer(args, model_id: str):
                 _retie_embeddings(model)
         except Exception as resize_err:
             print(f"Token embedding resize warn: {resize_err}", flush=True)
+
+    mask_token = general_settings.get("mask_token")
+    if mask_token and getattr(tok, "mask_token_id", None) is None:
+        try:
+            tok.mask_token = str(mask_token)
+            print(f"Set tokenizer mask_token={tok.mask_token!r} id={tok.mask_token_id}", flush=True)
+        except Exception as mask_err:
+            print(f"Tokenizer mask_token set warn: {mask_err}", flush=True)
+    if label_tok is not tok and mask_token and getattr(label_tok, "mask_token_id", None) is None:
+        with suppress(Exception):
+            label_tok.mask_token = str(mask_token)
 
     # Causal LM padding defaults
     if args.is_causal_lm and not getattr(args, "is_coda_model", False) and tok.pad_token is None:
@@ -3945,11 +4132,20 @@ def _prep_coda(args, tokenizer):
 def _prep_dream(args, tokenizer):
     def fn(ex):
         prompts, targets = ex["prompt"], ex["correct_answer"]
+        settings = getattr(args, "dream_train_config", {}) or {}
+        mask_full_sequence = _cli_bool(
+            settings.get(
+                "mask_full_sequence",
+                settings.get("loss_on_prompt", False),
+            )
+        )
         return build_dream_training_features(
             prompts,
             targets,
             tokenizer,
             max_length=args.max_length,
+            append_eos=_cli_bool(settings.get("append_eos", False)),
+            mask_full_sequence=mask_full_sequence,
         )
 
     return fn
@@ -4775,6 +4971,28 @@ def _count_supervised_label_tokens(labels: Any) -> int:
         return 0
 
 
+def _count_positive_mask_tokens(mask: Any) -> int:
+    if mask is None:
+        return 0
+    try:
+        if isinstance(mask, torch.Tensor):
+            return int(mask.to(torch.bool).sum().item())
+    except Exception:
+        pass
+    if isinstance(mask, (list, tuple)):
+        total = 0
+        for item in mask:
+            if isinstance(item, (list, tuple)):
+                total += sum(1 for value in item if bool(value))
+            else:
+                total += 1 if bool(item) else 0
+        return int(total)
+    try:
+        return int(sum(1 for value in mask if bool(value)))
+    except Exception:
+        return 0
+
+
 def _validate_causal_label_health(token_ds, args, *, split_name: str) -> None:
     if token_ds is None or "labels" not in getattr(token_ds, "column_names", []):
         raise RuntimeError(f"Causal LM {split_name} preprocessing produced no labels column.")
@@ -4803,6 +5021,39 @@ def _validate_causal_label_health(token_ds, args, *, split_name: str) -> None:
     if row_count > 0 and first_positive is None:
         raise RuntimeError(
             "Causal LM preprocessing produced zero supervised label tokens "
+            f"for {split_name} split (prompt_style={prompt_style}, "
+            f"model_path={getattr(args, 'model_path', '')})."
+        )
+
+
+def _validate_dream_label_health(token_ds, args, *, split_name: str) -> None:
+    if token_ds is None or "loss_mask" not in getattr(token_ds, "column_names", []):
+        raise RuntimeError(f"Dream diffusion {split_name} preprocessing produced no loss_mask column.")
+    row_count = len(token_ds)
+    first_positive: int | None = None
+    scanned = 0
+    supervised_in_preview = 0
+    preview_rows = min(row_count, 32)
+    for idx in range(row_count):
+        loss_mask = token_ds[idx].get("loss_mask")
+        supervised = _count_positive_mask_tokens(loss_mask)
+        scanned += 1
+        if idx < preview_rows:
+            supervised_in_preview += supervised
+        if supervised > 0:
+            first_positive = idx
+            break
+    prompt_style = str(getattr(args, "prompt_style", "") or "legacy")
+    print(
+        f"[Dream label check][{split_name}] rows={row_count} "
+        f"preview_rows={preview_rows} preview_loss_mask_tokens={supervised_in_preview} "
+        f"first_supervised_row={first_positive if first_positive is not None else 'none'} "
+        f"prompt_style={prompt_style}",
+        flush=True,
+    )
+    if row_count > 0 and first_positive is None:
+        raise RuntimeError(
+            "Dream diffusion preprocessing produced zero supervised loss-mask tokens "
             f"for {split_name} split (prompt_style={prompt_style}, "
             f"model_path={getattr(args, 'model_path', '')})."
         )
@@ -5309,6 +5560,9 @@ def main():
     p.add_argument("--dataloader_num_workers", type=int, default=0)
     p.add_argument("--ttt_grouped_batching", action="store_true")
     p.add_argument("--ttt_group_chunks_adjacent", action="store_true")
+    p.add_argument("--ttt_cohort_batching", action="store_true")
+    p.add_argument("--ttt_cohort_tasks", type=int, default=4)
+    p.add_argument("--ttt_examples_per_group_per_batch", type=int, default=2)
     p.add_argument("--use_bf16", action="store_true")
     p.add_argument("--use_fp16", action="store_true")
     p.add_argument("--save_adapter_only", action="store_true")
@@ -5417,6 +5671,7 @@ def main():
     p.add_argument("--lora_rank_pattern", type=str, default=None)
     p.add_argument("--lora_scaling", type=float, default=None)
     p.add_argument("--lora_use_dora", action="store_true")
+    p.add_argument("--lora_ensure_weight_tying", action="store_true")
     p.add_argument("--lora_skip_kbit_prepare", action="store_true")
     p.add_argument("--lora_layers_to_transform", action="append", default=None)
     p.add_argument("--lora_layers_pattern", type=str, default=None)
@@ -5591,13 +5846,20 @@ def main():
             if eval_ds is None
             else eval_ds.map(preprocess, desc="Preprocess Eval", **map_kwargs)
         )
-        if args.is_causal_lm:
+        if getattr(args, "is_dream_model", False):
+            _validate_dream_label_health(token_train, args, split_name="train")
+            if token_eval is not None:
+                _validate_dream_label_health(token_eval, args, split_name="eval")
+        elif args.is_causal_lm:
             _validate_causal_label_health(token_train, args, split_name="train")
             if token_eval is not None:
                 _validate_causal_label_health(token_eval, args, split_name="eval")
         train_metadata_summary = _summarize_training_metadata(token_train)
         ttt_group_keys: list[str] | None = None
-        if bool(getattr(args, "ttt_grouped_batching", False)) and "ttt_group_key" in token_train.column_names:
+        grouped_or_cohort = bool(getattr(args, "ttt_grouped_batching", False)) or bool(
+            getattr(args, "ttt_cohort_batching", False)
+        )
+        if grouped_or_cohort and "ttt_group_key" in token_train.column_names:
             try:
                 ttt_group_keys = [str(key or "") for key in token_train["ttt_group_key"]]
             except Exception as group_key_err:
@@ -6280,6 +6542,9 @@ def main():
                     trm_lr_mult=args.trm_lr_mult,
                     ttt_grouped_batching=args.ttt_grouped_batching,
                     ttt_group_chunks_adjacent=args.ttt_group_chunks_adjacent,
+                    ttt_cohort_batching=args.ttt_cohort_batching,
+                    ttt_cohort_tasks=args.ttt_cohort_tasks,
+                    ttt_examples_per_group_per_batch=args.ttt_examples_per_group_per_batch,
                     ttt_group_keys=ttt_group_keys,
                     processing_class=tokenizer if _SEQ2SEQ_TRAINER_SUPPORTS_PROCESSING else None,
                 )

@@ -141,6 +141,35 @@ def _single_process_cuda_visible_devices(
     return "0"
 
 
+def _truthy(value: Any, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in {"1", "true", "yes", "on", "enabled"}:
+        return True
+    if text in {"0", "false", "no", "off", "disabled"}:
+        return False
+    return default
+
+
+def _use_accelerate_launcher_for_training(num_processes: int, train_args: dict[str, Any] | None = None) -> bool:
+    """Return whether training should go through ``accelerate launch``.
+
+    The Kaggle L4x4 Giotto path already parallelizes across tasks with one
+    process per GPU. For that path, each task-local TTT run should be a plain
+    one-GPU subprocess. Letting ``accelerate launch`` handle a one-process run
+    can pick up a user/default Accelerate config and accidentally enable FSDP.
+    """
+    if int(num_processes or 1) != 1:
+        return True
+    train_args = dict(train_args or {})
+    if "use_accelerate_for_single_process" in train_args:
+        return _truthy(train_args.get("use_accelerate_for_single_process"), False)
+    return _truthy(os.environ.get("ARC_USE_ACCELERATE_FOR_SINGLE_PROCESS_TRAINING"), False)
+
+
 def _unique_train_data_disk_path(reload_path: str, train_args: dict[str, Any] | None = None) -> str:
     """Return a per-training-call dataset path safe for parallel local workers."""
     train_args = dict(train_args or {})
@@ -508,33 +537,46 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         metrics_path = str(metrics_path)
 
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "training_worker.py")
-    cmd = [
-        sys.executable,
-        "-m",
-        "accelerate.commands.launch",
+    use_accelerate_launcher = _use_accelerate_launcher_for_training(int(num_procs or 1), train_args)
+    worker_cmd = [
+        script,
+        "--model_path",
+        model_path,
+        "--train_data_path",
+        train_data_disk_path,
+        "--reload_path",
+        reload_path,
     ]
-    cmd.extend(
-        [
-        "--num_processes",
-        str(num_procs),
-        "--num_machines",
-        "1",
-        "--machine_rank",
-        "0",
-        "--dynamo_backend",
-        "no",
+    if use_accelerate_launcher:
+        cmd = [
+            sys.executable,
+            "-m",
+            "accelerate.commands.launch",
         ]
-    )
+        if int(num_procs or 1) > 1:
+            cmd.append("--multi_gpu")
+        cmd.extend(
+            [
+                "--num_processes",
+                str(num_procs),
+                "--num_machines",
+                "1",
+                "--machine_rank",
+                "0",
+                "--dynamo_backend",
+                "no",
+            ]
+        )
 
-    if train_args.get("use_mixed_precision"):
-        mp_setting = "bf16" if (train_args.get("use_bf16") or torch.cuda.is_bf16_supported()) else "fp16"
+        if train_args.get("use_mixed_precision"):
+            mp_setting = "bf16" if (train_args.get("use_bf16") or torch.cuda.is_bf16_supported()) else "fp16"
+        else:
+            mp_setting = "no"
+        cmd.extend(["--mixed_precision", mp_setting])
+        cmd.extend(worker_cmd)
     else:
-        mp_setting = "no"
-    cmd.extend(["--mixed_precision", mp_setting])
-
-    cmd.extend(
-        [script, "--model_path", model_path, "--train_data_path", train_data_disk_path, "--reload_path", reload_path]
-    )
+        _training_log("Using direct single-process training worker (accelerate/FSDP launcher disabled).")
+        cmd = [sys.executable, *worker_cmd]
 
     bool_keys = [
         "use_gradient_checkpointing",
@@ -551,6 +593,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "left_truncation",
         "ttt_grouped_batching",
         "ttt_group_chunks_adjacent",
+        "ttt_cohort_batching",
         "is_causal_lm",
         "add_gradient_noise",
         "latent_mixup_enabled",
@@ -562,6 +605,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "pretraining",
         "use_lora",
         "lora_use_dora",
+        "lora_ensure_weight_tying",
         "lora_skip_kbit_prepare",
     ]
     for key in bool_keys:
@@ -608,6 +652,8 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "swp_scale",
         "swp_step_interval",
         "dpo_beta",
+        "ttt_cohort_tasks",
+        "ttt_examples_per_group_per_batch",
         "label_smoothing",
         "loss_variant",
         "focal_gamma",
@@ -674,6 +720,9 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
             "NCCL_DEBUG": "INFO",
             "PYTHONUNBUFFERED": "1",
             "TORCH_DISTRIBUTED_DEBUG": "DETAIL",
+            "ACCELERATE_USE_FSDP": "false",
+            "ACCELERATE_USE_DEEPSPEED": "false",
+            "ACCELERATE_USE_MEGATRON_LM": "false",
             # Prevent SIGBUS on NFS by disabling memory mapping
             "HF_DATASETS_DISABLE_MEMORY_MAPPING": "1",
             # Use copy instead of memory mapping for shared memory
@@ -691,6 +740,9 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
     env["PYTHONPATH"] = os.pathsep.join(deduped_pythonpath)
     if forced_visible_devices is not None:
         env["CUDA_VISIBLE_DEVICES"] = forced_visible_devices
+    if not use_accelerate_launcher:
+        for rank_env in ("RANK", "LOCAL_RANK", "WORLD_SIZE", "LOCAL_WORLD_SIZE", "MASTER_ADDR", "MASTER_PORT"):
+            env.pop(rank_env, None)
 
     process = None
     metrics_data: dict[str, Any] | None = None
