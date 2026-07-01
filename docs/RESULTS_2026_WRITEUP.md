@@ -3521,10 +3521,12 @@ context, left truncation, batch 1 / grad accumulation 2 for TTT, and generation
 batch 50. Scores below are the report's challenge-score fractions, not integer
 task counts. Pixel accuracy is the report's best-pixel accuracy at the selected
 top-1/top-2 candidates. The table keeps notable reruns and path variants. The
-chart/CSV artifacts below use the latest completed run per checkpoint.
+chart/CSV artifacts below use the latest completed run per checkpoint. The
+`787,500` row is a smaller-budget `TTT=128` rerun and is not directly
+same-budget-comparable with the default `TTT=500` rows.
 
-Chart artifacts generated on 2026-06-28 and refreshed through `chunk_0055` /
-`687,500` pretraining steps on 2026-06-29:
+Chart artifacts generated on 2026-06-28 and refreshed through `chunk_0063` /
+`787,500` pretraining steps on 2026-06-30:
 
 - Parsed latest-run CSV:
   `docs/t5gemma2_longmix_arc2_holdout30_checkpoint_evals_20260628.csv`
@@ -3596,39 +3598,41 @@ support-pack and chunk31+ (`387,500` and later) was restarted with
 | 662,500 | support-pack + safe crop | 0.0778 | 0.0778 | 0.1722 | 0.862 | 0.871 | 3.19h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0662500_1782731663_20260629_061423.json` |
 | 675,000 | support-pack + safe crop | 0.0167 | 0.0667 | 0.1389 | 0.832 | 0.864 | 3.28h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0675000_1782743440_20260629_093040.json` |
 | 687,500 | support-pack + safe crop | 0.0889 | 0.0889 | 0.1222 | 0.856 | 0.882 | 3.31h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0687500_1782755507_20260629_125147.json` |
+| 725,000 | support-pack + safe crop | 0.0611 | 0.0778 | 0.1778 | 0.835 | 0.852 | 3.33h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0725000_1782784859_20260629_210100.json` |
+| 737,500 | support-pack + safe crop | 0.0444 | 0.0556 | 0.1333 | 0.812 | 0.851 | 3.32h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0737500_1782796945_20260630_002225.json` |
+| 762,500 | support-pack + safe crop | 0.0778 | 0.0778 | 0.1222 | 0.840 | 0.862 | 3.31h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0762500_1782816059_20260630_054059.json` |
+| 787,500 | support-pack + safe crop, TTT128 | 0.0611 | 0.1111 | 0.1444 | 0.842 | 0.868 | 1.46h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0787500_1782859286_20260630_174126.json` |
 
 Read so far:
 
-- Exact-match progress is noisy rather than monotonic. The best top-2 row in
-  this standard/support-pack TTT/AIRV series remains the 200k standard eval
-  (`0.1056`). The strongest late-curve rows are 600k support-pack and 637.5k
-  support-pack + safe crop at `0.1000` top-2. The latest completed row, 687.5k
-  with safe crop, is `0.0889` top-1/top-2. The best top-1 row is now 687.5k
-  safe crop (`0.0889`), and the best top-max rows are tied between 425k
-  support-pack, 612.5k safe crop, and 625k safe crop (`0.1833`).
+- Exact-match progress is noisy rather than monotonic. If mixed TTT budgets are
+  allowed, the `787,500` TTT128 rerun is the best top-2 row so far (`0.1111`).
+  Because it used only 128 TTT items, the best same-budget default row remains
+  the 200k standard eval (`0.1056`). The strongest late same-budget rows are
+  600k support-pack and 637.5k support-pack + safe crop at `0.1000` top-2.
+  The best top-1 row remains 687.5k safe crop (`0.0889`), and the best top-max
+  rows are tied between 425k support-pack, 612.5k safe crop, and 625k safe crop
+  (`0.1833`).
 - A submission using the 425k support-pack checkpoint scored `8.33` on the
   ARC-AGI-2 semi-public (private) eval. This external result is directionally
   consistent with the holdout table in the sense that 425k had one of the
   strongest top-max rows, but it did not have the best holdout top-1/top-2
   ranking.
-- Among matched support-pack/safe-crop evals, the strongest top-2 rows are 600k
-  and 637.5k at `0.1000`, followed by 300k, 337.5k, 587.5k, and 612.5k at
-  `0.0944`, then 687.5k at `0.0889`. The support-pack path has still not
-  beaten the 200k standard row, but the resumed 575k through 687.5k sequence is
-  the strongest late-curve ranking signal so far.
+- Among matched support-pack/safe-crop evals, the strongest top-2 rows are the
+  787.5k TTT128 rerun at `0.1111`, then 600k and 637.5k at `0.1000`, followed
+  by 300k, 337.5k, 587.5k, and 612.5k at `0.0944`. The 787.5k top-2 solved
+  task IDs are `7666fa5d` and `7b0280bc`; top-max adds `36a08778`.
 - The 450k and 462.5k support-pack rows did not improve the curve, but the
   later 575k through 612.5k rows recovered. This argues against reading the
   450k/462.5k dip as a permanent degradation from longer pretraining.
 - Pixel accuracy improved relative to the earliest checkpoints but also is not
   monotonic. The best pixel@1 row is now 662.5k safe crop (`0.862`), and the
-  best pixel@2 row is 687.5k safe crop (`0.882`). Those are high-pixel rows
-  with weaker exact ranking than the 200k top-2 row, so pixel quality and exact
-  candidate selection are still partially decoupled.
-- Eval loss continued to improve at the end of the measured curve: 600k has the
-  lowest recorded eval loss (`0.08756`). The safe-crop evals from 612.5k onward
-  did not record separate eval-loss measurements. The exact-score curve does
-  not track loss directly, so checkpoint selection should keep using actual
-  TTT/AIRV evals rather than loss alone.
+  best pixel@2 row is 687.5k safe crop (`0.882`). The 787.5k TTT128 row has
+  solid pixel@2 (`0.868`) but does not beat the 687.5k pixel row.
+- Eval loss still does not track exact score directly. The lowest recorded eval
+  loss remains 600k (`0.08756`); the new late rows recorded `0.09173` at 725k,
+  `0.09592` at 737.5k, `0.09241` at 762.5k, and `0.09071` at 787.5k. Checkpoint
+  selection should keep using actual TTT/AIRV evals rather than loss alone.
 - The long-mix curve has not yet produced a clear ARC2 breakthrough. It is
   producing high pixel-quality candidates and occasional exact hits, but top-2
   exact score remains low enough that inference/reranking changes should be
@@ -3637,9 +3641,10 @@ Read so far:
   support-pack plus safe crop. The later standard reruns gave one decent top-1
   row at 375k (`0.0667`) and one good top-max row at 350k (`0.1667`), but they
   ranked worse in top-2 than the immediately preceding support-pack rows. As of
-  2026-06-29, chunk56 / 700k is the next local eval in progress.
+  2026-06-30, the latest completed local checkpoint eval is chunk63 / 787.5k,
+  with the TTT128 caveat above.
 
-Operational update on 2026-06-28/29:
+Operational update on 2026-06-28 to 2026-06-30:
 
 - iLLaDA hard10 inference was stopped because generation was too slow and the
   first outputs were not promising enough to block the checkpoint-eval queue.
@@ -3659,16 +3664,17 @@ Operational update on 2026-06-28/29:
 - Local checkpoint evals resumed from Lambda checkpoints. Chunk36/450k and
   chunk37/462.5k completed. Chunk38/475k was later interrupted after TTT and
   before a completed score so we could skip ahead. Chunks 39 through 45 are
-  deferred for now; chunk46/575k through chunk55/687.5k have completed.
-  Chunk56/700k is running locally and has no completed normal TTT/AIRV score
-  yet.
+  deferred for now; chunk46/575k through chunk55/687.5k completed, and later
+  completed rows are chunk58/725k, chunk59/737.5k, chunk61/762.5k, and the
+  chunk63/787.5k TTT128 rerun.
 - The safe uniform row/column crop feature was implemented and enabled in the
   checkpoint eval launcher after chunk48. Therefore the completed rows through
   600k do not include that feature; chunk49 is the first completed normal
   checkpoint eval to test it. It has not beaten the 200k top-2 row, but 637.5k
   tied the late-curve best top-2 (`0.1000`), 612.5k and 625k tied the best
   observed top-max (`0.1833`), and 687.5k set the current best pixel@2
-  (`0.882`).
+  (`0.882`). The smaller-budget chunk63 TTT128 rerun reached the best observed
+  top-2 score (`0.1111`) but should be treated separately from the TTT500 rows.
 - The Lambda checkpoint watcher previously treated any run-log JSON as a
   completed eval, including stale `status=running` snapshots with empty
   `scoring_results`. `scripts/watch_lambda_t5gemma_longmix_chunks.sh` now
@@ -3679,6 +3685,10 @@ Operational update on 2026-06-28/29:
 - Normal long-mix pretraining was resumed from `chunk_0050` / 5M examples toward
   a 15M-example target on a GH200. The local watcher for that continuation is
   download-only, so it pulls new chunks without queueing checkpoint evals.
+- The latest evaluated T5Gemma2 1B/1B adapter, `chunk_0063` / step `787,500`,
+  was uploaded as a private Kaggle dataset:
+  `jcole75/t5gemma2-1b-longmix-step787500`. It contains the adapter files only
+  and should be mounted with the matching reduced-vocabulary base model.
 
 ### T5Gemma2 1B Giotto-style eval on ARC2 holdout30, 2026-06-27 to 2026-06-29
 
@@ -3775,3 +3785,38 @@ Submission/tuning update, 2026-06-29:
   to per-run sidecar directories; and the Giotto sidecar reranker recursively
   merges repeated task keys so a policy grid can evaluate pooled candidates
   from multiple TTT/inference passes.
+
+Colab cross-validation update, 2026-06-30:
+
+- Colab A100 cross-validation was made restartable with a packaged source tar,
+  checkpoint/holdout asset tar, required-file validation for
+  `chunk_0050/adapter_config.json`, and a one-minute heartbeat during the long
+  Giotto shell sweep. Commit `f09d7e1` contains the Colab runner hardening.
+- Completed slice: `7666fa5d,7b0280bc,b6f77b65` (5 loaded test-item tasks, 3
+  challenge-scored parents).
+
+| Colab case | Duration | Top-1 | Top-2 | Top-max | Pixel@2 | Top-2 solved |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `baseline_current` | 769.8s | 0.000 | 0.333 | 0.444 | 0.927 | `7666fa5d` |
+| `ttt192_current` | 717.3s | 0.000 | 0.333 | 0.333 | 0.935 | `7666fa5d` |
+| `ttt192_scoring_identity` | 685.5s | 0.000 | 0.000 | 0.333 | 0.921 | none |
+
+Read:
+
+- Do not disable D4 scoring. `ttt192_scoring_identity` still had a correct
+  `7666fa5d` candidate in top-max, but lost it from top-2. That is exactly the
+  failure mode we do not want for submission scoring.
+- Reducing TTT max items from 256 to 192 while keeping D4 scoring preserved the
+  top-2 solve on this slice and saved about `52.5s` of run-body time (`6.8%`).
+  Pixel@2 improved, but top-max fell from `0.444` to `0.333`; treat this as a
+  promising speed knob, not a proven replacement for the submission default.
+- Colab session reliability was poor: a second three-parent slice
+  (`78332cb0,16b78196,16de56c4`) and a follow-up `ttt128_current` run were
+  culled before writing artifacts. The heartbeat prevents silent-cell pruning
+  but does not prevent Colab session eviction. Further cross-validation should
+  run one case per fresh session, or on Kaggle/Lambda if we need uninterrupted
+  sweeps.
+- Current recommendation: keep the existing submission baseline if score safety
+  is the priority. If we need a small runtime cut for breathing room, test
+  `T5GEMMA2_1B_GIOTTO_TTT_MAX_ITEMS=192` with D4 scoring still enabled on a
+  full hard-11 or Kaggle public run before making it the default.
