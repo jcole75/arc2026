@@ -3786,37 +3786,55 @@ Submission/tuning update, 2026-06-29:
   merges repeated task keys so a policy grid can evaluate pooled candidates
   from multiple TTT/inference passes.
 
-Colab cross-validation update, 2026-06-30:
+Colab cross-validation update, 2026-06-30 / 2026-07-01:
 
 - Colab A100 cross-validation was made restartable with a packaged source tar,
   checkpoint/holdout asset tar, required-file validation for
   `chunk_0050/adapter_config.json`, and a one-minute heartbeat during the long
   Giotto shell sweep. Commit `f09d7e1` contains the Colab runner hardening.
-- Completed slice: `7666fa5d,7b0280bc,b6f77b65` (5 loaded test-item tasks, 3
-  challenge-scored parents).
+- Completed slices:
+  - `7666fa5d,7b0280bc,b6f77b65` (5 loaded test-item tasks, 3
+    challenge-scored parents).
+  - `78332cb0,16b78196,16de56c4` (5 loaded test-item tasks, 3
+    challenge-scored parents).
 
-| Colab case | Duration | Top-1 | Top-2 | Top-max | Pixel@2 | Top-2 solved |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `baseline_current` | 769.8s | 0.000 | 0.333 | 0.444 | 0.927 | `7666fa5d` |
-| `ttt192_current` | 717.3s | 0.000 | 0.333 | 0.333 | 0.935 | `7666fa5d` |
-| `ttt192_scoring_identity` | 685.5s | 0.000 | 0.000 | 0.333 | 0.921 | none |
+Per-slice results:
+
+| Slice | Colab case | Duration | Top-1 | Top-2 | Top-max | Pixel@2 | Top-2 solved |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `7666fa5d,7b0280bc,b6f77b65` | `baseline_current` | 769.8s | 0.000 | 0.333 | 0.444 | 0.927 | `7666fa5d` |
+| `7666fa5d,7b0280bc,b6f77b65` | `ttt192_current` | 717.3s | 0.000 | 0.333 | 0.333 | 0.935 | `7666fa5d` |
+| `7666fa5d,7b0280bc,b6f77b65` | `ttt192_scoring_identity` | 685.5s | 0.000 | 0.000 | 0.333 | 0.921 | none |
+| `78332cb0,16b78196,16de56c4` | `baseline_current` | 738.0s | 0.000 | 0.167 | 0.167 | 0.886 | fractional multi-output credit only |
+| `78332cb0,16b78196,16de56c4` | `ttt192_current` | 712.4s | 0.167 | 0.167 | 0.167 | 0.894 | fractional multi-output credit only |
+
+Weighted aggregate over the two completed baseline-vs-`ttt192_current` slices
+(6 challenge-scored parents, 10 loaded test-item tasks):
+
+| Colab case | Runs | Duration | Top-1 | Top-2 | Top-max | Pixel@2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline_current` | 2 | 1507.9s | 0.000 | 0.250 | 0.306 | 0.907 |
+| `ttt192_current` | 2 | 1429.7s | 0.083 | 0.250 | 0.250 | 0.915 |
 
 Read:
 
 - Do not disable D4 scoring. `ttt192_scoring_identity` still had a correct
   `7666fa5d` candidate in top-max, but lost it from top-2. That is exactly the
   failure mode we do not want for submission scoring.
-- Reducing TTT max items from 256 to 192 while keeping D4 scoring preserved the
-  top-2 solve on this slice and saved about `52.5s` of run-body time (`6.8%`).
-  Pixel@2 improved, but top-max fell from `0.444` to `0.333`; treat this as a
-  promising speed knob, not a proven replacement for the submission default.
-- Colab session reliability was poor: a second three-parent slice
-  (`78332cb0,16b78196,16de56c4`) and a follow-up `ttt128_current` run were
-  culled before writing artifacts. The heartbeat prevents silent-cell pruning
-  but does not prevent Colab session eviction. Further cross-validation should
-  run one case per fresh session, or on Kaggle/Lambda if we need uninterrupted
-  sweeps.
-- Current recommendation: keep the existing submission baseline if score safety
-  is the priority. If we need a small runtime cut for breathing room, test
-  `T5GEMMA2_1B_GIOTTO_TTT_MAX_ITEMS=192` with D4 scoring still enabled on a
-  full hard-11 or Kaggle public run before making it the default.
+- Reducing TTT max items from 256 to 192 while keeping D4 scoring tied baseline
+  top-2 on both completed slices, improved weighted pixel@2 from `0.907` to
+  `0.915`, and saved `78.1s` of run-body time across two runs (`5.2%`). It also
+  reduced weighted top-max from `0.306` to `0.250`, so the tradeoff is better
+  speed and pixel quality but a narrower candidate safety net.
+- Colab session reliability remains imperfect. Running one case per fresh A100
+  session was reliable for the two completed slices; reusing a session for a
+  follow-up `ttt128_current` run was culled before writing artifacts. The
+  heartbeat prevents silent-cell pruning but does not prevent Colab session
+  eviction. Further cross-validation should keep using fresh one-case sessions
+  or move to Kaggle/Lambda for uninterrupted sweeps.
+- Current recommendation: keep D4 scoring enabled. If we need a small runtime
+  cut for submission breathing room, `T5GEMMA2_1B_GIOTTO_TTT_MAX_ITEMS=192` is
+  now the best-supported candidate. It should still be verified on hard-11 or a
+  Kaggle public run before replacing the current baseline default, because the
+  aggregate top-max drop means it may leave fewer correct candidates for a later
+  reranker/policy grid.
