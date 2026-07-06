@@ -98,6 +98,8 @@ max_input_length=$MAX_INPUT_LENGTH
 base_pretrain_seed=$BASE_PRETRAIN_SEED
 pretrain_seed_stride=$PRETRAIN_SEED_STRIDE
 pretrain_wandb_run_id=$PRETRAIN_WANDB_RUN_ID
+long_pretrain_snake_fraction=${LONG_PRETRAIN_SNAKE_FRACTION:-0.10}
+long_pretrain_use_swp=false
 run_chunk_evals=$RUN_CHUNK_EVALS
 eval_every_steps=$EVAL_EVERY_STEPS
 EOF
@@ -187,6 +189,10 @@ for ((chunk=completed_chunks + 1; chunk<=total_chunks; chunk++)); do
   LONG_PRETRAIN_MAX_INPUT_LENGTH="$MAX_INPUT_LENGTH" \
   LONG_PRETRAIN_WARMUP_RATIO="${LONG_PRETRAIN_WARMUP_RATIO:-0.03}" \
   LONG_PRETRAIN_LR_SCHEDULER_TYPE="${LONG_PRETRAIN_LR_SCHEDULER_TYPE:-linear}" \
+  LONG_PRETRAIN_USE_SWP=false \
+  LONG_PRETRAIN_SWP_SCALE=0.0 \
+  LONG_PRETRAIN_SWP_APPLY_AT_START=false \
+  LONG_PRETRAIN_SNAKE_FRACTION="${LONG_PRETRAIN_SNAKE_FRACTION:-0.10}" \
   LONG_EVAL_MAX_INPUT_LENGTH="$MAX_INPUT_LENGTH" \
   LONG_SAVE_STEPS="$this_save_steps" \
   SAVE_TOTAL_LIMIT="${SAVE_TOTAL_LIMIT:-2}" \

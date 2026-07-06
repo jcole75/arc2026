@@ -284,6 +284,9 @@ PYTHONPATH={shlex.quote(args.repo)}:${{PYTHONPATH:-}} $NEMO_PY \\
   --min-lr {args.min_lr} \\
   --warmup-init-lr {args.warmup_init_lr} \\
   --warmup-steps {args.warmup_steps} \\
+  --lr-decay-style {shlex.quote(args.lr_decay_style)} \\
+  --weight-decay {args.weight_decay} \\
+  --clip-grad {args.clip_grad} \\
   --max-steps {args.max_steps} \\
   --save-period {args.save_period} \\
   --val-period {args.val_period} \\
@@ -299,9 +302,12 @@ def cmd_start(args: argparse.Namespace) -> None:
     paths = _remote_paths(state)
     for key, value in paths.items():
         setattr(args, key if key != "base" else "remote_base", value)
+    if getattr(args, "run_name", None):
+        args.run = f"{paths['base']}/runs/{args.run_name}"
     if getattr(args, "mix_rows", 0) and args.mix_rows > 0:
         args.mix = f"{paths['data']}/work/nvarc_t5mix_rows{args.mix_rows}"
-        args.run = f"{paths['base']}/runs/nvarc_qwen3_4b_smoke_rows{args.mix_rows}"
+        if not getattr(args, "run_name", None):
+            args.run = f"{paths['base']}/runs/nvarc_qwen3_4b_smoke_rows{args.mix_rows}"
     script = _start_script(args, "check" if args.check_data else "train")
     log_path = f"{args.run}/logs/{args.session}.log"
     wrapped_script = f"""
@@ -363,6 +369,9 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--min-lr", type=float, default=1e-7)
     start.add_argument("--warmup-init-lr", type=float, default=1e-6)
     start.add_argument("--warmup-steps", type=int, default=1)
+    start.add_argument("--lr-decay-style", default="linear", choices=["linear", "cosine", "constant"])
+    start.add_argument("--weight-decay", type=float, default=0.1)
+    start.add_argument("--clip-grad", type=float, default=0.5)
     start.add_argument("--max-steps", type=int, default=2)
     start.add_argument("--save-period", type=int, default=100)
     start.add_argument("--val-period", type=int, default=1)
@@ -370,6 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--train-max-rows", default="4096")
     start.add_argument("--val-max-rows", default="128")
     start.add_argument("--mix-rows", type=int, default=4096)
+    start.add_argument("--run-name", default=None)
     start.add_argument("--wandb-name", default="nvarc_qwen4b_nemo_smoke")
     start.set_defaults(func=cmd_start)
 
@@ -383,6 +393,9 @@ def build_parser() -> argparse.ArgumentParser:
     full.add_argument("--min-lr", type=float, default=1e-7)
     full.add_argument("--warmup-init-lr", type=float, default=1e-6)
     full.add_argument("--warmup-steps", type=int, default=200)
+    full.add_argument("--lr-decay-style", default="linear", choices=["linear", "cosine", "constant"])
+    full.add_argument("--weight-decay", type=float, default=0.1)
+    full.add_argument("--clip-grad", type=float, default=0.5)
     full.add_argument("--max-steps", type=int, default=100_000)
     full.add_argument("--save-period", type=int, default=500)
     full.add_argument("--val-period", type=int, default=200)
@@ -390,6 +403,7 @@ def build_parser() -> argparse.ArgumentParser:
     full.add_argument("--train-max-rows", default="null")
     full.add_argument("--val-max-rows", default="null")
     full.add_argument("--mix-rows", type=int, default=0)
+    full.add_argument("--run-name", default=None)
     full.add_argument("--wandb-name", default="nvarc_qwen4b_brokenorig_t5mix10_full")
     full.set_defaults(func=cmd_start, check_data=False)
 
