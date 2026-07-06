@@ -1139,7 +1139,7 @@ def visualize_sorted_tasks_by_pixel_accuracy(
     scoring_results: dict, data_path: str, submission_path: str, top_n: int = 10, run_log_data: dict | None = None
 ):
     """
-    Save (or display) top-N task visuals sorted by attempted status first,
+    Generate the scoring report for top-N tasks sorted by attempted status first,
     exact score second, then pixel acc.
     """
     if "error" in scoring_results:
@@ -1152,16 +1152,43 @@ def visualize_sorted_tasks_by_pixel_accuracy(
     )
     try:
         os.makedirs(plot_output_dir, exist_ok=True)
-        print(f"\n🖼️ Saving task visualizations to: {os.path.abspath(plot_output_dir)}")
-        for stale_png in Path(plot_output_dir).glob("rank_*_task_*.png"):
-            try:
-                stale_png.unlink()
-            except OSError:
-                pass
+        print(f"\n🖼️ Saving scoring report to: {os.path.abspath(plot_output_dir)}")
         can_save = True
     except OSError as e:
-        print(f"\n⚠️ Could not create directory '{plot_output_dir}': {e}. Plots will not be saved.")
+        print(f"\n⚠️ Could not create directory '{plot_output_dir}': {e}. Report will not be saved.")
         can_save = False
+
+    legacy_images = os.environ.get("ARC_SCORING_REPORT_LEGACY_IMAGES", "").lower() in ("1", "true", "yes")
+    render_mode = os.environ.get("ARC_SCORING_REPORT_RENDER_MODE", "browser").lower()
+    legacy_images = legacy_images or render_mode in ("image", "images", "png", "matplotlib")
+    if not legacy_images:
+        print("   Browser-rendered task cards enabled; skipping matplotlib PNG generation.")
+        tasks = scoring_results["task_results"]
+        sorted_tasks = sorted(tasks, key=_task_report_sort_key)
+        print(f"\n🎨 TOP {min(top_n, len(sorted_tasks))} TASKS (MODEL OUTPUTS FIRST, THEN TOP-2 SCORE, THEN TOP-2 PIXEL ACCURACY)")
+        print("=" * 80)
+        for i, tr in enumerate(sorted_tasks[:top_n]):
+            task_id = tr["task_id"]
+            pix = tr["pixel_accuracy_top2"]
+            top2 = tr["top2_score"]
+            attempted = tr["attempted"]
+            print(f"\n📋 Rank {i + 1}: {task_id}")
+            print(
+                f"   Best Pixel Acc @2: {pix:.3f} | Top-2 Score: {top2:.3f} | Model output: {'✓' if attempted else '✗'}"
+            )
+        if can_save:
+            html_path = generate_html_report(
+                scoring_results, data_path, submission_path, plot_output_dir, top_n, run_log_data
+            )
+            if html_path:
+                print(f"📄 Open the HTML report in your browser: file://{os.path.abspath(html_path)}")
+        return
+
+    for stale_png in Path(plot_output_dir).glob("rank_*_task_*.png"):
+        try:
+            stale_png.unlink()
+        except OSError:
+            pass
 
     # load data blobs
     try:
@@ -1417,13 +1444,65 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;margin:0;padding:20
 .stats-card .metric{display:flex;justify-content:space-between;margin:8px 0;font-size:1.1em}
 .position-stats{background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%)}
 .summary-section{margin:30px 0;padding:20px;background:var(--chip);border-left:5px solid var(--accent);border-radius:0 10px 10px 0;color:var(--text)}
-.task-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:30px;margin-top:30px}
+.task-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,620px),1fr));gap:30px;margin-top:30px}
 .task-card{background:var(--card);border:2px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:0 4px 6px var(--shadow);transition:.2s}
 .task-card:hover{transform:translateY(-5px);box-shadow:0 8px 15px var(--shadow)}
 .task-header{background:linear-gradient(135deg,#74b9ff,#0984e3);color:#fff;padding:15px;font-weight:700;font-size:1.2em}
 .task-stats{padding:15px;background:var(--chip);border-bottom:1px solid var(--border)}
 .task-stats .stat{display:inline-block;margin-right:20px;margin-bottom:5px}.task-stats .stat .label{font-weight:700;color:var(--muted)}.task-stats .stat .value{color:var(--text);margin-left:5px}
 .task-image{text-align:center;padding:20px}.task-image img{max-width:100%;height:auto;border:1px solid var(--border);border-radius:5px}
+.arc-render-note{font-size:.9em;color:var(--muted);margin:0 0 12px 0;text-align:left}
+.arc-task-render{text-align:left;padding:16px;background:var(--card)}
+.arc-task-overview{border:1px solid var(--border);border-radius:8px;background:var(--chip);padding:10px}
+.arc-task-overview-header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;color:var(--muted);font-size:.88em}
+.arc-task-canvas-wrap{background:var(--card);border:1px solid var(--border);border-radius:6px;overflow:hidden;cursor:zoom-in}
+.arc-task-canvas{display:block;width:100%;height:auto}
+.arc-modal{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:1000;display:flex;align-items:stretch;justify-content:center;padding:24px}
+.arc-modal[hidden]{display:none}
+.arc-modal-panel{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.45);display:flex;flex-direction:column;width:min(96vw,1800px);max-height:94vh}
+.arc-modal-header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);font-weight:900}
+.arc-modal-header button{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:6px 10px;font-weight:800;cursor:pointer}
+.arc-modal-body{overflow:auto;padding:14px;background:var(--chip)}
+.arc-modal-body canvas{display:block;max-width:none;background:var(--card);border:1px solid var(--border);border-radius:6px}
+.arc-task-sections{display:grid;grid-template-columns:1fr;gap:16px}
+.arc-section-title{font-weight:800;color:var(--text);margin:0 0 8px 0;font-size:.98em}
+.arc-examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.arc-pair,.arc-test-item{border:1px solid var(--border);border-radius:8px;background:var(--chip);padding:10px}
+.arc-pair-title,.arc-test-title{font-weight:800;color:var(--text);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.arc-grid-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
+.arc-grid-block{min-width:0}
+.arc-grid-label{font-size:.8em;font-weight:800;color:var(--muted);margin:0 0 4px 0}
+.arc-browser-grid{display:grid;gap:1px;align-items:start;justify-content:start;background:rgba(127,127,127,.35);border:1px solid rgba(127,127,127,.5);padding:1px;max-width:100%;overflow:auto}
+.arc-browser-cell{box-sizing:border-box;position:relative;border:1px solid rgba(255,255,255,.28);min-width:8px;min-height:8px}
+.arc-browser-cell.missing{background:#f5f5f5;background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.25) 0 2px,rgba(255,255,255,.85) 2px 4px)}
+.arc-browser-cell.wrong::after{content:"×";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#d00000;font-size:12px;font-weight:950;line-height:1;text-shadow:0 0 2px #fff}
+.arc-attempts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}
+.arc-attempt-card{border:1px solid var(--border);border-radius:7px;background:var(--card);padding:8px}
+.arc-attempt-meta{font-size:.78em;color:var(--muted);margin-top:5px}
+.arc-test-item[hidden]{display:none}
+.arc-render-empty{color:var(--muted);font-style:italic;margin:0}
+.leaderboard-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:15px 0;padding:14px;background:var(--chip);border:1px solid var(--border);border-radius:8px}
+.leaderboard-tools label{font-weight:800;color:var(--text)}
+.leaderboard-tools select{border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);padding:6px 8px}
+.leaderboard-tools button{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:7px 11px;font-weight:800;cursor:pointer}
+.leaderboard-sort-level{display:inline-flex;align-items:center;gap:6px}
+.leaderboard-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:15px 0}
+.leaderboard-summary-card{background:var(--chip);border:1px solid var(--border);border-radius:8px;padding:12px}
+.leaderboard-summary-card strong{display:block;font-size:1.1em;margin-bottom:4px}
+.leaderboard-table{width:100%;border-collapse:collapse;margin-top:15px;background:var(--card);border:1px solid var(--border)}
+.leaderboard-table th{background:linear-gradient(135deg,var(--table-head) 0%,var(--table-head-2) 100%);color:#fff;padding:9px;text-align:left;font-size:.84em}
+.leaderboard-table th[data-sort-key]{cursor:pointer;white-space:nowrap}
+.leaderboard-table th[data-sort-key]::after{content:" ↕";font-size:.8em;opacity:.75}
+.leaderboard-table th.sort-active::after{content:" " attr(data-sort-dir);opacity:1}
+.leaderboard-table td{padding:8px 9px;border-top:1px solid var(--border);vertical-align:top;font-size:.86em}
+.leaderboard-table tr:hover{background:var(--chip)}
+.leaderboard-source{font-size:.78em;color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.run-card{border:1px solid var(--border);border-radius:10px;background:var(--card);box-shadow:0 3px 6px var(--shadow);margin:14px 0;overflow:hidden}
+.run-header{padding:14px 18px;background:var(--chip);border-bottom:1px solid var(--border);cursor:pointer}
+.run-title{font-weight:900}.run-id{font-size:.8em;color:var(--muted);margin-top:3px}
+.run-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;padding:14px 18px}
+.stat-item{background:var(--chip);border:1px solid var(--chip-border);border-radius:6px;padding:7px}.stat-label{color:var(--muted);margin-right:4px}.stat-value{font-weight:800}
+.model-badge{display:inline-block;padding:3px 7px;margin:2px;border-radius:999px;background:var(--chip);border:1px solid var(--border);font-size:.82em}
 .attempted{background:linear-gradient(135deg,#00b894,#55a3ff)}.not-attempted{background:linear-gradient(135deg,#fd79a8,#fdcb6e)}
 .score-high{color:#00b894;font-weight:700}.score-medium{color:#f39c12;font-weight:700}.score-low{color:#e74c3c;font-weight:700}
 .footer{text-align:center;margin-top:40px;padding:20px;border-top:2px solid var(--border);color:var(--muted);font-size:.9em}
@@ -1524,13 +1603,32 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;margin:0;padding:20
 """
 
 _COMMON_JS = """
-(function(){const KEY='arc-theme';function applyTheme(t){document.documentElement.setAttribute('data-theme',t);}const stored=localStorage.getItem(KEY);if(stored){applyTheme(stored);}window.toggleTheme=function(){const current=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light';const next=current==='dark'?'light':'dark';applyTheme(next);localStorage.setItem(KEY,next);const btn=document.getElementById('theme-toggle');if(btn){btn.textContent=next==='dark'?'☀️ Light Mode':'🌙 Dark Mode';}};window.setThemeButtonLabel=function(){const btn=document.getElementById('theme-toggle');if(btn){const current=document.documentElement.getAttribute('data-theme')==='dark';btn.textContent=current?'☀️ Light Mode':'🌙 Dark Mode';}};document.addEventListener('DOMContentLoaded',()=>{setThemeButtonLabel();});})();
+(function(){const KEY='arc-theme';function applyTheme(t){document.documentElement.setAttribute('data-theme',t);}const stored=localStorage.getItem(KEY);if(stored){applyTheme(stored);}window.toggleTheme=function(){const current=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light';const next=current==='dark'?'light':'dark';applyTheme(next);localStorage.setItem(KEY,next);const btn=document.getElementById('theme-toggle');if(btn){btn.textContent=next==='dark'?'☀️ Light Mode':'🌙 Dark Mode';}if(window.redrawAllArcTaskCards){setTimeout(window.redrawAllArcTaskCards,0);}};window.setThemeButtonLabel=function(){const btn=document.getElementById('theme-toggle');if(btn){const current=document.documentElement.getAttribute('data-theme')==='dark';btn.textContent=current?'☀️ Light Mode':'🌙 Dark Mode';}};document.addEventListener('DOMContentLoaded',()=>{setThemeButtonLabel();});})();
 function scrollToTask(taskId){const el=document.getElementById('task-'+taskId);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.style.background='#fffacd';setTimeout(()=>{el.style.background='';},2000);}}
 function toggleVoteDetails(taskId){const d=document.getElementById('vote-details-'+taskId);const b=document.getElementById('vote-expand-btn-'+taskId);if(d.classList.contains('expanded')){d.classList.remove('expanded');b.textContent='Show All Predictions';}else{d.classList.add('expanded');b.textContent='Hide Predictions';}}
-function selectTaskItemFocus(taskId,itemIndex){const card=document.getElementById('task-'+taskId);if(!card)return;const idx=String(itemIndex);const img=card.querySelector('.task-image img');const link=card.querySelector('.task-image a');const imageSrc=idx==='all'?card.getAttribute('data-default-image'):card.getAttribute('data-item-image-'+idx);if(img&&imageSrc){img.setAttribute('src',imageSrc);}if(link&&imageSrc){link.setAttribute('href',imageSrc);}card.querySelectorAll('.vote-badge[data-item-index]').forEach(btn=>btn.classList.toggle('active',btn.getAttribute('data-item-index')===idx));const label=card.querySelector('.vote-focus-label');if(label){label.textContent=idx==='all'?'Viewing all test items':'Viewing item '+idx;}card.setAttribute('data-active-item',idx);filterPredictionCards(taskId);}
+function selectTaskItemFocus(taskId,itemIndex){const card=document.getElementById('task-'+taskId);if(!card)return;const idx=String(itemIndex);card.querySelectorAll('.vote-badge[data-item-index]').forEach(btn=>btn.classList.toggle('active',btn.getAttribute('data-item-index')===idx));const label=card.querySelector('.vote-focus-label');if(label){label.textContent=idx==='all'?'Viewing all test items':'Viewing item '+idx;}card.setAttribute('data-active-item',idx);redrawArcTaskCard(card);filterPredictionCards(taskId);}
 function filterPredictionCards(taskId){const card=document.getElementById('task-'+taskId);if(!card)return;const idx=card.getAttribute('data-active-item')||'all';card.querySelectorAll('.prediction-item[data-item-index]').forEach(el=>{const show=idx==='all'||el.getAttribute('data-item-index')===idx;el.style.display=show?'':'none';});}
 function sortPredictionCards(taskId,mode){const card=document.getElementById('task-'+taskId);if(!card)return;const grid=card.querySelector('.prediction-grid');if(!grid)return;const cards=Array.from(grid.querySelectorAll('.prediction-item[data-item-index]'));cards.sort((a,b)=>{if(mode==='pixel'){const d=(parseFloat(b.dataset.pixel||'0')-parseFloat(a.dataset.pixel||'0'));if(Math.abs(d)>1e-12)return d;}const v=(parseFloat(b.dataset.votes||'0')-parseFloat(a.dataset.votes||'0'));if(Math.abs(v)>1e-12)return v;return (parseFloat(a.dataset.rank||'999999')-parseFloat(b.dataset.rank||'999999'));});cards.forEach(el=>grid.appendChild(el));card.querySelectorAll('.vote-sort-btn').forEach(btn=>btn.classList.toggle('active',btn.getAttribute('data-sort')===mode));card.setAttribute('data-sort-mode',mode);filterPredictionCards(taskId);}
-document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.task-card[data-active-item]').forEach(card=>{const taskId=card.id?card.id.replace(/^task-/,''):'';if(taskId){filterPredictionCards(taskId);}});});
+function arcEscape(value){return String(value??'').replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]||ch));}
+function arcColor(value){const palette=["#000000","#1f77b4","#d62728","#2ca02c","#ffbf00","#7f7f7f","#9467bd","#ff7f0e","#17becf","#8c564b","#fafafa"];const n=Number(value);return Number.isFinite(n)&&n>=0&&n<=9?palette[n]:palette[10];}
+function arcRows(grid){return Array.isArray(grid)?grid.filter(row=>Array.isArray(row)):[];}
+function arcShape(grid){const rows=arcRows(grid);return {rows:rows.length,cols:rows.reduce((m,row)=>Math.max(m,row.length),0)};}
+function arcValue(rows,r,c){return r>=0&&r<rows.length&&c>=0&&c<rows[r].length?{ok:true,value:rows[r][c]}:{ok:false,value:null};}
+function arcThemeColors(){const dark=document.documentElement.getAttribute('data-theme')==='dark';return dark?{bg:'#1b1b1f',panel:'#202028',text:'#e6e6e6',muted:'#a0a0a0',border:'#3a3a44',wrong:'#ff5252'}:{bg:'#ffffff',panel:'#f7f7f9',text:'#222222',muted:'#666666',border:'#c7c7c7',wrong:'#d00000'};}
+function arcGridSpec(grid,label,correct){return {grid:grid,label:label,correct:correct};}
+function arcColumn(title,top,bottom){return {title:title,top:top,bottom:bottom};}
+function arcTaskColumns(data,focus){const cols=[];(data.train||[]).forEach((pair,idx)=>{cols.push(arcColumn('Train '+(idx+1),arcGridSpec(pair.input,'Input',null),arcGridSpec(pair.output,'Output',null)));});let tests=Array.isArray(data.test)?data.test:[];if(focus&&focus!=='all'){tests=tests.filter(item=>String(item.item_index)===String(focus));}tests.forEach(item=>{const n=Number(item.item_index)+1;cols.push(arcColumn('Test '+n,arcGridSpec(item.input,'Input',null),arcGridSpec(item.expected,item.has_expected?'Expected':'Expected unavailable',null)));const attempts=Array.isArray(item.attempts)?item.attempts:[];for(let i=0;i<attempts.length;i+=2){const a=attempts[i];const b=attempts[i+1];cols.push(arcColumn((a?a.label:'Attempt')+(b?' / '+b.label:''),a?arcGridSpec(a.grid,a.label,item.expected):null,b?arcGridSpec(b.grid,b.label,item.expected):null));}});return cols;}
+function arcCanvasLayout(cols,cell){const pad=12,gap=14,innerGap=8,titleH=18,labelH=14;let topH=20,bottomH=20;const widths=cols.map(col=>{const ts=col.top?arcShape(col.top.grid):{rows:0,cols:0};const bs=col.bottom?arcShape(col.bottom.grid):{rows:0,cols:0};topH=Math.max(topH,ts.rows*cell);bottomH=Math.max(bottomH,bs.rows*cell);return Math.max(34,ts.cols*cell,bs.cols*cell);});const width=pad*2+widths.reduce((a,b)=>a+b,0)+Math.max(0,widths.length-1)*gap;const height=pad+titleH+labelH+topH+innerGap+labelH+bottomH+pad;return {pad,gap,innerGap,titleH,labelH,topH,bottomH,widths,width:Math.max(width,260),height:Math.max(height,120)};}
+function drawArcGridCanvas(ctx,spec,x,y,w,maxH,cell,colors){ctx.fillStyle=colors.muted;ctx.font='700 11px Segoe UI, sans-serif';ctx.fillText(spec?spec.label:'n/a',x,y-4);if(!spec||!Array.isArray(spec.grid)){ctx.fillStyle=colors.muted;ctx.fillText('n/a',x,y+14);return;}const rows=arcRows(spec.grid);const trueRows=arcRows(spec.correct);const shape=arcShape(spec.grid);const trueShape=arcShape(spec.correct);const rowCount=Math.max(shape.rows,trueShape.rows,1);const colCount=Math.max(shape.cols,trueShape.cols,1);const gridW=colCount*cell;const startX=x+Math.max(0,(w-gridW)/2);for(let r=0;r<rowCount;r++){for(let c=0;c<colCount;c++){const pv=arcValue(rows,r,c);const tv=arcValue(trueRows,r,c);const cx=startX+c*cell;const cy=y+r*cell;ctx.fillStyle=pv.ok?arcColor(pv.value):'#fafafa';ctx.fillRect(cx,cy,cell,cell);ctx.strokeStyle=colors.border;ctx.lineWidth=0.6;ctx.strokeRect(cx,cy,cell,cell);if(trueRows.length&&(pv.ok!==tv.ok||pv.value!==tv.value)){ctx.strokeStyle=colors.wrong;ctx.lineWidth=Math.max(1,cell/8);ctx.beginPath();ctx.moveTo(cx+2,cy+2);ctx.lineTo(cx+cell-2,cy+cell-2);ctx.moveTo(cx+cell-2,cy+2);ctx.lineTo(cx+2,cy+cell-2);ctx.stroke();}}}if(rowCount*cell<maxH){ctx.strokeStyle=colors.border;ctx.strokeRect(startX,y,gridW,rowCount*cell);}}
+function drawArcTaskCanvas(canvas,data,opts){const focus=opts&&opts.focus?opts.focus:'all';const cell=opts&&opts.cell?opts.cell:8;const fit=!(opts&&opts.full);const cols=arcTaskColumns(data,focus);const colors=arcThemeColors();const layout=arcCanvasLayout(cols.length?cols:[arcColumn('No task data',null,null)],cell);const dpr=window.devicePixelRatio||1;canvas.width=Math.ceil(layout.width*dpr);canvas.height=Math.ceil(layout.height*dpr);canvas.style.width=fit?'100%':layout.width+'px';canvas.style.height=fit?'auto':layout.height+'px';const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=colors.bg;ctx.fillRect(0,0,layout.width,layout.height);let x=layout.pad;ctx.font='800 12px Segoe UI, sans-serif';cols.forEach((col,i)=>{const cw=layout.widths[i];ctx.fillStyle=colors.panel;ctx.fillRect(x-5,layout.pad-5,cw+10,layout.height-layout.pad*2+10);ctx.strokeStyle=colors.border;ctx.strokeRect(x-5,layout.pad-5,cw+10,layout.height-layout.pad*2+10);ctx.fillStyle=colors.text;ctx.font='800 12px Segoe UI, sans-serif';ctx.fillText(col.title,x,layout.pad+10);const topY=layout.pad+layout.titleH+layout.labelH;drawArcGridCanvas(ctx,col.top,x,topY,cw,layout.topH,cell,colors);const bottomY=topY+layout.topH+layout.innerGap+layout.labelH;drawArcGridCanvas(ctx,col.bottom,x,bottomY,cw,layout.bottomH,cell,colors);x+=cw+layout.gap;});if(!cols.length){ctx.fillStyle=colors.muted;ctx.font='14px Segoe UI, sans-serif';ctx.fillText('No task data available',layout.pad,layout.pad+24);}}
+function redrawArcTaskRoot(root){if(!root||!root.__arcTaskData)return;const canvas=root.querySelector('.arc-task-canvas');if(!canvas)return;const card=root.closest('.task-card');const focus=card?card.getAttribute('data-active-item')||'all':'all';drawArcTaskCanvas(canvas,root.__arcTaskData,{cell:8,focus:focus});}
+function redrawArcTaskCard(card){if(!card)return;const root=card.querySelector('.arc-task-render');redrawArcTaskRoot(root);}
+window.redrawAllArcTaskCards=function(){document.querySelectorAll('.arc-task-render').forEach(root=>redrawArcTaskRoot(root));};
+function ensureArcModal(){let modal=document.getElementById('arc-modal');if(modal)return modal;modal=document.createElement('div');modal.id='arc-modal';modal.className='arc-modal';modal.hidden=true;modal.innerHTML="<div class='arc-modal-panel'><div class='arc-modal-header'><span id='arc-modal-title'>Task overview</span><button type='button' id='arc-modal-close'>Close</button></div><div class='arc-modal-body'><canvas id='arc-modal-canvas'></canvas></div></div>";document.body.appendChild(modal);modal.addEventListener('click',ev=>{if(ev.target===modal)modal.hidden=true;});modal.querySelector('#arc-modal-close').addEventListener('click',()=>{modal.hidden=true;});return modal;}
+function openArcTaskModal(root){if(!root||!root.__arcTaskData)return;const modal=ensureArcModal();const card=root.closest('.task-card');const focus=card?card.getAttribute('data-active-item')||'all':'all';const title=modal.querySelector('#arc-modal-title');if(title){title.textContent=(root.__arcTaskData.task_id||'Task')+(focus&&focus!=='all'?' - item '+focus:'');}drawArcTaskCanvas(modal.querySelector('#arc-modal-canvas'),root.__arcTaskData,{cell:16,focus:focus,full:true});modal.hidden=false;}
+function renderArcTaskCards(){document.querySelectorAll('.arc-task-render').forEach(root=>{const target=root.querySelector('.arc-task-browser');const dataEl=root.querySelector('.arc-task-data');if(!target||!dataEl||root.dataset.rendered==='1')return;let data=null;try{data=JSON.parse(dataEl.textContent||'{}');}catch(e){target.innerHTML="<p class='arc-render-empty'>Could not parse task render data.</p>";return;}root.__arcTaskData=data;target.innerHTML="<p class='arc-render-note'>Rendered in the browser from embedded ARC grid data. No per-item PNGs are generated.</p><div class='arc-task-overview'><div class='arc-task-overview-header'><span>Scaled task overview</span><span>Click to expand</span></div><div class='arc-task-canvas-wrap'><canvas class='arc-task-canvas'></canvas></div></div>";const canvas=target.querySelector('.arc-task-canvas');canvas.addEventListener('click',()=>openArcTaskModal(root));root.dataset.rendered='1';redrawArcTaskRoot(root);});}
+function initLeaderboardFilters(){const table=document.getElementById('leaderboard-table');if(!table)return;const tbody=table.querySelector('tbody');const modelSel=document.getElementById('leaderboard-model-filter');const dataSel=document.getElementById('leaderboard-dataset-filter');const countEl=document.getElementById('leaderboard-visible-count');const sortKeys=new Set(['date','top2','top1','topmax','pixel2','items','itemcoverage','tasks','taskcoverage','duration']);function applyFilters(){const m=modelSel?modelSel.value:'__all__';const d=dataSel?dataSel.value:'__all__';let visible=0;table.querySelectorAll('tbody tr').forEach(row=>{const ok=(m==='__all__'||row.dataset.model===m)&&(d==='__all__'||row.dataset.dataset===d);row.style.display=ok?'':'none';if(ok)visible++;});if(countEl)countEl.textContent=String(visible);}function sortValue(row,key){if(key==='date'){const t=Date.parse(row.dataset.date||'');return Number.isFinite(t)?t:0;}if(sortKeys.has(key)){const n=parseFloat(row.dataset[key]||'0');return Number.isFinite(n)?n:0;}return String(row.dataset[key]||'').toLowerCase();}function readSortLevels(){const levels=[];for(let i=1;i<=3;i++){const key=document.getElementById('leaderboard-sort-'+i);const dir=document.getElementById('leaderboard-sort-dir-'+i);if(key&&dir&&key.value&&key.value!=='none'){levels.push({key:key.value,dir:dir.value==='asc'?'asc':'desc'});}}return levels.length?levels:[{key:'top2',dir:'desc'},{key:'pixel2',dir:'desc'},{key:'date',dir:'desc'}];}function applySort(levels){if(!tbody)return;const rows=Array.from(tbody.querySelectorAll('tr'));rows.sort((a,b)=>{for(const level of levels){const av=sortValue(a,level.key);const bv=sortValue(b,level.key);let cmp=0;if(typeof av==='number'&&typeof bv==='number'){cmp=av===bv?0:(av<bv?-1:1);}else{cmp=String(av).localeCompare(String(bv));}if(cmp!==0)return level.dir==='asc'?cmp:-cmp;}return 0;});rows.forEach(row=>tbody.appendChild(row));table.querySelectorAll('th[data-sort-key]').forEach(th=>{const active=levels[0]&&th.dataset.sortKey===levels[0].key;th.classList.toggle('sort-active',!!active);if(active){th.setAttribute('data-sort-dir',levels[0].dir==='asc'?'↑':'↓');}else{th.removeAttribute('data-sort-dir');}});applyFilters();}if(modelSel)modelSel.addEventListener('change',applyFilters);if(dataSel)dataSel.addEventListener('change',applyFilters);const applyBtn=document.getElementById('leaderboard-apply-sort');if(applyBtn)applyBtn.addEventListener('click',()=>applySort(readSortLevels()));table.querySelectorAll('th[data-sort-key]').forEach(th=>{th.addEventListener('click',()=>{const key=th.dataset.sortKey;const dir=th.getAttribute('data-sort-dir')==='↓'?'asc':'desc';const s1=document.getElementById('leaderboard-sort-1');const d1=document.getElementById('leaderboard-sort-dir-1');if(s1)s1.value=key;if(d1)d1.value=dir;applySort(readSortLevels());});});applySort(readSortLevels());}
+document.addEventListener('DOMContentLoaded',()=>{renderArcTaskCards();initLeaderboardFilters();document.querySelectorAll('.task-card[data-active-item]').forEach(card=>{const taskId=card.id?card.id.replace(/^task-/,''):'';if(taskId){filterPredictionCards(taskId);}});});
 """
 
 
@@ -1590,6 +1688,333 @@ def _wrap_container(inner: str) -> str:
 
 def _footer(note_html: str) -> str:
     return f"<div class='footer'>{note_html}</div>"
+
+
+def _json_for_script(value: Any) -> str:
+    return json.dumps(value, separators=(",", ":"), default=str).replace("</", "<\\/")
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    try:
+        if value is None:
+            return default
+        return float(value)
+    except Exception:
+        return default
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    try:
+        if value is None:
+            return default
+        return int(value)
+    except Exception:
+        try:
+            return int(float(value))
+        except Exception:
+            return default
+
+
+def _display_basename(value: Any) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        return Path(text).name or text
+    except Exception:
+        return text
+
+
+def _clean_leaderboard_label(value: Any, *, fallback: str) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return fallback
+    text = text.replace(".json", "")
+    text = text.replace("_challenges", "").replace("_solutions", "")
+    return text[:140]
+
+
+def _infer_dataset_label_from_text(text: str, score: dict | None = None) -> str:
+    import re
+
+    t = text.lower()
+    patterns = [
+        (r"arc[-_ ]?1[._-]?5.*hard[-_ ]?11|arc15.*hard11", "ARC 1.5 hard 11"),
+        (r"arc[-_ ]?2.*(?:holdout|eval|hard).*30|arc2.*(?:holdout|eval|hard).*30|arc2[_-]?30", "ARC 2 holdout 30"),
+        (r"arc[-_ ]?hard[-_ ]?10|hard10", "ARC hard 10"),
+        (r"arc[-_ ]?agi[-_ ]?2", "ARC-AGI-2"),
+        (r"arc[-_ ]?agi[-_ ]?1", "ARC-AGI-1"),
+    ]
+    for pattern, label in patterns:
+        if re.search(pattern, t):
+            return label
+    if score:
+        total = score.get("total_tasks") or score.get("loaded_tasks")
+        cases = score.get("num_test_cases") or score.get("attempted_tasks")
+        if total or cases:
+            return f"tasks {total or '?'} / items {cases or '?'}"
+    return "Unknown dataset"
+
+
+def _infer_run_model_label(log: dict, source_path: str = "") -> str:
+    models = log.get("models")
+    if isinstance(models, list) and models:
+        names = []
+        for model in models[:3]:
+            if isinstance(model, dict):
+                names.append(
+                    model.get("model_basename")
+                    or _display_basename(model.get("model_path"))
+                    or _display_basename(model.get("path"))
+                )
+        names = [n for n in names if n]
+        if names:
+            suffix = f" +{len(models) - 3}" if len(models) > 3 else ""
+            return " / ".join(names) + suffix
+    for key in ("model_basename", "model_name", "model_path", "checkpoint"):
+        if log.get(key):
+            return _display_basename(log.get(key))
+    title = log.get("run_title") or log.get("title")
+    if title:
+        return _clean_leaderboard_label(title, fallback="Unknown model")
+    return _display_basename(source_path) or "Unknown model"
+
+
+def _infer_run_dataset_label(log: dict, source_path: str = "", score: dict | None = None) -> str:
+    for key in ("dataset", "dataset_name", "data_path", "challenges_path"):
+        if log.get(key):
+            return _infer_dataset_label_from_text(str(log.get(key)), score)
+    cfg = log.get("config") or {}
+    if isinstance(cfg, dict):
+        for key in ("dataset", "dataset_name", "data_path", "DATA_PATH"):
+            if cfg.get(key):
+                return _infer_dataset_label_from_text(str(cfg.get(key)), score)
+    text = " ".join(str(x or "") for x in (log.get("run_title"), log.get("title"), source_path))
+    return _infer_dataset_label_from_text(text, score)
+
+
+def _leaderboard_row_from_score(
+    *,
+    run_id: str,
+    title: str,
+    model: str,
+    dataset: str,
+    score: dict,
+    status: str,
+    duration: Any,
+    generated: Any,
+    source_path: str,
+) -> dict[str, Any] | None:
+    if not isinstance(score, dict):
+        return None
+    top2 = score.get("overall_top2_score", score.get("top2_score"))
+    top1 = score.get("overall_top1_score", score.get("top1_score"))
+    topmax = score.get("overall_top_max_score", score.get("top_max_score"))
+    pix2 = score.get("overall_pixel_accuracy_top2", score.get("pixel_acc_top2"))
+    pix1 = score.get("overall_pixel_accuracy_top1", score.get("pixel_acc_top1"))
+    task_total = score.get("total_tasks") or score.get("loaded_tasks")
+    task_attempted = score.get("attempted_tasks")
+    item_total = score.get("total_items") or score.get("loaded_items") or score.get("num_test_cases")
+    item_attempted = score.get("attempted_items") or score.get("num_test_cases")
+    total = task_total or item_total
+    attempted = task_attempted or item_attempted
+    if top2 is None and top1 is None and topmax is None and pix2 is None:
+        return None
+    return {
+        "run_id": str(run_id or _display_basename(source_path) or "unknown"),
+        "title": _clean_leaderboard_label(title, fallback="Untitled run"),
+        "model": _clean_leaderboard_label(model, fallback="Unknown model"),
+        "dataset": _clean_leaderboard_label(dataset, fallback="Unknown dataset"),
+        "top1": _safe_float(top1),
+        "top2": _safe_float(top2),
+        "top_max": _safe_float(topmax if topmax is not None else top2),
+        "pixel_top1": _safe_float(pix1),
+        "pixel_top2": _safe_float(pix2),
+        "attempted": _safe_int(attempted),
+        "total": _safe_int(total),
+        "task_attempted": _safe_int(task_attempted),
+        "task_total": _safe_int(task_total),
+        "item_attempted": _safe_int(item_attempted),
+        "item_total": _safe_int(item_total),
+        "duration": _safe_float(duration),
+        "status": str(status or "unknown"),
+        "generated": str(generated or ""),
+        "source_path": source_path,
+    }
+
+
+def _leaderboard_rows_from_run_log(log: dict, source_path: str = "") -> list[dict[str, Any]]:
+    scoring = log.get("scoring_results") if isinstance(log.get("scoring_results"), dict) else {}
+    stats = (scoring.get("overall_stats") if isinstance(scoring, dict) else None) or log.get("overall_stats") or {}
+    model = _infer_run_model_label(log, source_path)
+    dataset = _infer_run_dataset_label(log, source_path, stats)
+    row = _leaderboard_row_from_score(
+        run_id=log.get("run_id") or _display_basename(source_path),
+        title=log.get("run_title") or log.get("title") or _display_basename(source_path),
+        model=model,
+        dataset=dataset,
+        score=stats,
+        status=log.get("status") or "unknown",
+        duration=log.get("total_duration"),
+        generated=log.get("end_time_formatted") or log.get("start_time_formatted"),
+        source_path=source_path,
+    )
+    if row:
+        return [row]
+
+    rows: list[dict[str, Any]] = []
+    for model_entry in log.get("models") or []:
+        if not isinstance(model_entry, dict):
+            continue
+        model_name = model_entry.get("model_basename") or _display_basename(model_entry.get("model_path")) or model
+        for run in model_entry.get("runs") or []:
+            if not isinstance(run, dict):
+                continue
+            run_score = {
+                "top2_score": run.get("final_score", run.get("score")),
+                "top1_score": run.get("final_score", run.get("score")),
+                "top_max_score": run.get("final_score", run.get("score")),
+                "total_tasks": run.get("total_tasks"),
+                "attempted_tasks": run.get("active_tasks_after") or run.get("total_tasks"),
+            }
+            row = _leaderboard_row_from_score(
+                run_id=f"{log.get('run_id') or _display_basename(source_path)}:{run.get('run_number', len(rows) + 1)}",
+                title=f"{log.get('run_title') or _display_basename(source_path)} run {run.get('run_number', len(rows) + 1)}",
+                model=model_name,
+                dataset=_infer_run_dataset_label(log, source_path, run_score),
+                score=run_score,
+                status=model_entry.get("status") or log.get("status") or "unknown",
+                duration=run.get("duration"),
+                generated=log.get("start_time_formatted"),
+                source_path=source_path,
+            )
+            if row:
+                rows.append(row)
+    return rows
+
+
+def _leaderboard_rows_from_grid_report(report: dict, source_path: str = "") -> list[dict[str, Any]]:
+    title = report.get("title") or _display_basename(source_path)
+    rows: list[dict[str, Any]] = []
+    for combo in report.get("combinations") or []:
+        if not isinstance(combo, dict):
+            continue
+        score = combo.get("score") if isinstance(combo.get("score"), dict) else {}
+        combo_title = combo.get("run_title") or f"{title} combo {combo.get('combination_id', len(rows))}"
+        model = _infer_run_model_label({"run_title": combo_title, "title": title}, source_path)
+        dataset = _infer_dataset_label_from_text(" ".join(str(x or "") for x in (title, combo_title, source_path)), score)
+        row = _leaderboard_row_from_score(
+            run_id=combo.get("run_id") or f"{report.get('run_id') or _display_basename(source_path)}:{combo.get('combination_id', len(rows))}",
+            title=combo_title,
+            model=model,
+            dataset=dataset,
+            score=score,
+            status=combo.get("status") or "unknown",
+            duration=combo.get("duration_sec"),
+            generated=report.get("generated") or report.get("generated_at"),
+            source_path=source_path,
+        )
+        if row:
+            rows.append(row)
+    return rows
+
+
+def _leaderboard_rows_from_result_file(path: Path) -> list[dict[str, Any]]:
+    try:
+        if path.stat().st_size > _safe_int(os.environ.get("ARC_LEADERBOARD_MAX_FILE_MB"), 50) * 1024 * 1024:
+            return []
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return []
+    source = str(path)
+    if isinstance(data, dict) and isinstance(data.get("combinations"), list):
+        return _leaderboard_rows_from_grid_report(data, source)
+    if isinstance(data, dict):
+        return _leaderboard_rows_from_run_log(data, source)
+    return []
+
+
+def _leaderboard_candidate_files(output_dir: str) -> list[Path]:
+    max_files = _safe_int(os.environ.get("ARC_LEADERBOARD_MAX_FILES"), 2000)
+    seen: set[str] = set()
+    files: list[Path] = []
+
+    def add_path(path: Path) -> None:
+        if len(files) >= max_files:
+            return
+        try:
+            key = str(path.resolve())
+        except Exception:
+            key = str(path)
+        if key in seen or not path.is_file():
+            return
+        seen.add(key)
+        files.append(path)
+
+    def add_glob(root: Path, pattern: str) -> None:
+        if len(files) >= max_files or not root.exists():
+            return
+        try:
+            matches = list(root.glob(pattern))
+        except Exception:
+            return
+        matches.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
+        for p in matches:
+            add_path(p)
+            if len(files) >= max_files:
+                break
+
+    env_globs = os.environ.get("ARC_LEADERBOARD_RESULT_GLOBS", "")
+    for raw in [p for p in env_globs.split(os.pathsep) if p.strip()]:
+        pattern = raw.strip()
+        try:
+            import glob as _glob
+
+            for match in sorted(_glob.glob(pattern, recursive=True), reverse=True):
+                add_path(Path(match))
+                if len(files) >= max_files:
+                    break
+        except Exception:
+            continue
+
+    cwd = Path.cwd()
+    add_glob(cwd / "run_logs", "run_*.json")
+    add_glob(cwd / "logs" / "run_logs", "run_*.json")
+    add_glob(cwd / "benchmark_results", "**/logs/run_logs/run_*.json")
+    add_glob(cwd / "artifacts", "**/logs/run_logs/run_*.json")
+    add_glob(cwd / "test_reports", "*.json")
+
+    out = Path(output_dir).resolve()
+    for parent in [out, *list(out.parents)[:6]]:
+        add_glob(parent / "logs" / "run_logs", "run_*.json")
+        add_glob(parent / "run_logs", "run_*.json")
+        add_glob(parent / "test_reports", "*.json")
+    return files
+
+
+def load_leaderboard_result_rows(output_dir: str, current_run_log_data: dict | None = None) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    if current_run_log_data:
+        rows.extend(_leaderboard_rows_from_run_log(current_run_log_data, "current_run"))
+    for path in _leaderboard_candidate_files(output_dir):
+        rows.extend(_leaderboard_rows_from_result_file(path))
+
+    deduped: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in rows:
+        key = (str(row.get("run_id")), str(row.get("source_path")))
+        existing = deduped.get(key)
+        if not existing or _safe_float(row.get("top2")) >= _safe_float(existing.get("top2")):
+            deduped[key] = row
+    return sorted(
+        deduped.values(),
+        key=lambda r: (
+            -_safe_float(r.get("top2")),
+            -_safe_float(r.get("top_max")),
+            -_safe_float(r.get("pixel_top2")),
+            str(r.get("generated") or ""),
+        ),
+    )
 
 
 # -------------------------- Leaderboard templates -----------------------------
@@ -1654,32 +2079,196 @@ def generate_leaderboard_html(run_logs_list: list[dict], output_dir: str) -> str
         print("⚠️ No run logs found for leaderboard generation")
         return None
 
-    def score_key(log):
-        scoring = log.get("scoring_results") or {}
-        return (scoring.get("overall_stats") or {}).get("overall_top2_score", 0.0)
+    rows: list[dict[str, Any]] = []
+    for entry in run_logs_list:
+        if isinstance(entry, dict) and "top2" in entry and "model" in entry:
+            rows.append(entry)
+        elif isinstance(entry, dict):
+            rows.extend(_leaderboard_rows_from_run_log(entry, "run_log"))
+    if not rows:
+        print("⚠️ No scored result rows found for leaderboard generation")
+        return None
 
-    runs = sorted(run_logs_list, key=score_key, reverse=True)
-    header = _page_header("🏆 Run Leaderboard", "ARC Prize 2025 - All runs sorted by performance (Top-2 accuracy)")
+    rows = sorted(
+        rows,
+        key=lambda r: (
+            -_safe_float(r.get("top2")),
+            -_safe_float(r.get("top_max")),
+            -_safe_float(r.get("pixel_top2")),
+            str(r.get("generated") or ""),
+        ),
+    )
+    models = sorted({str(r.get("model") or "Unknown model") for r in rows})
+    datasets = sorted({str(r.get("dataset") or "Unknown dataset") for r in rows})
+    best_by_model: dict[str, dict[str, Any]] = {}
+    best_by_dataset: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        model = str(row.get("model") or "Unknown model")
+        dataset = str(row.get("dataset") or "Unknown dataset")
+        if model not in best_by_model or _safe_float(row.get("top2")) > _safe_float(best_by_model[model].get("top2")):
+            best_by_model[model] = row
+        if dataset not in best_by_dataset or _safe_float(row.get("top2")) > _safe_float(best_by_dataset[dataset].get("top2")):
+            best_by_dataset[dataset] = row
+
+    def options(values: list[str]) -> str:
+        return "<option value='__all__'>All</option>" + "".join(
+            f"<option value='{html.escape(v, quote=True)}'>{html.escape(v)}</option>" for v in values
+        )
+
+    def fmt_time(seconds: Any) -> str:
+        value = _safe_float(seconds)
+        if value <= 0:
+            return ""
+        if value >= 3600:
+            return f"{value / 3600:.2f} h"
+        if value >= 60:
+            return f"{value / 60:.1f} min"
+        return f"{value:.1f} s"
+
+    def fmt_date(value: Any) -> str:
+        text = str(value or "").strip()
+        if not text:
+            return ""
+        return text.replace("T", " ")[:19]
+
+    def ratio(attempted: int, total: int) -> float:
+        return (attempted / total) if total else float(attempted)
+
+    def table_row(rank: int, row: dict[str, Any]) -> str:
+        model = str(row.get("model") or "Unknown model")
+        dataset = str(row.get("dataset") or "Unknown dataset")
+        task_attempted = _safe_int(row.get("task_attempted") or row.get("attempted"))
+        task_total = _safe_int(row.get("task_total") or row.get("total"))
+        item_attempted = _safe_int(row.get("item_attempted"))
+        item_total = _safe_int(row.get("item_total"))
+        task_coverage = f"{task_attempted}/{task_total}" if task_total else (str(task_attempted) if task_attempted else "")
+        item_coverage = f"{item_attempted}/{item_total}" if item_total else (str(item_attempted) if item_attempted else "")
+        generated = str(row.get("generated") or "")
+        title = str(row.get("title") or "")
+        return (
+            f"<tr data-model='{html.escape(model, quote=True)}' data-dataset='{html.escape(dataset, quote=True)}' "
+            f"data-title='{html.escape(title, quote=True)}' data-date='{html.escape(generated, quote=True)}' "
+            f"data-top2='{_safe_float(row.get('top2')):.12f}' data-top1='{_safe_float(row.get('top1')):.12f}' "
+            f"data-topmax='{_safe_float(row.get('top_max')):.12f}' data-pixel2='{_safe_float(row.get('pixel_top2')):.12f}' "
+            f"data-tasks='{task_attempted}' data-taskcoverage='{ratio(task_attempted, task_total):.12f}' "
+            f"data-items='{item_attempted}' data-itemcoverage='{ratio(item_attempted, item_total):.12f}' "
+            f"data-duration='{_safe_float(row.get('duration')):.6f}'>"
+            f"<td>{html.escape(fmt_date(generated))}</td>"
+            f"<td>{rank}</td>"
+            f"<td><strong>{_safe_float(row.get('top2')):.4f}</strong></td>"
+            f"<td>{_safe_float(row.get('top1')):.4f}</td>"
+            f"<td>{_safe_float(row.get('top_max')):.4f}</td>"
+            f"<td>{_safe_float(row.get('pixel_top2')):.4f}</td>"
+            f"<td>{item_coverage}</td>"
+            f"<td>{task_coverage}</td>"
+            f"<td>{html.escape(model)}</td>"
+            f"<td>{html.escape(dataset)}</td>"
+            f"<td>{html.escape(title)}</td>"
+            f"<td>{html.escape(fmt_time(row.get('duration')))}</td>"
+            f"<td>{html.escape(str(row.get('status') or ''))}</td>"
+            f"<td class='leaderboard-source' title='{html.escape(str(row.get('source_path') or ''), quote=True)}'>{html.escape(_display_basename(row.get('source_path')))}</td>"
+            "</tr>"
+        )
+
+    summary = (
+        "<div class='leaderboard-summary'>"
+        f"<div class='leaderboard-summary-card'><strong>{len(rows)}</strong><span>scored result rows</span></div>"
+        f"<div class='leaderboard-summary-card'><strong>{len(models)}</strong><span>models</span></div>"
+        f"<div class='leaderboard-summary-card'><strong>{len(datasets)}</strong><span>datasets</span></div>"
+        f"<div class='leaderboard-summary-card'><strong>{_safe_float(rows[0].get('top2')):.4f}</strong><span>best Top-2</span></div>"
+        "</div>"
+    )
+    model_cards = "".join(
+        f"<div class='leaderboard-summary-card'><strong>{_safe_float(row.get('top2')):.4f}</strong><span>{html.escape(model)}</span></div>"
+        for model, row in sorted(best_by_model.items(), key=lambda kv: -_safe_float(kv[1].get("top2")))[:12]
+    )
+    dataset_cards = "".join(
+        f"<div class='leaderboard-summary-card'><strong>{_safe_float(row.get('top2')):.4f}</strong><span>{html.escape(dataset)}</span></div>"
+        for dataset, row in sorted(best_by_dataset.items(), key=lambda kv: -_safe_float(kv[1].get("top2")))[:12]
+    )
+
+    header = _page_header("🏆 Run Leaderboard", "ARC Prize 2026 - result files sorted by Top-2 accuracy")
     nav = (
         "<div class='navigation'>"
         "<a href='#' onclick='location.reload()' class='nav-button'>🔄 Refresh</a>"
         "<a href='scoring_report.html' class='nav-button'>📊 Latest Run Details</a>"
         "</div>"
     )
-    cards = "".join(_render_run_card(i + 1, r) for i, r in enumerate(runs))
+    sort_columns = [
+        ("date", "Date/time"),
+        ("top2", "Top-2"),
+        ("top1", "Top-1"),
+        ("topmax", "Top-Max"),
+        ("pixel2", "Pixel@2"),
+        ("items", "Items covered"),
+        ("itemcoverage", "Item coverage"),
+        ("tasks", "Tasks covered"),
+        ("taskcoverage", "Task coverage"),
+        ("duration", "Duration"),
+        ("model", "Model"),
+        ("dataset", "Dataset"),
+        ("title", "Run"),
+    ]
+
+    def sort_select(level: int, selected: str, direction: str) -> str:
+        col_options = "<option value='none'>None</option>" + "".join(
+            f"<option value='{key}' {'selected' if key == selected else ''}>{label}</option>"
+            for key, label in sort_columns
+        )
+        return (
+            f"<span class='leaderboard-sort-level'><label for='leaderboard-sort-{level}'>Sort {level}</label>"
+            f"<select id='leaderboard-sort-{level}'>{col_options}</select>"
+            f"<select id='leaderboard-sort-dir-{level}'>"
+            f"<option value='desc' {'selected' if direction == 'desc' else ''}>Desc</option>"
+            f"<option value='asc' {'selected' if direction == 'asc' else ''}>Asc</option>"
+            "</select></span>"
+        )
+
+    tools = (
+        "<div class='leaderboard-tools'>"
+        "<label for='leaderboard-model-filter'>Model</label>"
+        f"<select id='leaderboard-model-filter'>{options(models)}</select>"
+        "<label for='leaderboard-dataset-filter'>Dataset</label>"
+        f"<select id='leaderboard-dataset-filter'>{options(datasets)}</select>"
+        + sort_select(1, "top2", "desc")
+        + sort_select(2, "pixel2", "desc")
+        + sort_select(3, "date", "desc")
+        + "<button type='button' id='leaderboard-apply-sort'>Apply Sort</button>"
+        f"<span><strong id='leaderboard-visible-count'>{len(rows)}</strong> visible</span>"
+        "</div>"
+    )
+    table = (
+        "<table id='leaderboard-table' class='leaderboard-table'><thead><tr>"
+        "<th data-sort-key='date'>Date/Time</th><th>Rank</th><th data-sort-key='top2'>Top-2</th>"
+        "<th data-sort-key='top1'>Top-1</th><th data-sort-key='topmax'>Top-Max</th>"
+        "<th data-sort-key='pixel2'>Pixel@2</th><th data-sort-key='items'>Items</th>"
+        "<th data-sort-key='tasks'>Tasks</th><th data-sort-key='model'>Model</th>"
+        "<th data-sort-key='dataset'>Dataset</th><th data-sort-key='title'>Run</th>"
+        "<th data-sort-key='duration'>Duration</th><th>Status</th><th>Source</th>"
+        "</tr></thead><tbody>"
+        + "".join(table_row(i + 1, row) for i, row in enumerate(rows))
+        + "</tbody></table>"
+    )
     body = (
         f"{header}{nav}"
-        f"<div class='leaderboard'>{cards}</div>"
+        + summary
+        + "<div class='summary-section'><h2>Best By Model</h2><div class='leaderboard-summary'>"
+        + (model_cards or "<p>No model groups found.</p>")
+        + "</div></div>"
+        + "<div class='summary-section'><h2>Best By Dataset</h2><div class='leaderboard-summary'>"
+        + (dataset_cards or "<p>No dataset groups found.</p>")
+        + "</div></div>"
+        + tools
+        + table
         + _footer(
-            "<p><strong>Run Leaderboard</strong><br><em>ARC Prize 2026 Solution</em><br>Auto-refreshes every 30 seconds</p>"
+            "<p><strong>Run Leaderboard</strong><br><em>ARC Prize 2026 Solution</em><br>Built from local run logs and test report JSON files.</p>"
         )
-        + "<script>setTimeout(function(){location.reload();},30000);</script>"
     )
-    html = _html_shell("ARC Prize 2026 - Run Leaderboard", _wrap_container(body), width_1600=True)
+    html_doc = _html_shell("ARC Prize 2026 - Run Leaderboard", _wrap_container(body), width_1600=True)
     path = os.path.join(output_dir, "leaderboard.html")
     try:
         with open(path, "w", encoding="utf-8") as f:
-            f.write(html)
+            f.write(html_doc)
         print(f"\n🏆 Leaderboard generated: {os.path.abspath(path)}")
         return path
     except Exception as e:
@@ -2145,12 +2734,114 @@ def _vote_prediction_cards(task_id: str, vote_metadata: dict, solutions_data: di
     return "".join(blocks) + "</div></div></div>"  # close .prediction-grid, .vote-details, .vote-counts
 
 
+def _submission_predictions_for_task(submission_data: dict, task_id: str) -> list[Any]:
+    if not isinstance(submission_data, dict):
+        return []
+    submission_key = task_id if task_id in submission_data else _base_task_id(task_id)
+    predictions = submission_data.get(submission_key, [])
+    return predictions if isinstance(predictions, list) else []
+
+
+def _solutions_for_task(solutions_data: dict, task_id: str) -> list[Any]:
+    if not isinstance(solutions_data, dict):
+        return []
+    solutions_key = task_id if task_id in solutions_data else _base_task_id(task_id)
+    outputs = solutions_data.get(solutions_key, [])
+    return outputs if isinstance(outputs, list) else []
+
+
+def _task_render_payload(
+    task_id: str,
+    task_data: dict | None,
+    submission_data: dict,
+    solutions_data: dict,
+    item_rows: list[dict] | None = None,
+) -> dict[str, Any]:
+    if not isinstance(task_data, dict):
+        return {"task_id": task_id, "train": [], "test": []}
+
+    predictions = _submission_predictions_for_task(submission_data, task_id)
+    correct_outputs = _solutions_for_task(solutions_data, task_id)
+    item_row_by_index: dict[int, dict] = {}
+    for row in item_rows or []:
+        try:
+            item_row_by_index[int(row.get("item_index") or 0)] = row
+        except Exception:
+            continue
+
+    train = []
+    for ex in task_data.get("train") or []:
+        if not isinstance(ex, dict):
+            continue
+        train.append({"input": ex.get("input"), "output": ex.get("output")})
+
+    tests = []
+    for idx, ex in enumerate(task_data.get("test") or []):
+        if not isinstance(ex, dict):
+            continue
+        pred = predictions[idx] if idx < len(predictions) else {}
+        correct = correct_outputs[idx] if idx < len(correct_outputs) else ex.get("output")
+        attempts = []
+        if isinstance(pred, dict):
+            for attempt_idx in range(1, MAX_ATTEMPTS + 1):
+                key = f"attempt_{attempt_idx}"
+                grid = pred.get(key)
+                if not grid:
+                    continue
+                summary = _quality_summary(grid, correct) if correct is not None else {}
+                attempts.append(
+                    {
+                        "label": f"Attempt {attempt_idx}",
+                        "grid": grid,
+                        "quality": _quality_label(grid, correct) if correct is not None else "",
+                        "detail": summary.get("detail", ""),
+                        "pixel_accuracy": summary.get("pixel_accuracy"),
+                    }
+                )
+        row = item_row_by_index.get(idx, {})
+        status_bits = []
+        if row:
+            status_bits.append("top2 " + f"{_safe_float(row.get('top2_score')):.3f}")
+            status_bits.append("pixel " + f"{_safe_float(row.get('pixel_accuracy_top2')):.3f}")
+        tests.append(
+            {
+                "item_index": idx,
+                "input": ex.get("input"),
+                "expected": correct,
+                "has_expected": correct is not None,
+                "attempts": attempts,
+                "status": " | ".join(status_bits),
+            }
+        )
+
+    return {"task_id": task_id, "train": train, "test": tests}
+
+
+def _browser_task_visual_html(
+    task_id: str,
+    task_data: dict | None,
+    submission_data: dict,
+    solutions_data: dict,
+    item_rows: list[dict] | None = None,
+) -> str:
+    payload = _task_render_payload(task_id, task_data, submission_data, solutions_data, item_rows)
+    payload_json = _json_for_script(payload)
+    return (
+        "<div class='arc-task-render' data-rendered='0'>"
+        f"<script class='arc-task-data' type='application/json'>{payload_json}</script>"
+        "<div class='arc-task-browser'></div>"
+        "</div>"
+    )
+
+
 def _task_card(
     rank: int,
     tr: dict,
     plot_output_dir: str,
     vote_metadata: dict,
     solutions_data: dict,
+    task_data: dict | None = None,
+    submission_data: dict | None = None,
     item_rows: list[dict] | None = None,
 ) -> str:
     task_id = tr["task_id"]
@@ -2161,16 +2852,7 @@ def _task_card(
     attempted = tr["attempted"]
     score_class = "score-high" if top2 >= 0.8 else "score-medium" if top2 >= 0.4 else "score-low"
     attempted_cls = "attempted" if attempted else "not-attempted"
-    image_filename = f"rank_{rank}_task_{task_id}.png"
-    image_path = os.path.join(plot_output_dir, image_filename)
     item_rows = item_rows or []
-    item_image_attrs = []
-    for item_row in item_rows:
-        try:
-            item_index = int(item_row.get("item_index") or 0)
-        except Exception:
-            continue
-        item_image_attrs.append(f"data-item-image-{item_index}='rank_{rank}_task_{task_id}_item_{item_index}.png'")
     stats_html = (
         "<div class='task-stats'>"
         f"<div class='stat'><span class='label'>Best Pixel Acc @2:</span><span class='value {score_class}'>{pix2:.3f}</span></div>"
@@ -2184,17 +2866,18 @@ def _task_card(
         start = _vote_badges(task_id, vote_metadata, solutions_data)
         details = _vote_prediction_cards(task_id, vote_metadata, solutions_data)
         votes_block = (start + details) if details else ""
-    img_html = (
-        f"<a href='{image_filename}' target='_blank'><img src='{image_filename}' alt='Task {task_id} visualization' title='Click to view full size'></a>"
-        "<p style='margin-top:10px;font-size:.9em;color:#666;'>Click image to view full size</p>"
-        if os.path.exists(image_path)
-        else "<p style='color:#e74c3c;font-style:italic;'>⚠️ Visualization not available for this task</p>"
+    visual_html = _browser_task_visual_html(
+        task_id,
+        task_data,
+        submission_data or {},
+        solutions_data,
+        item_rows=item_rows,
     )
     return (
-        f"<div class='task-card' id='task-{task_id}' data-active-item='all' data-default-image='{image_filename}' {' '.join(item_image_attrs)}>"
+        f"<div class='task-card' id='task-{task_id}' data-active-item='all'>"
         f"<div class='task-header {attempted_cls}'>Rank {rank}: {task_id}"
         f"<span style='float:right;'>{'✓ Model output' if attempted else '✗ No model output'}</span></div>"
-        f"{stats_html}{votes_block}<div class='task-image'>{img_html}</div></div>"
+        f"{stats_html}{votes_block}{visual_html}</div>"
     )
 
 
@@ -2223,9 +2906,16 @@ def generate_html_report(
     task_results = scoring_results["task_results"]
     vote_metadata = scoring_results.get("vote_metadata", {})
 
-    # Solutions for vote-quality classification
-    print("   Loading solutions data...")
+    # Data needed by browser-rendered task cards and vote-quality classification.
+    print("   Loading challenge, submission, and solution data...")
     load_start = _time.perf_counter()
+    challenges_data = {}
+    try:
+        with open(data_path) as f:
+            challenges_data = json.load(f)
+    except Exception as e:
+        print(f"⚠️ Could not load challenges for browser report: {e}")
+
     solutions_data = {}
     sol_path = get_solutions_path(data_path)
     if sol_path:
@@ -2259,22 +2949,30 @@ def generate_html_report(
     intro = (
         "<div class='summary-section'>"
         f"<h2 id='task-details'>🎨 Top {min(top_n, len(sorted_tasks))} Tasks (Attempted First, Then Top-2 Score, Then Best Pixel Acc @2)</h2>"
-        "<p>Click on any image to view it in full size. Tasks are sorted by attempted status first, Top-2 exact score, then best pixel accuracy across the first two attempts.</p>"
+        "<p>Task grids are rendered by the browser from embedded ARC grid data. Tasks are sorted by attempted status first, Top-2 exact score, then best pixel accuracy across the first two attempts.</p>"
         "</div>"
     )
     print(f"   Building {min(top_n, len(sorted_tasks))} task cards...")
     cards_start = _time.perf_counter()
-    cards = "".join(
-        _task_card(
-            i + 1,
-            tr,
-            plot_output_dir,
-            vote_metadata,
-            solutions_data,
-            item_rows=item_results_by_task.get(str(tr.get("task_id") or ""), []),
+    card_blocks = []
+    for i, tr in enumerate(sorted_tasks[:top_n]):
+        task_id = str(tr.get("task_id") or "")
+        task_data = challenges_data.get(task_id) if isinstance(challenges_data, dict) else None
+        if task_data is None:
+            task_data = challenges_data.get(_base_task_id(task_id)) if isinstance(challenges_data, dict) else None
+        card_blocks.append(
+            _task_card(
+                i + 1,
+                tr,
+                plot_output_dir,
+                vote_metadata,
+                solutions_data,
+                task_data=task_data,
+                submission_data=submission_data,
+                item_rows=item_results_by_task.get(task_id, []),
+            )
         )
-        for i, tr in enumerate(sorted_tasks[:top_n])
-    )
+    cards = "".join(card_blocks)
     print(f"   ⏱️ Task cards took {_time.perf_counter() - cards_start:.2f}s")
     tasks_grid = f"<div class='task-grid'>{cards}</div>"
 
@@ -2292,13 +2990,14 @@ def generate_html_report(
         + _footer(
             f"<p><strong>{config.RUN_TITLE}</strong><br><em>ARC Prize 2026 Solution</em><br>"
             f"Data Path: {data_path}<br>Submission Path: {submission_path}<br>"
-            f"Plot Directory: {os.path.abspath(plot_output_dir)}</p>"
+            f"Report Directory: {os.path.abspath(plot_output_dir)}</p>"
         )
     )
     html = _html_shell("ARC Prize 2026 - Scoring Results", _wrap_container(body))
     print(f"   ⏱️ HTML assembly took {_time.perf_counter() - assemble_start:.2f}s")
     out_path = os.path.join(plot_output_dir, "scoring_report.html")
     try:
+        os.makedirs(plot_output_dir, exist_ok=True)
         print("   Writing HTML report to disk...")
         write_start = _time.perf_counter()
         with open(out_path, "w", encoding="utf-8") as f:
@@ -2306,19 +3005,17 @@ def generate_html_report(
         print(f"   ⏱️ Write took {_time.perf_counter() - write_start:.2f}s")
         print(f"\n📄 HTML report generated: {os.path.abspath(out_path)}")
         print(f"⏱️ Total HTML report generation: {_time.perf_counter() - html_start:.2f}s", flush=True)
-        enable_leaderboard = os.environ.get("ARC_ENABLE_LEADERBOARD", "").lower() in ("1", "true", "yes")
-        if not enable_leaderboard:
-            print("⏩ Leaderboard generation skipped (set ARC_ENABLE_LEADERBOARD=1 to enable)", flush=True)
+        disable_leaderboard = os.environ.get("ARC_DISABLE_LEADERBOARD", "").lower() in ("1", "true", "yes")
+        if disable_leaderboard:
+            print("⏩ Leaderboard generation skipped (ARC_DISABLE_LEADERBOARD=1)", flush=True)
         else:
             try:
-                print("   Loading run logs for leaderboard...", flush=True)
+                print("   Loading result files for leaderboard...", flush=True)
                 runlogs_start = _time.perf_counter()
-                from .config import get_all_run_logs
-
-                run_logs = get_all_run_logs()
+                run_logs = load_leaderboard_result_rows(plot_output_dir, current_run_log_data=run_log_data)
                 print(
-                    f"   ⏱️ get_all_run_logs() took {_time.perf_counter() - runlogs_start:.2f}s "
-                    f"({len(run_logs) if run_logs else 0} logs)",
+                    f"   ⏱️ Result-file scan took {_time.perf_counter() - runlogs_start:.2f}s "
+                    f"({len(run_logs) if run_logs else 0} scored rows)",
                     flush=True,
                 )
                 if run_logs:

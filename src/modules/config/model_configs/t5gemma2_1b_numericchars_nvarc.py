@@ -222,6 +222,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "T5GEMMA2_1B_NVARC_PRETRAIN_SUPPORT_REORDERS_PER_HOLDOUT",
                 1,
             ),
+            "snake_fraction": _env_float("T5GEMMA2_1B_NVARC_PRETRAIN_SNAKE_FRACTION", 0.10),
             "preserve_record_order": _env_bool("T5GEMMA2_1B_NVARC_PRETRAIN_PRESERVE_RECORD_ORDER", False),
             "streaming": True,
             "shuffle_buffer_size": _env_int("T5GEMMA2_1B_NVARC_HF_SHUFFLE_BUFFER", 4096),
@@ -234,15 +235,10 @@ MODEL_CONFIG: dict[str, Any] = {
             "dropout": _env_float("T5GEMMA2_1B_LORA_DROPOUT", 0.1),
             "bias": "none",
             "task_type": "SEQ_2_SEQ_LM",
-            "target_modules": [
-                "q_proj",
-                "k_proj",
-                "v_proj",
-                "o_proj",
-                "gate_proj",
-                "up_proj",
-                "down_proj",
-            ],
+            "target_modules": _env_csv(
+                "T5GEMMA2_1B_LORA_TARGET_MODULES",
+                "q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj",
+            ),
             "modules_to_save": _env_csv(
                 "T5GEMMA2_1B_LORA_MODULES_TO_SAVE",
                 "embed_tokens,lm_head" if _TRAIN_EMBEDDINGS_AND_HEAD else "",
@@ -286,7 +282,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "top_p": 0.95,
         "temperature": _env_float("T5GEMMA2_1B_TEMPERATURE", 0.0),
         "max_generation_length": _MAX_GENERATION_LENGTH,
-        "generation_use_cache": _env_bool("T5GEMMA2_1B_GENERATION_USE_CACHE", False),
+        "generation_use_cache": _env_bool("T5GEMMA2_1B_GENERATION_USE_CACHE", True),
         "force_single_char_decoding": True,
         "single_char_allowed_chars": _env_str(
             "T5GEMMA2_1B_SINGLE_CHAR_ALLOWED_CHARS",

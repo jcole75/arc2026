@@ -117,7 +117,13 @@ def _load_hf_pretraining_mixture(
     base_cfg = {
         key: copy.deepcopy(value)
         for key, value in hf_cfg.items()
-        if key not in {"sources", "mixture"}
+        if key not in {
+            "sources",
+            "mixture",
+            "snake_fraction",
+            "digits_snake_fraction",
+            "snake_traversal_fraction",
+        }
     }
     combined: list[dict[str, Any]] = []
     source_meta: list[dict[str, Any]] = []
@@ -175,13 +181,16 @@ def _load_hf_pretraining_mixture(
 
     if not _coerce_bool(hf_cfg.get("preserve_record_order"), default=False):
         rng.shuffle(combined)
+    final_records = combined[:record_limit]
+    final_records, snake_meta = _apply_digits_snake_mix(final_records, hf_cfg, rng)
     return (
-        combined[:record_limit],
+        final_records,
         {
             "source": "hf_pretraining_mixture",
             "records_requested": record_limit,
             "records_loaded": len(combined),
             "source_counts": source_meta,
+            **snake_meta,
         },
     )
 
@@ -291,8 +300,10 @@ def _load_single_hf_pretraining_records(
 
     if not _coerce_bool(hf_cfg.get("preserve_record_order"), default=False):
         rng.shuffle(records)
+    final_records = records[:record_limit]
+    final_records, snake_meta = _apply_digits_snake_mix(final_records, hf_cfg, rng)
     return (
-        records[:record_limit],
+        final_records,
         {
             "source": "hf_pretraining",
             "dataset_name": dataset_name,
@@ -302,8 +313,61 @@ def _load_single_hf_pretraining_records(
             "records_requested": record_limit,
             "records_loaded": len(records),
             "partition_counts": partition_counts,
+            **snake_meta,
         },
     )
+
+
+def _snake_fraction_from_cfg(cfg: dict[str, Any]) -> float:
+    for key in ("snake_fraction", "digits_snake_fraction", "snake_traversal_fraction"):
+        if key not in cfg:
+            continue
+        return _coerce_percentage(cfg.get(key), default=0.0)
+    return 0.0
+
+
+def _apply_digits_snake_mix(
+    records: list[dict[str, Any]],
+    cfg: dict[str, Any],
+    rng: random.Random,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    fraction = _snake_fraction_from_cfg(cfg)
+    if fraction <= 0.0 or not records:
+        return records, {
+            "digits_snake_fraction": fraction,
+            "digits_snake_requested": 0,
+            "digits_snake_applied": 0,
+        }
+
+    from .t5gemma_numeric_encoding import apply_digits_holdout_traversal_to_record
+
+    target = int(round(len(records) * fraction))
+    if target <= 0:
+        target = 1
+    target = min(target, len(records))
+
+    order = list(range(len(records)))
+    rng.shuffle(order)
+    output = list(records)
+    applied = 0
+    for idx in order:
+        transformed = apply_digits_holdout_traversal_to_record(records[idx], traversal="snake")
+        if transformed is None:
+            continue
+        metadata = dict(transformed.get("metadata") or {})
+        metadata["digits_snake_mix_fraction"] = fraction
+        metadata["digits_snake_mix_selected"] = True
+        transformed["metadata"] = metadata
+        output[idx] = transformed
+        applied += 1
+        if applied >= target:
+            break
+
+    return output, {
+        "digits_snake_fraction": fraction,
+        "digits_snake_requested": target,
+        "digits_snake_applied": applied,
+    }
 
 
 def _normalise_mixture_sources(raw_sources: Any) -> list[dict[str, Any]]:

@@ -100,11 +100,12 @@ inference_items_raw, inference_items_source = _mode_specific_raw(
 inference_items = _parse_int_list(inference_items_raw)
 use_per_test_item_inference = bool(inference_items_per_test_item)
 active_inference_grid = inference_items_per_test_item if use_per_test_item_inference else inference_items
+active_airv_grid = [items > 0 for items in active_inference_grid]
 
 general_cfg = MODEL_CONFIG.setdefault("general", {})
 general_cfg["ttt_enabled"] = True
 general_cfg["use_notebook_runner"] = False
-general_cfg["airv_enabled"] = [items > 0 for items in active_inference_grid]
+general_cfg["airv_enabled"] = active_airv_grid if len(active_airv_grid) > 1 else bool(active_airv_grid[0])
 general_cfg["max_input_length"] = _env_int("T5GEMMA2_1B_MAX_INPUT_LENGTH", 2048)
 general_cfg["max_target_length"] = _env_int("T5GEMMA2_1B_MAX_TARGET_LENGTH", 1024)
 general_cfg["max_generation_length"] = _env_int("T5GEMMA2_1B_MAX_GENERATION_LENGTH", 1024)
@@ -158,10 +159,16 @@ training_cfg["hf_pretraining"] = {"enabled": False}
 inference_cfg = MODEL_CONFIG.setdefault("inference", {})
 if use_per_test_item_inference:
     inference_cfg["target_total_inference_items"] = 0
-    inference_cfg["target_inference_items_per_test_item"] = inference_items_per_test_item
+    inference_cfg["target_inference_items_per_test_item"] = (
+        inference_items_per_test_item
+        if len(inference_items_per_test_item) > 1
+        else int(inference_items_per_test_item[0])
+    )
 else:
     inference_cfg.pop("target_inference_items_per_test_item", None)
-    inference_cfg["target_total_inference_items"] = inference_items
+    inference_cfg["target_total_inference_items"] = (
+        inference_items if len(inference_items) > 1 else int(inference_items[0])
+    )
 inference_cfg["max_support_pairs"] = _env_int(
     "T5GEMMA2_1B_INFERENCE_MAX_SUPPORT_PAIRS",
     int(inference_cfg.get("max_support_pairs", -1) or -1),
@@ -185,7 +192,7 @@ inference_cfg["eval_batch_size"] = _env_int(
 inference_cfg["use_dynamic_batching"] = _env_bool("T5GEMMA2_1B_USE_DYNAMIC_BATCHING", False)
 inference_cfg["max_tokens_per_batch"] = _env_int("T5GEMMA2_1B_MAX_TOKENS_PER_BATCH", 120_000)
 inference_cfg["dynamic_max_batch_size"] = _env_int("T5GEMMA2_1B_DYNAMIC_MAX_BATCH_SIZE", 128)
-inference_cfg["generation_use_cache"] = _env_bool("T5GEMMA2_1B_GENERATION_USE_CACHE", False)
+inference_cfg["generation_use_cache"] = _env_bool("T5GEMMA2_1B_GENERATION_USE_CACHE", True)
 
 notes = MODEL_CONFIG.setdefault("notes", [])
 if isinstance(notes, list):
@@ -201,14 +208,14 @@ if isinstance(notes, list):
         "Inference item count 0 is zipped with AIRV disabled, yielding ordinary zero-shot/TTT decode."
     )
 
-if use_per_test_item_inference:
+if use_per_test_item_inference and len(inference_items_per_test_item) > 1:
     MODEL_CONFIG["_grid_zip_groups"] = [
         [
             "general.airv_enabled",
             "inference.target_inference_items_per_test_item",
         ]
     ]
-else:
+elif not use_per_test_item_inference and len(inference_items) > 1:
     MODEL_CONFIG["_grid_zip_groups"] = [
         [
             "general.airv_enabled",

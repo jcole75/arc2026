@@ -537,7 +537,13 @@ def _build_runner_env(model_path: str, settings: dict[str, Any], subset_path: Pa
         "NVARC_ENABLE_EMBED_LORA": _bool_env(bool(general.get("enable_embed_lora")), False),
         "NVARC_LEARNING_RATE": str(float(training.get("learning_rate") or 2e-5)),
         "NVARC_TTT_NUM_TRAIN_EPOCHS": str(int(training.get("num_train_epochs") or 1)),
-        "NVARC_TTT_MAX_STEPS": str(int(training.get("max_steps") or -1)),
+        "NVARC_TTT_MAX_STEPS": str(
+            int(
+                training.get("max_steps")
+                or os.environ.get("NVARC_TTT_MAX_STEPS")
+                or -1
+            )
+        ),
         "NVARC_TTT_LOSS_MODE": str(training.get("loss_mode") or "standard").strip().lower(),
         "NVARC_PUZZLE_TIMEOUT": str(os.environ.get("NVARC_PUZZLE_TIMEOUT") or 1200),
         "NVARC_MIN_START_SECONDS": str(os.environ.get("NVARC_MIN_START_SECONDS") or 180),
@@ -4583,6 +4589,131 @@ def _run_causal_legacy_multiprocess_notebook_subset(
     return raw_pred, metrics
 
 
+def _run_causal_starter_subprocess_notebook_subset(
+    *,
+    model_path: str,
+    all_task_data: dict[str, Any],
+    selected_keys: list[str],
+    settings: dict[str, Any],
+    run_id: str,
+    run_num: int,
+    end_time: float,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    if not selected_keys:
+        return {}, {}
+
+    arc_loader, arc_decoder = _import_external_loader_decoder()
+    artifact_root = _repo_root() / "artifacts" / "nvarc_notebook_runner" / f"{run_id}_run{run_num + 1}"
+    output_dir = artifact_root / "inference_outputs"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    subset_data, notebook_keys, result_key_map = _collapse_itemized_subset_for_notebook(all_task_data, selected_keys)
+    subset_path = artifact_root / "subset_challenges.json"
+    subset_path.write_text(json.dumps(subset_data))
+
+    device_ids = _visible_cuda_device_ids()
+    env_overrides = _build_runner_env(model_path, settings, subset_path, output_dir)
+    env_overrides["NVARC_NUM_PROCS"] = "1"
+    env_overrides["NVARC_MAX_PUBLIC_PUZZLES"] = "0"
+    if device_ids:
+        env_overrides["NVARC_CUDA_DEVICE_IDS"] = device_ids[0]
+
+    print(
+        "[NVARC notebook][starter_subprocess] "
+        f"Launching 1 notebook worker for {len(notebook_keys)} notebook puzzle(s) "
+        f"from {len(selected_keys)} selected task item(s); "
+        f"max_seq={env_overrides.get('NVARC_MAX_SEQ_LENGTH')}, "
+        f"device={env_overrides.get('NVARC_CUDA_DEVICE_IDS', '<default>')}",
+        flush=True,
+    )
+
+    start_ts = time.time()
+    worker_exc: BaseException | None = None
+    try:
+        env = os.environ.copy()
+        env.update(env_overrides)
+        env.setdefault("PYTHONUNBUFFERED", "1")
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(_external_dir() / "starter.py"),
+                "--end-time",
+                format(float(end_time or 0.0), ".6f"),
+            ],
+            cwd=str(_external_dir()),
+            env=env,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"NVARC starter subprocess exited with code {proc.returncode}")
+    except BaseException as exc:
+        worker_exc = exc
+        print(f"⚠️ Starter-subprocess NVARC notebook runner interrupted: {type(exc).__name__}: {exc}")
+        if not _is_timeout_like_error(exc):
+            traceback.print_exc()
+
+    elapsed_seconds = time.time() - start_ts
+    raw_pred, decode_metrics = _decode_output_dir(
+        arc_loader=arc_loader,
+        arc_decoder=arc_decoder,
+        output_dir=output_dir,
+        subset_path=subset_path,
+        selected_keys=notebook_keys,
+        settings=settings,
+        result_key_map=result_key_map,
+    )
+    print(
+        "[NVARC notebook][starter_subprocess] decoded outputs: "
+        f"files={len(decode_metrics.get('decoded_store_files') or [])}, "
+        f"decoded_items={len(decode_metrics.get('decoded_result_keys') or [])}, "
+        f"result_items={len(decode_metrics.get('result_keys') or [])}, "
+        f"normalized_items={len(decode_metrics.get('normalized_result_keys') or [])}",
+        flush=True,
+    )
+    per_task_metrics = _collect_output_file_metrics(
+        output_dir=output_dir,
+        selected_keys=selected_keys,
+        raw_pred=raw_pred,
+    )
+
+    metrics = {
+        "nvarc_notebook_runner": {
+            "runner_mode": "starter_subprocess_worker",
+            "worker_processes": 1,
+            "selected_task_count": len(selected_keys),
+            "notebook_puzzle_count": len(notebook_keys),
+            "elapsed_seconds": elapsed_seconds,
+            "artifact_dir": str(artifact_root),
+            "per_task": per_task_metrics,
+            **decode_metrics,
+        }
+    }
+    if worker_exc is not None:
+        metrics["nvarc_notebook_runner"].update(
+            {
+                "interrupted": True,
+                "error_type": type(worker_exc).__name__,
+                "error_message": str(worker_exc),
+                "timed_out": _is_timeout_like_error(worker_exc),
+                "partial_predictions_preserved": bool(raw_pred),
+            }
+        )
+        if raw_pred:
+            print(
+                "⚠️ Returning partial starter-subprocess NVARC notebook predictions after "
+                f"worker interruption/error ({len(raw_pred)} task keys preserved)."
+            )
+        else:
+            print(
+                "⚠️ Starter-subprocess NVARC notebook worker interrupted before decoded predictions "
+                "were available; continuing with empty predictions so final submission fallback rows can be written.",
+                flush=True,
+            )
+        if _should_raise_notebook_worker_error(worker_exc):
+            raise worker_exc
+    return raw_pred, metrics
+
+
 def run_nvarc_notebook_subset(
     *,
     model_path: str,
@@ -4617,6 +4748,13 @@ def run_nvarc_notebook_subset(
     if not isinstance(inference_settings, dict):
         inference_settings = {}
     force_single_task_worker = bool(inference_settings.get("nvarc_notebook_force_single_task_worker", False))
+    use_starter_subprocess = _bool_setting(
+        inference_settings.get(
+            "nvarc_notebook_use_starter_subprocess",
+            os.environ.get("NVARC_NOTEBOOK_USE_STARTER_SUBPROCESS"),
+        ),
+        False,
+    )
     worker_processes = _resolve_notebook_worker_processes(settings, selected_keys)
     if model_type == "causal_lm" and len(selected_keys) > 1 and worker_processes > 1:
         print(
@@ -4632,6 +4770,17 @@ def run_nvarc_notebook_subset(
             run_num=run_num,
             end_time=end_time,
             worker_processes=worker_processes,
+        )
+    if model_type == "causal_lm" and use_starter_subprocess:
+        print("[NVARC notebook] runner_mode=starter_subprocess_worker", flush=True)
+        return _run_causal_starter_subprocess_notebook_subset(
+            model_path=model_path,
+            all_task_data=all_task_data,
+            selected_keys=selected_keys,
+            settings=settings,
+            run_id=run_id,
+            run_num=run_num,
+            end_time=end_time,
         )
     if model_type == "causal_lm" and len(selected_keys) > 1 and not force_single_task_worker:
         print("[NVARC notebook] runner_mode=causal_combined", flush=True)

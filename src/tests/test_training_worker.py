@@ -33,6 +33,7 @@ from src.modules.training_worker import (
     _encode_text_as_single_character_tokens,
     _normalize_muon_exclusions,
     _prep_seq2seq,
+    _retie_embeddings,
     _set_model_gradient_checkpointing,
     _sanitize_unsloth_training_args,
     _shift_causal_lm_tensors,
@@ -122,6 +123,22 @@ class _TinySeq2SeqForNextLat(nn.Module):
         )
 
 
+class _TinySeq2SeqWithUntiedHead(nn.Module):
+    def __init__(self, vocab_size=8, hidden_size=4):
+        super().__init__()
+        self.config = types.SimpleNamespace(tie_word_embeddings=True, model_type="t5")
+        self.shared = nn.Embedding(vocab_size, hidden_size)
+        self.encoder = types.SimpleNamespace(embed_tokens=nn.Embedding(vocab_size, hidden_size))
+        self.decoder = types.SimpleNamespace(embed_tokens=nn.Embedding(vocab_size, hidden_size))
+        self.lm_head = nn.Linear(hidden_size, vocab_size, bias=False)
+        with torch.no_grad():
+            self.shared.weight.fill_(1.0)
+            self.lm_head.weight.fill_(2.0)
+
+    def tie_weights(self):
+        self.lm_head.weight = self.shared.weight
+
+
 class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
     """Test the enhanced trainer class."""
 
@@ -165,6 +182,22 @@ class TestEnhancedSeq2SeqTrainer(unittest.TestCase):
         )
         self.mock_args.disable_tqdm = True
         self.mock_args.full_determinism = False
+
+    def test_retie_embeddings_disables_tied_config_for_distinct_head(self):
+        model = _TinySeq2SeqWithUntiedHead()
+        shared_ptr = model.shared.weight.data_ptr()
+        head_ptr = model.lm_head.weight.data_ptr()
+
+        self.assertNotEqual(shared_ptr, head_ptr)
+        self.assertTrue(model.config.tie_word_embeddings)
+
+        repaired = _retie_embeddings(model)
+
+        self.assertTrue(repaired)
+        self.assertFalse(model.config.tie_word_embeddings)
+        self.assertEqual(model.encoder.embed_tokens.weight.data_ptr(), model.shared.weight.data_ptr())
+        self.assertEqual(model.decoder.embed_tokens.weight.data_ptr(), model.shared.weight.data_ptr())
+        self.assertNotEqual(model.lm_head.weight.data_ptr(), model.shared.weight.data_ptr())
 
     def _make_trainer(self, **overrides):
         trainer = EnhancedSeq2SeqTrainer.__new__(EnhancedSeq2SeqTrainer)

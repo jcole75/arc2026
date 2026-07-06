@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
 import csv
 from dataclasses import dataclass, field, replace
@@ -31,7 +32,7 @@ from .config import env as env_mod
 from .config import run_logging as _run_logging
 from .data_loader import load_data
 from .dataset_generator import make_datasets, prep_ttt_dataset
-from .distributed_executor import predict_distributed, train_distributed
+from .distributed_executor import PersistentLoraTrainingSession, predict_distributed, train_distributed
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid, prompt_style_uses_compact_suffix
 from .giotto import (
@@ -1116,6 +1117,31 @@ def _truthy(value: Any) -> bool:
         return value != 0
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
+
+def _env_truthy(name: str, default: bool = False) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        try:
+            value = env_mod._lookup_env(name)
+        except Exception:
+            value = None
+    if value is None:
+        return default
+    return _truthy(value)
+
+
+def _intermediate_scoring_visuals_enabled() -> bool:
+    if _env_truthy("ARC_DISABLE_SCORING_VISUALS", False):
+        return False
+    return _env_truthy("ARC_INTERMEDIATE_SCORING_VISUALS", False)
+
+
+def _final_scoring_visuals_enabled() -> bool:
+    if _env_truthy("ARC_DISABLE_SCORING_VISUALS", False):
+        return False
+    return _env_truthy("ARC_FINAL_SCORING_VISUALS", True)
+
+
 def _env_lookup(name: str) -> Any:
     value = os.environ.get(name)
     if value is not None:
@@ -1138,6 +1164,99 @@ def _coerce_int(value: Any, *, allow_zero: bool = False) -> int | None:
     if coerced == 0 and not allow_zero:
         return None
     return coerced
+
+
+def _configure_ttt_checkpoint_args(
+    args: dict[str, Any],
+    dataset_len: int,
+    mc: ModelContext,
+    *,
+    context: str = "TTT",
+    explicit_save_steps: Any = None,
+    fallback_save_steps: Any = None,
+) -> int | None:
+    """Keep TTT artifacts light by default; final model/adapter saving is handled by the worker."""
+    explicit_steps = _coerce_int(explicit_save_steps)
+    if explicit_steps is None:
+        explicit_steps = _coerce_int(mc.get("ttt_save_steps", "training", None))
+    env_steps = _coerce_int(getattr(config, "SAVE_STEPS", None))
+    intermediate_requested = _truthy(
+        mc.get(
+            "ttt_intermediate_checkpoints",
+            "training",
+            _env_lookup("ARC_TTT_INTERMEDIATE_CHECKPOINTS"),
+        )
+    )
+
+    save_source = None
+    save_default = None
+    if explicit_steps is not None:
+        save_default = explicit_steps
+        save_source = "explicit TTT save_steps"
+    elif env_steps is not None:
+        save_default = env_steps
+        save_source = "SAVE_STEPS"
+    elif intermediate_requested:
+        save_default = fallback_save_steps if fallback_save_steps is not None else mc.get("save_steps", "training", None)
+        save_source = "ARC_TTT_INTERMEDIATE_CHECKPOINTS"
+
+    if save_source is None:
+        args.update({"save_steps": 0, "save_strategy": "no"})
+        print(f"  • {context} intermediate checkpoints disabled; final adapter/model will still be saved.")
+        return None
+
+    save_steps = _determine_save_steps(dataset_len, args, save_default)
+    args.update({"save_steps": save_steps, "save_strategy": "steps"})
+    print(f"  • {context} checkpoint interval: every {save_steps} step(s) ({save_source})")
+    return save_steps
+
+
+def _build_ttt_oom_batch_backoff_args(
+    args: dict[str, Any],
+    exc: BaseException,
+    mc: ModelContext,
+    *,
+    context: str = "TTT",
+) -> dict[str, Any] | None:
+    """Reduce per-device batch on OOM while preserving the effective batch size."""
+    enabled = mc.get(
+        "ttt_oom_batch_backoff",
+        "training",
+        _env_lookup("ARC_TTT_OOM_BATCH_BACKOFF"),
+    )
+    if enabled is None:
+        enabled = "1"
+    if not _truthy(enabled) or not _is_oom_like_error(exc):
+        return None
+
+    batch_size = (
+        _coerce_int_value(args.get("per_device_train_batch_size"))
+        or _coerce_int_value(args.get("train_batch_size"))
+        or 1
+    )
+    grad_accum = _coerce_int_value(args.get("gradient_accumulation_steps")) or 1
+    if batch_size <= 1:
+        return None
+
+    next_batch = max(1, batch_size // 2)
+    if next_batch >= batch_size:
+        return None
+    accum_multiplier = max(1, math.ceil(batch_size / max(1, next_batch)))
+    next_grad_accum = max(1, grad_accum * accum_multiplier)
+
+    retry_args = dict(args)
+    retry_args["per_device_train_batch_size"] = next_batch
+    retry_args["train_batch_size"] = next_batch
+    retry_args["gradient_accumulation_steps"] = next_grad_accum
+    print(
+        f"⚠️  {context} hit an OOM-like error; retrying with "
+        f"per_device_train_batch_size={next_batch}, "
+        f"gradient_accumulation_steps={next_grad_accum} "
+        f"(was batch={batch_size}, grad_accum={grad_accum}).",
+        file=sys.stderr,
+        flush=True,
+    )
+    return retry_args
 
 
 def _pretraining_requested(training_cfg: dict[str, Any] | None) -> bool:
@@ -2129,6 +2248,7 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         # Refinement / TRM (inference_worker.py)
         "refine_mode",
         "trm",
+        "lbr",
         "generation_mode",
         "diffusion_steps",
         "diffusion_eps",
@@ -3587,7 +3707,13 @@ def _ensure_hf_export_artifacts(output_path: str, base_model_path: str) -> bool:
     try:
         from transformers import AutoConfig, AutoTokenizer  # type: ignore
 
-        AutoConfig.from_pretrained(base_model_path, trust_remote_code=True).save_pretrained(output_path)
+        config = AutoConfig.from_pretrained(base_model_path, trust_remote_code=True)
+        if "codet5" in str(base_model_path).lower():
+            try:
+                setattr(config, "tie_word_embeddings", False)
+            except Exception:
+                pass
+        config.save_pretrained(output_path)
         AutoTokenizer.from_pretrained(base_model_path, trust_remote_code=True).save_pretrained(output_path)
         return os.path.exists(cfg_path)
     except Exception as exc:
@@ -3981,7 +4107,7 @@ def _score_snapshot(
         {"stage": label},
         run_logger.run_data,
         state.aggregated_predictions,
-        skip_visuals=bool(runtime.scaling_collector),
+        skip_visuals=True,
     )
     return _summarize_scoring(scoring_result)
 
@@ -4474,6 +4600,59 @@ def _build_train_args(
                     raise ValueError(f"NextLat config value '{src}'={val!r} could not be cast to float.")
     elif _truthy(nextlat_cfg):
         args["nextlat_enabled"] = True
+
+    lbr_cfg = mc.get("lbr", "training")
+    if isinstance(lbr_cfg, dict):
+        if _truthy(lbr_cfg.get("enabled")):
+            args["lbr_enabled"] = True
+        bool_map = [
+            ("force_gold_root", "lbr_force_gold_root"),
+            ("sample_with_replacement", "lbr_sample_with_replacement"),
+        ]
+        for src, dest in bool_map:
+            if src in lbr_cfg:
+                args[dest] = _truthy(lbr_cfg.get(src))
+        int_map = [
+            ("depth", "lbr_depth"),
+            ("L", "lbr_depth"),
+            ("width", "lbr_width"),
+            ("K", "lbr_width"),
+            ("router_dim", "lbr_router_dim"),
+            ("router_heads", "lbr_router_heads"),
+            ("top_k", "lbr_top_k"),
+            ("training_positions", "lbr_training_positions"),
+            ("seed", "lbr_seed"),
+        ]
+        for src, dest in int_map:
+            val = lbr_cfg.get(src)
+            if val is not None:
+                try:
+                    args[dest] = int(val)
+                except Exception:
+                    raise ValueError(f"LBR config value '{src}'={val!r} could not be cast to int.")
+        float_map = [
+            ("router_temperature", "lbr_router_temperature"),
+            ("sampling_temperature", "lbr_sampling_temperature"),
+            ("top_p", "lbr_top_p"),
+            ("router_loss_weight", "lbr_router_loss_weight"),
+            ("router_lr", "lbr_router_lr"),
+        ]
+        for src, dest in float_map:
+            val = lbr_cfg.get(src)
+            if val is not None:
+                try:
+                    args[dest] = float(val)
+                except Exception:
+                    raise ValueError(f"LBR config value '{src}'={val!r} could not be cast to float.")
+        for src, dest in [
+            ("router_policy", "lbr_router_policy"),
+            ("route_strategy", "lbr_route_strategy"),
+        ]:
+            val = lbr_cfg.get(src)
+            if val is not None:
+                args[dest] = str(val)
+    elif _truthy(lbr_cfg):
+        args["lbr_enabled"] = True
 
     trm_cfg = mc.get("trm", "training")
     if isinstance(trm_cfg, dict):
@@ -5443,9 +5622,17 @@ def _run_self_ttt_stage(
     )
     if runtime_budget_seconds is not None:
         args["runtime_budget_seconds"] = runtime_budget_seconds
-    save_default = self_ttt_cfg.get("save_steps", mc.get("save_steps", "training", None))
-    save_steps = _determine_save_steps(len(train_ds), args, save_default)
-    args.update({"save_steps": save_steps, "save_strategy": "steps"})
+    self_ttt_save_steps = self_ttt_cfg.get("save_steps")
+    _configure_ttt_checkpoint_args(
+        args,
+        len(train_ds),
+        mc,
+        context=f"Self-TTT ({stage})",
+        explicit_save_steps=self_ttt_save_steps,
+        fallback_save_steps=(
+            self_ttt_save_steps if self_ttt_save_steps is not None else mc.get("save_steps", "training", None)
+        ),
+    )
     if hasattr(run_logger, "run_id"):
         args["run_id"] = run_logger.run_id
 
@@ -7704,6 +7891,477 @@ def _run_ttt_mini_lr_grid(
     return True, best_metrics, best_info, trial_records
 
 
+def _should_use_persistent_lora_ttt(mc: ModelContext) -> tuple[bool, str]:
+    """Return whether grouped TTT can use the base-model-resident LoRA worker."""
+    if _truthy(os.environ.get("ARC_DISABLE_PERSISTENT_LORA_TTT")):
+        return False, "disabled by ARC_DISABLE_PERSISTENT_LORA_TTT"
+    requested = mc.get(
+        "persistent_lora_ttt",
+        "training",
+        os.environ.get("ARC_PERSISTENT_LORA_TTT", "1"),
+    )
+    if not _truthy(requested):
+        return False, "persistent_lora_ttt disabled"
+    if config.USE_FLAX:
+        return False, "Flax training path"
+    if torch is None or not torch.cuda.is_available():
+        return False, "CUDA unavailable"
+    try:
+        visible_gpu_count = int(torch.cuda.device_count())
+    except Exception:
+        visible_gpu_count = 0
+    reserve_inference_gpu = _truthy(os.environ.get("ARC_PERSISTENT_LORA_RESERVE_GPU_FOR_INFERENCE", "1"))
+    if visible_gpu_count <= 1 and reserve_inference_gpu:
+        return False, "persistent LoRA TTT needs at least 2 visible GPUs when reserving an inference GPU"
+    if not (mc.task_group_size and mc.task_group_size > 0):
+        return False, "not grouped TTT"
+    if mc.model_averaging:
+        return False, "model averaging path"
+    if mc.is_coda:
+        return False, "CoDA path"
+    if bool(mc.get("use_notebook_runner", "general", False)):
+        return False, "notebook runner path"
+    if str(mc.get("fast_backend", "general", "transformers") or "").strip().lower() == "unsloth":
+        return False, "Unsloth-backed training"
+    if _resolve_mini_lr_grid_config(mc):
+        return False, "mini LR grid enabled"
+    self_ttt_cfg = _get_self_ttt_cfg(mc)
+    if _self_ttt_stage_enabled(self_ttt_cfg, "before") or _self_ttt_stage_enabled(self_ttt_cfg, "after"):
+        return False, "self-TTT stage enabled"
+    lora_cfg = mc.get("lora", "training")
+    if not (isinstance(lora_cfg, dict) and _truthy(lora_cfg.get("enabled"))):
+        return False, "LoRA training disabled"
+    if not _truthy(mc.get("save_adapter_only", "training", True)):
+        return False, "adapter-only save disabled"
+    try:
+        num_processes = int(mc.get("num_processes", "training", 1) or 1)
+    except Exception:
+        num_processes = 1
+    if num_processes != 1:
+        return False, f"num_processes={num_processes}"
+    return True, "compatible grouped adapter-only LoRA TTT"
+
+
+@dataclass
+class _ParallelLoraGroupUnit:
+    run_num: int
+    cur_run_keys: list[str]
+    ttt_items: list[Any]
+    inf_data: dict[str, Any]
+    run_stats: dict[str, Any]
+
+
+@dataclass
+class _ParallelLoraGroupResult:
+    run_num: int
+    cur_run_keys: list[str]
+    raw_pred: dict[str, Any]
+    run_stats: dict[str, Any]
+    ttft_train_metrics: dict[str, Any] | None = None
+    error: str | None = None
+    traceback_text: str | None = None
+    worker_idx: int | None = None
+    cuda_visible_devices: str | None = None
+    duration: float = 0.0
+
+
+def _visible_cuda_device_ids() -> list[str]:
+    raw = str(os.environ.get("CUDA_VISIBLE_DEVICES") or "").strip()
+    if raw:
+        parts = [part.strip() for part in raw.split(",") if part.strip()]
+        if parts:
+            return parts
+    if torch is None or not torch.cuda.is_available():
+        return []
+    try:
+        count = int(torch.cuda.device_count())
+    except Exception:
+        count = 0
+    return [str(idx) for idx in range(max(0, count))]
+
+
+def _should_use_parallel_persistent_lora_ttt(
+    mc: ModelContext,
+    *,
+    model_task_groups: list[list[str]] | None,
+    run_plans: list[tuple[list[str], bool]],
+    persistent_lora_ok: bool,
+    persistent_lora_reason: str,
+    use_distinct_runs: bool,
+) -> tuple[bool, str, list[str]]:
+    """Return whether independent grouped TTT can run as one resident worker per GPU."""
+    if _truthy(os.environ.get("ARC_DISABLE_PARALLEL_PERSISTENT_LORA_TTT")):
+        return False, "disabled by ARC_DISABLE_PARALLEL_PERSISTENT_LORA_TTT", []
+    requested = mc.get(
+        "parallel_persistent_lora_ttt",
+        "training",
+        os.environ.get("ARC_PARALLEL_PERSISTENT_LORA_TTT", "1"),
+    )
+    if requested is not None and not _truthy(requested):
+        return False, "parallel persistent LoRA TTT disabled", []
+    if not persistent_lora_ok:
+        return False, f"persistent LoRA unavailable: {persistent_lora_reason}", []
+    if not model_task_groups or len(run_plans) <= 1:
+        return False, "not enough grouped work", []
+    if not mc.ttt_enabled:
+        return False, "TTT disabled", []
+    if not mc.airv_enabled:
+        return False, "AIRV disabled", []
+    if use_distinct_runs:
+        return False, "distinct ensemble item runs require serial handling", []
+    if mc.scaling_enabled_for_model:
+        return False, "scaling phases require serial handling", []
+    if int(mc.self_ensemble_runs or 1) != 1:
+        return False, "self-ensemble count is not 1", []
+    if mc.ensemble.get("iterative_ensemble_mode", False):
+        return False, "iterative ensemble mode requires serial state reuse", []
+    if bool(mc.ensemble.get("reuse_finetuned_base_between_groups", True)):
+        return False, "reuse_finetuned_base_between_groups is enabled", []
+
+    devices = _visible_cuda_device_ids()
+    if len(devices) <= 1:
+        return False, "parallel grouped TTT needs at least 2 visible GPUs", []
+    workers_per_gpu_raw = os.environ.get("ARC_PERSISTENT_LORA_WORKERS_PER_GPU", "1")
+    try:
+        workers_per_gpu = int(workers_per_gpu_raw or 1)
+    except Exception:
+        workers_per_gpu = 1
+    if workers_per_gpu != 1:
+        print(
+            "⚠️ ARC_PERSISTENT_LORA_WORKERS_PER_GPU is currently capped to 1 "
+            f"(requested {workers_per_gpu}).",
+            file=sys.stderr,
+        )
+    requested_workers_raw = mc.get(
+        "parallel_persistent_lora_workers",
+        "training",
+        os.environ.get("ARC_PARALLEL_PERSISTENT_LORA_WORKERS"),
+    )
+    requested_workers = 0
+    if requested_workers_raw not in (None, ""):
+        try:
+            requested_workers = int(requested_workers_raw)
+        except Exception:
+            requested_workers = 0
+    if requested_workers > 0:
+        devices = devices[:requested_workers]
+    devices = devices[: min(len(devices), len(run_plans))]
+    if len(devices) <= 1:
+        return False, "parallel worker limit leaves fewer than 2 workers", []
+    return True, f"{len(devices)} one-GPU persistent LoRA worker(s)", devices
+
+
+def _parallel_lora_reload_path(run_num: int, cur_run_keys: list[str], worker_idx: int) -> str:
+    root = f"{config.RELOAD_PATH}_parallel_lora"
+    key_label = "_".join(_sanitize_task_dirname(k) for k in cur_run_keys[:3])
+    if len(cur_run_keys) > 3:
+        key_label += f"_plus{len(cur_run_keys) - 3}"
+    key_label = key_label or f"run_{run_num + 1}"
+    return os.path.join(root, f"worker_{worker_idx}", f"run_{run_num + 1}_{key_label}")
+
+
+def _run_parallel_lora_group_unit(
+    *,
+    unit: _ParallelLoraGroupUnit,
+    session: PersistentLoraTrainingSession,
+    worker_idx: int,
+    cuda_visible_devices: str,
+    mc: ModelContext,
+    runtime,
+    run_logger,
+    start_time: float,
+    model_deadline: float | None,
+) -> _ParallelLoraGroupResult:
+    unit_start = time.time()
+    model_for_run = mc.model_path
+    reload_path = _parallel_lora_reload_path(unit.run_num, unit.cur_run_keys, worker_idx)
+    raw_pred: dict[str, Any] = {}
+    ttft_train_metrics: dict[str, Any] | None = None
+    run_stats = dict(unit.run_stats)
+    try:
+        train_ds = _prep_ttt_dataset(unit.ttt_items)
+        if mc.ttt_enabled and train_ds is not None and len(train_ds) > 0:
+            ok, ttft_train_metrics = _run_ttt(
+                mc,
+                runtime,
+                run_logger,
+                unit.run_num,
+                train_ds,
+                source_model_path=mc.model_path,
+                desired_output_path=reload_path,
+                training_session=session,
+            )
+            if ok:
+                model_for_run = reload_path
+        inf_payload = {
+            k: v
+            for k, v in unit.inf_data.items()
+            if k in unit.cur_run_keys and isinstance(v, dict) and v.get("tasks")
+        }
+        if inf_payload:
+            if model_for_run == reload_path:
+                raw_pred = _infer_for_payload(
+                    model_for_run,
+                    inf_payload,
+                    mc,
+                    runtime_budget_seconds=_runtime_budget_seconds(
+                        start_time,
+                        model_deadline=model_deadline,
+                    ),
+                    inference_session=session,
+                )
+            else:
+                raw_pred = _infer_for_payload(
+                    model_for_run,
+                    inf_payload,
+                    mc,
+                    runtime_budget_seconds=_runtime_budget_seconds(
+                        start_time,
+                        model_deadline=model_deadline,
+                    ),
+                    cuda_visible_devices=cuda_visible_devices,
+                )
+        return _ParallelLoraGroupResult(
+            run_num=unit.run_num,
+            cur_run_keys=list(unit.cur_run_keys),
+            raw_pred=raw_pred,
+            run_stats=run_stats,
+            ttft_train_metrics=ttft_train_metrics,
+            worker_idx=worker_idx,
+            cuda_visible_devices=cuda_visible_devices,
+            duration=time.time() - unit_start,
+        )
+    except BaseException as exc:
+        return _ParallelLoraGroupResult(
+            run_num=unit.run_num,
+            cur_run_keys=list(unit.cur_run_keys),
+            raw_pred=raw_pred,
+            run_stats=run_stats,
+            ttft_train_metrics=ttft_train_metrics,
+            error=str(exc),
+            traceback_text=traceback.format_exc(),
+            worker_idx=worker_idx,
+            cuda_visible_devices=cuda_visible_devices,
+            duration=time.time() - unit_start,
+        )
+    finally:
+        if reload_path != mc.model_path and os.path.exists(reload_path) and not config.PRESERVE_FINETUNED_MODEL:
+            cleanup_directories([reload_path])
+        _safe_gpu_clear()
+
+
+def _run_parallel_persistent_lora_grouped_runs(
+    runtime,
+    tasks,
+    state,
+    mc: ModelContext,
+    *,
+    model_idx: int,
+    logged_model_idx: int,
+    current_model_settings: dict[str, Any],
+    active_task_keys: list[str],
+    run_plans: list[tuple[list[str], bool]],
+    worker_devices: list[str],
+) -> tuple[list[str], dict[str, Any] | None, list[Any] | None]:
+    run_logger = runtime.run_logger
+    session_logger = runtime.session_logger
+    start_time = runtime.start_time
+    model_deadline = getattr(runtime, "current_model_deadline", None)
+    all_task_data = tasks.all_task_data
+    all_task_keys_for_submission = tasks.submission_keys
+    work_units: list[_ParallelLoraGroupUnit] = []
+    global_aug_stats = state.global_aug_stats
+
+    print(
+        "🧩 Parallel persistent LoRA TTT enabled: "
+        f"{len(worker_devices)} worker(s) for {len(run_plans)} independent group(s).",
+        flush=True,
+    )
+    for run_num, (cur_run_keys, airv_enabled_run) in enumerate(run_plans):
+        if not cur_run_keys:
+            continue
+        ttt_items, inf_data, ds_stats = _make_ttt_and_infer_datasets(
+            mc,
+            all_task_data,
+            cur_run_keys,
+            airv_enabled_for_run=airv_enabled_run,
+        )
+        update_augmentation_stats(global_aug_stats, ds_stats)
+        ttt_items = _maybe_apply_refine_training_to_ttt(ttt_items, mc.model_path)
+        run_start = time.time()
+        run_stats = {
+            "start_time": run_start,
+            "ttt_items": len(ttt_items or []),
+            "inference_items": sum(len(v.get("tasks", [])) for v in inf_data.values()),
+            "active_tasks_before": len(cur_run_keys),
+            "raw_outputs": 0,
+            "parsed_outputs": 0,
+            "valid_outputs": 0,
+            "parallel_persistent_lora": True,
+        }
+        state.per_run_predictions[model_idx][run_num] = {k: [] for k in all_task_keys_for_submission}
+        work_units.append(
+            _ParallelLoraGroupUnit(
+                run_num=run_num,
+                cur_run_keys=list(cur_run_keys),
+                ttt_items=list(ttt_items or []),
+                inf_data=inf_data,
+                run_stats=run_stats,
+            )
+        )
+
+    if not work_units:
+        print("Parallel persistent LoRA TTT found no grouped work units.")
+        return active_task_keys, None, None
+
+    work_queue: queue.Queue[_ParallelLoraGroupUnit] = queue.Queue()
+    for unit in work_units:
+        work_queue.put(unit)
+
+    sessions = [
+        PersistentLoraTrainingSession(
+            cuda_visible_devices=device_id,
+            reserve_inference_gpu=False,
+            stdout_prefix=f"[LoRA GPU {idx}:{device_id}] ",
+        )
+        for idx, device_id in enumerate(worker_devices)
+    ]
+
+    def _worker_loop(worker_idx: int, session: PersistentLoraTrainingSession, device_id: str):
+        worker_results: list[_ParallelLoraGroupResult] = []
+        while True:
+            try:
+                unit = work_queue.get_nowait()
+            except queue.Empty:
+                break
+            if _time_limit_reached(start_time, model_deadline=model_deadline):
+                worker_results.append(
+                    _ParallelLoraGroupResult(
+                        run_num=unit.run_num,
+                        cur_run_keys=list(unit.cur_run_keys),
+                        raw_pred={},
+                        run_stats=dict(unit.run_stats),
+                        error="time limit reached before worker started group",
+                        worker_idx=worker_idx,
+                        cuda_visible_devices=device_id,
+                    )
+                )
+                continue
+            print(
+                f"[LoRA GPU {worker_idx}:{device_id}] Group run {unit.run_num + 1}: "
+                f"{', '.join(unit.cur_run_keys)}",
+                flush=True,
+            )
+            worker_results.append(
+                _run_parallel_lora_group_unit(
+                    unit=unit,
+                    session=session,
+                    worker_idx=worker_idx,
+                    cuda_visible_devices=device_id,
+                    mc=mc,
+                    runtime=runtime,
+                    run_logger=run_logger,
+                    start_time=start_time,
+                    model_deadline=model_deadline,
+                )
+            )
+        return worker_results
+
+    results: list[_ParallelLoraGroupResult] = []
+    try:
+        with ThreadPoolExecutor(max_workers=len(sessions), thread_name_prefix="parallel-lora") as executor:
+            futures = [
+                executor.submit(_worker_loop, idx, session, worker_devices[idx])
+                for idx, session in enumerate(sessions)
+            ]
+            for fut in as_completed(futures):
+                results.extend(fut.result())
+    finally:
+        for session in sessions:
+            session.close()
+
+    last_ttft_train_metrics: dict[str, Any] | None = None
+    last_ttt_items_for_scaling: list[Any] | None = None
+    for result in sorted(results, key=lambda item: item.run_num):
+        run_num = result.run_num
+        run_stats = result.run_stats
+        if result.error:
+            _record_runtime_error(
+                state,
+                bucket="training_errors",
+                model_name=mc.model_basename,
+                run_num=run_num,
+                task_key=",".join(result.cur_run_keys),
+                stage="parallel_persistent_lora",
+                exc=RuntimeError(result.error),
+            )
+            print(
+                f"Parallel persistent LoRA group {run_num + 1} failed on "
+                f"worker {result.worker_idx}: {result.error}",
+                file=sys.stderr,
+            )
+            if result.traceback_text:
+                print(result.traceback_text, file=sys.stderr)
+        if result.ttft_train_metrics:
+            last_ttft_train_metrics = result.ttft_train_metrics
+        _accumulate_ttrl_candidates_for_raw_pred(state, model_path=mc.model_path, raw_pred=result.raw_pred)
+        run_delta = _postprocess_and_aggregate(result.raw_pred, mc, state, model_idx, run_num)
+        run_stats.update(run_delta)
+        _persist_submission_snapshot(
+            state,
+            all_task_keys_for_submission,
+            reason=f"{mc.model_basename} parallel group {run_num + 1} complete",
+        )
+        _score_and_log(
+            runtime,
+            mc,
+            tasks,
+            state,
+            run_logger,
+            run_num,
+            run_stats,
+            skip_visuals=mc.scaling_enabled_for_model,
+        )
+        if active_task_keys:
+            active_task_keys, filt = _filter_active_tasks(state, active_task_keys, current_model_settings)
+            if filt:
+                state.global_filter_stats["total_filtering_calls"] += 1
+                state.global_filter_stats["total_tasks_filtered"] = filt.get("filtered_total", 0)
+                state.global_filter_stats["total_correct_filtered"] = filt.get("filtered_correct", 0)
+                state.global_filter_stats["total_remaining_tasks"] = filt.get("remaining_total", 0)
+                state.global_filter_stats["total_correct_remaining"] = filt.get("remaining_correct", 0)
+                state.global_filter_stats["filtering_history"].append(
+                    {
+                        "model": mc.model_basename,
+                        "run": run_num + 1,
+                        "stage": "post_scoring_parallel_persistent_lora",
+                        "filtered_correct": filt.get("filtered_correct", 0),
+                        "filtered_total": filt.get("filtered_total", 0),
+                        "remaining_correct": filt.get("remaining_correct", 0),
+                        "remaining_total": filt.get("remaining_total", 0),
+                        "current_threshold": filt.get("current_threshold"),
+                        "optimal_threshold": filt.get("optimal_threshold"),
+                    }
+                )
+        run_stats["duration"] = result.duration
+        run_stats["active_tasks_after"] = len(active_task_keys)
+        run_stats["parallel_worker_idx"] = result.worker_idx
+        run_stats["parallel_cuda_visible_devices"] = result.cuda_visible_devices
+        run_logger.log_model_run(logged_model_idx, run_num + 1, run_stats)
+        session_logger.log_run_completion(
+            run_stats.get("score", 0),
+            {
+                "model": mc.model_basename,
+                "run_number": run_num + 1,
+                "duration": result.duration,
+                "solved_tasks": run_stats.get("solved_tasks", 0),
+                "total_tasks": run_stats.get("total_tasks", 0),
+                "active_tasks_remaining": len(active_task_keys),
+            },
+        )
+    return active_task_keys, last_ttft_train_metrics, last_ttt_items_for_scaling
+
+
 def _run_ttt(
     mc: ModelContext,
     runtime,
@@ -7713,6 +8371,7 @@ def _run_ttt(
     *,
     source_model_path: str | None = None,
     desired_output_path: str | None = None,
+    training_session: PersistentLoraTrainingSession | None = None,
 ) -> tuple[bool, dict[str, Any] | None]:
     if not train_ds:
         print("TTT dataset empty. Skipping fine-tuning.", file=sys.stderr)
@@ -7738,11 +8397,13 @@ def _run_ttt(
     if runtime_budget_seconds is not None:
         args["runtime_budget_seconds"] = runtime_budget_seconds
     _apply_train_until_early_stop_budget(args, len(train_ds), mc)
-    # Save strategy
-    save_default = mc.get("save_steps", "training", None)
-    save_steps = _determine_save_steps(len(train_ds), args, save_default)
-    args.update({"save_steps": save_steps, "save_strategy": "steps"})
-    print(f"  • Checkpoint interval: every {save_steps} step(s) (SAVE_STEPS={config.SAVE_STEPS})")
+    _configure_ttt_checkpoint_args(
+        args,
+        len(train_ds),
+        mc,
+        context="TTT",
+        fallback_save_steps=mc.get("save_steps", "training", None),
+    )
     # Add tracking
     if hasattr(run_logger, "run_id"):
         args["run_id"] = run_logger.run_id
@@ -7887,12 +8548,54 @@ def _run_ttt(
             cleanup_directories([path])
 
     try:
-        metrics = train_distributed(source_model_path, train_ds_core, safe_output_path, args)
+        train_runner = training_session.train if training_session is not None else train_distributed
+        metrics = train_runner(source_model_path, train_ds_core, safe_output_path, args)
         if needs_promote:
             _finalize_training_output_path(safe_output_path, desired_output_path)
         print("TTT successful. Using:", desired_output_path)
         return True, metrics
     except Exception as e:
+        retry_args = _build_ttt_oom_batch_backoff_args(args, e, mc, context="TTT")
+        if retry_args is not None:
+            traceback.print_exc(file=sys.stderr)
+            _clear_ttt_output(safe_output_path)
+            _safe_gpu_clear()
+            try:
+                train_runner = training_session.train if training_session is not None else train_distributed
+                metrics = train_runner(source_model_path, train_ds_core, safe_output_path, retry_args)
+                if needs_promote:
+                    _finalize_training_output_path(safe_output_path, desired_output_path)
+                print("TTT successful after OOM batch backoff. Using:", desired_output_path)
+                return True, metrics
+            except Exception as retry_exc:
+                print(
+                    f"TTT OOM batch backoff failed for {mc.model_basename}: {retry_exc}",
+                    file=sys.stderr,
+                )
+                traceback.print_exc(file=sys.stderr)
+                e = retry_exc
+        if training_session is not None and not _is_nonfinite_ttt_error(e):
+            print(
+                f"Persistent LoRA TTT failed for {mc.model_basename}: {e}. "
+                "Falling back to cold training_worker path for this group.",
+                file=sys.stderr,
+            )
+            traceback.print_exc(file=sys.stderr)
+            _clear_ttt_output(safe_output_path)
+            _safe_gpu_clear()
+            try:
+                metrics = train_distributed(source_model_path, train_ds_core, safe_output_path, args)
+                if needs_promote:
+                    _finalize_training_output_path(safe_output_path, desired_output_path)
+                print("TTT successful after cold fallback. Using:", desired_output_path)
+                return True, metrics
+            except Exception as fallback_exc:
+                print(
+                    f"Cold TTT fallback also failed for {mc.model_basename}: {fallback_exc}",
+                    file=sys.stderr,
+                )
+                traceback.print_exc(file=sys.stderr)
+                e = fallback_exc
         if _is_nonfinite_ttt_error(e) and _uses_reduced_precision(args):
             print(
                 f"TTT produced non-finite values for {mc.model_basename}; "
@@ -7907,7 +8610,8 @@ def _run_ttt(
             retry_args["use_bf16"] = False
             retry_args["use_fp16"] = False
             try:
-                metrics = train_distributed(source_model_path, train_ds_core, safe_output_path, retry_args)
+                train_runner = training_session.train if training_session is not None else train_distributed
+                metrics = train_runner(source_model_path, train_ds_core, safe_output_path, retry_args)
                 if needs_promote:
                     _finalize_training_output_path(safe_output_path, desired_output_path)
                 print("TTT successful after full-precision retry. Using:", desired_output_path)
@@ -7936,6 +8640,8 @@ def _infer_for_payload(
     *,
     settings_override: dict[str, Any] | None = None,
     runtime_budget_seconds: int | None = None,
+    cuda_visible_devices: str | None = None,
+    inference_session: PersistentLoraTrainingSession | None = None,
 ) -> dict[str, Any]:
     if not inf_payload:
         print("No inference data; skipping inference.")
@@ -7944,6 +8650,21 @@ def _infer_for_payload(
     settings = build_inference_settings(mc.settings, mc.model_path, mc.airv_enabled)
     if isinstance(settings_override, dict) and settings_override:
         settings = config.deep_update(copy.deepcopy(settings), copy.deepcopy(settings_override))
+    cuda_visible_devices = str(cuda_visible_devices or "").strip() or None
+    if cuda_visible_devices:
+        visible_parts = [part.strip() for part in cuda_visible_devices.split(",") if part.strip()]
+        if visible_parts:
+            worker_limit = len(visible_parts)
+            existing_limit = _coerce_int_value(settings.get("max_gpu_workers") or settings.get("num_workers"))
+            if existing_limit is not None and existing_limit > 0:
+                worker_limit = min(worker_limit, int(existing_limit))
+            settings["max_gpu_workers"] = max(1, int(worker_limit))
+            settings["cuda_visible_devices"] = cuda_visible_devices
+            print(
+                "Persistent LoRA TTT reserved a training GPU; "
+                f"running inference with CUDA_VISIBLE_DEVICES={cuda_visible_devices} "
+                f"and max_gpu_workers={settings['max_gpu_workers']}."
+            )
     if runtime_budget_seconds is not None:
         settings["runtime_budget_seconds"] = int(max(5, runtime_budget_seconds))
         settings["timeout"] = int(max(5, runtime_budget_seconds))
@@ -8092,10 +8813,39 @@ def _infer_for_payload(
             max_batch_size=_current_dynamic_max_batch_size(),
         )
 
+    def _predict_with_cuda_scope() -> dict[str, Any]:
+        use_persistent_inference = (
+            inference_session is not None
+            and _truthy(os.environ.get("ARC_PERSISTENT_LORA_INFERENCE", "1"))
+            and not cuda_visible_devices
+        )
+        if use_persistent_inference:
+            try:
+                print("🧩 Persistent LoRA inference enabled: using resident TTT adapter for AIRV.")
+                return inference_session.predict(model_for_run, inf_payload, list(inf_payload.keys()), settings)
+            except Exception as exc:
+                print(
+                    f"Persistent LoRA inference failed for {mc.model_basename}: {exc}. "
+                    "Falling back to cold inference_worker path.",
+                    file=sys.stderr,
+                )
+                traceback.print_exc(file=sys.stderr)
+        if not cuda_visible_devices:
+            return predict_distributed(model_for_run, inf_payload, list(inf_payload.keys()), settings)
+        old_visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+        os.environ["CUDA_VISIBLE_DEVICES"] = cuda_visible_devices
+        try:
+            return predict_distributed(model_for_run, inf_payload, list(inf_payload.keys()), settings)
+        finally:
+            if old_visible is None:
+                os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+            else:
+                os.environ["CUDA_VISIBLE_DEVICES"] = old_visible
+
     dynamic_parent_oom_count = 0
     for attempt_idx in range(max_attempts):
         try:
-            result = predict_distributed(model_for_run, inf_payload, list(inf_payload.keys()), settings)
+            result = _predict_with_cuda_scope()
             if giotto_enabled and dynamic_parent_oom_count > 0:
                 token_budget = _current_dynamic_token_budget()
                 max_batch_size = _current_dynamic_max_batch_size()
@@ -8242,6 +8992,10 @@ def _score_and_log(
             scoring_result,
         )
 
+    effective_skip_visuals = skip_visuals or not _intermediate_scoring_visuals_enabled()
+    if effective_skip_visuals:
+        print("🖼️ Intermediate scoring visuals disabled; skipping PNG/HTML report generation for this progress pass.")
+
     inter = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
@@ -8250,7 +9004,7 @@ def _score_and_log(
         run_logger.run_data,
         state.aggregated_predictions,
         scoring_result_callback=attach_coverage,
-        skip_visuals=skip_visuals,
+        skip_visuals=effective_skip_visuals,
     )
     if not inter:
         print("📝 No scoring available")
@@ -8774,10 +9528,13 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                     phase="ttt",
                 )
                 _apply_train_until_early_stop_budget(args, len(train_ds), mc)
-                save_default = mc.get("save_steps", "training", None)
-                save_steps = _determine_save_steps(len(train_ds), args, save_default)
-                args.update({"save_steps": save_steps, "save_strategy": "steps"})
-                print(f"  • Checkpoint interval: every {save_steps} step(s) (SAVE_STEPS={config.SAVE_STEPS})")
+                _configure_ttt_checkpoint_args(
+                    args,
+                    len(train_ds),
+                    mc,
+                    context="TTT ensemble",
+                    fallback_save_steps=mc.get("save_steps", "training", None),
+                )
                 if hasattr(run_logger, "run_id"):
                     args["run_id"] = run_logger.run_id
                 try:
@@ -8937,6 +9694,43 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         precomputed_distinct_runs = None
         if use_distinct_runs:
             precomputed_distinct_runs = _prepare_distinct_ensemble_run_payloads(mc, all_task_data, run_plans)
+
+        persistent_lora_ok, persistent_lora_reason = _should_use_persistent_lora_ttt(mc)
+        parallel_lora_ok, parallel_lora_reason, parallel_lora_devices = _should_use_parallel_persistent_lora_ttt(
+            mc,
+            model_task_groups=model_task_groups,
+            run_plans=run_plans,
+            persistent_lora_ok=persistent_lora_ok,
+            persistent_lora_reason=persistent_lora_reason,
+            use_distinct_runs=use_distinct_runs,
+        )
+        if parallel_lora_ok:
+            active_task_keys, parallel_metrics, parallel_ttt_items = _run_parallel_persistent_lora_grouped_runs(
+                runtime,
+                tasks,
+                state,
+                mc,
+                model_idx=model_idx,
+                logged_model_idx=logged_model_idx,
+                current_model_settings=current_model_settings,
+                active_task_keys=active_task_keys,
+                run_plans=run_plans,
+                worker_devices=parallel_lora_devices,
+            )
+            if parallel_metrics:
+                last_ttft_train_metrics = parallel_metrics
+            if parallel_ttt_items:
+                last_ttt_items_for_scaling = parallel_ttt_items
+            run_plans = []
+        elif _truthy(os.environ.get("ARC_VERBOSE_PARALLEL_PERSISTENT_LORA_TTT")):
+            print(f"Parallel persistent LoRA TTT not used: {parallel_lora_reason}")
+
+        persistent_lora_ttt_session: PersistentLoraTrainingSession | None = None
+        if run_plans and persistent_lora_ok:
+            persistent_lora_ttt_session = PersistentLoraTrainingSession()
+            print(f"🧩 Persistent LoRA TTT enabled: {persistent_lora_reason}")
+        elif run_plans and _truthy(os.environ.get("ARC_VERBOSE_PERSISTENT_LORA_TTT")):
+            print(f"Persistent LoRA TTT not used: {persistent_lora_reason}")
 
         for s_idx, (cur_run_keys, airv_enabled_run) in enumerate(run_plans):
             run_num = s_idx
@@ -9148,6 +9942,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                         train_ds,
                         source_model_path=model_for_run,
                         desired_output_path=config.RELOAD_PATH,
+                        training_session=persistent_lora_ttt_session,
                     )
                     if ok:
                         if ttft_train_metrics:
@@ -9205,6 +10000,12 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                                 start_time,
                                 model_deadline=model_deadline,
                             ),
+                            cuda_visible_devices=(
+                                persistent_lora_ttt_session.inference_cuda_visible_devices()
+                                if persistent_lora_ttt_session is not None
+                                else None
+                            ),
+                            inference_session=persistent_lora_ttt_session,
                         )
                     _accumulate_ttrl_candidates_for_raw_pred(state, model_path=model_path_current, raw_pred=raw_pred)
                     run_delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
@@ -9290,6 +10091,8 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 f"active remaining {len(active_task_keys)}"
             )
 
+        if persistent_lora_ttt_session is not None:
+            persistent_lora_ttt_session.close()
         run_logger.log_model_end(logged_model_idx)
 
     # ---- Per-model scoring summary (preserved) ----
@@ -9312,6 +10115,10 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
             scoring_result,
         )
 
+    model_skip_visuals = not _intermediate_scoring_visuals_enabled()
+    if model_skip_visuals:
+        print("🖼️ Per-model scoring visuals disabled; final scoring pass will generate reports.")
+
     mres = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
@@ -9320,7 +10127,7 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         run_log_data,
         state.aggregated_predictions,
         scoring_result_callback=attach_model_coverage,
-        skip_visuals=mc.scaling_enabled_for_model,
+        skip_visuals=model_skip_visuals or mc.scaling_enabled_for_model,
     )
     if mres:
         overall = mres.get("overall_stats", {})
@@ -9664,6 +10471,10 @@ def _score_submission_and_update_progress(
         scoring_result["task_coverage"] = task_coverage
         task_coverage_holder["task_coverage"] = task_coverage
 
+    final_skip_visuals = bool(scaling_collector) or not _final_scoring_visuals_enabled()
+    if final_skip_visuals:
+        print("🖼️ Final scoring visuals disabled; skipping PNG/HTML report generation.")
+
     scoring_result = score_if_solutions_available(
         config.SUBMISSION_PATH,
         config.DATA_PATH,
@@ -9673,7 +10484,7 @@ def _score_submission_and_update_progress(
         aggregated_predictions,
         granular_scoring_data=granular_data,
         scoring_result_callback=attach_final_coverage,
-        skip_visuals=bool(scaling_collector),
+        skip_visuals=final_skip_visuals,
     )
     task_coverage = task_coverage_holder.get("task_coverage") or _build_task_coverage_details(
         all_task_keys_loaded,

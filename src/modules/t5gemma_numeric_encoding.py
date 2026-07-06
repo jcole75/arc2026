@@ -8,8 +8,17 @@ from typing import Any
 from .grid_utils import grid_to_nvarc_string, is_grid
 
 
-def grid_to_digits_string(grid: list[list[int]]) -> str:
+def _normalize_traversal(value: Any = None) -> str:
+    text = str(value or "row_by_row").strip().lower().replace("-", "_").replace(" ", "_")
+    if text in {"snake", "snk", "serpentine"}:
+        return "snake"
+    return "row_by_row"
+
+
+def grid_to_digits_string(grid: list[list[int]], traversal: Any = "row_by_row") -> str:
     """Encode a grid as newline-separated digit rows (no spaces)."""
+    if _normalize_traversal(traversal) == "snake":
+        return _digits_grid_to_string(grid, traversal="snake")
     return grid_to_nvarc_string(grid)
 
 
@@ -224,8 +233,78 @@ def _apply_support_pack_policy_to_pairs(
     }
 
 
-def _digits_grid_to_string(grid: list[list[int]]) -> str:
-    return "\n".join("".join(str(int(cell)) for cell in row) for row in grid)
+def _digits_grid_to_string(grid: list[list[int]], traversal: Any = "row_by_row") -> str:
+    traversal_name = _normalize_traversal(traversal)
+    rows: list[str] = []
+    for row_idx, row in enumerate(grid):
+        cells = list(row)
+        if traversal_name == "snake" and row_idx % 2 == 1:
+            cells = list(reversed(cells))
+        rows.append("".join(str(int(cell)) for cell in cells))
+    return "\n".join(rows)
+
+
+def _traverse_digits_grid_text(text: str, traversal: Any = "row_by_row") -> str | None:
+    grid = _parse_digits_grid(text)
+    if grid is None:
+        return None
+    return _digits_grid_to_string(grid, traversal=traversal)
+
+
+def _traverse_digits_holdout_prompt(prompt: str, traversal: Any = "row_by_row") -> str | None:
+    segments = str(prompt or "").split(";")
+    if not segments:
+        return None
+
+    transformed_segments: list[str] = []
+    for segment in segments:
+        if "=" not in segment:
+            return None
+        left, right = segment.split("=", 1)
+        new_left = _traverse_digits_grid_text(left, traversal=traversal)
+        if new_left is None:
+            return None
+        if right.strip():
+            new_right = _traverse_digits_grid_text(right, traversal=traversal)
+            if new_right is None:
+                return None
+        else:
+            new_right = ""
+        transformed_segments.append(f"{new_left}={new_right}")
+    return ";".join(transformed_segments)
+
+
+def apply_digits_holdout_traversal_to_record(
+    record: dict[str, Any],
+    traversal: Any = "snake",
+) -> dict[str, Any] | None:
+    """Return a copy of a compact digits-holdout record using the requested grid traversal."""
+    traversal_name = _normalize_traversal(traversal)
+    if traversal_name == "row_by_row":
+        copied = dict(record)
+        metadata = dict(copied.get("metadata") or {})
+        metadata.setdefault("digits_traversal", "row_by_row")
+        copied["metadata"] = metadata
+        return copied
+
+    prompt = _traverse_digits_holdout_prompt(str(record.get("prompt") or ""), traversal=traversal_name)
+    target = _traverse_digits_grid_text(str(record.get("correct_answer") or ""), traversal=traversal_name)
+    if prompt is None or target is None:
+        return None
+
+    copied = dict(record)
+    copied["prompt"] = prompt
+    copied["correct_answer"] = target
+    metadata = dict(copied.get("metadata") or {})
+    metadata.update(
+        {
+            "digits_traversal": traversal_name,
+            "snake_encoded": True,
+            "source_digits_traversal": "row_by_row",
+        }
+    )
+    copied["metadata"] = metadata
+    return copied
 
 
 def _contiguous_half_digits_grid(text: str, axis: str, start_fraction: float) -> str | None:

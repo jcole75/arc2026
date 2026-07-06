@@ -90,6 +90,35 @@ def test_hf_pretraining_arc_json_digits_holdout_prompt():
     assert records[0]["correct_answer"].strip()
 
 
+def test_hf_pretraining_digits_snake_fraction_applies_to_final_records():
+    cfg = {
+        "enabled": True,
+        "dataset_name": "json",
+        "split": "train",
+        "arc_source": "arc_json",
+        "non_arc_fraction": 0.0,
+        "streaming": False,
+        "snake_fraction": 0.5,
+        "arc_json": {
+            "dataset_name": "json",
+            "data_files": {"train": _fixture("arc_tasks.jsonl")},
+            "apply_augs": False,
+            "prompt_format": "digits_holdout",
+            "train_pairs_as_tests": True,
+            "holdouts_per_row": "all",
+            "holdout_strategy": "all",
+        },
+    }
+
+    records, meta = load_hf_pretraining_records(cfg, record_limit=4, rng=random.Random(0))
+
+    assert len(records) == 4
+    assert meta["digits_snake_fraction"] == 0.5
+    assert meta["digits_snake_requested"] == 2
+    assert meta["digits_snake_applied"] == 2
+    assert sum(1 for rec in records if rec.get("metadata", {}).get("snake_encoded")) == 2
+
+
 def test_hf_pretraining_mindsai_and_non_arc_mix():
     cfg = {
         "enabled": True,

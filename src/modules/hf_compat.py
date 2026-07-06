@@ -485,7 +485,11 @@ def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):
             if key in {"trust_remote_code", "local_files_only", "revision", "cache_dir", "token"}
         }
         config = AutoConfig.from_pretrained(model_source, **config_kwargs)
-    if "tie_word_embeddings" in raw_config and not dropvision_t5gemma2:
+    if (
+        "tie_word_embeddings" in raw_config
+        and not dropvision_t5gemma2
+        and getattr(config, "tie_word_embeddings", None) is not False
+    ):
         # Some newer Transformers builds restore T5Config with the class default
         # (True) even when the local CodeT5 config explicitly says False. If we
         # instantiate from that mutated config, shared.weight and lm_head.weight

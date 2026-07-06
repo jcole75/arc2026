@@ -123,6 +123,14 @@ try:
         token_poly_focal_loss as _token_poly_focal_loss,
     )
     from .nextlat import NextLatDynamics, nextlat_seq2seq_loss
+    from .generation.lbr import (
+        LBRRouter,
+        LBRSettings,
+        attach_lbr_router,
+        lbr_supervised_router_loss,
+        load_lbr_router,
+        save_lbr_router,
+    )
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target, set_default_output_label
     from .quantization_utils import build_bitsandbytes_kwargs
     from .hf_compat import (
@@ -170,6 +178,13 @@ except Exception:
     _nextlat = import_module(f"{package_name}.nextlat")
     NextLatDynamics = _nextlat.NextLatDynamics
     nextlat_seq2seq_loss = _nextlat.nextlat_seq2seq_loss
+    _lbr = import_module(f"{package_name}.generation.lbr")
+    LBRRouter = _lbr.LBRRouter
+    LBRSettings = _lbr.LBRSettings
+    attach_lbr_router = _lbr.attach_lbr_router
+    lbr_supervised_router_loss = _lbr.lbr_supervised_router_loss
+    load_lbr_router = _lbr.load_lbr_router
+    save_lbr_router = _lbr.save_lbr_router
     _hf_compat = import_module(f"{package_name}.hf_compat")
     allow_unsafe_torch_load_for_trusted_local_path = _hf_compat.allow_unsafe_torch_load_for_trusted_local_path
     apply_t5gemma_config_patch = _hf_compat.apply_t5gemma_config_patch
@@ -314,6 +329,26 @@ def _is_trm_param(name: str) -> bool:
     return "trm_module." in ln or "trm_decoder_module." in ln
 
 
+def _is_lbr_param(name: str) -> bool:
+    return "lbr_router." in name.lower()
+
+
+def _freeze_non_lbr_params(model) -> tuple[int, int, int, int]:
+    frozen_tensors = frozen_params = trainable_tensors = trainable_params = 0
+    for name, param in model.named_parameters():
+        count = int(param.numel())
+        if _is_lbr_param(str(name)):
+            param.requires_grad_(True)
+            trainable_tensors += 1
+            trainable_params += count
+        else:
+            if param.requires_grad:
+                frozen_tensors += 1
+                frozen_params += count
+            param.requires_grad_(False)
+    return frozen_tensors, frozen_params, trainable_tensors, trainable_params
+
+
 def _split_param_groups_trm(
     trainer, use_muon: bool, excl: set[str]
 ) -> tuple[
@@ -344,6 +379,36 @@ def _split_param_groups_trm(
     return trm_found, muon_base, muon_trm, base_dec, base_nodec, trm_dec, trm_nodec
 
 
+def _split_param_groups_lbr(
+    trainer, use_muon: bool, excl: set[str]
+) -> tuple[
+    bool,
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+    list[torch.nn.Parameter],
+]:
+    decay_names = trainer.get_decay_parameter_names(trainer.model)
+    muon_base, muon_lbr, base_dec, base_nodec, lbr_dec, lbr_nodec = [], [], [], [], [], []
+    lbr_found = False
+    for n, p in trainer.model.named_parameters():
+        if not p.requires_grad:
+            continue
+        is_lbr = _is_lbr_param(n)
+        if is_lbr:
+            lbr_found = True
+        if use_muon and _is_muon_param(n, p, excl):
+            (muon_lbr if is_lbr else muon_base).append(p)
+            continue
+        if n in decay_names:
+            (lbr_dec if is_lbr else base_dec).append(p)
+        else:
+            (lbr_nodec if is_lbr else base_nodec).append(p)
+    return lbr_found, muon_base, muon_lbr, base_dec, base_nodec, lbr_dec, lbr_nodec
+
+
 def _build_decay_groups_with_trm(
     *,
     base_dec: list[torch.nn.Parameter],
@@ -363,6 +428,28 @@ def _build_decay_groups_with_trm(
         groups.append({"params": list(trm_dec), "weight_decay": weight_decay, "lr": trm_lr})
     if trm_nodec:
         groups.append({"params": list(trm_nodec), "weight_decay": 0.0, "lr": trm_lr})
+    return groups
+
+
+def _build_decay_groups_with_lbr(
+    *,
+    base_dec: list[torch.nn.Parameter],
+    base_nodec: list[torch.nn.Parameter],
+    lbr_dec: list[torch.nn.Parameter],
+    lbr_nodec: list[torch.nn.Parameter],
+    base_lr: float,
+    lbr_lr: float,
+    weight_decay: float,
+) -> list[dict[str, Any]]:
+    groups: list[dict[str, Any]] = []
+    if base_dec:
+        groups.append({"params": list(base_dec), "weight_decay": weight_decay, "lr": base_lr})
+    if base_nodec:
+        groups.append({"params": list(base_nodec), "weight_decay": 0.0, "lr": base_lr})
+    if lbr_dec:
+        groups.append({"params": list(lbr_dec), "weight_decay": weight_decay, "lr": lbr_lr})
+    if lbr_nodec:
+        groups.append({"params": list(lbr_nodec), "weight_decay": 0.0, "lr": lbr_lr})
     return groups
 
 
@@ -1376,6 +1463,9 @@ class EnhancedSeq2SeqTrainer(
         nextlat_use_kl=False,
         nextlat_lambda_kl=0.0,
         nextlat_kl_temperature=1.0,
+        lbr_enabled=False,
+        lbr_settings=None,
+        lbr_router_lr: float | None = None,
         use_swp=False,
         swp_scale=0.0,
         swp_step_interval=1,
@@ -1428,6 +1518,9 @@ class EnhancedSeq2SeqTrainer(
         self.nextlat_use_kl = bool(nextlat_use_kl)
         self.nextlat_lambda_kl = float(nextlat_lambda_kl)
         self.nextlat_kl_temperature = float(nextlat_kl_temperature or 1.0)
+        self.lbr_enabled = bool(lbr_enabled)
+        self.lbr_settings = lbr_settings
+        self.lbr_router_lr = float(lbr_router_lr) if lbr_router_lr is not None else None
         self.loss_variant = (loss_variant or "standard").lower()
         self.focal_gamma = float(focal_gamma)
         self.focal_alpha = None if focal_alpha is None else float(focal_alpha)
@@ -1982,6 +2075,46 @@ class EnhancedSeq2SeqTrainer(
             return super().compute_loss(model, keep, return_outputs)
         return self._compute_seq2seq_loss_from_outputs(model, inputs, out, labels, return_outputs)
 
+    def _maybe_lbr_router_loss(self, base_model, inputs) -> torch.Tensor | None:
+        if not getattr(self, "lbr_enabled", False):
+            return None
+        settings = getattr(self, "lbr_settings", None)
+        if not isinstance(settings, LBRSettings) or not settings.enabled:
+            return None
+        labels = inputs.get("labels")
+        input_ids = inputs.get("input_ids")
+        if labels is None or input_ids is None:
+            return None
+        attention_mask = inputs.get("attention_mask")
+        if attention_mask is None:
+            attention_mask = input_ids.ne(0).long()
+        proc = getattr(self, "processing_class", None) or getattr(self, "_tokenizer", None) or self.__dict__.get(
+            "tokenizer"
+        )
+        return lbr_supervised_router_loss(
+            base_model,
+            input_ids=input_ids,
+            attention_mask=attention_mask,
+            labels=labels,
+            settings=settings,
+            tokenizer=proc,
+        )
+
+    def _compute_lbr_augmented_standard_loss(self, model, base_model, inputs, return_outputs):
+        result = self._compute_standard_loss(model, base_model, inputs, return_outputs)
+        router_loss = self._maybe_lbr_router_loss(base_model, inputs)
+        if router_loss is None:
+            return result
+        weight = float(getattr(self.lbr_settings, "router_loss_weight", 0.0) or 0.0)
+        if weight <= 0.0:
+            return result
+        if return_outputs and isinstance(result, tuple):
+            base_loss, out = result
+            loss = base_loss + weight * router_loss
+            out.loss = loss
+            return (loss, out)
+        return result + weight * router_loss
+
     def compute_loss(self, model, inputs, return_outputs=False, *a, **k):
         base_model = getattr(model, "module", model)
 
@@ -2056,7 +2189,7 @@ class EnhancedSeq2SeqTrainer(
         mixup_result = self._maybe_latent_mixup_loss(model, base_model, inputs, return_outputs)
         if mixup_result is not None:
             return mixup_result
-        return self._compute_standard_loss(model, base_model, inputs, return_outputs)
+        return self._compute_lbr_augmented_standard_loss(model, base_model, inputs, return_outputs)
 
     def optimizer_step(
         self,
@@ -2094,6 +2227,85 @@ class EnhancedSeq2SeqTrainer(
         if self.optimizer is not None:
             return self.optimizer
         use_muon = self.optimizer_choice in {"muon", "adamuon"}
+        lbr_lr = getattr(self, "lbr_router_lr", None)
+        if lbr_lr is not None and float(lbr_lr) > 0.0:
+            (
+                lbr_found,
+                muon_base,
+                muon_lbr,
+                base_dec,
+                base_nodec,
+                lbr_dec,
+                lbr_nodec,
+            ) = _split_param_groups_lbr(self, use_muon, self.muon_exclude_keywords)
+            if lbr_found:
+                base_lr = float(self.args.learning_rate)
+                lbr_lr_f = float(lbr_lr)
+                if use_muon:
+                    muon_lr = self.muon_learning_rate if self.muon_learning_rate is not None else base_lr
+                    betas = (0.9, 0.999)
+                    groups: list[dict[str, Any]] = []
+                    for params, lr, wd, use_mu in [
+                        (base_dec, base_lr, self.args.weight_decay, False),
+                        (base_nodec, base_lr, 0.0, False),
+                        (lbr_dec, lbr_lr_f, self.args.weight_decay, False),
+                        (lbr_nodec, lbr_lr_f, 0.0, False),
+                    ]:
+                        if params:
+                            groups.append(
+                                {
+                                    "params": list(params),
+                                    "lr": lr,
+                                    "betas": betas,
+                                    "eps": self.args.adam_epsilon,
+                                    "weight_decay": wd,
+                                    "use_muon": use_mu,
+                                }
+                            )
+                    if muon_base:
+                        groups.append(
+                            {
+                                "params": list(muon_base),
+                                "lr": float(muon_lr),
+                                "momentum": float(self.muon_momentum),
+                                "weight_decay": self.args.weight_decay,
+                                "use_muon": True,
+                            }
+                        )
+                    if muon_lbr:
+                        groups.append(
+                            {
+                                "params": list(muon_lbr),
+                                "lr": lbr_lr_f,
+                                "momentum": float(self.muon_momentum),
+                                "weight_decay": self.args.weight_decay,
+                                "use_muon": True,
+                            }
+                        )
+                    self.optimizer = _mk_muon_groups(self, groups)
+                elif self.optimizer_choice == "adafactor":
+                    groups = _build_decay_groups_with_lbr(
+                        base_dec=base_dec,
+                        base_nodec=base_nodec,
+                        lbr_dec=lbr_dec,
+                        lbr_nodec=lbr_nodec,
+                        base_lr=base_lr,
+                        lbr_lr=lbr_lr_f,
+                        weight_decay=self.args.weight_decay,
+                    )
+                    self.optimizer = _mk_adafactor_groups(self, groups)
+                else:
+                    groups = _build_decay_groups_with_lbr(
+                        base_dec=base_dec,
+                        base_nodec=base_nodec,
+                        lbr_dec=lbr_dec,
+                        lbr_nodec=lbr_nodec,
+                        base_lr=base_lr,
+                        lbr_lr=lbr_lr_f,
+                        weight_decay=self.args.weight_decay,
+                    )
+                    self.optimizer = _mk_adamw_groups(self, groups)
+                return self.optimizer
         trm_lr_mult = float(getattr(self, "trm_lr_mult", 1.0) or 1.0)
         if trm_lr_mult != 1.0:
             (
@@ -2269,8 +2481,14 @@ def _retie_embeddings(m) -> bool:
                     same_values = False
             if not same_values:
                 skip_full_tie = True
+                cfg = getattr(m, "config", None)
+                if cfg is not None:
+                    try:
+                        setattr(cfg, "tie_word_embeddings", False)
+                    except Exception:
+                        pass
                 print(
-                    "Retie embeddings: preserving distinct lm_head.weight and shared.weight.",
+                    "Retie embeddings: preserving distinct lm_head.weight and shared.weight; tie_word_embeddings=False.",
                     flush=True,
                 )
         if not skip_full_tie and hasattr(m, "tie_weights"):
@@ -2869,6 +3087,11 @@ def _load_model_and_tokenizer(args, model_id: str):
     is_dream = dream_enabled_cfg
     try:
         base_cfg = AutoConfig.from_pretrained(model_load_path, trust_remote_code=True)
+        if "tie_word_embeddings" in general_settings:
+            try:
+                setattr(base_cfg, "tie_word_embeddings", bool(general_settings["tie_word_embeddings"]))
+            except Exception:
+                pass
         model_kwargs.setdefault("config", base_cfg)
         is_encdec = bool(getattr(base_cfg, "is_encoder_decoder", False))
         args.model_type = "seq2seq" if is_encdec else "causal_lm"
@@ -5601,6 +5824,29 @@ def main():
     p.add_argument("--nextlat_kl_temperature", type=float, default=1.0)
     p.add_argument("--nextlat_mlp_hidden_mult", type=float, default=2.0)
     p.add_argument("--nextlat_dropout", type=float, default=0.0)
+    p.add_argument("--lbr_enabled", action="store_true")
+    p.add_argument("--lbr_depth", type=int, default=1)
+    p.add_argument("--lbr_width", type=int, default=3)
+    p.add_argument("--lbr_router_dim", type=int, default=128)
+    p.add_argument("--lbr_router_heads", type=int, default=4)
+    p.add_argument("--lbr_router_temperature", type=float, default=1.0)
+    p.add_argument("--lbr_sampling_temperature", type=float, default=1.0)
+    p.add_argument("--lbr_top_k", type=int, default=0)
+    p.add_argument("--lbr_top_p", type=float, default=1.0)
+    p.add_argument("--lbr_router_policy", type=str, default="learned")
+    p.add_argument("--lbr_route_strategy", type=str, default="argmax")
+    p.add_argument("--lbr_router_loss_weight", type=float, default=1.0)
+    p.add_argument("--lbr_training_positions", type=int, default=1)
+    p.add_argument("--lbr_router_lr", type=float, default=1e-4)
+    p.add_argument("--lbr_force_gold_root", action="store_true")
+    p.add_argument("--lbr_sample_with_replacement", action="store_true")
+    p.add_argument("--lbr_seed", type=int, default=None)
+    p.add_argument(
+        "--lbr_train_router_only",
+        action="store_true",
+        default=_cli_bool(os.environ.get("CODET5_LBR_TRAIN_ROUTER_ONLY", "0")),
+        help="Freeze all non-LBR parameters so TTT updates only the LBR router.",
+    )
     p.add_argument(
         "--dpo_beta",
         type=float,
@@ -5729,6 +5975,15 @@ def main():
                 f"mlp_hidden_mult={args.nextlat_mlp_hidden_mult} dropout={args.nextlat_dropout}",
                 flush=True,
             )
+        if args.lbr_enabled:
+            print(
+                "LBR_SETTINGS: "
+                f"enabled=True L={args.lbr_depth} K={args.lbr_width} "
+                f"router_dim={args.lbr_router_dim} heads={args.lbr_router_heads} "
+                f"router_lr={args.lbr_router_lr} loss_weight={args.lbr_router_loss_weight} "
+                f"train_positions={args.lbr_training_positions} policy={args.lbr_router_policy}",
+                flush=True,
+            )
         if args.pretraining and args.pretraining_objective not in {"", "standard"}:
             print(f"[Pretraining] Objective={args.pretraining_objective}", flush=True)
         print(f"Loading model from {args.model_path}...", flush=True)
@@ -5753,6 +6008,34 @@ def main():
         coda_train_cfg = training_block.get("coda") or {}
         dream_train_cfg = training_block.get("dream") or {}
         args.dream_train_config = dream_train_cfg
+        lbr_cfg_from_settings = training_block.get("lbr") if isinstance(training_block, dict) else {}
+        lbr_settings = LBRSettings.from_config(
+            lbr_cfg_from_settings if isinstance(lbr_cfg_from_settings, dict) else {},
+            enabled_default=bool(args.lbr_enabled),
+        )
+        if args.lbr_enabled:
+            lbr_settings.enabled = True
+            lbr_settings.depth = max(1, int(args.lbr_depth))
+            lbr_settings.width = max(1, int(args.lbr_width))
+            lbr_settings.router_dim = max(1, int(args.lbr_router_dim))
+            lbr_settings.router_heads = max(1, int(args.lbr_router_heads))
+            lbr_settings.router_temperature = float(args.lbr_router_temperature or 1.0)
+            lbr_settings.sampling_temperature = float(args.lbr_sampling_temperature or 1.0)
+            lbr_settings.top_k = max(0, int(args.lbr_top_k or 0))
+            lbr_settings.top_p = float(args.lbr_top_p if args.lbr_top_p is not None else 1.0)
+            lbr_settings.router_policy = str(args.lbr_router_policy or lbr_settings.router_policy)
+            lbr_settings.route_strategy = str(args.lbr_route_strategy or lbr_settings.route_strategy)
+            lbr_settings.router_loss_weight = float(args.lbr_router_loss_weight or 0.0)
+            lbr_settings.training_positions = max(0, int(args.lbr_training_positions or 0))
+            lbr_settings.router_lr = float(args.lbr_router_lr or lbr_settings.router_lr)
+            if args.lbr_force_gold_root:
+                lbr_settings.force_gold_root = True
+            if args.lbr_sample_with_replacement:
+                lbr_settings.sample_with_replacement = True
+            if args.lbr_seed is not None:
+                lbr_settings.seed = int(args.lbr_seed)
+        args.lbr_enabled = bool(args.lbr_enabled or lbr_settings.enabled)
+        args.lbr_settings = lbr_settings
         trm_train_settings = build_trm_settings_from_config(model_settings, section="training")
         if trm_train_settings.enabled:
             print(
@@ -5762,6 +6045,34 @@ def main():
                 f"max_target_length={trm_train_settings.max_target_length}",
                 flush=True,
             )
+
+        if lbr_settings.enabled and not args.is_causal_lm:
+            router = load_lbr_router(model, args.model_path, lbr_settings, device=model.device if hasattr(model, "device") else None)
+            if router is None:
+                router = attach_lbr_router(model, lbr_settings)
+                print(
+                    f"[LBR][Train] Attached new router L={lbr_settings.depth} K={lbr_settings.width} "
+                    f"hidden={router.hidden_dim} dim={lbr_settings.router_dim}",
+                    flush=True,
+                )
+            else:
+                print(
+                    f"[LBR][Train] Loaded router from {os.path.join(args.model_path, lbr_settings.state_name)} "
+                    f"L={lbr_settings.depth} K={lbr_settings.width}",
+                    flush=True,
+                )
+            if bool(getattr(args, "lbr_train_router_only", False)):
+                frozen_tensors, frozen_params, trainable_tensors, trainable_params = _freeze_non_lbr_params(model)
+                if trainable_tensors <= 0:
+                    raise ValueError("LBR router-only training requested, but no lbr_router parameters are trainable.")
+                print(
+                    "[LBR][Train] Router-only TTT enabled: "
+                    f"frozen_non_lbr_tensors={frozen_tensors} frozen_non_lbr_params={frozen_params:,} "
+                    f"trainable_lbr_tensors={trainable_tensors} trainable_lbr_params={trainable_params:,}",
+                    flush=True,
+                )
+        elif lbr_settings.enabled and args.is_causal_lm:
+            raise ValueError("LBR training is currently wired for seq2seq models only.")
 
         # gradient checkpointing (non-reentrant for DDP)
         if args.use_gradient_checkpointing:
@@ -6519,6 +6830,13 @@ def main():
                     nextlat_use_kl=args.nextlat_use_kl,
                     nextlat_lambda_kl=args.nextlat_lambda_kl,
                     nextlat_kl_temperature=args.nextlat_kl_temperature,
+                    lbr_enabled=bool(getattr(args, "lbr_enabled", False)),
+                    lbr_settings=getattr(args, "lbr_settings", None),
+                    lbr_router_lr=(
+                        float(getattr(getattr(args, "lbr_settings", None), "router_lr", 0.0) or 0.0)
+                        if bool(getattr(args, "lbr_enabled", False))
+                        else None
+                    ),
                     use_swp=args.use_swp,
                     swp_scale=args.swp_scale,
                     swp_step_interval=args.swp_step_interval,
@@ -6723,7 +7041,23 @@ def main():
                 print(f"LoRA merge warn: {merge_err}", flush=True)
         elif save_adapter_only:
             print("Saving LoRA adapter checkpoint without merge for adapter-based reload.", flush=True)
-        trainer.save_model()
+        base_model_for_lbr_save = getattr(trainer.model, "module", trainer.model)
+        lbr_router_for_sidecar = getattr(base_model_for_lbr_save, "lbr_router", None)
+        lbr_router_detached_for_hf_save = False
+        if isinstance(lbr_router_for_sidecar, LBRRouter):
+            try:
+                delattr(base_model_for_lbr_save, "lbr_router")
+                lbr_router_detached_for_hf_save = True
+            except Exception as detach_err:
+                print(f"LBR router detach before HF save warn: {detach_err}", flush=True)
+        try:
+            trainer.save_model()
+        finally:
+            if lbr_router_detached_for_hf_save:
+                try:
+                    setattr(base_model_for_lbr_save, "lbr_router", lbr_router_for_sidecar)
+                except Exception as attach_err:
+                    print(f"LBR router restore after HF save warn: {attach_err}", flush=True)
         if getattr(trainer, "is_world_process_zero", lambda: True)():
             tokenizer.save_pretrained(args.reload_path)
             print("Tokenizer saved.", flush=True)
@@ -6745,6 +7079,15 @@ def main():
                     print(f"TRM saved to {trm_path}", flush=True)
                 except Exception as trm_err:
                     print(f"TRM save warn: {trm_err}", flush=True)
+
+            lbr_router = getattr(base_model, "lbr_router", None)
+            if isinstance(lbr_router, LBRRouter):
+                try:
+                    lbr_path = save_lbr_router(args.reload_path, base_model)
+                    if lbr_path:
+                        print(f"LBR router saved to {lbr_path}", flush=True)
+                except Exception as lbr_err:
+                    print(f"LBR router save warn: {lbr_err}", flush=True)
         # cleanup checkpoints if not preserving
         try:
             from . import config as _cfg

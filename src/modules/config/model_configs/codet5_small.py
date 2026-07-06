@@ -66,6 +66,7 @@ _CODET5_REFINE_MODE = _env_str(
 _CODET5_MAX_SUPPORT_PAIRS = _env_optional_positive_int("CODET5_MAX_SUPPORT_PAIRS")
 _CODET5_SINGLE_CHAR_OUTPUT = _env_bool("CODET5_SINGLE_CHAR_OUTPUT", False)
 _SIDECARRANK_AIRV_ENABLED = _env_bool("SIDECARRANK_AIRV_ENABLED", False)
+_CODET5_LBR_ENABLED = _env_bool("CODET5_LBR_ENABLED", False)
 
 
 MODEL_PATH = _env_str("CODET5_SMALL_MODEL_PATH", "/kaggle/input/codet5_small") #"model_fine_tuned"
@@ -81,6 +82,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "max_input_length": 3200,
         "max_target_length": 800,
         "max_generation_length": 800,
+        "tie_word_embeddings": False,
         "enable_token_filtering": True,  # Enable token filtering completely for this model
         "tokenizer_dropout": {
             # Pair train/inference rates for implicit grid sweep
@@ -218,6 +220,25 @@ MODEL_CONFIG: dict[str, Any] = {
             ),
             "dropout": _env_float("CODET5_NEXTLAT_DROPOUT", _env_float("NEXTLAT_DROPOUT", 0.0)),
         },
+        "lbr": {
+            "enabled": _CODET5_LBR_ENABLED,
+            "depth": _env_int("CODET5_LBR_DEPTH", 1),
+            "width": _env_int("CODET5_LBR_WIDTH", 3),
+            "router_dim": _env_int("CODET5_LBR_ROUTER_DIM", 128),
+            "router_heads": _env_int("CODET5_LBR_ROUTER_HEADS", 4),
+            "router_temperature": _env_float("CODET5_LBR_ROUTER_TEMPERATURE", 1.0),
+            "sampling_temperature": _env_float("CODET5_LBR_SAMPLING_TEMPERATURE", 1.0),
+            "top_k": _env_int("CODET5_LBR_TOP_K", 0),
+            "top_p": _env_float("CODET5_LBR_TOP_P", 1.0),
+            "router_policy": _env_str("CODET5_LBR_ROUTER_POLICY", "learned"),
+            "route_strategy": _env_str("CODET5_LBR_ROUTE_STRATEGY", "argmax"),
+            "sample_with_replacement": _env_bool("CODET5_LBR_SAMPLE_WITH_REPLACEMENT", False),
+            "router_lr": _env_float("CODET5_LBR_ROUTER_LR", 1e-4),
+            "router_loss_weight": _env_float("CODET5_LBR_ROUTER_LOSS_WEIGHT", 1.0),
+            "training_positions": _env_int("CODET5_LBR_TRAINING_POSITIONS", 1),
+            "force_gold_root": _env_bool("CODET5_LBR_FORCE_GOLD_ROOT", True),
+            "seed": _env_optional_positive_int("CODET5_LBR_SEED"),
+        },
         "use_swp": False,
         "swp_scale": 0.1,
         "swp_step_interval": 30,
@@ -341,7 +362,22 @@ MODEL_CONFIG: dict[str, Any] = {
         # - dfs: depth-first search decoder (uses dfs_* thresholds; falls back to standard if it prunes everything).
         # - diffusion: CoDA-style diffusion decoding (uses diffusion_*/coda_quality_*; falls back if missing).
         # - nvarc_notebook_dfs: local NVARC-style constrained DFS + kgmon rerank.
-        "generation_mode": _env_str("CODET5_GENERATION_MODE", "standard"),
+        "generation_mode": _env_str("CODET5_GENERATION_MODE", "lbr" if _CODET5_LBR_ENABLED else "standard"),
+        "lbr": {
+            "enabled": _CODET5_LBR_ENABLED,
+            "depth": _env_int("CODET5_LBR_DEPTH", 1),
+            "width": _env_int("CODET5_LBR_WIDTH", 3),
+            "router_dim": _env_int("CODET5_LBR_ROUTER_DIM", 128),
+            "router_heads": _env_int("CODET5_LBR_ROUTER_HEADS", 4),
+            "router_temperature": _env_float("CODET5_LBR_ROUTER_TEMPERATURE", 1.0),
+            "sampling_temperature": _env_float("CODET5_LBR_INFERENCE_TEMPERATURE", _env_float("CODET5_LBR_SAMPLING_TEMPERATURE", 0.0)),
+            "top_k": _env_int("CODET5_LBR_TOP_K", 0),
+            "top_p": _env_float("CODET5_LBR_TOP_P", 0.95),
+            "router_policy": _env_str("CODET5_LBR_ROUTER_POLICY", "learned"),
+            "route_strategy": _env_str("CODET5_LBR_ROUTE_STRATEGY", "argmax"),
+            "sample_with_replacement": _env_bool("CODET5_LBR_SAMPLE_WITH_REPLACEMENT", False),
+            "seed": _env_optional_positive_int("CODET5_LBR_SEED"),
+        },
         "force_single_char_decoding": _env_bool("CODET5_FORCE_SINGLE_CHAR_DECODING", _CODET5_SINGLE_CHAR_OUTPUT),
         "single_char_allowed_chars": _env_str("CODET5_SINGLE_CHAR_ALLOWED_CHARS", "0123456789 .\\n"),
         "single_char_min_new_tokens": _env_int("CODET5_SINGLE_CHAR_MIN_NEW_TOKENS", 4),

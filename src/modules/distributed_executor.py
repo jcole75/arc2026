@@ -1,12 +1,17 @@
 import ast
+import atexit
+import contextlib
 from collections import deque
 import heapq
 import json
 import math
 import os
+import pickle
+import select
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any
 
@@ -182,6 +187,518 @@ def _unique_train_data_disk_path(reload_path: str, train_args: dict[str, Any] | 
     stem = os.path.basename(reload_abs.rstrip(os.sep)) or "run"
     safe_stem = "".join(ch if ch.isalnum() or ch in {"-", "_", "."} else "_" for ch in stem)
     return os.path.join(parent, f"{safe_stem}__{TRAIN_DATA_DISK_PATH}__pid{os.getpid()}__{time.time_ns()}")
+
+
+_TRAINING_WORKER_BOOL_KEYS = [
+    "use_gradient_checkpointing",
+    "use_mixed_precision",
+    "use_bf16",
+    "use_fp16",
+    "save_adapter_only",
+    "use_torch_compile",
+    "tokenizer_dropout_enabled",
+    "tokenizer_dropout_apply_to_labels",
+    "force_single_char_targets",
+    "enable_token_filtering",
+    "skip_preprocess_token_filtering",
+    "left_truncation",
+    "ttt_grouped_batching",
+    "ttt_group_chunks_adjacent",
+    "ttt_cohort_batching",
+    "is_causal_lm",
+    "add_gradient_noise",
+    "latent_mixup_enabled",
+    "nextlat_enabled",
+    "nextlat_use_kl",
+    "lbr_enabled",
+    "lbr_force_gold_root",
+    "lbr_sample_with_replacement",
+    "use_swp",
+    "swp_apply_at_start",
+    "focal_gamma_scaling_enabled",
+    "pretraining",
+    "use_lora",
+    "lora_use_dora",
+    "lora_ensure_weight_tying",
+    "lora_skip_kbit_prepare",
+]
+
+
+_TRAINING_WORKER_VALUE_KEYS = [
+    "timeout",
+    "num_train_epochs",
+    "max_steps",
+    "per_device_train_batch_size",
+    "per_device_eval_batch_size",
+    "gradient_accumulation_steps",
+    "learning_rate",
+    "weight_decay",
+    "optimizer",
+    "lr_scheduler_type",
+    "warmup_ratio",
+    "save_steps",
+    "save_strategy",
+    "save_total_limit",
+    "save_optimizer",
+    "eval_steps",
+    "logging_steps",
+    "max_input_length",
+    "max_target_length",
+    "max_length",
+    "dataloader_num_workers",
+    "preprocessing_num_workers",
+    "seed",
+    "tokenizer_dropout_rate",
+    "model_type",
+    "gradient_noise_scale",
+    "latent_mixup_alpha",
+    "latent_mixup_prob",
+    "latent_mixup_min_lambda",
+    "latent_mixup_max_lambda",
+    "nextlat_horizon",
+    "nextlat_lambda_h",
+    "nextlat_lambda_kl",
+    "nextlat_kl_temperature",
+    "nextlat_mlp_hidden_mult",
+    "nextlat_dropout",
+    "lbr_depth",
+    "lbr_width",
+    "lbr_router_dim",
+    "lbr_router_heads",
+    "lbr_router_temperature",
+    "lbr_sampling_temperature",
+    "lbr_top_k",
+    "lbr_top_p",
+    "lbr_router_policy",
+    "lbr_route_strategy",
+    "lbr_router_loss_weight",
+    "lbr_training_positions",
+    "lbr_router_lr",
+    "lbr_seed",
+    "swp_scale",
+    "swp_step_interval",
+    "dpo_beta",
+    "ttt_cohort_tasks",
+    "ttt_examples_per_group_per_batch",
+    "label_smoothing",
+    "loss_variant",
+    "focal_gamma",
+    "focal_alpha",
+    "focal_dice_weight",
+    "tversky_alpha",
+    "tversky_beta",
+    "tversky_gamma",
+    "ghm_bins",
+    "ghm_momentum",
+    "cb_beta",
+    "poly_epsilon",
+    "poly_degree",
+    "eos_weight",
+    "position_weight_scheme",
+    "position_weight_max",
+    "metrics_output",
+    "resume_from_checkpoint",
+    "last_top2_score",
+    "pretraining_objective",
+    "pretraining_objective_settings",
+    "prompt_style",
+    "lr_reset_examples",
+    "lora_r",
+    "lora_alpha",
+    "lora_dropout",
+    "lora_bias",
+    "lora_task_type",
+    "lora_init_lora_weights",
+    "lora_rank_pattern",
+    "lora_scaling",
+    "lora_layers_pattern",
+    "trm_lr_mult",
+]
+
+
+def _training_worker_argv(
+    model_path: str,
+    train_data_disk_path: str,
+    reload_path: str,
+    train_args: dict[str, Any],
+) -> list[str]:
+    argv = [
+        "--model_path",
+        str(model_path),
+        "--train_data_path",
+        str(train_data_disk_path),
+        "--reload_path",
+        str(reload_path),
+    ]
+    for key in _TRAINING_WORKER_BOOL_KEYS:
+        if train_args.get(key):
+            argv.append(f"--{key}")
+    for key in _TRAINING_WORKER_VALUE_KEYS:
+        val = train_args.get(key)
+        if val is not None:
+            argv.extend([f"--{key}", str(val)])
+    if train_args.get("trainable_layer_patterns"):
+        for pat in train_args["trainable_layer_patterns"]:
+            argv.extend(["--trainable_layer_patterns", str(pat)])
+    for key, flag in [
+        ("lora_target_modules", "--lora_target_modules"),
+        ("lora_modules_to_save", "--lora_modules_to_save"),
+        ("lora_layers_to_transform", "--lora_layers_to_transform"),
+    ]:
+        values = train_args.get(key)
+        if values:
+            for value in values:
+                argv.extend([flag, str(value)])
+    if train_args.get("log_dir"):
+        argv.extend(["--log_dir", str(train_args["log_dir"])])
+    if train_args.get("run_id"):
+        argv.extend(["--run_id", str(train_args["run_id"])])
+    return argv
+
+
+class PersistentLoraTrainingSession:
+    """Long-lived single-GPU training session for grouped adapter-only LoRA TTT."""
+
+    _RESULT_PREFIX = "__ARC_LORA_TRAINING_RESULT__ "
+
+    def __init__(
+        self,
+        *,
+        cuda_visible_devices: str | None = None,
+        reserve_inference_gpu: bool | None = None,
+        stdout_prefix: str = "",
+    ) -> None:
+        self.process: subprocess.Popen | None = None
+        self.stdout_prefix = str(stdout_prefix or "")
+        self._closed = False
+        self._reserved_cuda_visible_devices: str | None = None
+        self._last_reload_path: str | None = None
+        self._forced_cuda_visible_devices = str(cuda_visible_devices).strip() if cuda_visible_devices else None
+        self._reserve_inference_gpu = reserve_inference_gpu
+        atexit.register(self.close)
+
+    def _build_env(self) -> dict[str, str]:
+        world_size = torch.cuda.device_count() if torch else 0
+        forced_visible_devices = self._forced_cuda_visible_devices
+        if forced_visible_devices is None:
+            forced_visible_devices = _single_process_cuda_visible_devices(
+                num_processes=1,
+                detected_gpu_count=int(world_size or 0),
+                current_visible_devices=os.environ.get("CUDA_VISIBLE_DEVICES"),
+            )
+        self._reserved_cuda_visible_devices = forced_visible_devices
+        env = os.environ.copy()
+        env.update(
+            {
+                "OMP_NUM_THREADS": "1",
+                "NCCL_DEBUG": "INFO",
+                "PYTHONUNBUFFERED": "1",
+                "TORCH_DISTRIBUTED_DEBUG": "DETAIL",
+                "ACCELERATE_USE_FSDP": "false",
+                "ACCELERATE_USE_DEEPSPEED": "false",
+                "ACCELERATE_USE_MEGATRON_LM": "false",
+                "HF_DATASETS_DISABLE_MEMORY_MAPPING": "1",
+                "TOKENIZERS_PARALLELISM": "false",
+            }
+        )
+        pythonpath_parts = [os.getcwd()]
+        existing_pythonpath = env.get("PYTHONPATH", "")
+        if existing_pythonpath:
+            pythonpath_parts.extend(part for part in existing_pythonpath.split(os.pathsep) if part)
+        deduped_pythonpath: list[str] = []
+        for part in pythonpath_parts:
+            if part and part not in deduped_pythonpath:
+                deduped_pythonpath.append(part)
+        env["PYTHONPATH"] = os.pathsep.join(deduped_pythonpath)
+        if forced_visible_devices is not None:
+            env["CUDA_VISIBLE_DEVICES"] = forced_visible_devices
+        for rank_env in ("RANK", "LOCAL_RANK", "WORLD_SIZE", "LOCAL_WORLD_SIZE", "MASTER_ADDR", "MASTER_PORT"):
+            env.pop(rank_env, None)
+        return env
+
+    def inference_cuda_visible_devices(self) -> str | None:
+        reserve = (
+            bool(self._reserve_inference_gpu)
+            if self._reserve_inference_gpu is not None
+            else _truthy(os.environ.get("ARC_PERSISTENT_LORA_RESERVE_GPU_FOR_INFERENCE", "1"), True)
+        )
+        if not reserve:
+            return None
+        reserved_raw = str(self._reserved_cuda_visible_devices or "").strip()
+        if not reserved_raw:
+            return None
+        reserved = {part.strip() for part in reserved_raw.split(",") if part.strip()}
+        if not reserved:
+            return None
+        current_raw = str(os.environ.get("CUDA_VISIBLE_DEVICES") or "").strip()
+        if current_raw:
+            visible = [part.strip() for part in current_raw.split(",") if part.strip()]
+        else:
+            try:
+                count = int(torch.cuda.device_count()) if torch else 0
+            except Exception:
+                count = 0
+            visible = [str(idx) for idx in range(max(0, count))]
+        remaining = [part for part in visible if part not in reserved]
+        return ",".join(remaining) if remaining else None
+
+    def _ensure_started(self, train_args: dict[str, Any]) -> None:
+        if self.process is not None and self.process.poll() is None:
+            return
+        if self._closed:
+            raise RuntimeError("Persistent LoRA training session is already closed.")
+        self.stdout_prefix = str(train_args.get("stdout_prefix") or self.stdout_prefix or "")
+        print(
+            f"{self.stdout_prefix}Starting persistent LoRA TTT worker "
+            "(base model will be kept resident between grouped jobs).",
+            flush=True,
+        )
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "src.modules.lora_training_worker"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            cwd=os.getcwd(),
+            env=self._build_env(),
+            bufsize=1,
+            universal_newlines=True,
+        )
+
+    def _read_until_result(self, timeout: int) -> dict[str, Any]:
+        if self.process is None or self.process.stdout is None:
+            raise RuntimeError("Persistent LoRA worker is not running.")
+        deadline = time.time() + max(5, int(timeout))
+        output_tail: deque[str] = deque(maxlen=80)
+        while True:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                self._kill()
+                raise RuntimeError(f"Persistent LoRA worker timed out after {timeout}s.")
+            if self.process.poll() is not None:
+                tail = "\n".join(output_tail).strip()
+                detail = f"\nRecent output:\n{tail}" if tail else ""
+                raise RuntimeError(f"Persistent LoRA worker exited with code {self.process.returncode}.{detail}")
+            ready, _, _ = select.select([self.process.stdout], [], [], min(1.0, remaining))
+            if not ready:
+                continue
+            line = self.process.stdout.readline()
+            if line == "":
+                continue
+            stripped = line.rstrip("\n")
+            output_tail.append(stripped)
+            if stripped.startswith(self._RESULT_PREFIX):
+                payload = stripped[len(self._RESULT_PREFIX):]
+                try:
+                    return json.loads(payload)
+                except Exception as exc:
+                    raise RuntimeError(f"Invalid persistent LoRA worker result: {payload}") from exc
+            print(f"{self.stdout_prefix}{line}", end="", flush=True)
+
+    def _kill(self) -> None:
+        proc = self.process
+        self.process = None
+        if proc is None:
+            return
+        try:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=10)
+        except Exception:
+            pass
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        proc = self.process
+        self.process = None
+        if proc is None:
+            return
+        try:
+            if proc.poll() is None and proc.stdin:
+                proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+                proc.stdin.flush()
+                proc.wait(timeout=10)
+        except Exception:
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=5)
+            except Exception:
+                with contextlib.suppress(Exception):
+                    proc.kill()
+
+    def train(self, model_path: str, dataset, reload_path: str, train_args: dict) -> dict[str, Any] | None:
+        runtime_issue = get_torch_cuda_runtime_issue()
+        if runtime_issue:
+            raise RuntimeError(f"PyTorch CUDA training unavailable: {runtime_issue}")
+        train_args = dict(train_args or {})
+        train_args["num_processes"] = 1
+        stdout_prefix = str(train_args.get("stdout_prefix") or self.stdout_prefix or "")
+        self.stdout_prefix = stdout_prefix
+
+        model_type = config.get_model_type(model_path)
+        is_causal_lm = model_type == "causal_lm"
+        train_args.update({"model_type": model_type, "is_causal_lm": is_causal_lm})
+        if is_causal_lm:
+            train_args["max_length"] = train_args.get("max_length", train_args.get("max_input_length", 4096))
+            print(f"{stdout_prefix}Detected causal LM: {model_path}, max_length: {train_args['max_length']}")
+        else:
+            print(f"{stdout_prefix}Detected seq2seq: {model_path}")
+
+        timeout = _compute_subprocess_timeout(min_seconds=300, reserve_seconds=30)
+        timeout = _apply_timeout_caps(timeout, train_args.get("runtime_budget_seconds"), train_args.get("timeout"))
+        train_args["timeout"] = int(max(30, timeout - 15))
+
+        train_data_disk_path = _unique_train_data_disk_path(reload_path, train_args)
+        if os.path.exists(train_data_disk_path):
+            shutil.rmtree(train_data_disk_path, ignore_errors=True)
+        os.makedirs(os.path.dirname(os.path.abspath(train_data_disk_path)) or ".", exist_ok=True)
+        dataset.save_to_disk(train_data_disk_path)
+
+        if config.PRESERVE_FINETUNED_MODEL:
+            os.makedirs(reload_path, exist_ok=True)
+            print(f"{stdout_prefix}Preserving {reload_path} (overwrite files)")
+        else:
+            if os.path.exists(reload_path):
+                shutil.rmtree(reload_path, ignore_errors=True)
+            os.makedirs(reload_path, exist_ok=True)
+
+        metrics_path = train_args.get("metrics_output")
+        if not metrics_path:
+            metrics_path = os.path.join(reload_path, "training_metrics.json")
+            train_args["metrics_output"] = metrics_path
+        else:
+            metrics_path = str(metrics_path)
+
+        argv = _training_worker_argv(model_path, train_data_disk_path, reload_path, train_args)
+        job_id = f"{int(time.time() * 1000)}_{os.getpid()}"
+        try:
+            self._ensure_started(train_args)
+            if self.process is None or self.process.stdin is None:
+                raise RuntimeError("Persistent LoRA worker did not start.")
+            keep_adapter_for_inference = (
+                _truthy(os.environ.get("ARC_PERSISTENT_LORA_INFERENCE", "1"), True)
+                and not self.inference_cuda_visible_devices()
+            )
+            self.process.stdin.write(
+                json.dumps(
+                    {
+                        "cmd": "train",
+                        "job_id": job_id,
+                        "argv": argv,
+                        "keep_adapter_for_inference": keep_adapter_for_inference,
+                    }
+                )
+                + "\n"
+            )
+            self.process.stdin.flush()
+            result = self._read_until_result(timeout)
+            if not result.get("ok"):
+                err = result.get("error") or "unknown persistent LoRA worker failure"
+                tb = result.get("traceback")
+                detail = f"\n{tb}" if tb else ""
+                raise RuntimeError(f"Persistent LoRA training failed: {err}{detail}")
+            print(f"{stdout_prefix}Persistent LoRA training completed.")
+            self._last_reload_path = str(reload_path)
+        except Exception:
+            self._kill()
+            raise
+        finally:
+            if os.path.exists(train_data_disk_path):
+                shutil.rmtree(train_data_disk_path, ignore_errors=True)
+
+        metrics_data: dict[str, Any] | None = None
+        if metrics_path and os.path.exists(metrics_path):
+            try:
+                with open(metrics_path) as mf:
+                    metrics_data = json.load(mf)
+            except Exception as metrics_err:
+                print(f"{stdout_prefix}Training metrics read warn: {metrics_err}")
+        return metrics_data
+
+    def predict(
+        self,
+        model_path: str,
+        infer_data: dict,
+        keys: list[str],
+        settings: dict,
+    ) -> dict[str, list[dict[str, Any]]]:
+        if self.process is None or self.process.poll() is not None or self.process.stdin is None:
+            raise RuntimeError("Persistent LoRA worker is not running for inference.")
+        model_path_abs = os.path.abspath(str(model_path))
+        if self._last_reload_path and os.path.abspath(str(self._last_reload_path)) != model_path_abs:
+            raise RuntimeError(
+                "Persistent LoRA resident adapter does not match inference model path "
+                f"({self._last_reload_path} != {model_path})."
+            )
+        predict_settings = dict(settings or {})
+        predict_settings["force_single_worker"] = True
+        predict_settings["max_gpu_workers"] = 1
+        try:
+            timeout = int(predict_settings.get("timeout", 3600) or 3600)
+        except Exception:
+            timeout = 3600
+        timeout = _apply_timeout_caps(timeout, predict_settings.get("runtime_budget_seconds"), predict_settings.get("timeout"))
+        timeout = int(max(30, timeout))
+        job_id = f"predict_{int(time.time() * 1000)}_{os.getpid()}"
+        payload_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                prefix="arc_persistent_lora_predict_",
+                suffix=".pkl",
+                delete=False,
+            ) as handle:
+                payload_path = handle.name
+                pickle.dump({"infer_data": infer_data, "settings": predict_settings}, handle, protocol=pickle.HIGHEST_PROTOCOL)
+            self.process.stdin.write(
+                json.dumps(
+                    {
+                        "cmd": "predict",
+                        "job_id": job_id,
+                        "model_path": str(model_path),
+                        "payload_path": payload_path,
+                    }
+                )
+                + "\n"
+            )
+            self.process.stdin.flush()
+            result = self._read_until_result(timeout)
+        finally:
+            if payload_path and os.path.exists(payload_path):
+                with contextlib.suppress(Exception):
+                    os.remove(payload_path)
+        if not result.get("ok"):
+            err = result.get("error") or "unknown persistent LoRA inference worker failure"
+            tb = result.get("traceback")
+            detail = f"\n{tb}" if tb else ""
+            raise RuntimeError(f"Persistent LoRA inference failed: {err}{detail}")
+        payload = result.get("predictions")
+        if not isinstance(payload, dict):
+            payload = {}
+        if "__predictions__" in payload:
+            predictions = payload.get("__predictions__")
+            meta = {k: v for k, v in payload.items() if isinstance(k, str) and k.startswith("__")}
+        else:
+            predictions = {k: v for k, v in payload.items() if not (isinstance(k, str) and k.startswith("__"))}
+            meta = {k: v for k, v in payload.items() if isinstance(k, str) and k.startswith("__")}
+        if "__worker_failure__" in meta and not predictions:
+            raise RuntimeError(
+                "Persistent LoRA inference worker failed: "
+                f"{meta.get('__error_type__', 'Unknown')} - {meta.get('__error_message__', 'Unknown')}"
+            )
+        if not isinstance(predictions, dict):
+            predictions = {}
+        results: dict[str, list[dict[str, Any]]] = {}
+        for key, value in predictions.items():
+            if isinstance(value, list):
+                results[str(key)] = value
+        for key in keys:
+            results.setdefault(key, [])
+        print(f"{self.stdout_prefix}Persistent LoRA inference completed.")
+        return results
 
 
 def _get_prompt_prefixes(model_path: str) -> tuple[str, str]:
@@ -599,6 +1116,9 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "latent_mixup_enabled",
         "nextlat_enabled",
         "nextlat_use_kl",
+        "lbr_enabled",
+        "lbr_force_gold_root",
+        "lbr_sample_with_replacement",
         "use_swp",
         "swp_apply_at_start",
         "focal_gamma_scaling_enabled",
@@ -649,6 +1169,20 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "nextlat_kl_temperature",
         "nextlat_mlp_hidden_mult",
         "nextlat_dropout",
+        "lbr_depth",
+        "lbr_width",
+        "lbr_router_dim",
+        "lbr_router_heads",
+        "lbr_router_temperature",
+        "lbr_sampling_temperature",
+        "lbr_top_k",
+        "lbr_top_p",
+        "lbr_router_policy",
+        "lbr_route_strategy",
+        "lbr_router_loss_weight",
+        "lbr_training_positions",
+        "lbr_router_lr",
+        "lbr_seed",
         "swp_scale",
         "swp_step_interval",
         "dpo_beta",
@@ -1016,6 +1550,12 @@ def predict_distributed_gpu(
         raise RuntimeError(f"PyTorch CUDA inference unavailable: {runtime_issue}")
     world_size = torch.cuda.device_count() if torch else 0
     num_workers = max(1, world_size)
+    worker_limit = settings.get("max_gpu_workers") or settings.get("num_workers")
+    if worker_limit is not None:
+        try:
+            num_workers = max(1, min(num_workers, int(worker_limit)))
+        except Exception:
+            print(f"Ignoring invalid inference worker limit: {worker_limit}")
     if settings.get("force_single_worker"):
         num_workers = 1
     timeout = _compute_subprocess_timeout(min_seconds=120, reserve_seconds=15)

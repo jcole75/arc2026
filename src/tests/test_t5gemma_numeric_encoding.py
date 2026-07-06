@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from src.modules.t5gemma_numeric_encoding import (
+    apply_digits_holdout_traversal_to_record,
     build_digits_holdout_prompt,
     build_digits_holdout_source,
     build_digits_holdout_target,
+    grid_to_digits_string,
     messages_to_holdout_record,
     messages_to_holdout_records,
 )
@@ -27,6 +29,23 @@ def test_build_digits_holdout_prompt_from_task():
     prompt = build_digits_holdout_prompt(task)
     assert prompt == "00\n01=00\n11;10\n01="
     assert build_digits_holdout_target([[0, 1], [1, 1]]) == "01\n11"
+
+
+def test_digits_holdout_snake_traversal_record():
+    assert grid_to_digits_string([[1, 2], [3, 4], [5, 6]], traversal="snake") == "12\n43\n56"
+
+    record = {
+        "prompt": "12\n34=56\n78;90\n12=",
+        "correct_answer": "01\n23",
+        "metadata": {"source": "unit"},
+    }
+    transformed = apply_digits_holdout_traversal_to_record(record, traversal="snake")
+
+    assert transformed is not None
+    assert transformed["prompt"] == "12\n43=56\n87;90\n21="
+    assert transformed["correct_answer"] == "01\n32"
+    assert transformed["metadata"]["digits_traversal"] == "snake"
+    assert transformed["metadata"]["snake_encoded"] is True
 
 
 def test_digits_holdout_target_parses_without_dropping_rows():
@@ -187,6 +206,7 @@ def test_t5gemma2_1b_numericchars_config():
     assert training["hf_pretraining"]["holdouts_per_row"] == 1
     assert training["hf_pretraining"]["holdout_strategy"] == "last"
     assert training["hf_pretraining"]["support_reorders_per_holdout"] == 1
+    assert training["hf_pretraining"]["snake_fraction"] == 0.10
     assert inference["force_single_char_decoding"] is True
 
 
@@ -230,6 +250,7 @@ def test_t5gemma_9b2b_ul2_it_numericchars_config(monkeypatch):
     monkeypatch.setenv("T5GEMMA_9B2B_LOAD_IN_4BIT", "true")
     monkeypatch.setenv("T5GEMMA_9B2B_TRAIN_EMBEDDINGS_AND_LM_HEAD", "false")
     monkeypatch.setenv("T5GEMMA_9B2B_LORA_MODULES_TO_SAVE", "")
+    monkeypatch.setenv("T5GEMMA_9B2B_LORA_TARGET_MODULES", "q_proj,v_proj")
 
     module = importlib.import_module(
         "src.modules.config.model_configs.t5gemma_9b2b_ul2_it_numericchars_nvarc"
@@ -241,6 +262,7 @@ def test_t5gemma_9b2b_ul2_it_numericchars_config(monkeypatch):
     assert general["model_variant"] == "t5gemma_9b2b_ul2_it_numericchars"
     assert general["prompt_format"] == "digits_holdout"
     assert general["bitsandbytes"]["load_in_4bit"] is True
+    assert training["lora"]["target_modules"] == ["q_proj", "v_proj"]
     assert training["lora"]["modules_to_save"] == []
 
 

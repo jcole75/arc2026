@@ -1,3 +1,3 @@
-"""Generation helpers package (graph decoding removed)."""
+"""Generation helpers package."""
 
 __all__: list[str] = []

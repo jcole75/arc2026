@@ -96,6 +96,7 @@ try:
         prompt_style_uses_compact_suffix,
     )
     from .refine_utils import ensure_general_prompt_prefix
+    from .generation.lbr import LBRRouter, LBRSettings, attach_lbr_router, lbr_generate_texts, load_lbr_router
     from .symbolic_filters import passes_symbolic_filters
     from .span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from .trm import (
@@ -124,6 +125,7 @@ except Exception:
         prompt_style_uses_compact_suffix,
     )
     from refine_utils import ensure_general_prompt_prefix
+    from generation.lbr import LBRRouter, LBRSettings, attach_lbr_router, lbr_generate_texts, load_lbr_router  # type: ignore
     from symbolic_filters import passes_symbolic_filters  # type: ignore
     from span_corruption_refine import SpanCorruptionRefineSettings, refine_span_corruption_batch
     from trm import (
@@ -238,7 +240,13 @@ def _retie_seq2seq_embeddings(model) -> bool:
                     same_values = False
             if not same_values:
                 skip_full_tie = True
-                logger.info("Preserving distinct lm_head.weight and shared.weight.")
+                cfg = getattr(model, "config", None)
+                if cfg is not None:
+                    try:
+                        setattr(cfg, "tie_word_embeddings", False)
+                    except Exception:
+                        pass
+                logger.info("Preserving distinct lm_head.weight and shared.weight; tie_word_embeddings=False.")
         if not skip_full_tie and hasattr(model, "tie_weights"):
             model.tie_weights()
         shared = getattr(model, "shared", None)
@@ -373,6 +381,7 @@ class GenerationConfig:
     trm_n_latent: int = 6
     trm_use_halt: bool = False
     trm_halt_threshold: float = 0.99
+    lbr: dict[str, Any] | None = None
 
 
 @dataclass
@@ -1155,7 +1164,13 @@ class _ModelLoader:
 
     def _safe_load_config(self, load_path: str):
         with suppress(Exception):
-            return AutoConfig.from_pretrained(load_path, trust_remote_code=True)
+            config = AutoConfig.from_pretrained(load_path, trust_remote_code=True)
+            if "tie_word_embeddings" in self.general_settings:
+                try:
+                    setattr(config, "tie_word_embeddings", bool(self.general_settings["tie_word_embeddings"]))
+                except Exception:
+                    pass
+            return config
         return None
 
     # ---- model creation ---------------------------------------------------
@@ -1951,77 +1966,98 @@ def _manual_t5gemma2_generate(
         pad_id = start_id
     eos_id = tokenizer.eos_token_id
 
-    decoder_input_ids = torch.full((total_batch, 1), int(start_id), dtype=torch.long, device=device)
-    generated = decoder_input_ids
+    max_generation_steps = max(1, int(cfg.max_generation_length))
+    generated = torch.full(
+        (total_batch, max_generation_steps + 1),
+        int(pad_id),
+        dtype=torch.long,
+        device=device,
+    )
+    generated[:, 0] = int(start_id)
+    generated_len = 1
     unfinished = torch.ones(total_batch, dtype=torch.bool, device=device)
     encoder_outputs = None
     past_key_values = None
+    use_cache = True if cfg.generation_use_cache is None else bool(cfg.generation_use_cache)
     do_sample = bool(cfg.temperature and cfg.temperature > 0)
     allowed_token_ids: list[int] | None = None
     allowed_non_terminal_ids: list[int] | None = None
+    allowed_token_index: torch.Tensor | None = None
+    allowed_non_terminal_index: torch.Tensor | None = None
     min_new_tokens = max(0, int(cfg.single_char_min_new_tokens or 0))
     if cfg.force_single_char_decoding:
         allowed_token_ids = list(_single_character_allowed_token_ids(tokenizer, cfg.single_char_allowed_chars))
         allowed_non_terminal_ids = [tok for tok in allowed_token_ids if eos_id is None or int(tok) != int(eos_id)]
         if not allowed_non_terminal_ids:
             allowed_non_terminal_ids = list(allowed_token_ids)
+        if allowed_token_ids:
+            allowed_token_index = torch.tensor(allowed_token_ids, dtype=torch.long, device=device)
+        if allowed_non_terminal_ids:
+            allowed_non_terminal_index = torch.tensor(allowed_non_terminal_ids, dtype=torch.long, device=device)
 
-    for _ in range(max(1, int(cfg.max_generation_length))):
-        step_input_ids = generated[:, -1:] if past_key_values is not None else generated
-        model_kwargs = {
-            "attention_mask": attention_mask,
-            "decoder_input_ids": step_input_ids,
-            "decoder_attention_mask": None,
-            "past_key_values": past_key_values,
-            "use_cache": True,
-            "return_dict": True,
-        }
-        if encoder_outputs is None:
-            model_kwargs["input_ids"] = input_ids
-        else:
-            model_kwargs["encoder_outputs"] = encoder_outputs
-        with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+    with torch.inference_mode(), _maybe_autocast(cfg.use_mixed_precision):
+        for _ in range(max_generation_steps):
+            if use_cache and past_key_values is not None:
+                step_input_ids = generated[:, generated_len - 1 : generated_len]
+            else:
+                step_input_ids = generated[:, :generated_len]
+            model_kwargs = {
+                "attention_mask": attention_mask,
+                "decoder_input_ids": step_input_ids,
+                "decoder_attention_mask": None,
+                "past_key_values": past_key_values,
+                "use_cache": use_cache,
+                "return_dict": True,
+            }
+            if encoder_outputs is None:
+                model_kwargs["input_ids"] = input_ids
+            else:
+                model_kwargs["encoder_outputs"] = encoder_outputs
             try:
                 outputs = model(**model_kwargs, logits_to_keep=1)
             except TypeError:
                 outputs = model(**model_kwargs)
 
-        if encoder_outputs is None and getattr(outputs, "encoder_last_hidden_state", None) is not None:
-            encoder_outputs = BaseModelOutput(last_hidden_state=outputs.encoder_last_hidden_state)
-        past_key_values = getattr(outputs, "past_key_values", None)
+            if encoder_outputs is None and getattr(outputs, "encoder_last_hidden_state", None) is not None:
+                encoder_outputs = BaseModelOutput(last_hidden_state=outputs.encoder_last_hidden_state)
+            past_key_values = getattr(outputs, "past_key_values", None) if use_cache else None
 
-        logits = outputs.logits[:, -1, :].float()
-        if allowed_token_ids:
-            generated_len = max(0, int(generated.shape[-1]) - 1)
-            step_allowed = allowed_non_terminal_ids if generated_len < min_new_tokens else allowed_token_ids
-            if step_allowed:
-                allowed_index = torch.tensor(step_allowed, dtype=torch.long, device=logits.device)
+            logits = outputs.logits[:, -1, :].float()
+            if allowed_token_index is not None:
+                new_token_count = max(0, generated_len - 1)
+                allowed_index = (
+                    allowed_non_terminal_index
+                    if new_token_count < min_new_tokens and allowed_non_terminal_index is not None
+                    else allowed_token_index
+                )
                 allowed_index = allowed_index[(allowed_index >= 0) & (allowed_index < logits.shape[-1])]
                 if allowed_index.numel() > 0:
                     masked_logits = torch.full_like(logits, float("-inf"))
                     masked_logits.index_copy_(1, allowed_index, logits.index_select(1, allowed_index))
                     logits = masked_logits
-        if do_sample:
-            scores = _filter_logits_for_sampling(logits, cfg)
-            probs = torch.softmax(scores, dim=-1)
-            probs = torch.nan_to_num(probs, nan=0.0, posinf=0.0, neginf=0.0)
-            row_sums = probs.sum(dim=-1, keepdim=True)
-            bad_rows = row_sums.squeeze(-1) <= 0
-            if bool(bad_rows.any()):
-                probs[bad_rows] = torch.softmax(logits[bad_rows], dim=-1)
+
+            if do_sample:
+                scores = _filter_logits_for_sampling(logits, cfg)
+                probs = torch.softmax(scores, dim=-1)
+                probs = torch.nan_to_num(probs, nan=0.0, posinf=0.0, neginf=0.0)
                 row_sums = probs.sum(dim=-1, keepdim=True)
-            next_tokens = torch.multinomial(probs / row_sums.clamp_min(1e-12), num_samples=1).squeeze(-1)
-        else:
-            next_tokens = torch.argmax(logits, dim=-1)
+                bad_rows = row_sums.squeeze(-1) <= 0
+                if bool(bad_rows.any()):
+                    probs[bad_rows] = torch.softmax(logits[bad_rows], dim=-1)
+                    row_sums = probs.sum(dim=-1, keepdim=True)
+                next_tokens = torch.multinomial(probs / row_sums.clamp_min(1e-12), num_samples=1).squeeze(-1)
+            else:
+                next_tokens = torch.argmax(logits, dim=-1)
 
-        next_tokens = torch.where(unfinished, next_tokens, torch.full_like(next_tokens, int(pad_id)))
-        generated = torch.cat([generated, next_tokens[:, None]], dim=-1)
-        if eos_id is not None:
-            unfinished = unfinished & next_tokens.ne(int(eos_id))
-            if not bool(unfinished.any()):
-                break
+            next_tokens = torch.where(unfinished, next_tokens, torch.full_like(next_tokens, int(pad_id)))
+            generated[:, generated_len] = next_tokens
+            generated_len += 1
+            if eos_id is not None:
+                unfinished = unfinished & next_tokens.ne(int(eos_id))
+                if not bool(unfinished.any()):
+                    break
 
-    decoded = tokenizer.batch_decode(generated, skip_special_tokens=True)
+    decoded = tokenizer.batch_decode(generated[:, :generated_len], skip_special_tokens=True)
     return [decoded[i * nrs : (i + 1) * nrs] for i in range(batch_size)]
 
 
@@ -2076,7 +2112,7 @@ def multipredict_causal_lm(
         if cfg.top_p and 0.0 < cfg.top_p < 1.0:
             gen_kwargs["top_p"] = float(cfg.top_p)
 
-    with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+    with torch.inference_mode(), _maybe_autocast(cfg.use_mixed_precision):
         sequences = model.generate(input_ids=input_ids, attention_mask=attention_mask, **gen_kwargs)
     if hasattr(sequences, "sequences"):
         sequences = sequences.sequences
@@ -4172,6 +4208,14 @@ def multipredict(
     if _is_t5gemma2_sliding_decoder_model(model) and int(cfg.num_beams) <= 1:
         return _manual_t5gemma2_generate(model, tokenizer, input_ids, attention_mask, cfg)
 
+    if cfg.generation_mode == "lbr":
+        lbr_cfg = cfg.lbr or {}
+        if not isinstance(lbr_cfg, dict):
+            lbr_cfg = {}
+        lbr_cfg = {**lbr_cfg, "enabled": True}
+        with torch.inference_mode(), _maybe_autocast(cfg.use_mixed_precision):
+            return lbr_generate_texts(model, tokenizer, input_ids, attention_mask, cfg, lbr_cfg)
+
     standard_rerank_enabled = bool(
         payloads_for_batch
         and any(
@@ -4229,7 +4273,7 @@ def multipredict(
     if cfg.force_single_char_decoding:
         gen_kwargs["prefix_allowed_tokens_fn"] = _single_character_prefix_allowed_tokens_fn(tokenizer, cfg)
 
-    with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
+    with torch.inference_mode(), _maybe_autocast(cfg.use_mixed_precision):
         outputs = model.generate(input_ids=input_ids, attention_mask=attention_mask, **gen_kwargs)
         sequences = outputs.sequences if hasattr(outputs, "sequences") else outputs
         sequence_scores = getattr(outputs, "sequences_scores", None)
@@ -4603,6 +4647,7 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         token_val = _safe_int(dfs_suppress_raw, None)
         dfs_suppress_tokens = None if token_val is None else (int(token_val),)
     mc_dropout_cfg = worker_settings.get("mc_dropout") if isinstance(worker_settings, dict) else None
+    lbr_cfg = worker_settings.get("lbr") if isinstance(worker_settings, dict) else None
     mc_dropout_enabled = bool(worker_settings.get("mc_dropout_enabled", False))
     mc_dropout_passes = _safe_int(worker_settings.get("mc_dropout_passes"), 0)
     mc_dropout_seed = _safe_int(worker_settings.get("mc_dropout_seed"), None)
@@ -4654,6 +4699,7 @@ def _build_generation_configs(worker_settings) -> tuple[GenerationConfig, Adapti
         llada_mask_token_id=_safe_int(worker_settings.get("llada_mask_token_id"), None),
         llada_logits_eos_inf=bool(worker_settings.get("llada_logits_eos_inf", False)),
         llada_confidence_eos_eot_inf=bool(worker_settings.get("llada_confidence_eos_eot_inf", False)),
+        lbr=copy.deepcopy(lbr_cfg) if isinstance(lbr_cfg, dict) else None,
     )
 
     if generation_mode not in {"dfs", "nvarc_notebook_dfs"}:
@@ -5446,27 +5492,19 @@ def _publish_worker_predictions(
     return_dict_mp[rank] = payload
 
 
-def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_worker, worker_settings, return_dict_mp):
-    setup_timeout(int(worker_settings.get("timeout", 3600)))
+def predict_with_loaded_model(
+    rank,
+    model,
+    tokenizer,
+    device,
+    infer_data,
+    model_path_for_worker,
+    worker_settings,
+    return_dict_mp,
+):
     worker_predictions_map: dict[str, list[dict[str, Any]]] = {}
     try:
-        _configure_cuda_device(rank)
-        attn_impl = _resolve_attention_impl(model_path_for_worker)
-
-        model, tokenizer, device = get_model(
-            model_path_for_worker,
-            rank,
-            worker_settings.get("use_torch_compile", False),
-            worker_settings.get("model_type", "seq2seq"),
-            worker_settings.get("is_causal_lm", False),
-            worker_settings.get("tokenizer_dropout_enabled", False),
-            worker_settings.get("tokenizer_dropout_rate", 0.1),
-            attn_impl,
-            worker_settings.get("general_settings_override"),
-        )
         _update_worker_model_flags(model, worker_settings)
-
-        infer_data = _extract_infer_data(data_subsets_for_spawn, rank)
         if not infer_data:
             logger.info(f"[Rank {rank}] No tasks assigned.")
             return_dict_mp[rank] = {}
@@ -5503,6 +5541,17 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             return
 
         generation_cfg, adaptive_cfg = _build_generation_configs(worker_settings)
+        if generation_cfg.generation_mode == "lbr":
+            lbr_settings = LBRSettings.from_config(generation_cfg.lbr or {}, enabled_default=True)
+            loaded_router = load_lbr_router(model, str(model_path_for_worker), lbr_settings, device=device)
+            if rank == 0:
+                has_router = isinstance(getattr(model, "lbr_router", None), LBRRouter)
+                source = "trained sidecar" if loaded_router is not None else ("attached router" if has_router else "probability fallback")
+                print(
+                    f"[Rank 0] LBR generation enabled L={lbr_settings.depth} K={lbr_settings.width} "
+                    f"policy={lbr_settings.router_policy} source={source}",
+                    flush=True,
+                )
         refine_context = _build_refine_context(worker_settings, generation_cfg)
         trm_context = _build_trm_context(
             worker_settings,
@@ -5605,6 +5654,46 @@ def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_work
             worker_predictions_map = _assemble_predictions(registry, texts_map, worker_settings)
         logger.info(f"[Rank {rank}] Inference complete for {len(worker_predictions_map)} task keys.")
         _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map, completed=True)
+
+    except Exception as exc:
+        logger.error(f"[Rank {rank}] CRITICAL: {exc}", exc_info=True)
+        _publish_worker_predictions(return_dict_mp, rank, worker_predictions_map, failure=exc)
+    finally:
+        signal.alarm(0)
+        if torch.cuda.is_available():
+            empty_cache()
+
+
+def predict_worker(rank, world_size, data_subsets_for_spawn, model_path_for_worker, worker_settings, return_dict_mp):
+    setup_timeout(int(worker_settings.get("timeout", 3600)))
+    worker_predictions_map: dict[str, list[dict[str, Any]]] = {}
+    try:
+        _configure_cuda_device(rank)
+        attn_impl = _resolve_attention_impl(model_path_for_worker)
+
+        model, tokenizer, device = get_model(
+            model_path_for_worker,
+            rank,
+            worker_settings.get("use_torch_compile", False),
+            worker_settings.get("model_type", "seq2seq"),
+            worker_settings.get("is_causal_lm", False),
+            worker_settings.get("tokenizer_dropout_enabled", False),
+            worker_settings.get("tokenizer_dropout_rate", 0.1),
+            attn_impl,
+            worker_settings.get("general_settings_override"),
+        )
+
+        infer_data = _extract_infer_data(data_subsets_for_spawn, rank)
+        return predict_with_loaded_model(
+            rank,
+            model,
+            tokenizer,
+            device,
+            infer_data,
+            model_path_for_worker,
+            worker_settings,
+            return_dict_mp,
+        )
 
     except Exception as exc:
         logger.error(f"[Rank {rank}] CRITICAL: {exc}", exc_info=True)

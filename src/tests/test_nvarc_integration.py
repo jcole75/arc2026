@@ -1724,6 +1724,38 @@ def test_run_nvarc_notebook_subset_dispatches_to_causal_combined_runner(monkeypa
     assert captured["selected_keys"] == ["task_1", "task_2"]
 
 
+def test_run_nvarc_notebook_subset_can_use_starter_subprocess(monkeypatch):
+    import src.modules.nvarc_notebook_runner as runner
+
+    captured = {}
+
+    def fake_starter_runner(**kwargs):
+        captured.update(kwargs)
+        return {"task_1": []}, {"nvarc_notebook_runner": {"runner_mode": "starter_subprocess_worker"}}
+
+    monkeypatch.setattr(runner, "_run_causal_starter_subprocess_notebook_subset", fake_starter_runner)
+    monkeypatch.setattr(runner, "_run_causal_combined_notebook_subset", lambda **_: pytest.fail("combined runner used"))
+    monkeypatch.setenv("NVARC_NOTEBOOK_USE_STARTER_SUBPROCESS", "1")
+
+    raw_pred, metrics = runner.run_nvarc_notebook_subset(
+        model_path="/tmp/model",
+        all_task_data={
+            "task_1": {"train": [], "test": [{"input": [[1]]}]},
+            "task_2": {"train": [], "test": [{"input": [[2]]}]},
+        },
+        selected_keys=["task_1", "task_2"],
+        settings={"general": {"model_type": "causal_lm"}},
+        run_id="testrun",
+        run_num=0,
+        end_time=10**12,
+    )
+
+    assert raw_pred == {"task_1": []}
+    assert metrics["nvarc_notebook_runner"]["runner_mode"] == "starter_subprocess_worker"
+    assert captured["model_path"] == "/tmp/model"
+    assert captured["selected_keys"] == ["task_1", "task_2"]
+
+
 def test_causal_global_backend_falls_back_to_unsloth_on_pascal():
     import src.modules.nvarc_notebook_runner as runner
 
