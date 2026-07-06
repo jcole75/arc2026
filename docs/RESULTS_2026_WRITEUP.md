@@ -3539,6 +3539,22 @@ Chart artifacts generated on 2026-06-28 and refreshed through `chunk_0063` /
 
 ![T5Gemma2 long-mix ARC2 holdout30 eval-loss and pixel-accuracy curve](images/t5gemma2_longmix_arc2_holdout30_loss_pixel_20260628.png)
 
+SWP start-only training began at the start of `chunk_0063`: the `chunk_0062`
+manifest has no SWP fields, while `chunk_0063` starts from `chunk_0062` at
+`775,000` completed steps / `6.2M` completed examples with `use_swp=true`,
+`swp_scale=0.1`, `swp_step_interval=0`, and `swp_apply_at_start=true`. The
+GH200 continuation from `chunk_0064` keeps the same start-only SWP settings.
+
+On 2026-07-05, the longmix run was restarted from the last completed
+`chunk_0070` with SWP disabled and snake-row encoding mixed into pretraining:
+`chunk_0071` records `use_swp=false`, `swp_scale=0.0`, and
+`snake_fraction=0.10` in its manifest. The snake variant is applied after the
+weighted source mixture is sampled so the final chunk has an exact 10% snake
+holdout share; it reverses every odd row for all support inputs, support
+outputs, test inputs, and targets before numeric text serialization. The intent
+is to replace SWP's one-time adapter perturbation with a small, reversible
+layout augmentation that the model sees during normal pretraining.
+
 Important eval-path note: chunks `0018+` were pretrained with the new
 support-pack/cohort data path, but checkpoint evals through `250,000` still used
 the standard eval prompt path because the eval wrapper default was `none`.
@@ -3690,6 +3706,53 @@ Operational update on 2026-06-28 to 2026-06-30:
   `jcole75/t5gemma2-1b-longmix-step787500`. It contains the adapter files only
   and should be mounted with the matching reduced-vocabulary base model.
 
+### T5Gemma2 1B `chunk_0063` TTT-budget sweep, 2026-07-01 to 2026-07-02
+
+After fixing `TEST_MODE` target preservation for model-specific TTT/AIRV item
+counts, `chunk_0063` / step `787,500` was rerun on the ARC2 holdout30 set with
+larger true TTT budgets. These rows use the normal TTT/AIRV path with
+support-pack plus safe crop, 2048 input context, left truncation, TTT batch 1 /
+GA2, and AIRV/inference target 50 per test item. The table below excludes the
+failed TTT750 attempt from candidate settings.
+
+| Run | Actual TTT items | Status | Challenge Top-1 | Challenge Top-2 | Challenge Top-max | Official Top-2 outputs | Pixel @1 | Pixel @2 | Runtime | Report |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Test-mode clobbered grid, combo 0 | 50 | success | 0.0000 | 0.0333 | 0.0500 | 0.0600, 3/50 | 0.812 | 0.841 | 1.12h | `t5gemma2_1b_longmix_chunk_0063_arc2_30_tttgrid_20260701_062056_20260701_095524.json` |
+| Test-mode clobbered grid, combo 1 | 50 | success | 0.0333 | 0.0500 | 0.0611 | not isolated in final log | 0.806 | 0.834 | 1.22h | `t5gemma2_1b_longmix_chunk_0063_arc2_30_tttgrid_20260701_062056_20260701_095524.json` |
+| Test-mode clobbered grid, combo 2 | 50 | success | 0.0333 | 0.0333 | 0.0333 | not isolated in final log | 0.811 | 0.832 | 1.12h | `t5gemma2_1b_longmix_chunk_0063_arc2_30_tttgrid_20260701_062056_20260701_095524.json` |
+| Test-mode clobbered grid, combo 3 | 50 | success | 0.0500 | 0.0667 | 0.0667 | 0.0600, 3/50 | 0.817 | 0.839 | 1.12h | `t5gemma2_1b_longmix_chunk_0063_arc2_30_tttgrid_20260701_062056_20260701_095524.json` |
+| True TTT500 | 500 | success | 0.0944 | 0.1111 | 0.1278 | 0.1000, 5/50 | 0.840 | 0.862 | 3.17h | `t5gemma2_1b_longmix_chunk_0063_arc2_30_true_ttt500_20260701_205313_20260701_205313.json` |
+| True TTT1000 | 1000 | success | 0.0611 | 0.0944 | 0.1389 | 0.1000, 5/50 | 0.823 | 0.846 | 5.41h | `t5gemma2_1b_longmix_chunk_0063_arc2_30_true_ttt1000_20260702_041052_20260702_041052.json` |
+
+Excluded runs:
+
+- `true_ttt750` is removed from the candidate comparison because it failed late
+  with `Training failed: Cannot send a request, as the client has been closed`
+  and left `dd6b8c4b` without notebook output files. Its partial score was
+  top-1 `0.0287`, top-2 `0.0460`, top-max `0.1609`, and official-style top-2
+  output score `3/50`, so it is useful only as evidence that the larger budget
+  exposed more recoverable top-max candidates while worsening final selection.
+- `t5gemma2_1b_longmix_chunk_0063_arc2_30_tttgrid_20260630_222404` aborted
+  before scoring because `_grid_zip_groups` targeted an ineligible config key.
+- `t5gemma2_1b_longmix_chunk_0063_arc2_30_ttt500_20260701_204720` and
+  `t5gemma2_1b_longmix_chunk_0063_arc2_30_true_ttt500_20260701_204921` were
+  partial/no-final-report setup attempts and are superseded by the successful
+  true TTT500 run above.
+
+Interpretation:
+
+- True TTT500 is the best completed setting in this sweep by selected
+  challenge Top-2 (`0.1111`) and ties true TTT1000 on official-style top-2
+  outputs (`5/50`), while using about 59% of the TTT1000 runtime.
+- True TTT1000 found a slightly larger recoverable candidate pool
+  (`top_max=0.1389` vs. `0.1278`) but ranked worse (`top2=0.0944`) and had
+  lower pixel@2 (`0.846` vs. `0.862`). More TTT examples are not automatically
+  better for final selection at this checkpoint.
+- The earlier grid rows should not be used as 125/175/250-item evidence.
+  Despite the nominal `training.target_total_ttt_items` values, logs show
+  `TTT Final: 50/50` for those rows because test mode was still clobbering
+  model-specific item targets.
+
 ### T5Gemma2 1B Giotto-style eval on ARC2 holdout30, 2026-06-27 to 2026-06-29
 
 After fixing the Giotto formatting path for numeric-character T5Gemma2
@@ -3838,3 +3901,261 @@ Read:
   Kaggle public run before replacing the current baseline default, because the
   aggregate top-max drop means it may leave fewer correct candidates for a later
   reranker/policy grid.
+
+### NVARC Qwen Hard-11 Checkpoint Curve and Persistent LoRA Runtime Notes, 2026-07-03 to 2026-07-06
+
+Recent local evals:
+
+| Path | Eval set | Coverage | Official top-2 | Outputs-only top-2 | Pixel@1 outputs-only | Pixel@2 outputs-only | Top-2 solved | Missing outputs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Qwen4B NVARC base | ARC 1.5 hard11 | 10/11 | 3/11 | 3/10 | 0.815 | 0.830 | `task_31`, `task_32`, `task_57` | `task_38` |
+| Qwen4B NVARC step1000 | ARC 1.5 hard11 | 7/11 | 2/11 | 2/7 | 0.959 | 0.967 | `task_31`, `task_62` | `task_18`, `task_35`, `task_38`, `task_41` |
+| Qwen4B NVARC step4000 | ARC 1.5 hard11 | 11/11 | 1/11 | 1/11 | 0.821 | 0.835 | `task_62` | none |
+| Qwen4B NVARC step7000 | ARC 1.5 hard11 | 9/11 | 3/11 | 3/9 | 0.844 | 0.848 | `task_31`, `task_32`, `task_57` | `task_35`, `task_38` |
+| Qwen4B NVARC step8000 | ARC 1.5 hard11 | 0/11 | 0/11 | 0/0 | 0.000 | 0.000 | none | all 11; failed run |
+| Qwen4B NVARC step10000 | ARC 1.5 hard11 | 8/11 | 3/11 | 3/8 | 0.885 | 0.942 | `task_31`, `task_57`, `task_62` | `task_18`, `task_35`, `task_38` |
+| Qwen4B NVARC step15000 | ARC 1.5 hard11 | 9/11 | 3/11 | 3/9 | 0.841 | 0.878 | `task_31`, `task_57`, `task_62` | `task_18`, `task_38` |
+| Qwen4B NVARC step16000 | ARC 1.5 hard11 | 10/11 | 3/11 | 3/10 | 0.803 | 0.827 | `task_31`, `task_57`, `task_62` | `task_38` |
+| Qwen4B NVARC step18000 | ARC 1.5 hard11 | 7/11 | 4/11 | 4/7 | 0.911 | 0.929 | `task_31`, `task_32`, `task_57`, `task_62` | `task_18`, `task_35`, `task_38`, `task_41` |
+| Qwen4B NVARC step20000 | ARC 1.5 hard11 | 7/11 | 3/11 | 3/7 | 0.917 | 0.928 | `task_32`, `task_57`, `task_62` | `task_18`, `task_35`, `task_38`, `task_41` |
+| Qwen4B NVARC step22000 | ARC 1.5 hard11 | 9/11 | 3/11 | 3/9 | 0.832 | 0.854 | `task_32`, `task_57`, `task_62` | `task_35`, `task_38` |
+| Qwen4B NVARC step23000 | ARC 1.5 hard11 | 8/11 | 1/11 | 1/8 | 0.866 | 0.965 | `task_57` | `task_18`, `task_35`, `task_38` |
+| Qwen4B NVARC step25000 | ARC 1.5 hard11 | 8/11 | 3/11 | 3/8 | 0.880 | 0.922 | `task_32`, `task_57`, `task_62` | `task_18`, `task_35`, `task_38` |
+| Qwen4B NVARC step29000 | ARC 1.5 hard11 | 9/11 | 3/11 | 3/9 | 0.805 | 0.826 | `task_31`, `task_32`, `task_62` | `task_38`, `task_41` |
+| Qwen4B NVARC step31000 | ARC 1.5 hard11 | 9/11 | 3/11 | 3/9 | 0.707 | 0.785 | `task_32`, `task_57`, `task_62` | `task_38`, `task_41` |
+| Qwen4B NVARC step33000 | ARC 1.5 hard11 | 10/11 | 4/11 | 4/10 | 0.771 | 0.821 | `task_31`, `task_32`, `task_57`, `task_62` | `task_38` |
+
+Other recent evals:
+
+| Path | Eval set | Runtime | Coverage | Top-1 | Top-2 | Top-max | Pixel@2 | Notes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| T5Gemma2 chunk63, persistent LoRA on, reserve0 | ARC2 holdout30 | 2.96h | 30/30 | 0.044 | 0.078 | 0.089 | 0.852 | Top-2 solved `7666fa5d`; tests single-GPU resident TTT path. |
+| T5Gemma2 chunk63, persistent LoRA off | ARC2 holdout30 | 2.99h | 30/30 | 0.011 | 0.011 | 0.122 | 0.846 | Top-max found `7666fa5d`, `7b0280bc`, but ranking was worse. |
+
+ARC1.5 hard10 persistent-LoRA A/B, 2026-07-04:
+
+| Arm | Runtime | Coverage | Top-1 | Top-2 | Top-max | Pixel@2 | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Persistent LoRA on, resident inference | 3492.0s / 58.2m | 10/10 | 7/10 | 8/10 | 8/10 | 0.982 | Solved `task_11` in top2; local single-GPU run, so the parallel one-worker-per-GPU queue was not exercised. |
+| Persistent off, cold reload | 3702.2s / 61.7m | 10/10 | 7/10 | 7/10 | 8/10 | 0.989 | `task_11` was top-max-solvable but missed top2 ranking. |
+
+- The resident LoRA path was about `210s` faster on this local single-GPU run
+  (`5.7%` relative to cold reload). That is a useful speed validation for
+  adapter reuse, but it is smaller than the expected L4x4 queue-level win
+  because this host only exposed one GPU and therefore could not test the
+  one-worker-per-GPU scheduler.
+- Treat the `8/10` versus `7/10` top2 difference as ranking/run variance, not
+  as an accuracy claim. There is no intended algorithmic change in candidate
+  generation quality from keeping the base model resident; the difference is
+  the borderline `task_11` candidate moving into top2 in the resident run.
+  TTT/generation are not bitwise deterministic, and the hot-swap path changes
+  process lifetime, RNG state, adapter attach/detach order, and floating-point
+  execution enough that candidate ranking can move on close tasks.
+- The log shows each resident inference pass emitted `Detached adapter; base
+  model remains resident` and no `Could not detach` failures were found.
+  However, PEFT also repeatedly warned that a `peft_config` attribute already
+  existed when attaching the next adapter. That warning means this A/B should be
+  read primarily as a runtime/protocol check; if future repeated A/Bs show a
+  systematic accuracy difference, inspect adapter cleanup before attributing it
+  to model behavior.
+
+Read:
+
+- The best completed hard11 checkpoint results are now `step18000` and
+  `step33000`, both at `4/11` official-style top-2. `step18000` has stronger
+  outputs-only pixel quality (`0.929` pixel@2) but lower coverage (`7/11`);
+  `step33000` reaches `10/11` coverage while solving the same four top-2 tasks
+  (`task_31`, `task_32`, `task_57`, `task_62`).
+- Later checkpoints are not monotonically better. `step23000` had very high
+  outputs-only pixel@2 (`0.965`) but solved only `task_57`; `step29000` and
+  `step31000` returned to `3/11`. Continue evaluating, but do not assume later
+  training exposure improves hard11 exact accuracy.
+- The active watcher is currently evaluating `step35000`; as of the last log
+  check it had completed `task_32`, `task_31`, `task_35`, `task_53`, and
+  `task_54`, and was training `task_18`.
+- The first persistent-LoRA A/B did not show the expected speedup: `2.96h`
+  with persistent LoRA versus `2.99h` without it. That was because the
+  implementation kept the base model resident for task-local TTT training, but
+  AIRV still called the normal `predict_distributed` path, which cold-loaded
+  the model/adapter for each group.
+- Code update: persistent LoRA now can keep the just-trained adapter resident
+  for the immediate AIRV pass and run inference inside the same persistent
+  worker (`ARC_PERSISTENT_LORA_INFERENCE=1`, default). This path is used only
+  when no separate inference-GPU reservation is active. With the default
+  reservation behavior on L4x4, training keeps GPU 0 resident and AIRV still
+  uses the other GPUs through the cold distributed inference path to preserve
+  parallel throughput.
+- Operational implication: retest `chunk63` with
+  `ARC_PERSISTENT_LORA_RESERVE_GPU_FOR_INFERENCE=0` if the goal is measuring
+  same-process adapter reuse. For submission-style L4x4 runs, the current
+  reservation mode is still likely the right default unless the model reload
+  overhead is larger than the throughput lost by giving up parallel inference
+  GPUs.
+
+Implementation update, 2026-07-04:
+
+- The standard grouped TTT/AIRV path now has an optional parallel persistent
+  LoRA task queue. When enabled and safe, it starts one persistent LoRA worker
+  per visible GPU, pins each worker with its own `CUDA_VISIBLE_DEVICES`, keeps
+  the base model resident inside that worker, trains a task/group-local adapter,
+  runs AIRV against the resident adapter, detaches the adapter, and then takes
+  another group from the queue.
+- This path is intentionally narrower than generic FSDP/DDP. It only engages
+  for independent grouped adapter-only LoRA TTT: grouped work, TTT and AIRV
+  enabled, `num_processes=1`, no notebook runner, no scaling phases, no
+  self-TTT stage, no mini-LR grid, no iterative ensemble, self-ensemble count
+  1, and `reuse_finetuned_base_between_groups=False`. If group-to-group
+  fine-tuned reuse is enabled, the run stays serial because group N+1 depends
+  on group N's adapter state.
+- Controls:
+  - `ARC_PARALLEL_PERSISTENT_LORA_TTT=1` is the default request flag for the
+    safe grouped path; set it to `0` or set
+    `ARC_DISABLE_PARALLEL_PERSISTENT_LORA_TTT=1` to force serial behavior.
+  - `ARC_PARALLEL_PERSISTENT_LORA_WORKERS` can cap the number of GPU workers.
+  - `ARC_PERSISTENT_LORA_WORKERS_PER_GPU` is recognized but currently capped to
+    1, matching the planned first implementation.
+- Expected speed effect: for task-local LoRA runs where each group fits on one
+  L4, this should save the repeated base reload and avoid FSDP/DDP
+  synchronization. The next useful measurement is a chunk63 hard/holdout run
+  with `T5GEMMA2_1B_REUSE_FINETUNED_BASE_BETWEEN_GROUPS=false` and the default
+  parallel persistent LoRA queue enabled.
+
+Persistent LoRA acceleration roadmap, 2026-07-04:
+
+- Immediate correctness cleanup: after adapter unload, strip stale PEFT runtime
+  bookkeeping from the resident base before attaching the next task adapter.
+  The hard10 A/B logs showed repeated `peft_config` already-exists warnings
+  despite successful detaches. This cleanup should remove that warning class
+  and make future A/B accuracy deltas easier to interpret.
+- Immediate speed cleanup: resident adapter release no longer forces
+  `gc.collect()` or `torch.cuda.empty_cache()` by default, because the next
+  task usually wants the same allocator cache. Re-enable them only if a run
+  shows memory growth or fragmentation with
+  `ARC_PERSISTENT_LORA_GC_ON_RELEASE=1` or
+  `ARC_PERSISTENT_LORA_EMPTY_CACHE_ON_RELEASE=1`.
+- Measurement first: add persistent-worker phase timers before optimizing
+  deeper. The useful split is base load, adapter attach, dataset serialization,
+  tokenization/map, forward/backward/optimizer, adapter save, resident AIRV
+  tokenization, generation, decode/parse, and scoring. Without this split, a
+  faster generation runtime can be masked by HF `Trainer` setup or dataset I/O.
+- Near-term training speed target: keep the current HF/PEFT path as fallback,
+  but prototype a task-local custom LoRA training loop inside
+  `lora_training_worker.py`. The loop would keep the base model, tokenizer,
+  optimizer class, collator, and CUDA allocations resident; pass in-memory
+  examples instead of `Dataset.save_to_disk`; recreate or zero only adapter
+  parameters per task; and save only adapter weights/metrics. This removes a
+  lot of per-task `Trainer` and datasets overhead while preserving the same
+  objective.
+- Near-term inference speed target: keep resident AIRV in-process when feasible
+  and bucket prompts by token length so dynamic batches waste less padding.
+  For T5Gemma2 sliding-decoder cases with `num_beams<=1`, the manual generation
+  path already uses KV cache; the next useful checks are whether all submission
+  settings stay on that path and whether CUDA graph / `torch.compile` can be
+  applied after bucketing fixed input/output shapes.
+- vLLM track: use it aggressively for Qwen/NVARC causal inference, where the
+  repo already has a backend. For T5Gemma2 seq2seq, current vLLM docs still say
+  unsupported encoder-decoder architectures should be implemented through the
+  plugin system, and LoRA support is model-architecture dependent:
+  <https://docs.vllm.ai/en/latest/models/supported_models/> and
+  <https://docs.vllm.ai/en/stable/features/lora/>. So vLLM is worth a probe,
+  but not a drop-in replacement for the current T5Gemma2 TTT/AIRV path.
+- Other runtime track: CTranslate2/TensorRT-LLM-style seq2seq inference could
+  help if we merge task LoRAs into weights or implement dynamic LoRA support,
+  but that conflicts with per-task hot-swap unless adapter application remains
+  separate and cheap. Treat these as medium/high-effort probes after the custom
+  in-process training loop.
+- Custom kernel track: only pursue after profiling shows GPU kernel overhead is
+  material. Plausible kernels are fused LoRA linear updates, fixed-vocab ARC
+  decode/logit selection, and CUDA-graphable greedy decode for fixed buckets.
+  Parser/scorer kernels are lower priority unless profiling shows CPU
+  post-processing dominates.
+- Kaggle validation target: rerun hard10/hard11 on L4x4 with four arms:
+  cold reload, persistent train with cold AIRV, persistent train plus resident
+  AIRV on one GPU, and parallel one-worker-per-GPU persistent LoRA. Judge speed
+  separately from score; exact-score differences under one task on hard10 should
+  be treated as stochastic ranking movement unless repeated.
+
+Persistent LoRA speed follow-up, 2026-07-04:
+
+- Test case: `chunk_0063`, hard100 `task_11`, 500 TTT examples, 50 AIRV
+  prompts, persistent LoRA TTT plus resident AIRV, no intermediate TTT
+  checkpoints, safe uniform crop on, left truncation on.
+- Allocator cleanup A/B on 3 tasks: disabling forced `gc.collect()` and
+  `torch.cuda.empty_cache()` after adapter detach improved wrapper wall time
+  from 1280s to 1261s, about 1.5%. This is modest but removes avoidable
+  allocator churn.
+- Intermediate checkpoint suppression: the old path silently wrote midpoint
+  checkpoint artifacts even when final adapter save was enough. The patched TTT
+  path now sets `save_strategy=no` and `save_steps=0` by default, while still
+  honoring explicit `SAVE_STEPS`, `training.ttt_save_steps`, or
+  `ARC_TTT_INTERMEDIATE_CHECKPOINTS=1`. On the one-task smoke this moved
+  `train_runtime` from 341.8s in the cached-allocator arm to 335.6s, and
+  model-run time to 411.1s.
+- Batch shape speed probe on the same task:
+  - batch 1 / GA 2: `train_runtime=335.6s`, train tokens/s 3058, inference
+    batch 40.2s, model run 411.1s.
+  - batch 2 / GA 1: `train_runtime=263.4s`, train tokens/s 3904, inference
+    batch 38.6s, model run 338.5s.
+  - Net effect: batch 2 / GA 1 is 21.5% faster for training and 17.7% faster
+    end-to-end on this task, with the same 500 TTT examples and 50 AIRV prompts.
+- Inference-loop patch follow-up on the same task and batch 2 / GA 1 setup:
+  `t5gemma2_chunk63_inference_fast_smoke_20260704_180723` used the resident
+  LoRA path with T5Gemma2 KV cache enabled, preallocated manual decoder output,
+  precomputed single-character token masks, and `torch.inference_mode()` for
+  generation. Training was similar to the prior batch 2 run
+  (`train_runtime=268.4s`, train tokens/s 3831), while the 50-prompt resident
+  AIRV batch improved from `38.6s` to `36.3s` (`5.9%` faster). Model-run time
+  was `341.9s`, essentially flat versus `338.5s` because training variance and
+  scoring/reporting dominate this one-task smoke.
+- Memory note: local RTX 3090 peak observed through `nvidia-smi` was about
+  20.2GB used during the batch 2 run. This should fit L4 22GB in many cases,
+  but with limited headroom. The internal TTT path now has an OOM-like error
+  retry that halves `per_device_train_batch_size` and multiplies
+  `gradient_accumulation_steps` to preserve effective batch size, so a batch 2
+  default can fall back to batch 1 / GA 2 instead of abandoning the persistent
+  LoRA path or cold-reloading.
+
+### T5Gemma 9B/2B UL2 Full-FT vs LoRA 12.5k Comparison, 2026-07-04
+
+This comparison uses the numericchars `google/t5gemma-9b-2b-ul2-it` path with
+the same ARC 1.5 hard10 TTT/AIRV eval shape: `TTT=128`, `AIRV=50`, max input
+`8192`, max generation `1024`, TTT batch `8`, and eval batch `8`. Both rows are
+12,500-step continued-training runs on the 70% rebuilt NVARC v2, 25% ARC Mega,
+5% ARCGen2 mix. The full-FT row is the existing 15M longmix checkpoint at
+`checkpoint-12500`; the LoRA row is the later all-linear `r=64`, `alpha=128`,
+dropout `0.02` run with attention plus MLP LoRA targets.
+
+| Pretrain mode | Trainable params | Pretrain time | Train tokens/s | Input tokens seen | Active hard10 top1/top2/topmax | Active pixel@1 | Active pixel@2 | All-100 top2 | All-100 pixel@2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full FT 12.5k | 10.786B | 41.19h | 1313 | 194.7M | 2/10 / 2/10 / 2/10 | 0.743 | 0.750 | 0.020 | 0.079 |
+| LoRA 12.5k | 329.0M | 33.64h | 1399 | 169.4M | 3/10 / 3/10 / 3/10 | 0.712 | 0.721 | 0.030 | 0.076 |
+
+Run artifacts:
+
+- Full FT pretrain metrics:
+  `/lambda/nfs/east-3/arc2026-t5gemma9b2b-ul2/pretrained/t5gemma_9b2b_ul2_preserved_longmix_fullft_15m_20260629_lambda/chunk_0001/pretraining_metrics.json`
+- Full FT hard10 eval:
+  `/lambda/nfs/east-3/arc2026-t5gemma9b2b-ul2/runs/t5gemma9b2b_fullft15m_hard10_ttt128_airv50_20260703_111221/fullft_15m_chunk1_ckpt12500/eval_arc15_hard10_ttt128_airv50/run.log`
+- LoRA pretrain metrics:
+  `/lambda/nfs/east-3/arc2026-t5gemma9b2b-ul2/checkpoint_backups/t5gemma9b2b_lora_long12500_alllinear_r64_lr5e-5_mix70nvarc25mega5arcgen_20260703_123522/all_linear_r64_lr5e-5/final/pretraining_metrics.json`
+- LoRA hard10 eval:
+  `/lambda/nfs/east-3/arc2026-t5gemma9b2b-ul2/runs/t5gemma9b2b_lora_long12500_alllinear_r64_lr5e-5_mix70nvarc25mega5arcgen_20260703_123522_eval_arc15_hard10_ttt128_airv50/lora_long12500_all_linear_r64_lr5e-5/eval_arc15_hard10_ttt128_airv50/run.log`
+
+Read:
+
+- LoRA solved one additional hard10 task (`3/10` vs `2/10`) while training about
+  7.55h faster, an 18% wall-time reduction. It also ran about 6.5% faster in
+  train tokens/s.
+- Full FT retained better partial-grid quality on the active hard10 tasks:
+  pixel@2 was 75.0% for full FT versus 72.1% for LoRA. On the all-100 scorer
+  denominator, both pixel numbers are diluted by the 90 placeholder/no-output
+  tasks, and the gap is small: 7.9% versus 7.6%.
+- The comparison is not perfectly token-matched. The LoRA run saw fewer input
+  tokens (`169.4M` vs `194.7M`) because its sampled examples were shorter on
+  average. Exact-score gain despite slightly lower active pixel accuracy means
+  LoRA improved the final top slots for this hard10 slice, not the average
+  partial reconstruction quality.
+- The LoRA speedup is real but modest because PEFT still performs
+  forward/backward through the full 9B/2B seq2seq model at 8192 context. LoRA
+  removes most optimizer-state/update cost, but not the dominant transformer
+  activation compute.
