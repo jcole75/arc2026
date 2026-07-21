@@ -8,6 +8,7 @@ import ast
 import gc
 import json
 import math
+import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -17,6 +18,10 @@ from typing import Any, Callable
 
 import torch
 from transformers import AutoModelForSeq2SeqLM
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from src.modules.grid_utils import grid_to_string, is_grid, makeprompt, output_prefix
 from src.modules.hf_compat import load_auto_tokenizer_with_local_fallback
@@ -409,6 +414,7 @@ def _score_batch(
         max_length=max_target_length,
     )
     model_inputs = {key: value.to(device) for key, value in encoded.items() if hasattr(value, "to")}
+    model_inputs.pop("token_type_ids", None)
     labels = label_inputs["input_ids"].to(device)
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
     labels = labels.clone()

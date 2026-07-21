@@ -14,11 +14,30 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor, HistGradientBoostingRegressor, RandomForestClassifier, RandomForestRegressor
-from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import GroupKFold, LeaveOneGroupOut
-from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import make_pipeline
+
+try:
+    from sklearn.ensemble import (
+        ExtraTreesClassifier,
+        ExtraTreesRegressor,
+        HistGradientBoostingRegressor,
+        RandomForestClassifier,
+        RandomForestRegressor,
+    )
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import GroupKFold, LeaveOneGroupOut
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+except ModuleNotFoundError:
+    ExtraTreesClassifier = None
+    ExtraTreesRegressor = None
+    HistGradientBoostingRegressor = None
+    RandomForestClassifier = None
+    RandomForestRegressor = None
+    LogisticRegression = None
+    GroupKFold = None
+    LeaveOneGroupOut = None
+    StandardScaler = None
+    make_pipeline = None
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -589,6 +608,8 @@ def _evaluate_conditional_grid(
 
 
 def _model_specs() -> list[tuple[str, Any]]:
+    if make_pipeline is None or StandardScaler is None or LogisticRegression is None:
+        raise RuntimeError("scikit-learn is required for supervised candidate reranking")
     return [
         (
             "logreg_c0p2",
@@ -630,6 +651,8 @@ def _model_specs() -> list[tuple[str, Any]]:
 
 
 def _regressor_specs() -> list[tuple[str, Any]]:
+    if HistGradientBoostingRegressor is None or ExtraTreesRegressor is None or RandomForestRegressor is None:
+        raise RuntimeError("scikit-learn is required for supervised candidate reranking")
     return [
         (
             "pix_hgb",
@@ -675,8 +698,12 @@ def _supervised_oof_scores(
 ) -> np.ndarray:
     unique_groups = np.unique(groups)
     if folds == "loo":
+        if LeaveOneGroupOut is None:
+            raise RuntimeError("scikit-learn is required for supervised candidate reranking")
         splitter = LeaveOneGroupOut()
     else:
+        if GroupKFold is None:
+            raise RuntimeError("scikit-learn is required for supervised candidate reranking")
         n_splits = min(5, len(unique_groups))
         splitter = GroupKFold(n_splits=n_splits)
 
@@ -704,8 +731,12 @@ def _supervised_oof_regression_scores(
 ) -> np.ndarray:
     unique_groups = np.unique(groups)
     if folds == "loo":
+        if LeaveOneGroupOut is None:
+            raise RuntimeError("scikit-learn is required for supervised candidate reranking")
         splitter = LeaveOneGroupOut()
     else:
+        if GroupKFold is None:
+            raise RuntimeError("scikit-learn is required for supervised candidate reranking")
         n_splits = min(5, len(unique_groups))
         splitter = GroupKFold(n_splits=n_splits)
 
