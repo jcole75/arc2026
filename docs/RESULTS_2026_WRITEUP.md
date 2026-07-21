@@ -5158,52 +5158,85 @@ This is ten times the earlier bounded TTT optimizer budget. It remains much
 smaller than the paper-scale 300,000-epoch adaptation and uses one final EMA
 snapshot rather than the paper's 30 cumulative snapshots.
 
+The full tables below combine two compute-matched but data-distinct checkpoint
+lineages. The short branch names used previously obscured this distinction:
+
+| Lineage | Base pretraining | Post-pretraining continuation | TTT before AIRV/RL | Additional RL |
+| --- | --- | --- | --- | --- |
+| 2.4M-family support auxiliary | 100,000 steps, batch 128, on 2.4M families (about one stored-corpus pass) | 20,000 steps with reconstruction-only control, InfoNCE, or VICReg | 20,000 branch-matched full-weight steps; the branch objective remains active | none, or 1,000 steps from the VICReg-adapted checkpoint |
+| 50k-family support | 100,000 steps, batch 128, on 50,000 families (about 47.74 effective dataset passes) | 20,000 reconstruction-only steps | 20,000 full-weight reconstruction steps | one continuous 10,000-step trajectory, evaluated at 1k/2k/5k/10k |
+
+Thus both lineages use the same optimizer-step budget through the no-RL
+control (`100k` base + `20k` continuation + `20k` TTT), but they do **not**
+have the same pretraining exposure. Cross-lineage score differences are useful
+checkpoint comparisons, not causal estimates of an auxiliary loss or RL.
+Causal comparisons must remain within a lineage and remasking protocol.
+
 Combined exact results across the 130 parent tasks:
 
 | Branch | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Control | **0.171795** | 0.194872 | 0.210256 | 0.210256 | 0.233333 | 0.248718 |
-| InfoNCE | 0.153846 | 0.187179 | **0.217949** | 0.225641 | 0.241026 | 0.241026 |
-| VICReg, random remasking | 0.153846 | 0.200000 | 0.206410 | 0.229487 | 0.267949 | 0.275641 |
-| VICReg, confidence remasking | 0.161538 | 0.184615 | 0.210256 | **0.233333** | **0.271795** | 0.283333 |
-| VICReg + 1k RL, confidence remasking | 0.161538 | **0.203846** | 0.214103 | 0.221795 | 0.260256 | 0.275641 |
-| VICReg + 1k RL, random remasking | 0.153846 | 0.192308 | 0.210256 | 0.217949 | **0.271795** | **0.294872** |
+| 2.4M-family control, random remasking | 0.171795 | 0.194872 | 0.210256 | 0.210256 | 0.233333 | 0.248718 |
+| 2.4M-family InfoNCE, random remasking | 0.153846 | 0.187179 | 0.217949 | 0.225641 | 0.241026 | 0.241026 |
+| 2.4M-family VICReg, random remasking | 0.153846 | 0.200000 | 0.206410 | 0.229487 | 0.267949 | 0.275641 |
+| 2.4M-family VICReg, confidence remasking | 0.161538 | 0.184615 | 0.210256 | 0.233333 | 0.271795 | 0.283333 |
+| 2.4M-family VICReg + 1k RL, confidence remasking | 0.161538 | 0.203846 | 0.214103 | 0.221795 | 0.260256 | 0.275641 |
+| 2.4M-family VICReg + 1k RL, random remasking | 0.153846 | 0.192308 | 0.210256 | 0.217949 | 0.271795 | 0.294872 |
+| 50k-family support, random remasking | 0.200000 | 0.233333 | **0.248718** | 0.256410 | 0.275641 | 0.306410 |
+| 50k-family support, confidence remasking | 0.184615 | 0.225641 | 0.241026 | 0.252564 | 0.283333 | 0.298718 |
+| 50k-family support + 1k RL, confidence remasking | 0.200000 | 0.225641 | 0.233333 | **0.271795** | 0.291026 | 0.291026 |
+| 50k-family support + 2k RL, confidence remasking | **0.207692** | **0.241026** | **0.248718** | 0.256410 | 0.275641 | **0.314103** |
+| 50k-family support + 5k RL, confidence remasking | 0.169231 | 0.225641 | **0.248718** | 0.264103 | **0.298718** | **0.314103** |
+| 50k-family support + 10k RL, confidence remasking | 0.176923 | 0.225641 | **0.248718** | 0.264103 | **0.298718** | **0.314103** |
 
 ARC 1.5 hard100 exact results:
 
 | Branch | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Control | **0.21** | 0.24 | 0.26 | 0.26 | 0.29 | 0.30 |
-| InfoNCE | 0.19 | 0.23 | **0.27** | **0.28** | 0.30 | 0.30 |
-| VICReg, random remasking | 0.19 | **0.25** | 0.25 | 0.28 | 0.33 | 0.33 |
-| VICReg, confidence remasking | 0.20 | 0.23 | 0.26 | **0.29** | **0.34** | 0.35 |
-| VICReg + 1k RL, confidence remasking | 0.20 | **0.25** | 0.26 | 0.27 | 0.32 | 0.33 |
-| VICReg + 1k RL, random remasking | 0.19 | 0.24 | 0.26 | 0.27 | **0.34** | **0.36** |
+| 2.4M-family control, random remasking | 0.21 | 0.24 | 0.26 | 0.26 | 0.29 | 0.30 |
+| 2.4M-family InfoNCE, random remasking | 0.19 | 0.23 | 0.27 | 0.28 | 0.30 | 0.30 |
+| 2.4M-family VICReg, random remasking | 0.19 | 0.25 | 0.25 | 0.28 | 0.33 | 0.33 |
+| 2.4M-family VICReg, confidence remasking | 0.20 | 0.23 | 0.26 | 0.29 | 0.34 | 0.35 |
+| 2.4M-family VICReg + 1k RL, confidence remasking | 0.20 | 0.25 | 0.26 | 0.27 | 0.32 | 0.33 |
+| 2.4M-family VICReg + 1k RL, random remasking | 0.19 | 0.24 | 0.26 | 0.27 | 0.34 | 0.36 |
+| 50k-family support, random remasking | **0.26** | 0.29 | **0.31** | 0.32 | 0.34 | 0.38 |
+| 50k-family support, confidence remasking | 0.24 | 0.28 | 0.30 | 0.31 | 0.35 | 0.37 |
+| 50k-family support + 1k RL, confidence remasking | 0.25 | 0.28 | 0.29 | **0.34** | 0.36 | 0.36 |
+| 50k-family support + 2k RL, confidence remasking | **0.26** | **0.30** | **0.31** | 0.32 | 0.34 | **0.39** |
+| 50k-family support + 5k RL, confidence remasking | 0.21 | 0.28 | **0.31** | 0.33 | **0.37** | 0.38 |
+| 50k-family support + 10k RL, confidence remasking | 0.23 | 0.28 | **0.31** | 0.33 | 0.36 | 0.37 |
 
 ARC-AGI-2 holdout30 challenge-score results:
 
 | Branch | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Control | **0.044444** | **0.044444** | 0.044444 | 0.044444 | 0.044444 | 0.077778 |
-| InfoNCE | 0.033333 | **0.044444** | 0.044444 | 0.044444 | 0.044444 | 0.044444 |
-| VICReg, random remasking | 0.033333 | 0.033333 | **0.061111** | **0.061111** | **0.061111** | **0.094444** |
-| VICReg, confidence remasking | 0.033333 | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.061111 |
-| VICReg + 1k RL, confidence remasking | 0.033333 | **0.050000** | **0.061111** | **0.061111** | **0.061111** | **0.094444** |
-| VICReg + 1k RL, random remasking | 0.033333 | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.077778 |
+| 2.4M-family control, random remasking | **0.044444** | 0.044444 | 0.044444 | 0.044444 | 0.044444 | 0.077778 |
+| 2.4M-family InfoNCE, random remasking | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.044444 | 0.044444 |
+| 2.4M-family VICReg, random remasking | 0.033333 | 0.033333 | **0.061111** | **0.061111** | 0.061111 | 0.094444 |
+| 2.4M-family VICReg, confidence remasking | 0.033333 | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.061111 |
+| 2.4M-family VICReg + 1k RL, confidence remasking | 0.033333 | **0.050000** | **0.061111** | **0.061111** | 0.061111 | 0.094444 |
+| 2.4M-family VICReg + 1k RL, random remasking | 0.033333 | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.077778 |
+| 50k-family support, random remasking | 0 | 0.044444 | 0.044444 | 0.044444 | 0.061111 | 0.061111 |
+| 50k-family support, confidence remasking | 0 | 0.044444 | 0.044444 | **0.061111** | 0.061111 | 0.061111 |
+| 50k-family support + 1k RL, confidence remasking | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.061111 | 0.061111 |
+| 50k-family support + 2k RL, confidence remasking | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.061111 | 0.061111 |
+| 50k-family support + 5k RL, confidence remasking | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.061111 | 0.094444 |
+| 50k-family support + 10k RL, confidence remasking | 0 | 0.044444 | 0.044444 | 0.044444 | **0.094444** | **0.127778** |
 
 Dense, per-view exact, and runtime measurements:
 
 | Branch | Dense accuracy | Per-view exact | LM loss | TTT runtime | TTT peak reserved | AIRV runtime | AIRV peak reserved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Control | 0.795792 | 0.087567 | 1.228330 | 14,938.51s (`4h08m59s`) | 76.61 GiB | 6,459.19s (`1h47m39s`) | 19.68 GiB |
-| InfoNCE | 0.795961 | 0.082157 | 1.186036 | 15,370.43s (`4h16m10s`) | 77.13 GiB | 6,458.54s (`1h47m39s`) | 19.68 GiB |
-| VICReg | **0.800156** | **0.095996** | **1.185501** | 15,360.59s (`4h16m01s`) | 77.15 GiB | 6,457.70s (`1h47m38s`) | 19.68 GiB |
+| 2.4M-family control | 0.795792 | 0.087567 | 1.228330 | 14,938.51s (`4h08m59s`) | 76.61 GiB | 6,459.19s (`1h47m39s`) | 19.68 GiB |
+| 2.4M-family InfoNCE | 0.795961 | 0.082157 | 1.186036 | 15,370.43s (`4h16m10s`) | 77.13 GiB | 6,458.54s (`1h47m39s`) | 19.68 GiB |
+| 2.4M-family VICReg | **0.800156** | **0.095996** | **1.185501** | 15,360.59s (`4h16m01s`) | 77.15 GiB | 6,457.70s (`1h47m38s`) | 19.68 GiB |
 
 The longer adaptation materially changes the conclusion from the weak screen.
-Before RL, control remains the strongest one-shot branch, winning combined
-pass@1 and ARC2 pass@1. VICReg is the strongest practical two-output
-pre-RL result, narrowly improving combined pass@2 from control's `0.194872`
-to `0.200000`, and it has the largest recoverable candidate pool. At
+Within the three-branch support-auxiliary comparison, control is the strongest
+one-shot branch, winning combined pass@1 and ARC2 pass@1. VICReg is the
+strongest practical two-output branch in that comparison, narrowly improving
+combined pass@2 from control's `0.194872` to `0.200000`, and it has the
+largest recoverable candidate pool. At
 pass@1000, VICReg reaches `0.275641` combined, `0.33` on ARC 1.5, and
 `0.094444` on ARC2, versus control's `0.248718`, `0.30`, and `0.077778`.
 InfoNCE is best at combined pass@5 and ARC 1.5 pass@5 but does not win
@@ -5232,8 +5265,38 @@ pass@1000 rises from `0.275641` to `0.294872`. The policy update therefore
 does not simply improve the generator under every inference procedure. It
 appears to cooperate specifically with confidence-directed remasking to move
 already-recoverable correct candidates into the first two ranks. Confidence
-rows use explicit eval seed `424242`; the matched random rows use seed
-`20000`, so causal comparisons should remain within each remasking pair.
+VICReg rows use explicit eval seed `424242`; the matched random VICReg rows
+use seed `20000`, so causal comparisons should remain within each remasking
+pair.
+
+The stronger 50k-family support checkpoint was then given one continuous
+10,000-step RL trajectory with checkpoints retained every 1,000 steps. Its
+fresh confidence-remasking control and all four milestone evaluations use seed
+`515050`. The control reaches combined pass@2 `0.225641`; 1,000 RL steps leave
+pass@2 unchanged while raising pass@1 from `0.184615` to `0.200000`; and 2,000
+RL steps raise pass@1 to `0.207692`, pass@2 to `0.241026`, and pass@1000 to
+`0.314103`. The 2,000-step checkpoint is therefore the best combined top-two
+result in the full table. Its top-two gain is concentrated in ARC 1.5, which
+rises from `0.28` to `0.30`; ARC2 pass@2 remains `0.044444`, though ARC2
+pass@1 rises from zero to `0.033333`.
+
+The 5,000- and 10,000-step checkpoints do not sustain that top-two gain. Both
+return to combined pass@2 `0.225641`; their combined pass@1 values are
+`0.169231` and `0.176923`, respectively, below the confidence control. They do,
+however, preserve combined pass@1000 `0.314103` and improve deep candidate
+coverage. Most notably, 10k RL reaches ARC2 pass@100 `0.094444` and pass@1000
+`0.127778`, new full-table maxima, while ARC2 pass@1 is zero and pass@2 remains
+`0.044444`. The trajectory therefore changes character after roughly 2,000
+updates: early RL improves top-two ranking, whereas longer RL increasingly
+improves recoverable diversity without placing those solutions in the first
+two outputs. For the competition's two-answer objective, 2k is the selected
+checkpoint; 10k is useful as a candidate-generator or verifier-training source.
+
+The pre-existing 50k random-remasking row is retained as inference context,
+but it predates the fixed-seed trajectory suite. A fresh random-remasking
+control and 1k/2k/5k/10k milestone sweep at seed `515050` was still running at
+this snapshot. It should replace or supplement that row once complete before
+drawing a causal conclusion about confidence versus random remasking.
 
 Remote artifacts:
 
@@ -5248,7 +5311,11 @@ Remote artifacts:
   and
   `/lambda/nfs/east-3/arc2026-drm/runs/maskaware_rl_from_ttt20k_airv1000_20260720/confidence_rl/step_1000/metrics.json`; and
 - matched random-remasking RL metrics:
-  `/lambda/nfs/east-3/arc2026-drm/runs/maskaware_rl_from_ttt20k_airv1000_20260720/random_rl_matched_existing_control/step_1000/metrics.json`.
+  `/lambda/nfs/east-3/arc2026-drm/runs/maskaware_rl_from_ttt20k_airv1000_20260720/random_rl_matched_existing_control/step_1000/metrics.json`;
+- 50k-family RL trajectory checkpoints:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/maskaware_rl_support50k_trajectory_10k_20260720/rl`; and
+- completed 50k-family confidence metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/maskaware_rl_support50k_trajectory_10k_20260720`.
 
 #### Matched learned-ID follow-up
 

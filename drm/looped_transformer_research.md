@@ -971,6 +971,55 @@ checkpoints, and the eventual summary live under
 `results/local_arc1_easy_r2lm_full_ttt24k_airv32_20260720` and
 `checkpoints/local_arc1_easy_r2lm_full_ttt24k_airv32_20260720`.
 
+### Cooperative step-routed R²LM proxy, launched 2026-07-21
+
+The forced-expert and loop-drop diagnostics changed the next experiment.  The
+full R²LM bank had no oracle gain beyond expert 5, while loop dropout made all
+subnetworks competent but did not produce enough complementary exact solves to
+win at matched inference compute.  The next model therefore composes routed
+updates inside one denoising trajectory instead of treating routes only as
+independent candidate generators.
+
+The proxy has one tied anchor, one tied optional transformer, and four
+rank-64 residual adapters at width 256.  The adapters define all six unordered
+pairs.  A router conditioned on the support-derived task vector, query, current
+recurrent state, THINK/WRITE mode, and recurrent-call index chooses one pair at
+each of the 15 block calls in a forward pass.  The pair adapters make gated
+residual corrections before the shared optional transformer.  This preserves a
+common state space and approximately two full blocks of active compute while
+allowing a different pair to refine the same item at each step.
+
+Periodic counterfactual tournaments now supervise marginal route choice.  For
+each gradient-bearing recurrent call, the runner substitutes each of the six
+pairs into an otherwise identical route schedule and trains the router toward
+the pair that most reduces final loss.  A 500-optimizer-step balanced-random
+bootstrap precedes learned routing, tournaments run every 32 steps on two probe
+examples, and a 0.1-weight intermediate denoising loss supervises the four
+THINK states.  Random-route evaluation uses a separate deterministic balanced
+schedule and does not consume the DRM masking RNG.
+
+The production proxy protocol is:
+
+* 1,981,564 parameters, width 256, four attention heads, four trained
+  recurrences, tied input/noisy-label/output token matrices;
+* 6,000 optimizer steps on `arc1_easy24_aug32`, EMA 0.999, batch 144;
+* EMA checkpoints at steps 3,000 and 6,000;
+* AIRV-8 at step 3,000 for the learned router;
+* matched AIRV-8 at step 6,000 for learned step routing, balanced random step
+  routing, and all six fixed pairs, including a hidden-label fixed-pair oracle;
+* learned-router AIRV-32 at step 6,000 for comparison with earlier local rows.
+
+CUDA probing on the RTX 3090 selected batch 144 at 116.81 examples/s and
+21.38 GiB reserved; batch 128 reached 115.87 examples/s and batch 160 OOMed.
+Evaluation uses batch 512.  The complete test suite passes (`96 passed`),
+including real CUDA tournament and fixed-pair inference smoke tests.  The
+canonical online W&B run is
+`arc2026-drm-local-architecture/coopr2lmw256arc1easy6k20260721b`.  Protocol,
+logs, results, and resumable checkpoints live under:
+
+* `drm/DenoisingRecursionModels/results/local_arc1_easy_w256_cooperative_r2lm_6k_20260721`;
+* `drm/DenoisingRecursionModels/checkpoints/local_arc1_easy_w256_cooperative_r2lm_6k_20260721`.
+
 ---
 
 # 7. Confidence by component

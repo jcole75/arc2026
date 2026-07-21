@@ -894,6 +894,11 @@ def attach_routed_tournament_targets(
     num_experts = int(getattr(model_config, "routed_num_experts", 0))
     if num_experts < 2:
         raise ValueError("routed tournaments require at least two experts")
+    num_routes = (
+        int(base_model.get_routed_choice_count())
+        if hasattr(base_model, "get_routed_choice_count")
+        else num_experts
+    )
 
     full_batch_size = batch["inputs"].shape[0]
     probe_batch_size = min(
@@ -909,6 +914,151 @@ def attach_routed_tournament_targets(
         for key, value in batch.items()
     }
 
+    if bool(getattr(model_config, "routed_step_routing", False)):
+        core = getattr(base_model, "core", None)
+        if core is None:
+            raise ValueError("step-routed tournaments require a recursive core")
+        recurrent_calls = int(model_config.H_cycles) * (
+            int(model_config.L_cycles) + 1
+        )
+        gradient_start = (int(model_config.H_cycles) - 1) * (
+            int(model_config.L_cycles) + 1
+        )
+        gradient_steps = range(gradient_start, recurrent_calls)
+
+        cpu_rng_state = torch.random.get_rng_state()
+        cuda_rng_state = (
+            torch.cuda.get_rng_state() if batch["inputs"].is_cuda else None
+        )
+        with torch.device(batch["inputs"].device):
+            task_prefix = core.encode_task(probe_batch)
+            shared_state = core.diffusion_state(probe_batch, task_prefix)
+        post_probe_cpu_state = torch.random.get_rng_state()
+        post_probe_cuda_state = (
+            torch.cuda.get_rng_state() if cuda_rng_state is not None else None
+        )
+        probe_batch["routed_decode_latent_override"] = (
+            shared_state.decode_latent
+        )
+        probe_batch["routed_scratchpad_latent_override"] = (
+            shared_state.scratchpad_latent
+        )
+
+        router_call_counter = getattr(core, "router_training_calls", None)
+        saved_router_calls = (
+            router_call_counter.clone()
+            if router_call_counter is not None
+            else None
+        )
+        with torch.device(batch["inputs"].device):
+            baseline_carry = train_state.model.initial_carry(probe_batch)  # type: ignore
+        _carry, _loss, _metrics, baseline_outputs, _done = train_state.model(
+            carry=baseline_carry,
+            batch=probe_batch,
+            return_keys=("route_indices",),
+        )
+        if baseline_outputs is None or "route_indices" not in baseline_outputs:
+            raise RuntimeError("step-routed tournament did not return a route schedule")
+        baseline_schedule = baseline_outputs["route_indices"].to(torch.long)
+        if baseline_schedule.shape != (probe_batch_size, recurrent_calls):
+            raise RuntimeError(
+                "step-routed tournament received an invalid route schedule"
+            )
+        if router_call_counter is not None and saved_router_calls is not None:
+            router_call_counter.copy_(saved_router_calls)
+
+        targets = torch.full(
+            (probe_batch_size, recurrent_calls, num_routes),
+            1.0 / num_routes,
+            device=batch["inputs"].device,
+            dtype=torch.float32,
+        )
+        tournament_losses = []
+        route_arange = torch.arange(
+            num_routes,
+            device=batch["inputs"].device,
+            dtype=torch.long,
+        ).repeat(probe_batch_size)
+        for route_step in gradient_steps:
+            expanded_batch = {
+                key: (
+                    value.repeat_interleave(num_routes, dim=0)
+                    if value.ndim > 0 and value.shape[0] == probe_batch_size
+                    else value
+                )
+                for key, value in probe_batch.items()
+            }
+            candidate_schedule = baseline_schedule.repeat_interleave(
+                num_routes, dim=0
+            )
+            candidate_schedule[:, route_step] = route_arange
+            expanded_batch["routed_layer_indices"] = candidate_schedule
+            with torch.device(batch["inputs"].device):
+                candidate_carry = train_state.model.initial_carry(expanded_batch)  # type: ignore
+            _carry, _loss, _metrics, outputs, _done = train_state.model(
+                carry=candidate_carry,
+                batch=expanded_batch,
+                return_keys=("per_example_lm_loss",),
+            )
+            if outputs is None or "per_example_lm_loss" not in outputs:
+                raise RuntimeError(
+                    "step-routed tournament did not return per-example loss"
+                )
+            losses = outputs["per_example_lm_loss"].reshape(
+                probe_batch_size, num_routes
+            )
+            tournament_losses.append(losses)
+            targets[:, route_step] = torch.softmax(
+                -losses / config.routed_tournament_temperature,
+                dim=-1,
+            )
+
+        if router_call_counter is not None and saved_router_calls is not None:
+            router_call_counter.copy_(saved_router_calls)
+        torch.random.set_rng_state(post_probe_cpu_state)
+        if post_probe_cuda_state is not None:
+            torch.cuda.set_rng_state(post_probe_cuda_state)
+
+        batch["routed_router_targets"] = torch.full(
+            (full_batch_size, recurrent_calls, num_routes),
+            1.0 / num_routes,
+            device=targets.device,
+            dtype=targets.dtype,
+        )
+        batch["routed_router_targets"][:probe_batch_size] = targets
+        batch["routed_router_target_mask"] = torch.arange(
+            full_batch_size,
+            device=targets.device,
+        ) < probe_batch_size
+        batch["routed_router_step_target_mask"] = torch.arange(
+            recurrent_calls,
+            device=targets.device,
+        ) >= gradient_start
+
+        stacked_losses = torch.stack(tournament_losses, dim=1)
+        oracle_loss = stacked_losses.min(dim=-1).values
+        mean_loss = stacked_losses.mean(dim=-1)
+        gradient_targets = targets[:, gradient_start:]
+        metrics = {
+            "router_tournament_count": torch.as_tensor(
+                probe_batch_size * len(tuple(gradient_steps)),
+                device=targets.device,
+            ),
+            "router_tournament_oracle_lm_loss": oracle_loss.sum(),
+            "router_tournament_mean_lm_loss": mean_loss.sum(),
+            "router_tournament_oracle_gap": (mean_loss - oracle_loss).sum(),
+            "router_tournament_target_entropy": -(
+                gradient_targets
+                * torch.log(gradient_targets.clamp_min(1e-9))
+            ).sum(),
+        }
+        winners = stacked_losses.argmin(dim=-1)
+        for route_index in range(num_routes):
+            metrics[f"router_tournament_route_{route_index}_wins"] = (
+                winners == route_index
+            ).sum()
+        return metrics
+
     cpu_rng_state = torch.random.get_rng_state()
     cuda_rng_state = (
         torch.cuda.get_rng_state() if batch["inputs"].is_cuda else None
@@ -916,7 +1066,7 @@ def attach_routed_tournament_targets(
     post_probe_cpu_state = None
     post_probe_cuda_state = None
     expert_losses = []
-    for expert_index in range(num_experts):
+    for expert_index in range(num_routes):
         torch.random.set_rng_state(cpu_rng_state)
         if cuda_rng_state is not None:
             torch.cuda.set_rng_state(cuda_rng_state)
@@ -957,8 +1107,8 @@ def attach_routed_tournament_targets(
         dim=-1,
     )
     batch["routed_router_targets"] = torch.full(
-        (full_batch_size, num_experts),
-        1.0 / num_experts,
+        (full_batch_size, num_routes),
+        1.0 / num_routes,
         device=targets.device,
         dtype=targets.dtype,
     )

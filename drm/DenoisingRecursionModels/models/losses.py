@@ -67,7 +67,10 @@ def routed_layer_auxiliary(
     router_logits = outputs["router_logits"].to(torch.float32)
     route_indices = outputs["route_indices"].to(torch.long)
     route_probabilities = torch.softmax(router_logits, dim=-1)
-    mean_probabilities = route_probabilities.mean(dim=0)
+    flat_probabilities = route_probabilities.reshape(
+        -1, route_probabilities.shape[-1]
+    )
+    mean_probabilities = flat_probabilities.mean(dim=0)
     num_experts = route_probabilities.shape[-1]
     balance_loss = num_experts * torch.square(
         mean_probabilities - (1.0 / num_experts)
@@ -80,21 +83,31 @@ def routed_layer_auxiliary(
     entropy = -(
         route_probabilities * torch.log(route_probabilities.clamp_min(1e-9))
     ).sum(dim=-1)
-    selected_probability = route_probabilities.gather(
-        1,
-        route_indices.unsqueeze(1),
-    ).squeeze(1)
+    selected_probability = torch.gather(
+        route_probabilities,
+        dim=-1,
+        index=route_indices.unsqueeze(-1),
+    ).squeeze(-1)
+    recurrent_steps = route_indices.shape[1] if route_indices.ndim == 2 else 1
     metrics = {
         "router_aux_loss": auxiliary_loss.detach(),
         "router_balance_loss": balance_loss.detach() * batch_size,
         "router_z_loss": z_loss.detach() * batch_size,
-        "router_entropy": entropy.detach().sum(),
-        "router_selected_probability": selected_probability.detach().sum(),
+        "router_entropy": entropy.detach().sum() / recurrent_steps,
+        "router_selected_probability": (
+            selected_probability.detach().sum() / recurrent_steps
+        ),
     }
     for expert_index in range(num_experts):
         metrics[f"router_route_{expert_index}_count"] = (
             route_indices == expert_index
-        ).sum()
+        ).sum() / recurrent_steps
+    if route_indices.ndim == 2:
+        for step_index in range(route_indices.shape[1]):
+            for expert_index in range(num_experts):
+                metrics[
+                    f"router_step_{step_index}_route_{expert_index}_count"
+                ] = (route_indices[:, step_index] == expert_index).sum()
     return auxiliary_loss, metrics
 
 
@@ -117,10 +130,30 @@ def routed_layer_supervision(
             dtype=torch.bool,
         ),
     ).to(torch.bool)
+    router_logits = outputs["router_logits"].to(torch.float32)
+    router_targets = router_targets.to(torch.float32)
+    if router_logits.ndim == 3 and router_targets.ndim == 2:
+        router_targets = router_targets.unsqueeze(1).expand_as(router_logits)
+    if router_targets.shape != router_logits.shape:
+        raise ValueError(
+            "router targets must match router logits or omit the recurrent-step axis"
+        )
     router_cross_entropy = -(
-        router_targets.to(torch.float32)
-        * torch.log_softmax(outputs["router_logits"].to(torch.float32), dim=-1)
+        router_targets * torch.log_softmax(router_logits, dim=-1)
     ).sum(dim=-1)
+    if router_cross_entropy.ndim == 2:
+        target_mask = target_mask.unsqueeze(1).expand_as(router_cross_entropy)
+        step_mask = active_batch.get("routed_router_step_target_mask")
+        if step_mask is not None:
+            step_mask = step_mask.to(
+                device=target_mask.device,
+                dtype=torch.bool,
+            )
+            if step_mask.shape != (router_cross_entropy.shape[1],):
+                raise ValueError(
+                    "routed_router_step_target_mask must have shape [steps]"
+                )
+            target_mask = target_mask & step_mask.unsqueeze(0)
     supervision_loss = (
         router_cross_entropy[target_mask].sum()
         * config.routed_router_supervision_weight
@@ -193,6 +226,34 @@ class ACTLossHead(nn.Module):
             "lm_loss": lm_loss.detach(),
             "q_halt_loss": q_halt_loss.detach(),
         })
+
+        intermediate_lm_loss_sum = 0
+        if "intermediate_logits" in outputs:
+            intermediate_logits = outputs["intermediate_logits"]
+            intermediate_labels = labels.unsqueeze(1).expand(
+                -1, intermediate_logits.shape[1], -1
+            )
+            intermediate_mask = mask.unsqueeze(1).expand_as(
+                intermediate_labels
+            )
+            intermediate_per_example = (
+                self.loss_fn(
+                    intermediate_logits,
+                    intermediate_labels,
+                    ignore_index=IGNORE_LABEL_ID,
+                    valid_mask=intermediate_mask,
+                )
+                / loss_divisor.unsqueeze(1)
+            ).sum(dim=-1).mean(dim=1)
+            intermediate_lm_loss = intermediate_per_example.sum()
+            intermediate_lm_loss_sum = (
+                intermediate_lm_loss
+                * self.model.config.routed_intermediate_loss_weight  # type: ignore[attr-defined]
+            )
+            metrics["intermediate_lm_loss"] = intermediate_lm_loss.detach()
+            metrics["intermediate_lm_loss_weighted"] = (
+                intermediate_lm_loss_sum.detach()
+            )
         # Q continue (bootstrapping target loss); Alexia: This fits Q-learning, but seems totally unecessary
         q_continue_loss = 0
         if "target_q_continue" in outputs:
@@ -210,7 +271,7 @@ class ACTLossHead(nn.Module):
         # Filter outputs for return
         detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
 
-        return new_carry, lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + router_aux_loss_sum, metrics, detached_outputs, new_carry.halted.all()
+        return new_carry, lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + router_aux_loss_sum, metrics, detached_outputs, new_carry.halted.all()
 
 
 class ACTLossHeadV2(nn.Module):
@@ -267,6 +328,34 @@ class ACTLossHeadV2(nn.Module):
             "lm_loss": lm_loss.detach(),
             "q_halt_loss": q_halt_loss.detach(),
         })
+
+        intermediate_lm_loss_sum = 0
+        if "intermediate_logits" in outputs:
+            intermediate_logits = outputs["intermediate_logits"]
+            intermediate_labels = labels.unsqueeze(1).expand(
+                -1, intermediate_logits.shape[1], -1
+            )
+            intermediate_mask = mask.unsqueeze(1).expand_as(
+                intermediate_labels
+            )
+            intermediate_per_example = (
+                self.loss_fn(
+                    intermediate_logits,
+                    intermediate_labels,
+                    ignore_index=IGNORE_LABEL_ID,
+                    valid_mask=intermediate_mask,
+                )
+                / loss_divisor.unsqueeze(1)
+            ).sum(dim=-1).mean(dim=1)
+            intermediate_lm_loss = intermediate_per_example.sum()
+            intermediate_lm_loss_sum = (
+                intermediate_lm_loss
+                * self.model.config.routed_intermediate_loss_weight  # type: ignore[attr-defined]
+            )
+            metrics["intermediate_lm_loss"] = intermediate_lm_loss.detach()
+            metrics["intermediate_lm_loss_weighted"] = (
+                intermediate_lm_loss_sum.detach()
+            )
 
         q_continue_loss = 0
         if "target_q_continue" in outputs:
@@ -373,6 +462,7 @@ class ACTLossHeadV2(nn.Module):
             + 0.5 * (q_halt_loss + q_continue_loss)
             + change_aux_loss_sum
             + basic_structure_aux_loss_sum
+            + intermediate_lm_loss_sum
             + router_aux_loss_sum
             + router_supervision_loss_sum,
             metrics,

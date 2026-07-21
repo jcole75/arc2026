@@ -1,0 +1,33 @@
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+# Fast cooperative R²LM research proxy.  One tied anchor and one tied optional
+# transformer execute on every call.  Four small adapters define all six
+# unordered pairs; a state/step-conditioned router chooses one pair at each
+# recurrent update.
+hidden_size: 256
+num_heads: 4
+support_encoder_channels: 32
+L_layers: 2
+
+routed_num_experts: 4
+routed_execution_mode: top2_adapters
+routed_training_strategy: learned
+routed_route_granularity: example
+routed_step_routing: true
+routed_inference_strategy: learned
+# There are 15 routed block calls per optimizer step (H=3, L=4 plus WRITE),
+# so 7,500 calls gives a 500-step balanced random bootstrap.
+routed_router_bootstrap_steps: 7500
+routed_router_exploration_prob: 0.10
+routed_router_balance_weight: 0.01
+routed_router_z_weight: 0.001
+routed_router_supervision_weight: 0.5
+routed_router_gate_gradient: true
+routed_expert_weight_sharing: true
+routed_adapter_rank: 64
+routed_intermediate_loss_weight: 0.10
+
+recurrent_conditioning: true
+token_weight_sharing: input_label_output

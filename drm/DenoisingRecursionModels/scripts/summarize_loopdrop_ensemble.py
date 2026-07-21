@@ -156,6 +156,7 @@ def main() -> int:
     view_weights = [int(value) for value in partition_manifest["views_per_task_by_fold"]]
     if len(view_weights) != args.folds:
         raise ValueError("partition manifest fold count does not match evaluations")
+    total_views_per_task = sum(view_weights)
     total_view_weight = sum(view_weights)
     all_keys = set.intersection(*(set(payload["metrics"]["all"]) for payload in fold_payloads))
     weighted_all = {
@@ -176,7 +177,7 @@ def main() -> int:
     benchmark = {
         "evaluation_seconds": sum(row["evaluation_seconds"] for row in fold_rows),
         "ensemble_members": args.folds,
-        "total_views_per_task": 33,
+        "total_views_per_task": total_views_per_task,
     }
     metrics_payload = {
         "checkpoint": args.checkpoint,
@@ -199,7 +200,7 @@ def main() -> int:
             "step": args.step,
             "folds": args.folds,
             "views_per_task_by_fold": view_weights,
-            "total_views_per_task": sum(view_weights),
+            "total_views_per_task": total_views_per_task,
             "aggregation": "sum votes, then mean confidence",
         },
         "compute_matched_ensemble": {f"pass@{k}": ensemble_pass[k] for k in PASS_KS},
@@ -219,7 +220,9 @@ def main() -> int:
     lines = [
         f"# Loop-drop four-fold ensemble at step {args.step}",
         "",
-        "The four folds use disjoint augmentation views (9/8/8/8), for 33 total views per task—the same candidate budget as the AIRV32 baseline.",
+        "The folds use disjoint augmentation views ("
+        + "/".join(str(value) for value in view_weights)
+        + f"), for {total_views_per_task} total views per task.",
         "",
         "| Route | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 | Dense acc. |",
         "|---|---:|---:|---:|---:|---:|---:|",

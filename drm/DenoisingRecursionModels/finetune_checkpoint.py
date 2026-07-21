@@ -706,14 +706,22 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             if train_state.step == 1 or train_state.step % args.log_every == 0:
                 router_summary = ""
                 if "train/router_entropy" in recent_metrics:
+                    routed_choice_count = int(
+                        getattr(config.arch, "routed_num_experts", 0)
+                    )
+                    if (
+                        getattr(config.arch, "routed_execution_mode", "single")
+                        == "top2_adapters"
+                    ):
+                        routed_choice_count = math.comb(
+                            routed_choice_count, 2
+                        )
                     route_fractions = [
                         _metric_float(
                             recent_metrics,
                             f"train/router_route_{expert_index}_count",
                         )
-                        for expert_index in range(
-                            int(getattr(config.arch, "routed_num_experts", 0))
-                        )
+                        for expert_index in range(routed_choice_count)
                     ]
                     router_summary = (
                         f" router_entropy={_metric_float(recent_metrics, 'train/router_entropy'):.4f}"

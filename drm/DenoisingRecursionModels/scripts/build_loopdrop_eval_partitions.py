@@ -78,12 +78,15 @@ def _partition_test_split(source: Path, destination: Path, selected: list[list[i
     )
 
 
-def _validate(root: Path, folds: int) -> bool:
+def _validate(root: Path, folds: int, augmented_views: int) -> bool:
     manifest_path = root / "partition_manifest.json"
     if not manifest_path.is_file():
         return False
     manifest = _read_json(manifest_path)
-    if manifest.get("folds") != folds or manifest.get("total_views_per_task") != 33:
+    if (
+        manifest.get("folds") != folds
+        or manifest.get("total_views_per_task") != augmented_views + 1
+    ):
         return False
     return all(
         all((root / f"fold_{fold}" / split / "dataset.json").is_file() for split in ("train", "test"))
@@ -96,12 +99,15 @@ def main() -> int:
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output-root", type=Path, required=True)
     parser.add_argument("--folds", type=int, default=4)
+    parser.add_argument("--augmented-views", type=int, default=32)
     args = parser.parse_args()
     source = args.source.resolve()
     output_root = args.output_root.resolve()
     if args.folds < 2:
         raise ValueError("--folds must be at least two")
-    if _validate(output_root, args.folds):
+    if not 1 <= args.augmented_views <= 32:
+        raise ValueError("--augmented-views must be between 1 and 32")
+    if _validate(output_root, args.folds, args.augmented_views):
         print(f"Reusing validated partitions: {output_root}")
         return 0
     if output_root.exists():
@@ -118,11 +124,12 @@ def main() -> int:
         puzzles = list(range(start, end))
         names = [identifiers[int(puzzle_identifiers[puzzle])] for puzzle in puzzles]
         originals = [index for index, name in enumerate(names) if "|||" not in name]
-        augmented = [index for index, name in enumerate(names) if "|||" in name]
-        if len(originals) != 1 or len(augmented) != 32:
+        all_augmented = [index for index, name in enumerate(names) if "|||" in name]
+        if len(originals) != 1 or len(all_augmented) != 32:
             raise ValueError(
                 f"group {group_index} must contain one original and 32 augmented views"
             )
+        augmented = all_augmented[: args.augmented_views]
         for fold in range(args.folds):
             local_indices = [index for offset, index in enumerate(augmented) if offset % args.folds == fold]
             if fold == 0:
@@ -147,7 +154,7 @@ def main() -> int:
             "source": str(source),
             "folds": args.folds,
             "parent_tasks": len(group_indices) - 1,
-            "total_views_per_task": 33,
+            "total_views_per_task": args.augmented_views + 1,
             "views_per_task_by_fold": [len(selection_names[fold][0]) for fold in range(args.folds)],
             "view_names_by_fold_and_task": selection_names,
         }

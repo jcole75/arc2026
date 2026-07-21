@@ -1,5 +1,6 @@
 from typing import Tuple, List, Dict
 from dataclasses import dataclass
+from itertools import combinations
 import math
 import torch
 import torch.nn.functional as F
@@ -115,6 +116,12 @@ class RecursiveReasoningConfig(BaseModel):
     routed_router_gate_gradient: bool = True
     routed_expert_weight_sharing: bool = False
     routed_adapter_rank: int = 32
+    # Cooperative R²LM routes one of the unordered expert pairs at every
+    # recurrent block call.  The expensive optional transformer is shared;
+    # the selected experts contribute lightweight residual adapters.
+    routed_step_routing: bool = False
+    routed_inference_strategy: str = "learned"
+    routed_intermediate_loss_weight: float = 0.0
     # Nonnegative values force one expert for controlled evaluation/oracle
     # sweeps. The default -1 uses normal random/learned routing.
     routed_forced_expert: int = -1
@@ -224,6 +231,13 @@ class RoutedRecurrentBlock(nn.Module):
         if config.routed_execution_mode == "single":
             if config.L_layers != 2:
                 raise ValueError("single-expert R²LM requires L_layers=2")
+        elif config.routed_execution_mode == "top2_adapters":
+            if config.L_layers != 2:
+                raise ValueError("top-two adapter R²LM requires L_layers=2")
+            if not config.routed_expert_weight_sharing:
+                raise ValueError(
+                    "top-two adapter R²LM requires routed_expert_weight_sharing=true"
+                )
         elif config.routed_execution_mode == "leave_one_out":
             if config.L_layers != config.routed_num_experts:
                 raise ValueError(
@@ -232,7 +246,8 @@ class RoutedRecurrentBlock(nn.Module):
                 )
         else:
             raise ValueError(
-                "routed_execution_mode must be 'single' or 'leave_one_out'"
+                "routed_execution_mode must be 'single', 'top2_adapters', "
+                "or 'leave_one_out'"
             )
         self.num_experts = config.routed_num_experts
         self.execution_mode = config.routed_execution_mode
@@ -255,6 +270,25 @@ class RoutedRecurrentBlock(nn.Module):
             if self.expert_weight_sharing
             else []
         )
+        if self.execution_mode == "top2_adapters":
+            pair_routes = list(combinations(range(self.num_experts), 2))
+            self.register_buffer(
+                "route_expert_pairs",
+                torch.tensor(pair_routes, dtype=torch.long),
+                persistent=True,
+            )
+            # A selected adapter can learn to abstain.  The adapter projection
+            # itself is zero initialized, so this gate does not perturb the
+            # shared two-layer computation at initialization.
+            self.adapter_gate_logits = nn.Parameter(
+                torch.full((self.num_experts,), -1.5)
+            )
+
+    @property
+    def num_routes(self) -> int:
+        if self.execution_mode == "top2_adapters":
+            return int(self.route_expert_pairs.shape[0])
+        return self.num_experts
 
     def forward(
         self,
@@ -275,10 +309,10 @@ class RoutedRecurrentBlock(nn.Module):
         if route_partitions is None:
             route_partitions = tuple(
                 torch.nonzero(route_indices == expert_index, as_tuple=False).flatten()
-                for expert_index in range(self.num_experts)
+                for expert_index in range(self.num_routes)
             )
-        if len(route_partitions) != self.num_experts:
-            raise ValueError("route_partitions must contain one index tensor per expert")
+        if len(route_partitions) != self.num_routes:
+            raise ValueError("route_partitions must contain one index tensor per route")
 
         anchored = self.anchor(
             hidden_states=hidden_states + input_injection,
@@ -299,6 +333,29 @@ class RoutedRecurrentBlock(nn.Module):
                 else:
                     expert = self.experts[route_index]
                 expert_output = expert(hidden_states=expert_input, **kwargs)
+            elif self.execution_mode == "top2_adapters":
+                first_expert, second_expert = self.route_expert_pairs[
+                    route_index
+                ].tolist()
+                pair = (first_expert, second_expert)
+                route_embedding = self.route_embeddings[list(pair)].mean(dim=0)
+                expert_input = expert_input + route_embedding.to(
+                    expert_input.dtype
+                ).view(1, 1, -1)
+                adapter_update = torch.zeros_like(expert_input)
+                for expert_index in pair:
+                    adapted = self.adapters[expert_index](expert_input)
+                    gate = torch.sigmoid(
+                        self.adapter_gate_logits[expert_index]
+                    ).to(expert_input.dtype)
+                    adapter_update = adapter_update + gate * (
+                        adapted - expert_input
+                    )
+                expert_input = expert_input + 0.5 * adapter_update
+                expert_output = self.experts[0](
+                    hidden_states=expert_input,
+                    **kwargs,
+                )
             else:
                 # The routed index is the omitted fold. Do not inject a route
                 # embedding: diversity should arise from the actual missing
@@ -566,9 +623,14 @@ class RecursiveReasoningCore(nn.Module):
             raise ValueError(
                 "routed_training_strategy must be 'random' or 'learned'"
             )
-        if self.config.routed_execution_mode not in {"single", "leave_one_out"}:
+        if self.config.routed_execution_mode not in {
+            "single",
+            "top2_adapters",
+            "leave_one_out",
+        }:
             raise ValueError(
-                "routed_execution_mode must be 'single' or 'leave_one_out'"
+                "routed_execution_mode must be 'single', 'top2_adapters', "
+                "or 'leave_one_out'"
             )
         if self.config.routed_route_granularity not in {"batch", "example"}:
             raise ValueError(
@@ -580,11 +642,22 @@ class RecursiveReasoningCore(nn.Module):
             )
         if self.config.routed_router_bootstrap_steps < 0:
             raise ValueError("routed_router_bootstrap_steps must be nonnegative")
+        if self.config.routed_inference_strategy not in {"learned", "random"}:
+            raise ValueError(
+                "routed_inference_strategy must be 'learned' or 'random'"
+            )
+        if self.config.routed_intermediate_loss_weight < 0:
+            raise ValueError("routed_intermediate_loss_weight must be nonnegative")
         if self.config.routed_forced_expert < -1:
             raise ValueError("routed_forced_expert must be -1 or nonnegative")
+        configured_route_count = self.config.routed_num_experts
+        if self.config.routed_execution_mode == "top2_adapters":
+            configured_route_count = math.comb(
+                self.config.routed_num_experts, 2
+            )
         if (
-            self.config.routed_forced_expert >= self.config.routed_num_experts
-            and self.config.routed_num_experts > 0
+            self.config.routed_forced_expert >= configured_route_count
+            and configured_route_count > 0
         ):
             raise ValueError("routed_forced_expert is outside the expert bank")
         if (
@@ -697,17 +770,19 @@ class RecursiveReasoningCore(nn.Module):
 
         if self.config.routed_num_experts > 0:
             self.recurrent_block = RoutedRecurrentBlock(self.config)
+            self.routed_choice_count = self.recurrent_block.num_routes
             router_hidden = max(32, self.config.hidden_size // 4)
             self.layer_router = nn.Sequential(
                 CastedLinear(
-                    self.config.hidden_size * 2,
+                    self.config.hidden_size
+                    * (3 if self.config.routed_step_routing else 2),
                     router_hidden,
                     bias=True,
                 ),
                 nn.GELU(),
                 CastedLinear(
                     router_hidden,
-                    self.config.routed_num_experts,
+                    self.routed_choice_count,
                     bias=True,
                 ),
             )
@@ -718,6 +793,21 @@ class RecursiveReasoningCore(nn.Module):
                 "router_training_calls",
                 torch.zeros((), dtype=torch.long),
             )
+            self.register_buffer(
+                "router_eval_calls",
+                torch.zeros((), dtype=torch.long),
+                persistent=False,
+            )
+            if self.config.routed_step_routing:
+                recurrent_calls = self.config.H_cycles * (
+                    self.config.L_cycles + 1
+                )
+                self.router_step_embeddings = nn.Parameter(
+                    torch.zeros(recurrent_calls, self.config.hidden_size)
+                )
+                self.router_mode_embeddings = nn.Parameter(
+                    torch.zeros(2, self.config.hidden_size)
+                )
         else:
             self.recurrent_block = RecurrentBlock(
                 layers=[Layer(self.config) for _i in range(self.config.L_layers)]
@@ -781,8 +871,12 @@ class RecursiveReasoningCore(nn.Module):
         batch: Dict[str, torch.Tensor],
         input_embeddings: torch.Tensor,
         task_prefix: torch.Tensor | None,
+        *,
+        hidden_states: torch.Tensor | None = None,
+        route_step: int | None = None,
+        route_mode: int | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-        """Choose one optional recurrent expert per batch item."""
+        """Choose one routed expert or cooperative expert pair per item."""
         if self.config.routed_num_experts <= 0:
             raise RuntimeError("routed layer selection is disabled")
         batch_size = input_embeddings.shape[0]
@@ -791,13 +885,36 @@ class RecursiveReasoningCore(nn.Module):
             task_vector = torch.zeros_like(query_vector)
         else:
             task_vector = task_prefix[:, 0].to(query_vector.dtype)
-        router_input = torch.cat(
-            (
-                rms_norm(task_vector, variance_epsilon=self.config.rms_norm_eps),
-                rms_norm(query_vector, variance_epsilon=self.config.rms_norm_eps),
-            ),
-            dim=-1,
-        )
+        router_components = [
+            rms_norm(task_vector, variance_epsilon=self.config.rms_norm_eps),
+            rms_norm(query_vector, variance_epsilon=self.config.rms_norm_eps),
+        ]
+        if self.config.routed_step_routing:
+            if hidden_states is None or route_step is None or route_mode is None:
+                raise ValueError(
+                    "step routing requires hidden_states, route_step, and route_mode"
+                )
+            if not 0 <= route_step < self.router_step_embeddings.shape[0]:
+                raise IndexError(f"invalid routed recurrent step {route_step}")
+            if route_mode not in (
+                RecurrentConditioning.THINK_MODE,
+                RecurrentConditioning.WRITE_MODE,
+            ):
+                raise IndexError(f"invalid routed recurrent mode {route_mode}")
+            state_vector = hidden_states[:, self.puzzle_emb_len :].mean(dim=1)
+            state_vector = state_vector + self.router_step_embeddings[
+                route_step
+            ].to(state_vector.dtype)
+            state_vector = state_vector + self.router_mode_embeddings[
+                route_mode
+            ].to(state_vector.dtype)
+            router_components.append(
+                rms_norm(
+                    state_vector,
+                    variance_epsilon=self.config.rms_norm_eps,
+                )
+            )
+        router_input = torch.cat(router_components, dim=-1)
         router_logits = self.layer_router(router_input).to(torch.float32)
         route_override = batch.get("routed_layer_indices")
         if route_override is None and self.config.routed_forced_expert >= 0:
@@ -809,12 +926,24 @@ class RecursiveReasoningCore(nn.Module):
             route_indices = route_override.to(
                 device=router_logits.device,
                 dtype=torch.long,
-            ).reshape(-1)
+            )
             if route_indices.numel() == 1:
                 route_indices = route_indices.expand(batch_size)
+            elif route_indices.ndim == 2:
+                if route_step is None:
+                    raise ValueError(
+                        "a routed schedule requires step-dependent routing"
+                    )
+                if route_indices.shape[0] != batch_size:
+                    raise ValueError(
+                        "routed_layer_indices schedule must have shape [batch, steps]"
+                    )
+                route_indices = route_indices[:, route_step]
+            else:
+                route_indices = route_indices.reshape(-1)
             if route_indices.shape != (batch_size,):
                 raise ValueError(
-                    "routed_layer_indices must be scalar or have shape [batch]"
+                    "routed_layer_indices must be scalar, [batch], or [batch, steps]"
                 )
         else:
             learned_indices = router_logits.argmax(dim=-1)
@@ -826,13 +955,13 @@ class RecursiveReasoningCore(nn.Module):
             if self.training:
                 if self.config.routed_route_granularity == "batch":
                     random_indices = torch.randint(
-                        self.config.routed_num_experts,
+                        self.routed_choice_count,
                         (),
                         device=router_logits.device,
                     ).expand(batch_size)
                 else:
                     random_indices = torch.randint(
-                        self.config.routed_num_experts,
+                        self.routed_choice_count,
                         (batch_size,),
                         device=router_logits.device,
                     )
@@ -858,11 +987,24 @@ class RecursiveReasoningCore(nn.Module):
                         explored_indices,
                     )
                 self.router_training_calls.add_(1)
+            elif self.config.routed_inference_strategy == "random":
+                if self.config.routed_route_granularity == "batch":
+                    route_indices = torch.remainder(
+                        self.router_eval_calls,
+                        self.routed_choice_count,
+                    ).expand(batch_size)
+                else:
+                    route_indices = torch.remainder(
+                        torch.arange(batch_size, device=router_logits.device)
+                        + self.router_eval_calls,
+                        self.routed_choice_count,
+                    )
+                self.router_eval_calls.add_(1)
             else:
                 route_indices = learned_indices
 
         if bool(
-            ((route_indices < 0) | (route_indices >= self.config.routed_num_experts))
+            ((route_indices < 0) | (route_indices >= self.routed_choice_count))
             .any()
             .item()
         ):
@@ -982,6 +1124,26 @@ class RecursiveReasoningCore(nn.Module):
     def diffusion_state(self, batch, task_prefix: torch.Tensor | None):
         batch_size = batch["labels"].shape[0]
         device = batch["labels"].device
+        if "routed_decode_latent_override" in batch:
+            decode_latent = batch["routed_decode_latent_override"]
+            scratchpad_latent = batch["routed_scratchpad_latent_override"]
+            expected_shape = (
+                batch_size,
+                self.config.seq_len + self.puzzle_emb_len,
+                self.config.hidden_size,
+            )
+            if decode_latent.shape != expected_shape:
+                raise ValueError(
+                    "routed_decode_latent_override has the wrong shape"
+                )
+            if scratchpad_latent.shape != expected_shape:
+                raise ValueError(
+                    "routed_scratchpad_latent_override has the wrong shape"
+                )
+            return RecurrentState(
+                decode_latent=decode_latent,
+                scratchpad_latent=scratchpad_latent,
+            )
         safe_labels = batch["labels"].clone()
 
         safe_labels[safe_labels == IGNORE_LABEL_ID] = 0
@@ -1073,7 +1235,14 @@ class RecursiveReasoningCore(nn.Module):
         route_indices = None
         route_gains = None
         route_partitions = None
-        if self.config.routed_num_experts > 0:
+        step_router_logits: list[torch.Tensor] = []
+        step_route_indices: list[torch.Tensor] = []
+        intermediate_logits: list[torch.Tensor] = []
+        route_call_index = 0
+        if (
+            self.config.routed_num_experts > 0
+            and not self.config.routed_step_routing
+        ):
             route_indices, router_logits, route_gains = self._select_routed_layers(
                 batch,
                 input_embeddings,
@@ -1085,7 +1254,7 @@ class RecursiveReasoningCore(nn.Module):
             }
             route_partitions = tuple(
                 torch.nonzero(route_indices == expert_index, as_tuple=False).flatten()
-                for expert_index in range(self.config.routed_num_experts)
+                for expert_index in range(self.routed_choice_count)
             )
 
         def conditioned(
@@ -1105,8 +1274,41 @@ class RecursiveReasoningCore(nn.Module):
         def recurrent_update(
             hidden_states: torch.Tensor,
             input_injection: torch.Tensor,
+            *,
+            step: int,
+            mode: int,
         ) -> torch.Tensor:
-            if route_indices is None:
+            nonlocal route_call_index
+            local_route_indices = route_indices
+            local_route_gains = route_gains
+            local_route_partitions = route_partitions
+            if (
+                self.config.routed_num_experts > 0
+                and self.config.routed_step_routing
+            ):
+                (
+                    local_route_indices,
+                    local_router_logits,
+                    local_route_gains,
+                ) = self._select_routed_layers(
+                    batch,
+                    input_embeddings,
+                    task_prefix,
+                    hidden_states=hidden_states,
+                    route_step=route_call_index,
+                    route_mode=mode,
+                )
+                step_router_logits.append(local_router_logits)
+                step_route_indices.append(local_route_indices)
+                local_route_partitions = tuple(
+                    torch.nonzero(
+                        local_route_indices == route_index,
+                        as_tuple=False,
+                    ).flatten()
+                    for route_index in range(self.routed_choice_count)
+                )
+                route_call_index += 1
+            if local_route_indices is None:
                 return self.recurrent_block(
                     hidden_states,
                     input_injection,
@@ -1115,9 +1317,9 @@ class RecursiveReasoningCore(nn.Module):
             return self.recurrent_block(
                 hidden_states,
                 input_injection,
-                route_indices=route_indices,
-                route_gains=route_gains,
-                route_partitions=route_partitions,
+                route_indices=local_route_indices,
+                route_gains=local_route_gains,
+                route_partitions=local_route_partitions,
                 **seq_info,
             )
 
@@ -1132,6 +1334,8 @@ class RecursiveReasoningCore(nn.Module):
                             step=_grad_step,
                             mode=RecurrentConditioning.THINK_MODE,
                         ),
+                        step=_grad_step,
+                        mode=RecurrentConditioning.THINK_MODE,
                     )
                 decode_latent = recurrent_update(
                     decode_latent,
@@ -1140,6 +1344,8 @@ class RecursiveReasoningCore(nn.Module):
                         step=self.config.grad_cycles,
                         mode=RecurrentConditioning.WRITE_MODE,
                     ),
+                    step=self.config.grad_cycles,
+                    mode=RecurrentConditioning.WRITE_MODE,
                 )
 
         # Gradient window recurrences (with grad).
@@ -1151,7 +1357,13 @@ class RecursiveReasoningCore(nn.Module):
                     step=_grad_step,
                     mode=RecurrentConditioning.THINK_MODE,
                 ),
+                step=_grad_step,
+                mode=RecurrentConditioning.THINK_MODE,
             )
+            if self.config.routed_intermediate_loss_weight > 0:
+                intermediate_logits.append(
+                    self.lm_head(scratchpad_latent)[:, self.puzzle_emb_len :]
+                )
         decode_latent = recurrent_update(
             decode_latent,
             conditioned(
@@ -1159,7 +1371,29 @@ class RecursiveReasoningCore(nn.Module):
                 step=self.config.grad_cycles,
                 mode=RecurrentConditioning.WRITE_MODE,
             ),
+            step=self.config.grad_cycles,
+            mode=RecurrentConditioning.WRITE_MODE,
         )
+
+        if self.config.routed_step_routing:
+            expected_route_calls = self.config.H_cycles * (
+                self.config.L_cycles + 1
+            )
+            if route_call_index != expected_route_calls:
+                raise RuntimeError(
+                    f"expected {expected_route_calls} routed calls, got {route_call_index}"
+                )
+            routing_outputs = {
+                "router_logits": torch.stack(step_router_logits, dim=1),
+                "route_indices": torch.stack(step_route_indices, dim=1),
+            }
+        if intermediate_logits:
+            if routing_outputs is None:
+                routing_outputs = {}
+            routing_outputs["intermediate_logits"] = torch.stack(
+                intermediate_logits,
+                dim=1,
+            )
 
         # Only decode from the answer latent.
         output = self.lm_head(decode_latent)[:, self.puzzle_emb_len:]
@@ -1206,6 +1440,10 @@ class RecursiveReasoningModel(nn.Module):
     def get_drm_inference_timesteps(self) -> List[int]:
         """Return DRM timesteps for iterative evaluation denoising."""
         return self.core.masking_scheduler.get_timesteps()
+
+    def get_routed_choice_count(self) -> int:
+        """Number of selectable experts or cooperative expert pairs."""
+        return int(getattr(self.core, "routed_choice_count", 0))
 
     def get_drm_eval_puzzle_prefix(self, carry: ACTLoopState) -> torch.Tensor:
         """Freeze the puzzle prefix once per eval batch (pretrain_drm behavior)."""
