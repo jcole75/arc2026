@@ -1,0 +1,14 @@
+defaults:
+  - cfg_pretrain_support_idfree
+  - _self_
+
+# Fresh, model-only continuation from the same step-100k source checkpoint.
+resume_checkpoint_state: false
+epochs: 1
+max_steps: 20000
+lr: 3e-5
+lr_min_ratio: 1.0
+lr_warmup_steps: 500
+support_aux_loss: none
+support_aux_weight: 0.0
+

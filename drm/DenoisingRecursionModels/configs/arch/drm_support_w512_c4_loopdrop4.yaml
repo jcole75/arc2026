@@ -1,0 +1,20 @@
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+# Four overlapping recurrent subnetworks. The anchor always runs; one of four
+# untied loop layers is omitted on each optimizer step, leaving active depth 4.
+L_layers: 4
+routed_num_experts: 4
+routed_execution_mode: leave_one_out
+routed_training_strategy: random
+routed_route_granularity: batch
+routed_router_bootstrap_steps: 0
+routed_router_exploration_prob: 0.0
+routed_router_balance_weight: 0.0
+routed_router_z_weight: 0.0
+routed_router_supervision_weight: 0.0
+routed_router_gate_gradient: false
+routed_expert_weight_sharing: false
+routed_adapter_rank: 32
+token_weight_sharing: input_label_output

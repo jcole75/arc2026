@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w512_c4_r2lm_full
+  - _self_
+
+# Direct implementation of the original proposal: one uniformly random
+# optional layer for the whole batch and no learned gate-through-loss signal.
+routed_training_strategy: random
+routed_route_granularity: batch
+routed_router_gate_gradient: false

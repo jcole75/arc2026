@@ -1,0 +1,6 @@
+defaults:
+  - drm_support_w768_c2
+  - _self_
+
+L_cycles: 1
+token_weight_sharing: input_label_output

@@ -1,0 +1,4 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c4_spatial
+  - _self_

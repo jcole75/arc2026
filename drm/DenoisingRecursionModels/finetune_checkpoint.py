@@ -1,0 +1,1002 @@
+#!/usr/bin/env python3
+"""Run a fresh full-weight DRM ARC fine-tuning stage from a source checkpoint.
+
+This stage intentionally stops after writing the EMA-adapted checkpoint.  Run
+``evaluate_checkpoint.py`` (or the checkpoint-ensemble evaluator) separately
+so AIRV aggregation remains reproducible and restartable.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Mapping, Sequence
+import json
+import math
+import os
+from pathlib import Path
+import resource
+import sys
+import time
+from typing import Any
+
+from hydra import compose, initialize, initialize_config_dir
+from models.ema import EMAHelper
+import numpy as np
+from pretrain import (
+    TrainState,
+    _get_base_model,
+    create_dataloader,
+    create_model,
+    load_synced_config,
+    train_batch,
+)
+import torch
+import wandb
+import yaml
+
+
+REPORT_FORMAT_VERSION = 1
+ADAPTED_CHECKPOINT_FORMAT_VERSION = 2
+PAPER_EMA_RATE = 0.999
+TRAINING_STATE_FORMAT_VERSION = 1
+
+
+def _positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be positive")
+    return parsed
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", type=Path, required=True, help="Source pretrained checkpoint.")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        required=True,
+        help="Directory for the adapted EMA checkpoint and JSON report.",
+    )
+    parser.add_argument(
+        "--data-path",
+        type=Path,
+        default=None,
+        help="Override both data_paths and data_paths_test in the composed config.",
+    )
+    parser.add_argument("--config-path", default="configs")
+    parser.add_argument("--config-name", default="cfg_full_ttt_airv_eval")
+    parser.add_argument(
+        "--adapt-epochs",
+        type=_positive_int,
+        default=None,
+        help="Override the paper-scale 300,000 adaptation epochs.",
+    )
+    parser.add_argument(
+        "--max-steps",
+        type=_positive_int,
+        default=None,
+        help="Stop after this many fresh-stage optimizer steps.",
+    )
+    parser.add_argument("--log-every", type=_positive_int, default=25)
+    parser.add_argument(
+        "--checkpoint-every",
+        type=_positive_int,
+        default=1000,
+        help="Write a resumable model/optimizer/EMA snapshot every N steps.",
+    )
+    parser.add_argument(
+        "--recovery-keep",
+        type=_positive_int,
+        default=2,
+        help="Number of periodic recovery snapshots to retain.",
+    )
+    parser.add_argument(
+        "--ema-snapshot-every",
+        type=_positive_int,
+        default=None,
+        help="Preserve an EMA inference checkpoint every N steps before the final step.",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume from output-dir/latest_training_state.json when present.",
+    )
+    parser.add_argument(
+        "--resume-from",
+        type=Path,
+        default=None,
+        help="Explicit resumable training-state checkpoint.",
+    )
+    parser.add_argument(
+        "--wandb-mode",
+        choices=("online", "offline", "disabled"),
+        default="disabled",
+    )
+    parser.add_argument("--wandb-project", default=None)
+    parser.add_argument("--wandb-run-name", default=None)
+    parser.add_argument("--wandb-run-id", default=None)
+    known, hydra_overrides = parser.parse_known_args(argv)
+    known.hydra_overrides = hydra_overrides
+    return known
+
+
+def _compose_config(args: argparse.Namespace):
+    config_path = Path(args.config_path)
+    if config_path.is_absolute():
+        with initialize_config_dir(config_dir=str(config_path), version_base=None):
+            return compose(config_name=args.config_name, overrides=args.hydra_overrides)
+    with initialize(config_path=args.config_path, version_base=None):
+        return compose(config_name=args.config_name, overrides=args.hydra_overrides)
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, torch.Tensor):
+        value = value.detach().cpu()
+        return value.item() if value.ndim == 0 else value.tolist()
+    if isinstance(value, Mapping):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        return [_jsonable(item) for item in value]
+    return value
+
+
+def _checkpoint_step(payload: Any, checkpoint: Path) -> int:
+    if isinstance(payload, Mapping) and "step" in payload:
+        return int(payload["step"])
+    if checkpoint.name.startswith("step_"):
+        try:
+            return int(checkpoint.name.removeprefix("step_"))
+        except ValueError:
+            pass
+    return 0
+
+
+def _source_config(
+    checkpoint: Path,
+    payload: Any,
+) -> tuple[dict[str, Any] | None, Path | None]:
+    if isinstance(payload, Mapping) and isinstance(payload.get("config"), Mapping):
+        return dict(payload["config"]), None
+
+    candidates = (
+        checkpoint.parent / "all_config.yaml",
+        checkpoint.parent / "config.yaml",
+        checkpoint.with_suffix(checkpoint.suffix + ".yaml"),
+    )
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        with candidate.open("r", encoding="utf-8") as handle:
+            loaded = yaml.safe_load(handle)
+        if isinstance(loaded, Mapping):
+            return dict(loaded), candidate.resolve()
+    return None, None
+
+
+def _apply_stage_overrides(config: Any, args: argparse.Namespace) -> None:
+    checkpoint = args.checkpoint.resolve()
+    output_dir = args.output_dir.resolve()
+    config.load_checkpoint = str(checkpoint)
+    config.checkpoint_path = str(output_dir)
+    config.run_name = output_dir.name
+
+    if args.data_path is not None:
+        data_path = str(args.data_path.resolve())
+        config.data_paths = [data_path]
+        config.data_paths_test = [data_path]
+    if args.adapt_epochs is not None:
+        config.epochs = args.adapt_epochs
+    if args.max_steps is not None:
+        config.max_steps = args.max_steps
+
+    # These are semantic invariants of the full paper-style adaptation stage,
+    # not optional tuning knobs for this runner.
+    config.freeze_weights = False
+    config.ema = True
+    config.ema_rate = PAPER_EMA_RATE
+    # The final checkpoint is explicitly an EMA inference artifact.  Source
+    # optimizer state is ignored and no fresh optimizer state is serialized.
+    config.save_optimizer_state = False
+
+
+def _estimated_total_steps(config: Any, train_metadata: Any) -> int:
+    steps = int(
+        config.epochs
+        * train_metadata.total_groups
+        * train_metadata.mean_puzzle_examples
+        / config.global_batch_size
+    )
+    if config.max_steps is not None:
+        steps = min(steps, int(config.max_steps))
+    return steps
+
+
+def _epoch_chunk_size(epochs: int, eval_interval: int | None) -> int:
+    """Choose a bounded chunk that exactly divides the requested epoch count."""
+    if eval_interval is None or eval_interval <= 0:
+        return epochs
+    if epochs <= eval_interval:
+        return epochs
+    return math.gcd(epochs, int(eval_interval))
+
+
+def _fresh_train_state(
+    model: torch.nn.Module,
+    optimizers: list[Any],
+    optimizer_lrs: list[float],
+    total_steps: int,
+) -> TrainState:
+    # Deliberately do not consult source checkpoint step or optimizer payload.
+    return TrainState(
+        model=model,
+        optimizers=optimizers,
+        optimizer_lrs=optimizer_lrs,
+        carry=None,
+        step=0,
+        total_steps=total_steps,
+    )
+
+
+def _atomic_write_text(path: Path, contents: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.tmp-{os.getpid()}")
+    temporary.write_text(contents, encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def _resolve_resume_state(args: argparse.Namespace, output_dir: Path) -> Path | None:
+    if args.resume_from is not None:
+        path = args.resume_from.resolve()
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        return path
+    if not args.resume:
+        return None
+    latest_path = output_dir / "latest_training_state.json"
+    if not latest_path.is_file():
+        return None
+    latest = json.loads(latest_path.read_text(encoding="utf-8"))
+    path = output_dir / latest["checkpoint"]
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    return path.resolve()
+
+
+def _save_training_state_atomic(
+    output_dir: Path,
+    train_state: TrainState,
+    ema_helper: EMAHelper,
+    *,
+    source_checkpoint: Path,
+    effective_config: Mapping[str, Any],
+    recent_metrics: Mapping[str, Any],
+    keep: int,
+) -> Path:
+    """Save all state required to continue the optimizer step schedule."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_name = f"training_state_step_{train_state.step}.pt"
+    checkpoint_path = output_dir / checkpoint_name
+    temporary_path = output_dir / f".{checkpoint_name}.tmp-{os.getpid()}"
+    payload = {
+        "format_version": TRAINING_STATE_FORMAT_VERSION,
+        "stage": "full_weight_ttt_training_state",
+        "step": train_state.step,
+        "total_steps": train_state.total_steps,
+        "source_checkpoint": str(source_checkpoint),
+        "model_state_dict": dict(train_state.model.state_dict()),
+        "optimizer_state_dicts": [
+            optimizer.state_dict() for optimizer in train_state.optimizers
+        ],
+        "ema_state_dict": dict(ema_helper.state_dict()),
+        "cpu_rng_state": torch.random.get_rng_state(),
+        "cuda_rng_state_all": torch.cuda.get_rng_state_all(),
+        "config": _jsonable(effective_config),
+        "recent_metrics": _jsonable(recent_metrics),
+    }
+    torch.save(payload, temporary_path)
+    os.replace(temporary_path, checkpoint_path)
+    _atomic_write_text(
+        output_dir / "latest_training_state.json",
+        json.dumps(
+            {
+                "checkpoint": checkpoint_name,
+                "step": train_state.step,
+                "total_steps": train_state.total_steps,
+                "source_checkpoint": str(source_checkpoint),
+            },
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+    )
+    checkpoints = sorted(
+        output_dir.glob("training_state_step_*.pt"),
+        key=lambda path: int(path.stem.removeprefix("training_state_step_")),
+    )
+    for stale in checkpoints[:-keep]:
+        stale.unlink()
+    return checkpoint_path
+
+
+def _restore_training_state(
+    payload: Mapping[str, Any],
+    train_state: TrainState,
+    ema_helper: EMAHelper,
+    *,
+    source_checkpoint: Path,
+) -> None:
+    if payload.get("stage") != "full_weight_ttt_training_state":
+        raise ValueError("resume checkpoint is not a full-weight TTT training state")
+    if payload.get("source_checkpoint") != str(source_checkpoint):
+        raise ValueError("resume checkpoint has a different source checkpoint")
+    if int(payload.get("total_steps", -1)) != train_state.total_steps:
+        raise ValueError("resume checkpoint has a different total-step target")
+    optimizer_states = payload.get("optimizer_state_dicts")
+    if not isinstance(optimizer_states, Sequence):
+        raise ValueError("resume checkpoint has no optimizer states")
+    if len(optimizer_states) != len(train_state.optimizers):
+        raise ValueError("resume checkpoint optimizer count does not match")
+    for optimizer, state_dict in zip(train_state.optimizers, optimizer_states):
+        optimizer.load_state_dict(state_dict)
+    ema_state = payload.get("ema_state_dict")
+    if not isinstance(ema_state, Mapping):
+        raise ValueError("resume checkpoint has no EMA state")
+    ema_helper.load_state_dict(dict(ema_state))
+    train_state.step = int(payload["step"])
+    train_state.carry = None
+    cpu_rng_state = payload.get("cpu_rng_state")
+    if isinstance(cpu_rng_state, torch.Tensor):
+        torch.random.set_rng_state(cpu_rng_state.cpu())
+    cuda_rng_states = payload.get("cuda_rng_state_all")
+    if isinstance(cuda_rng_states, Sequence):
+        torch.cuda.set_rng_state_all(
+            [state.cpu() for state in cuda_rng_states]
+        )
+
+
+def _save_ema_checkpoint_atomic(
+    output_dir: Path,
+    train_state: TrainState,
+    *,
+    source_checkpoint: Path,
+    source_step: int,
+    ema_rate: float,
+    effective_config: Mapping[str, Any],
+    model_state_dict: Mapping[str, torch.Tensor] | None = None,
+    adapt_epoch_boundary: int | None = None,
+    is_final: bool = True,
+) -> Path:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_name = f"step_{train_state.step}"
+    checkpoint_path = output_dir / checkpoint_name
+    temporary_path = output_dir / f"{checkpoint_name}.tmp-{os.getpid()}"
+    payload = {
+        "format_version": ADAPTED_CHECKPOINT_FORMAT_VERSION,
+        "stage": "full_weight_ttt",
+        "step": train_state.step,
+        "total_steps": train_state.total_steps,
+        "model_state_dict": (
+            dict(model_state_dict)
+            if model_state_dict is not None
+            else train_state.model.state_dict()
+        ),
+        "source_checkpoint": str(source_checkpoint),
+        "source_step": source_step,
+        "ema": True,
+        "ema_rate": ema_rate,
+        "adapt_epoch_boundary": adapt_epoch_boundary,
+        "is_final": is_final,
+        "config": _jsonable(effective_config),
+    }
+    torch.save(payload, temporary_path)
+    os.replace(temporary_path, checkpoint_path)
+    _atomic_write_text(
+        output_dir / "latest_checkpoint.json",
+        json.dumps(
+            {
+                "checkpoint": checkpoint_name,
+                "step": train_state.step,
+                "total_steps": train_state.total_steps,
+                "stage": "full_weight_ttt",
+                "ema": True,
+                "ema_rate": ema_rate,
+                "adapt_epoch_boundary": adapt_epoch_boundary,
+                "is_final": is_final,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+    )
+    return checkpoint_path
+
+
+def _ema_model_state_dict(
+    model: torch.nn.Module,
+    ema_helper: EMAHelper,
+) -> dict[str, torch.Tensor]:
+    """Return EMA parameters plus current buffers without mutating ``model``."""
+    current_state = model.state_dict()
+    # ``state_dict`` retains every path to a tied Parameter, whereas
+    # ``named_parameters`` and EMA intentionally retain only its canonical
+    # name. Map aliases back to that canonical EMA tensor so a saved tied
+    # checkpoint cannot mix EMA and live copies of the same weight.
+    parameter_names_by_id: dict[int, list[str]] = {}
+    for name, parameter in model.named_parameters(remove_duplicate=False):
+        parameter_names_by_id.setdefault(id(parameter), []).append(name)
+    ema_aliases: dict[str, torch.Tensor] = {}
+    for names in parameter_names_by_id.values():
+        ema_value = next(
+            (ema_helper.shadow[name] for name in names if name in ema_helper.shadow),
+            None,
+        )
+        if ema_value is not None:
+            ema_aliases.update({name: ema_value for name in names})
+    missing_parameters = [
+        name for name, _parameter in model.named_parameters() if name not in ema_helper.shadow
+    ]
+    if missing_parameters:
+        raise RuntimeError(
+            "EMA shadow is missing model parameters: " + ", ".join(missing_parameters[:5])
+        )
+    return {
+        name: ema_aliases.get(name, ema_helper.shadow.get(name, value))
+        for name, value in current_state.items()
+    }
+
+
+def _is_interval_boundary(completed_epochs: int, eval_interval: int | None) -> bool:
+    return bool(
+        eval_interval is not None
+        and eval_interval > 0
+        and completed_epochs > 0
+        and completed_epochs % eval_interval == 0
+    )
+
+
+def _cuda_sync() -> None:
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+
+
+def _memory_report() -> dict[str, Any]:
+    report: dict[str, Any] = {
+        "host_max_rss_gib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024**2),
+    }
+    if torch.cuda.is_available():
+        device = torch.cuda.current_device()
+        properties = torch.cuda.get_device_properties(device)
+        report.update(
+            {
+                "cuda_device": device,
+                "cuda_device_name": properties.name,
+                "cuda_total_memory_gib": properties.total_memory / (1024**3),
+                "cuda_peak_allocated_gib": torch.cuda.max_memory_allocated(device) / (1024**3),
+                "cuda_peak_reserved_gib": torch.cuda.max_memory_reserved(device) / (1024**3),
+                "cuda_allocated_at_report_gib": torch.cuda.memory_allocated(device) / (1024**3),
+                "cuda_reserved_at_report_gib": torch.cuda.memory_reserved(device) / (1024**3),
+            }
+        )
+    return report
+
+
+def _metric_float(metrics: Mapping[str, Any], key: str) -> float:
+    value = metrics.get(key, float("nan"))
+    if isinstance(value, torch.Tensor):
+        value = value.detach().cpu().item()
+    if isinstance(value, np.generic):
+        value = value.item()
+    return float(value)
+
+
+def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
+    args = _parse_args(argv)
+    source_checkpoint = args.checkpoint.resolve()
+    output_dir = args.output_dir.resolve()
+    if not source_checkpoint.is_file():
+        raise FileNotFoundError(source_checkpoint)
+    if not torch.cuda.is_available():
+        raise RuntimeError("Full-weight DRM fine-tuning requires a CUDA device")
+
+    started = time.monotonic()
+    hydra_config = _compose_config(args)
+    config = load_synced_config(hydra_config, rank=0, world_size=1)
+    _apply_stage_overrides(config, args)
+    resume_checkpoint = _resolve_resume_state(args, output_dir)
+    if resume_checkpoint is not None:
+        # Build and tie the model from the recovery weights before optimizers
+        # are constructed. Loading afterward would replace tied Parameters and
+        # leave optimizer parameter references stale.
+        config.load_checkpoint = str(resume_checkpoint)
+    if config.epochs <= 0:
+        raise ValueError("adaptation epochs must be positive")
+    if config.global_batch_size <= 0:
+        raise ValueError("global_batch_size must be positive")
+    if not len(config.data_paths):
+        raise ValueError("At least one training data path is required")
+    for data_path_string in config.data_paths:
+        dataset_metadata = Path(data_path_string) / "train" / "dataset.json"
+        if not dataset_metadata.is_file():
+            raise FileNotFoundError(dataset_metadata)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    torch.manual_seed(config.seed)
+    torch.cuda.manual_seed_all(config.seed)
+    torch.cuda.reset_peak_memory_stats()
+
+    chunk_epochs = _epoch_chunk_size(config.epochs, config.eval_interval)
+    train_loader, train_metadata = create_dataloader(
+        config,
+        split="train",
+        rank=0,
+        world_size=1,
+        test_set_mode=False,
+        epochs_per_iter=chunk_epochs,
+        global_batch_size=config.global_batch_size,
+    )
+    total_steps = _estimated_total_steps(config, train_metadata)
+    if total_steps <= 0:
+        raise ValueError(
+            "The requested adaptation produces zero full optimizer batches; "
+            "increase --adapt-epochs or reduce global_batch_size"
+        )
+
+    setup_started = time.monotonic()
+    model, optimizers, optimizer_lrs, loaded_payload = create_model(
+        config,
+        train_metadata,
+        rank=0,
+        world_size=1,
+    )
+    _cuda_sync()
+    setup_seconds = time.monotonic() - setup_started
+    resume_payload = loaded_payload if resume_checkpoint is not None else None
+    source_payload = (
+        torch.load(source_checkpoint, map_location="cpu", weights_only=False)
+        if resume_checkpoint is not None
+        else loaded_payload
+    )
+    source_step = _checkpoint_step(source_payload, source_checkpoint)
+    source_config, source_config_path = _source_config(source_checkpoint, source_payload)
+    source_optimizer_count = 0
+    if isinstance(source_payload, Mapping):
+        optimizer_states = source_payload.get("optimizer_state_dicts")
+        if isinstance(optimizer_states, (list, tuple)):
+            source_optimizer_count = len(optimizer_states)
+    source_payload_format_version = (
+        source_payload.get("format_version") if isinstance(source_payload, Mapping) else None
+    )
+    source_total_steps = (
+        source_payload.get("total_steps") if isinstance(source_payload, Mapping) else None
+    )
+    # The source payload was mapped to CUDA by the shared checkpoint loader.
+    # Release ignored optimizer tensors before the first adaptation batch.
+    del source_payload
+    if resume_checkpoint is None:
+        del loaded_payload
+    torch.cuda.empty_cache()
+
+    if config.freeze_weights:
+        raise AssertionError("full-weight adaptation cannot run with freeze_weights=true")
+    frozen_parameter_names = [name for name, parameter in model.named_parameters() if not parameter.requires_grad]
+    if frozen_parameter_names:
+        raise RuntimeError(
+            "Full-weight adaptation found frozen model parameters: "
+            + ", ".join(frozen_parameter_names[:5])
+        )
+    if getattr(config.arch, "puzzle_emb_ndim", 0) and len(optimizers) < 2:
+        raise RuntimeError("Full-weight adaptation requires both puzzle-embedding and model optimizers")
+
+    # The checkpoint loader initializes resized unseen task embeddings from the
+    # mean real pretraining embedding.  Keep the blank/padding row neutral.
+    base_model = _get_base_model(model)
+    puzzle_embedding = getattr(base_model, "puzzle_emb", None)
+    if puzzle_embedding is not None:
+        with torch.no_grad():
+            puzzle_embedding.weights[train_metadata.blank_identifier_id].zero_()
+
+    train_state = _fresh_train_state(
+        model=model,
+        optimizers=list(optimizers),
+        optimizer_lrs=list(optimizer_lrs),
+        total_steps=total_steps,
+    )
+    ema_helper = EMAHelper(mu=PAPER_EMA_RATE)
+    ema_helper.register(train_state.model)
+    resumed_from_step = 0
+    if resume_payload is not None:
+        if not isinstance(resume_payload, Mapping):
+            raise ValueError("resume checkpoint payload must be a mapping")
+        _restore_training_state(
+            resume_payload,
+            train_state,
+            ema_helper,
+            source_checkpoint=source_checkpoint,
+        )
+        resumed_from_step = train_state.step
+        del resume_payload, loaded_payload
+        torch.cuda.empty_cache()
+    # The effective stage config records the original source; recovery state is
+    # recorded separately in the report and W&B metadata.
+    config.load_checkpoint = str(source_checkpoint)
+    effective_config = config.model_dump()
+
+    print(
+        "[finetune] "
+        f"{'resumed' if resume_checkpoint is not None else 'fresh'} full-weight stage "
+        f"source_step={source_step} fresh_step={train_state.step} target_steps={total_steps} "
+        f"epochs={config.epochs} batch={config.global_batch_size} ema={PAPER_EMA_RATE}",
+        flush=True,
+    )
+    wandb_run = None
+    if args.wandb_mode != "disabled":
+        wandb_project = args.wandb_project or config.project_name
+        wandb_name = args.wandb_run_name or config.run_name
+        wandb_run = wandb.init(
+            project=wandb_project,
+            name=wandb_name,
+            id=args.wandb_run_id,
+            resume="allow" if args.wandb_run_id else None,
+            mode=args.wandb_mode,
+            config={
+                "adaptation": _jsonable(effective_config),
+                "source_checkpoint": str(source_checkpoint),
+                "resume_checkpoint": (
+                    str(resume_checkpoint) if resume_checkpoint is not None else None
+                ),
+                "checkpoint_every": args.checkpoint_every,
+            },
+            settings=wandb.Settings(_disable_stats=True),
+        )
+        wandb_run.log(
+            {
+                "run/trainable_parameters": sum(
+                    parameter.numel()
+                    for parameter in train_state.model.parameters()
+                    if parameter.requires_grad
+                ),
+                "run/resumed_from_step": resumed_from_step,
+            },
+            step=train_state.step,
+        )
+        print(f"[finetune] W&B online run={wandb_run.url}", flush=True)
+    train_started = time.monotonic()
+    recent_metrics: dict[str, Any] = {}
+    started_chunks = 0
+    completed_chunks = 0
+    completed_epochs = 0
+    snapshot_save_seconds = 0.0
+    snapshots: list[dict[str, Any]] = []
+    recovery_snapshots: list[dict[str, Any]] = []
+    total_chunks = config.epochs // chunk_epochs
+    train_state.model.train()
+    for chunk_index in range(total_chunks):
+        if train_state.step >= train_state.total_steps:
+            break
+        started_chunks = chunk_index + 1
+        print(
+            f"[finetune] epoch_chunk={started_chunks}/{total_chunks} "
+            f"epochs_per_chunk={chunk_epochs} step={train_state.step}/{train_state.total_steps}",
+            flush=True,
+        )
+        chunk_exhausted = True
+        for set_name, batch, effective_global_batch_size in train_loader:
+            if train_state.step >= train_state.total_steps:
+                chunk_exhausted = False
+                break
+            metrics = train_batch(
+                config,
+                train_state,
+                batch,
+                effective_global_batch_size,
+                rank=0,
+                world_size=1,
+            )
+            ema_helper.update(train_state.model)
+            if metrics is not None:
+                recent_metrics = metrics
+                if wandb_run is not None:
+                    wandb_run.log(_jsonable(metrics), step=train_state.step)
+            if train_state.step == 1 or train_state.step % args.log_every == 0:
+                router_summary = ""
+                if "train/router_entropy" in recent_metrics:
+                    route_fractions = [
+                        _metric_float(
+                            recent_metrics,
+                            f"train/router_route_{expert_index}_count",
+                        )
+                        for expert_index in range(
+                            int(getattr(config.arch, "routed_num_experts", 0))
+                        )
+                    ]
+                    router_summary = (
+                        f" router_entropy={_metric_float(recent_metrics, 'train/router_entropy'):.4f}"
+                        f" router_selected_p={_metric_float(recent_metrics, 'train/router_selected_probability'):.4f}"
+                        " route_fractions="
+                        + ",".join(f"{fraction:.3f}" for fraction in route_fractions)
+                    )
+                    if "train/router_supervision_loss" in recent_metrics:
+                        router_summary += (
+                            f" router_supervision={_metric_float(recent_metrics, 'train/router_supervision_loss'):.5f}"
+                            f" router_oracle_gap={_metric_float(recent_metrics, 'train/router_tournament_oracle_gap'):.5f}"
+                        )
+                print(
+                    f"[finetune] set={set_name} step={train_state.step}/{train_state.total_steps} "
+                    f"lm_loss={_metric_float(recent_metrics, 'train/lm_loss'):.6f} "
+                    f"accuracy={_metric_float(recent_metrics, 'train/accuracy'):.6f} "
+                    f"lr={_metric_float(recent_metrics, 'train/lr'):.8g}"
+                    f"{router_summary}",
+                    flush=True,
+                )
+            if train_state.step % args.checkpoint_every == 0:
+                recovery_started = time.monotonic()
+                recovery_checkpoint = _save_training_state_atomic(
+                    output_dir,
+                    train_state,
+                    ema_helper,
+                    source_checkpoint=source_checkpoint,
+                    effective_config=effective_config,
+                    recent_metrics=recent_metrics,
+                    keep=args.recovery_keep,
+                )
+                _cuda_sync()
+                recovery_seconds = time.monotonic() - recovery_started
+                recovery_snapshots.append(
+                    {
+                        "checkpoint": str(recovery_checkpoint),
+                        "optimizer_step": train_state.step,
+                        "save_seconds": recovery_seconds,
+                    }
+                )
+                if wandb_run is not None:
+                    wandb_run.log(
+                        {
+                            "run/recovery_checkpoint_step": train_state.step,
+                            "run/recovery_checkpoint_seconds": recovery_seconds,
+                        },
+                        step=train_state.step,
+                    )
+                print(
+                    f"[finetune] recovery checkpoint={recovery_checkpoint} "
+                    f"save_seconds={recovery_seconds:.3f}",
+                    flush=True,
+                )
+            if (
+                args.ema_snapshot_every is not None
+                and train_state.step < train_state.total_steps
+                and train_state.step % args.ema_snapshot_every == 0
+            ):
+                interval_save_started = time.monotonic()
+                ema_state_dict = _ema_model_state_dict(train_state.model, ema_helper)
+                interval_checkpoint = _save_ema_checkpoint_atomic(
+                    output_dir,
+                    train_state,
+                    source_checkpoint=source_checkpoint,
+                    source_step=source_step,
+                    ema_rate=PAPER_EMA_RATE,
+                    effective_config=effective_config,
+                    model_state_dict=ema_state_dict,
+                    adapt_epoch_boundary=None,
+                    is_final=False,
+                )
+                del ema_state_dict
+                _cuda_sync()
+                interval_save_seconds = time.monotonic() - interval_save_started
+                snapshot_save_seconds += interval_save_seconds
+                snapshots.append(
+                    {
+                        "checkpoint": str(interval_checkpoint),
+                        "optimizer_step": train_state.step,
+                        "adapt_epoch_boundary": None,
+                        "is_eval_interval_boundary": False,
+                        "is_final": False,
+                        "ema": True,
+                        "save_seconds": interval_save_seconds,
+                    }
+                )
+                print(
+                    f"[finetune] EMA step snapshot step={train_state.step} "
+                    f"checkpoint={interval_checkpoint}",
+                    flush=True,
+                )
+        if not chunk_exhausted:
+            break
+
+        completed_chunks = chunk_index + 1
+        completed_epochs = completed_chunks * chunk_epochs
+        if _is_interval_boundary(completed_epochs, config.eval_interval):
+            interval_save_started = time.monotonic()
+            ema_state_dict = _ema_model_state_dict(train_state.model, ema_helper)
+            interval_checkpoint = _save_ema_checkpoint_atomic(
+                output_dir,
+                train_state,
+                source_checkpoint=source_checkpoint,
+                source_step=source_step,
+                ema_rate=PAPER_EMA_RATE,
+                effective_config=effective_config,
+                model_state_dict=ema_state_dict,
+                adapt_epoch_boundary=completed_epochs,
+                is_final=False,
+            )
+            del ema_state_dict
+            _cuda_sync()
+            interval_save_seconds = time.monotonic() - interval_save_started
+            snapshot_save_seconds += interval_save_seconds
+            snapshots.append(
+                {
+                    "checkpoint": str(interval_checkpoint),
+                    "optimizer_step": train_state.step,
+                    "adapt_epoch_boundary": completed_epochs,
+                    "is_eval_interval_boundary": True,
+                    "is_final": False,
+                    "ema": True,
+                    "save_seconds": interval_save_seconds,
+                }
+            )
+            print(
+                f"[finetune] EMA interval snapshot epoch={completed_epochs} "
+                f"step={train_state.step} checkpoint={interval_checkpoint}",
+                flush=True,
+            )
+    _cuda_sync()
+    training_seconds = time.monotonic() - train_started
+    if train_state.step == 0:
+        raise RuntimeError("Full-weight adaptation produced zero optimizer steps")
+    if train_state.step < train_state.total_steps:
+        print(
+            "[finetune] warning: epoch budget ended before the estimated target; "
+            f"completed={train_state.step} estimated={train_state.total_steps}",
+            flush=True,
+        )
+        train_state.total_steps = train_state.step
+
+    # Materialize the official EMA shadow without replacing the live training
+    # parameters. Sparse puzzle-embedding weights are buffers and therefore use
+    # their latest adapted values, matching the released EMA helper.
+    save_started = time.monotonic()
+    train_state.model.eval()
+    ema_state_dict = _ema_model_state_dict(train_state.model, ema_helper)
+    final_epoch_boundary = completed_epochs if completed_chunks == total_chunks else None
+    adapted_checkpoint = _save_ema_checkpoint_atomic(
+        output_dir,
+        train_state,
+        source_checkpoint=source_checkpoint,
+        source_step=source_step,
+        ema_rate=PAPER_EMA_RATE,
+        effective_config=effective_config,
+        model_state_dict=ema_state_dict,
+        adapt_epoch_boundary=final_epoch_boundary,
+        is_final=True,
+    )
+    del ema_state_dict
+    _atomic_write_text(
+        output_dir / "all_config.yaml",
+        yaml.safe_dump(_jsonable(effective_config), sort_keys=True),
+    )
+    _cuda_sync()
+    save_seconds = time.monotonic() - save_started
+    snapshot_save_seconds += save_seconds
+
+    final_snapshot = {
+        "checkpoint": str(adapted_checkpoint),
+        "optimizer_step": train_state.step,
+        "adapt_epoch_boundary": final_epoch_boundary,
+        "is_eval_interval_boundary": (
+            final_epoch_boundary is not None
+            and _is_interval_boundary(final_epoch_boundary, config.eval_interval)
+        ),
+        "is_final": True,
+        "ema": True,
+        "save_seconds": save_seconds,
+    }
+    if snapshots and snapshots[-1]["checkpoint"] == str(adapted_checkpoint):
+        snapshots[-1] = final_snapshot
+    else:
+        snapshots.append(final_snapshot)
+
+    source_payload_summary = {
+        "format_version": source_payload_format_version,
+        "total_steps": source_total_steps,
+        "optimizer_state_count": source_optimizer_count,
+        "optimizer_state_ignored": True,
+    }
+    report = {
+        "format_version": REPORT_FORMAT_VERSION,
+        "stage": "full_weight_ttt",
+        "source": {
+            "checkpoint": str(source_checkpoint),
+            "checkpoint_bytes": source_checkpoint.stat().st_size,
+            "step": source_step,
+            "payload": source_payload_summary,
+            "config_path": str(source_config_path) if source_config_path is not None else None,
+            "config": source_config,
+        },
+        "adaptation": {
+            "checkpoint": str(adapted_checkpoint),
+            "fresh_stage_initial_step": resumed_from_step,
+            "optimizer_steps": train_state.step,
+            "estimated_target_steps": total_steps,
+            "adapt_epochs": config.epochs,
+            "started_epoch_chunks": started_chunks,
+            "completed_epoch_chunks": completed_chunks,
+            "completed_epoch_boundary": completed_epochs,
+            "epochs_per_chunk": chunk_epochs,
+            "global_batch_size": config.global_batch_size,
+            "optimizer_count": len(train_state.optimizers),
+            "trainable_parameter_count": sum(
+                parameter.numel() for parameter in train_state.model.parameters() if parameter.requires_grad
+            ),
+            "all_model_parameters_trainable": True,
+            "ema": {
+                "enabled": True,
+                "rate": PAPER_EMA_RATE,
+                "materialized_for_snapshots": True,
+                "live_model_mutated_for_snapshots": False,
+            },
+            "snapshots": snapshots,
+            "recovery_snapshots": recovery_snapshots,
+            "last_train_metrics": recent_metrics,
+            "config": effective_config,
+        },
+        "resume": {
+            "enabled": bool(args.resume or args.resume_from is not None),
+            "checkpoint": (
+                str(resume_checkpoint) if resume_checkpoint is not None else None
+            ),
+            "resumed_from_step": resumed_from_step,
+        },
+        "wandb": {
+            "mode": args.wandb_mode,
+            "project": args.wandb_project or config.project_name,
+            "run_name": args.wandb_run_name or config.run_name,
+            "run_id": wandb_run.id if wandb_run is not None else None,
+            "url": wandb_run.url if wandb_run is not None else None,
+        },
+        "runtime_seconds": {
+            "setup_and_checkpoint_load": setup_seconds,
+            "training_loop_including_interval_saves": training_seconds,
+            "all_snapshot_saves": snapshot_save_seconds,
+            "final_ema_and_atomic_save": save_seconds,
+            "total": time.monotonic() - started,
+        },
+        "memory": _memory_report(),
+        "airv_evaluation_run": False,
+    }
+    report_path = output_dir / "finetune_report.json"
+    _atomic_write_text(
+        report_path,
+        json.dumps(_jsonable(report), indent=2, sort_keys=True) + "\n",
+    )
+    print(f"[finetune] EMA checkpoint={adapted_checkpoint}", flush=True)
+    print(f"[finetune] report={report_path}", flush=True)
+    print(
+        "[finetune] AIRV was not run; pass this checkpoint to "
+        "evaluate_checkpoint.py or evaluate_checkpoint_ensemble.py.",
+        flush=True,
+    )
+    if wandb_run is not None:
+        wandb_run.log(
+            {
+                "run/training_complete": 1,
+                "run/training_seconds": training_seconds,
+                "run/cuda_peak_allocated_gib": report["memory"].get(
+                    "cuda_peak_allocated_gib"
+                ),
+                "run/cuda_peak_reserved_gib": report["memory"].get(
+                    "cuda_peak_reserved_gib"
+                ),
+            },
+            step=train_state.step,
+        )
+        wandb.finish()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

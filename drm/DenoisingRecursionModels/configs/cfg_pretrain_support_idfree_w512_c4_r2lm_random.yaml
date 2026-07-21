@@ -1,0 +1,6 @@
+defaults:
+  - cfg_pretrain_support_idfree_w512_c4_r2lm_full
+  - override arch: drm_support_w512_c4_r2lm_random
+  - _self_
+
+routed_tournament_interval: 0

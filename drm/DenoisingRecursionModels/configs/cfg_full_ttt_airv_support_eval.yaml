@@ -1,0 +1,9 @@
+defaults:
+  - cfg_full_ttt_airv_eval
+  - override arch: drm_width_1024_support
+  - _self_
+
+# Full-weight TTT still applies, but task state is inferred from demonstrations
+# instead of allocating one sparse embedding per transformed view.
+support_context: true
+support_max_examples: 8

@@ -1,0 +1,7 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c4_basicstructure
+  - _self_
+
+basic_structure_aux_weight: 0.05
+basic_structure_aux_warmup_steps: 400

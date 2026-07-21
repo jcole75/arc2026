@@ -1,0 +1,211 @@
+from __future__ import annotations
+
+from pathlib import Path
+import types
+
+import torch
+from hydra import compose, initialize_config_dir
+from omegaconf import OmegaConf
+
+import evaluate_checkpoint
+import evaluate_checkpoint_ensemble
+import pretrain
+from dataset.build_arc_eval_suite import _parse_args, _prefix_tasks, _validate_pair
+from evaluators.arc import ARC
+from pretrain import PretrainConfig, _resize_puzzle_embedding_if_needed, init_train_state
+
+
+def test_eval_suite_prefixes_parent_task_ids() -> None:
+    assert _prefix_tasks({"abc123": {"train": [], "test": []}}, "arc2_holdout30") == {
+        "arc2_holdout30::abc123": {"train": [], "test": []}
+    }
+
+
+def test_eval_suite_rejects_query_solution_mismatch() -> None:
+    challenges = {"task": {"train": [], "test": [{"input": [[0]]}]}}
+    solutions = {"task": []}
+    try:
+        _validate_pair(challenges, solutions, "suite")
+    except ValueError as exc:
+        assert "query/solution count mismatch" in str(exc)
+    else:
+        raise AssertionError("expected a query/solution count mismatch")
+
+
+def _eval_suite_cli_args() -> list[str]:
+    return [
+        "--arc2-challenges", "arc2_challenges.json",
+        "--arc2-solutions", "arc2_solutions.json",
+        "--arc15-challenges", "arc15_challenges.json",
+        "--arc15-solutions", "arc15_solutions.json",
+        "--output-dir", "eval_suite",
+    ]
+
+
+def test_eval_suite_defaults_to_full_offline_augmentation_count() -> None:
+    assert _parse_args(_eval_suite_cli_args()).num_aug == 1000
+
+
+def test_eval_suite_allows_explicit_zero_augmentation_short_mode() -> None:
+    args = _parse_args([*_eval_suite_cli_args(), "--num-aug", "0"])
+    assert args.num_aug == 0
+
+
+def test_checkpoint_evaluators_accept_four_value_model_factory(monkeypatch) -> None:
+    expected_model = object()
+
+    def fake_create_model(*_args, **_kwargs):
+        return expected_model, [object()], [1.0], {"step": 123}
+
+    for module in (evaluate_checkpoint, evaluate_checkpoint_ensemble):
+        monkeypatch.setattr(module, "create_model", fake_create_model)
+        assert module._create_eval_model(None, None, rank=0, world_size=1) is expected_model
+
+
+def test_checkpoint_resize_uses_real_task_mean_and_zero_blank() -> None:
+    weights = torch.tensor(
+        [
+            [100.0, 100.0],  # blank row must not influence the task prior
+            [1.0, 3.0],
+            [5.0, 7.0],
+        ]
+    )
+    expected = torch.empty((4, 2))
+    base_model = types.SimpleNamespace(
+        puzzle_emb=types.SimpleNamespace(weights=expected)
+    )
+    wrapped_model = types.SimpleNamespace(model=base_model)
+    state_dict = {"model.puzzle_emb.weights": weights}
+
+    _resize_puzzle_embedding_if_needed(state_dict, wrapped_model)  # type: ignore[arg-type]
+
+    resized = state_dict["model.puzzle_emb.weights"]
+    torch.testing.assert_close(resized[0], torch.zeros(2))
+    torch.testing.assert_close(resized[1:], torch.tensor([[3.0, 5.0]]).expand(3, 2))
+
+
+def test_fresh_stage_ignores_source_step_and_optimizer_state(monkeypatch) -> None:
+    class RecordingOptimizer:
+        def __init__(self) -> None:
+            self.loaded_states: list[object] = []
+
+        def load_state_dict(self, state: object) -> None:
+            self.loaded_states.append(state)
+
+    model = object()
+    optimizer = RecordingOptimizer()
+    source_optimizer_state = {"state": {7: {"momentum": 42.0}}}
+
+    def fake_create_model(*_args, **_kwargs):
+        return (
+            model,
+            [optimizer],
+            [1.0e-4],
+            {
+                "step": 12345,
+                "optimizer_state_dicts": [source_optimizer_state],
+            },
+        )
+
+    monkeypatch.setattr(pretrain, "create_model", fake_create_model)
+    config = types.SimpleNamespace(
+        epochs=300_000,
+        global_batch_size=768,
+        max_steps=None,
+        resume_checkpoint_state=False,
+    )
+    metadata = types.SimpleNamespace(total_groups=130, mean_puzzle_examples=3.5)
+
+    state = init_train_state(config, metadata, rank=0, world_size=1)  # type: ignore[arg-type]
+
+    assert state.model is model
+    assert state.step == 0
+    assert state.total_steps == int(300_000 * 130 * 3.5 / 768)
+    assert state.carry is None
+    assert optimizer.loaded_states == []
+
+
+def test_full_ttt_airv_config_keeps_paper_scale_and_fresh_stage_invariants() -> None:
+    config_dir = Path(__file__).resolve().parents[1] / "configs"
+    with initialize_config_dir(config_dir=str(config_dir), version_base=None):
+        hydra_config = compose(config_name="cfg_full_ttt_airv_eval")
+    config = PretrainConfig(**OmegaConf.to_container(hydra_config, resolve=True))  # type: ignore[arg-type]
+
+    assert config.data_paths == config.data_paths_test
+    assert config.epochs == 300_000
+    assert config.eval_interval == 10_000
+    assert config.epochs % config.eval_interval == 0
+    snapshot_count = config.epochs // config.eval_interval
+    assert snapshot_count == 30
+    assert config.checkpoint_every_eval is True
+    assert config.checkpoint_keep >= snapshot_count
+
+    assert config.global_batch_size == 768
+    assert config.lr == 1.0e-4
+    assert config.puzzle_emb_lr == 1.0e-2
+    assert config.lr_warmup_steps == 2_000
+    assert config.lr_min_ratio == 1.0
+    assert config.ema is True
+    assert config.ema_rate == 0.999
+    assert config.freeze_weights is False
+
+    assert config.resume_checkpoint_state is False
+    assert config.max_steps is None
+    assert config.augment_train is False
+    assert config.eval_seed is None
+
+    assert len(config.evaluators) == 1
+    evaluator_options = config.evaluators[0].__pydantic_extra__
+    assert evaluator_options is not None
+    assert evaluator_options["aggregated_voting"] is True
+    assert evaluator_options["submission_K"] == 2
+    assert 2 in evaluator_options["pass_Ks"]
+    assert evaluator_options["task_group_prefixes"] == {
+        "arc2_holdout30": "arc2_holdout30::",
+        "arc15_hard100": "arc15_hard100::",
+    }
+
+
+def test_support_auxiliary_ttt_configs_retain_calibrated_objectives() -> None:
+    config_dir = Path(__file__).resolve().parents[1] / "configs"
+    expected = {
+        "cfg_full_ttt_airv_support_infonce_eval": {
+            "loss": "infonce",
+            "weight": 0.005,
+        },
+        "cfg_full_ttt_airv_support_vicreg_eval": {
+            "loss": "vicreg",
+            "weight": 0.02,
+        },
+    }
+
+    for config_name, objective in expected.items():
+        with initialize_config_dir(config_dir=str(config_dir), version_base=None):
+            hydra_config = compose(config_name=config_name)
+        config = PretrainConfig(  # type: ignore[arg-type]
+            **OmegaConf.to_container(hydra_config, resolve=True)
+        )
+
+        assert config.support_context is True
+        assert config.support_aux_loss == objective["loss"]
+        assert config.support_aux_weight == objective["weight"]
+        assert config.support_aux_warmup_steps == 2_000
+        assert config.support_aux_max_examples == 4
+        assert config.augment_train is False
+        assert config.resume_checkpoint_state is False
+        assert config.ema is True
+        assert config.ema_rate == 0.999
+
+    assert config.support_aux_variance_weight == 1.0
+    assert config.support_aux_covariance_weight == 0.01
+
+
+def test_arc_task_groups_are_prefix_scoped() -> None:
+    evaluator = ARC.__new__(ARC)
+    evaluator.task_group_prefixes = {
+        "arc2_holdout30": "arc2_holdout30::",
+        "arc15_hard100": "arc15_hard100::",
+    }
+    assert evaluator._task_group("arc2_holdout30::16b78196") == "arc2_holdout30"
+    assert evaluator._task_group("arc15_hard100::task_1") == "arc15_hard100"
+    assert evaluator._task_group("unscoped") is None

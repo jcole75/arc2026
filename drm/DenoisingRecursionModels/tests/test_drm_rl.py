@@ -1,0 +1,67 @@
+import math
+
+import torch
+
+from models.drm_rl import (
+    apply_position_action,
+    arc_verifier_reward,
+    group_relative_advantages,
+    plackett_luce_log_prob,
+    repeat_batch,
+    sample_actions,
+)
+
+
+def test_repeat_batch_keeps_rollout_groups_contiguous() -> None:
+    batch = {"x": torch.tensor([[1], [2]])}
+    repeated = repeat_batch(batch, 3)
+    assert repeated["x"].flatten().tolist() == [1, 1, 1, 2, 2, 2]
+
+
+def test_plackett_luce_log_prob_matches_manual_prefix() -> None:
+    scores = torch.log(torch.tensor([[1.0, 2.0, 3.0]]))
+    order = torch.tensor([[2, 0, 1]])
+    actual = plackett_luce_log_prob(scores, order, keep_count=2)
+    expected_sum = math.log(3 / 6) + math.log(1 / 3)
+    assert torch.allclose(actual, torch.tensor([expected_sum / 2]), atol=1e-6)
+
+
+def test_sample_actions_never_emits_mask_and_remasks_unselected() -> None:
+    generator = torch.Generator().manual_seed(7)
+    logits = torch.zeros(2, 6, 5)
+    actions = sample_actions(
+        logits,
+        keep_count=3,
+        mask_token_id=4,
+        token_temperature=0.9,
+        position_temperature=0.5,
+        generator=generator,
+    )
+    assert not (actions.tokens == 4).any()
+    next_state = apply_position_action(
+        actions.tokens,
+        actions.position_order,
+        keep_count=3,
+        mask_token_id=4,
+    )
+    assert (next_state == 4).sum(dim=1).tolist() == [3, 3]
+
+
+def test_arc_reward_ignores_easy_padding_accuracy() -> None:
+    labels = torch.zeros(2, 900, dtype=torch.long)
+    labels[:, 0:2] = torch.tensor([2, 3])
+    predictions = labels.clone()
+    predictions[1].zero_()
+
+    reward, metrics = arc_verifier_reward(predictions, labels)
+    assert metrics["exact"].tolist() == [1.0, 0.0]
+    assert metrics["cell_accuracy"].tolist() == [1.0, 0.0]
+    assert reward[0] > reward[1]
+
+
+def test_group_relative_advantages_zero_constant_groups() -> None:
+    rewards = torch.tensor([1.0, 2.0, 3.0, 4.0, 4.0, 4.0])
+    advantages, active = group_relative_advantages(rewards, group_size=3)
+    assert active.tolist() == [True, False]
+    assert torch.allclose(advantages[:3].mean(), torch.tensor(0.0), atol=1e-6)
+    assert advantages[3:].tolist() == [0.0, 0.0, 0.0]

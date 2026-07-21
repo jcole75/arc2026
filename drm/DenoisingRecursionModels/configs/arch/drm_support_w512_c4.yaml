@@ -1,0 +1,41 @@
+# Small ID-free DRM width/recurrence factorial arm.
+name: recursive_reasoning.rm@RecursiveReasoningModel
+loss:
+  name: losses@ACTLossHeadV2
+  loss_type: stablemax_cross_entropy
+halt_exploration_prob: 0.1
+halt_max_steps: 16
+H_cycles: 3
+L_cycles: 4
+H_layers: 0
+L_layers: 2
+hidden_size: 512
+num_heads: 8
+expansion: 4
+puzzle_emb_ndim: 0
+puzzle_emb_len: 16
+support_context: true
+support_encoder_channels: 64
+support_diffmap: false
+support_pooling: mean
+change_map_aux: false
+change_map_aux_channels: 64
+change_map_aux_blocks: 2
+basic_structure_aux: false
+basic_structure_aux_channels: 64
+basic_structure_aux_blocks: 2
+spatial_mlp: false
+spatial_mlp_kernel_size: 3
+support_prefix_memory: false
+recurrent_conditioning: false
+pos_encodings: rope
+forward_dtype: bfloat16
+mlp_t: false
+no_ACT_continue: true
+diffusion_num_training_steps: 1000
+diffusion_num_inference_steps: ${.halt_max_steps}
+diffusion_schedule: cosine
+diffusion_noise_type: uniform
+diffusion_inference_confidence_masking: false
+state_perturbation: false
+discrete_diffusion_init: true

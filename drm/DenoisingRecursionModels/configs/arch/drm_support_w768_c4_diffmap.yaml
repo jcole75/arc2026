@@ -1,0 +1,6 @@
+defaults:
+  - drm_support_w768_c4
+  - _self_
+
+support_diffmap: true
+support_pooling: mean

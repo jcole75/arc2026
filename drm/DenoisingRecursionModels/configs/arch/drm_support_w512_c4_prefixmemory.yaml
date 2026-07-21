@@ -1,0 +1,6 @@
+# ID-free DRM whose task prefix doubles as 16 learned shared memory registers.
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+support_prefix_memory: true

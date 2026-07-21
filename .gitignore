@@ -272,8 +272,16 @@ wandb/
 
 # Local sub-projects, checkpoints, sqlite databases, and scratch outputs
 dashboard/
-drm/
 model_codet5small_*
 *.sqlite
 refine_test_output.png
+
+# Ignore heavy directories under drm/ but keep the codebase
+drm/**/checkpoints/
+drm/**/results/
+drm/**/data/
+drm/**/wandb/
+drm/**/__pycache__/
+drm/drm_feature_reranker_starter.zip
+
 

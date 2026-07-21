@@ -1,0 +1,7 @@
+# Width-1024, two-recurrence ID-free DRM with local 2-D ConvSwiGLU mixing.
+defaults:
+  - drm_support_w1024_c2
+  - _self_
+
+spatial_mlp: true
+spatial_mlp_kernel_size: 3

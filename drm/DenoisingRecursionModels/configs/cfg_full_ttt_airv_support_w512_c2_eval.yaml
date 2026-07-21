@@ -1,0 +1,7 @@
+defaults:
+  - cfg_full_ttt_airv_eval
+  - override arch: drm_support_w512_c2
+  - _self_
+
+support_context: true
+support_max_examples: 8

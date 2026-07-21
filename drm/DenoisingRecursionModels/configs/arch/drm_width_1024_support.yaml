@@ -1,0 +1,30 @@
+# ID-free ablation of the production 1024-width DRM.  The recurrent trunk is
+# unchanged; a shared support-set encoder replaces the sparse per-task table.
+name: recursive_reasoning.rm@RecursiveReasoningModel
+loss:
+  name: losses@ACTLossHeadV2
+  loss_type: stablemax_cross_entropy
+halt_exploration_prob: 0.1
+halt_max_steps: 16
+H_cycles: 3
+L_cycles: 6
+H_layers: 0
+L_layers: 2
+hidden_size: 1024
+num_heads: 16
+expansion: 4
+puzzle_emb_ndim: 0
+puzzle_emb_len: 16
+support_context: true
+support_encoder_channels: 64
+pos_encodings: rope
+forward_dtype: bfloat16
+mlp_t: false
+no_ACT_continue: true
+diffusion_num_training_steps: 1000
+diffusion_num_inference_steps: ${.halt_max_steps}
+diffusion_schedule: cosine
+diffusion_noise_type: uniform
+diffusion_inference_confidence_masking: false
+state_perturbation: false
+discrete_diffusion_init: true

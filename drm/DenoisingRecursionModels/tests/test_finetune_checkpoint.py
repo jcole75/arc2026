@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import types
+
+import finetune_checkpoint
+from omegaconf import OmegaConf
+from pretrain import TrainState
+import torch
+import yaml
+
+
+def test_cli_defaults_to_full_ttt_airv_config() -> None:
+    args = finetune_checkpoint._parse_args(
+        ["--checkpoint", "source.pt", "--output-dir", "adapted"]
+    )
+    assert args.config_name == "cfg_full_ttt_airv_eval"
+    assert args.adapt_epochs is None
+    assert args.max_steps is None
+
+
+def test_stage_overrides_force_fresh_full_weight_ema(tmp_path: Path) -> None:
+    source = tmp_path / "step_123"
+    source.touch()
+    output_dir = tmp_path / "adapted"
+    data_path = tmp_path / "dataset"
+    config = types.SimpleNamespace(
+        freeze_weights=True,
+        ema=False,
+        ema_rate=0.0,
+        save_optimizer_state=True,
+        epochs=300_000,
+        max_steps=None,
+        data_paths=["old"],
+        data_paths_test=["old"],
+    )
+    args = argparse.Namespace(
+        checkpoint=source,
+        output_dir=output_dir,
+        data_path=data_path,
+        adapt_epochs=64,
+        max_steps=7,
+    )
+
+    finetune_checkpoint._apply_stage_overrides(config, args)
+
+    assert config.load_checkpoint == str(source.resolve())
+    assert config.checkpoint_path == str(output_dir.resolve())
+    assert config.data_paths == [str(data_path.resolve())]
+    assert config.data_paths_test == [str(data_path.resolve())]
+    assert config.epochs == 64
+    assert config.max_steps == 7
+    assert config.freeze_weights is False
+    assert config.ema is True
+    assert config.ema_rate == 0.999
+    assert config.save_optimizer_state is False
+
+
+def test_fresh_train_state_ignores_source_progress() -> None:
+    model = torch.nn.Linear(2, 2)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+    state = finetune_checkpoint._fresh_train_state(
+        model=model,
+        optimizers=[optimizer],
+        optimizer_lrs=[0.1],
+        total_steps=9,
+    )
+    assert state.step == 0
+    assert state.total_steps == 9
+    assert state.carry is None
+    assert state.optimizers == [optimizer]
+
+
+def test_checkpoint_step_prefers_payload_then_filename() -> None:
+    assert finetune_checkpoint._checkpoint_step({"step": 42}, Path("step_10")) == 42
+    assert finetune_checkpoint._checkpoint_step(None, Path("step_10")) == 10
+    assert finetune_checkpoint._checkpoint_step({}, Path("weights.pt")) == 0
+
+
+def test_source_config_loads_checkpoint_sibling(tmp_path: Path) -> None:
+    checkpoint = tmp_path / "step_15"
+    checkpoint.touch()
+    expected = {"arch": {"hidden_size": 1024}, "global_batch_size": 128}
+    (tmp_path / "all_config.yaml").write_text(
+        yaml.safe_dump(expected),
+        encoding="utf-8",
+    )
+    config, path = finetune_checkpoint._source_config(checkpoint, {"step": 15})
+    assert config == expected
+    assert path == (tmp_path / "all_config.yaml").resolve()
+
+
+def test_epoch_chunks_divide_arbitrary_short_runs() -> None:
+    assert finetune_checkpoint._epoch_chunk_size(300_000, 10_000) == 10_000
+    assert finetune_checkpoint._epoch_chunk_size(15_000, 10_000) == 5_000
+    assert finetune_checkpoint._epoch_chunk_size(64, 10_000) == 64
+
+
+def test_jsonable_normalizes_omegaconf_list_extras() -> None:
+    config = OmegaConf.create({"pass_Ks": [1, 2, 1000]})
+    normalized = finetune_checkpoint._jsonable(config)
+    assert normalized == {"pass_Ks": [1, 2, 1000]}
+    assert yaml.safe_load(yaml.safe_dump(normalized)) == normalized
+
+
+def test_ema_state_dict_does_not_mutate_live_model() -> None:
+    class TinyModel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.weight = torch.nn.Parameter(torch.tensor([1.0]))
+            self.register_buffer("counter", torch.tensor([2.0]))
+
+    model = TinyModel()
+    helper = finetune_checkpoint.EMAHelper(mu=0.999)
+    helper.register(model)
+    with torch.no_grad():
+        model.weight.fill_(9.0)
+        model.counter.fill_(3.0)
+
+    state_dict = finetune_checkpoint._ema_model_state_dict(model, helper)
+
+    torch.testing.assert_close(state_dict["weight"], torch.tensor([1.0]))
+    torch.testing.assert_close(state_dict["counter"], torch.tensor([3.0]))
+    torch.testing.assert_close(model.weight, torch.tensor([9.0]))
+
+
+def test_eval_interval_boundary_detection() -> None:
+    assert finetune_checkpoint._is_interval_boundary(10_000, 10_000)
+    assert finetune_checkpoint._is_interval_boundary(30_000, 10_000)
+    assert not finetune_checkpoint._is_interval_boundary(15_000, 10_000)
+    assert not finetune_checkpoint._is_interval_boundary(10_000, None)
+
+
+def test_atomic_ema_checkpoint_is_evaluator_compatible(tmp_path: Path) -> None:
+    model = torch.nn.Linear(2, 2)
+    state = TrainState(
+        model=model,
+        optimizers=[],
+        optimizer_lrs=[],
+        carry=None,
+        step=7,
+        total_steps=7,
+    )
+    source = tmp_path / "source" / "step_15000"
+    source.parent.mkdir()
+    source.touch()
+
+    checkpoint = finetune_checkpoint._save_ema_checkpoint_atomic(
+        tmp_path / "adapted",
+        state,
+        source_checkpoint=source,
+        source_step=15_000,
+        ema_rate=0.999,
+        effective_config={"freeze_weights": False},
+    )
+
+    payload = torch.load(checkpoint, map_location="cpu")
+    assert payload["model_state_dict"].keys() == model.state_dict().keys()
+    assert payload["stage"] == "full_weight_ttt"
+    assert payload["step"] == 7
+    assert payload["source_step"] == 15_000
+    assert payload["ema"] is True
+    assert payload["is_final"] is True
+    assert payload["adapt_epoch_boundary"] is None
+    assert "optimizer_state_dicts" not in payload
+    latest = json.loads((checkpoint.parent / "latest_checkpoint.json").read_text())
+    assert latest["checkpoint"] == "step_7"
+    assert not list(checkpoint.parent.glob("*.tmp-*"))

@@ -1,0 +1,16 @@
+defaults:
+  - cfg_pretrain_80_15_5
+  - _self_
+
+# Fresh control continuation from the learned-ID step-100k checkpoint.  Ten
+# passes over the 50k-family manifest provide enough batches for the explicit
+# 20k optimizer-step cap.
+resume_checkpoint_state: false
+epochs: 10
+max_steps: 20000
+lr: 3e-5
+lr_min_ratio: 1.0
+lr_warmup_steps: 500
+support_aux_loss: none
+support_aux_weight: 0.0
+

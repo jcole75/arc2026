@@ -1,0 +1,10 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c4_loopdrop4
+  - _self_
+
+# The dropout folds are balanced directly by optimizer step; no learned router
+# or counterfactual tournament is involved.
+routed_tournament_interval: 0
+routed_tournament_warmup_steps: 0
+disable_compile: true

@@ -1,0 +1,12 @@
+defaults:
+  - cfg_full_ttt_airv_eval
+  - override arch: drm_support_w512_c4_r2lm_tied
+  - _self_
+
+support_context: true
+support_max_examples: 8
+routed_tournament_interval: 32
+routed_tournament_warmup_steps: 2000
+routed_tournament_batch_size: 8
+routed_tournament_temperature: 0.25
+disable_compile: true

@@ -1,0 +1,6 @@
+# Width-1024, two-recurrence ID-free DRM with function-preserving prefix memory.
+defaults:
+  - drm_support_w1024_c2
+  - _self_
+
+support_prefix_memory: true

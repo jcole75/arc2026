@@ -1,0 +1,4 @@
+defaults:
+  - cfg_pretrain_support_idfree_w512_c4
+  - override arch: drm_support_w512_c4_prefixmemory
+  - _self_

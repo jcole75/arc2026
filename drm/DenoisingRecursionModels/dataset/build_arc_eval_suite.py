@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Build a combined DRM support/query dataset for checkpoint evaluation."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+from dataset.build_arc_dataset import DataProcessConfig, convert_dataset
+
+
+def _read_json(path: Path) -> Any:
+    with path.open("r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _validate_pair(challenges: dict[str, Any], solutions: dict[str, Any], label: str) -> None:
+    if set(challenges) != set(solutions):
+        missing_solutions = sorted(set(challenges) - set(solutions))
+        missing_challenges = sorted(set(solutions) - set(challenges))
+        raise ValueError(
+            f"{label} challenge/solution IDs differ; "
+            f"missing_solutions={missing_solutions[:5]} "
+            f"missing_challenges={missing_challenges[:5]}"
+        )
+    for task_id, challenge in challenges.items():
+        if len(challenge.get("test", [])) != len(solutions[task_id]):
+            raise ValueError(f"{label}:{task_id} has a query/solution count mismatch")
+
+
+def _prefix_tasks(payload: dict[str, Any], prefix: str) -> dict[str, Any]:
+    return {f"{prefix}::{task_id}": value for task_id, value in payload.items()}
+
+
+def _nonnegative_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be non-negative")
+    return parsed
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arc2-challenges", type=Path, required=True)
+    parser.add_argument("--arc2-solutions", type=Path, required=True)
+    parser.add_argument("--arc15-challenges", type=Path, required=True)
+    parser.add_argument("--arc15-solutions", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--seed", type=int, default=20260714)
+    parser.add_argument(
+        "--num-aug",
+        type=_nonnegative_int,
+        default=1000,
+        help=(
+            "Number of offline D4/color augmentation variants per task. "
+            "The full DRM/TRM protocol uses 1000; pass 0 for the short "
+            "online-support-only checkpoint evaluation."
+        ),
+    )
+    return parser.parse_args(argv)
+
+
+def main() -> int:
+    args = _parse_args()
+    source_paths = {
+        "arc2_challenges": args.arc2_challenges.resolve(),
+        "arc2_solutions": args.arc2_solutions.resolve(),
+        "arc15_challenges": args.arc15_challenges.resolve(),
+        "arc15_solutions": args.arc15_solutions.resolve(),
+    }
+    arc2_challenges = _read_json(source_paths["arc2_challenges"])
+    arc2_solutions = _read_json(source_paths["arc2_solutions"])
+    arc15_challenges = _read_json(source_paths["arc15_challenges"])
+    arc15_solutions = _read_json(source_paths["arc15_solutions"])
+    _validate_pair(arc2_challenges, arc2_solutions, "arc2_holdout30")
+    _validate_pair(arc15_challenges, arc15_solutions, "arc15_hard100")
+
+    combined_challenges = {
+        **_prefix_tasks(arc2_challenges, "arc2_holdout30"),
+        **_prefix_tasks(arc15_challenges, "arc15_hard100"),
+    }
+    combined_solutions = {
+        **_prefix_tasks(arc2_solutions, "arc2_holdout30"),
+        **_prefix_tasks(arc15_solutions, "arc15_hard100"),
+    }
+
+    output_dir = args.output_dir.resolve()
+    staging_dir = output_dir / "source"
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    prefix = staging_dir / "arc_eval_suite"
+    challenges_path = Path(f"{prefix}_evaluation_challenges.json")
+    solutions_path = Path(f"{prefix}_evaluation_solutions.json")
+    challenges_path.write_text(json.dumps(combined_challenges) + "\n", encoding="utf-8")
+    solutions_path.write_text(json.dumps(combined_solutions) + "\n", encoding="utf-8")
+
+    convert_dataset(
+        DataProcessConfig(
+            input_file_prefix=str(prefix),
+            output_dir=str(output_dir),
+            subsets=["evaluation"],
+            test_set_name="evaluation",
+            seed=args.seed,
+            num_aug=args.num_aug,
+        )
+    )
+
+    manifest = {
+        "version": "drm-arc-checkpoint-eval-suite-v1",
+        "seed": args.seed,
+        "num_aug": args.num_aug,
+        "task_groups": {
+            "arc2_holdout30": {
+                "tasks": len(arc2_challenges),
+                "support_pairs": sum(len(task["train"]) for task in arc2_challenges.values()),
+                "query_outputs": sum(len(task["test"]) for task in arc2_challenges.values()),
+            },
+            "arc15_hard100": {
+                "tasks": len(arc15_challenges),
+                "support_pairs": sum(len(task["train"]) for task in arc15_challenges.values()),
+                "query_outputs": sum(len(task["test"]) for task in arc15_challenges.values()),
+            },
+        },
+        "sources": {
+            name: {"path": str(path), "sha256": _sha256(path)}
+            for name, path in source_paths.items()
+        },
+    }
+    (output_dir / "eval_suite_manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps(manifest["task_groups"], indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

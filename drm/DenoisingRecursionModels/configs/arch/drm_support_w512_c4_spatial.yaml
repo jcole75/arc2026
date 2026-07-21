@@ -1,0 +1,7 @@
+# ID-free DRM with local 2-D mixing inside each tied recurrent SwiGLU.
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+spatial_mlp: true
+spatial_mlp_kernel_size: 3

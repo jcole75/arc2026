@@ -1,0 +1,18 @@
+defaults:
+  - cfg_full_ttt_airv_eval
+  - override arch: drm_support_w512_c4
+  - _self_
+
+data_paths: ['data/arc1_easy_next24_aug32']
+data_paths_test: ['data/arc1_easy_next24_aug32']
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 32]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc1_easy_next: 'arc1_easy_next::'
+
+support_context: true
+support_max_examples: 8

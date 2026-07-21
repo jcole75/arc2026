@@ -1,0 +1,11 @@
+defaults:
+  - cfg_full_ttt_airv_support_eval
+  - _self_
+
+# Retain the calibrated support-state VICReg objective during full-weight TTT.
+support_aux_loss: vicreg
+support_aux_weight: 0.02
+support_aux_warmup_steps: 2000
+support_aux_variance_weight: 1.0
+support_aux_covariance_weight: 0.01
+support_aux_max_examples: 4

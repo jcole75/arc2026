@@ -1,0 +1,27 @@
+# Keep Lambda's system torch 2.7.0 / CUDA 12.8. AdamATan2 is installed
+# separately with --no-build-isolation after these build/runtime dependencies.
+numpy==1.24.4
+ninja==1.13.0
+setuptools-scm==8.3.1
+# Lambda's system Torch build references pybind11 headers but does not vendor
+# them. AdamATan2's CUDA extension therefore needs an explicit header package.
+pybind11==2.13.6
+networkx==3.4.2
+einops==0.8.1
+tqdm==4.67.1
+coolname==2.2.0
+pydantic==2.11.9
+argdantic==1.3.3
+wandb==0.22.2
+omegaconf==2.3.0
+hydra-core==1.3.2
+huggingface-hub==0.35.3
+datasets==4.1.1
+diffusers==0.35.1
+accelerate==1.10.1
+safetensors==0.6.2
+transformers==4.57.1
+scipy==1.15.3
+numba==0.62.1
+matplotlib==3.10.6
+Pillow==11.3.0

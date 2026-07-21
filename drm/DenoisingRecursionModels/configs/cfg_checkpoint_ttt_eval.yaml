@@ -1,0 +1,58 @@
+# Support-only checkpoint evaluation for unseen ARC tasks.
+defaults:
+  - arch: drm_width_1024
+  - _self_
+
+hydra:
+  output_subdir: null
+
+data_paths: ['data/arc_checkpoint_eval_suite']
+data_paths_test: ['data/arc_checkpoint_eval_suite']
+evaluators:
+  - name: arc@ARC
+    submission_K: 1
+    pass_Ks: [1]
+    task_group_prefixes:
+      arc2_holdout30: 'arc2_holdout30::'
+      arc15_hard100: 'arc15_hard100::'
+
+global_batch_size: 128
+epochs: 64
+max_steps: null
+eval_interval: null
+checkpoint_every_eval: false
+checkpoint_interval_steps: null
+checkpoint_keep: 1
+save_optimizer_state: false
+
+project_name: arc2026-drm-eval
+run_name: null
+load_checkpoint: null
+checkpoint_path: null
+
+# Only puzzle embeddings are optimized. A constant LR makes task-epoch
+# comparisons independent of the number of support pairs in a batch.
+lr: 0.0
+lr_min_ratio: 1.0
+lr_warmup_steps: 0
+beta1: 0.9
+beta2: 0.95
+weight_decay: 0.0
+puzzle_emb_weight_decay: 0.1
+puzzle_emb_lr: 1.0e-2
+
+seed: 20260714
+eval_seed: 20260714
+min_eval_interval: 0
+ema: false
+ema_rate: 0.999
+freeze_weights: true
+
+augment_train: true
+augment_dihedral: true
+augment_color: true
+augment_translate: true
+
+eval_trajectory_mode: 'off'
+eval_save_outputs: []
+max_tasks_per_set: null

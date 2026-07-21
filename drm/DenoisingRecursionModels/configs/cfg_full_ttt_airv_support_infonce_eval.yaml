@@ -1,0 +1,12 @@
+defaults:
+  - cfg_full_ttt_airv_support_eval
+  - _self_
+
+# Retain the calibrated support-state contrastive objective during full-weight
+# TTT. The offline AIRV view supplies the D4/color frame; the two auxiliary
+# support subsets independently resample demonstrations and translations.
+support_aux_loss: infonce
+support_aux_weight: 0.005
+support_aux_warmup_steps: 2000
+support_aux_temperature: 0.1
+support_aux_max_examples: 4

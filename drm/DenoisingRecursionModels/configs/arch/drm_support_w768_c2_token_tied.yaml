@@ -1,0 +1,5 @@
+defaults:
+  - drm_support_w768_c2
+  - _self_
+
+token_weight_sharing: input_label_output

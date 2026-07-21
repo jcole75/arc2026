@@ -1,0 +1,7 @@
+# Wide recurrence-interaction ceiling arm. This changes only the recurrent
+# unroll from the already-tested width-1,536, two-cycle architecture.
+defaults:
+  - drm_support_w1536_c2
+  - _self_
+
+L_cycles: 4

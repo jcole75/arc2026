@@ -1,0 +1,12 @@
+defaults:
+  - cfg_full_ttt_airv_support_vicreg_eval
+  - _self_
+
+# Verified RTX 3090 steady-state throughput recipe for the width-1024,
+# sequence-916 recurrent graph. Batch 40 leaves a small safety margin when the
+# GPU is otherwise free.
+global_batch_size: 40
+
+# Autotune GEMMs and convolutions once per static shape, but do not use CUDA
+# graphs: DRM retains recurrent carry tensors between compiled invocations.
+compile_mode: max-autotune-no-cudagraphs

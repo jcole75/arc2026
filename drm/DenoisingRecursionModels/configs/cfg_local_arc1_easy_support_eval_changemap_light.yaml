@@ -1,0 +1,8 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval_changemap
+  - _self_
+
+# TTT-only-from-random ablation: reduce the broad-pretraining auxiliary weight
+# and ramp over the first 10% of the 4k adaptation.
+change_map_aux_weight: 0.05
+change_map_aux_warmup_steps: 400

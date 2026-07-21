@@ -1,0 +1,18 @@
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+# Routed Recurrent Layer Model: one anchor plus seven distinct optional
+# blocks. Only the anchor and one expert execute for each example/recurrence.
+routed_num_experts: 7
+routed_training_strategy: learned
+routed_route_granularity: example
+routed_router_bootstrap_steps: 2000
+routed_router_exploration_prob: 0.05
+routed_router_balance_weight: 0.01
+routed_router_z_weight: 0.001
+routed_router_supervision_weight: 1.0
+routed_router_gate_gradient: true
+routed_expert_weight_sharing: false
+routed_adapter_rank: 32
+token_weight_sharing: input_label_output

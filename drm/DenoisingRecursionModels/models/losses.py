@@ -1,0 +1,381 @@
+from typing import Any, Tuple, Dict, Sequence, Optional
+
+import torch
+import torch.nn.functional as F
+from torch import nn
+import math
+
+from models.grid_features.basic_structure_auxiliary import basic_structure_loss
+from models.grid_features.change_map_auxiliary import change_map_loss
+
+IGNORE_LABEL_ID = -100
+
+
+def s(x, epsilon=1e-30):
+    return torch.where(
+        x<0,
+        1/(1-x+ epsilon),
+        x + 1
+    )
+
+
+def log_stablemax(x, dim=-1):
+    # Work directly in log space.  This is algebraically identical to
+    # log(s(x) / sum(s(x))), but avoids materializing the probability tensor
+    # and the associated loss of precision before taking the logarithm.
+    # Keep both torch.where branches in-domain because compiled elementwise
+    # kernels may evaluate both expressions before selecting the result.
+    negative = x < 0
+    negative_x = torch.where(negative, x, torch.zeros_like(x))
+    nonnegative_x = torch.where(negative, torch.zeros_like(x), x)
+    log_s_x = torch.where(
+        negative,
+        -torch.log1p(-negative_x),
+        torch.log1p(nonnegative_x),
+    )
+    return log_s_x - torch.logsumexp(log_s_x, dim=dim, keepdim=True)
+
+
+def stablemax_cross_entropy(logits, labels, ignore_index: int = -100, valid_mask=None):
+    # StableMax does not require float64 when evaluated in log space.  FP64 is
+    # particularly expensive on consumer Ampere GPUs, while float32 retains
+    # ample range for the log1p/logsumexp formulation above.
+    logprobs = log_stablemax(logits.to(torch.float32), dim=-1)
+
+    if valid_mask is None:
+        valid_mask = (labels != ignore_index)
+    transformed_labels = torch.where(valid_mask, labels, 0)
+    prediction_logprobs = torch.gather(logprobs, index=transformed_labels.to(torch.long).unsqueeze(-1), dim=-1).squeeze(-1)
+
+    return -torch.where(valid_mask, prediction_logprobs, 0)
+
+
+def softmax_cross_entropy(logits, labels, ignore_index: int = -100):
+    # Cast logits to f32
+    # Flatten logits
+    return F.cross_entropy(logits.to(torch.float32).view(-1, logits.shape[-1]), labels.to(torch.long).view(-1), ignore_index=ignore_index, reduction="none").view(labels.shape)
+
+
+def routed_layer_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+    config: Any,
+    batch_size: int,
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Return router regularization and diagnostics for an R²LM forward."""
+    if "router_logits" not in outputs:
+        return 0, {}
+    router_logits = outputs["router_logits"].to(torch.float32)
+    route_indices = outputs["route_indices"].to(torch.long)
+    route_probabilities = torch.softmax(router_logits, dim=-1)
+    mean_probabilities = route_probabilities.mean(dim=0)
+    num_experts = route_probabilities.shape[-1]
+    balance_loss = num_experts * torch.square(
+        mean_probabilities - (1.0 / num_experts)
+    ).sum()
+    z_loss = torch.square(torch.logsumexp(router_logits, dim=-1)).mean()
+    auxiliary_loss = batch_size * (
+        config.routed_router_balance_weight * balance_loss
+        + config.routed_router_z_weight * z_loss
+    )
+    entropy = -(
+        route_probabilities * torch.log(route_probabilities.clamp_min(1e-9))
+    ).sum(dim=-1)
+    selected_probability = route_probabilities.gather(
+        1,
+        route_indices.unsqueeze(1),
+    ).squeeze(1)
+    metrics = {
+        "router_aux_loss": auxiliary_loss.detach(),
+        "router_balance_loss": balance_loss.detach() * batch_size,
+        "router_z_loss": z_loss.detach() * batch_size,
+        "router_entropy": entropy.detach().sum(),
+        "router_selected_probability": selected_probability.detach().sum(),
+    }
+    for expert_index in range(num_experts):
+        metrics[f"router_route_{expert_index}_count"] = (
+            route_indices == expert_index
+        ).sum()
+    return auxiliary_loss, metrics
+
+
+def routed_layer_supervision(
+    outputs: Dict[str, torch.Tensor],
+    active_batch: Dict[str, torch.Tensor],
+    config: Any,
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Cross-entropy against counterfactual expert-tournament targets."""
+    router_targets = active_batch.get("routed_router_targets")
+    if router_targets is None:
+        return 0, {}
+    if "router_logits" not in outputs:
+        raise ValueError("router targets require routed layer logits")
+    target_mask = active_batch.get(
+        "routed_router_target_mask",
+        torch.ones(
+            router_targets.shape[0],
+            device=router_targets.device,
+            dtype=torch.bool,
+        ),
+    ).to(torch.bool)
+    router_cross_entropy = -(
+        router_targets.to(torch.float32)
+        * torch.log_softmax(outputs["router_logits"].to(torch.float32), dim=-1)
+    ).sum(dim=-1)
+    supervision_loss = (
+        router_cross_entropy[target_mask].sum()
+        * config.routed_router_supervision_weight
+    )
+    return supervision_loss, {
+        "router_supervision_loss": supervision_loss.detach(),
+        "router_supervision_count": target_mask.sum(),
+    }
+
+
+class ACTLossHead(nn.Module):
+    def __init__(self, model: nn.Module, loss_type: str):
+        super().__init__()
+        self.model = model
+        self.loss_fn = globals()[loss_type]
+        
+    def initial_carry(self, *args, **kwargs):
+        return self.model.initial_carry(*args, **kwargs)  # type: ignore
+
+    def forward(
+        self,
+        return_keys: Sequence[str],
+        # Model args
+        **model_kwargs,
+    ) -> Tuple[Any, torch.Tensor, Dict[str, torch.Tensor], Optional[Dict[str, torch.Tensor]], torch.Tensor]:
+        # Model logits
+        # B x SeqLen x D
+        new_carry, outputs = self.model(**model_kwargs)
+        labels = new_carry.current_data["labels"]
+
+        with torch.no_grad():
+            # Preds
+            outputs["preds"] = torch.argmax(outputs["logits"], dim=-1)
+
+            # Correctness
+            mask = (labels != IGNORE_LABEL_ID)
+            loss_counts = mask.sum(-1)
+            loss_divisor = loss_counts.clamp_min(1).unsqueeze(-1)  # Avoid NaNs in division
+
+            is_correct = mask & (outputs["preds"] == labels)
+            seq_is_correct = is_correct.sum(-1) == loss_counts
+            
+            # Metrics (halted)
+            valid_metrics = new_carry.halted & (loss_counts > 0)
+            metrics = {
+                "count": valid_metrics.sum(),
+                
+                "accuracy":       torch.where(valid_metrics, (is_correct.to(torch.float32) / loss_divisor).sum(-1), 0).sum(),
+                "exact_accuracy": (valid_metrics & seq_is_correct).sum(),
+
+                "q_halt_accuracy": (valid_metrics & ((outputs["q_halt_logits"] >= 0) == seq_is_correct)).sum(),
+                "steps":          torch.where(valid_metrics, new_carry.steps, 0).sum(),
+            }
+
+        # Losses
+
+        per_example_lm_loss = (
+            self.loss_fn(
+                outputs["logits"],
+                labels,
+                ignore_index=IGNORE_LABEL_ID,
+                valid_mask=mask,
+            )
+            / loss_divisor
+        ).sum(dim=-1)
+        lm_loss = per_example_lm_loss.sum()
+        outputs["per_example_lm_loss"] = per_example_lm_loss
+        q_halt_loss = F.binary_cross_entropy_with_logits(outputs["q_halt_logits"], seq_is_correct.to(outputs["q_halt_logits"].dtype), reduction="sum")
+        metrics.update({
+            "lm_loss": lm_loss.detach(),
+            "q_halt_loss": q_halt_loss.detach(),
+        })
+        # Q continue (bootstrapping target loss); Alexia: This fits Q-learning, but seems totally unecessary
+        q_continue_loss = 0
+        if "target_q_continue" in outputs:
+            q_continue_loss = F.binary_cross_entropy_with_logits(outputs["q_continue_logits"], outputs["target_q_continue"], reduction="sum")
+
+            metrics["q_continue_loss"] = q_continue_loss.detach()
+
+        router_aux_loss_sum, router_metrics = routed_layer_auxiliary(
+            outputs,
+            self.model.config,  # type: ignore[attr-defined]
+            labels.shape[0],
+        )
+        metrics.update(router_metrics)
+
+        # Filter outputs for return
+        detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
+
+        return new_carry, lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + router_aux_loss_sum, metrics, detached_outputs, new_carry.halted.all()
+
+
+class ACTLossHeadV2(nn.Module):
+    """Loss head for the refactored RecursiveReasoningModel state fields."""
+    def __init__(self, model: nn.Module, loss_type: str):
+        super().__init__()
+        self.model = model
+        self.loss_fn = globals()[loss_type]
+
+    def initial_carry(self, *args, **kwargs):
+        return self.model.initial_carry(*args, **kwargs)  # type: ignore
+
+    def forward(
+        self,
+        return_keys: Sequence[str],
+        # Model args
+        **model_kwargs,
+    ) -> Tuple[Any, torch.Tensor, Dict[str, torch.Tensor], Optional[Dict[str, torch.Tensor]], torch.Tensor]:
+        new_carry, outputs = self.model(**model_kwargs)
+        labels = new_carry.active_batch["labels"]
+
+        with torch.no_grad():
+            outputs["preds"] = torch.argmax(outputs["logits"], dim=-1)
+
+            mask = (labels != IGNORE_LABEL_ID)
+            loss_counts = mask.sum(-1)
+            loss_divisor = loss_counts.clamp_min(1).unsqueeze(-1)
+
+            is_correct = mask & (outputs["preds"] == labels)
+            seq_is_correct = is_correct.sum(-1) == loss_counts
+
+            valid_metrics = new_carry.is_halted & (loss_counts > 0)
+            metrics = {
+                "count": valid_metrics.sum(),
+                "accuracy":       torch.where(valid_metrics, (is_correct.to(torch.float32) / loss_divisor).sum(-1), 0).sum(),
+                "exact_accuracy": (valid_metrics & seq_is_correct).sum(),
+                "q_halt_accuracy": (valid_metrics & ((outputs["q_halt_logits"] >= 0) == seq_is_correct)).sum(),
+                "steps":          torch.where(valid_metrics, new_carry.step_count, 0).sum(),
+            }
+
+        per_example_lm_loss = (
+            self.loss_fn(
+                outputs["logits"],
+                labels,
+                ignore_index=IGNORE_LABEL_ID,
+                valid_mask=mask,
+            )
+            / loss_divisor
+        ).sum(dim=-1)
+        lm_loss = per_example_lm_loss.sum()
+        outputs["per_example_lm_loss"] = per_example_lm_loss
+        q_halt_loss = F.binary_cross_entropy_with_logits(outputs["q_halt_logits"], seq_is_correct.to(outputs["q_halt_logits"].dtype), reduction="sum")
+        metrics.update({
+            "lm_loss": lm_loss.detach(),
+            "q_halt_loss": q_halt_loss.detach(),
+        })
+
+        q_continue_loss = 0
+        if "target_q_continue" in outputs:
+            q_continue_loss = F.binary_cross_entropy_with_logits(outputs["q_continue_logits"], outputs["target_q_continue"], reduction="sum")
+            metrics["q_continue_loss"] = q_continue_loss.detach()
+
+        change_aux_loss_sum = 0
+        if "change_map_logits" in outputs:
+            if "change_map_aux_weight" not in new_carry.active_batch:
+                raise KeyError(
+                    "change_map_logits require a per-example change_map_aux_weight"
+                )
+            change_aux_loss, diagnostics = change_map_loss(
+                outputs["change_map_logits"],
+                new_carry.active_batch["inputs"],
+                labels,
+            )
+            local_batch_size = labels.shape[0]
+            aligned_count = (
+                diagnostics["change_map_aligned_fraction"] * local_batch_size
+            )
+            change_aux_weight = new_carry.active_batch[
+                "change_map_aux_weight"
+            ].mean()
+            change_aux_loss_sum = (
+                change_aux_loss * aligned_count * change_aux_weight
+            )
+            metrics.update(
+                {
+                    "change_map_aux_loss": (
+                        change_aux_loss.detach() * aligned_count
+                    ),
+                    "change_map_bce_loss": (
+                        diagnostics["change_map_bce"] * aligned_count
+                    ),
+                    "change_map_dice_loss": (
+                        diagnostics["change_map_dice"] * aligned_count
+                    ),
+                    "change_map_accuracy": (
+                        diagnostics["change_map_accuracy"] * aligned_count
+                    ),
+                    "change_map_aligned_fraction": (
+                        diagnostics["change_map_aligned_fraction"]
+                        * local_batch_size
+                    ),
+                    "change_map_changed_fraction": (
+                        diagnostics["change_map_changed_fraction"] * aligned_count
+                    ),
+                    "change_map_aux_weight": (
+                        change_aux_weight.detach() * local_batch_size
+                    ),
+                }
+            )
+
+        basic_structure_aux_loss_sum = 0
+        if "basic_structure_predictions" in outputs:
+            if "basic_structure_aux_weight" not in new_carry.active_batch:
+                raise KeyError(
+                    "basic_structure_predictions require a per-example "
+                    "basic_structure_aux_weight"
+                )
+            structure_loss, diagnostics = basic_structure_loss(
+                outputs["basic_structure_predictions"],
+                new_carry.active_batch["inputs"],
+                labels,
+            )
+            local_batch_size = labels.shape[0]
+            structure_weight = new_carry.active_batch[
+                "basic_structure_aux_weight"
+            ].mean()
+            basic_structure_aux_loss_sum = (
+                structure_loss * structure_weight * local_batch_size
+            )
+            metrics.update(
+                {
+                    name: value * local_batch_size
+                    for name, value in diagnostics.items()
+                }
+            )
+            metrics["basic_structure_aux_weight"] = (
+                structure_weight.detach() * local_batch_size
+            )
+
+        router_aux_loss_sum, router_metrics = routed_layer_auxiliary(
+            outputs,
+            self.model.config,  # type: ignore[attr-defined]
+            labels.shape[0],
+        )
+        metrics.update(router_metrics)
+        router_supervision_loss_sum, router_supervision_metrics = (
+            routed_layer_supervision(
+                outputs,
+                new_carry.active_batch,
+                self.model.config,  # type: ignore[attr-defined]
+            )
+        )
+        metrics.update(router_supervision_metrics)
+
+        detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
+
+        return (
+            new_carry,
+            lm_loss
+            + 0.5 * (q_halt_loss + q_continue_loss)
+            + change_aux_loss_sum
+            + basic_structure_aux_loss_sum
+            + router_aux_loss_sum
+            + router_supervision_loss_sum,
+            metrics,
+            detached_outputs,
+            new_carry.is_halted.all(),
+        )

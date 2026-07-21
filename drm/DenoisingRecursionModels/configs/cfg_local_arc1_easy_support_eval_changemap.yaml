@@ -1,0 +1,7 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c4_changemap
+  - _self_
+
+change_map_aux_weight: 0.15
+change_map_aux_warmup_steps: 200

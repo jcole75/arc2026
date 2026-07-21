@@ -1,0 +1,4 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1024_c2_eval
+  - override arch: drm_support_w1024_c2_prefixmemory
+  - _self_

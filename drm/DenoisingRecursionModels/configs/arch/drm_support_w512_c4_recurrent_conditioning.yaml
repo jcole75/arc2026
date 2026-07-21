@@ -1,0 +1,6 @@
+# ID-free DRM with zero-initialized THINK/WRITE and recurrent-step signals.
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+recurrent_conditioning: true

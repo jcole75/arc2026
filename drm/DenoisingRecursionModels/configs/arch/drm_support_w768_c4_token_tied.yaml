@@ -1,0 +1,6 @@
+defaults:
+  - drm_support_w768_c4
+  - _self_
+
+# Share input, denoising-label, and output vocabulary matrices.
+token_weight_sharing: input_label_output

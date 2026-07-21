@@ -1,0 +1,7 @@
+# Width-1,024 recurrence interaction arm. This matches the existing
+# width-1,024 ID-free model and changes only the gradient recurrence window.
+defaults:
+  - drm_width_1024_support
+  - _self_
+
+L_cycles: 4

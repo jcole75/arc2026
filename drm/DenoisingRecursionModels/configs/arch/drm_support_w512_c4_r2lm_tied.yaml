@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w512_c4_r2lm_full
+  - _self_
+
+# The optional experts share one full block and specialize through
+# zero-initialized route embeddings and low-rank residual adapters.
+routed_expert_weight_sharing: true
+routed_adapter_rank: 32

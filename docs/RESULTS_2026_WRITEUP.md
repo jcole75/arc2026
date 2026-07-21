@@ -5440,6 +5440,44 @@ suite:
 | 1024 | 4 | **9.23%** | **14.10%** | **14.87%** | **17.18%** | **19.49%** | **20.26%** | 6.57h |
 | 1536 | 2 | **9.23%** | 11.54% | 12.56% | 12.56% | 14.10% | 14.87% | 7.59h |
 
+The aggregate above separates into the following two benchmark components.
+ARC 1.5 hard100 contains 100 tasks and is the more stable architecture-ranking
+signal in this suite:
+
+| Width | Gradient recurrences | ARC 1.5 pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512 | 2 | 1% | 1% | 3% | 3% | 4% | 4% |
+| 512 | 4 | 3% | 3% | 5% | 7% | 8% | 8% |
+| 512 | 6 | 2% | 4% | 5% | 5% | 9% | 10% |
+| 768 | 2 | 4% | 4% | 5% | 5% | 7% | 9% |
+| 768 | 4 | 10% | 14% | 16% | 17% | 21% | 24% |
+| 768 | 6 | 9% | 11% | 13% | 15% | 21% | 21% |
+| 1024 | 2 | 11% | 14% | 14% | 15% | 20% | 23% |
+| 1024 | 4 | **12%** | **18%** | **19%** | **21%** | **24%** | **25%** |
+| 1536 | 2 | **12%** | 15% | 16% | 16% | 18% | 19% |
+
+ARC2 holdout30 contains 30 tasks and 50 query outputs. The evaluator averages
+exact query scores within each task and then across tasks, so several changes
+appear in 1.11-point increments and represent very few held-out outputs:
+
+| Width | Gradient recurrences | ARC2 pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512 | 2 | 0% | 0% | 0% | 0% | 0% | 0% |
+| 512 | 4 | **1.11%** | **1.11%** | **1.11%** | 1.11% | 2.22% | 3.33% |
+| 512 | 6 | **1.11%** | **1.11%** | **1.11%** | 1.11% | 1.11% | 1.11% |
+| 768 | 2 | 0% | 0% | **1.11%** | 1.11% | 1.11% | 1.11% |
+| 768 | 4 | 0% | 0% | **1.11%** | 1.11% | 1.11% | 1.11% |
+| 768 | 6 | 0% | **1.11%** | **1.11%** | 1.11% | 1.11% | 1.11% |
+| 1024 | 2 | 0% | **1.11%** | **1.11%** | 1.11% | 1.11% | 1.11% |
+| 1024 | 4 | 0% | **1.11%** | **1.11%** | **4.44%** | **4.44%** | **4.44%** |
+| 1536 | 2 | 0% | 0% | **1.11%** | 1.11% | 1.11% | 1.11% |
+
+The 1,024×4 advantage is therefore not only an artifact of combining the two
+suites. It is the clear ARC 1.5 leader from pass@2 onward and also provides the
+best observed ARC2 deep-search coverage from pass@10 onward. ARC2 pass@1 is
+too sparse to rank the wider models: only the two width-512 recurrent arms
+score nonzero there, and each result is a single low-count effect.
+
 The complete `512/768 × 2/4/6` cells show a real width-by-recurrence
 interaction rather than independent additive gains. Moving from two to four
 recurrences gained 1.79 pass@2 points at width 512 but 7.69 points at width

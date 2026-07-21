@@ -1,0 +1,6 @@
+# Compute-efficient ID-free DRM width sweep arm.
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+L_cycles: 2

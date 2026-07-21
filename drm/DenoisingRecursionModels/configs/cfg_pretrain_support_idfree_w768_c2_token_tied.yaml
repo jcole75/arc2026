@@ -1,0 +1,7 @@
+defaults:
+  - cfg_pretrain_80_15_5
+  - override arch: drm_support_w768_c2_token_tied
+  - _self_
+
+support_context: true
+support_max_examples: 8
