@@ -269,3 +269,11 @@ external/TEMPO/
 
 tmp/
 wandb/
+
+# Local sub-projects, checkpoints, sqlite databases, and scratch outputs
+dashboard/
+drm/
+model_codet5small_*
+*.sqlite
+refine_test_output.png
+
