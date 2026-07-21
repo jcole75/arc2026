@@ -93,12 +93,13 @@ wandb_pretrain_env() {
   export WANDB_PROJECT="${WANDB_PROJECT:-arc2026-t5gemma}"
   export WANDB_RUN_GROUP="${WANDB_RUN_GROUP:-t5gemma2-1b-longmix-$STAMP}"
   export WANDB_GROUP="$WANDB_RUN_GROUP"
-  export WANDB_NAME="${WANDB_NAME:-t5gemma2-1b-longmix-pretrain-$STAMP}"
+  export WANDB_NAME="${LONG_PRETRAIN_WANDB_NAME:-${WANDB_NAME:-t5gemma2-1b-longmix-pretrain-$STAMP}}"
   export WANDB_RUN_NAME="$WANDB_NAME"
   if [[ -n "${LONG_PRETRAIN_WANDB_RUN_ID:-}" ]]; then
     export WANDB_RUN_ID="$LONG_PRETRAIN_WANDB_RUN_ID"
     export WANDB_RESUME="${WANDB_RESUME:-allow}"
   fi
+  export ARC_WANDB_USE_GLOBAL_STEP="${ARC_WANDB_USE_GLOBAL_STEP:-true}"
   export WANDB_JOB_TYPE=pretrain
   export WANDB_DIR="$RUN_ROOT/wandb"
   mkdir -p "$WANDB_DIR"
@@ -271,7 +272,7 @@ run_pretrain() {
   export T5GEMMA2_1B_COHORT_BATCHING="${LONG_PRETRAIN_COHORT_BATCHING:-true}"
   export T5GEMMA2_1B_COHORT_TASKS="${LONG_PRETRAIN_COHORT_TASKS:-4}"
   export T5GEMMA2_1B_EXAMPLES_PER_GROUP_PER_BATCH="${LONG_PRETRAIN_EXAMPLES_PER_GROUP_PER_BATCH:-2}"
-  export T5GEMMA2_1B_LEARNING_RATE="${LONG_PRETRAIN_LR:-5e-5}"
+  export T5GEMMA2_1B_LEARNING_RATE="${LONG_PRETRAIN_LR:-8e-6}"
   export T5GEMMA2_1B_WEIGHT_DECAY="${LONG_PRETRAIN_WEIGHT_DECAY:-0.01}"
   export T5GEMMA2_1B_WARMUP_RATIO="${LONG_PRETRAIN_WARMUP_RATIO:-0.03}"
   export T5GEMMA2_1B_LR_SCHEDULER_TYPE="${LONG_PRETRAIN_LR_SCHEDULER_TYPE:-linear}"
@@ -333,6 +334,10 @@ global_step_offset=$ARC_GLOBAL_STEP_OFFSET
 global_example_offset=$ARC_GLOBAL_EXAMPLE_OFFSET
 chunk_index=$ARC_PRETRAIN_CHUNK_INDEX
 total_chunks=$ARC_PRETRAIN_TOTAL_CHUNKS
+wandb_name=${WANDB_NAME:-}
+wandb_run_id=${WANDB_RUN_ID:-}
+wandb_run_group=${WANDB_RUN_GROUP:-}
+wandb_use_global_step=${ARC_WANDB_USE_GLOBAL_STEP:-}
 preserve_finetuned_model=$PRESERVE_FINETUNED_MODEL
 save_total_limit=$SAVE_TOTAL_LIMIT
 EOF

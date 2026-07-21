@@ -28,6 +28,8 @@ STOP_AFTER_CURRENT_FILE="$STATE_DIR/stop_after_current_chunk"
 RUN_CHUNK_EVALS="${RUN_CHUNK_EVALS:-false}"
 EVAL_EVERY_STEPS="${EVAL_EVERY_STEPS:-20000}"
 PRETRAIN_WANDB_RUN_ID="${LONG_PRETRAIN_WANDB_RUN_ID:-${RUN_ID}_pretrain}"
+PRETRAIN_WANDB_NAME="${LONG_PRETRAIN_WANDB_NAME:-${RUN_ID}_pretrain}"
+PRETRAIN_WANDB_GROUP="${LONG_PRETRAIN_WANDB_GROUP:-$RUN_ID}"
 
 cd "$ROOT_DIR"
 mkdir -p "$RUN_ROOT_BASE" "$MODEL_ROOT" "$STATE_DIR"
@@ -98,6 +100,9 @@ max_input_length=$MAX_INPUT_LENGTH
 base_pretrain_seed=$BASE_PRETRAIN_SEED
 pretrain_seed_stride=$PRETRAIN_SEED_STRIDE
 pretrain_wandb_run_id=$PRETRAIN_WANDB_RUN_ID
+pretrain_wandb_name=$PRETRAIN_WANDB_NAME
+pretrain_wandb_group=$PRETRAIN_WANDB_GROUP
+long_pretrain_lr=${LONG_PRETRAIN_LR:-8e-6}
 long_pretrain_snake_fraction=${LONG_PRETRAIN_SNAKE_FRACTION:-0.10}
 long_pretrain_use_swp=false
 run_chunk_evals=$RUN_CHUNK_EVALS
@@ -150,7 +155,11 @@ for ((chunk=completed_chunks + 1; chunk<=total_chunks; chunk++)); do
     this_examples=$remaining
   fi
   this_steps=$(( (this_examples + global_batch - 1) / global_batch ))
-  this_save_steps="${SAVE_STEPS:-$this_steps}"
+  if [[ -n "${SAVE_STEPS:-}" && "$SAVE_STEPS" =~ ^[0-9]+$ && "$SAVE_STEPS" -gt 0 ]]; then
+    this_save_steps="$SAVE_STEPS"
+  else
+    this_save_steps="$this_steps"
+  fi
   chunk_name="$(printf 'chunk_%04d' "$chunk")"
   chunk_run_root="$RUN_ROOT_BASE/$chunk_name"
   chunk_subdir="$RUN_ID/$chunk_name"
@@ -168,9 +177,15 @@ for ((chunk=completed_chunks + 1; chunk<=total_chunks; chunk++)); do
   PRETRAIN_SUBDIR="$chunk_subdir" \
   RUN_ROOT="$chunk_run_root" \
   STAMP="${STAMP}_${chunk_name}" \
-  WANDB_RUN_GROUP="${WANDB_RUN_GROUP:-$RUN_ID}" \
-  WANDB_NAME="${WANDB_NAME:-${RUN_ID}_pretrain}" \
+  WANDB_RUN_GROUP="$PRETRAIN_WANDB_GROUP" \
+  WANDB_GROUP="$PRETRAIN_WANDB_GROUP" \
+  WANDB_NAME="$PRETRAIN_WANDB_NAME" \
+  WANDB_RUN_NAME="$PRETRAIN_WANDB_NAME" \
+  WANDB_RUN_ID="$PRETRAIN_WANDB_RUN_ID" \
+  WANDB_RESUME="${WANDB_RESUME:-allow}" \
+  ARC_WANDB_USE_GLOBAL_STEP=true \
   LONG_PRETRAIN_WANDB_RUN_ID="$PRETRAIN_WANDB_RUN_ID" \
+  LONG_PRETRAIN_WANDB_NAME="$PRETRAIN_WANDB_NAME" \
   WAIT_SESSION=none \
   RUN_INITIAL_EVAL=false \
   RUN_CHECKPOINT_EVALS=false \
@@ -187,6 +202,7 @@ for ((chunk=completed_chunks + 1; chunk<=total_chunks; chunk++)); do
   LONG_PRETRAIN_GRAD_ACC="$GRAD_ACC" \
   LONG_PRETRAIN_NUM_PROCESSES="$NUM_PROCESSES" \
   LONG_PRETRAIN_MAX_INPUT_LENGTH="$MAX_INPUT_LENGTH" \
+  LONG_PRETRAIN_LR="${LONG_PRETRAIN_LR:-8e-6}" \
   LONG_PRETRAIN_WARMUP_RATIO="${LONG_PRETRAIN_WARMUP_RATIO:-0.03}" \
   LONG_PRETRAIN_LR_SCHEDULER_TYPE="${LONG_PRETRAIN_LR_SCHEDULER_TYPE:-linear}" \
   LONG_PRETRAIN_USE_SWP=false \

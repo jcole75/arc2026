@@ -397,6 +397,7 @@ def _remote_run_command(
     examples: int,
     batch_size: int,
     grad_acc: int,
+    learning_rate: float,
     save_steps: int,
     run_evals: bool,
     target_examples: int | None,
@@ -440,7 +441,7 @@ export LONG_PRETRAIN_MAX_INPUT_LENGTH=2048
 export LONG_EVAL_MAX_INPUT_LENGTH=2048
 export LONG_SAVE_STEPS={int(save_steps)}
 export LONG_PRETRAIN_EXAMPLES={int(examples)}
-export LONG_PRETRAIN_LR=${{LONG_PRETRAIN_LR:-5e-5}}
+export LONG_PRETRAIN_LR={learning_rate:g}
 export WANDB_PROJECT=${{WANDB_PROJECT:-arc2026-t5gemma}}
 {target_env}bash scripts/queue_t5gemma2_1b_longmix_pretrain_evals_20260621.sh
 ''')}
@@ -458,6 +459,7 @@ def cmd_start(args: argparse.Namespace) -> None:
         examples=args.examples,
         batch_size=args.batch_size,
         grad_acc=args.grad_acc,
+        learning_rate=args.learning_rate,
         save_steps=args.save_steps,
         run_evals=args.run_evals,
         target_examples=args.target_examples,
@@ -501,6 +503,7 @@ export NUM_PROCESSES=1
 export MAX_INPUT_LENGTH={int(args.max_input_length)}
 export SAVE_STEPS={int(args.save_steps) if args.save_steps else ""}
 export SAVE_TOTAL_LIMIT={int(args.save_total_limit)}
+export LONG_PRETRAIN_LR={float(args.learning_rate):g}
 export WANDB_PROJECT=${{WANDB_PROJECT:-arc2026-t5gemma}}
 bash scripts/run_t5gemma2_1b_longmix_chunked_pretrain.sh
 ''')}
@@ -615,6 +618,7 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--target-examples", type=int)
     start.add_argument("--batch-size", type=int, default=16)
     start.add_argument("--grad-acc", type=int, default=1)
+    start.add_argument("--learning-rate", type=float, default=8e-6)
     start.add_argument("--save-steps", type=int, default=100)
     start.add_argument("--run-evals", action="store_true")
     start.set_defaults(func=cmd_start)
@@ -632,6 +636,7 @@ def build_parser() -> argparse.ArgumentParser:
     chunked.add_argument("--chunk-index-offset", type=int, default=0)
     chunked.add_argument("--batch-size", type=int, default=8)
     chunked.add_argument("--grad-acc", type=int, default=1)
+    chunked.add_argument("--learning-rate", type=float, default=8e-6)
     chunked.add_argument("--max-input-length", type=int, default=2048)
     chunked.add_argument("--save-steps", type=int, default=0)
     chunked.add_argument("--save-total-limit", type=int, default=2)

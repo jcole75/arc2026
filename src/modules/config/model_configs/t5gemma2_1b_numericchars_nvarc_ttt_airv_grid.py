@@ -140,6 +140,10 @@ training_cfg["ttt_group_chunks_adjacent"] = _env_bool(
     bool(training_cfg.get("ttt_group_chunks_adjacent", False)),
 )
 training_cfg["self_ensemble_count"] = _env_int("SE", int(training_cfg.get("self_ensemble_count", 1) or 1))
+training_cfg["grouped_self_ensemble_per_group"] = _env_bool(
+    "T5GEMMA2_1B_GROUPED_SELF_ENSEMBLE_PER_GROUP",
+    bool(training_cfg.get("grouped_self_ensemble_per_group", False)),
+)
 training_cfg["train_batch_size"] = _env_int("T5GEMMA2_1B_TRAIN_BATCH_SIZE", int(training_cfg.get("train_batch_size", 2) or 2))
 training_cfg["per_device_train_batch_size"] = training_cfg["train_batch_size"]
 training_cfg["gradient_accumulation_steps"] = _env_int("T5GEMMA2_1B_GRADIENT_ACCUMULATION_STEPS", 1)
