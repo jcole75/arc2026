@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -58,6 +59,19 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
+def _env_json_dict(name: str) -> dict[str, Any] | None:
+    raw = os.environ.get(name, getattr(env_mod, "_ENV", {}).get(name))
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        return raw
+    try:
+        parsed = json.loads(str(raw))
+    except Exception:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 _CODET5_TRM_ENABLED = _env_bool("ARC_CODET5_TRM_ENABLED", False)
 _CODET5_REFINE_MODE = _env_str(
     "ARC_CODET5_REFINE_MODE",
@@ -111,6 +125,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "use_bf16": True,
         "use_fp16": False,
         "train_batch_size": 3 if not env_mod.USE_FLAX else 12,  # 5 for lora 3 for full fine-tuning
+        "seed": _env_optional_positive_int("CODET5_TRAINING_SEED"),
         # "_grid_zip_groups": [
         #     [
         #         "focal_gamma_start",
@@ -219,6 +234,21 @@ MODEL_CONFIG: dict[str, Any] = {
                 _env_float("NEXTLAT_MLP_HIDDEN_MULT", 2.0),
             ),
             "dropout": _env_float("CODET5_NEXTLAT_DROPOUT", _env_float("NEXTLAT_DROPOUT", 0.0)),
+        },
+        "difference_map": {
+            "enabled": _env_bool("CODET5_DIFFERENCE_MAP_ENABLED", False),
+            "loss_weight": _env_float("CODET5_DIFFERENCE_MAP_LOSS_WEIGHT", 0.2),
+            "positive_weight": _env_float("CODET5_DIFFERENCE_MAP_POSITIVE_WEIGHT", 1.0),
+            "head_dim": _env_int("CODET5_DIFFERENCE_MAP_HEAD_DIM", 128),
+            "dropout": _env_float("CODET5_DIFFERENCE_MAP_DROPOUT", 0.0),
+            "weight_sharing": False,
+        },
+        "grid_features": {
+            "enabled": _env_bool("CODET5_GRID_FEATURES_ENABLED", False),
+            "loss_weight": _env_float("CODET5_GRID_FEATURES_LOSS_WEIGHT", 0.2),
+            "head_dim": _env_int("CODET5_GRID_FEATURES_HEAD_DIM", 256),
+            "dropout": _env_float("CODET5_GRID_FEATURES_DROPOUT", 0.0),
+            "weight_sharing": False,
         },
         "lbr": {
             "enabled": _CODET5_LBR_ENABLED,
@@ -403,6 +433,26 @@ MODEL_CONFIG: dict[str, Any] = {
             "seed_from_decoder": True,  # Initialize TRM latent from baseline decoder hidden states.
             "seed_from_decoder_blend": 1.0,  # Blend baseline seed with TRM init (1.0 = full seed).
         },
+        "grid_features": {
+            "enabled": _env_bool("CODET5_GRID_FEATURES_ENABLED", False),
+            "rerank_enabled": _env_bool("CODET5_GRID_FEATURE_RERANK_ENABLED", False),
+            "dimension_mass": _env_float("CODET5_GRID_FEATURE_DIMENSION_MASS", 0.995),
+            "hard_dimensions": _env_bool("CODET5_GRID_FEATURE_HARD_DIMENSIONS", True),
+        },
+        # Preserve the redundant legacy target prefix (serialized size, H, W,
+        # first-seen colors) beside every candidate.  Capture is enabled by
+        # default; reranking/filtering remains opt-in so policies can be
+        # selected from held-out post-hoc sweeps.
+        "legacy_output_metadata": {
+            "enabled": _env_bool("CODET5_LEGACY_METADATA_ENABLED", True),
+            "capture_token_confidence": _env_bool(
+                "CODET5_LEGACY_METADATA_CAPTURE_TOKEN_CONFIDENCE",
+                False,
+            ),
+            "rerank_enabled": _env_bool("CODET5_LEGACY_METADATA_RERANK_ENABLED", False),
+            "hard_filter": _env_bool("CODET5_LEGACY_METADATA_HARD_FILTER", False),
+            "weights": _env_json_dict("CODET5_LEGACY_METADATA_WEIGHTS"),
+        },
         "dfs_min_prob": 0.17,
         "dfs_min_prob_greedy": 0.10,
         "dfs_max_expansions": 50,
@@ -468,6 +518,7 @@ MODEL_CONFIG: dict[str, Any] = {
                 "CODET5_CONSENSUS_POLICY",
                 _env_str("SIDECARRANK_POLICY", "sidecarrank_airv" if _SIDECARRANK_AIRV_ENABLED else "agreement_gate"),
             ).strip().lower(),
+            "primary_source": _env_str("CODET5_CONSENSUS_PRIMARY_SOURCE", "codet5").strip().lower(),
             "qwen_top_k": _env_int("CODET5_CONSENSUS_QWEN_TOP_K", 4),
             "codet5_top_k": _env_int("CODET5_CONSENSUS_CODET5_TOP_K", 16),
             "qwen_weight_mode": "rank",
@@ -477,6 +528,8 @@ MODEL_CONFIG: dict[str, Any] = {
             "min_group_size": _env_int("CODET5_CONSENSUS_MIN_GROUP_SIZE", 2),
             "sidecarrank_filter": _env_str("SIDECARRANK_FILTER", "symbolic"),
             "sidecarrank_mode": _env_str("SIDECARRANK_MODE", "symbolic_vote"),
+            "sidecarrank_weights": _env_json_dict("SIDECARRANK_WEIGHTS")
+            or _env_json_dict("CODET5_SIDECARRANK_WEIGHTS"),
             "sidecarrank_top_similarity_k": _env_int("SIDECARRANK_TOP_SIMILARITY_K", 16),
             "sidecarrank_feature_limit": _env_int("SIDECARRANK_FEATURE_LIMIT", 0),
             "verbose": _env_bool("CODET5_CONSENSUS_VERBOSE", True),

@@ -25,6 +25,9 @@ except Exception:
     from path_utils import clean_model_basename
 
 
+KNOWN_MODEL_SOURCES = {"qwen", "codet5", "t5gemma"}
+
+
 @dataclass
 class ConsensusCandidate:
     grid: list[list[int]]
@@ -38,6 +41,7 @@ class ConsensusCandidate:
     samples: list[dict[str, Any]] = field(default_factory=list)
     effective_votes: int = 0
     source_labels: set[str] = field(default_factory=set)
+    source_votes: Counter[str] = field(default_factory=Counter)
     metadata: list[dict[str, Any]] = field(default_factory=list)
     symbolic_rejected: bool = False
     q_rank_score: float = 0.0
@@ -117,7 +121,9 @@ def _infer_source(metadata: dict[str, Any] | None) -> str:
             parts.append(str(value).lower())
 
     text = " ".join(parts)
-    if "codet5" in text or "code-t5" in text or "t5" in text:
+    if "t5gemma" in text or "t5-gemma" in text or "t5_gemma" in text:
+        return "t5gemma"
+    if "codet5" in text or "code-t5" in text:
         return "codet5"
     if "qwen" in text or "nvarc" in text:
         return "qwen"
@@ -142,6 +148,7 @@ def _build_candidates(predictions: list[Any]) -> list[ConsensusCandidate]:
         cand.votes += 1
         source = _infer_source(metadata)
         cand.source_labels.add(source)
+        cand.source_votes[source] += 1
         if isinstance(metadata, dict):
             cand.metadata.append(copy.deepcopy(metadata))
             score = _coerce_float(metadata.get("selection_score"))
@@ -236,21 +243,25 @@ def _kgmon_score(samples: list[dict[str, Any]]) -> float:
 
 
 def _source_candidates(candidates: list[ConsensusCandidate], source: str) -> list[ConsensusCandidate]:
-    if source == "qwen":
-        explicit = [cand for cand in candidates if "qwen" in cand.source_labels and not cand.symbolic_rejected]
+    if source in KNOWN_MODEL_SOURCES:
+        explicit = [cand for cand in candidates if source in cand.source_labels and not cand.symbolic_rejected]
         if explicit:
             return explicit
-        if any(cand.source_labels & {"qwen", "codet5"} for cand in candidates):
-            return []
-        return list(candidates)
-    if source == "codet5":
-        explicit = [cand for cand in candidates if "codet5" in cand.source_labels and not cand.symbolic_rejected]
-        if explicit:
-            return explicit
-        if any(cand.source_labels & {"qwen", "codet5"} for cand in candidates):
+        if any(cand.source_labels & KNOWN_MODEL_SOURCES for cand in candidates):
             return []
         return list(candidates)
     return list(candidates)
+
+
+def _ranked_source_votes(candidates: list[ConsensusCandidate], source: str) -> list[ConsensusCandidate]:
+    return sorted(
+        _source_candidates(candidates, source),
+        key=lambda cand: (
+            -int(cand.source_votes.get(source, 0)),
+            -_candidate_score(cand, source),
+            cand.first_seen,
+        ),
+    )
 
 
 def _assign_rank_scores(candidates: list[ConsensusCandidate]) -> None:
@@ -530,8 +541,15 @@ def _sidecarrank_weights(settings: dict[str, Any]) -> dict[str, float]:
     weights = {"vote_rank_pct": -1.0}
     if mode in {"feature_vote", "shape_vote"}:
         weights["shape_vote_share"] = 0.5
+    elif mode in {"shape_area", "shape_area_vote"}:
+        weights["shape_vote_share"] = 0.25
+        weights["area_vote_share"] = 0.25
     elif mode in {"shape_color", "shape_color_vote"}:
         weights["shape_color_vote_share"] = 0.5
+    elif mode in {"shape_area_sim", "shape_area_vote_sim"}:
+        weights["shape_vote_share"] = 0.25
+        weights["area_vote_share"] = 0.25
+        weights["topk_same_shape_weighted_sim"] = 0.5
     elif mode in {"shape_color_sim", "feature_vote_sim"}:
         weights["shape_color_vote_share"] = 0.75
         weights["topk_same_shape_weighted_sim"] = 0.5
@@ -648,6 +666,39 @@ def synthesize_consensus_attempts(
     policy = str(settings.get("policy", "agreement_gate") or "agreement_gate").strip().lower()
     if policy in {"sidecarrank_airv", "sidecarrank-airv", "sidecarrank"}:
         return _synthesize_sidecarrank_attempts(candidates, settings, policy=policy)
+
+    if policy in {
+        "crossmodel_t5gemma_slot2",
+        "crossmodel-t5gemma-slot2",
+        "codet5_t5gemma_slot2",
+    }:
+        primary_source = str(settings.get("primary_source", "codet5") or "codet5").strip().lower()
+        if primary_source not in KNOWN_MODEL_SOURCES:
+            primary_source = "codet5"
+        primary_ranked = _ranked_source_votes(candidates, primary_source)
+        t5gemma_ranked = _ranked_source_votes(candidates, "t5gemma")
+        slot1_grid = copy.deepcopy(primary_ranked[0].grid if primary_ranked else default_attempts[0])
+        slot2_candidate = next((cand for cand in t5gemma_ranked if cand.grid != slot1_grid), None)
+        ranked_grids = _dedupe_grids(
+            [slot1_grid]
+            + ([copy.deepcopy(slot2_candidate.grid)] if slot2_candidate is not None else [])
+            + [copy.deepcopy(cand.grid) for cand in primary_ranked[1:]]
+            + [copy.deepcopy(cand.grid) for cand in t5gemma_ranked]
+            + default_attempts
+        )
+        return ranked_grids, {
+            "enabled": True,
+            "policy": policy,
+            "candidate_count": len(candidates),
+            "primary_source": primary_source,
+            "primary_candidate_count": len(primary_ranked),
+            "t5gemma_candidate_count": len(t5gemma_ranked),
+            "source_counts": dict(
+                Counter(label for cand in candidates for label in (cand.source_labels or {"unknown"}))
+            ),
+            "slot1_source": primary_source if primary_ranked else "fallback",
+            "slot2_source": "t5gemma" if slot2_candidate is not None else "fallback",
+        }
 
     qwen_ranked = _ranked_source(candidates, "qwen")
     codet5_ranked = _ranked_source(candidates, "codet5")

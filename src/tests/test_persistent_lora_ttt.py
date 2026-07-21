@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import importlib.metadata
+import sys
 from types import SimpleNamespace
 
 from modules import pipeline_orchestrator as po
 from modules import distributed_executor as de
 from modules.distributed_executor import _training_worker_argv
 from modules.lora_training_worker import _clear_peft_runtime_state
+from modules.peft_compat import disable_incompatible_torchao_for_peft
 
 
 def _mc(settings: dict) -> po.ModelContext:
@@ -221,6 +224,20 @@ def test_ttt_oom_batch_backoff_can_be_disabled(monkeypatch):
     assert retry_args is None
 
 
+def test_grouped_self_ensemble_schedule_can_repeat_each_group():
+    groups = [["a"], ["b"], ["c"]]
+
+    legacy_schedule = po._prepare_task_group_schedule(groups, 2)
+    repeated_schedule = po._prepare_task_group_schedule(
+        groups,
+        2,
+        repeat_groups_per_self_ensemble=True,
+    )
+
+    assert legacy_schedule == [0, 1, 2]
+    assert repeated_schedule == [0, 1, 2, 0, 1, 2]
+
+
 def test_persistent_lora_session_excludes_reserved_gpu(monkeypatch):
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     monkeypatch.setattr(de, "torch", SimpleNamespace(cuda=SimpleNamespace(device_count=lambda: 4)))
@@ -282,6 +299,53 @@ def test_parallel_persistent_lora_gate_accepts_independent_grouped_lora(monkeypa
     assert parallel_ok is True
     assert "worker" in parallel_reason
     assert devices == ["0", "1", "2"]
+
+
+def test_parallel_persistent_lora_gate_accepts_grouped_self_ensemble(monkeypatch):
+    monkeypatch.setattr(po.config, "USE_FLAX", False)
+    monkeypatch.setattr(
+        po,
+        "torch",
+        SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: True, device_count=lambda: 4)),
+    )
+    settings = {
+        "general": {
+            "airv_enabled": True,
+            "fast_backend": "transformers",
+            "use_notebook_runner": False,
+        },
+        "training": {
+            "task_group_size": 1,
+            "num_processes": 1,
+            "save_adapter_only": True,
+            "lora": {"enabled": True},
+        },
+    }
+    mc = _mc(settings)
+    mc.self_ensemble_runs = 2
+    mc.ensemble = {"reuse_finetuned_base_between_groups": False, "iterative_ensemble_mode": False}
+    groups = [["a"], ["b"]]
+    schedule = po._prepare_task_group_schedule(
+        groups,
+        mc.self_ensemble_runs,
+        repeat_groups_per_self_ensemble=True,
+    )
+    run_plans = [(groups[idx], True) for idx in schedule]
+
+    ok, reason = po._should_use_persistent_lora_ttt(mc)
+    parallel_ok, parallel_reason, devices = po._should_use_parallel_persistent_lora_ttt(
+        mc,
+        model_task_groups=groups,
+        run_plans=run_plans,
+        persistent_lora_ok=ok,
+        persistent_lora_reason=reason,
+        use_distinct_runs=False,
+    )
+
+    assert parallel_ok is True
+    assert "worker" in parallel_reason
+    assert devices == ["0", "1", "2", "3"]
+    assert run_plans == [(["a"], True), (["b"], True), (["a"], True), (["b"], True)]
 
 
 def test_parallel_persistent_lora_gate_rejects_finetuned_reuse(monkeypatch):
@@ -396,3 +460,24 @@ def test_clear_peft_runtime_state_removes_unloaded_adapter_bookkeeping():
     assert not hasattr(model, "active_adapter")
     assert not hasattr(model, "active_adapters")
     assert not hasattr(model, "base_model_prepare_inputs_for_generation")
+
+
+def test_disable_incompatible_torchao_for_peft_patches_dispatcher(monkeypatch):
+    import peft.import_utils as peft_import_utils  # type: ignore
+
+    def _raise_incompatible():
+        raise ImportError("Found an incompatible version of torchao. Found version 0.10.0")
+
+    fake_lora_torchao = SimpleNamespace(is_torchao_available=_raise_incompatible)
+
+    monkeypatch.setattr(peft_import_utils, "is_torchao_available", _raise_incompatible)
+    monkeypatch.setitem(sys.modules, "peft.tuners.lora.torchao", fake_lora_torchao)
+    monkeypatch.setattr(
+        importlib.metadata,
+        "version",
+        lambda name: "0.10.0" if name == "torchao" else "0.0.0",
+    )
+
+    assert disable_incompatible_torchao_for_peft() is True
+    assert peft_import_utils.is_torchao_available() is False
+    assert fake_lora_torchao.is_torchao_available() is False

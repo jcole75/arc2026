@@ -123,6 +123,21 @@ try:
         token_poly_focal_loss as _token_poly_focal_loss,
     )
     from .nextlat import NextLatDynamics, nextlat_seq2seq_loss
+    from .difference_map import (
+        DIFFERENCE_MAP_LABELS_COLUMN,
+        DIFFERENCE_MAP_TARGETS_COLUMN,
+        DifferenceMapHead,
+        attach_difference_map_head,
+        save_difference_map_head,
+        token_aligned_difference_labels,
+    )
+    from .grid_features import (
+        GRID_FEATURE_COLUMNS,
+        GridFeatureHead,
+        attach_grid_feature_head,
+        grid_feature_loss,
+        save_grid_feature_head,
+    )
     from .generation.lbr import (
         LBRRouter,
         LBRSettings,
@@ -178,6 +193,19 @@ except Exception:
     _nextlat = import_module(f"{package_name}.nextlat")
     NextLatDynamics = _nextlat.NextLatDynamics
     nextlat_seq2seq_loss = _nextlat.nextlat_seq2seq_loss
+    _difference_map = import_module(f"{package_name}.difference_map")
+    DIFFERENCE_MAP_LABELS_COLUMN = _difference_map.DIFFERENCE_MAP_LABELS_COLUMN
+    DIFFERENCE_MAP_TARGETS_COLUMN = _difference_map.DIFFERENCE_MAP_TARGETS_COLUMN
+    DifferenceMapHead = _difference_map.DifferenceMapHead
+    attach_difference_map_head = _difference_map.attach_difference_map_head
+    save_difference_map_head = _difference_map.save_difference_map_head
+    token_aligned_difference_labels = _difference_map.token_aligned_difference_labels
+    _grid_features = import_module(f"{package_name}.grid_features")
+    GRID_FEATURE_COLUMNS = _grid_features.GRID_FEATURE_COLUMNS
+    GridFeatureHead = _grid_features.GridFeatureHead
+    attach_grid_feature_head = _grid_features.attach_grid_feature_head
+    grid_feature_loss = _grid_features.grid_feature_loss
+    save_grid_feature_head = _grid_features.save_grid_feature_head
     _lbr = import_module(f"{package_name}.generation.lbr")
     LBRRouter = _lbr.LBRRouter
     LBRSettings = _lbr.LBRSettings
@@ -1463,6 +1491,17 @@ class EnhancedSeq2SeqTrainer(
         nextlat_use_kl=False,
         nextlat_lambda_kl=0.0,
         nextlat_kl_temperature=1.0,
+        difference_map_enabled=False,
+        difference_map_loss_weight=0.2,
+        difference_map_positive_weight=1.0,
+        difference_map_head_dim=128,
+        difference_map_dropout=0.0,
+        difference_map_checkpoint_path: str | None = None,
+        grid_features_enabled=False,
+        grid_features_loss_weight=0.2,
+        grid_features_head_dim=256,
+        grid_features_dropout=0.0,
+        grid_features_checkpoint_path: str | None = None,
         lbr_enabled=False,
         lbr_settings=None,
         lbr_router_lr: float | None = None,
@@ -1518,6 +1557,44 @@ class EnhancedSeq2SeqTrainer(
         self.nextlat_use_kl = bool(nextlat_use_kl)
         self.nextlat_lambda_kl = float(nextlat_lambda_kl)
         self.nextlat_kl_temperature = float(nextlat_kl_temperature or 1.0)
+        self.difference_map_enabled = bool(difference_map_enabled)
+        self.difference_map_loss_weight = max(0.0, float(difference_map_loss_weight))
+        self.difference_map_positive_weight = max(0.0, float(difference_map_positive_weight))
+        self.difference_map_head_dim = max(1, int(difference_map_head_dim or 128))
+        self.difference_map_dropout = max(0.0, float(difference_map_dropout))
+        if self.difference_map_enabled:
+            base_for_difference_map = getattr(self.model, "module", self.model)
+            loaded = attach_difference_map_head(
+                base_for_difference_map,
+                head_dim=self.difference_map_head_dim,
+                dropout=self.difference_map_dropout,
+                checkpoint_path=difference_map_checkpoint_path,
+            )
+            print(
+                "[DifferenceMap] Enabled independent decoder head "
+                f"(hidden={loaded.hidden_size}, head_dim={loaded.head_dim}, "
+                f"loss_weight={self.difference_map_loss_weight}, "
+                f"positive_weight={self.difference_map_positive_weight}, weight_sharing=False).",
+                flush=True,
+            )
+        self.grid_features_enabled = bool(grid_features_enabled)
+        self.grid_features_loss_weight = max(0.0, float(grid_features_loss_weight))
+        self.grid_features_head_dim = max(1, int(grid_features_head_dim or 256))
+        self.grid_features_dropout = max(0.0, float(grid_features_dropout))
+        if self.grid_features_enabled:
+            base_for_grid_features = getattr(self.model, "module", self.model)
+            loaded = attach_grid_feature_head(
+                base_for_grid_features,
+                head_dim=self.grid_features_head_dim,
+                dropout=self.grid_features_dropout,
+                checkpoint_path=grid_features_checkpoint_path,
+            )
+            print(
+                "[GridFeatures] Enabled encoder-pooled auxiliary head "
+                f"(hidden={loaded.hidden_size}, head_dim={loaded.head_dim}, "
+                f"loss_weight={self.grid_features_loss_weight}, weight_sharing=False).",
+                flush=True,
+            )
         self.lbr_enabled = bool(lbr_enabled)
         self.lbr_settings = lbr_settings
         self.lbr_router_lr = float(lbr_router_lr) if lbr_router_lr is not None else None
@@ -1550,6 +1627,8 @@ class EnhancedSeq2SeqTrainer(
         self._reset_runtime_stats()
         self._reset_mixup_stats()
         self._reset_nextlat_stats()
+        self._reset_difference_map_stats()
+        self._reset_grid_features_stats()
 
     def get_train_dataloader(self):
         if not self.ttt_grouped_batching and not self.ttt_cohort_batching:
@@ -1742,6 +1821,144 @@ class EnhancedSeq2SeqTrainer(
         logs["nextlat_lambda_kl"] = float(getattr(self, "nextlat_lambda_kl", 0.0) or 0.0)
         self._reset_nextlat_stats()
         return logs
+
+    def _reset_difference_map_stats(self) -> None:
+        self._difference_map_stats = {
+            "batches": 0,
+            "cells": 0,
+            "positive_cells": 0,
+            "loss_sum": 0.0,
+        }
+
+    def _augment_logs_with_difference_map_stats(self, logs: dict[str, Any]) -> dict[str, Any]:
+        stats = getattr(self, "_difference_map_stats", None)
+        if not isinstance(stats, dict) or int(stats.get("batches", 0) or 0) <= 0:
+            return logs
+        batches = max(1, int(stats.get("batches", 0) or 0))
+        cells = int(stats.get("cells", 0) or 0)
+        logs = dict(logs)
+        logs["difference_map_loss"] = float(stats.get("loss_sum", 0.0) or 0.0) / batches
+        logs["difference_map_cells"] = cells
+        if cells > 0:
+            logs["difference_map_positive_frac"] = int(stats.get("positive_cells", 0) or 0) / cells
+        self._reset_difference_map_stats()
+        return logs
+
+    def _difference_map_loss(self, base_model, outputs, inputs) -> torch.Tensor | None:
+        loss_weight = float(getattr(self, "difference_map_loss_weight", 0.0) or 0.0)
+        if not bool(getattr(self, "difference_map_enabled", False)) or loss_weight <= 0.0:
+            return None
+        labels = inputs.get(DIFFERENCE_MAP_LABELS_COLUMN)
+        hidden_states = getattr(outputs, "decoder_hidden_states", None)
+        head = getattr(base_model, "difference_map_head", None)
+        if labels is None or not hidden_states or not isinstance(head, DifferenceMapHead):
+            return None
+        hidden = hidden_states[-1]
+        if labels.shape[:2] != hidden.shape[:2]:
+            raise ValueError(
+                "Difference-map labels must align with decoder hidden states: "
+                f"labels={tuple(labels.shape)} hidden={tuple(hidden.shape)}"
+            )
+        valid = labels.ne(-100)
+        valid_count = int(valid.sum().item())
+        if valid_count <= 0:
+            return None
+        logits = head(hidden)
+        targets = labels.masked_fill(~valid, 0).to(dtype=torch.float32)
+        selected_logits = logits[valid].to(dtype=torch.float32)
+        selected_targets = targets[valid]
+        positive_weight = torch.tensor(
+            float(getattr(self, "difference_map_positive_weight", 1.0) or 0.0),
+            device=selected_logits.device,
+            dtype=selected_logits.dtype,
+        )
+        loss = F.binary_cross_entropy_with_logits(
+            selected_logits,
+            selected_targets,
+            pos_weight=positive_weight,
+        )
+        if not torch.isfinite(loss):
+            raise FloatingPointError("Non-finite difference-map auxiliary loss.")
+        if base_model.training:
+            stats = getattr(self, "_difference_map_stats", None)
+            if not isinstance(stats, dict):
+                self._reset_difference_map_stats()
+                stats = self._difference_map_stats
+            stats["batches"] = int(stats.get("batches", 0)) + 1
+            stats["cells"] = int(stats.get("cells", 0)) + valid_count
+            stats["positive_cells"] = int(stats.get("positive_cells", 0)) + int(selected_targets.sum().item())
+            stats["loss_sum"] = float(stats.get("loss_sum", 0.0)) + float(loss.detach().item())
+        return loss
+
+    def _reset_grid_features_stats(self) -> None:
+        self._grid_features_stats = {
+            "batches": 0,
+            "loss_sum": 0.0,
+            "family_loss_sum": {},
+        }
+
+    def _augment_logs_with_grid_features_stats(self, logs: dict[str, Any]) -> dict[str, Any]:
+        stats = getattr(self, "_grid_features_stats", None)
+        if not isinstance(stats, dict) or int(stats.get("batches", 0) or 0) <= 0:
+            return logs
+        batches = max(1, int(stats.get("batches", 0) or 0))
+        logs = dict(logs)
+        logs["grid_features_loss"] = float(stats.get("loss_sum", 0.0) or 0.0) / batches
+        family_losses = stats.get("family_loss_sum") or {}
+        if isinstance(family_losses, dict):
+            for family, value in family_losses.items():
+                logs[f"grid_features_{family}_loss"] = float(value or 0.0) / batches
+        self._reset_grid_features_stats()
+        return logs
+
+    def _grid_features_loss(self, base_model, outputs, inputs) -> torch.Tensor | None:
+        loss_weight = float(getattr(self, "grid_features_loss_weight", 0.0) or 0.0)
+        if not bool(getattr(self, "grid_features_enabled", False)) or loss_weight <= 0.0:
+            return None
+        head = getattr(base_model, "grid_feature_head", None)
+        if not isinstance(head, GridFeatureHead):
+            return None
+        hidden = getattr(outputs, "encoder_last_hidden_state", None)
+        if hidden is None:
+            encoder_hidden_states = getattr(outputs, "encoder_hidden_states", None)
+            if encoder_hidden_states:
+                hidden = encoder_hidden_states[-1]
+        if hidden is None:
+            return None
+        targets = {column: inputs.get(column) for column in GRID_FEATURE_COLUMNS if column in inputs}
+        if not targets:
+            return None
+        raw_outputs = head(hidden, attention_mask=inputs.get("attention_mask"))
+        result = grid_feature_loss(raw_outputs, targets, return_breakdown=True)
+        if result is None:
+            return None
+        loss, family_losses = result
+        if not torch.isfinite(loss):
+            raise FloatingPointError("Non-finite grid-feature auxiliary loss.")
+        if base_model.training:
+            stats = getattr(self, "_grid_features_stats", None)
+            if not isinstance(stats, dict):
+                self._reset_grid_features_stats()
+                stats = self._grid_features_stats
+            stats["batches"] = int(stats.get("batches", 0)) + 1
+            stats["loss_sum"] = float(stats.get("loss_sum", 0.0)) + float(loss.detach().item())
+            family_sum = stats.setdefault("family_loss_sum", {})
+            for family, family_loss in family_losses.items():
+                family_sum[family] = float(family_sum.get(family, 0.0)) + float(family_loss.detach().item())
+        return loss
+
+    def _add_difference_map_loss(self, base_model, inputs, outputs, base_loss, return_outputs):
+        difference_loss = self._difference_map_loss(base_model, outputs, inputs)
+        grid_features_loss = self._grid_features_loss(base_model, outputs, inputs)
+        loss = base_loss
+        if difference_loss is not None:
+            loss = loss + float(getattr(self, "difference_map_loss_weight", 0.0) or 0.0) * difference_loss
+        if grid_features_loss is not None:
+            loss = loss + float(getattr(self, "grid_features_loss_weight", 0.0) or 0.0) * grid_features_loss
+        if return_outputs:
+            outputs.loss = loss
+            return (loss, outputs)
+        return loss
 
     def _maybe_latent_mixup_loss(self, model, base_model, inputs, return_outputs):
         if not getattr(self, "latent_mixup_enabled", False):
@@ -2059,6 +2276,12 @@ class EnhancedSeq2SeqTrainer(
             + float(self.nextlat_lambda_h) * nextlat.h_loss
             + float(self.nextlat_lambda_kl) * nextlat.kl_loss
         )
+        difference_loss = self._difference_map_loss(base_model, out, inputs)
+        if difference_loss is not None:
+            loss = loss + float(getattr(self, "difference_map_loss_weight", 0.0) or 0.0) * difference_loss
+        grid_features_loss = self._grid_features_loss(base_model, out, inputs)
+        if grid_features_loss is not None:
+            loss = loss + float(getattr(self, "grid_features_loss_weight", 0.0) or 0.0) * grid_features_loss
         if model.training:
             with suppress(Exception):
                 self._record_nextlat_stats(nextlat.h_loss, nextlat.kl_loss, nextlat.valid_transitions)
@@ -2070,10 +2293,18 @@ class EnhancedSeq2SeqTrainer(
     def _compute_standard_loss(self, model, base_model, inputs, return_outputs):
         keep = self._prepare_seq2seq_keep_inputs(base_model, inputs)
         labels = keep.get("labels")
-        out = model(**{k: v for k, v in keep.items() if k != "labels"})
+        out = model(
+            **{k: v for k, v in keep.items() if k != "labels"},
+            output_hidden_states=bool(
+                getattr(self, "difference_map_enabled", False)
+                or getattr(self, "grid_features_enabled", False)
+            ),
+            return_dict=True,
+        )
         if labels is None:
             return super().compute_loss(model, keep, return_outputs)
-        return self._compute_seq2seq_loss_from_outputs(model, inputs, out, labels, return_outputs)
+        base_loss = self._compute_seq2seq_loss_from_outputs(model, inputs, out, labels, return_outputs=False)
+        return self._add_difference_map_loss(base_model, inputs, out, base_loss, return_outputs)
 
     def _maybe_lbr_router_loss(self, base_model, inputs) -> torch.Tensor | None:
         if not getattr(self, "lbr_enabled", False):
@@ -2217,6 +2448,8 @@ class EnhancedSeq2SeqTrainer(
         L = _augment_logs_with_global_progress(L, self.state)
         L = self._augment_logs_with_mixup_stats(L)
         L = self._augment_logs_with_nextlat_stats(L)
+        L = self._augment_logs_with_difference_map_stats(L)
+        L = self._augment_logs_with_grid_features_stats(L)
         last_top2 = getattr(self, "last_top2_score", None)
         if last_top2 is not None:
             L.setdefault("prev_top2_score", float(last_top2))
@@ -3279,6 +3512,10 @@ def _load_model_and_tokenizer(args, model_id: str):
             from peft import PeftModel  # type: ignore
             from peft.utils.other import _set_trainable  # type: ignore
             try:
+                from .peft_compat import disable_incompatible_torchao_for_peft
+            except Exception:  # pragma: no cover - script mode fallback
+                from peft_compat import disable_incompatible_torchao_for_peft  # type: ignore
+            try:
                 from .t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model
             except Exception:  # pragma: no cover - script mode fallback
                 from t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model  # type: ignore
@@ -3286,6 +3523,7 @@ def _load_model_and_tokenizer(args, model_id: str):
             is_trainable = bool(getattr(args, "use_lora", False))
             requested_modules_to_save = _normalize_lora_list(getattr(args, "lora_modules_to_save", None)) or []
             _ensure_prepare_inputs_for_generation_compat(model)
+            disable_incompatible_torchao_for_peft()
             with suppress_hf_progress_bars(), t5gemma2_lora_adapter_namespace_for_model(
                 model,
                 adapter_path,
@@ -4245,12 +4483,96 @@ def _encode_text_as_single_character_tokens(tokenizer, text: str, *, add_eos: bo
     return token_ids
 
 
+_GRID_FEATURE_BOOL_COLUMNS = {
+    "palette_present",
+    "same_size",
+    "change_mask",
+    "change_mask_valid",
+    "aligned_edits_available",
+    "valid_rows",
+    "valid_columns",
+    "symmetry_available",
+}
+_GRID_FEATURE_FLOAT_COLUMNS = {
+    "color_mass",
+    "transition_matrix",
+    "row_color_mass",
+    "column_color_mass",
+    "top_component_area_fraction",
+    "symmetry_error",
+}
+
+
+class DataCollatorForSeq2SeqWithDifferenceMap:
+    """Pad diff-map and fixed-shape grid-feature targets with seq2seq labels."""
+
+    def __init__(self, base_collator, tokenizer, *, include_grid_features: bool = False):
+        self.base_collator = base_collator
+        self.tokenizer = tokenizer
+        self.include_grid_features = bool(include_grid_features)
+
+    def __call__(self, features):
+        copied = [dict(feature) for feature in features]
+        difference_rows = [
+            list(feature.pop(DIFFERENCE_MAP_LABELS_COLUMN, []) or [])
+            for feature in copied
+        ]
+        grid_rows: dict[str, list[Any]] = {}
+        if self.include_grid_features:
+            for column in GRID_FEATURE_COLUMNS:
+                if any(column in feature for feature in copied):
+                    grid_rows[column] = [feature.pop(column, None) for feature in copied]
+        batch = self.base_collator(copied)
+        labels = batch.get("labels")
+        if labels is not None:
+            padded = torch.full_like(labels, -100)
+            left_padding = str(getattr(self.tokenizer, "padding_side", "right") or "right").lower() == "left"
+            for row_idx, row in enumerate(difference_rows):
+                values = torch.as_tensor(row, dtype=labels.dtype, device=labels.device)
+                length = min(int(values.numel()), int(labels.size(1)))
+                if length <= 0:
+                    continue
+                if left_padding:
+                    padded[row_idx, -length:] = values[-length:]
+                else:
+                    padded[row_idx, :length] = values[:length]
+            batch[DIFFERENCE_MAP_LABELS_COLUMN] = padded
+        for column, rows in grid_rows.items():
+            if any(row is None for row in rows):
+                continue
+            dtype = (
+                torch.bool
+                if column in _GRID_FEATURE_BOOL_COLUMNS
+                else torch.float32
+                if column in _GRID_FEATURE_FLOAT_COLUMNS
+                else torch.long
+            )
+            batch[column] = torch.as_tensor(rows, dtype=dtype, device=labels.device if labels is not None else None)
+        return batch
+
+
+class DataCollatorForSeq2SeqWithGridFeatures(DataCollatorForSeq2SeqWithDifferenceMap):
+    """Named alias for callers enabling the grid-feature auxiliary task."""
+
+    def __init__(self, base_collator, tokenizer):
+        super().__init__(base_collator, tokenizer, include_grid_features=True)
+
+
 def _prep_seq2seq(args, tokenizer, label_tokenizer):
     skip_filter = bool(getattr(args, "skip_preprocess_token_filtering", False))
     max_tgt = max(1, int(getattr(args, "max_target_length", 0) or 0))
 
     def fn(ex):
         inp, tgt = ex["prompt"], ex["correct_answer"]
+        difference_enabled = bool(getattr(args, "difference_map_enabled", False))
+        grid_features_enabled = bool(getattr(args, "grid_features_enabled", False))
+        raw_difference_labels = list(ex.get(DIFFERENCE_MAP_LABELS_COLUMN, [[] for _ in tgt]))
+        raw_difference_targets = list(ex.get(DIFFERENCE_MAP_TARGETS_COLUMN, [[] for _ in tgt]))
+        raw_grid_features = {
+            column: list(ex.get(column, []))
+            for column in GRID_FEATURE_COLUMNS
+            if column in ex
+        }
         force_char_targets = bool(getattr(args, "force_single_char_targets", False))
         # optional length filtering (late)
         if args.enable_token_filtering and not skip_filter:
@@ -4270,6 +4592,12 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
                 return {"input_ids": [], "attention_mask": [], "labels": [], "is_refine": []}
             inp = [x for x, m in zip(inp, L, strict=False) if m]
             tgt = [x for x, m in zip(tgt, L, strict=False) if m]
+            raw_difference_labels = [x for x, m in zip(raw_difference_labels, L, strict=False) if m]
+            raw_difference_targets = [x for x, m in zip(raw_difference_targets, L, strict=False) if m]
+            raw_grid_features = {
+                column: [x for x, m in zip(values, L, strict=False) if m]
+                for column, values in raw_grid_features.items()
+            }
         model_in = tokenizer(inp, max_length=args.max_input_length, truncation=True, padding=False)
         flags = compute_refine_flags(inp)
         # Legacy helper comment retained for downstream tests/tools: with tokenizer.as_target_tokenizer()
@@ -4292,6 +4620,28 @@ def _prep_seq2seq(args, tokenizer, label_tokenizer):
             for row in lbl_ids
         ]  # Use -100 for proper loss computation
         model_in["labels"] = labels
+        if difference_enabled:
+            model_in[DIFFERENCE_MAP_LABELS_COLUMN] = [
+                token_aligned_difference_labels(
+                    label_tokenizer,
+                    target,
+                    row_ids,
+                    target_values,
+                    difference_values,
+                    max_length=max_tgt,
+                )
+                for target, row_ids, target_values, difference_values in zip(
+                    tgt,
+                    lbl_ids,
+                    raw_difference_targets,
+                    raw_difference_labels,
+                    strict=False,
+                )
+            ]
+        if grid_features_enabled:
+            for column, values in raw_grid_features.items():
+                if len(values) == len(tgt):
+                    model_in[column] = values
         model_in["is_refine"] = flags
         return model_in
 
@@ -5619,6 +5969,128 @@ class CSVLoggingCallback(TrainerCallback):
             print(f"JSON step log warn: {e}", flush=True)
 
 
+class GlobalStepWandbCallback(TrainerCallback):
+    """Log chunked training metrics to one W&B run using cumulative steps."""
+
+    def __init__(self, *, run_name: str | None):
+        self.run_name = run_name
+        self._wandb = None
+        self._initialized = False
+
+    @staticmethod
+    def _is_world_process_zero(state: Any) -> bool:
+        return bool(getattr(state, "is_world_process_zero", True))
+
+    @staticmethod
+    def _coerce(value: Any) -> Any:
+        if value is None or isinstance(value, (int, float, bool)):
+            return value
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return value
+            try:
+                as_float = float(stripped)
+                if math.isfinite(as_float):
+                    return as_float
+            except Exception:
+                return value
+            return value
+        if isinstance(value, (list, tuple)):
+            return [GlobalStepWandbCallback._coerce(v) for v in value]
+        if isinstance(value, dict):
+            return {str(k): GlobalStepWandbCallback._coerce(v) for k, v in value.items()}
+        try:
+            return float(value)
+        except Exception:
+            return str(value)
+
+    @staticmethod
+    def _global_step(logs: dict[str, Any] | None, state: Any) -> int:
+        if logs and logs.get("pretrain/global_step") is not None:
+            try:
+                return int(float(logs["pretrain/global_step"]))
+            except Exception:
+                pass
+        step_offset = int(_env_int("ARC_GLOBAL_STEP_OFFSET", 0) or 0)
+        local_step = int(getattr(state, "global_step", 0) or 0)
+        return step_offset + local_step
+
+    def _init_wandb(self, args: Any, state: Any) -> None:
+        if self._initialized or not self._is_world_process_zero(state):
+            return
+        self._initialized = True
+        try:
+            import wandb
+
+            self._wandb = wandb
+            project = os.environ.get("WANDB_PROJECT") or "arc2026"
+            group = os.environ.get("WANDB_GROUP") or os.environ.get("WANDB_RUN_GROUP") or None
+            run_id = os.environ.get("WANDB_RUN_ID") or None
+            resume = os.environ.get("WANDB_RESUME") or ("allow" if run_id else None)
+            run_dir = os.environ.get("WANDB_DIR") or None
+            job_type = os.environ.get("WANDB_JOB_TYPE") or "train"
+            name = self.run_name or os.environ.get("WANDB_NAME") or os.environ.get("WANDB_RUN_NAME") or None
+            wandb.init(
+                project=project,
+                name=name,
+                group=group,
+                id=run_id,
+                resume=resume,
+                dir=run_dir,
+                job_type=job_type,
+                config={
+                    "output_dir": str(getattr(args, "output_dir", "")),
+                    "global_step_offset": int(_env_int("ARC_GLOBAL_STEP_OFFSET", 0) or 0),
+                    "global_example_offset": int(_env_int("ARC_GLOBAL_EXAMPLE_OFFSET", 0) or 0),
+                    "pretrain_chunk_index": int(_env_int("ARC_PRETRAIN_CHUNK_INDEX", 0) or 0),
+                    "pretrain_total_chunks": int(_env_int("ARC_PRETRAIN_TOTAL_CHUNKS", 0) or 0),
+                },
+            )
+            try:
+                wandb.define_metric("pretrain/global_step")
+                wandb.define_metric("*", step_metric="pretrain/global_step")
+            except Exception:
+                pass
+            print(
+                "W&B cumulative-step logging enabled: "
+                f"project={project} run_name={name or '<wandb-default>'} "
+                f"run_id={run_id or '<wandb-default>'} resume={resume or '<unset>'}",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"W&B cumulative-step logging disabled after init error: {e}", flush=True)
+            self._wandb = None
+
+    def on_train_begin(self, args, state, control, **kwargs):  # type: ignore[override]
+        self._init_wandb(args, state)
+
+    def on_log(self, args, state, control, logs=None, **kwargs):  # type: ignore[override]
+        if not logs or not self._is_world_process_zero(state):
+            return
+        self._init_wandb(args, state)
+        if self._wandb is None:
+            return
+        global_step = self._global_step(logs, state)
+        payload = {str(k): self._coerce(v) for k, v in logs.items()}
+        payload["pretrain/global_step"] = global_step
+        payload.setdefault("pretrain/local_step", int(getattr(state, "global_step", 0) or 0))
+        try:
+            self._wandb.log(payload, step=global_step)
+        except Exception as e:
+            print(f"W&B cumulative-step log warn: {e}", flush=True)
+
+    def on_train_end(self, args, state, control, **kwargs):  # type: ignore[override]
+        if self._wandb is None or not self._is_world_process_zero(state):
+            return
+        try:
+            self._wandb.finish()
+        except Exception:
+            pass
+        finally:
+            self._wandb = None
+
+
 class StdoutMetricsCallback(TrainerCallback):
     """Emit one-line training stats to stdout for log tailing.
 
@@ -5824,6 +6296,15 @@ def main():
     p.add_argument("--nextlat_kl_temperature", type=float, default=1.0)
     p.add_argument("--nextlat_mlp_hidden_mult", type=float, default=2.0)
     p.add_argument("--nextlat_dropout", type=float, default=0.0)
+    p.add_argument("--difference_map_enabled", action="store_true")
+    p.add_argument("--difference_map_loss_weight", type=float, default=0.2)
+    p.add_argument("--difference_map_positive_weight", type=float, default=1.0)
+    p.add_argument("--difference_map_head_dim", type=int, default=128)
+    p.add_argument("--difference_map_dropout", type=float, default=0.0)
+    p.add_argument("--grid_features_enabled", action="store_true")
+    p.add_argument("--grid_features_loss_weight", type=float, default=0.2)
+    p.add_argument("--grid_features_head_dim", type=int, default=256)
+    p.add_argument("--grid_features_dropout", type=float, default=0.0)
     p.add_argument("--lbr_enabled", action="store_true")
     p.add_argument("--lbr_depth", type=int, default=1)
     p.add_argument("--lbr_width", type=int, default=3)
@@ -6141,7 +6622,19 @@ def main():
         else:
             preprocess = _prep_seq2seq(args, tokenizer, label_tokenizer)
         _print_train_sample_preview(train_ds, preprocess, args, tokenizer, label_tokenizer)
-        rm_cols = [c for c in ("prompt", "correct_answer", "chosen", "rejected") if c in train_ds.column_names]
+        rm_cols = [
+            c
+            for c in (
+                "prompt",
+                "correct_answer",
+                "chosen",
+                "rejected",
+                DIFFERENCE_MAP_LABELS_COLUMN,
+                DIFFERENCE_MAP_TARGETS_COLUMN,
+                *GRID_FEATURE_COLUMNS,
+            )
+            if c in train_ds.column_names
+        ]
         map_kwargs: dict[str, object] = {"batched": True, "remove_columns": rm_cols}
         preprocess_workers = getattr(args, "preprocessing_num_workers", None)
         try:
@@ -6215,12 +6708,23 @@ def main():
             except Exception:
                 pass
         else:
-            collator = DataCollatorForSeq2Seq(
+            base_seq2seq_collator = DataCollatorForSeq2Seq(
                 tokenizer=tokenizer,
                 model=model,
                 label_pad_token_id=-100,
                 pad_to_multiple_of=8 if (bf16_ok or fp16_ok) else None,
                 return_tensors="pt",
+            )
+            difference_enabled = bool(getattr(args, "difference_map_enabled", False))
+            grid_features_enabled = bool(getattr(args, "grid_features_enabled", False))
+            collator = (
+                DataCollatorForSeq2SeqWithDifferenceMap(
+                    base_seq2seq_collator,
+                    tokenizer,
+                    include_grid_features=grid_features_enabled,
+                )
+                if difference_enabled or grid_features_enabled
+                else base_seq2seq_collator
             )
 
         trm_active_train = (
@@ -6388,6 +6892,9 @@ def main():
             or os.environ.get("ARC_RUN_NAME")
             or None
         )
+        wandb_use_global_step = wandb_enabled and str(
+            os.environ.get("ARC_WANDB_USE_GLOBAL_STEP", "")
+        ).strip().lower() in ("1", "true", "yes", "on")
         if wandb_enabled:
             os.environ["WANDB_DISABLED"] = "false"
             os.environ.setdefault("WANDB_MODE", "online")
@@ -6396,7 +6903,8 @@ def main():
                 "W&B logging enabled: "
                 f"project={os.environ.get('WANDB_PROJECT')} "
                 f"mode={os.environ.get('WANDB_MODE')} "
-                f"run_name={wandb_run_name or '<trainer-default>'}",
+                f"run_name={wandb_run_name or '<trainer-default>'} "
+                f"global_step_callback={wandb_use_global_step}",
                 flush=True,
             )
         targs = dict(
@@ -6426,7 +6934,7 @@ def main():
             load_best_model_at_end=(args.eval_strategy != "no" and args.save_strategy != "no"),
             metric_for_best_model="eval_loss",
             greater_is_better=False,
-            report_to=["wandb"] if wandb_enabled else "none",
+            report_to=["wandb"] if wandb_enabled and not wandb_use_global_step else "none",
             run_name=wandb_run_name,
             seed=args.seed,
             data_seed=args.seed,
@@ -6830,6 +7338,17 @@ def main():
                     nextlat_use_kl=args.nextlat_use_kl,
                     nextlat_lambda_kl=args.nextlat_lambda_kl,
                     nextlat_kl_temperature=args.nextlat_kl_temperature,
+                    difference_map_enabled=args.difference_map_enabled,
+                    difference_map_loss_weight=args.difference_map_loss_weight,
+                    difference_map_positive_weight=args.difference_map_positive_weight,
+                    difference_map_head_dim=args.difference_map_head_dim,
+                    difference_map_dropout=args.difference_map_dropout,
+                    difference_map_checkpoint_path=args.model_path,
+                    grid_features_enabled=args.grid_features_enabled,
+                    grid_features_loss_weight=args.grid_features_loss_weight,
+                    grid_features_head_dim=args.grid_features_head_dim,
+                    grid_features_dropout=args.grid_features_dropout,
+                    grid_features_checkpoint_path=args.model_path,
                     lbr_enabled=bool(getattr(args, "lbr_enabled", False)),
                     lbr_settings=getattr(args, "lbr_settings", None),
                     lbr_router_lr=(
@@ -6879,6 +7398,9 @@ def main():
                 trainer.last_top2_score = float(args.last_top2_score)
             except Exception:
                 trainer.last_top2_score = None
+
+        if wandb_use_global_step:
+            trainer.add_callback(GlobalStepWandbCallback(run_name=wandb_run_name))
 
         # Seeds + logging callback
         torch.manual_seed(args.seed)
@@ -7050,6 +7572,22 @@ def main():
                 lbr_router_detached_for_hf_save = True
             except Exception as detach_err:
                 print(f"LBR router detach before HF save warn: {detach_err}", flush=True)
+        difference_map_head_for_sidecar = getattr(base_model_for_lbr_save, "difference_map_head", None)
+        difference_map_head_detached_for_hf_save = False
+        if isinstance(difference_map_head_for_sidecar, DifferenceMapHead):
+            try:
+                delattr(base_model_for_lbr_save, "difference_map_head")
+                difference_map_head_detached_for_hf_save = True
+            except Exception as detach_err:
+                print(f"Difference-map head detach before HF save warn: {detach_err}", flush=True)
+        grid_feature_head_for_sidecar = getattr(base_model_for_lbr_save, "grid_feature_head", None)
+        grid_feature_head_detached_for_hf_save = False
+        if isinstance(grid_feature_head_for_sidecar, GridFeatureHead):
+            try:
+                delattr(base_model_for_lbr_save, "grid_feature_head")
+                grid_feature_head_detached_for_hf_save = True
+            except Exception as detach_err:
+                print(f"Grid-feature head detach before HF save warn: {detach_err}", flush=True)
         try:
             trainer.save_model()
         finally:
@@ -7058,6 +7596,16 @@ def main():
                     setattr(base_model_for_lbr_save, "lbr_router", lbr_router_for_sidecar)
                 except Exception as attach_err:
                     print(f"LBR router restore after HF save warn: {attach_err}", flush=True)
+            if difference_map_head_detached_for_hf_save:
+                try:
+                    setattr(base_model_for_lbr_save, "difference_map_head", difference_map_head_for_sidecar)
+                except Exception as attach_err:
+                    print(f"Difference-map head restore after HF save warn: {attach_err}", flush=True)
+            if grid_feature_head_detached_for_hf_save:
+                try:
+                    setattr(base_model_for_lbr_save, "grid_feature_head", grid_feature_head_for_sidecar)
+                except Exception as attach_err:
+                    print(f"Grid-feature head restore after HF save warn: {attach_err}", flush=True)
         if getattr(trainer, "is_world_process_zero", lambda: True)():
             tokenizer.save_pretrained(args.reload_path)
             print("Tokenizer saved.", flush=True)
@@ -7088,6 +7636,22 @@ def main():
                         print(f"LBR router saved to {lbr_path}", flush=True)
                 except Exception as lbr_err:
                     print(f"LBR router save warn: {lbr_err}", flush=True)
+            difference_map_head = getattr(base_model, "difference_map_head", None)
+            if isinstance(difference_map_head, DifferenceMapHead):
+                try:
+                    difference_map_path = save_difference_map_head(args.reload_path, base_model)
+                    if difference_map_path:
+                        print(f"Difference-map head saved to {difference_map_path}", flush=True)
+                except Exception as difference_map_err:
+                    print(f"Difference-map head save warn: {difference_map_err}", flush=True)
+            grid_feature_head = getattr(base_model, "grid_feature_head", None)
+            if isinstance(grid_feature_head, GridFeatureHead):
+                try:
+                    grid_feature_path = save_grid_feature_head(args.reload_path, base_model)
+                    if grid_feature_path:
+                        print(f"Grid-feature head saved to {grid_feature_path}", flush=True)
+                except Exception as grid_feature_err:
+                    print(f"Grid-feature head save warn: {grid_feature_err}", flush=True)
         # cleanup checkpoints if not preserving
         try:
             from . import config as _cfg

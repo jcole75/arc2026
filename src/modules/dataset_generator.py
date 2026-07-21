@@ -46,6 +46,8 @@ from transformers import AutoTokenizer
 from . import config
 from .augmentation_framework import get_n_augs_flexible
 from .config import SYMBOL_ENCODING, debug_print, verbose_print
+from .difference_map import build_difference_map_metadata
+from .grid_features import GRID_FEATURE_COLUMNS, build_grid_feature_metadata
 from .hf_compat import configure_tokenizer_context_limits
 from .grid_utils import (
     grid_to_nvarc_string,
@@ -1188,6 +1190,7 @@ def _build_nvarc_notebook_ttt_items(
                     {
                         "prompt": formatted_prompt,
                         "target": target_str,
+                        "target_grid": transformed_target,
                         "task_key": task_key,
                         "prompt_task": working_task,
                         "augmentation": {
@@ -1922,6 +1925,7 @@ def make_datasets(
                                 {
                                     "prompt": prompt_formatted,
                                     "target": target_str,
+                                    "target_grid": held_out_example["output"],
                                     "task_key": task_key,
                                     "prompt_task": prompt_gen_task_dict,
                                     "augmentation": aug_info_cleaned,
@@ -2491,7 +2495,12 @@ def make_datasets(
     return ttt_items, inference_data_dict, augmentation_stats
 
 
-def prep_ttt_dataset(ttt_items: list[dict], test_size: float):
+def prep_ttt_dataset(
+    ttt_items: list[dict],
+    test_size: float,
+    *,
+    include_grid_features: bool | None = None,
+):
     """Converts TTT items to HuggingFace datasets."""
     # Import Dataset locally to avoid JAX initialization at module level
     from datasets import Dataset
@@ -2501,12 +2510,42 @@ def prep_ttt_dataset(ttt_items: list[dict], test_size: float):
         empty_dataset = Dataset.from_dict(empty_ds_dict)
         return empty_dataset, empty_dataset
 
+    # Keep the large fixed-shape auxiliary columns opt-in for production
+    # training, while allowing direct callers/tests to request the canonical
+    # targets without rebuilding them themselves.
+    if include_grid_features is None:
+        include_grid_features = True
+
     # Handle both old tuple format and new dict format for backward compatibility
     if ttt_items and isinstance(ttt_items[0], dict):
         dataset_dict = {
             "prompt": [item["prompt"] for item in ttt_items],
             "correct_answer": [item["target"] for item in ttt_items],
         }
+        difference_metadata = []
+        feature_metadata = []
+        for item in ttt_items:
+            prompt_task = item.get("prompt_task") if isinstance(item, dict) else None
+            tests = prompt_task.get("test", []) if isinstance(prompt_task, dict) else []
+            query_input = tests[-1].get("input") if tests and isinstance(tests[-1], dict) else None
+            difference_metadata.append(
+                build_difference_map_metadata(query_input, item.get("target_grid"))
+            )
+            if include_grid_features:
+                try:
+                    feature_metadata.append(build_grid_feature_metadata(query_input, item.get("target_grid")))
+                except (TypeError, ValueError):
+                    feature_metadata.append(None)
+        if any(metadata["difference_map_labels"] for metadata in difference_metadata):
+            dataset_dict["difference_map_labels"] = [
+                metadata["difference_map_labels"] for metadata in difference_metadata
+            ]
+            dataset_dict["difference_map_target_values"] = [
+                metadata["difference_map_target_values"] for metadata in difference_metadata
+            ]
+        if include_grid_features and feature_metadata and all(metadata is not None for metadata in feature_metadata):
+            for column in sorted(GRID_FEATURE_COLUMNS):
+                dataset_dict[column] = [metadata[column] for metadata in feature_metadata]
         if any("task_key" in item for item in ttt_items):
             dataset_dict["task_key"] = [item.get("task_key", "") for item in ttt_items]
         if any("augmentation" in item for item in ttt_items):

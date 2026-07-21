@@ -202,6 +202,8 @@ def puzzle_to_records(puzzle: dict[str, Any]) -> list[Record]:
             {
                 "prompt": prompt,
                 "correct_answer": target,
+                "input_grid": test_example["input"],
+                "output_grid": target_grid,
                 "task_id": task_id,
                 "test_index": idx,
             }

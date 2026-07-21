@@ -537,7 +537,13 @@ def _sample_text_partition(
         answer = row.get("correct_answer")
         if prompt is None or answer is None:
             continue
-        rows.append({"prompt": str(prompt), "correct_answer": str(answer)})
+        record = {"prompt": str(prompt), "correct_answer": str(answer)}
+        for grid_key in ("input_grid", "output_grid", "target_grid"):
+            if row.get(grid_key) is not None:
+                record[grid_key] = row[grid_key]
+        if isinstance(row.get("metadata"), dict):
+            record["metadata"] = row["metadata"]
+        rows.append(record)
         if len(rows) >= count:
             break
     if len(rows) < count:
@@ -738,6 +744,8 @@ class ArcJsonFormatter:
             record = {
                 "prompt": prompt,
                 "correct_answer": target,
+                "input_grid": test_example["input"],
+                "output_grid": target_grid,
                 "ttt_group_key": self._group_key(task, variant),
                 "metadata": {
                     "source": "arc_json",

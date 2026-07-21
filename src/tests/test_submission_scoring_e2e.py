@@ -373,3 +373,73 @@ def test_consensus_submission_preserves_multi_test_item_rows(tmp_path):
     beta_items = [row for row in scored["item_results"] if row["task_id"] == "beta"]
     assert len(beta_items) == 2
     assert [row["top2_score"] for row in beta_items] == [1.0, 1.0]
+
+
+def test_consensus_uses_actual_task_keys_when_test_indices_are_non_contiguous():
+    """Consensus must not re-key rows as cid_0..n-1; that misaligns non-zero-start indices."""
+
+    def pred(grid, source, score, samples=1):
+        return {
+            "final_decoded_grid": grid,
+            "candidate_metadata": {
+                "model_basename": source,
+                "selection_score": score,
+                "samples": [{} for _ in range(samples)],
+            },
+        }
+
+    # Simulate load_data skipping an invalid first test: keys start at 1.
+    predictions = {
+        "cid_1": [
+            pred([[1]], "qwen", 10.0),
+            pred([[8]], "qwen", 9.0),
+        ],
+        "cid_2": [
+            pred([[2]], "qwen", 10.0),
+            pred([[7]], "codet5", 3.0, samples=3),
+        ],
+    }
+    all_task_keys = ["cid_1", "cid_2"]
+
+    baseline = make_submission(predictions, all_task_keys, output_path="")
+    submission, metadata = make_submission_with_consensus(
+        predictions,
+        all_task_keys,
+        output_path=None,
+        consensus_settings={
+            "policy": "agreement_gate",
+            "verbose": False,
+            "score_if_solutions_available": False,
+        },
+        all_task_data={},
+    )
+
+    assert baseline["cid"][0]["attempt_1"] == [[1]]
+    assert baseline["cid"][1]["attempt_1"] == [[2]]
+    # Row 1 must keep cid_2 predictions, not be overwritten by cid_1.
+    assert submission["cid"][0]["attempt_1"] == [[1]]
+    assert submission["cid"][1]["attempt_1"] == [[2]]
+    assert submission["cid"][1]["attempt_2"] != submission["cid"][0]["attempt_1"]
+    assert "cid_1" in metadata
+    assert "cid_2" in metadata
+
+
+def test_submission_accepts_single_cell_zero_as_valid_prediction(tmp_path):
+    """A true 1x1 zero answer must enter the vote pool (not be treated as a parse fallback)."""
+    predictions = {
+        "alpha_0": [[[0]], [[0]], [[1]]],
+    }
+    all_task_keys = ["alpha_0"]
+    submission_path = tmp_path / "zero_answer_submission.json"
+
+    submission, metadata = make_submission_with_vote_metadata(
+        predictions,
+        all_task_keys,
+        str(submission_path),
+    )
+
+    assert submission["alpha"][0]["attempt_1"] == [[0]]
+    assert submission["alpha"][0]["attempt_2"] == [[1]]
+    assert metadata["alpha_0"]["total_predictions"] == 3
+    assert metadata["alpha_0"]["vote_counts"][str([[0]])] == 2
+    assert metadata["alpha_0"]["vote_counts"][str([[1]])] == 1

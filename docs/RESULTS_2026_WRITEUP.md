@@ -986,6 +986,118 @@ training regime or NextLat weight rather than a pure scoring-side failure. A
 focused hard10 implicit grid is being used next to separate per-task training
 amount from NextLat settings.
 
+CodeT5-small Local Branch Routing check, 2026-07-05 to 2026-07-06:
+
+- Implementation surface: `src/modules/generation/lbr.py`,
+  `src/modules/config/model_configs/codet5_small.py`, and the LBR hooks in
+  `src/modules/training_worker.py`.
+- LBR settings for the main runs: local branch depth `L=1`, width `K=3`,
+  learned router, router dim `128`, `4` heads, router LR `1e-4`,
+  route strategy `sample`, top-p `0.95`, inference temperature `1.0`,
+  `SE=1`, no model averaging.
+- Hard11 lineage note: the hard11 LBR run started from
+  `model_fine_tuned_lbr20k_cacheprobe`, which was the hard10 LBR checkpoint and
+  therefore carried both hard10-adapted CodeT5 weights and a hard10-trained LBR
+  router sidecar. The hard11 no-LBR baseline used the same start checkpoint for
+  the base CodeT5 weights but disabled LBR, so the router sidecar was ignored.
+  This makes the hard11 table a matched LBR-vs-no-LBR comparison from the same
+  hard10-adapted base, not an isolation of router-only transfer from hard10.
+  Do not cite this row as the desired hard10-router transfer result; that
+  requires base CodeT5-small weights plus only the hard10 router sidecar.
+- Corrected hard11 router-transfer queue: LBR starts from
+  `model_codet5small_base_plus_hard10_lbr_router_20260706_213138`, which copies
+  `/kaggle/input/codet5_small` and only adds the hard10 router sidecar from
+  `model_fine_tuned_lbr20k_cacheprobe`. The matching no-LBR baseline starts
+  directly from `/kaggle/input/codet5_small`.
+- Matched hard11 tasks:
+  `task_8, task_15, task_17, task_27, task_28, task_32, task_35, task_37,
+  task_38, task_41, task_49`.
+- Main reports:
+  - `test_reports/lbr_hard10_group5000_eval_baseline_20260705_212852_20260705_213052.json`
+  - `test_reports/lbr_hard10_group5000_eval_lbr_20260705_212852_20260705_213955.json`
+  - `test_reports/lbr_hard10_group20000_10000_eval_lbr_cached_20260705_221652_20260705_225653.json`
+  - `test_reports/lbr_hard10_nolbr_fullbaseline_20000_10000_rerun_20260706_120020_20260706_120051.json`
+  - `test_reports/lbr_hard11_lbrtrained_continue_20000_10000_20260706_125421_20260706_130751.json`
+  - `test_reports/codet5_hard11_nolbr_baseline_20000_10000_20260706_201439_20260706_201518.json`
+  - `test_reports/lbr_hard11_basecodet5_hard10router_20000_10000_20260706_213138_20260706_213337.json`
+  - `test_reports/codet5_hard11_basecodet5_nolbr_baseline_20000_10000_20260706_213138_20260707_000210.json`
+  - `test_reports/lbr_hard11_basecodet5_hard11router_20000_10000_20260707_143251_20260707_144006.json`
+  - `test_reports/lbr_arc2_holdout30_allitems_basecodet5_hard11repeatrouter_20000_10000_20260707_193854_20260707_212626.json`
+  - `test_reports/lbr_hard11_basecodet5_arc2router_20000_10000_20260708_055658_20260708_055811.json`
+
+| Slice / budget | Mode | Top1 | Top2 | Top-Max | Pixel@1 | Pixel@2 | Runtime |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| hard10 smoke | no LBR | 0/10 | 0/10 | 0/10 | 0.437 | 0.452 | 6.0m |
+| hard10 smoke | LBR | 0/10 | 0/10 | 0/10 | 0.352 | 0.382 | 23.4m |
+| hard10, 5k TTT | no LBR | 5/10 | 6/10 | 8/10 | 0.963 | 0.968 | 6.0m |
+| hard10, 5k TTT | LBR | 3/10 | 4/10 | 8/10 | 0.928 | 0.949 | 29.6m |
+| hard10, 20k TTT / 10k AIRV | no LBR | 8/10 | 8/10 | 10/10 | 0.992 | 0.993 | 39.6m |
+| hard10, 20k TTT / 10k AIRV | LBR | 7/10 | 8/10 | 10/10 | 0.976 | 0.980 | 94.3m |
+| hard11, 20k TTT / 10k AIRV, hard10-adapted base | no LBR | 0/11 | 1/11 | 4/11 | 0.629 | 0.700 | 46.9m |
+| hard11, 20k TTT / 10k AIRV, hard10-adapted base | LBR, hard10-trained router continued | 2/11 | 3/11 | 6/11 | 0.731 | 0.785 | 135.8m |
+| hard11, 20k TTT / 10k AIRV, base CodeT5 | no LBR | 1/11 | 1/11 | 5/11 | 0.663 | 0.684 | 47.5m |
+| hard11, 20k TTT / 10k AIRV, base CodeT5 | LBR, hard10 router only | 1/11 | 2/11 | 6/11 | 0.715 | 0.769 | 148.5m |
+| hard11, 20k TTT / 10k AIRV, base CodeT5 | LBR, hard11-repeat router only | 0/11 | 1/11 | 6/11 | 0.639 | 0.690 | 138.8m |
+| hard11, 20k TTT / 10k AIRV, base CodeT5 | LBR, ARC2-trained router only | 1/11 | 2/11 | 6/11 | 0.665 | 0.765 | 132.7m |
+
+Interpretation: LBR is not a hard10 win at the tested settings. On the larger
+hard10 run it matched Top2 and Top-Max but lost one Top1 solve and had lower
+pixel accuracy while taking about `2.4x` as long. The hard11 follow-up shows a
+positive LBR-vs-no-LBR result under a hard10-adapted base: Top1 improved from
+`0/11` to `2/11`, Top2 from `1/11` to `3/11`, Top-Max from `4/11` to `6/11`,
+and Pixel@2 from `0.700` to `0.785`, at about `2.9x` the runtime. That row is
+not a router-only transfer test because the base CodeT5 weights were also
+continued from hard10. The corrected base-CodeT5 comparison isolates the
+hard10-trained router sidecar: Top1 stayed tied at `1/11`, Top2 improved from
+`1/11` to `2/11`, Top-Max from `5/11` to `6/11`, and Pixel@2 from `0.684` to
+`0.769`, at about `3.1x` the runtime. This is a modest positive router-transfer
+signal, not the larger effect implied by the invalid hard10-adapted-base row.
+Repeating hard11 with the router from that corrected hard11 run did not improve
+the result: Top1 fell to `0/11`, Top2 fell to `1/11`, Top-Max stayed `6/11`,
+and Pixel@2 fell to `0.690`. Taking that router through ARC2 holdout30 and then
+returning to hard11 restored the earlier rank-level result (`1/11` Top1,
+`2/11` Top2, `6/11` Top-Max), but Pixel@2 stayed below the original hard10-router
+transfer run (`0.765` versus `0.769`).
+
+Hard11 solved-set detail:
+
+Hard10-adapted base:
+
+- No-LBR Top2: `task_8`.
+- LBR Top2: `task_8, task_15, task_28`.
+- No-LBR Top-Max: `task_8, task_27, task_28, task_37`.
+- LBR Top-Max: `task_8, task_15, task_27, task_28, task_37, task_49`.
+
+Corrected base-CodeT5 router-transfer comparison:
+
+- No-LBR Top2: `task_8`.
+- LBR Top2: `task_15, task_28`.
+- No-LBR Top-Max: `task_8, task_27, task_28, task_37, task_49`.
+- LBR Top-Max: `task_8, task_15, task_27, task_28, task_37, task_49`.
+
+Hard11-repeat router on base CodeT5:
+
+- LBR Top2: `task_28`.
+- LBR Top-Max: `task_8, task_15, task_27, task_28, task_37, task_49`.
+
+ARC2-trained router back on hard11, base CodeT5:
+
+- LBR Top2: `task_15, task_28`.
+- LBR Top-Max: `task_8, task_15, task_27, task_28, task_37, task_49`.
+
+ARC2 holdout30 router-only follow-up was not a matched LBR-vs-baseline result.
+It used the hard10-then-hard11 trained router, froze non-LBR parameters during
+TTT, and the first pass scored `0/30` Top2 before an unwanted active-task
+continuation pass was stopped. It should not be used as evidence without a
+matched no-LBR ARC2 baseline and a single-pass run guard.
+
+Corrected ARC2 holdout30 all-items run, 2026-07-07: base CodeT5-small plus the
+hard11-repeat router, `20k` total TTT rows, `10k` AIRV prompts, `SE=1`, and
+`GROUP_SIZE=50` so all 50 itemized test keys were trained/evaluated in one
+group. It scored `1/30` Top1 and Top2 challenge-points (`1/50` item), `2.833/30`
+Top-Max challenge-points (`4/50` items), Pixel@1 `0.762`, and Pixel@2 `0.795`.
+Top1/Top2 solved `7666fa5d`; Top-Max solved `7666fa5d` and `53fb4810`.
+
 Compared with Giotto LongT5, the CodeT5-small Giotto decode pool has similar
 or slightly better availability (`74` top-max versus `72`) but still worse
 promotion into the first two answers (`63` top2 after sidecar rerank versus
@@ -3516,28 +3628,65 @@ leave-one-out had only one remaining support pair so the packer could not
 change TTT prompts, while AIRV had two support pairs and applied the packer to
 all 50 inference augmentations.
 
-Current ARC2 holdout30 checkpoint evals use `ttt=500`, `airv=50`, 2048 input
+Most ARC2 holdout30 checkpoint evals use `ttt=500`, `airv=50`, 2048 input
 context, left truncation, batch 1 / grad accumulation 2 for TTT, and generation
-batch 50. Scores below are the report's challenge-score fractions, not integer
-task counts. Pixel accuracy is the report's best-pixel accuracy at the selected
-top-1/top-2 candidates. The table keeps notable reruns and path variants. The
-chart/CSV artifacts below use the latest completed run per checkpoint. The
-`787,500` row is a smaller-budget `TTT=128` rerun and is not directly
-same-budget-comparable with the default `TTT=500` rows.
+batch 50. Later rows include explicit TTT-budget repeats (`TTT128`, `TTT190`,
+and `TTT256`). Scores below are the report's challenge-score fractions, not
+integer task counts. Pixel accuracy is the report's best-pixel accuracy at the
+selected top-1/top-2 candidates. The table keeps notable reruns and path
+variants.
 
-Chart artifacts generated on 2026-06-28 and refreshed through `chunk_0063` /
-`787,500` pretraining steps on 2026-06-30:
+Chart artifacts were regenerated on 2026-07-16 from the documented checkpoint
+table plus successful checkpoint reports, covering valid checkpoint rows
+through `chunk_0142` / `1,775,000` pretraining steps. Failed or incomplete
+chunks, including the partial chunk 140 eval, are excluded. Vertical indicators
+mark the training changes recorded in `docs/training_changes.sqlite`, including
+learning-rate changes, support packing, SWP/snake changes, and the chunk 130
+R16/A32 to R64/A128 adapter expansion with optimizer reset.
 
 - Parsed latest-run CSV:
-  `docs/t5gemma2_longmix_arc2_holdout30_checkpoint_evals_20260628.csv`
+  `docs/t5gemma2_longmix_arc2_holdout30_checkpoint_evals_20260716.csv`
 - Exact-score curve:
-  `docs/images/t5gemma2_longmix_arc2_holdout30_scores_20260628.png`
-- Eval-loss / pixel-accuracy curve:
-  `docs/images/t5gemma2_longmix_arc2_holdout30_loss_pixel_20260628.png`
+  `docs/images/t5gemma2_longmix_arc2_holdout30_scores_20260716.png`
+- Pixel-accuracy / chunk-train-loss curve:
+  `docs/images/t5gemma2_longmix_arc2_holdout30_loss_pixel_20260716.png`
 
-![T5Gemma2 long-mix ARC2 holdout30 exact-score curve](images/t5gemma2_longmix_arc2_holdout30_scores_20260628.png)
+![T5Gemma2 long-mix ARC2 holdout30 exact-score curve](images/t5gemma2_longmix_arc2_holdout30_scores_20260716.png)
 
-![T5Gemma2 long-mix ARC2 holdout30 eval-loss and pixel-accuracy curve](images/t5gemma2_longmix_arc2_holdout30_loss_pixel_20260628.png)
+![T5Gemma2 long-mix ARC2 holdout30 pixel-accuracy and chunk-train-loss curve](images/t5gemma2_longmix_arc2_holdout30_loss_pixel_20260716.png)
+
+The training-change ledger is maintained separately in
+[`docs/TRAINING_CHANGES.md`](TRAINING_CHANGES.md) and
+[`docs/training_changes.sqlite`](training_changes.sqlite). On 2026-07-14 we
+created an R64/A128 adapter from the R16/A32 `chunk_0129` checkpoint. The
+resize preserved the reconstructed LoRA delta to a maximum absolute difference
+of `1.49e-08`; the GH200 continuation starts at chunk 130 with fresh optimizer
+state, batch 8, LR `8e-6`, BF16, SWP disabled, and snake encoding on 10% of
+examples.
+
+Training and eval-path landmarks used in the refreshed charts:
+
+- LR was `5e-5` for chunks `0001` through `0008`, then changed to `2e-5` at
+  `chunk_0009` / `112,500` cumulative steps. The saved
+  `pretraining_metrics.json` files report `ttft_lr=2e-05` through `chunk_0050`.
+- LR was restored to `5e-5` at `chunk_0051` / `637,500` cumulative steps and
+  remained `5e-5` through `chunk_0089`, the final pre-change checkpoint in the
+  current series.
+- On `2026-07-08`, the long-mix pretraining launcher default was changed from
+  `LONG_PRETRAIN_LR=5e-5` to `LONG_PRETRAIN_LR=8e-6`. The transition was not
+  applied retroactively: `chunk_0089` / `1,112,500` still reports
+  `ttft_lr=5e-5`, while `chunk_0090` / `1,125,000` is the first completed
+  chunk whose saved `pretraining_metrics.json` reports `ttft_lr=8e-6`.
+  Therefore all later pretraining checkpoints through `chunk_0111` use the
+  lower LR, while their TTT/AIRV eval LR remains a separate setting.
+- The support-pack training path was active starting with `chunk_0018` /
+  `225,000` cumulative steps. For evals, the clean support-pack default was
+  restarted at `chunk_0031` / `387,500` with
+  `LONG_EVAL_SUPPORT_PACK_POLICY=anchor_then_left_trunc`. The eval configs still
+  show `max_support_pairs=-1`, so this is support packing/full support rather
+  than a hard one-pair support cap.
+- Safe uniform crop was enabled in eval starting with the `chunk_0049` /
+  `612,500` row and remains enabled in the latest logs.
 
 SWP start-only training began at the start of `chunk_0063`: the `chunk_0062`
 manifest has no SWP fields, while `chunk_0063` starts from `chunk_0062` at
@@ -3618,37 +3767,166 @@ support-pack and chunk31+ (`387,500` and later) was restarted with
 | 737,500 | support-pack + safe crop | 0.0444 | 0.0556 | 0.1333 | 0.812 | 0.851 | 3.32h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0737500_1782796945_20260630_002225.json` |
 | 762,500 | support-pack + safe crop | 0.0778 | 0.0778 | 0.1222 | 0.840 | 0.862 | 3.31h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0762500_1782816059_20260630_054059.json` |
 | 787,500 | support-pack + safe crop, TTT128 | 0.0611 | 0.1111 | 0.1444 | 0.842 | 0.868 | 1.46h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step0787500_1782859286_20260630_174126.json` |
+| 825,000 | support-pack + safe crop, TTT500/AIRV50 | 0.0500 | 0.0500 | 0.1111 | 0.834 | 0.865 | 2.80h | `run_20260705_060236_60d03ffd.json` |
+| 850,000 | support-pack + safe crop, TTT500/AIRV50 | 0.0000 | 0.0111 | 0.1389 | 0.834 | 0.854 | 2.98h | `run_20260705_134257_efd4a798.json` |
+| 925,000 | support-pack + safe crop, TTT500/AIRV50 | 0.0944 | 0.0944 | 0.1111 | 0.822 | 0.840 | 2.92h | `run_20260706_055849_8a325273.json` |
+| 1,000,000 | support-pack + safe crop, TTT500/AIRV50 | 0.0000 | 0.0333 | 0.0944 | 0.829 | 0.862 | 2.78h | `run_20260707_055912_d5c852bb.json` |
+| 1,000,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0333 | 0.0667 | 0.1500 | 0.829 | 0.856 | 1.74h | `run_20260707_085050_11872a0b.json` |
+| 1,000,000 | support-pack + safe crop, TTT190/AIRV50 | 0.0444 | 0.0611 | 0.1167 | 0.841 | 0.852 | 1.51h | `run_20260707_110303_d8b6eb57.json` |
+| 1,087,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0111 | 0.0444 | 0.1222 | 0.830 | 0.861 | 1.71h | `run_20260708_095926_cd849ac6.json` |
+| 1,112,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0667 | 0.0667 | 0.1000 | 0.835 | 0.856 | 1.79h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1112500_1783561604_20260708_204645.json` |
+| 1,125,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0000 | 0.0500 | 0.1056 | 0.820 | 0.873 | 1.74h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1125000_1783602893_20260709_081453.json` |
+| 1,137,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0333 | 0.0333 | 0.1444 | 0.812 | 0.850 | 1.73h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1137500_1783615664_20260709_114744.json` |
+| 1,150,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0611 | 0.0611 | 0.1278 | 0.842 | 0.864 | 1.71h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1150000_1783622890_20260709_134810.json` |
+| 1,162,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0500 | 0.1000 | 0.1611 | 0.849 | 0.866 | 1.73h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1162500_1783630057_20260709_154737.json` |
+| 1,175,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0444 | 0.0444 | 0.1111 | 0.850 | 0.862 | 1.75h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1175000_1783642930_20260709_192210.json` |
+| 1,187,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0111 | 0.0778 | 0.1611 | 0.839 | 0.859 | 1.79h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1187500_1783650253_20260709_212413.json` |
+| 1,200,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0611 | 0.0778 | 0.1444 | 0.824 | 0.865 | 1.70h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1200000_1783657720_20260709_232840.json` |
+| 1,225,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0778 | 0.0778 | 0.1889 | 0.845 | 0.870 | 1.72h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1225000_1783677253_20260710_045413.json` |
+| 1,237,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0667 | 0.0833 | 0.1944 | 0.838 | 0.859 | 1.73h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1237500_1783684416_20260710_065336.json` |
+| 1,250,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0444 | 0.0611 | 0.0889 | 0.818 | 0.846 | 1.75h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1250000_1783691595_20260710_085315.json` |
+| 1,262,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0778 | 0.1056 | 0.1333 | 0.850 | 0.865 | 1.75h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1262500_1783698879_20260710_105439.json` |
+| 1,275,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0611 | 0.0889 | 0.1222 | 0.865 | 0.883 | 1.75h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1275000_1783706159_20260710_125559.json` |
+| 1,287,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0611 | 0.0611 | 0.0889 | 0.842 | 0.862 | 1.75h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1287500_1783713522_20260710_145842.json` |
+| 1,300,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0611 | 0.0944 | 0.1556 | 0.833 | 0.862 | 1.72h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1300000_1783720860_20260710_170101.json` |
+| 1,312,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0778 | 0.0778 | 0.1389 | 0.847 | 0.882 | 1.75h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1312500_1783728031_20260710_190031.json` |
+| 1,325,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0667 | 0.0778 | 0.2000 | 0.846 | 0.864 | 1.71h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1325000_1783738133_20260710_214853.json` |
+| 1,337,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0167 | 0.0278 | 0.1111 | 0.826 | 0.872 | 1.71h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1337500_1783747036_20260711_001716.json` |
+| 1,362,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0722 | 0.0889 | 0.1389 | 0.835 | 0.872 | 1.73h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1362500_1783768894_20260711_062135.json` |
+| 1,375,000 | support-pack + safe crop, TTT256/AIRV50 | 0.0611 | 0.0611 | 0.1556 | 0.827 | 0.853 | 1.72h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1375000_1783781594_20260711_095314.json` |
+| 1,387,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0722 | 0.1056 | 0.1833 | 0.862 | 0.881 | 1.74h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1387500_1783794219_20260711_132339.json` |
+| 1,487,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0444 | 0.0722 | 0.1944 | 0.855 | 0.877 | 1.75h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1487500_1783875392_20260712_115632.json` |
+| 1,487,500 | support-pack + safe crop, TTT256/AIRV50 + grid features/diff map | 0.0611 | 0.0611 | 0.0944 | 0.842 | 0.867 | 1.88h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1487500_1783941522_20260713_061842.json` |
+| 1,487,500 | support-pack + safe crop, TTT256/AIRV50 + grid features/diff map, stochastic repeat | 0.0444 | 0.0778 | 0.1278 | 0.817 | 0.870 | 2.03h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1487500_1783967654_20260713_133414.json` |
+| 1,887,500 | support-pack + safe crop, TTT256/AIRV50 | 0.0778 | 0.1056 | 0.1722 | 0.860 | 0.872 | 1.86h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1887500_1784390981_20260718_110941.json` |
+| 1,887,500 | support-pack + safe crop, TTT256/AIRV50 + diff map only | 0.0556 | 0.0556 | 0.1167 | 0.825 | 0.860 | 1.79h | `t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1887500_1784397731_20260718_130211.json` |
+
+#### Grid-feature and difference-map ablation, 2026-07-12 to 2026-07-13
+
+The first clean auxiliary-feature ablation used `chunk_0119` / pretrain step
+`1,487,500` on the same ARC2 holdout30 split and the normal checkpoint-eval
+settings: TTT `256`, AIRV `50` per test item, train batch `1`, gradient
+accumulation `2`, support packing `anchor_then_left_trunc`, and safe uniform
+crop. The only intended changes were two independent TTT auxiliary heads and
+grid-feature candidate reranking:
+
+- A decoder difference-map head with width `128`, loss weight `0.2`, and
+  positive weight `2.0`.
+- An encoder-pooled grid-feature head with width `256` and loss weight `0.2`,
+  covering dimensions, palette/color mass, aligned edits, row/column
+  projections, components/topology, and regularity. Inference used the shared
+  candidate feature extractor, grid-feature reranking, and the calibrated
+  `99.5%` output-dimension probability-mass support.
+
+Two earlier attempts are invalid ablations and should not be used: the first
+could not resolve T5Gemma2's nested `encoder.text_config.hidden_size`, and the
+second mixed feature-enabled and fallback inference because the auxiliary
+heads alternated between FP32 and BF16 at `LayerNorm`. The clean run kept the
+small heads in FP32, cast incoming hidden states at the head boundary, loaded
+the grid-feature head for all `30/30` parent-task runs, and recorded no dtype
+errors.
+
+| Variant | Top-1 | Top-2 | Top-max | Pixel @1 | Pixel @2 | Runtime |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Matched checkpoint baseline | 0.0444 | 0.0722 | 0.1944 | 0.8549 | 0.8771 | 6290s |
+| Grid features + difference map, run 1 | 0.0611 | 0.0611 | 0.0944 | 0.8423 | 0.8665 | 6785s |
+| Grid features + difference map, repeat | 0.0444 | 0.0778 | 0.1278 | 0.8172 | 0.8705 | 7304s |
+| Two-run feature mean | 0.0528 | 0.0694 | 0.1111 | 0.8298 | 0.8685 | 7045s |
+| Feature mean delta vs. baseline | +0.0083 | -0.0028 | -0.0833 | -0.0252 | -0.0086 | +754s |
+
+The feature run moved one complete parent task, `7666fa5d`, into both top-1
+and top-2; top-max also found `7b0280bc`. The matched baseline had no complete
+top-1/top-2 parent-task solve, but its deeper candidate pool had four top-max
+solves: `3dc255db`, `7666fa5d`, `7b0280bc`, and `b6f77b65`. Thus the first
+clean feature run improved front-rank top-1 challenge score but reduced top-2,
+top-max candidate coverage, and pixel accuracy while adding about 8 minutes of
+runtime. This is not an overall win. Because TTT augmentation and candidate
+generation are stochastic and the exact-score curve is noisy, an identical
+repeat was run on 2026-07-13 before deciding whether to change feature weights
+or run family-by-family ablations. It completed all `30/30` runs, loaded the
+grid-feature head on every run, and recorded no missing-head or dtype errors.
+The repeat's top-1/top-2 complete solve was again `7666fa5d`; its top-max pool
+contained `2d0172a1`, `7666fa5d`, and `7b0280bc`. The repeat recovered top-2
+slightly above the baseline but again lost substantial top-max coverage and
+pixel accuracy. Across the two clean runs, the auxiliary features therefore
+do not show an aggregate ranking improvement: the small mean top-1 gain is
+outweighed by lower top-2, top-max, and pixel metrics. The persistent top-max
+regression is stronger evidence than the run-to-run movement in top-1/top-2
+and argues for family-by-family ablation or lower reranking weights rather
+than enabling the combined feature stack by default.
+
+#### Difference-map-only follow-up at `chunk_0151`, 2026-07-18
+
+A later matched comparison isolated the difference-map head at
+`chunk_0151` / pretrain step `1,887,500`. Both arms used the fixed ARC2
+holdout30, TTT `256`, AIRV `50` per test item, train batch `1`, gradient
+accumulation `2`, support packing `anchor_then_left_trunc`, safe uniform crop,
+and the same checkpoint. Grid-feature training and candidate reranking were
+explicitly disabled in the difference-map arm.
+
+| Variant | Top-1 | Top-2 | Top-max | Pixel @1 | Pixel @2 | Runtime |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Matched baseline | 0.0778 | 0.1056 | 0.1722 | 0.8602 | 0.8715 | 6684s |
+| Difference map only | 0.0556 | 0.0556 | 0.1167 | 0.8255 | 0.8602 | 6446s |
+| Difference-map delta | -0.0222 | -0.0500 | -0.0555 | -0.0347 | -0.0113 | -238s |
+
+Both arms placed `7666fa5d` in Top-1 and Top-2. The baseline's Top-max pool
+also contained `53fb4810` and `7b0280bc`; the difference-map run lost both.
+All `30/30` challenge runs completed without task errors, and the training logs
+recorded nonzero `difference_map_loss`, so this is a mechanically valid
+difference-map run rather than a missing-head fallback or crash. A later
+systemd timeout occurred only while cleaning up the already-completed transient
+service, after the report had been written and the GPU hold released.
+
+The important limitation is the amount and scope of auxiliary training. In
+this evaluation design, TTT is performed separately per item. The
+difference-map head is therefore initialized inside each item-local adaptation
+and receives only that item's small `TTT=256` budget before inference; it does
+not accumulate difference-map learning across the 50 outputs or inherit a
+pretrained difference-map head from the long-mix checkpoint. This comparison
+primarily tests whether a freshly initialized difference-map objective helps
+regularize very short per-item TTT. It is a weak test of whether difference-map
+supervision would help if the head were pretrained, trained across tasks, or
+given a materially larger shared adaptation budget. The negative result should
+not be generalized to those stronger training regimes.
+
+Artifacts:
+
+- Baseline report:
+  `test_reports/t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1887500_1784390981_20260718_110941.json`
+- Difference-map-only report:
+  `test_reports/t5gemma2_1b_longmix_ckpt_eval_ttt_airv_step1887500_1784397731_20260718_130211.json`
+- Difference-map queue log:
+  `/media/jcole75/8T/arc2026-runs/logs/t5gemma_diffmap_arc2_chunk151_20260718_111548.queue.log`
 
 Read so far:
 
-- Exact-match progress is noisy rather than monotonic. If mixed TTT budgets are
-  allowed, the `787,500` TTT128 rerun is the best top-2 row so far (`0.1111`).
-  Because it used only 128 TTT items, the best same-budget default row remains
-  the 200k standard eval (`0.1056`). The strongest late same-budget rows are
-  600k support-pack and 637.5k support-pack + safe crop at `0.1000` top-2.
-  The best top-1 row remains 687.5k safe crop (`0.0889`), and the best top-max
-  rows are tied between 425k support-pack, 612.5k safe crop, and 625k safe crop
-  (`0.1833`).
+- Exact-match progress remains noisy rather than monotonic. If mixed TTT
+  budgets are allowed, the `787,500` TTT128 rerun is still the best top-2 row
+  (`0.1111`). Among the new fixed `TTT256/AIRV50` rows, `1,262,500` and
+  `1,387,500` reach `0.1056` top-2. The best top-max row is now `1,325,000`
+  (`0.2000`), followed by `1,237,500` (`0.1944`).
 - A submission using the 425k support-pack checkpoint scored `8.33` on the
   ARC-AGI-2 semi-public (private) eval. This external result is directionally
   consistent with the holdout table in the sense that 425k had one of the
   strongest top-max rows, but it did not have the best holdout top-1/top-2
   ranking.
 - Among matched support-pack/safe-crop evals, the strongest top-2 rows are the
-  787.5k TTT128 rerun at `0.1111`, then 600k and 637.5k at `0.1000`, followed
-  by 300k, 337.5k, 587.5k, and 612.5k at `0.0944`. The 787.5k top-2 solved
-  task IDs are `7666fa5d` and `7b0280bc`; top-max adds `36a08778`.
+  787.5k TTT128 rerun at `0.1111`, 600k and 637.5k at `0.1000`, then 925k,
+  300k, 337.5k, 587.5k, and 612.5k at `0.0944`. The 787.5k top-2 solved task
+  IDs are `7666fa5d` and `7b0280bc`; top-max adds `36a08778`.
 - The 450k and 462.5k support-pack rows did not improve the curve, but the
   later 575k through 612.5k rows recovered. This argues against reading the
   450k/462.5k dip as a permanent degradation from longer pretraining.
 - Pixel accuracy improved relative to the earliest checkpoints but also is not
-  monotonic. The best pixel@1 row is now 662.5k safe crop (`0.862`), and the
-  best pixel@2 row is 687.5k safe crop (`0.882`). The 787.5k TTT128 row has
-  solid pixel@2 (`0.868`) but does not beat the 687.5k pixel row.
-- Eval loss still does not track exact score directly. The lowest recorded eval
-  loss remains 600k (`0.08756`); the new late rows recorded `0.09173` at 725k,
-  `0.09592` at 737.5k, `0.09241` at 762.5k, and `0.09071` at 787.5k. Checkpoint
-  selection should keep using actual TTT/AIRV evals rather than loss alone.
+  monotonic. The best pixel@1 row is now `1,275,000` (`0.865`), and the best
+  pixel@2 row is also `1,275,000` (`0.883`). The `1,312,500` row remains close
+  at `0.882`, while the latest `1,387,500` row is `0.881`.
+- Eval loss still does not track exact score directly. The refreshed chart uses
+  per-chunk final training loss from `pretraining_metrics.json` for late
+  checkpoints because the newer local eval reports did not preserve the old
+  loss-eval scalar in the run JSON. Checkpoint selection should keep using
+  actual TTT/AIRV evals rather than loss alone.
 - The long-mix curve has not yet produced a clear ARC2 breakthrough. It is
   producing high pixel-quality candidates and occasional exact hits, but top-2
   exact score remains low enough that inference/reranking changes should be
@@ -3656,9 +3934,11 @@ Read so far:
 - The current operational choice is to continue checkpoint evals with
   support-pack plus safe crop. The later standard reruns gave one decent top-1
   row at 375k (`0.0667`) and one good top-max row at 350k (`0.1667`), but they
-  ranked worse in top-2 than the immediately preceding support-pack rows. As of
-  2026-06-30, the latest completed local checkpoint eval is chunk63 / 787.5k,
-  with the TTT128 caveat above.
+  ranked worse in top-2 than the immediately preceding support-pack rows. The
+  table now includes the matched `chunk_0119` / `1,487,500` baseline and clean
+  feature ablation with `TTT256/AIRV50`. Chunk97 / `1,212,500` and chunk108 /
+  `1,350,000` failed during the eval harness's transient Hugging Face/network
+  path and are not valid model scores.
 
 Operational update on 2026-06-28 to 2026-06-30:
 
@@ -3902,7 +4182,7 @@ Read:
   aggregate top-max drop means it may leave fewer correct candidates for a later
   reranker/policy grid.
 
-### NVARC Qwen Hard-11 Checkpoint Curve and Persistent LoRA Runtime Notes, 2026-07-03 to 2026-07-06
+### NVARC Qwen Hard-11 Checkpoint Curve and Persistent LoRA Runtime Notes, 2026-07-03 to 2026-07-11
 
 Recent local evals:
 
@@ -3924,6 +4204,28 @@ Recent local evals:
 | Qwen4B NVARC step29000 | ARC 1.5 hard11 | 9/11 | 3/11 | 3/9 | 0.805 | 0.826 | `task_31`, `task_32`, `task_62` | `task_38`, `task_41` |
 | Qwen4B NVARC step31000 | ARC 1.5 hard11 | 9/11 | 3/11 | 3/9 | 0.707 | 0.785 | `task_32`, `task_57`, `task_62` | `task_38`, `task_41` |
 | Qwen4B NVARC step33000 | ARC 1.5 hard11 | 10/11 | 4/11 | 4/10 | 0.771 | 0.821 | `task_31`, `task_32`, `task_57`, `task_62` | `task_38` |
+| Qwen4B NVARC step35000 | ARC 1.5 hard11 | 10/11 | 3/11 | 3/10 | 0.774 | 0.779 | `task_32`, `task_57`, `task_62` | `task_35` |
+| Qwen4B NVARC step37000 | ARC 1.5 hard11 | 9/11 | 2/11 | 2/9 | 0.863 | 0.878 | `task_57`, `task_62` | `task_35`, `task_38` |
+| Qwen4B NVARC step39000 | ARC 1.5 hard11 | 9/11 | 3/11 | 3/9 | 0.811 | 0.825 | `task_32`, `task_57`, `task_62` | `task_38`, `task_41` |
+| Qwen4B NVARC step41000 | ARC 1.5 hard11 | 8/11 | 2/11 | 2/8 | 0.851 | 0.918 | `task_32`, `task_57` | `task_18`, `task_35`, `task_38` |
+| Qwen4B NVARC step43000 | ARC 1.5 hard11 | 10/11 | 3/11 | 3/10 | 0.806 | 0.840 | `task_31`, `task_32`, `task_62` | `task_35` |
+| Qwen4B NVARC step45000 | ARC 1.5 hard11 | 10/11 | 3/11 | 3/10 | 0.797 | 0.805 | `task_32`, `task_57`, `task_62` | `task_35` |
+| Qwen4B NVARC step47000 | ARC 1.5 hard11 | 9/11 | 3/11 | 3/9 | 0.746 | 0.777 | `task_32`, `task_57`, `task_62` | `task_35`, `task_41` |
+| Qwen4B NVARC step49000 | ARC 1.5 hard11 | 11/11 | 3/11 | 3/11 | 0.768 | 0.775 | `task_32`, `task_57`, `task_62` | none |
+| Qwen4B NVARC step51000 | ARC 1.5 hard11 | 10/11 | 2/11 | 2/10 | 0.781 | 0.852 | `task_32`, `task_62` | `task_38` |
+| Qwen4B NVARC step53000 | ARC 1.5 hard11 | 11/11 | 4/11 | 4/11 | 0.774 | 0.787 | `task_31`, `task_32`, `task_57`, `task_62` | none |
+| Qwen4B NVARC step55000 | ARC 1.5 hard11 | 11/11 | 2/11 | 2/11 | 0.759 | 0.773 | `task_57`, `task_62` | none |
+| Qwen4B NVARC step57000 | ARC 1.5 hard11 | 9/11 | 2/11 | 2/9 | 0.846 | 0.852 | `task_57`, `task_62` | `task_18`, `task_35` |
+| Qwen4B NVARC step59000 | ARC 1.5 hard11 | 11/11 | 4/11 | 4/11 | 0.782 | 0.802 | `task_31`, `task_32`, `task_57`, `task_62` | none |
+| Qwen4B NVARC step68500 | ARC 1.5 hard11 | 11/11 | 4/11 | 4/11 | 0.758 | 0.792 | `task_31`, `task_32`, `task_57`, `task_62` | none |
+| Qwen4B NVARC step69000 | ARC 1.5 hard11 | 9/11 | 4/11 | 4/9 | 0.815 | 0.844 | `task_31`, `task_32`, `task_57`, `task_62` | `task_35`, `task_38` |
+
+Training completion:
+
+- The NVARC Qwen3 4B full-fine-tuning continuation completed on the Lambda GH200 at step `93000`.
+- The final training loss was `0.0203`; the final validation loss was `0.0506`; reported training throughput was `305.24 TFLOPS`.
+- The checkpoint was converted on the GH200 to Hugging Face bfloat16 format and published as the private Kaggle model [`jcole75/nvarc-qwen3-4b-step93000`](https://www.kaggle.com/models/jcole75/nvarc-qwen3-4b-step93000), instance `Transformers/bfloat16/1`.
+- The post-completion multiprocessing temporary-directory cleanup emitted `OSError: [Errno 16] Device or resource busy` after the final checkpoint had been saved; this did not interrupt training or invalidate the checkpoint.
 
 Other recent evals:
 
@@ -3968,11 +4270,16 @@ Read:
   (`task_31`, `task_32`, `task_57`, `task_62`).
 - Later checkpoints are not monotonically better. `step23000` had very high
   outputs-only pixel@2 (`0.965`) but solved only `task_57`; `step29000` and
-  `step31000` returned to `3/11`. Continue evaluating, but do not assume later
-  training exposure improves hard11 exact accuracy.
-- The active watcher is currently evaluating `step35000`; as of the last log
-  check it had completed `task_32`, `task_31`, `task_35`, `task_53`, and
-  `task_54`, and was training `task_18`.
+  `step31000` returned to `3/11`, `step37000` dropped to `2/11`, and
+  `step39000` recovered to `3/11`, before `step41000` dropped back to `2/11`
+  despite stronger pixel@2 (`0.918`). Continue evaluating, but do not assume
+  later training exposure improves hard11 exact accuracy.
+- The Qwen watcher has now completed valid local evals through `step69000`.
+  `step68500` is the latest full-coverage late checkpoint at `11/11` attempted,
+  `4/11` official top-2, and `0.792` outputs-only pixel@2. `step69000` has the
+  highest late top-2 fraction (`4/9 = 0.444`) but only attempted `9/11`, so it
+  should not be compared with full-coverage rows without the coverage caveat.
+  Its outputs-only pixel@2 is `0.844`.
 - The first persistent-LoRA A/B did not show the expected speedup: `2.96h`
   with persistent LoRA versus `2.99h` without it. That was because the
   implementation kept the base model resident for task-local TTT training, but
@@ -4159,3 +4466,1406 @@ Read:
   forward/backward through the full 9B/2B seq2seq model at 8192 context. LoRA
   removes most optimizer-state/update cost, but not the dominant transformer
   activation compute.
+
+## CodeT5 Legacy Metadata and Token-Confidence Reranking, 2026-07-14
+
+The corrected CodeT5-small experiment used the fixed ARC-AGI-2 holdout30 split,
+base `/kaggle/input/codet5_small`, `20,000` TTT examples, `10,000` AIRV prompts,
+standard no-LBR decoding, and all 50 test outputs from the 30 challenges. The
+run captured the model's legacy metadata prefix plus per-token normalized log
+probabilities, but did not apply metadata reranking during generation. All
+policies below are post-hoc replays over the same candidate pool.
+
+| Post-hoc policy | Top-1 | Top-2 | Top-max | Correct-candidate retention |
+| --- | ---: | ---: | ---: | ---: |
+| Votes | 0.0444 | 0.0444 | 0.1944 | 1.00 |
+| Palette metadata, weight 4 | 0.0444 | **0.0778** | 0.1944 | 1.00 |
+| Palette metadata, weight 8 | **0.0667** | 0.0667 | 0.1944 | 1.00 |
+| Sequence/prefix/body token confidence, weights 0.25-8 | 0.0444 | 0.0444 | 0.1944 | 1.00 |
+| Any strict metadata filter | 0.0444 | 0.0444 | 0.1944 | 0.60 |
+| All strict metadata filter | 0.0333 | 0.0333 | 0.1944 | 0.40 |
+
+Run details:
+
+- Coverage was 30/30 challenges and 50/50 test outputs. All 40,000 raw model
+  outputs parsed successfully.
+- The pool contained 10 oracle-correct test-output candidates across four
+  challenges. The weighted oracle challenge score was `0.1944`, and the mean
+  unique-candidate count was `612.44` per output.
+- Legacy metadata was available for 30,547 of approximately 30,622 unique
+  candidates; 9,742 candidates satisfied all strict metadata checks.
+- Vote ranking solved `7666fa5d_0` and `b6f77b65_1`. Palette weight 4 retained
+  those and promoted `7b0280bc_0` into top2, raising weighted top2 from
+  `1.333/30` to `2.333/30`.
+- Token confidence alone did not change top1 or top2 at any tested weight.
+  Combined confidence policies also provided no gain, and weight 8 reduced
+  both scores to `0.0333`.
+- Strict metadata filtering is not safe: depending on the rule, it discarded
+  40-60% of generated correct answers. Metadata should remain a soft ranking
+  feature.
+
+The `palette_w4` improvement is a same-split diagnostic selected from 76
+policies. It is evidence that the emitted palette metadata contains useful
+ranking signal, but `0.0778` is not an unbiased accuracy estimate. The policy
+must be frozen and tested on another split or full ARC-AGI-2 evaluation before
+being adopted. The historical matched vote baseline was reproduced exactly at
+`0.0444` top1/top2; its top-max score was `0.1778`, versus `0.1944` in this
+stochastic repeat.
+
+Artifacts:
+
+- Summary: `test_reports/codet5_arc2_holdout30_legacy_metadata_confidence_20000_10000_20260714_143428_20260714_143428.json`
+- Post-hoc sweep: `test_reports/codet5_arc2_holdout30_legacy_metadata_confidence_20000_10000_20260714_143428_sweep.json`
+- Detailed sidecar report: `run_logs/run_20260714_143441_dbff50e0.json`
+- Launcher: `scripts/run_codet5_arc2_holdout30_legacy_metadata_confidence_20000_10000_20260714.sh`
+
+Follow-up queued on 2026-07-14: repeat the capture on the complete 120-challenge,
+172-output ARC-AGI-2 evaluation set with base CodeT5-small, `100,000` TTT
+examples, `10,000` AIRV prompts, and generation-time reranking disabled. The
+holdout-selected `palette_w4` policy will be reported as the prespecified main
+comparison; the wider sweep remains exploratory.
+
+Full-evaluation follow-up completed on 2026-07-14:
+
+| Post-hoc policy | Top-1 | Top-2 | Top-max | Correct-candidate retention |
+| --- | ---: | ---: | ---: | ---: |
+| Votes | **0.0292** | **0.0403** | 0.0889 | 1.00 |
+| Prespecified palette metadata, weight 4 | 0.0208 | 0.0292 | 0.0889 | 1.00 |
+| Palette metadata, weights 0.25 or 0.5 | 0.0292 | 0.0403 | 0.0889 | 1.00 |
+| Sequence/body/all-token confidence, weights 0.25-8 | 0.0292 | 0.0403 | 0.0889 | 1.00 |
+| Any strict metadata filter | 0.0167 | 0.0250 | 0.0889 | 0.769 |
+| All strict metadata filter | 0.0083 | 0.0167 | 0.0889 | 0.462 |
+
+The prespecified `palette_w4` result did not reproduce the holdout gain. It
+removed `aa4ec2a5_0` from top1 and removed `aa4ec2a5_0` plus `b6f77b65_1`
+from top2, without adding a correct output. Vote ranking solved 4/172 outputs
+at top1 and 6/172 at top2, for `3.5/120` and `4.833/120` weighted challenge
+points respectively. The candidate pool contained 13 oracle-correct outputs,
+giving `10.667/120` weighted top-max points. This is strong evidence against
+deploying palette weight 4 as a general CodeT5 reranker. Low palette weights
+and most token-confidence weights were neutral; larger confidence combinations
+were harmful. Strict filtering again discarded correct candidates and remains
+unsafe.
+
+Full-evaluation artifacts:
+
+- Summary: `test_reports/codet5_arc2_full_legacy_metadata_confidence_100000_10000_20260714_154325_20260714_154326.json`
+- Post-hoc sweep: `test_reports/codet5_arc2_full_legacy_metadata_confidence_100000_10000_20260714_154325_sweep.json`
+- Detailed sidecar report: `run_logs/run_20260714_154338_6c55dba2.json`
+- Launcher: `scripts/run_codet5_arc2_full_legacy_metadata_confidence_100000_10000_20260714.sh`
+
+### CodeT5-small difference-map and grid-feature ablation, 2026-07-16 to 2026-07-18
+
+The auxiliary-component sweep used base `/kaggle/input/codet5_small`, the fixed
+ARC-AGI-2 holdout30 challenges and solutions, all 50 test outputs from the 30
+challenges, `20,000` total TTT rows, `10,000` AIRV prompts, seed `42`, `SE=1`,
+and one all-items group. Standard CodeT5 decoding was used with LBR,
+SidecarRank, symbolic filters, notebook reranking, metadata reranking, and
+metadata hard filtering disabled.
+
+The four arms were:
+
+- `baseline`: neither auxiliary enabled;
+- `diffmap`: decoder difference-map head only, width `128`, loss weight `0.2`,
+  and positive weight `2.0`;
+- `grid`: encoder grid-feature head only, width `256`, loss weight `0.2`, plus
+  grid-feature candidate reranking and hard output-dimension support covering
+  `99.5%` probability mass; and
+- `grid+diffmap`: both training heads plus grid-feature reranking.
+
+Scores are weighted challenge-score fractions over the fixed 30-challenge
+holdout, not integer task counts. Runs A and B are two complete replications of
+all four arms. The original run-B baseline artifact produced nonsensical
+`0.001` pixel accuracy, and the original run-B diffmap process ended with a
+training failure; the table uses their clean, separately queued replacements.
+Runs C and D are two additional prespecified baseline-versus-diffmap
+replications on the same fixed holdout.
+
+| Replication | Variant | Top-1 | Top-2 | Top-max | Pixel @1 | Pixel @2 | Runtime |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | baseline | 0.0333 | 0.0333 | 0.1278 | 0.8081 | 0.8265 | 50.3m |
+| A | diffmap | 0.0667 | 0.0778 | 0.1611 | 0.8169 | 0.8303 | 50.9m |
+| A | grid | 0.0333 | 0.0444 | 0.0778 | 0.8069 | 0.8203 | 73.7m |
+| A | grid + diffmap | 0.0333 | 0.0333 | 0.0944 | 0.7831 | 0.8127 | 75.4m |
+| B | baseline, replacement | 0.0444 | 0.0444 | 0.1611 | 0.8128 | 0.8279 | 48.7m |
+| B | diffmap, replacement | 0.0444 | 0.0778 | 0.1444 | 0.7874 | 0.8247 | 49.3m |
+| B | grid | 0.0333 | 0.0444 | 0.1111 | 0.7986 | 0.8188 | 75.5m |
+| B | grid + diffmap | 0.0333 | 0.0333 | 0.0778 | 0.7791 | 0.8097 | 91.3m |
+| C | baseline | 0.0444 | 0.0444 | 0.1667 | 0.8157 | 0.8249 | 49.6m |
+| C | diffmap | 0.0444 | 0.0444 | 0.1278 | 0.7963 | 0.8162 | 48.9m |
+| D | baseline | 0.0444 | 0.0444 | 0.1111 | 0.8119 | 0.8375 | 48.0m |
+| D | diffmap | 0.0667 | 0.0778 | 0.1444 | 0.7756 | 0.8195 | 48.9m |
+
+Aggregate comparisons:
+
+| Variant | Replications | Mean Top-1 | Mean Top-2 | Mean Top-max | Mean Pixel @1 | Mean Pixel @2 | Mean runtime |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| baseline | 4 | 0.0416 | 0.0416 | 0.1417 | 0.8121 | 0.8292 | 49.2m |
+| diffmap | 4 | 0.0556 | **0.0694** | **0.1444** | 0.7940 | 0.8227 | 49.5m |
+| grid | 2 | 0.0333 | 0.0444 | 0.0945 | 0.8027 | 0.8196 | 74.6m |
+| grid + diffmap | 2 | 0.0333 | 0.0333 | 0.0861 | 0.7811 | 0.8112 | 83.4m |
+| diffmap minus paired baseline | 4 | +0.0139 | **+0.0278** | +0.0028 | -0.0181 | -0.0065 | +0.4m |
+
+Diffmap improved Top-2 in three of four paired replications and tied once. It
+improved mean Top-2 by `0.0278` with essentially no runtime penalty. The gain
+did not extend to dense accuracy: Pixel@1 and Pixel@2 were lower on average,
+and mean Top-max was nearly unchanged. This is a promising front-rank
+exact-match signal, but not evidence that diffmap improves the overall
+candidate pool.
+
+Grid features are negative overall at these settings. They added approximately
+25 minutes per run and raised mean Top-2 by only `0.0056` versus the two paired
+baselines, while reducing Top-max and pixel accuracy in both full
+replications. Combining grid features with diffmap erased the diffmap-only
+Top-2 gain while making the runs slower. The current evidence supports testing
+diffmap separately on other checkpoints/models, but does not support enabling
+grid features or the combined stack by default.
+
+Only fixed-holdout results are included above. A later diagnostic accidentally
+used a random 30-task validation split; those reports were deleted, the
+random-split path was removed, and none of those scores should be cited.
+
+Artifacts:
+
+- Run-A summary:
+  `test_reports/codet5_arc2_holdout30_component_sweep_20000_10000_20260716_174120_summary.md`
+- Run-B grid reports:
+  `test_reports/codet5_arc2_holdout30_component_sweep_20000_10000_20260716_repeat_220325_grid_20260717_014655.json`
+  and
+  `test_reports/codet5_arc2_holdout30_component_sweep_20000_10000_20260716_repeat_220325_grid_diffmap_20260717_030228.json`
+- Run-B baseline and diffmap replacement reports:
+  `test_reports/codet5_arc2_holdout30_component_sweep_20000_10000_20260717_failedpair_060340_baseline_20260717_060340.json`
+  and
+  `test_reports/codet5_arc2_holdout30_component_sweep_20000_10000_20260717_diffmap_exclusive_080707_diffmap_20260717_083938.json`
+- Run-C summary:
+  `test_reports/codet5_arc2_holdout30_component_sweep_20000_10000_20260718_holdout30_055849_repeat1_summary.md`
+- Run-D summary:
+  `test_reports/codet5_arc2_holdout30_component_sweep_20000_10000_20260718_holdout30_055849_repeat2_summary.md`
+- Fixed-holdout launcher:
+  `scripts/run_codet5_arc2_holdout30_component_sweep_20000_10000_20260716.sh`
+
+## DRM GH200 Pretraining, TTT/AIRV, and ID-Free Task-State Ablation, 2026-07-14 to 2026-07-19
+
+This section records the first complete Denoising Recursion Model (DRM) run,
+its checkpoint and full-view evaluations, and the matched support-encoder run
+started afterward. The support-encoder comparison was still training at this
+snapshot; its held-out scores must not be inferred from its early training
+loss.
+
+### Codebase and implementation scope
+
+The DRM directory vendors
+`wwwwwwwwz/DenoisingRecursionModels` at upstream commit
+`e65d15dc41551b4bf9ae3365c7ec20842c8f06e2`. Work was done against the
+corrected refactored GitHub path, not the repository's legacy paper-experiment
+path. Therefore these results should be described as using the **DRM GitHub
+protocol**, not as bit-exact reproductions of the paper.
+
+The main additions were:
+
+- a deterministic Hugging Face mixture builder for exact task-family ratios;
+- online task-consistent D4, non-background color, and translation
+  augmentation;
+- optimizer-resumable, atomic checkpointing and GH200 deployment scripts;
+- fixed-seed checkpoint evaluation with mean initialization for unseen task
+  embeddings;
+- an ARC-AGI-2 holdout30 plus ARC 1.5 hard100 evaluation builder;
+- full-weight fresh-stage TTT with EMA model snapshots;
+- complete inverse-transform AIRV aggregation with pass@1/2/5/10/100/1000;
+- runtime and CUDA-memory reporting for TTT and inference batch probes; and
+- an ID-free support-set encoder, companion support/query data plumbing, and a
+  queued matched evaluation.
+
+The most relevant implementation files are:
+
+- `drm/DenoisingRecursionModels/dataset/build_hf_arc_mixture.py`
+- `drm/DenoisingRecursionModels/puzzle_dataset.py`
+- `drm/DenoisingRecursionModels/models/recursive_reasoning/rm.py`
+- `drm/DenoisingRecursionModels/finetune_checkpoint.py`
+- `drm/DenoisingRecursionModels/evaluate_checkpoint.py`
+- `drm/DenoisingRecursionModels/evaluators/arc.py`
+- `drm/DenoisingRecursionModels/docs/OFFICIAL_FULL_EVAL_PROTOCOL.md`
+- `scripts/lambda_drm.py`
+
+### Shared data and pretraining recipe
+
+Both 1024-width runs use the same 50,000-family dataset and seed. ARC Mega was
+already shuffled; the builder allocates its quota across all source shards
+rather than performing another global materialized shuffle.
+
+| Source | Mixture | Families |
+| --- | ---: | ---: |
+| `mindware/nvarc-augmented-rebuilt-v2-balanced` | 80% | 40,000 |
+| `mindware/arc-agi-mega` | 15% | 7,500 |
+| `mindware/nvarc-arc-gen-v2-addon` | 5% | 2,500 |
+
+The realized dataset has 50,000 groups, 50,000 puzzles, 268,127 pair examples,
+and 5.36254 examples per family on average. Training samples a family and then
+examples from that family. Fresh online D4/color/translation transformations
+are shared within the sampled family view, so the demonstrations and target
+remain aligned.
+
+The matched run budget is:
+
+- global batch: 128;
+- optimizer steps: 100,000;
+- examples processed: 12,800,000;
+- equivalent passes over the 268,127 stored pairs: approximately 47.74;
+- trunk optimizer: AdamATan2, LR `1e-4`, betas `0.9/0.95`;
+- LR warm-up: 2,000 steps, then decay to `1e-5`;
+- dense weight decay: `0.1`, applied to the full dense parameter iterator;
+- dropout: none in either the recurrent DRM trunk or support encoder;
+- diffusion: cosine 1,000-step training schedule and 16 inference steps;
+- training precision: bfloat16; and
+- pretraining EMA: disabled.
+
+Regularization therefore comes from weight decay, stochastic diffusion
+corruption, and online grid augmentation rather than dropout.
+
+### First run: learned task embeddings
+
+Run ID:
+`drm_w1024_nvarcv2_80_arcmega15_arcgen2_5_20260714_185448`.
+
+The model uses hidden size 1024, 16 attention heads, two learned recurrent
+layers, `H_cycles=3`, six gradient recurrences, and 16-token task-prefix
+capacity. Each family has a learned 1024-dimensional sparse embedding. The
+embedding is placed in the first prefix position and the remaining 15 prefix
+positions are zero. The sparse table is trained with sign-SGD at LR `1e-2`
+and weight decay `0.1`; the dense trunk is trained with AdamATan2.
+
+The logged dense parameter count is 25,732,098. This number does not include
+the sparse embedding buffer: the pretraining corpus allocates 50,001 rows by
+1,024 values, including the blank row.
+
+Training completed all 100,000 steps. W&B reported 60,452 seconds
+(`16h47m32s`) including the initial compile, checkpoint saves, and the resumed
+first 5,000-step stage. Steady throughput was approximately 1.66--1.70
+steps/s, or 213--218 examples/s. CUDA peak memory was 60.10 GiB allocated and
+60.88 GiB reserved. The last logged training point was:
+
+- token accuracy: `0.93321`;
+- exact-grid accuracy within the sampled training batch: `0.328125`;
+- LM loss: `0.19111`; and
+- learning rate: `1e-5`.
+
+Remote artifacts:
+
+- checkpoints:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/drm_w1024_nvarcv2_80_arcmega15_arcgen2_5_20260714_185448`;
+- run log and W&B files:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w1024_nvarcv2_80_arcmega15_arcgen2_5_20260714_185448`.
+
+### Short checkpoint curve
+
+The first checkpoint watcher used the small, non-AIRV evaluation suite. It
+initialized unseen task embeddings from the mean pretrained task embedding,
+froze the trunk, adapted only the new embeddings for 64 support epochs, and
+then evaluated one query view. This was intended as a cheap training-curve
+diagnostic, not the paper's full evaluation.
+
+| Pretrain step | Embedding-TTT optimizer steps | Query dense accuracy | Query LM loss | ARC2 pass@1 | ARC1.5 pass@1 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5,000 | 244 | 0.4579 | 2.8337 | 0 | 0 |
+| 10,000 | 482 | 0.4904 | 2.6084 | 0 | 0 |
+| 25,000 | 482 | 0.6064 | 2.0899 | 0 | 0 |
+| 50,000 | 482 | 0.6262 | 2.1420 | 0 | 0 |
+| 75,000 | 482 | **0.6652** | **2.0503** | 0 | 0 |
+| 100,000 | 482 | 0.6542 | 2.2757 | 0 | 0 |
+
+The dense reconstruction signal improved substantially through 75k, but no
+checkpoint produced an exact task solve under this short protocol. The slight
+dense-metric regression from 75k to 100k is one reason not to select a final
+checkpoint from training loss alone.
+
+### Full evaluation suite and protocol
+
+The combined suite contains:
+
+| Cohort | Parent tasks | Support pairs | Query outputs |
+| --- | ---: | ---: | ---: |
+| ARC-AGI-2 holdout30 | 30 | 94 | 50 |
+| ARC 1.5 hard100 | 100 | 400 | 100 |
+| Total | 130 | 494 | 150 |
+
+The offline builder keeps the original view and attempts 1,000 unique D4/color
+variants. Duplicate rejection on symmetric/low-color tasks reduced the final
+query-view count to 149,725.
+
+The implemented bounded full evaluation does the following:
+
+1. Load the source pretraining checkpoint into an eval-sized task table.
+2. Initialize unseen task embeddings from the mean real pretrained embedding;
+   keep the blank row neutral.
+3. Start a fresh optimizer schedule and jointly adapt the full trunk and task
+   embeddings.
+4. Maintain EMA `0.999` and materialize an EMA checkpoint.
+5. Run all available original-plus-1,000 query views through 16 DRM denoising
+   steps.
+6. Reverse each transform, deduplicate grids, and rank by vote count with mean
+   predicted Q as the tie-breaker.
+
+This is one snapshot of the GitHub protocol. It is still far smaller than the
+paper-scale 300,000-epoch adaptation with 30 cumulative snapshots.
+
+#### Local step-15k bounded full evaluation
+
+The first complete local pipeline used the step-15k checkpoint on an RTX 3090:
+
+- TTT target: 2,000 steps; realized: 1,922 steps because the 130-epoch data
+  budget ended first;
+- TTT batch: 32;
+- all trunk and embedding parameters trainable;
+- EMA: `0.999`;
+- TTT runtime: 3,162.9 seconds;
+- TTT peak reserved memory: 20.95 GiB; and
+- one full 149,725-view AIRV snapshot at inference batch 64.
+
+Results were zero at pass@1/2/5/10/100/1000 for both cohorts. Dense query
+accuracy was `0.63705`, LM loss was `1.58587`, and per-view exact accuracy was
+zero. This run proved that the complete local TTT-to-AIRV machinery worked, but
+did not produce an exact solve.
+
+Local artifacts:
+
+- adapted checkpoint/report:
+  `drm/DenoisingRecursionModels/checkpoints/full_ttt_airv/bounded_step15000_ttt2k_aug1000_20260714`;
+- metrics/submission:
+  `drm/DenoisingRecursionModels/results/full_ttt_airv/bounded_step15000_ttt2k_aug1000_20260714`.
+
+#### GH200 step-100k TTT/AIRV batch probes
+
+Real compiled full-weight TTT probes were run before committing to the final
+adaptation:
+
+| TTT batch | Steps | Peak reserved | Training time |
+| ---: | ---: | ---: | ---: |
+| 64 | 20 | 31.77 GiB | 37.3s |
+| 128 | 20 | 61.24 GiB | 44.1s |
+| 160 | 20 | 77.64 GiB | 48.0s |
+| 192 | 20 | 92.81 GiB | 52.5s |
+
+Batch 160 was selected, leaving materially more headroom than batch 192.
+Inference probes succeeded from batch 256 through 2,048; peak reserved memory
+rose from 10.29 GiB at 256 to 77.20 GiB at 2,048. Batch 512 was retained for
+the complete evaluator run after a full evaluator-path confirmation. Training
+and inference batch sizes are intentionally independent.
+
+#### GH200 step-100k full result
+
+The final bounded evaluation used 2,000 fresh full-weight TTT updates at batch
+160, EMA `0.999`, and one complete AIRV snapshot at batch 512.
+
+- TTT runtime: 1,496.64 seconds (`24m57s`);
+- TTT peak reserved memory: 77.64 GiB;
+- AIRV runtime: 6,462.76 seconds (`1h47m43s`);
+- AIRV peak reserved memory: 20.22 GiB; and
+- evaluated query views: 149,725.
+
+| Cohort | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ARC-AGI-2 holdout30 | 0 | 0 | 0 | 0 | 0 | 0 |
+| ARC 1.5 hard100 | 0 | 0 | 0 | **0.01** | **0.01** | **0.01** |
+| Combined 130 tasks | 0 | 0 | 0 | **0.007692** | **0.007692** | **0.007692** |
+
+One ARC 1.5 task had its correct grid ranked between positions 6 and 10. No
+correct grid reached the first five ranks. Exactly 3 of 149,725 individual
+query views were correct before aggregation, giving per-view exact accuracy
+`2.0037e-5`. Dense accuracy was `0.62679` and LM loss was `2.30246`.
+
+This result is evidence that the implementation can generate a correct answer
+occasionally, but the pretraining exposure and/or task-state mechanism is not
+yet sufficient for useful exact ARC performance. In particular, a relatively
+strong dense token score did not translate into top-2 exact grids.
+
+Remote artifacts:
+
+- adapted EMA checkpoint/report:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/full_ttt_airv/step100000_ttt2k_airv_aug1000_20260715`;
+- full AIRV metrics/submission:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w1024_nvarcv2_80_arcmega15_arcgen2_5_20260714_185448/evals/full_ttt_airv/step100000_ttt2k_airv_aug1000_20260715`.
+
+### ID-free support-set encoder ablation
+
+The original planning document included a later task-state scale ending in a
+`support-set encoder + residual`. The current ablation implements the simplest
+ID-free version: no residual table and no learned per-task parameter. The DRM
+trunk remains unchanged so the experiment isolates learned ID state versus
+amortized state inferred from demonstrations.
+
+For each target row during pretraining, the data loader supplies up to eight
+other input/output pairs from the same transformed family and explicitly
+excludes that row's output. For held-out queries, it retrieves only the
+corresponding task/view's train demonstrations from the companion train split.
+Task identifiers remain in the data only for grouping, support lookup, and
+AIRV aggregation; the model does not consume them.
+
+The support encoder is:
+
+```text
+up to 8 demonstration input/output pairs
+  -> shared 32-D cell-token embeddings
+  -> concatenate input/output into 64 channels on a 30x30 grid
+  -> 3 stride-2 convolutions: 64 -> 64 -> 128 -> 128
+  -> global average pool to one 128-D vector per pair
+  -> masked mean across pairs (permutation invariant)
+  -> MLP 128 -> 128 -> 1024
+  -> first DRM task-prefix position; remaining 15 positions are zero
+```
+
+The inferred prefix conditions both the query-input stream and the
+noisy/masked output-state stream on every recurrent denoising cycle. Gradients
+from the grid objective flow through the recurrent model into the support
+encoder. There is no query-to-support cross-attention and no attention across
+demonstrations; this is intentionally a small first amortized-state baseline.
+
+Architecture/config differences:
+
+| Property | First run | ID-free run |
+| --- | --- | --- |
+| Recurrent trunk | width 1024, 16 heads, 2 layers, 6 gradient cycles | unchanged |
+| Learned task state | 50,001 x 1,024 sparse table | none |
+| Inferred task state | none | shared convolutional support encoder |
+| Logged dense parameters | 25,732,098 | 26,140,514 |
+| Dense parameter delta | baseline | +408,416 (+1.59%) |
+| Optimizers | sparse sign-SGD plus dense AdamATan2 | dense AdamATan2 only |
+| Weight decay | 0.1 | 0.1 |
+| Dropout | none | none |
+
+Validation completed before launch:
+
+- all 35 GH200-environment tests passed;
+- the leakage test verifies that each training row excludes its own output and
+  cannot draw supports from another task;
+- the gradient test verifies that changing demonstration outputs changes the
+  inferred state and that gradients reach the support encoder;
+- a compiled 100-step full-dataset run at batch 128 completed at 1.69 steps/s,
+  with 60.34 GiB peak allocated and 61.04 GiB peak reserved;
+- the 100-step probe ended at LM loss `1.86988` and dense training accuracy
+  `0.49137`; these are plumbing/health numbers, not held-out results; and
+- a one-batch held-out-query smoke loaded the checkpoint and companion supports
+  successfully. Its dense accuracy `0.18889` and exact accuracy zero are not a
+  model-quality result at only 100 pretraining steps.
+
+Production run ID:
+`drm_w1024_support_idfree_nvarcv2_80_arcmega15_arcgen2_5_20260715`.
+
+As of the 2026-07-15 documentation snapshot, the run was live at approximately
+step 11,967 with step-5k and step-10k checkpoints saved. It held 98--100% GH200
+utilization, used about 63.3 GiB at the device level, and sustained 1.66--1.69
+steps/s. This is effectively the same speed as the first run: approximately
+214 examples/s with only about 0.16 GiB more peak reserved memory in the
+controlled probe. At that point about 14h40m of pretraining remained.
+
+W&B run:
+<https://wandb.ai/mindware/arc2026-drm/runs/drm_w1024_support_idfree_nvarcv2_80_arcmega15_arcgen2_5_20260715>.
+
+The comparison evaluation is already wired rather than being a manual-only
+follow-up. Tmux session `arc_drm_support_eval_queue` waits for the 100k training
+session to exit, verifies `step_100000`, probes real support-model TTT batch 160
+and inference batch 512, then runs:
+
+- 2,000 fresh full-weight TTT optimizer steps;
+- EMA `0.999`;
+- the same 130-task ARC2 holdout30 plus ARC 1.5 hard100 suite; and
+- one complete original-plus-1,000-view AIRV snapshot.
+
+The support-model evaluation config is
+`drm/DenoisingRecursionModels/configs/cfg_full_ttt_airv_support_eval.yaml`, and
+the queue entry point is
+`drm/DenoisingRecursionModels/scripts/queue_support_idfree_eval.sh`.
+
+The run subsequently completed all 100,000 steps in `16h38m53s`. Its final
+logged LM loss was `0.17627`, token accuracy `0.94628`, and sampled-batch exact
+accuracy `0.32031`. The matched full evaluation completed 2,000 full-weight
+TTT steps at batch 160 with EMA `0.999`, followed by all 1,000 AIRV views at
+inference batch 512:
+
+| Model | ARC 1.5 pass@1/2 | pass@5 | pass@10/100/1000 | ARC2 holdout30 |
+| --- | ---: | ---: | ---: | ---: |
+| Learned task embedding | 0/100 | 0/100 | 1/100 | 0/30 at every K |
+| ID-free support encoder | 0/100 | **2/100** | **3/100** | 0/30 at every K |
+
+Across all 130 parent tasks, the ID-free model reached `0.01538` pass@5 and
+`0.02308` pass@10/100/1000, while remaining zero at pass@1/2. Dense query
+accuracy increased from `0.62679` to `0.63961`; LM loss changed from `2.30246`
+to `2.35377`. TTT took `1,508.6s` with `76.61 GiB` peak reserved, and AIRV
+inference took `6,472.5s`. Thus amortized task state improved exact-candidate
+coverage without yet improving top-two selection or producing an ARC2 solve.
+
+### Pretraining-scale context and deferred larger model
+
+The first run's 47.74 effective dataset passes are much smaller than the DRM
+paper's broad NVARC stage of 2,000 epochs: approximately 42 times less broad
+exposure, before accounting for the paper's separate 100,000-epoch reARC stage.
+The completed evaluations should therefore be read as short-run architecture
+and pipeline diagnostics.
+
+A paper-style larger config was also implemented and batch-probed but not
+launched. It extrapolates the paper's 7M-to-14M scaling rule:
+
+- hidden size 1024 -> 1536;
+- heads 16 -> 24;
+- gradient cycles 6 -> 9;
+- learned recurrent layers remain 2;
+- dense parameters 25.73M -> 56.69M (`2.20x`); and
+- approximate recurrent training compute becomes `3.30x` after including the
+  1.5x increase in gradient cycles.
+
+On the GH200, compiled batch 72 sustained approximately 1.16 steps/s or 83.52
+examples/s, with about 72.03 GiB peak reserved. At that measured rate, 2,000
+broad-dataset epochs would take approximately 74.3 days on one GH200; 4,000
+epochs would take 148.6 days. Including the paper-like staged reARC work raised
+the estimates to roughly 91--108 days, or 182--215 days for a doubled schedule.
+The larger run was deferred until the matched 100k-step ID-free comparison
+showed whether changing task state was more promising than committing to months
+of single-GPU scaling. The positive oracle-coverage result justified further
+ID-free experiments, but not yet the months-long scaled launch.
+
+### Compute-matched high-diversity ID-free run
+
+The next run removes the 50,000-family cap while keeping the optimizer budget
+at 100,000 steps and global batch 128. Its deterministic 2,400,000-family
+dataset contains exactly 1,920,000 NVARC v2, 360,000 ARC Mega, and 120,000
+ARC-Gen v2 families, with 12,874,188 stored pair examples. The 12.8 million
+examples consumed by training are therefore approximately one stored-corpus
+pass instead of 47.74 passes over the small corpus.
+
+Run ID:
+`drm_w1024_support_idfree_diverse2p4m_80_15_5_100k_20260716`.
+
+The launcher limits the loader to three available permutations while the
+optimizer still stops at 100,000 steps. This avoids constructing the inherited
+1,000 x 2.4-million family order.
+
+Training completed all 100,000 steps on 2026-07-17 in `16h38m29s`, sustaining
+approximately `1.67` steps/s or 214 examples/s. CUDA peak memory was 60.34 GiB
+allocated and 61.04 GiB reserved. The final W&B training point was:
+
+- token accuracy: `0.90154`;
+- sampled-batch exact accuracy: `0.28906`;
+- LM loss: `0.30679`; and
+- learning rate: `1e-5`.
+
+The attached evaluation repeated the same deliberately bounded TTT recipe used
+for the 50,000-family support model: 2,000 fresh full-weight optimizer steps,
+batch 160, and EMA `0.999`, followed by one complete 1,000-view AIRV snapshot
+at inference batch 512. This TTT remains weak relative to the paper-scale
+300,000-epoch/30-snapshot procedure, but keeping it fixed makes the two
+pretraining datasets directly comparable.
+
+- TTT runtime: `1,510.72s` (`25m11s`);
+- TTT peak reserved memory: `76.61 GiB`;
+- AIRV runtime: `6,460.16s` (`1h47m40s`);
+- AIRV peak reserved memory: `19.68 GiB`; and
+- evaluated query views: `149,725`.
+
+Matched exact results:
+
+| Model | ARC 1.5 pass@1 | pass@2 | pass@5 | pass@10 | pass@100/1000 | ARC2 holdout30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Learned task embedding, 50k families | 0/100 | 0/100 | 0/100 | 1/100 | 1/100 | 0/30 at every K |
+| ID-free support encoder, 50k families | 0/100 | 0/100 | 2/100 | **3/100** | 3/100 | 0/30 at every K |
+| ID-free support encoder, 2.4M families | **1/100** | **1/100** | 2/100 | 2/100 | 3/100 | 0/30 at every K |
+
+Across all 130 parent tasks, the diverse model scored `1/130` at pass@1 and
+pass@2, `2/130` at pass@5 and pass@10, and `3/130` at pass@100 and pass@1000.
+It therefore improved top-one/top-two ranking over the 50,000-family support
+model while matching its three-task candidate coverage. At the aggregate
+level, it gained one pass@1/pass@2 solve, tied pass@5, lost one pass@10 solve,
+and tied pass@100/pass@1000. ARC2 holdout30 remained unsolved under this
+bounded protocol.
+
+The diverse model produced 108 exact individual views
+(`0.00072132` per-view exact accuracy), dense token accuracy `0.62434`, and LM
+loss `2.29469`. For comparison, the 50,000-family support model had dense
+accuracy `0.63961` and LM loss `2.35377`. The exact-ranking improvement despite
+lower dense accuracy is another warning that dense reconstruction metrics are
+not reliable checkpoint selectors for ARC.
+
+Remote artifacts:
+
+- pretraining checkpoint:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/drm_w1024_support_idfree_diverse2p4m_80_15_5_100k_20260716/step_100000`;
+- adapted EMA checkpoint:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/full_ttt_airv/step100000_support_idfree_diverse2p4m_ttt2k_airv_aug1000_20260717/step_2000`; and
+- full metrics and submission:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w1024_support_idfree_diverse2p4m_80_15_5_100k_20260716/evals/full_ttt_airv/step100000_support_idfree_diverse2p4m_ttt2k_airv_aug1000_20260717`.
+
+### Support-state consistency and contrastive ablation
+
+A gated follow-up queue was installed as tmux session
+`arc_drm_support_aux_queue`. The gate passed because the diverse model improved
+ARC 1.5 pass@1 and pass@2 from zero to `0.01` and combined pass@1 and pass@2
+from zero to `1/130`. The first control continuation started automatically on
+2026-07-17 at 11:55 UTC. Three model-only continuations start from the same
+diverse step-100k weights, use fresh identical optimizers, the same main data
+stream, 20,000 steps, batch 128, LR `3e-5`, and a 500-step warm-up:
+
+| Branch | Auxiliary objective | Weight |
+| --- | --- | ---: |
+| control | none | 0 |
+| VICReg | invariance + variance + `0.01` covariance | 0.02, ramped over 2,000 steps |
+| InfoNCE/SupCon | same-family positives, other-family negatives, temperature 0.1 | 0.005, ramped over 2,000 steps |
+
+Auxiliary views are independently sampled leave-one-out support subsets in the
+same D4/color frame, with independent translations. A separate Philox RNG
+ensures enabling the objective does not alter group order, the main online
+augmentation, or diffusion randomness. Keeping the D4 frame fixed avoids
+forcing directional rules to become representation-invariant under rotation.
+No target output is supplied to its own support view, and task identifiers are
+used only to define InfoNCE positives, not as model input.
+
+Calibration on the completed 50,000-family support checkpoint measured
+same-view cosine `0.9941`, different-family cosine `0.5362`, VICReg loss
+`0.8756`, and InfoNCE loss `3.5164`. Weights `0.02` and `0.005` make the initial
+weighted contributions nearly equal (`0.0175` and `0.0176`). All 39 tests pass
+in the GH200 environment.
+
+#### Completed 20k continuations and short screen
+
+All three continuations completed their intended 20,000 fresh optimizer steps.
+The first comparison used 2,000 branch-matched full-weight TTT steps at batch
+160 and one deterministic 100-view AIRV snapshot at inference batch 512. The
+auxiliary objective remained active during TTT for the InfoNCE and VICReg
+branches; control used only the ordinary reconstruction objective.
+
+| Branch | ARC 1.5 pass@1 | pass@2 | pass@5 | pass@10/100/1000 | ARC2 all K | Dense accuracy | LM loss |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 0 | 0 | 0.01 | 0.01 / 0.01 / 0.01 | 0 | 0.63143 | 2.18840 |
+| InfoNCE | 0 | **0.01** | 0.01 | **0.03 / 0.03 / 0.03** | 0 | **0.65082** | **2.09777** |
+| VICReg | 0 | 0 | 0.01 | 0.01 / 0.02 / 0.02 | 0 | 0.61836 | 2.48412 |
+
+InfoNCE won this deliberately cheap screen, but all three remained zero at
+pass@1 and on ARC2. The narrow screen was therefore not treated as sufficient
+evidence for choosing the final objective.
+
+#### Branch-matched TTT-20k and complete AIRV-1000
+
+The same three 20k continuation checkpoints were subsequently evaluated with a
+substantially longer but still bounded adaptation:
+
+- 20,000 fresh full-weight TTT optimizer steps at global batch 160;
+- LR `1e-4`, 2,000-step warm-up, constant thereafter, and EMA `0.999`;
+- reconstruction-only control, InfoNCE weight `0.005`, or VICReg weight `0.02`;
+- a 2,000-step auxiliary-weight ramp for InfoNCE and VICReg;
+- the same 130-parent-task ARC-AGI-2 holdout30 plus ARC 1.5 hard100 suite;
+- all 149,725 available original-plus-1,000 transformed query views;
+- one final EMA AIRV snapshot at inference batch 512; and
+- inverse-transform voting with pass@1/2/5/10/100/1000.
+
+This is ten times the earlier bounded TTT optimizer budget. It remains much
+smaller than the paper-scale 300,000-epoch adaptation and uses one final EMA
+snapshot rather than the paper's 30 cumulative snapshots.
+
+Combined exact results across the 130 parent tasks:
+
+| Branch | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | **0.171795** | 0.194872 | 0.210256 | 0.210256 | 0.233333 | 0.248718 |
+| InfoNCE | 0.153846 | 0.187179 | **0.217949** | 0.225641 | 0.241026 | 0.241026 |
+| VICReg, random remasking | 0.153846 | 0.200000 | 0.206410 | 0.229487 | 0.267949 | 0.275641 |
+| VICReg, confidence remasking | 0.161538 | 0.184615 | 0.210256 | **0.233333** | **0.271795** | 0.283333 |
+| VICReg + 1k RL, confidence remasking | 0.161538 | **0.203846** | 0.214103 | 0.221795 | 0.260256 | 0.275641 |
+| VICReg + 1k RL, random remasking | 0.153846 | 0.192308 | 0.210256 | 0.217949 | **0.271795** | **0.294872** |
+
+ARC 1.5 hard100 exact results:
+
+| Branch | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | **0.21** | 0.24 | 0.26 | 0.26 | 0.29 | 0.30 |
+| InfoNCE | 0.19 | 0.23 | **0.27** | **0.28** | 0.30 | 0.30 |
+| VICReg, random remasking | 0.19 | **0.25** | 0.25 | 0.28 | 0.33 | 0.33 |
+| VICReg, confidence remasking | 0.20 | 0.23 | 0.26 | **0.29** | **0.34** | 0.35 |
+| VICReg + 1k RL, confidence remasking | 0.20 | **0.25** | 0.26 | 0.27 | 0.32 | 0.33 |
+| VICReg + 1k RL, random remasking | 0.19 | 0.24 | 0.26 | 0.27 | **0.34** | **0.36** |
+
+ARC-AGI-2 holdout30 challenge-score results:
+
+| Branch | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | **0.044444** | **0.044444** | 0.044444 | 0.044444 | 0.044444 | 0.077778 |
+| InfoNCE | 0.033333 | **0.044444** | 0.044444 | 0.044444 | 0.044444 | 0.044444 |
+| VICReg, random remasking | 0.033333 | 0.033333 | **0.061111** | **0.061111** | **0.061111** | **0.094444** |
+| VICReg, confidence remasking | 0.033333 | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.061111 |
+| VICReg + 1k RL, confidence remasking | 0.033333 | **0.050000** | **0.061111** | **0.061111** | **0.061111** | **0.094444** |
+| VICReg + 1k RL, random remasking | 0.033333 | 0.033333 | 0.044444 | 0.044444 | 0.044444 | 0.077778 |
+
+Dense, per-view exact, and runtime measurements:
+
+| Branch | Dense accuracy | Per-view exact | LM loss | TTT runtime | TTT peak reserved | AIRV runtime | AIRV peak reserved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 0.795792 | 0.087567 | 1.228330 | 14,938.51s (`4h08m59s`) | 76.61 GiB | 6,459.19s (`1h47m39s`) | 19.68 GiB |
+| InfoNCE | 0.795961 | 0.082157 | 1.186036 | 15,370.43s (`4h16m10s`) | 77.13 GiB | 6,458.54s (`1h47m39s`) | 19.68 GiB |
+| VICReg | **0.800156** | **0.095996** | **1.185501** | 15,360.59s (`4h16m01s`) | 77.15 GiB | 6,457.70s (`1h47m38s`) | 19.68 GiB |
+
+The longer adaptation materially changes the conclusion from the weak screen.
+Before RL, control remains the strongest one-shot branch, winning combined
+pass@1 and ARC2 pass@1. VICReg is the strongest practical two-output
+pre-RL result, narrowly improving combined pass@2 from control's `0.194872`
+to `0.200000`, and it has the largest recoverable candidate pool. At
+pass@1000, VICReg reaches `0.275641` combined, `0.33` on ARC 1.5, and
+`0.094444` on ARC2, versus control's `0.248718`, `0.30`, and `0.077778`.
+InfoNCE is best at combined pass@5 and ARC 1.5 pass@5 but does not win
+pass@1, pass@2, or broad candidate coverage.
+
+The pass@2 advantage is small enough that this should be described as a narrow
+VICReg win rather than a decisive separation. The stronger pass@100/1000 and
+per-view exact results provide the clearer evidence: VICReg improves the
+candidate pool, while a downstream selector still has to turn that coverage
+into top-one or top-two answers. The reversal from the AIRV-100 screen also
+shows that short TTT and narrow candidate sampling are unreliable selectors for
+this model.
+
+A later mask-aware post-training follow-up reused the completed VICReg
+TTT-20k EMA checkpoint directly, added no further TTT, and applied 1,000
+support-only group-relative RL updates. The tables above include this
+follow-up. Within the matched confidence-remasking pair, RL raises combined
+pass@2 from `0.184615` to `0.203846`, ARC 1.5 pass@2 from `0.23` to `0.25`,
+and ARC2 pass@2 from `0.033333` to `0.050000`, while combined pass@1 is
+unchanged and pass@1000 falls only from `0.283333` to `0.275641`. This is the
+desired top-two reranking effect on both constituent benchmarks.
+
+The matched random-remasking evaluation shows a different tradeoff: combined
+pass@2 falls from the VICReg control's `0.200000` to `0.192308`, while
+pass@1000 rises from `0.275641` to `0.294872`. The policy update therefore
+does not simply improve the generator under every inference procedure. It
+appears to cooperate specifically with confidence-directed remasking to move
+already-recoverable correct candidates into the first two ranks. Confidence
+rows use explicit eval seed `424242`; the matched random rows use seed
+`20000`, so causal comparisons should remain within each remasking pair.
+
+Remote artifacts:
+
+- short-screen summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/support_aux_20k_ablation_20260717/summary.json`;
+- long-TTT adapted checkpoints and reports:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/support_aux_long_ttt/support_aux_longttt20k_airv1000_20260718`;
+- long AIRV per-branch metrics and summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/support_aux_longttt20k_airv1000_20260718`;
+- confidence-remasking control and RL metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/maskaware_rl_from_ttt20k_airv1000_20260720/confidence_control/step_20000/metrics.json`
+  and
+  `/lambda/nfs/east-3/arc2026-drm/runs/maskaware_rl_from_ttt20k_airv1000_20260720/confidence_rl/step_1000/metrics.json`; and
+- matched random-remasking RL metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/maskaware_rl_from_ttt20k_airv1000_20260720/random_rl_matched_existing_control/step_1000/metrics.json`.
+
+#### Matched learned-ID follow-up
+
+The long-TTT result is not by itself a clean architecture comparison with the
+original learned-ID model: the support branches have 100,000 broad-pretraining
+steps plus a fresh 20,000-step continuation, while the previous learned-ID
+result used its step-100k checkpoint directly. A guarded follow-up was
+therefore queued behind the completed support evaluation:
+
+1. start from the original 50,000-family learned-ID step-100k checkpoint;
+2. run a fresh 20,000-step reconstruction-only continuation on the same
+   50,000-family corpus, batch 128, LR `3e-5`, and 500-step warm-up;
+3. initialize held-out task embeddings from the mean real pretrained
+   embedding during evaluation;
+4. run 20,000 full-weight TTT steps at batch 160 with EMA `0.999`; and
+5. evaluate the identical complete AIRV-1000 suite at batch 512.
+
+The continuation completed all 20,000 intended steps. Its final W&B point was
+token accuracy `0.93767`, sampled-batch exact accuracy `0.35156`, LM loss
+`0.17793`, and LR `3e-5`; W&B runtime was `11,940.35s` (`3h19m00s`). The
+original queue stopped after continuation because its first validator expected
+the wrong configuration location, so these training metrics are not presented
+as an evaluation result. The validator was repaired and a recovery queue was
+started after the zero-pretraining architecture comparison below. At the
+2026-07-19 documentation snapshot, recovered long TTT was live at approximately
+step 5,800 of 20,000; AIRV-1000 had not started.
+
+Its run ID is `idembed50k_control20k_20260718`, and the recovery entry point is
+`drm/DenoisingRecursionModels/scripts/queue_idembed50k_control20k_long_ttt.sh`.
+
+#### Zero-pretraining learned-ID versus support-encoder TTT-only comparison
+
+To isolate the task-state architecture from broad pretraining, a second matched
+experiment initialized both models at optimizer step zero:
+
+- the recurrent trunk's shared tensors were bit-identical across branches;
+- the learned-ID branch had a zero-initialized sparse task table;
+- the support branch had no task table and used its randomly initialized
+  demonstration encoder;
+- neither branch received NVARC, ARC Mega, or ARC-Gen pretraining examples;
+- neither branch used VICReg, InfoNCE, or another auxiliary objective;
+- both branches received 20,000 fresh full-weight TTT updates at batch 160,
+  LR `1e-4`, 2,000-step warm-up, weight decay `0.1`, and EMA `0.999`; and
+- both final EMA checkpoints were evaluated on all 149,725 available
+  original-plus-1,000 query views at AIRV batch 512.
+
+The learned-ID branch therefore learned held-out task embeddings and the shared
+trunk entirely during TTT. The support branch learned to infer its task prefix
+from the train demonstrations during the same TTT budget. This is a
+TTT-inductive-bias comparison, not a replacement for the matched broad
+pretraining comparison.
+
+Combined exact results across the 130 parent tasks:
+
+| Architecture | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Learned ID embedding | 0 | 0.023077 | **0.048718** | **0.064103** | 0.064103 | **0.094872** |
+| ID-free support encoder | **0.023077** | **0.038462** | **0.048718** | 0.051282 | **0.066667** | 0.082051 |
+
+ARC 1.5 hard100 exact results:
+
+| Architecture | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Learned ID embedding | 0 | 0.03 | **0.06** | **0.08** | **0.08** | **0.12** |
+| ID-free support encoder | **0.03** | **0.05** | **0.06** | 0.06 | **0.08** | 0.10 |
+
+ARC-AGI-2 holdout30 challenge-score results:
+
+| Architecture | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Learned ID embedding | 0 | 0 | **0.011111** | 0.011111 | 0.011111 | 0.011111 |
+| ID-free support encoder | 0 | 0 | **0.011111** | **0.022222** | **0.022222** | **0.022222** |
+
+Dense, per-view exact, and runtime measurements:
+
+| Architecture | Dense accuracy | Per-view exact | LM loss | TTT runtime | TTT peak reserved | AIRV runtime | AIRV peak reserved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Learned ID embedding | 0.688438 | 0.001216 | 1.851261 | 14,832.89s (`4h07m13s`) | 77.45 GiB | 6,465.69s (`1h47m46s`) | 19.33 GiB |
+| ID-free support encoder | **0.739841** | **0.009938** | **1.545280** | 14,946.66s (`4h09m07s`) | 76.41 GiB | 6,463.76s (`1h47m44s`) | 19.68 GiB |
+
+The ID-free support encoder is the clear low-rank winner from random
+initialization: it moves combined pass@1 from zero to `3/130`, pass@2 from
+`3/130` to `5/130`, raises dense accuracy by 5.14 percentage points, and
+increases per-view exact accuracy by approximately 8.18x. It also doubles the
+ARC2 challenge score from pass@10 onward. This is direct evidence that removing
+learned task embeddings does not prevent rapid adaptation to these target
+families.
+
+The learned-ID branch nevertheless recovered the larger deepest candidate
+pool, reaching combined pass@1000 `0.09487` versus `0.08205` and ARC 1.5
+pass@1000 `0.12` versus `0.10`. The result therefore favors amortized support
+state for top-one/top-two behavior while leaving open whether task-specific
+parameters help retain more low-ranked alternatives. It also reinforces that
+dense reconstruction accuracy and broad candidate coverage measure different
+properties.
+
+Remote artifacts:
+
+- matched step-zero sources:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/untrained_arch_ttt20k_airv1000_20260718/sources`;
+- final adapted checkpoints:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/untrained_arch_ttt20k_airv1000_20260718/adapted`;
+- complete per-branch metrics and comparison summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/untrained_arch_ttt20k_airv1000_20260718`;
+- initializer:
+  `drm/DenoisingRecursionModels/initialize_untrained_ablation.py`; and
+- guarded queue:
+  `drm/DenoisingRecursionModels/scripts/queue_untrained_arch_long_ttt.sh`.
+
+#### Queued exact 50k-family support match
+
+The remaining exact architecture arm was queued on 2026-07-19 behind the
+active learned-ID recovery evaluation. It starts from the 50k-family ID-free
+step-100k checkpoint, applies the same fresh 20,000-step reconstruction-only
+continuation used by the learned-ID arm, then runs the same 20,000-step
+full-weight TTT and complete AIRV-1000 evaluation. Batch sizes, learning-rate
+schedule, EMA, dataset, and evaluator are matched; support auxiliary loss is
+disabled so the comparison isolates task-state architecture.
+
+- tmux session: `arc_drm_support50k_matched_long_queue`;
+- continuation run ID: `support50k_control20k_matched_20260719`;
+- expected final metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/support50k_control20k_matched_20260719/evals/full_ttt_airv/support50k_source100k_control20k_ttt20k_airv1000_20260719/step_20000/metrics.json`; and
+- guarded launcher:
+  `drm/DenoisingRecursionModels/scripts/queue_support50k_control20k_long_ttt.sh`.
+
+At this snapshot the queue was healthy and waiting for
+`arc_drm_idembed50k_long_eval_recovery`; no score is inferred before the
+validated metrics artifact exists.
+
+#### Two-GH200 width/recurrence factorial queued
+
+To finish the architecture screen without delaying the competition-scale run,
+a four-arm ID-free factorial was deployed on 2026-07-19:
+
+| Arm | Hidden width | Heads | Gradient recurrences |
+| --- | ---: | ---: | ---: |
+| `w512_c4` | 512 | 8 | 4 |
+| `w512_c6` | 512 | 8 | 6 |
+| `w768_c4` | 768 | 12 | 4 |
+| `w768_c6` | 768 | 12 | 6 |
+
+All arms keep the 64-channel support encoder, two recurrent layers,
+`H_cycles=3`, reconstruction-only objective, seed 42, and the existing
+2.4-million-family 80/15/5 dataset. Each receives 20,000 pretraining steps at
+batch 128, or 2.56 million sampled training examples, followed by 20,000
+full-weight TTT steps at batch 160 with EMA `0.999`. Final evaluation uses the
+same ARC 1.5 hard100 plus ARC2 holdout30 AIRV-1000 suite. Inference batch 2,048
+is used because it already fit the wider 1,024-dimensional model in the GH200
+batch probe; keeping training batches fixed preserves equal pretraining and
+adaptation exposure across arms.
+
+The two GH200 workers share an atomic claim directory on the east-3
+filesystem. A worker claims the next available arm only after its current arm
+has complete validated metrics, so whichever GPU becomes free first continues
+without duplicating work.
+
+- group ID:
+  `drm_support_scaling_20kpre_20kttt_airv1000_20260719`;
+- summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_scaling_20kpre_20kttt_airv1000_20260719/summary.json`;
+- existing DRM GH200 queue:
+  `arc_drm_scaling_factorial_worker_a`, waiting behind
+  `arc_drm_support50k_matched_long_queue`;
+- second GH200 queue:
+  `arc_drm_scaling_factorial_worker_b`, waiting for the active T5Gemma
+  `chunk_0163` adapter and trainer shutdown; and
+- worker:
+  `drm/DenoisingRecursionModels/scripts/queue_support_scaling_factorial.sh`.
+
+#### Completed width/recurrence scaling, 2026-07-20 through 2026-07-21
+
+The four-arm recurrence factorial and the companion two-recurrence width sweep
+completed with validated AIRV-1000 metrics. Every arm used the same seed-42
+ID-free support model, 2.4-million-family 80/15/5 pretraining mixture, 20,000
+pretraining steps at batch 128, and 20,000 full-weight TTT steps at batch 160.
+The table reports the combined 130-task ARC 1.5 hard100 plus ARC2 holdout30
+suite:
+
+| Width | Gradient recurrences | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 | Total runtime |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512 | 2 | 0.77% | 0.77% | 2.31% | 2.31% | 3.08% | 3.08% | 1.60h |
+| 512 | 4 | 2.56% | 2.56% | 4.10% | 5.64% | 6.67% | 6.92% | 2.60h |
+| 512 | 6 | 1.79% | 3.33% | 4.10% | 4.10% | 7.18% | 7.95% | 3.59h |
+| 768 | 2 | 3.08% | 3.08% | 4.10% | 4.10% | 5.64% | 7.18% | 2.63h |
+| 768 | 4 | 7.69% | **10.77%** | **12.56%** | **13.33%** | **16.41%** | **18.72%** | 4.30h |
+| 768 | 6 | 6.92% | 8.72% | 10.26% | 11.79% | **16.41%** | 16.41% | 6.05h |
+| 1024 | 2 | 8.46% | 11.03% | 11.03% | 11.79% | 15.64% | 17.95% | 4.00h |
+| 1024 | 4 | **9.23%** | **14.10%** | **14.87%** | **17.18%** | **19.49%** | **20.26%** | 6.57h |
+| 1536 | 2 | **9.23%** | 11.54% | 12.56% | 12.56% | 14.10% | 14.87% | 7.59h |
+
+The complete `512/768 × 2/4/6` cells show a real width-by-recurrence
+interaction rather than independent additive gains. Moving from two to four
+recurrences gained 1.79 pass@2 points at width 512 but 7.69 points at width
+768, a +5.90-point difference-in-differences. At pass@1000 the corresponding
+interaction was +7.70 points. Six recurrences added only 0.77 pass@2 points at
+width 512 and lost 2.05 points at width 768, so the useful interaction peaks
+near four recurrences in the observed grid.
+
+The completed 1,536-wide arm sharpened the width-only conclusion. Relative to
+1,024×2 it gained 0.77 pass@1 points and 0.51 pass@2 points, tied pass@5, but
+lost 3.08 pass@1000 points while requiring about 90% more wall time. Thus
+two-recurrence width scaling is already saturating by width 1,024: the wider
+model improves early ranking slightly but reduces deep candidate coverage.
+That conclusion does not extend to the four-recurrence branch. The subsequently
+completed 1,024×4 cell is the best measured architecture in this scaling grid.
+Relative to 1,024×2, it gained 0.77, 3.08, 3.85, 5.38, 3.85, and 2.31
+percentage points at pass@1/2/5/10/100/1000, respectively. It tied 1,536×2
+for the best pass@1 and led every completed arm at all deeper ranks. This
+validates that useful width and recurrence are complementary in the tested
+compute regime; selecting width from the two-cycle sweep alone would have
+missed the strongest cell.
+
+The 1,024×4 run required 2:21:39 for pretraining, 2:56:35 for full-weight TTT,
+and 1:15:27 for AIRV-1000, or 6.57 hours end to end. Pretraining batch 128
+peaked at 43.95 GiB allocated, while TTT batch 160 peaked at 55.03 GiB
+allocated and 56.15 GiB reserved. AIRV used batch 2,048. These measurements
+leave enough GH200 headroom to test wider four-recurrence cells with the same
+training batches, while reducing only the evaluation batch if necessary.
+
+The 1,536×2 result also raises a narrower inference-time hypothesis: the widest
+model may rank better with only one recurrent pass. In this implementation
+that means overriding `arch.L_cycles=1`, not setting recurrence to zero; the
+16 denoising steps and the rest of the DRM evaluation remain active. The local
+fixed-weight sweep below provides directional evidence. On its 24-task easy
+slice, reducing a two-cycle-trained checkpoint from two to one inference cycle
+raised pass@1 from 11/24 to 12/24 and left pass@2 at 13/24, but reduced
+pass@32 from 16/24 to 13/24. This is consistent with fewer cycles making the
+candidate ranking sharper while reducing candidate diversity.
+
+The next high-information training tests are 1,280×4 and 1,536×4. They bracket
+whether the improvement continues above width 1,024 and whether the
+two-cycle saturation at width 1,536 persists when paired with the stronger
+four-recurrence regime. Both use the same 20k-pretraining/20k-TTT protocol,
+with pretraining batch 128, TTT batch 160, and AIRV-1000 batch 1,024. Guarded
+workers were queued on both GH200s under group
+`drm_support_c4_width_ceiling_20kpre_20kttt_airv1000_20260721`; the first was
+released by the completed diffmap evaluation and began 1,280×4. Atomic claims
+allow either host to take the remaining 1,536×4 cell when it becomes free.
+The fixed-weight 1,536×2 inference-recurrence test remains useful but is a
+separate operating-point question rather than the main architecture decision.
+
+- factorial summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_scaling_20kpre_20kttt_airv1000_20260719/summary.json`;
+- two-recurrence width summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_c2_widths_20kpre_20kttt_airv1000_20260720/summary.json`;
+- 1,536×2 final metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_c2_widths_20kpre_20kttt_airv1000_20260720/w1536_c2/eval/step_20000/metrics.json`; and
+- 1,024×4 final metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_scaling_20kpre_20kttt_airv1000_20260719/w1024_c4/eval/step_20000/metrics.json`.
+
+#### Pretrained support-diffmap transfer, 2026-07-21
+
+The support-diffmap idea was also tested after pretraining rather than only in
+the local step-zero screens. The arm starts from the same seed-42 untied
+768×4, step-20,000 pretraining checkpoint as its matched control. The support
+pair encoder is expanded with input/output transition-diffmap channels; the
+new convolutional channel weights are initialized to zero, so the transfer is
+function-preserving before adaptation. It then receives a fresh 20,000-step
+full-weight TTT run at batch 160 with EMA `0.999`, followed by the same
+AIRV-1000 suite at batch 2,048. It does not receive additional pretraining.
+
+| Arm | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Untied 768×4 control | **7.69%** | **10.77%** | **12.56%** | **13.33%** | **16.41%** | **18.72%** |
+| Support diffmap 768×4 | 6.92% | 8.72% | 10.26% | 12.56% | 14.10% | 16.03% |
+| Diffmap minus control | -0.77 | -2.05 | -2.31 | -0.77 | -2.31 | -2.69 |
+
+The aggregate regression came primarily from ARC 1.5 hard100: pass@1/2/1000
+fell from `10%/14%/24%` to `9%/11%/20%`. ARC2 holdout30 showed a small
+opposite signal: pass@2 rose from `0%` to `1.11%`, and pass@1000 rose from
+`1.11%` to `2.78%`, while pass@1 remained zero. Dense cell accuracy increased
+slightly from `0.74865` to `0.75437`, but LM loss was effectively unchanged
+and slightly worse (`1.70335` to `1.70479`).
+
+The decision is not to promote this support-diffmap implementation into the
+default generator. It reduced exact-grid coverage at every combined rank.
+The small ARC2 deep-rank improvement is retained only as a weak candidate-
+diversity signal; the 30-task holdout is too small to outweigh the matched
+aggregate regression.
+
+- diffmap final metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_tied_scaling_then_diffmap_20kpre_20kttt_airv1000_20260720/diffmap_w768_c4/eval/step_20000/metrics.json`;
+- matched untied control metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_scaling_20kpre_20kttt_airv1000_20260719/w768_c4/eval/step_20000/metrics.json`; and
+- queue implementation:
+  `drm/DenoisingRecursionModels/scripts/queue_tied_scaling_then_diffmap.sh`.
+
+The T5Gemma R64 continuation was not interrupted mid-chunk. Its
+`stop_after_current_chunk` sentinel was installed, automatic systemd restart
+was disabled, and a separate stop watcher was armed to stop the trainer after
+chunk 163 is registered. Chunk 162 remains a valid fallback checkpoint. The
+local T5Gemma checkpoint-eval watcher was also stopped so it cannot reclaim the
+GPU during the DRM handoff. T5Gemma can resume from chunk 163 after the DRM
+decision by removing the sentinel and re-enabling its user service.
+
+#### Local RTX 3090 zero-pretraining architecture screens
+
+On 2026-07-19, a fast local screen was added to test support-state and
+target-independent structural auxiliaries before spending GH200 time. Two
+disjoint 24-task ARC-AGI-1 training slices were selected without reading their
+query outputs. Ranking uses demonstrations and query inputs only, preferring
+exact-D4 demonstration rules, same-shape transformations, small grids, and
+small total cell counts. Query solutions are loaded only after selection.
+Each task has one held-out query and up to 32 fixed transformed views.
+
+The first suite has 24 tasks, 82 demonstration pairs, and 792 transformed
+train/test rows. The disjoint offset-24 suite has 24 tasks, 64 demonstration
+pairs, and 777 rows. These are deliberately easy development slices, not
+claims about ARC-AGI-1 or ARC-AGI-2 benchmark performance.
+
+Five width-512, four-gradient-cycle, zero-pretraining ID-free models were
+initialized at seed 42. All compatible recurrent and support-encoder tensors
+are bit-identical; only architecture-specific tensors differ. Each received
+2,000 full-weight TTT steps at batch 64 with EMA `0.999`, followed by AIRV-32
+at batch 1,024:
+
+| Support-state arm | pass@1/2/5/10 | pass@32 | Cell accuracy |
+| --- | ---: | ---: | ---: |
+| Masked mean control | 0 | 0/24 | 0.40810 |
+| Support input/output diffmap | 0 | **2/24** | 0.40772 |
+| Mean + max pooling | 0 | 0/24 | 0.41223 |
+| Query-to-support attention | 0 | 1/24 | 0.39450 |
+| Support diffmap + query attention | 0 | 0/24 | **0.45193** |
+
+The support-diffmap arm was then compared with control on the disjoint slice.
+Both were zero through pass@32, while support diffmap reduced cell accuracy
+from `0.51020` to `0.29988`. The original two deep candidates therefore did
+not replicate, and support diffmap should not be promoted.
+
+A separate target-independent query change-map branch was then added. It reads
+only the padded query input and the support-derived task vector; it never reads
+the query label, corrupted target, recurrent decode latent, or another
+gold-derived intermediate. A 64-channel two-block 2-D convolution predicts
+the aligned changed-cell mask. BCE plus Dice loss ramps from zero to the
+configured weight, and the entire branch is skipped during AIRV inference.
+It adds 185,985 dense parameters, from 7,178,594 to 7,364,579.
+
+At the deliberately light 2,000-step budget with auxiliary weight `0.15`:
+
+| Slice | Control pass@32 | Change-map pass@32 | Control cell | Change-map cell | Cell delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First 24 | 0/24 | **1/24** | 0.40810 | **0.44247** | +0.03437 |
+| Disjoint 24 | 0/24 | 0/24 | 0.51020 | **0.71722** | +0.20702 |
+
+The first-slice correct candidate was task `5582e5ca` at rank 27. This showed
+that 2,000 steps were too weak for stable top-two comparison. Ranked-candidate
+diagnostics were added to the ARC evaluator so future runs preserve per-query
+candidate count, correct rank, vote count, and mean Q score without retaining
+large prediction tensors.
+
+A fresh matched 4,000-step comparison on the first slice used the same
+zero-pretraining source tensors, batch 64, 2,000-step LR warm-up, EMA `0.999`,
+and AIRV-32:
+
+| Arm | Aux weight/ramp | pass@1 | pass@2 | pass@5/10/32 | Cell accuracy | Exact candidate ranks |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Control | none | **2/24** | **3/24** | **4/24** | 0.61673 | 1, 5, 2, 1 |
+| Change map | `0.05`, 400 steps | 1/24 | **3/24** | 3/24 | **0.66887** | 2, 1, 2 |
+| Change map | `0.15`, 200 steps | 1/24 | 2/24 | 3/24 | 0.64744 | 2, 1, 3 |
+
+All change-map exact candidates were a strict subset of the control's four;
+neither change-map arm contributed a complementary task. The auxiliary
+reliably improved dense cell accuracy, and reducing its weight recovered the
+control's top-two count, but neither setting improved exact coverage. The
+current decision is therefore:
+
+- use 4,000 rather than 2,000 steps for subsequent local top-two screens;
+- retain the target-independent feature infrastructure and leakage tests;
+- keep reconstruction-only control as the generator baseline;
+- do not enable support diffmap or change-map loss by default; and
+- test broader structural heads and candidate reranking as staged ablations,
+  because the correct-grid selection gap remains distinct from dense quality.
+
+Local artifacts:
+
+- suite builder:
+  `drm/DenoisingRecursionModels/dataset/build_arc1_easy_eval_suite.py`;
+- support-state screen:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_support_ttt2k_airv32_seed42`;
+- disjoint support confirmation:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_next_support_confirm_ttt2k_airv32_seed42`;
+- 2k change-map results:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_changemap_ttt2k_airv32_seed42`
+  and
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_next_changemap_ttt2k_airv32_seed42`;
+- 4k control versus weight-0.15:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_changemap_ttt4k_airv32_seed42`; and
+- 4k weight-0.05:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_changemap_light_ttt4k_airv32_seed42`.
+
+A broader target-independent structure critic was also tested. It uses the
+query input and support-derived task vector to predict output dimensions,
+palette, color mass and count, same-size status, a changed-cell mask, the
+10-by-10 color-transition table, and row/column color projections. The
+training-only branch adds 260,279 FP32 parameters, increasing the model from
+7,178,594 to 7,438,873 parameters. Its normalized auxiliary loss used weight
+`0.05` with a 400-step ramp. It does not read the held-out query target,
+corrupted target, or recurrent decode state as an input, and it is skipped
+during AIRV model inference.
+
+On the first 24-task slice, a fresh 4,000-step comparison was initially
+positive:
+
+| Arm | pass@1 | pass@2 | pass@5/10/32 | Cell accuracy | Exact candidate ranks |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Control | 2/24 | 3/24 | 4/24 | 0.61673 | 1, 5, 2, 1 |
+| Basic structure critic | 2/24 | **4/24** | 4/24 | **0.66651** | 2, 1, 2, 1 |
+
+The critic promoted task `f76d97a5` from rank 5 to rank 1 and preserved total
+pass@32 coverage. It therefore improved official top-two coverage by one task
+and dense accuracy by 4.98 percentage points on this slice.
+
+The required disjoint 24-task confirmation did not reproduce that advantage.
+Both arms used fresh 4,000-step full-weight TTT, batch 64, EMA `0.999`, and
+AIRV-32 at batch 1,024:
+
+| Arm | pass@1 | pass@2 | pass@5/10/32 | Cell accuracy | Exact candidate |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Control | 0/24 | 0/24 | 1/24 | **0.77034** | `aabf363d`, rank 3 |
+| Basic structure critic | 0/24 | 0/24 | 1/24 | 0.70862 | `aabf363d`, rank 3 |
+
+The auxiliary heads themselves learned nontrivial targets on the final
+adaptation batch: dimension accuracy was `0.9375`, palette accuracy `0.7625`,
+and changed-cell accuracy `0.8892`. The failure is therefore not an
+implementation failure or an inability to learn the feature labels. It is
+evidence that applying the broad auxiliary gradient directly to the generator
+is slice-dependent. It also increased the number of distinct candidates for
+the one solved task from 7 to 17 without improving the correct rank.
+
+The candidate required 2,219.33 seconds for TTT versus 2,167.52 seconds for
+control (`+2.4%`), 115.43 seconds for AIRV versus 103.28 seconds (`+11.8%` in
+these single runs), and 11.70 GiB versus 11.62 GiB peak allocated memory.
+Because the branch is disabled during model inference, the AIRV timing
+difference should be treated as noisy run-to-run/compilation overhead rather
+than an architectural inference cost.
+
+The decision is to retain the tested target-independent feature code and
+leakage tests, but not promote the broad structure loss into the default
+generator objective. The next architecture screen should prioritize
+2D local-global recurrent mixing, as recommended by
+`drm/looped_transformer_research.md`, before testing persistent memory or a
+separate candidate reranker.
+
+Additional local artifacts:
+
+- basic-structure implementation:
+  `drm/DenoisingRecursionModels/models/grid_features/basic_structure_auxiliary.py`;
+- first-slice 4k result:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_basicstructure_ttt4k_airv32_seed42`;
+- disjoint matched 4k result:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_next_basicstructure_ttt4k_airv32_seed42`; and
+- ranked-candidate evaluator diagnostics:
+  `drm/DenoisingRecursionModels/evaluators/arc.py`.
+
+The first architecture selected from `drm/looped_transformer_research.md` was
+local-global recurrent mixing. The ordinary SwiGLU projections were preserved
+and a 3-by-3 depthwise convolution was inserted on the 30-by-30 grid suffix of
+the expanded `up` path; the 16 task-prefix tokens retained the pointwise path.
+Both tied recurrent layers received an identity-delta kernel, making the
+step-zero function equal to control and adding only 27,648 parameters
+(`7,206,242` total, `+0.39%`).
+
+After 4,000 full-weight TTT steps and AIRV-32 on the first slice:
+
+| Arm | pass@1 | pass@2 | pass@5/10/32 | Cell accuracy | Exact candidate ranks |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Control | **2/24** | **3/24** | **4/24** | 0.61673 | 1, 5, 2, 1 |
+| Expanded-channel SpatialConvSwiGLU | 0/24 | **3/24** | 3/24 | **0.62278** | 2, 2, 2 |
+
+The spatial arm promoted `f76d97a5` from rank 5 to rank 2, but its three exact
+candidates were a strict subset of the control's four. It therefore tied
+official top-two count, lost both pass@1 candidates and one deep candidate,
+and improved dense accuracy by only 0.61 percentage points.
+
+TTT took 2,559.91 seconds versus 2,142.20 seconds for control (`+19.5%`) and
+peak allocated memory rose from 11.62 to 13.45 GiB. AIRV batch 1,024 did not
+fit on the RTX 3090: the expanded 1,536-channel depthwise activation requested
+an additional 2.64 GiB after the process had reached 21.78 GiB. Batch 512
+completed in 106.44 seconds. This arm fits one 24-GB L4 for training and
+batch-512 inference, but violates the preferred batch-1,024 inference target.
+
+The zero-pretraining decision is not to promote this expanded-channel spatial
+MLP or spend a disjoint confirmation run on it. The result does not rule out
+local mixing after pretraining, where URM/LoopViT found its gains, or a cheaper
+hidden-channel placement. It does show that this faithful placement is not a
+free local TTT improvement under the Kaggle L4 constraint.
+
+- implementation and identity tests:
+  `drm/DenoisingRecursionModels/models/layers.py` and
+  `drm/DenoisingRecursionModels/tests/test_spatial_swiglu.py`;
+- source checkpoint:
+  `drm/DenoisingRecursionModels/checkpoints/local_arc1_easy_support_variants/sources_seed42/control_spatial/step_0`; and
+- 4k result:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_spatial_ttt4k_airv32_seed42`.
+
+A lightweight persistent-memory interpretation of the existing 16 task-prefix
+tokens was tested next. The original ID-free model places the support-derived
+task vector in prefix slot zero and initializes slots 1–15 to zero. The memory
+arm preserves that function at step zero, but learns a shared seed vector for
+every slot and a scalar controlling how much of the demonstration-derived task
+vector is injected into each slot. It adds 8,208 parameters (`7,186,802`
+total, `+0.11%`) and never uses a task ID.
+
+After 4,000-step TTT and AIRV-32:
+
+| Arm | pass@1 | pass@2 | pass@5/10/32 | Cell accuracy | Exact candidate ranks |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Control | **2/24** | **3/24** | **4/24** | 0.61673 | 1, 5, 2, 1 |
+| Prefix memory | **2/24** | 2/24 | 3/24 | **0.61699** | 3, 1, 1 |
+
+The branch learned nonzero register state rather than remaining dormant. The
+15 formerly empty slots learned task-vector scales between approximately
+`0.0150` and `0.0211`; the shared memory-token tensor reached norm `0.669`.
+Nevertheless, it demoted `b1948b0a` to rank 3, promoted `f76d97a5` to rank 1,
+retained `5582e5ca` at rank 1, and lost `c8f0f002`. Its three exact candidates
+were again a strict subset of control's four.
+
+TTT took 2,237.63 seconds (`+4.5%` versus control), peak allocated memory was
+11.624 GiB (effectively unchanged), and AIRV batch 1,024 completed normally.
+The zero-pretraining decision is not to promote or disjoint-confirm this
+prefix-memory initialization. A future pretrained model may use persistent
+registers differently, but merely making the current empty prefix slots
+learnable did not improve the local generator.
+
+- implementation and tests:
+  `drm/DenoisingRecursionModels/models/recursive_reasoning/rm.py` and
+  `drm/DenoisingRecursionModels/tests/test_support_prefix_memory.py`;
+- source checkpoint:
+  `drm/DenoisingRecursionModels/checkpoints/local_arc1_easy_support_variants/sources_seed42/control_prefixmemory/step_0`; and
+- 4k result:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_prefixmemory_ttt4k_airv32_seed42`.
+
+The memo also calls for recurrent-step and THINK/WRITE operating-mode
+embeddings. The local DRM block previously reused identical weights for four
+scratch updates and one answer update without explicitly identifying either
+the microstep or operating mode. A zero-initialized conditioning arm added
+four shared THINK-step vectors, one WRITE-step vector, and two mode vectors.
+The same vectors are used in no-grad warm-up and the gradient window. This
+adds 3,584 parameters (`7,182,178` total, `+0.05%`) and exactly preserves the
+unconditioned function at initialization.
+
+After 4,000-step TTT and AIRV-32:
+
+| Arm | pass@1 | pass@2 | pass@5 | pass@10/32 | Cell accuracy | Exact candidate ranks |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Control | **2/24** | **3/24** | **4/24** | **4/24** | **0.61673** | 1, 5, 2, 1 |
+| Recurrent mode + step | 0/24 | 2/24 | 3/24 | **4/24** | 0.58936 | 2, 4, 2, 7 |
+
+The conditioning vectors learned nonzero state: the two mode-vector row norms
+were `0.0670` and `0.0849`, and step-vector norms ranged from `0.0676` to
+`0.0870`. Deep coverage was unchanged and contained the same four tasks, but
+official top-two coverage lost one task, both top-one candidates disappeared,
+and dense accuracy fell 2.74 percentage points. This is a ranking degradation,
+not a dead conditioning branch.
+
+TTT took 2,068.22 seconds versus 2,142.20 seconds for control (`-3.5%` in
+single runs), peak allocated memory was unchanged at 11.624 GiB, and AIRV
+batch 1,024 completed in 97.67 seconds. The small timing difference should be
+treated as ordinary compilation/run noise. The arm is not promoted and does
+not warrant a disjoint confirmation at the zero-pretraining budget.
+
+- implementation and tests:
+  `drm/DenoisingRecursionModels/models/recursive_reasoning/rm.py` and
+  `drm/DenoisingRecursionModels/tests/test_recurrent_conditioning.py`;
+- source checkpoint:
+  `drm/DenoisingRecursionModels/checkpoints/local_arc1_easy_support_variants/sources_seed42/control_recurrent_conditioning/step_0`; and
+- 4k result:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_recurrent_conditioning_ttt4k_airv32_seed42`.
+
+Taken together, the local zero-pretraining screens reject direct promotion of
+support diffmaps, target-independent change/structure losses,
+expanded-channel ConvSwiGLU, learned prefix-memory initialization, and
+recurrent mode/step conditioning. Several altered candidate ranks or dense
+accuracy, but none added a correct task beyond the reconstruction-only
+control's pass@32 set on the 4k first-slice screen. The next local work should
+therefore move structural signals out of the generator gradient and test them
+as a verifier/reranker over already-generated candidates. That directly
+targets the observed selection gap and matches the verifier-guided search
+recommendation in `drm/looped_transformer_research.md`.
+
+#### Fixed-weight inference recurrence sweep from pretrained DRM, 2026-07-20
+
+A corrected local experiment tested whether a model trained with two recurrent
+cycles can use a different number of cycles at inference. It starts from the
+raw GH200 width-512, two-cycle, 20,000-step pretraining checkpoint rather than
+from a checkpoint already adapted to the full ARC evaluation suite. The model
+then receives 12,000 local full-weight TTT steps at batch 64 on the 24-task
+`arc1_easy24_aug32` slice. Its adapted weights are held fixed while AIRV-32 is
+repeated with 1, 2, 3, 4, 6, 8, or 12 inference cycles.
+
+| Trained cycles | Inference cycles | pass@1 | pass@2 | pass@32 | Evaluation time |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 1 | **12/24** | 13/24 | 13/24 | 45.5s |
+| 2 | 2 | 11/24 | 13/24 | 16/24 | 64.8s |
+| 2 | 3 | 11/24 | 12/24 | **17/24** | 83.3s |
+| 2 | 4 | 11/24 | 12/24 | 16/24 | 102.4s |
+| 2 | 6 | 11/24 | **14/24** | **17/24** | 141.7s |
+| 2 | 8 | 11/24 | **14/24** | **17/24** | 179.7s |
+| 2 | 12 | 11/24 | 13/24 | 16/24 | 261.2s |
+
+The experiment confirms that the shared recurrent block can be executed more
+times at inference than during training. Six or eight inference cycles gave
+the best observed pass@2 and tied the best pass@32, but each improvement over
+native two-cycle inference was only one task. One inference cycle produced the
+best pass@1 but substantially less deep coverage. Because one task equals 4.17
+percentage points on this deliberately easy 24-task screen, the result is a
+useful operating signal rather than a benchmark claim.
+
+The matched width-512, four-cycle-trained model was still in local TTT when
+this snapshot was recorded. Its later fixed-weight inference sweep is required
+to separate a general benefit of extra inference compute from a
+train/inference recurrence mismatch effect.
+
+- runner:
+  `drm/DenoisingRecursionModels/scripts/run_local_gh200_w512_pretrained_ttt_recurrence_sweep.sh`;
+- summary:
+  `drm/DenoisingRecursionModels/results/local_gh200_w512_pretrain20k_ttt12k_recurrence_airv32_20260720/summary.json`; and
+- adapted two-cycle checkpoint:
+  `drm/DenoisingRecursionModels/checkpoints/local_gh200_w512_pretrain20k_ttt12k_recurrence_airv32_20260720/adapted/w512_c2/step_12000`.

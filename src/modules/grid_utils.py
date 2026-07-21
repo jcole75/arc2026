@@ -106,15 +106,15 @@ def is_grid(grid: Any) -> bool:
 
 
 def is_valid_prediction(grid: Any) -> bool:
-    """Validates if a grid is a valid prediction (not None and not fallback patterns)."""
+    """Validates if a grid is a valid ARC prediction.
+
+    A 1x1 zero grid (``[[0]]``) is a legitimate ARC answer and must be accepted.
+    Decode/parse failure paths should return ``None`` or a non-grid value instead
+    of using ``[[0]]`` as a sentinel.
+    """
     if grid is None:
         return False
-    if not is_grid(grid):
-        return False
-    # Exclude common fallback patterns that indicate parsing failures
-    if grid == [[0]]:  # Single zero cell fallback
-        return False
-    return not (len(grid) == 1 and len(grid[0]) == 1 and grid[0][0] == 0)
+    return is_grid(grid)
 
 
 def grid_to_string(grid: list[list[int]]) -> str:

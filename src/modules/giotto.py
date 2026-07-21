@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import copy
 from dataclasses import dataclass
 from fractions import Fraction
 import json
@@ -1362,6 +1363,13 @@ def build_giotto_ttt_items(
                             "augmentation": f"matched_view{view_idx}:{geom_name}:{traversal}",
                             "prompt": format_ttt_prompt(reordered, traversal, settings.serialization_format),
                             "target": format_output_target(target_color, traversal, settings.serialization_format),
+                            "target_grid": target_color,
+                            "prompt_task": {
+                                "train": list(reordered.get("train", []) or []),
+                                "test": [
+                                    {"input": copy.deepcopy((reordered.get("test") or [{"input": held_out["input"]}])[0]["input"])}
+                                ],
+                            },
                         }
                     )
         return items
@@ -1389,12 +1397,19 @@ def build_giotto_ttt_items(
                     reordered = _reorder_train_examples(transformed_color, permutation)
                     for traversal in settings.ttt_traversals:
                         items.append(
-                            {
-                                "task_key": task_key,
-                                "augmentation": f"{geom_name}:{traversal}",
-                                "prompt": format_ttt_prompt(reordered, traversal, settings.serialization_format),
-                                "target": format_output_target(target_color, traversal, settings.serialization_format),
-                            }
+                        {
+                            "task_key": task_key,
+                            "augmentation": f"{geom_name}:{traversal}",
+                            "prompt": format_ttt_prompt(reordered, traversal, settings.serialization_format),
+                            "target": format_output_target(target_color, traversal, settings.serialization_format),
+                            "target_grid": target_color,
+                            "prompt_task": {
+                                "train": list(reordered.get("train", []) or []),
+                                "test": [
+                                    {"input": copy.deepcopy((reordered.get("test") or [{"input": held_out["input"]}])[0]["input"])}
+                                ],
+                            },
+                        }
                         )
     return items
 

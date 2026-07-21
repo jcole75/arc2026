@@ -231,3 +231,84 @@ def test_leaderboard_rows_from_grid_report_and_html_filters(tmp_path):
     assert "Date/Time" in html
     assert ">Items<" in html
     assert "ARC 2 holdout 30" in html
+
+
+def test_html_report_keeps_checkpoint_series_out_of_run_details(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARC_DISABLE_LEADERBOARD", "1")
+    import src.modules.scoring as scoring_module
+
+    monkeypatch.setattr(
+        scoring_module,
+        "load_leaderboard_result_rows",
+        lambda *_args, **_kwargs: [
+            {
+                "status": "success",
+                "title": "t5gemma2 checkpoint step1387500",
+                "source_path": "test_reports/t5gemma2_checkpoint_step1387500.json",
+                "top1": 0.1,
+                "top2": 0.2,
+                "top_max": 0.3,
+                "pixel_top2": 0.8,
+                "task_attempted": 30,
+                "task_total": 30,
+            }
+        ],
+    )
+
+    challenges_path = tmp_path / "sample_challenges.json"
+    solutions_path = tmp_path / "sample_solutions.json"
+    submission_path = tmp_path / "submission.json"
+    output_dir = tmp_path / "report"
+    challenges_path.write_text(
+        '{"task_a":{"train":[{"input":[[1]],"output":[[2]]}],"test":[{"input":[[3]]}]}}',
+        encoding="utf-8",
+    )
+    solutions_path.write_text('{"task_a":[[[4]]]}', encoding="utf-8")
+    submission_path.write_text('{"task_a":[{"attempt_1":[[4]],"attempt_2":[[3]]}]}', encoding="utf-8")
+
+    report_path = generate_html_report(
+        {
+            "overall_stats": _minimal_scoring_stats(),
+            "position_stats": {},
+            "task_results": [
+                {
+                    "task_id": "task_a",
+                    "pixel_accuracy_top1": 1.0,
+                    "pixel_accuracy_top2": 1.0,
+                    "top1_score": 1.0,
+                    "top2_score": 1.0,
+                    "attempted": True,
+                }
+            ],
+            "item_results": [],
+            "vote_metadata": {},
+        },
+        str(challenges_path),
+        str(submission_path),
+        str(output_dir),
+        top_n=1,
+        run_log_data={
+            "models": [
+                {
+                    "model_basename": "current-model",
+                    "runs": [
+                        {
+                            "run_number": 1,
+                            "duration": 1.0,
+                            "final_score": 1.0,
+                            "final_solved": 1,
+                            "total_tasks": 1,
+                            "active_tasks_after": 0,
+                            "ttt_items": 2,
+                            "inference_items": 3,
+                        }
+                    ],
+                }
+            ]
+        },
+    )
+
+    html = Path(report_path).read_text(encoding="utf-8")
+    assert "Checkpoint Evaluation Results" not in html
+    assert "Run Progress Summary" in html
+    assert "Model current-model Run 1" in html

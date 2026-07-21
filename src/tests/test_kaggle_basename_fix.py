@@ -27,6 +27,7 @@ def test_infer_source_reinforced():
     # Test fallback classification on standard metadata
     assert _infer_source({"model_basename": "qwen3_4b_grids15_sft139"}) == "qwen"
     assert _infer_source({"model_basename": "arc2026-codet5-large"}) == "codet5"
+    assert _infer_source({"model_basename": "t5gemma2_1b_longmix_chunk_0093"}) == "t5gemma"
     assert _infer_source({"model_basename": "unknown_model"}) == "unknown"
     
     # Mock config.MODEL_PATHS

@@ -32,9 +32,12 @@ from .config import env as env_mod
 from .config import run_logging as _run_logging
 from .data_loader import load_data
 from .dataset_generator import make_datasets, prep_ttt_dataset
+from .difference_map import DIFFERENCE_MAP_COLUMNS, build_difference_map_metadata
+from .grid_features import GRID_FEATURE_COLUMNS, build_grid_feature_metadata
 from .distributed_executor import PersistentLoraTrainingSession, predict_distributed, train_distributed
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid, prompt_style_uses_compact_suffix
+from .legacy_output_metadata import extract_legacy_output_metadata
 from .giotto import (
     GiottoSettings,
     _normalize_traversals,
@@ -1347,7 +1350,11 @@ def _resolve_pretrained_output_dir(base_dir: Path, model_basename: str, training
     return base_dir / model_basename
 
 
-def _build_pretraining_dataset(records: list[dict[str, Any]]):
+def _build_pretraining_dataset(
+    records: list[dict[str, Any]],
+    *,
+    include_grid_features: bool | None = None,
+):
     try:
         from datasets import Dataset  # type: ignore
     except ImportError as exc:  # pragma: no cover - optional dependency
@@ -1357,6 +1364,11 @@ def _build_pretraining_dataset(records: list[dict[str, Any]]):
     answers: list[str] = []
     group_keys: list[str] = []
     saw_group_key = False
+    difference_labels: list[list[int]] = []
+    difference_targets: list[list[int]] = []
+    saw_difference_map = False
+    feature_rows: list[dict[str, Any] | None] = []
+    saw_grid_features = False
     for record in records:
         prompt = record.get("prompt")
         answer = record.get("correct_answer")
@@ -1371,11 +1383,44 @@ def _build_pretraining_dataset(records: list[dict[str, Any]]):
         if group_key_text:
             saw_group_key = True
         group_keys.append(group_key_text)
+        labels = record.get("difference_map_labels")
+        targets = record.get("difference_map_target_values")
+        if not isinstance(labels, (list, tuple)) or not isinstance(targets, (list, tuple)):
+            metadata = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
+            input_grid = record.get("input_grid", metadata.get("input_grid"))
+            target_grid = record.get("output_grid", record.get("target_grid", metadata.get("target_grid")))
+            derived = build_difference_map_metadata(input_grid, target_grid)
+            labels = derived["difference_map_labels"]
+            targets = derived["difference_map_target_values"]
+        normalized_labels = [int(value) for value in labels]
+        normalized_targets = [int(value) for value in targets]
+        if normalized_labels and len(normalized_labels) == len(normalized_targets):
+            saw_difference_map = True
+        difference_labels.append(normalized_labels)
+        difference_targets.append(normalized_targets)
+        if include_grid_features:
+            try:
+                feature_metadata = build_grid_feature_metadata(input_grid, target_grid)
+            except (TypeError, ValueError):
+                feature_metadata = None
+        else:
+            feature_metadata = None
+        feature_rows.append(feature_metadata)
+        if feature_metadata is not None:
+            saw_grid_features = True
     if not prompts:
         raise PretrainingLoadError("No valid prompt/correct_answer pairs found in pretraining data.")
+    if include_grid_features is None:
+        include_grid_features = True
     data: dict[str, list[str]] = {"prompt": prompts, "correct_answer": answers}
     if saw_group_key:
         data["ttt_group_key"] = group_keys
+    if saw_difference_map:
+        data["difference_map_labels"] = difference_labels
+        data["difference_map_target_values"] = difference_targets
+    if include_grid_features and saw_grid_features and all(row is not None for row in feature_rows):
+        for column in sorted(GRID_FEATURE_COLUMNS):
+            data[column] = [row[column] for row in feature_rows if row is not None]
     return Dataset.from_dict(data)
 
 
@@ -2248,6 +2293,8 @@ def _collect_base_inference_settings(model_settings: dict, model_path: str, airv
         # Refinement / TRM (inference_worker.py)
         "refine_mode",
         "trm",
+        "grid_features",
+        "legacy_output_metadata",
         "lbr",
         "generation_mode",
         "diffusion_steps",
@@ -2868,6 +2915,13 @@ def _process_augmentation(
             metadata.setdefault("selection_score", 0.0)
             metadata.setdefault("selection_algorithm", "predecoded_grid_order")
             metadata.setdefault("effective_votes", 1)
+            if aug_res.get("query_input") is not None:
+                metadata.setdefault("query_input", copy.deepcopy(aug_res.get("query_input")))
+            if aug_res.get("grid_feature_prediction") is not None:
+                metadata.setdefault(
+                    "grid_feature_prediction",
+                    copy.deepcopy(aug_res.get("grid_feature_prediction")),
+                )
             final_grids.append(
                 {
                     "final_decoded_grid": copy.deepcopy(grid),
@@ -2892,6 +2946,7 @@ def _process_augmentation(
                 counters,
                 ctx,
                 state,
+                aug_res=aug_res,
             )
         )
     return final_grids
@@ -2907,6 +2962,8 @@ def _process_single_prediction(
     counters: dict[str, Any],
     ctx: PostprocessContext,
     state: PostprocessState,
+    *,
+    aug_res: dict[str, Any] | None = None,
 ) -> list[Any]:
     task_debug = _ensure_task_postprocess_debug(ctx.task_postprocess_debug, task_key)
     _increment_raw_counts(task_debug, state, counters)
@@ -2972,18 +3029,45 @@ def _process_single_prediction(
         return []
 
     _record_valid_prediction(task_debug, counters, state)
+    augmentation_metadata = aug_res if isinstance(aug_res, dict) else {}
+    legacy_sidecar = None
+    legacy_token_confidence = None
+    if augmentation_metadata.get("legacy_output_metadata_enabled"):
+        legacy_sidecar = extract_legacy_output_metadata(txt)
+        confidence_records = augmentation_metadata.get("legacy_output_token_confidence")
+        if isinstance(confidence_records, list) and text_idx < len(confidence_records):
+            candidate_confidence = confidence_records[text_idx]
+            if isinstance(candidate_confidence, dict):
+                legacy_token_confidence = copy.deepcopy(candidate_confidence)
+    sample_sidecars = []
+    if legacy_sidecar is not None:
+        sample_record = {
+            "raw_text": str(txt),
+            "legacy_output_metadata": copy.deepcopy(legacy_sidecar),
+        }
+        if legacy_token_confidence is not None:
+            sample_record["legacy_output_token_confidence"] = copy.deepcopy(legacy_token_confidence)
+        sample_sidecars.append(sample_record)
+    candidate_metadata = {
+        "model_basename": ctx.model_basename,
+        "model_idx": ctx.model_idx,
+        "run_idx": ctx.run_idx,
+        "selection_rank": text_idx + 1,
+        "selection_score": 0.0,
+        "selection_algorithm": "raw_generation_order",
+        "effective_votes": 1,
+        "query_input": copy.deepcopy(augmentation_metadata.get("query_input")),
+        "grid_feature_prediction": copy.deepcopy(augmentation_metadata.get("grid_feature_prediction")),
+    }
+    if legacy_sidecar is not None:
+        candidate_metadata["legacy_output_metadata"] = copy.deepcopy(legacy_sidecar)
+        if legacy_token_confidence is not None:
+            candidate_metadata["legacy_output_token_confidence"] = copy.deepcopy(legacy_token_confidence)
+        candidate_metadata["samples"] = sample_sidecars
     return [
         {
             "final_decoded_grid": copy.deepcopy(final_grid),
-            "candidate_metadata": {
-                "model_basename": ctx.model_basename,
-                "model_idx": ctx.model_idx,
-                "run_idx": ctx.run_idx,
-                "selection_rank": text_idx + 1,
-                "selection_score": 0.0,
-                "selection_algorithm": "raw_generation_order",
-                "effective_votes": 1,
-            },
+            "candidate_metadata": candidate_metadata,
         }
     ]
 
@@ -3109,7 +3193,9 @@ def _extract_mixup_chain(decoder: dict[str, Any]) -> tuple[dict[str, Any] | None
     if isinstance(decoder, dict) and decoder.get("type") == "chain":
         sequence = decoder.get("sequence") or []
         if sequence and isinstance(sequence[0], dict) and sequence[0].get("type") == "mixup_combine":
-            post = sequence[1] if len(sequence) > 1 else None
+            # Full tail after mixup_combine (mirrors combine-chain extraction).
+            tail = [step for step in sequence[1:] if isinstance(step, dict)]
+            post = _compose_decoder_from_sequence(tail)
             return sequence[0], post
     return None, None
 
@@ -4450,10 +4536,18 @@ def _prepare_task_groups(
 def _prepare_task_group_schedule(
     model_task_groups: list[list[str]] | None,
     self_ensemble_runs: int,
+    *,
+    repeat_groups_per_self_ensemble: bool = False,
 ) -> list[int]:
     runs = max(0, int(self_ensemble_runs or 0))
     if model_task_groups:
         group_count = len(model_task_groups)
+        if repeat_groups_per_self_ensemble:
+            return [
+                group_idx
+                for _run_idx in range(max(1, runs))
+                for group_idx in range(group_count)
+            ]
         if runs > group_count:
             return list(range(group_count)) + [0] * (runs - group_count)
         return list(range(group_count))
@@ -4600,6 +4694,54 @@ def _build_train_args(
                     raise ValueError(f"NextLat config value '{src}'={val!r} could not be cast to float.")
     elif _truthy(nextlat_cfg):
         args["nextlat_enabled"] = True
+
+    difference_map_cfg = mc.get("difference_map", "training")
+    if isinstance(difference_map_cfg, dict):
+        if _truthy(difference_map_cfg.get("enabled")):
+            args["difference_map_enabled"] = True
+        for src, dest in [
+            ("loss_weight", "difference_map_loss_weight"),
+            ("positive_weight", "difference_map_positive_weight"),
+            ("dropout", "difference_map_dropout"),
+        ]:
+            val = difference_map_cfg.get(src)
+            if val is not None:
+                try:
+                    args[dest] = float(val)
+                except Exception:
+                    raise ValueError(f"Difference-map config value '{src}'={val!r} could not be cast to float.")
+        if difference_map_cfg.get("head_dim") is not None:
+            try:
+                args["difference_map_head_dim"] = int(difference_map_cfg["head_dim"])
+            except Exception:
+                raise ValueError(
+                    f"Difference-map config value 'head_dim'={difference_map_cfg['head_dim']!r} could not be cast to int."
+                )
+        if _truthy(difference_map_cfg.get("weight_sharing")):
+            raise ValueError("Difference-map weight sharing is unsupported and must remain disabled.")
+    elif _truthy(difference_map_cfg):
+        args["difference_map_enabled"] = True
+
+    grid_features_cfg = mc.get("grid_features", "training")
+    if isinstance(grid_features_cfg, dict):
+        if _truthy(grid_features_cfg.get("enabled")):
+            args["grid_features_enabled"] = True
+        for src, dest in [
+            ("loss_weight", "grid_features_loss_weight"),
+            ("head_dim", "grid_features_head_dim"),
+            ("dropout", "grid_features_dropout"),
+        ]:
+            val = grid_features_cfg.get(src)
+            if val is None:
+                continue
+            try:
+                args[dest] = int(val) if src == "head_dim" else float(val)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Grid-feature config value '{src}'={val!r} could not be cast.") from exc
+        if _truthy(grid_features_cfg.get("weight_sharing")):
+            raise ValueError("Grid-feature head weight sharing is unsupported and must remain disabled.")
+    elif _truthy(grid_features_cfg):
+        args["grid_features_enabled"] = True
 
     lbr_cfg = mc.get("lbr", "training")
     if isinstance(lbr_cfg, dict):
@@ -5093,10 +5235,21 @@ def _prepare_distinct_ensemble_run_payloads(
     return prepared
 
 
-def _prep_ttt_dataset(ttt_items) -> Any | None:
+def _grid_feature_targets_enabled(mc: ModelContext | None) -> bool:
+    if mc is None:
+        return False
+    cfg = mc.get("grid_features", "training")
+    return isinstance(cfg, dict) and _truthy(cfg.get("enabled"))
+
+
+def _prep_ttt_dataset(ttt_items, *, include_grid_features: bool | None = None) -> Any | None:
     if not ttt_items:
         return None
-    train_ds, _ = prep_ttt_dataset(ttt_items, config.TEST_SIZE)
+    train_ds, _ = prep_ttt_dataset(
+        ttt_items,
+        config.TEST_SIZE,
+        include_grid_features=include_grid_features,
+    )
     return train_ds if len(train_ds) > 0 else None
 
 
@@ -5423,17 +5576,19 @@ def _build_self_ttt_target_training_items(
             continue
         stats["kept_items"] += 1
         stats["correct_items"] += 1
-        train_items.append(
-            {
-                "prompt": prompt,
-                "target": target_text,
-                "correct_answer": target_text,
-                "task_key": str(item.get("task_key") or ""),
-                "augmentation": item.get("augmentation"),
-                "self_ttt_label_correct": True,
-                "self_ttt_label_source": "target",
-            }
-        )
+        train_item = {
+            "prompt": prompt,
+            "target": target_text,
+            "correct_answer": target_text,
+            "task_key": str(item.get("task_key") or ""),
+            "augmentation": item.get("augmentation"),
+            "self_ttt_label_correct": True,
+            "self_ttt_label_source": "target",
+        }
+        if item.get("target_grid") is not None:
+            train_item["prompt_task"] = copy.deepcopy(item.get("prompt_task"))
+            train_item["target_grid"] = output_to_grid(target_text)
+        train_items.append(train_item)
 
     return train_items, stats
 
@@ -5478,17 +5633,19 @@ def _build_self_ttt_training_items(
             stats["correct_items"] += 1
         else:
             stats["incorrect_items"] += 1
-        train_items.append(
-            {
-                "prompt": str(item.get("prompt") or ""),
-                "target": label_text,
-                "correct_answer": label_text,
-                "task_key": str(item.get("task_key") or ""),
-                "augmentation": item.get("augmentation"),
-                "self_ttt_label_correct": bool(is_correct),
-                "self_ttt_label_source": "generated",
-            }
-        )
+        train_item = {
+            "prompt": str(item.get("prompt") or ""),
+            "target": label_text,
+            "correct_answer": label_text,
+            "task_key": str(item.get("task_key") or ""),
+            "augmentation": item.get("augmentation"),
+            "self_ttt_label_correct": bool(is_correct),
+            "self_ttt_label_source": "generated",
+        }
+        if item.get("target_grid") is not None:
+            train_item["prompt_task"] = copy.deepcopy(item.get("prompt_task"))
+            train_item["target_grid"] = output_to_grid(label_text)
+        train_items.append(train_item)
 
     return train_items, stats
 
@@ -5604,7 +5761,10 @@ def _run_self_ttt_stage(
         print(f"Self-TTT ({stage}) skipped: {label_source} label source produced no usable items.")
         return False, source_model_path, info
 
-    train_ds = _prep_ttt_dataset(train_items)
+    train_ds = _prep_ttt_dataset(
+        train_items,
+        include_grid_features=_grid_feature_targets_enabled(mc),
+    )
     if not train_ds:
         print(f"Self-TTT ({stage}) skipped: pseudo-labeled dataset is empty.")
         return False, source_model_path, info
@@ -5636,7 +5796,7 @@ def _run_self_ttt_stage(
     if hasattr(run_logger, "run_id"):
         args["run_id"] = run_logger.run_id
 
-    allowed_columns = {"prompt", "correct_answer"}
+    allowed_columns = {"prompt", "correct_answer", *DIFFERENCE_MAP_COLUMNS, *GRID_FEATURE_COLUMNS}
     if bool(mc.get("ttt_grouped_batching", "training", False)):
         allowed_columns.add("ttt_group_key")
     extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
@@ -5735,7 +5895,7 @@ def _run_giotto_task_ttt(
     runtime_budget_seconds: int | None = None,
     log_prefix: str | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
-    allowed_columns = {"prompt", "correct_answer"}
+    allowed_columns = {"prompt", "correct_answer", *DIFFERENCE_MAP_COLUMNS, *GRID_FEATURE_COLUMNS}
     if bool(mc.get("ttt_grouped_batching", "training", False)):
         allowed_columns.add("ttt_group_key")
     extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
@@ -6165,7 +6325,10 @@ def _giotto_task_wave_worker(rank: int, payload: dict[str, Any], shared_dict, wo
                     flush=True,
                 )
                 rank_stats["ttt_items"] += len(ttt_items)
-                train_ds = _prep_ttt_dataset(ttt_items)
+                train_ds = _prep_ttt_dataset(
+                    ttt_items,
+                    include_grid_features=_grid_feature_targets_enabled(mc),
+                )
             if mc.model_basename.startswith("local-dummy"):
                 raw_pred = {
                     item_key: [
@@ -7035,7 +7198,10 @@ def _run_giotto_mode(
                         f"estimated_optimizer_steps~{_estimate_giotto_optimizer_steps(len(ttt_items), int(max(1, task_settings.ttt_train_epochs)), mc)}"
                     )
                     run_stats["ttt_items"] += len(ttt_items)
-                    train_ds = _prep_ttt_dataset(ttt_items)
+                    train_ds = _prep_ttt_dataset(
+                        ttt_items,
+                        include_grid_features=_grid_feature_targets_enabled(mc),
+                    )
                 if mc.model_basename.startswith("local-dummy"):
                     raw_pred = {
                         item_key: [
@@ -8011,8 +8177,6 @@ def _should_use_parallel_persistent_lora_ttt(
         return False, "distinct ensemble item runs require serial handling", []
     if mc.scaling_enabled_for_model:
         return False, "scaling phases require serial handling", []
-    if int(mc.self_ensemble_runs or 1) != 1:
-        return False, "self-ensemble count is not 1", []
     if mc.ensemble.get("iterative_ensemble_mode", False):
         return False, "iterative ensemble mode requires serial state reuse", []
     if bool(mc.ensemble.get("reuse_finetuned_base_between_groups", True)):
@@ -8079,7 +8243,10 @@ def _run_parallel_lora_group_unit(
     ttft_train_metrics: dict[str, Any] | None = None
     run_stats = dict(unit.run_stats)
     try:
-        train_ds = _prep_ttt_dataset(unit.ttt_items)
+        train_ds = _prep_ttt_dataset(
+            unit.ttt_items,
+            include_grid_features=_grid_feature_targets_enabled(mc),
+        )
         if mc.ttt_enabled and train_ds is not None and len(train_ds) > 0:
             ok, ttft_train_metrics = _run_ttt(
                 mc,
@@ -8412,7 +8579,7 @@ def _run_ttt(
     grid_cfg = _resolve_mini_lr_grid_config(mc)
     base_lr_value = _coerce_float_value(args.get("learning_rate"))
 
-    allowed_columns = {"prompt", "correct_answer"}
+    allowed_columns = {"prompt", "correct_answer", *DIFFERENCE_MAP_COLUMNS, *GRID_FEATURE_COLUMNS}
     if bool(mc.get("ttt_grouped_batching", "training", False)):
         allowed_columns.add("ttt_group_key")
     extra_columns = [col for col in getattr(train_ds, "column_names", []) if col not in allowed_columns]
@@ -9122,7 +9289,10 @@ def _maybe_run_pretraining_hook(runtime, mc: ModelContext, state) -> str:
             )
 
     try:
-        dataset = _build_pretraining_dataset(records)
+        dataset = _build_pretraining_dataset(
+            records,
+            include_grid_features=_grid_feature_targets_enabled(mc),
+        )
     except PretrainingLoadError as exc:
         print(f"⚠️ Pretraining skipped: {exc}")
         return mc.model_path
@@ -9500,7 +9670,10 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
             ttt_items = _maybe_apply_refine_training_to_ttt(ttt_items, mc.model_path)
             if ttt_items:
                 last_ttt_items_for_scaling = ttt_items
-            train_ds = _prep_ttt_dataset(ttt_items)
+            train_ds = _prep_ttt_dataset(
+                ttt_items,
+                include_grid_features=_grid_feature_targets_enabled(mc),
+            )
 
             success = False
             ttt_source_model_path = mc.model_path
@@ -9669,7 +9842,19 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
         # Standard multi-run path
         print(f"\n📝 Standard Mode: {mc.self_ensemble_runs} combined TTT+Inference run(s)")
         # Build run schedule if grouped
-        schedule = _prepare_task_group_schedule(model_task_groups, mc.self_ensemble_runs)
+        repeat_groups_per_self_ensemble = bool(
+            mc.get("grouped_self_ensemble_per_group", "training", False)
+        )
+        schedule = _prepare_task_group_schedule(
+            model_task_groups,
+            mc.self_ensemble_runs,
+            repeat_groups_per_self_ensemble=repeat_groups_per_self_ensemble,
+        )
+        if model_task_groups and repeat_groups_per_self_ensemble and mc.self_ensemble_runs > 1:
+            print(
+                " Grouped self-ensemble: repeating each task group "
+                f"{mc.self_ensemble_runs} time(s); planned grouped runs={len(schedule)}"
+            )
 
         planned_runs = len(schedule)
         zero_shot_logged = False
@@ -9917,7 +10102,10 @@ def _process_single_model(  # noqa: PLR0912, PLR0915 - parity with original cont
                 run_stats.update(run_delta)
             else:
                 # TTT
-                train_ds = _prep_ttt_dataset(ttt_items)
+                train_ds = _prep_ttt_dataset(
+                    ttt_items,
+                    include_grid_features=_grid_feature_targets_enabled(mc),
+                )
                 ttft_train_metrics = None
                 if _self_ttt_stage_enabled(_get_self_ttt_cfg(mc), "before") and not mc.model_basename.startswith("local-dummy"):
                     before_ok, model_for_run, before_info = _run_self_ttt_stage(

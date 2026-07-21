@@ -310,6 +310,22 @@ def keysplit(key: str) -> tuple[str, int]:
     return key, 0
 
 
+def _group_task_keys_by_challenge(all_task_keys: list[str]) -> dict[str, list[str]]:
+    """Group task keys by challenge id, each list sorted by test index.
+
+    Row order matches ``make_submission_with_vote_metadata`` so post-processors
+    (consensus / refinement) can zip submission rows back to the correct keys
+    even when test indices are non-contiguous (e.g. ``cid_1``, ``cid_2``).
+    """
+    challenge_id_to_task_keys: dict[str, list[str]] = {}
+    for task_key in all_task_keys:
+        challenge_id, _ = keysplit(task_key)
+        challenge_id_to_task_keys.setdefault(challenge_id, []).append(task_key)
+    for challenge_id, keys in challenge_id_to_task_keys.items():
+        challenge_id_to_task_keys[challenge_id] = sorted(keys, key=lambda tk: keysplit(tk)[1])
+    return challenge_id_to_task_keys
+
+
 def make_submission(
     predictions: dict[str, list],
     all_task_keys: list[str],
@@ -348,23 +364,14 @@ def make_submission_with_vote_metadata(
     max_grid_size = _submission_max_grid_size(max_submission_grid_size)
     policy_stats: Counter = Counter()
 
-    # Group task keys by their base challenge ID
-    challenge_id_to_task_keys = {}
-    for task_key in all_task_keys:
-        challenge_id, _ = keysplit(task_key)
-        if challenge_id not in challenge_id_to_task_keys:
-            challenge_id_to_task_keys[challenge_id] = []
-        challenge_id_to_task_keys[challenge_id].append(task_key)
-
-    # Sort challenge IDs for consistent submission order
+    challenge_id_to_task_keys = _group_task_keys_by_challenge(all_task_keys)
     sorted_challenge_ids = sorted(challenge_id_to_task_keys.keys())
 
     final_submission_dict = {}
     vote_metadata = {}
 
     for cid in sorted_challenge_ids:
-        # Sort task keys for this challenge by their test index
-        task_keys_for_cid = sorted(challenge_id_to_task_keys[cid], key=lambda tk: keysplit(tk)[1])
+        task_keys_for_cid = challenge_id_to_task_keys[cid]
 
         final_submission_dict[cid] = []
 
@@ -474,10 +481,21 @@ def make_submission_with_consensus(
     stats = Counter()
     source_counts = Counter()
     task_actions: list[dict] = []
+    challenge_id_to_task_keys = _group_task_keys_by_challenge(all_task_keys)
 
     for cid, tasks in submission.items():
+        task_keys_for_cid = challenge_id_to_task_keys.get(cid, [])
         for idx, attempt_entry in enumerate(tasks):
-            task_key = f"{cid}_{idx}"
+            if idx < len(task_keys_for_cid):
+                task_key = task_keys_for_cid[idx]
+            else:
+                # Should not happen when rows come from the same all_task_keys list.
+                task_key = f"{cid}_{idx}"
+                print(
+                    f"[Consensus] Warning: submission row {cid}[{idx}] has no matching task key; "
+                    f"falling back to {task_key!r}",
+                    file=sys.stderr,
+                )
             preds_for_task_key = predictions.get(task_key, [])
             if not preds_for_task_key:
                 stats["no_predictions"] += 1
@@ -789,10 +807,21 @@ def make_submission_with_refinement(
         max_submission_grid_size=max_grid_size,
     )
 
+    challenge_id_to_task_keys = _group_task_keys_by_challenge(all_task_keys)
+
     # Rebuild with refined attempt_2
     for cid, tasks in submission.items():
+        task_keys_for_cid = challenge_id_to_task_keys.get(cid, [])
         for idx, attempt_entry in enumerate(tasks):
-            task_key = f"{cid}_{idx}"
+            if idx < len(task_keys_for_cid):
+                task_key = task_keys_for_cid[idx]
+            else:
+                task_key = f"{cid}_{idx}"
+                print(
+                    f"[Refinement] Warning: submission row {cid}[{idx}] has no matching task key; "
+                    f"falling back to {task_key!r}",
+                    file=sys.stderr,
+                )
             preds_for_task_key = predictions.get(task_key, [])
             task_grids = []
             for pred_item in preds_for_task_key:

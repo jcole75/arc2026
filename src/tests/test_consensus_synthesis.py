@@ -60,6 +60,29 @@ def test_codet5_only_consensus_does_not_use_qwen_branch():
     assert info["qwen_consensus_agreement"] is None
 
 
+def test_crossmodel_t5gemma_policy_preserves_codet5_slot1():
+    preds = [
+        _pred([[9]], "codet5", 3.0),
+        _pred([[9]], "codet5", 3.0),
+        _pred([[9]], "codet5", 3.0),
+        _pred([[8]], "codet5", 2.0),
+        _pred([[1]], "t5gemma2_1b_chunk_0093", 5.0),
+        _pred([[1]], "t5gemma2_1b_chunk_0093", 5.0),
+        _pred([[1]], "t5gemma2_1b_chunk_0093", 5.0),
+        _pred([[2]], "t5gemma2_1b_chunk_0093", 4.0),
+    ]
+
+    attempts, info = synthesize_consensus_attempts(
+        preds,
+        {"policy": "crossmodel_t5gemma_slot2", "primary_source": "codet5"},
+    )
+
+    assert attempts[:2] == [[[9]], [[1]]]
+    assert info["slot1_source"] == "codet5"
+    assert info["slot2_source"] == "t5gemma"
+    assert info["t5gemma_candidate_count"] == 2
+
+
 def test_sidecarrank_airv_uses_symbolic_vote_order():
     preds = [
         _pred([[9]], "codet5", 3.0, symbolic_rejected=True),

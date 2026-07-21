@@ -224,7 +224,7 @@ class GeometricAugmentation(AugmentationBase):
             return GEOM_FUNCTIONS.get(geom, identity)(grid)
         except Exception as e:
             debug_print(f"Error applying geometric decoder: {e}")
-            return [[0]]
+            return []
 
 
 class ColorAugmentation(AugmentationBase):
@@ -266,7 +266,7 @@ class ColorAugmentation(AugmentationBase):
             return _map_grid_colors(grid, inv)
         except Exception as e:
             debug_print(f"Error applying color decoder: {e}")
-            return [[0]]
+            return []
 
 
 # -----------------------------------------------------------------------------
@@ -1254,7 +1254,7 @@ class CombinedAugmentation(AugmentationBase):
             return GEOM_FUNCTIONS.get(geom, identity)(grid)
         except Exception as e:
             debug_print(f"Error applying combined decoder: {e}")
-            return [[0]]
+            return []
 
 
 # -----------------------------------------------------------------------------

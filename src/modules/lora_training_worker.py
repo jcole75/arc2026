@@ -166,6 +166,11 @@ class CachedLoraLoader:
         from peft.utils.other import _set_trainable  # type: ignore
 
         try:
+            from .peft_compat import disable_incompatible_torchao_for_peft
+        except Exception:  # pragma: no cover - script mode fallback
+            from peft_compat import disable_incompatible_torchao_for_peft  # type: ignore
+
+        try:
             from .t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model
         except Exception:  # pragma: no cover - script mode fallback
             from t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model  # type: ignore
@@ -178,6 +183,7 @@ class CachedLoraLoader:
             training_worker._normalize_lora_list(getattr(args, "lora_modules_to_save", None)) or []
         )
         training_worker._ensure_prepare_inputs_for_generation_compat(model)
+        disable_incompatible_torchao_for_peft()
         with training_worker.suppress_hf_progress_bars(), t5gemma2_lora_adapter_namespace_for_model(
             model,
             adapter_path,

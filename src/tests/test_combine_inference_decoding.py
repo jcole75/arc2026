@@ -202,6 +202,44 @@ def test_combine_pipeline_multi_candidate_decoding():
         AUGMENTATION_CONFIG.update(backup_config)
 
 
+def test_raw_prediction_metadata_is_forwarded_without_undefined_augmentation_variable():
+    grid = _mk_grid(2, 2, 3)
+    counters = {"total_raw": 0, "total_parsed": 0, "total_valid": 0, "max_empty_samples": 0}
+    ctx = PostprocessContext(
+        model_basename="model",
+        model_settings={},
+        per_run_store={},
+        per_model_store={},
+        aggregated_store={},
+        task_postprocess_debug={},
+        model_idx=0,
+        run_idx=0,
+        enable_self_ensemble=False,
+        enable_model_ensemble=False,
+        averaged_mode=False,
+    )
+    state = _init_postprocess_state(counters, ctx)
+    results = _process_single_prediction(
+        "task_key",
+        0,
+        0,
+        f"{output_prefix(grid)}{grid_to_string(grid)}",
+        "PROMPT",
+        {},
+        counters,
+        ctx,
+        state,
+        aug_res={
+            "query_input": [[1, 2], [3, 4]],
+            "legacy_output_metadata_enabled": True,
+        },
+    )
+    assert results[0]["candidate_metadata"]["query_input"] == [[1, 2], [3, 4]]
+    sidecar = results[0]["candidate_metadata"]["legacy_output_metadata"]
+    assert sidecar["strict_match"] is True
+    assert results[0]["candidate_metadata"]["samples"][0]["legacy_output_metadata"] == sidecar
+
+
 if __name__ == "__main__":
     test_combine_inference_decoder_salvage()
     test_combine_separator_vertical_salvage()

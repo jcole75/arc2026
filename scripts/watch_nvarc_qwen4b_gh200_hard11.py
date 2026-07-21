@@ -649,7 +649,17 @@ def _loop(args: argparse.Namespace) -> None:
     args.run_base.mkdir(parents=True, exist_ok=True)
 
     while True:
-        candidates = _candidate_paths(args, state)
+        try:
+            candidates = _candidate_paths(args, state)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"[{_now()}] Remote checkpoint scan failed: {exc!r}", flush=True)
+            if args.stop_on_error or args.once:
+                raise
+            print(f"[{_now()}] Retrying remote checkpoint scan in {args.poll_seconds}s.", flush=True)
+            time.sleep(args.poll_seconds)
+            continue
+        if args.newest_first:
+            candidates.reverse()
         print(f"[{_now()}] Found {len(candidates)} eligible remote checkpoint(s).", flush=True)
         if args.dry_run:
             for candidate in candidates:
@@ -694,6 +704,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min-remote-age-seconds", type=int, default=300)
     parser.add_argument("--poll-seconds", type=int, default=600)
     parser.add_argument("--max-per-cycle", type=int, default=1)
+    parser.add_argument("--newest-first", action="store_true", help="Evaluate the newest eligible checkpoint before backfilling.")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--stop-on-error", action="store_true")

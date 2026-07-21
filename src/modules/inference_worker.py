@@ -95,6 +95,18 @@ try:
         output_to_grid,
         prompt_style_uses_compact_suffix,
     )
+    from .grid_features import (
+        GridFeatureHead,
+        attach_grid_feature_head,
+        load_grid_feature_head,
+        predict_grid_features,
+        rank_grid_candidates,
+    )
+    from .legacy_output_metadata import (
+        build_legacy_token_confidence_sidecar,
+        extract_legacy_output_metadata,
+        rank_texts_by_legacy_metadata,
+    )
     from .refine_utils import ensure_general_prompt_prefix
     from .generation.lbr import LBRRouter, LBRSettings, attach_lbr_router, lbr_generate_texts, load_lbr_router
     from .symbolic_filters import passes_symbolic_filters
@@ -123,6 +135,18 @@ except Exception:
         output_prefix,
         output_to_grid,
         prompt_style_uses_compact_suffix,
+    )
+    from grid_features import (  # type: ignore
+        GridFeatureHead,
+        attach_grid_feature_head,
+        load_grid_feature_head,
+        predict_grid_features,
+        rank_grid_candidates,
+    )
+    from legacy_output_metadata import (  # type: ignore
+        build_legacy_token_confidence_sidecar,
+        extract_legacy_output_metadata,
+        rank_texts_by_legacy_metadata,
     )
     from refine_utils import ensure_general_prompt_prefix
     from generation.lbr import LBRRouter, LBRSettings, attach_lbr_router, lbr_generate_texts, load_lbr_router  # type: ignore
@@ -1195,11 +1219,16 @@ class _ModelLoader:
         try:
             from peft import PeftModel  # type: ignore
             try:
+                from .peft_compat import disable_incompatible_torchao_for_peft
+            except Exception:  # pragma: no cover - script mode fallback
+                from peft_compat import disable_incompatible_torchao_for_peft  # type: ignore
+            try:
                 from .t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model
             except Exception:  # pragma: no cover - script mode fallback
                 from t5gemma_dropvision import t5gemma2_lora_adapter_namespace_for_model  # type: ignore
 
             self._ensure_prepare_inputs_for_generation_compat(model)
+            disable_incompatible_torchao_for_peft()
             with suppress_hf_progress_bars(), t5gemma2_lora_adapter_namespace_for_model(
                 model,
                 self._adapter_path,
@@ -1242,7 +1271,13 @@ class _ModelLoader:
             prepared.update(kwargs)
             return prepared
 
-        model.prepare_inputs_for_generation = types.MethodType(_prepare_inputs_for_generation, model)
+        try:
+            model.prepare_inputs_for_generation = types.MethodType(_prepare_inputs_for_generation, model)
+        except AttributeError:
+            # Lightweight adapter-loader test doubles and immutable wrappers
+            # may not permit attaching the compatibility method. Real HF
+            # models are mutable and still receive the patch above.
+            return
 
     def _resize_token_embeddings_if_needed(self, model, tokenizer) -> None:
         if not getattr(self, "_prompt_tokens_added", False):
@@ -3076,6 +3111,11 @@ def _rank_nvarc_notebook_candidates(
                 "beam_score": float(beam_score),
                 "score_aug": score_aug,
                 "solution": base_solution,
+                "legacy_output_metadata": (
+                    extract_legacy_output_metadata(decoded_text)
+                    if str(token_spec.get("constraint_mode") or "nvarc_grid") == "legacy"
+                    else None
+                ),
             }
         )
         if len(candidate_records) >= valid_candidate_limit:
@@ -3159,6 +3199,11 @@ def _rank_nvarc_candidate_texts(
                 "beam_score": float(beam_score),
                 "score_aug": score_aug,
                 "solution": base_solution,
+                "legacy_output_metadata": (
+                    extract_legacy_output_metadata(decoded_text)
+                    if prompt_format in {"", "legacy"}
+                    else None
+                ),
             }
         )
         if len(candidate_records) >= valid_candidate_limit:
@@ -4225,6 +4270,15 @@ def multipredict(
             for payload in payloads_for_batch
         )
     )
+    capture_token_confidence = bool(
+        payloads_for_batch
+        and any(
+            isinstance(payload, dict)
+            and payload.get("legacy_output_metadata_enabled")
+            and payload.get("legacy_output_capture_token_confidence")
+            for payload in payloads_for_batch
+        )
+    )
     rerank_candidate_limit = int(cfg.num_return_sequences)
     if standard_rerank_enabled:
         with suppress(Exception):
@@ -4267,7 +4321,7 @@ def multipredict(
         )
     elif gen_kwargs["num_beams"] > 1:
         gen_kwargs["early_stopping"] = True
-    if standard_rerank_enabled:
+    if standard_rerank_enabled or capture_token_confidence:
         gen_kwargs["return_dict_in_generate"] = True
         gen_kwargs["output_scores"] = True
     if cfg.force_single_char_decoding:
@@ -4281,6 +4335,49 @@ def multipredict(
     nrs = int(cfg.num_return_sequences)
     gen_nrs = int(generation_return_sequences)
     decoded_rows = [decoded[i * gen_nrs : (i + 1) * gen_nrs] for i in range(len(prompts_for_batch))]
+    if capture_token_confidence:
+        transition_scores = None
+        try:
+            transition_scores = model.compute_transition_scores(
+                sequences,
+                outputs.scores,
+                getattr(outputs, "beam_indices", None),
+                normalize_logits=True,
+            )
+        except Exception as exc:
+            logger.warning("Legacy token-confidence capture failed for batch: %s", exc)
+        raw_sequence_scores = getattr(outputs, "sequences_scores", None)
+        transition_length = int(transition_scores.shape[1]) if transition_scores is not None else 0
+        generated_token_ids = sequences[:, -transition_length:] if transition_length > 0 else None
+        for batch_idx, payload in enumerate(payloads_for_batch or []):
+            records: list[dict[str, Any]] = []
+            start = batch_idx * gen_nrs
+            row = decoded_rows[batch_idx] if batch_idx < len(decoded_rows) else []
+            for local_idx, text in enumerate(row):
+                sequence_idx = start + local_idx
+                token_ids: list[int] = []
+                token_logprobs: list[float] = []
+                if generated_token_ids is not None and transition_scores is not None:
+                    token_ids = [int(value) for value in generated_token_ids[sequence_idx].detach().cpu().tolist()]
+                    token_logprobs = [
+                        float(value) for value in transition_scores[sequence_idx].detach().cpu().tolist()
+                    ]
+                sequence_score = None
+                if raw_sequence_scores is not None and sequence_idx < len(raw_sequence_scores):
+                    value = raw_sequence_scores[sequence_idx]
+                    sequence_score = float(value.detach().cpu().item()) if hasattr(value, "detach") else float(value)
+                records.append(
+                    build_legacy_token_confidence_sidecar(
+                        text,
+                        token_ids,
+                        token_logprobs,
+                        tokenizer,
+                        sequence_score=sequence_score,
+                        generation_index=local_idx,
+                        beam_rank=local_idx + 1,
+                    )
+                )
+            payload["legacy_output_token_confidence"] = records
     if not standard_rerank_enabled:
         return [row[:nrs] for row in decoded_rows]
 
@@ -5060,6 +5157,12 @@ def _collect_inference_payloads(
             if not prompt or "[prompt_error]" in prompt:
                 continue
             expected_text, expected_grid = _extract_expected_output(task, prompt_style=prompt_style)
+            test_examples = task.get("test", []) if isinstance(task, dict) else []
+            query_input = (
+                test_examples[-1].get("input")
+                if test_examples and isinstance(test_examples[-1], dict)
+                else None
+            )
             nvarc_max_new_tokens = None
             if enable_nvarc_rerank_payload and prompt_style == "nvarc_chat":
                 nvarc_max_new_tokens = _estimate_nvarc_notebook_output_token_cap(task)
@@ -5074,6 +5177,7 @@ def _collect_inference_payloads(
                     "display": display_key,
                     "expected_text": expected_text,
                     "expected_grid": expected_grid,
+                    "query_input": query_input,
                     "base_task": task_data.get("base_task"),
                     "nvarc_notebook_rerank_enabled": bool(
                         enable_nvarc_rerank_payload,
@@ -5241,6 +5345,109 @@ def _format_eta_seconds(total_seconds: float) -> str:
     return f"{minutes:02d}:{sec:02d}"
 
 
+def _attach_grid_feature_predictions(
+    payloads: list[dict[str, Any]],
+    prompts: list[str],
+    *,
+    model: Any,
+    tokenizer: Any,
+    device: torch.device,
+    worker_settings: dict[str, Any],
+) -> None:
+    """Predict prompt-conditioned features once per generation batch."""
+    if not isinstance(getattr(model, "grid_feature_head", None), GridFeatureHead):
+        return
+    try:
+        feature_cfg = worker_settings.get("grid_features")
+        max_input_length = _safe_int(worker_settings.get("max_input_length", 2048), 2048)
+        encoded = tokenizer(
+            prompts,
+            max_length=max_input_length,
+            truncation=True,
+            padding=True,
+            return_tensors="pt",
+        )
+        input_ids = encoded["input_ids"].to(device)
+        attention_mask = encoded.get("attention_mask")
+        if attention_mask is not None:
+            attention_mask = attention_mask.to(device)
+        predicted = predict_grid_features(model, input_ids, attention_mask)
+        values = predicted.values
+        for row_idx, payload in enumerate(payloads):
+            row: dict[str, Any] = {}
+            for key, value in values.items():
+                array = np.asarray(value)
+                if array.ndim > 0 and array.shape[0] == len(payloads):
+                    value = array[row_idx]
+                if isinstance(value, np.ndarray):
+                    row[key] = value.tolist()
+                elif isinstance(value, np.generic):
+                    row[key] = value.item()
+                else:
+                    row[key] = value
+            payload["grid_feature_prediction"] = row
+            if isinstance(feature_cfg, dict):
+                payload["grid_feature_dimension_mass"] = float(feature_cfg.get("dimension_mass", 0.995) or 0.995)
+    except Exception as exc:
+        logger.warning("Grid-feature prediction skipped for batch: %s", exc)
+
+
+def _rerank_with_grid_features(
+    texts: list[str],
+    *,
+    query_input: Any,
+    prediction: Any,
+    worker_settings: dict[str, Any],
+) -> list[str]:
+    if not texts or query_input is None or prediction is None:
+        return texts
+    feature_cfg = worker_settings.get("grid_features")
+    if not isinstance(feature_cfg, dict) or not bool(feature_cfg.get("rerank_enabled", False)):
+        return texts
+    parsed: list[dict[str, Any]] = []
+    unparseable: list[tuple[int, str]] = []
+    for index, text in enumerate(texts):
+        grid = output_to_grid(text)
+        if grid is None:
+            unparseable.append((index, text))
+            continue
+        parsed.append({"grid": grid, "text": text, "generation_index": index})
+    if not parsed:
+        return texts
+    ranked = rank_grid_candidates(
+        query_input,
+        parsed,
+        prediction,
+        dimension_mass=float(feature_cfg.get("dimension_mass", 0.995) or 0.995),
+        hard_dimensions=bool(feature_cfg.get("hard_dimensions", True)),
+    )
+    ranked_texts = [str(item["text"]) for item in ranked]
+    # Keep parse failures at the tail so malformed generator output remains a
+    # fallback when every candidate is malformed.
+    ranked_texts.extend(text for _index, text in sorted(unparseable))
+    return ranked_texts
+
+
+def _rerank_with_legacy_output_metadata(
+    texts: list[str],
+    *,
+    worker_settings: dict[str, Any],
+) -> list[str]:
+    """Apply the optional legacy prefix/body consistency policy."""
+
+    metadata_cfg = worker_settings.get("legacy_output_metadata")
+    if not isinstance(metadata_cfg, dict) or not bool(metadata_cfg.get("rerank_enabled", False)):
+        return texts
+    weights = metadata_cfg.get("weights")
+    if not isinstance(weights, dict):
+        weights = None
+    return rank_texts_by_legacy_metadata(
+        list(texts),
+        weights=weights,
+        hard_filter=bool(metadata_cfg.get("hard_filter", False)),
+    )
+
+
 def _execute_inference_batches(
     batches: list[list[tuple[dict[str, Any], str]]],
     model,
@@ -5276,6 +5483,26 @@ def _execute_inference_batches(
                 f"(batch_prompts={batch_prompt_count}, completed={completed_prompts}/{total_prompts})",
                 flush=True,
             )
+        _attach_grid_feature_predictions(
+            payloads,
+            prompts,
+            model=model,
+            tokenizer=tokenizer,
+            device=device,
+            worker_settings=worker_settings,
+        )
+        legacy_metadata_cfg = worker_settings.get("legacy_output_metadata")
+        legacy_metadata_enabled = bool(
+            isinstance(legacy_metadata_cfg, dict) and legacy_metadata_cfg.get("enabled", False)
+        )
+        capture_token_confidence = bool(
+            legacy_metadata_enabled
+            and isinstance(legacy_metadata_cfg, dict)
+            and legacy_metadata_cfg.get("capture_token_confidence", False)
+        )
+        for payload in payloads:
+            payload["legacy_output_metadata_enabled"] = legacy_metadata_enabled
+            payload["legacy_output_capture_token_confidence"] = capture_token_confidence
         trm_only = bool(
             trm_context is not None
             and trm_context.enabled
@@ -5419,6 +5646,20 @@ def _assemble_predictions(
         base_key = entry["base_key"]
         out_index = entry["out_index"]
         texts = texts_map.get((base_key, out_index), [""])
+        original_texts = list(texts)
+        original_confidence = entry.get("legacy_output_token_confidence")
+        if not isinstance(original_confidence, list):
+            original_confidence = []
+        texts = _rerank_with_grid_features(
+            list(texts),
+            query_input=entry.get("query_input"),
+            prediction=entry.get("grid_feature_prediction"),
+            worker_settings=worker_settings or {},
+        )
+        texts = _rerank_with_legacy_output_metadata(
+            list(texts),
+            worker_settings=worker_settings or {},
+        )
         if symbolic_filters_enabled and not symbolic_fallback_enabled:
             filtered_texts: list[str] = []
             decoder = entry.get("decoder") or {}
@@ -5438,11 +5679,31 @@ def _assemble_predictions(
                 ):
                     filtered_texts.append(text)
             texts = filtered_texts
+        ordered_confidence: list[dict[str, Any] | None] = []
+        unused_indices = list(range(len(original_texts)))
+        for text in texts:
+            match_index = next(
+                (index for index in unused_indices if original_texts[index] == text),
+                None,
+            )
+            if match_index is None:
+                ordered_confidence.append(None)
+                continue
+            unused_indices.remove(match_index)
+            record = original_confidence[match_index] if match_index < len(original_confidence) else None
+            ordered_confidence.append(copy.deepcopy(record) if isinstance(record, dict) else None)
         worker_predictions_map.setdefault(base_key, []).append(
             {
                 "prompt": entry["prompt"],
                 "texts": texts,
                 "decoder": entry["decoder"],
+                "query_input": entry.get("query_input"),
+                "grid_feature_prediction": entry.get("grid_feature_prediction"),
+                "legacy_output_token_confidence": ordered_confidence,
+                "legacy_output_metadata_enabled": bool(
+                    isinstance((worker_settings or {}).get("legacy_output_metadata"), dict)
+                    and (worker_settings or {}).get("legacy_output_metadata", {}).get("enabled", False)
+                ),
             }
         )
     return worker_predictions_map
@@ -5461,6 +5722,8 @@ def _append_batch_predictions(
                 "prompt": payload["prompt"],
                 "texts": texts,
                 "decoder": payload["decoder"],
+                "query_input": payload.get("query_input"),
+                "grid_feature_prediction": payload.get("grid_feature_prediction"),
             }
         )
 
@@ -5505,6 +5768,38 @@ def predict_with_loaded_model(
     worker_predictions_map: dict[str, list[dict[str, Any]]] = {}
     try:
         _update_worker_model_flags(model, worker_settings)
+        grid_feature_cfg = worker_settings.get("grid_features")
+        if isinstance(grid_feature_cfg, dict) and (
+            bool(grid_feature_cfg.get("enabled", False))
+            or bool(grid_feature_cfg.get("rerank_enabled", False))
+        ):
+            try:
+                feature_head_config_path = os.path.join(
+                    str(model_path_for_worker),
+                    "grid_feature_head_config.json",
+                )
+                head_dim = 256
+                if os.path.isfile(feature_head_config_path):
+                    with open(feature_head_config_path, "r", encoding="utf-8") as handle:
+                        head_dim = int(json.load(handle).get("head_dim", head_dim))
+                feature_head = attach_grid_feature_head(
+                    model,
+                    head_dim=head_dim,
+                    dropout=0.0,
+                    checkpoint_path=str(model_path_for_worker),
+                )
+                loaded = load_grid_feature_head(str(model_path_for_worker), model)
+                feature_head.eval()
+                if rank == 0:
+                    print(
+                        f"[GridFeatures] Inference head {'loaded' if loaded else 'not found'} "
+                        f"(head_dim={feature_head.head_dim}, rerank={bool(grid_feature_cfg.get('rerank_enabled', False))}).",
+                        flush=True,
+                    )
+                if not loaded:
+                    delattr(getattr(model, "module", model), "grid_feature_head")
+            except Exception as exc:
+                logger.warning("Grid-feature inference head unavailable: %s", exc)
         if not infer_data:
             logger.info(f"[Rank {rank}] No tasks assigned.")
             return_dict_mp[rank] = {}
