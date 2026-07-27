@@ -2,9 +2,9 @@
 
 **Working name:** MoLE-DRM
 **Code name:** RouteLoop-DRM
-**Status:** M0-M4 Q0 implementation complete; unit/integration validation
-pending, GPU launch still waits for selection of the fully pretrained dense
-DRM checkpoint
+**Status:** M0-M4 Q0 implementation and local RTX 3090 mechanics validation
+complete; a 250-step optimizer screen has run, while the preregistered
+disjoint-task Q0 comparison remains pending
 **Priority:** Medium-high architecture experiment
 **Added:** 2026-07-23
 **Primary question:** Does sparse cell-level expert routing recover useful
@@ -457,6 +457,66 @@ IterNorm, and M4 full MoLE with IterNorm. It preserves and evaluates EMA
 checkpoints at 250, 500, and 1,000 updates. Do not interpret the default
 `arc1_easy24_aug32` path as preregistration: it is only a local mechanics
 fallback and must be overridden for the disjoint-task signal screen.
+
+### Local mechanics result (2026-07-27)
+
+The width-512 c2 dense step-20k checkpoint was converted exactly and trained
+on the previously used 24-task ARC-1 train slice:
+
+- TTT batch 88 is the RTX 3090 speed/headroom knee; batch 96 is effectively
+  tied and batch 104 OOMs;
+- AIRV batch 256 reaches the inference-throughput plateau;
+- AdamW at `1e-4` and Muon at hidden LR `0.002` both completed 250 updates;
+- Muon matched AdamW wall time and retained 19.83% AIRV cell accuracy versus
+  19.58% for the source and 18.57% for AdamW; and
+- source, AdamW, and Muon all remained at 0/24 pass@32.
+
+This validates the implementation and selects Muon `0.002` for a longer Q0
+pilot, but does not meet any architecture promotion criterion. Full logs,
+batch curves, checkpoints, and metrics are under
+`results/route_loop_local_optimizer_20260727/`.
+
+### Matched M0-M4 result (2026-07-27)
+
+The 1,000-update matched Q0 has now been completed on the same previously used
+24-task ARC-1 train subset. All arms used Muon `0.002`, auxiliary AdamW
+`1e-4`, TTT batch 88, AIRV batch 256, seed 0, and checkpoints at
+250/500/1,000.
+
+At step 1,000:
+
+| Arm | Cell accuracy | LM loss | pass@1 | pass@32 |
+| --- | ---: | ---: | ---: | ---: |
+| M0 dense | 53.65% | 2.9209 | 0/24 | 2/24 |
+| M1 fixed | 56.42% | 2.6791 | 1/24 | **5/24** |
+| M2 cyclic | 57.16% | 2.5995 | **2/24** | 2/24 |
+| M3 learned, no IterNorm | 59.35% | 2.4959 | 1/24 | 2/24 |
+| M4 full MoLE | **60.23%** | **2.4004** | 1/24 | 3/24 |
+
+M4 improves cell accuracy by 6.58 percentage points over matched dense, but
+its three solved tasks are all contained in M1's five-task solve set. M3
+solves exactly the same two tasks as dense. All four M4 experts remain active,
+but M4 trains at 73.2 examples/s versus dense's 102.0 and its AIRV pass takes
+117.1 seconds versus 86.2.
+
+Result: positive late token-accuracy signal, but **do not promote to the full
+5,000-update Q1 yet**. The reused/non-disjoint slice, single seed, lack of a
+unique learned-route solve, task-fixed pass@32 advantage, and 28-36%
+throughput penalty violate the promotion rules. Next repeat only M1/M3/M4 at
+1,000 updates on two additional seeds and a disjoint 24-task ARC-1 slice,
+with raw candidate diagnostics and route-oracle analysis before scale-up.
+
+Full tables, exact solve identities, timings, checkpoints, and raw candidate
+diagnostics are under
+`results/route_loop_q0_muon002_20260727/`.
+
+The bounded replication is encoded in
+`scripts/run_route_loop_disjoint_replication.sh`. It uses the existing
+`arc1_easy_next24_aug32` confirmation suite, whose 24 task IDs have zero
+overlap with `arc1_easy24_aug32`, and runs M1/M3/M4 for seeds 1 and 2. The
+suite is harder by construction, so interpret it as disjoint confirmation,
+not an identically distributed repeat. Every endpoint saves raw candidate
+diagnostics for solve-set overlap analysis.
 
 ## Bottom Line
 

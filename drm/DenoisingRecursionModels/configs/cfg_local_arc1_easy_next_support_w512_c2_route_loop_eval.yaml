@@ -1,0 +1,7 @@
+defaults:
+  - cfg_local_arc1_easy_next_support_eval
+  - override arch: drm_support_w512_c2_route_loop
+  - _self_
+
+# Sparse token dispatch currently runs eagerly.
+disable_compile: true

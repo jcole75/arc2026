@@ -22,6 +22,11 @@ RUN_TTT="${RUN_TTT:-1}"
 RUN_INFERENCE="${RUN_INFERENCE:-1}"
 COMPILE_CACHE="${TORCHINDUCTOR_CACHE_DIR:-/tmp/torchinductor_drm_batch_probe}"
 EVAL_CONFIG_NAME="${DRM_EVAL_CONFIG_NAME:-cfg_full_ttt_airv_eval}"
+TTT_HYDRA_OVERRIDES="${TTT_HYDRA_OVERRIDES:-}"
+INFER_HYDRA_OVERRIDES="${INFER_HYDRA_OVERRIDES:-}"
+
+read -r -a TTT_OVERRIDE_ARGS <<< "$TTT_HYDRA_OVERRIDES"
+read -r -a INFER_OVERRIDE_ARGS <<< "$INFER_HYDRA_OVERRIDES"
 
 mkdir -p "$PROBE_ROOT/ttt" "$PROBE_ROOT/inference"
 cd "$ROOT_DIR"
@@ -75,6 +80,7 @@ for batch_size in $TTT_BATCHES; do
       --max-steps "$TTT_PROBE_STEPS" \
       --log-every 1 \
       "global_batch_size=$batch_size" \
+      "${TTT_OVERRIDE_ARGS[@]}" \
       > "$log_file" 2>&1
   status=$?
   set -e
@@ -137,6 +143,7 @@ for batch_size in $INFER_BATCHES; do
       "data_paths=[$DATA_PATH]" \
       "data_paths_test=[$DATA_PATH]" \
       "max_eval_batches=$INFER_PROBE_BATCHES" \
+      "${INFER_OVERRIDE_ARGS[@]}" \
       > "$log_file" 2>&1 &
   eval_pid=$!
   active_eval_pid="$eval_pid"
