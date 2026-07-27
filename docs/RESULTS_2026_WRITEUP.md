@@ -7163,6 +7163,8 @@ evaluations. The available checkpoint curve is:
 | 10 | 14.72% | 11.94% | 0 | 0 | 0 | 0 |
 | 100 | 14.77% | 11.98% | 0 | 0 | 0 | 0 |
 | **5,000** | **83.12%** | 12.02% | 0 | 0 | 0 | **1.11%** |
+| **10,000** | 82.73% | not logged | **5.00%** | **5.00%** | **5.00%** | **6.11% / 7.22%** |
+| **25,000** | 82.32% | not logged | **5.00%** | **5.00%** | **5.00%** | **6.11% / 6.11%** |
 
 At step 5,000, one of the 50 query outputs had an exact candidate:
 ARC2 task `d35bdbdc`, query index 2. The exact answer appeared in seven of the
@@ -7170,8 +7172,13 @@ ARC2 task `d35bdbdc`, query index 2. The exact answer appeared in seven of the
 eight distinct candidates. It therefore entered pass@10 but not the
 competition-relevant top two. The evaluator's reported `1.11%` weights query
 success within each of the 30 tasks; this one solved query was one of three
-queries for its task. Step-10,000 and step-25,000 AIRV evaluations were still
-pending at this snapshot.
+queries for its task. The completed longer evaluations show a useful
+coverage/ranking tradeoff: step 10,000 reaches `7.22%` at pass@100, while step
+25,000 falls to `6.11%` but places its three exact candidates at vote ranks
+`1`, `1`, and `6`. The 10,000-step pool retained a deeper exact candidate at
+vote rank `36`. Longer TTT therefore does not monotonically improve the
+competition-relevant top two, even though it can make the leading candidates
+more stable.
 
 The jump between 100 and 5,000 TTT steps is the first evidence that the weak
 zero-shot state need not determine final adapted performance. It supports
@@ -7190,6 +7197,57 @@ Local artifacts:
   `/media/jcole75/8T/arc2026-runs/drm_w2048_step300k_arc2_ttt_sweep_0_10_100_5k_10k_25k_lr6e5_airv100_b192_20260726`; and
 - local run log:
   `run_logs/drm_w2048_arc2_ttt_step_sweep_lr6e5_airv100_b192_20260726.log`.
+
+#### Local width-2,048 LR and TTT-horizon sweep from step 375,000
+
+The next local experiment isolated the TTT schedule from the earlier
+step-300,000 horizon sweep. It starts from the width-2,048 pretrained
+checkpoint at step 375,000, uses full-weight TTT on ARC2 holdout30 with
+augmentation-1,000 training data, and evaluates with augmentation-100 and
+AIRV-100 at inference batch 192. TTT batch size is 20, selected by the local
+throughput/memory probe; all three flat-LR arms use a 400-step warmup, fixed
+training seed `605301`, and fixed evaluation seed `626262`. Each horizon sees
+40,000 examples at 2,000 steps or 100,000 examples at 5,000 steps.
+
+The sweep completed cleanly:
+
+| Flat TTT LR | TTT steps | Examples | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | Dense cell acc. | Per-view exact | Shape acc. |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1e-4` | 2,000 | 40k | 7.78% | 9.44% | 9.44% | 9.44% | **12.78%** | 83.20% | 4.57% | 12.00% |
+| `1e-4` | 5,000 | 100k | 8.89% | 10.56% | 10.56% | 10.56% | 10.56% | **83.75%** | 5.82% | 12.00% |
+| `6e-5` | 2,000 | 40k | 2.78% | 2.78% | 2.78% | 2.78% | 3.89% | 74.88% | 0.46% | 12.00% |
+| **`6e-5`** | **5,000** | **100k** | **9.44%** | **11.11%** | **11.11%** | **12.22%** | **12.22%** | 83.00% | **6.30%** | 12.00% |
+| `1.5e-4` | 2,000 | 40k | 2.78% | 2.78% | 2.78% | 3.89% | 3.89% | 83.48% | 0.61% | 12.00% |
+| `1.5e-4` | 5,000 | 100k | 6.11% | 6.11% | 6.11% | 7.78% | 7.78% | 82.74% | 1.66% | 12.00% |
+
+The defensible operating point is flat `6e-5` for 5,000 TTT steps: it is the
+best top-two and top-ten result in this matched sweep, reaching `11.11%`
+pass@2 and `12.22%` pass@10/100. Flat `1e-4` at 2,000 steps has the largest
+recoverable deep pool (`12.78%` pass@100), but ranks fewer candidates in the
+top two. The higher `1.5e-4` LR is rejected: its 2,000-step checkpoint has
+only `0.61%` per-view exact accuracy and `99.39%` Q-halt accuracy, consistent
+with near-universal premature halting; five thousand steps recovers only to
+`6.11%` pass@2. All arms reported the same `12%` shape accuracy, so shape
+accuracy did not discriminate among these LR choices.
+
+This result improves on the earlier width-2,048 step-250,000 reference by
+`0.56` percentage points at pass@2, although the AIRV budget and checkpoint
+lineage differ, so it should be treated as a matched local schedule result
+rather than a strict checkpoint-only gain. The 2,000-versus-5,000 contrast
+also repeats the broader pattern seen in the step-300,000 sweep: longer TTT
+can improve candidate ranking while reducing the size of the deeper
+recoverable pool.
+
+Local artifacts:
+
+- complete summary:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_step375k_arc2_ttt5k_b20_flat_lr_horizon_sweep_airv100_b192_20260726/summary.json`;
+- complete marker:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_step375k_arc2_ttt5k_b20_flat_lr_horizon_sweep_airv100_b192_20260726/COMPLETE`;
+- launcher:
+  `drm/DenoisingRecursionModels/scripts/run_local_w2048_step375k_arc2_ttt_lr_horizon_sweep.sh`; and
+- local run log:
+  `run_logs/drm_w2048_step375k_arc2_ttt5k_b20_flat_lr_airv100_20260726.log`.
 
 ## CodeT5-Small Post-TTT GRPO Checkpoint Sweep, 2026-07-22
 
