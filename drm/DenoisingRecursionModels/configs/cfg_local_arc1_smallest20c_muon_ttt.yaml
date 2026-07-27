@@ -1,0 +1,15 @@
+# Disjoint offset-40 replication of the offset-20 Muon refinement protocol.
+defaults:
+  - cfg_local_arc1_smallest20b_muon_ttt
+  - _self_
+
+data_paths: ['data/arc1_smallest20c_aug4']
+data_paths_test: ['data/arc1_smallest20c_aug4']
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 4, 8, 16, 32]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc1_smallest20c: 'arc1_smallest20c::'

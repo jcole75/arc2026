@@ -1,0 +1,50 @@
+# Matched offset-20 TTT protocol for refining Muon around the 2026-07-27
+# hidden-LR 0.002 result. Candidate configs inherit this file and override only
+# the optimizer hyperparameter under test.
+defaults:
+  - cfg_full_ttt_airv_eval
+  - override arch: drm_support_w256_c4_basicstructure
+  - _self_
+
+arch:
+  # Match the source checkpoint exactly. The inherited architecture file is
+  # reused for its width/head layout, not its optional auxiliary objective.
+  basic_structure_aux: false
+  num_heads: 8
+  L_cycles: 4
+  diffusion_num_inference_steps: 16
+
+data_paths: ['data/arc1_smallest20b_aug4']
+data_paths_test: ['data/arc1_smallest20b_aug4']
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 4, 8, 16, 32]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc1_smallest20: 'arc1_smallest20::'
+
+global_batch_size: 16
+epochs: 20000
+max_steps: 1000
+disable_compile: true
+eval_interval: null
+checkpoint_every_eval: false
+checkpoint_interval_steps: null
+save_optimizer_state: false
+
+lr: 3.0e-4
+lr_min_ratio: 1.0
+lr_warmup_steps: 25
+weight_decay: 0.01
+optimizer: muon
+muon_lr: 0.002
+muon_momentum: 0.95
+
+ema: true
+ema_rate: 0.99
+seed: 42
+eval_seed: 4242
+support_context: true
+support_max_examples: 8

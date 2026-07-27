@@ -1,0 +1,12 @@
+# AIRV-32 protocol paired with cfg_local_arc1_smallest20b_muon_ttt.
+defaults:
+  - cfg_local_arc1_smallest20b_muon_ttt
+  - _self_
+
+arch:
+  L_cycles: 2
+  diffusion_num_inference_steps: 8
+
+data_paths: ['data/arc1_smallest20b_aug32']
+data_paths_test: ['data/arc1_smallest20b_aug32']
+global_batch_size: 64

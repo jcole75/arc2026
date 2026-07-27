@@ -317,3 +317,69 @@ def test_arc_task_groups_are_prefix_scoped() -> None:
     assert evaluator._task_group("arc2_holdout30::16b78196") == "arc2_holdout30"
     assert evaluator._task_group("arc15_hard100::task_1") == "arc15_hard100"
     assert evaluator._task_group("unscoped") is None
+
+
+@pytest.mark.parametrize(
+    ("config_name", "data_suffix", "batch_size", "inference_steps", "l_cycles"),
+    [
+        (
+            "cfg_local_arc1_smallest20b_muon_ttt",
+            "arc1_smallest20b_aug4",
+            16,
+            16,
+            4,
+        ),
+        (
+            "cfg_local_arc1_smallest20b_muon_eval",
+            "arc1_smallest20b_aug32",
+            64,
+            8,
+            2,
+        ),
+        (
+            "cfg_local_arc1_smallest20c_muon_ttt",
+            "arc1_smallest20c_aug4",
+            16,
+            16,
+            4,
+        ),
+        (
+            "cfg_local_arc1_smallest20c_muon_eval",
+            "arc1_smallest20c_aug32",
+            64,
+            8,
+            2,
+        ),
+    ],
+)
+def test_muon_refinement_configs_preserve_matched_protocol(
+    config_name: str,
+    data_suffix: str,
+    batch_size: int,
+    inference_steps: int,
+    l_cycles: int,
+) -> None:
+    config_dir = Path(__file__).resolve().parents[1] / "configs"
+    with initialize_config_dir(config_dir=str(config_dir), version_base=None):
+        hydra_config = compose(config_name=config_name)
+    config = PretrainConfig(  # type: ignore[arg-type]
+        **OmegaConf.to_container(hydra_config, resolve=True)
+    )
+
+    assert config.optimizer == "muon"
+    assert config.muon_lr == 0.002
+    assert config.muon_momentum == 0.95
+    assert config.lr == 3.0e-4
+    assert config.weight_decay == 0.01
+    assert config.lr_warmup_steps == 25
+    assert config.ema_rate == 0.99
+    assert config.seed == 42
+    assert config.eval_seed == 4242
+    assert config.global_batch_size == batch_size
+    assert Path(config.data_paths[0]).name == data_suffix
+    assert config.data_paths == config.data_paths_test
+    assert config.arch.hidden_size == 256
+    assert config.arch.num_heads == 8
+    assert config.arch.basic_structure_aux is False
+    assert config.arch.diffusion_num_inference_steps == inference_steps
+    assert config.arch.L_cycles == l_cycles

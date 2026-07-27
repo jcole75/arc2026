@@ -1,0 +1,12 @@
+# AIRV-32 protocol for the disjoint offset-40 replication.
+defaults:
+  - cfg_local_arc1_smallest20c_muon_ttt
+  - _self_
+
+arch:
+  L_cycles: 2
+  diffusion_num_inference_steps: 8
+
+data_paths: ['data/arc1_smallest20c_aug32']
+data_paths_test: ['data/arc1_smallest20c_aug32']
+global_batch_size: 64

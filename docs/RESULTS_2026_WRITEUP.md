@@ -6697,7 +6697,7 @@ A controlled optimizer sweep reused the smallest offset-20 cohort because it
 has enough exact candidates to distinguish both generation and ranking. Every
 main arm started from the same width-256 RL50 checkpoint, used the same
 query-solution-blind `aug4` adaptation data, batch 16, seed 42, 25-step
-warmup, 2,000 optimizer steps/32,000 examples, weight decay 0.1, betas
+warmup, 2,000 optimizer steps/32,000 examples, weight decay 0.01, betas
 0.9/0.95, and EMA 0.99. EMA snapshots at 1k and 2k were evaluated with the
 same BF16 AIRV-32 protocol: batch 64, evaluation seed 4242, random remasking,
 eight denoising steps, and two inference recursions.
@@ -6769,6 +6769,79 @@ Artifacts:
   `drm/DenoisingRecursionModels/results/arc1_smallest20b_optimizer_sweep_20260727_airv32_steps8_lcycles2`; and
 - cross-optimizer pool:
   `drm/DenoisingRecursionModels/results/arc1_smallest20b_optimizer_sweep_20260727_airv32_steps8_lcycles2/optimizer_pool_adamw2k_adamatan2_2k_muon1k.json`.
+
+#### DRM Muon refinement and replication, 2026-07-27
+
+The initial Muon sweep was followed by a finer, outcome-blind set of matched
+1,000-step TTT runs on the same offset-20 cohort. The common protocol remained
+batch 16, 16,000 adaptation examples, seed 42, 25-step warmup, auxiliary Adam
+LR 3e-4, weight decay 0.01, EMA 0.99, and the fixed AIRV-32 evaluation seed
+4242. This also corrects the preceding section's prose: its saved configs used
+weight decay **0.01**, not 0.1. The refinement varied one of hidden LR,
+momentum, auxiliary LR, or EMA at a time, then tested stronger weight decay
+only after hidden LR 0.0025 emerged as the first five-task arm.
+
+| 1k Muon recipe | Cell accuracy | pass@2 | pass@4 | pass@8 | pass@16 | pass@32 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| hidden LR 0.0015 | 0.56994 | 5% | 15% | 15% | 15% | 15% |
+| **hidden LR 0.0025** | 0.57690 | **15%** | 15% | 15% | 20% | 25% |
+| momentum 0.90 | 0.56363 | 0% | 0% | 0% | 5% | 10% |
+| momentum 0.98 | 0.58095 | 5% | 15% | 15% | 15% | 15% |
+| auxiliary LR 2e-4 | 0.57495 | 5% | 15% | 15% | 15% | 20% |
+| auxiliary LR 5e-4 | 0.57482 | 0% | 5% | 5% | 10% | 10% |
+| EMA 0.995 at hidden LR 0.002 | 0.57411 | 5% | 5% | 15% | 15% | 15% |
+| hidden LR 0.0023 | 0.56791 | 0% | 0% | 5% | 5% | 5% |
+| hidden LR 0.0027 | 0.57528 | 0% | 5% | 5% | 5% | 5% |
+| EMA 0.995 at hidden LR 0.0025 | 0.58072 | 5% | 10% | 15% | 20% | 20% |
+| **hidden LR 0.0025, weight decay 0.05** | **0.58566** | 5% | 10% | **20%** | **25%** | **30%** |
+
+The selected 1k recipe found six exact tasks, at ranks
+`3618c87e:27`, `f76d97a5:7`, `662c240a:14`, `b1948b0a:3`,
+`67385a82:2`, and `88a62173:7`. This is the first standalone Muon arm
+to exceed the original AdamW-2k reference's five-task/25% pass@32 coverage.
+It ties AdamW at pass@8, improves pass@16 and pass@32 by five points, and uses
+half as many adaptation examples. AdamW still has the better pass@4 result,
+20% versus 10%, so the rank curve is mixed rather than a uniform dominance.
+The 1k wall time was 268.66 seconds; AdamW-2k took 533.55 seconds in the
+original matched run.
+
+The unregularized hidden-LR 0.0025 arm was extended without resetting its
+optimizer or EMA. Its 1.5k and 2k snapshots fell from five tasks at 1k to four
+tasks. The 2k snapshot improved the very front of the ranking to 5% pass@1
+and 20% pass@8, but did not recover total coverage. Muon's useful horizon
+therefore remains 1k for this small model.
+
+Two replication checks limit the conclusion:
+
+- On the same informative cohort with training seed 43, selected Muon-1k and
+  AdamW-1k/2k all found three tasks. Muon reached 5%/10%/10%/15% at
+  pass@4/8/16/32; AdamW-1k reached 10%/10%/15%/15%, and AdamW-2k reached
+  15% at pass@4 through pass@32. The seed-42 six-task Muon win is therefore
+  not individually robust.
+- On the disjoint offset-40 cohort, selected Muon-1k, AdamW-1k, and AdamW-2k
+  all produced zero exact AIRV-32 candidates. Their cell accuracies were
+  0.50552, 0.50619, and 0.50041. This replication is a null/inconclusive
+  cohort, not evidence favoring either optimizer.
+
+The practical decision is to retain AdamW as the conservative global default,
+but promote Muon with hidden LR 0.0025, momentum 0.95, auxiliary Adam LR
+3e-4, weight decay 0.05, EMA 0.99, and a 1k horizon as a serious
+half-compute candidate. It beat AdamW-2k on the selection seed and tied
+AdamW's solve count on the second training seed, but needs a larger
+solve-bearing disjoint cohort before replacing AdamW.
+
+Artifacts:
+
+- reusable matched configs:
+  `drm/DenoisingRecursionModels/configs/cfg_local_arc1_smallest20b_muon_ttt.yaml`,
+  `cfg_local_arc1_smallest20b_muon_eval.yaml`, and their offset-40 variants;
+- AIRV refinement results:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20b_muon_refine_20260727_airv32`;
+- offset-40 controls:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20c_muon_vs_adamw_20260727_airv32`; and
+- machine-readable summary:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20b_muon_refine_20260727_airv32/summary.json`.
+
 #### Routed Recurrent Layer Model screens, 2026-07-20 to 2026-07-22
 
 The first full R²LM stored one always-active width-512 anchor and seven
