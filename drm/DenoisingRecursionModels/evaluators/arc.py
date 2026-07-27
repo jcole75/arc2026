@@ -3,6 +3,8 @@ import os
 import json
 import shutil
 import hashlib
+import math
+import statistics
 
 import torch
 import numpy as np
@@ -11,6 +13,8 @@ import torch.distributed as dist
 
 from dataset.build_arc_dataset import inverse_aug, grid_hash, arc_grid_to_np
 from dataset.common import PuzzleDatasetMetadata
+from evaluators.candidate_reranker import score_basic_structure_features
+from models.grid_features.arc_features import extract_features
 
 @njit
 def _crop(grid: np.ndarray):
@@ -46,11 +50,41 @@ class ARC:
         submission_K: int = 2, 
         pass_Ks: Sequence[int] = (1, 2, 5, 10, 100, 1000), 
         aggregated_voting: bool = True,
+        candidate_ranking: str = "votes",
+        candidate_diversity_weight: float = 0.25,
+        include_intermediate_candidates: bool = False,
         task_group_prefixes: Optional[Dict[str, str]] = None):
         super().__init__()
         self.pass_Ks = pass_Ks
         self.submission_K = submission_K
         self.aggregated_voting = aggregated_voting
+        if candidate_ranking not in {
+            "votes",
+            "mean_score",
+            "mean_score_diverse",
+            "structure_critic",
+            "structure_critic_ensemble",
+        }:
+            raise ValueError(
+                "candidate_ranking must be 'votes', 'mean_score', or "
+                "'mean_score_diverse', 'structure_critic', or "
+                "'structure_critic_ensemble'"
+            )
+        self.candidate_ranking = candidate_ranking
+        self.candidate_diversity_weight = float(candidate_diversity_weight)
+        self.include_intermediate_candidates = bool(include_intermediate_candidates)
+        self.requires_trajectories = self.include_intermediate_candidates
+        if self.include_intermediate_candidates and candidate_ranking in {
+            "structure_critic",
+            "structure_critic_ensemble",
+        }:
+            raise ValueError(
+                "intermediate candidates do not have structure-critic scores"
+            )
+        self.required_outputs = set(type(self).required_outputs)
+        if candidate_ranking in {"structure_critic", "structure_critic_ensemble"}:
+            self.required_outputs.add("basic_structure_predictions")
+        self._structure_member_count: Optional[int] = None
         self.task_group_prefixes = task_group_prefixes or {}
         self.blank_identifier_id = eval_metadata.blank_identifier_id
 
@@ -79,6 +113,52 @@ class ARC:
         return matches[0] if matches else None
 
     @staticmethod
+    def _rank_prediction_candidates(
+        candidates: Sequence[Tuple[Any, Sequence[float]]],
+        mode: str,
+    ) -> List[Tuple[Any, Sequence[float]]]:
+        if mode == "votes":
+            key = lambda item: (item[1][0], item[1][1])
+        elif mode in {"mean_score", "mean_score_diverse"}:
+            key = lambda item: (item[1][1], item[1][0])
+        elif mode in {"structure_critic", "structure_critic_ensemble"}:
+            key = lambda item: (item[1][2], item[1][1], item[1][0])
+        else:
+            raise ValueError(f"unsupported candidate ranking mode: {mode}")
+        return sorted(candidates, key=key, reverse=True)
+
+    @staticmethod
+    def _promote_diverse_second(
+        candidates: Sequence[Tuple[Any, Sequence[float]]],
+        grids: Dict[Any, np.ndarray],
+        diversity_weight: float,
+    ) -> List[Tuple[Any, Sequence[float]]]:
+        ranked = list(candidates)
+        if len(ranked) < 3 or ranked[0][0] not in grids:
+            return ranked
+        first_grid = np.asarray(grids[ranked[0][0]])
+
+        def second_score(item: Tuple[Any, Sequence[float]]) -> float:
+            candidate_hash, stats = item
+            if candidate_hash not in grids:
+                distance = 0.0
+            else:
+                grid = np.asarray(grids[candidate_hash])
+                distance = (
+                    1.0
+                    if grid.shape != first_grid.shape
+                    else float(np.mean(grid != first_grid))
+                )
+            return float(stats[1]) + diversity_weight * distance
+
+        second_index = max(
+            range(1, len(ranked)),
+            key=lambda index: second_score(ranked[index]),
+        )
+        ranked.insert(1, ranked.pop(second_index))
+        return ranked
+
+    @staticmethod
     def _candidate_diagnostic(
         *,
         name: str,
@@ -87,6 +167,7 @@ class ARC:
         ranked_candidates: Sequence[Tuple[Any, Sequence[float]]],
         label_hash: Any,
         limit: int,
+        include_source_stats: bool = False,
     ) -> Dict[str, Any]:
         correct_rank = next(
             (
@@ -98,7 +179,7 @@ class ARC:
             ),
             None,
         )
-        return {
+        diagnostic = {
             "task_name": name,
             "task_group": task_group,
             "query_index": query_index,
@@ -117,6 +198,24 @@ class ARC:
                 )
             ],
         }
+        for candidate, (_candidate_hash, stats) in zip(
+            diagnostic["ranked_candidates"], ranked_candidates[:limit]
+        ):
+            if len(stats) > 2:
+                candidate["structure_score"] = float(stats[2])
+            if len(stats) > 4:
+                if include_source_stats:
+                    candidate["final_vote_count"] = int(stats[4])
+                    candidate["final_mean_score"] = (
+                        float(stats[5]) / float(stats[4])
+                        if stats[4] > 0
+                        else float("-inf")
+                    )
+                else:
+                    candidate["structure_member_scores"] = [
+                        float(value) for value in stats[4:]
+                    ]
+        return diagnostic
 
     def _trajectory_has_predictions(self, trajectory: Dict[str, Any]) -> bool:
         predictions = trajectory.get("predictions")
@@ -133,6 +232,7 @@ class ARC:
         # Trajectory metadata must be per-eval because curated trajectory files
         # are cleaned up after each evaluator result().
         self._local_trajectories = {}
+        self._structure_member_count = None
         self._trajectory_spool_batch_index = 0
         if self._trajectory_spool_rank_dir is not None:
             shutil.rmtree(self._trajectory_spool_rank_dir, ignore_errors=True)
@@ -165,6 +265,9 @@ class ARC:
         return orig_name, input_hash, pred_hash
 
     def update_trajectory_batch(self, trajectories: List[Dict[str, Any]]):
+        if self.include_intermediate_candidates:
+            for trajectory in trajectories:
+                self._update_intermediate_candidates(trajectory)
         if self._trajectory_spool_rank_dir is not None:
             self._spool_trajectory_batch(trajectories)
             return
@@ -192,6 +295,56 @@ class ARC:
             }
             if existing_entry is None or self._trajectory_entry_sort_key(candidate_entry) > self._trajectory_entry_sort_key(existing_entry):
                 self._local_trajectories[orig_name][input_hash][pred_hash] = candidate_entry
+
+    def _update_intermediate_candidates(self, trajectory: Dict[str, Any]) -> None:
+        """Add pre-final denoising grids to the normal ARC candidate pool."""
+        if not self._trajectory_has_predictions(trajectory):
+            return
+        identifier = trajectory["puzzle_identifier"]
+        if isinstance(identifier, torch.Tensor):
+            identifier = int(identifier.item())
+        if identifier == self.blank_identifier_id:
+            return
+
+        name = self.identifier_map[identifier]
+        orig_name, inverse_fn = inverse_aug(name)
+        raw_input = _crop(trajectory["inputs"].numpy())
+        input_hash = grid_hash(inverse_fn(raw_input))
+        predictions = trajectory["predictions"]
+        q_values = trajectory.get("q_halt_probs", [])
+
+        # update_batch() has already inserted the final grid, so exclude it
+        # here to avoid giving final states an artificial second vote.
+        trajectory_candidates: Dict[Any, Tuple[np.ndarray, float]] = {}
+        for step_index, prediction in enumerate(predictions[:-1]):
+            raw_prediction = _crop(prediction.numpy())
+            candidate = inverse_fn(raw_prediction)
+            if not np.all((candidate >= 0) & (candidate <= 9)):
+                continue
+            candidate_hash = grid_hash(candidate)
+            score = (
+                float(q_values[step_index])
+                if step_index < len(q_values)
+                else 0.0
+            )
+            existing = trajectory_candidates.get(candidate_hash)
+            if existing is None or score > existing[1]:
+                trajectory_candidates[candidate_hash] = (candidate, score)
+
+        for candidate_hash, (candidate, score) in trajectory_candidates.items():
+            self._local_hmap[candidate_hash] = candidate
+            self._local_preds.setdefault(orig_name, {})
+            self._local_preds[orig_name].setdefault(input_hash, {})
+            stats = self._local_preds[orig_name][input_hash].setdefault(
+                candidate_hash,
+                [0, 0.0, 0.0, 0.0, 0, 0.0],
+            )
+            if len(stats) != 6:
+                raise ValueError(
+                    "intermediate candidate stats are incompatible with the ranking mode"
+                )
+            stats[0] += 1
+            stats[1] += score
 
     def _spool_trajectory_batch(self, trajectories: List[Dict[str, Any]]):
         if self._trajectory_spool_rank_dir is None:
@@ -337,17 +490,80 @@ class ARC:
         if isinstance(value, list):
             return [self._to_json_compatible(v) for v in value]
         return value
+
+    @staticmethod
+    def _standardize_finite_scores(values: Sequence[float]) -> List[float]:
+        finite = [float(value) for value in values if math.isfinite(float(value))]
+        if not finite:
+            return [-1.0 for _ in values]
+        mean = statistics.fmean(finite)
+        std = statistics.pstdev(finite) or 1.0
+        finite_standardized = [(value - mean) / std for value in finite]
+        nonfinite_floor = min(finite_standardized) - 1.0
+        return [
+            (float(value) - mean) / std
+            if math.isfinite(float(value))
+            else nonfinite_floor
+            for value in values
+        ]
+
+    @classmethod
+    def _finalize_structure_ensemble_stats(
+        cls,
+        candidates: List[Tuple[Any, List[float]]],
+    ) -> None:
+        """Replace raw per-view member sums with a standardized ensemble score."""
+        if not candidates:
+            return
+        member_count = (len(candidates[0][1]) - 2) // 2
+        if member_count < 2:
+            raise ValueError(
+                "structure_critic_ensemble requires at least two critic members"
+            )
+        member_means: List[List[float]] = []
+        for _candidate_hash, stats in candidates:
+            if len(stats) != 2 + 2 * member_count:
+                raise ValueError("inconsistent structure-critic member counts")
+            member_means.append(
+                [
+                    stats[2 + 2 * member] / stats[3 + 2 * member]
+                    if stats[3 + 2 * member] > 0
+                    else float("-inf")
+                    for member in range(member_count)
+                ]
+            )
+
+        standardized_by_member = [
+            cls._standardize_finite_scores(
+                [row[member] for row in member_means]
+            )
+            for member in range(member_count)
+        ]
+        for candidate_index, (_candidate_hash, stats) in enumerate(candidates):
+            ensemble_score = statistics.fmean(
+                scores[candidate_index] for scores in standardized_by_member
+            )
+            stats[:] = [
+                stats[0],
+                stats[1],
+                ensemble_score,
+                1.0,
+                *member_means[candidate_index],
+            ]
     
     def update_batch(self, batch: Dict[str, torch.Tensor], preds: Dict[str, torch.Tensor]):
         # Collect required outputs to CPU
         outputs = {}
         score_values = None
+        structure_predictions = preds.get("basic_structure_predictions")
 
         for collection in (batch, preds):
             for k, v in collection.items():
                 if k in self.required_outputs:
                     if k == "q_halt_logits":
                         score_values = v.to(torch.float64).sigmoid().cpu()
+                    elif k == "basic_structure_predictions":
+                        continue
                     else:
                         outputs[k] = v.cpu()
 
@@ -361,15 +577,65 @@ class ARC:
         mask = outputs["puzzle_identifiers"] != self.blank_identifier_id
         outputs = {k: v[mask] for k, v in outputs.items()}
         score_values = score_values[mask]
+        structure_outputs = None
+        if structure_predictions is not None:
+            prediction_members = (
+                [structure_predictions]
+                if isinstance(structure_predictions, dict)
+                else list(structure_predictions)
+            )
+            if self._structure_member_count is None:
+                self._structure_member_count = len(prediction_members)
+            elif self._structure_member_count != len(prediction_members):
+                raise ValueError("structure-critic member count changed between batches")
+            if (
+                self.candidate_ranking == "structure_critic_ensemble"
+                and len(prediction_members) < 2
+            ):
+                raise ValueError(
+                    "structure_critic_ensemble requires at least two critic members"
+                )
+            structure_outputs = [
+                {
+                    key: value.detach().cpu()[mask]
+                    for key, value in member.items()
+                }
+                for member in prediction_members
+            ]
 
         # Get predictions
-        for identifier, input, pred, q in zip(outputs["puzzle_identifiers"].numpy(), outputs["inputs"].numpy(), outputs["preds"].numpy(), score_values.numpy()):
+        for row_index, (identifier, input, pred, q) in enumerate(zip(outputs["puzzle_identifiers"].numpy(), outputs["inputs"].numpy(), outputs["preds"].numpy(), score_values.numpy())):
             name = self.identifier_map[identifier]
             orig_name, _inverse_fn = inverse_aug(name)
-            
-            input_hash = grid_hash(_inverse_fn(_crop(input)))
-            
-            pred = _inverse_fn(_crop(pred))
+
+            raw_input = _crop(input)
+            raw_pred = _crop(pred)
+            input_hash = grid_hash(_inverse_fn(raw_input))
+
+            structure_scores: List[Optional[float]] = []
+            if structure_outputs is not None:
+                try:
+                    features = extract_features(raw_input, raw_pred)
+                except ValueError:
+                    structure_scores = [None for _ in structure_outputs]
+                else:
+                    for member in structure_outputs:
+                        row_logits = {
+                            key: value[row_index].numpy()
+                            for key, value in member.items()
+                        }
+                        try:
+                            structure_scores.append(
+                                score_basic_structure_features(
+                                    row_logits,
+                                    features,
+                                    generator_score=float(q),
+                                ).total
+                            )
+                        except ValueError:
+                            structure_scores.append(None)
+
+            pred = _inverse_fn(raw_pred)
             assert np.all((pred >= 0) & (pred <= 9)), f"Puzzle {name}'s prediction out of 0-9 range."  # Sanity check
 
             # Store into local state
@@ -379,9 +645,26 @@ class ARC:
             
             self._local_preds.setdefault(orig_name, {})
             self._local_preds[orig_name].setdefault(input_hash, {})
-            stats = self._local_preds[orig_name][input_hash].setdefault(pred_hash, [0, 0.0])
+            structure_slots = max(1, len(structure_scores))
+            empty_stats = [0, 0.0] + [
+                0.0 for _ in range(2 * structure_slots)
+            ]
+            if self.include_intermediate_candidates:
+                empty_stats.extend([0, 0.0])
+            stats = self._local_preds[orig_name][input_hash].setdefault(
+                pred_hash, empty_stats
+            )
+            if len(stats) != len(empty_stats):
+                raise ValueError("structure-critic member count changed within a query")
             stats[0] += 1
             stats[1] += float(q)
+            if self.include_intermediate_candidates:
+                stats[-2] += 1
+                stats[-1] += float(q)
+            for member_index, structure_score in enumerate(structure_scores):
+                if structure_score is not None and np.isfinite(structure_score):
+                    stats[2 + 2 * member_index] += float(structure_score)
+                    stats[3 + 2 * member_index] += 1
     
     def result(
         self,
@@ -435,12 +718,22 @@ class ARC:
                     for stored_pred in self._prediction_stats_for_input(preds, name, input_hash):
                         if isinstance(stored_pred, tuple) and len(stored_pred) == 2 and isinstance(stored_pred[1], list):
                             h, stats = stored_pred
-                            p_map.setdefault(h, [0, 0.0])
-                            p_map[h][0] += stats[0]
-                            p_map[h][1] += stats[1]
+                            aggregate = p_map.setdefault(
+                                h, [0.0 for _ in range(len(stats))]
+                            )
+                            if len(aggregate) < len(stats):
+                                aggregate.extend(
+                                    0.0 for _ in range(len(stats) - len(aggregate))
+                                )
+                            if len(aggregate) != len(stats):
+                                raise ValueError(
+                                    "inconsistent structure-critic member counts across ranks"
+                                )
+                            for stat_index, value in enumerate(stats):
+                                aggregate[stat_index] += value
                         else:
                             h, q = stored_pred
-                            p_map.setdefault(h, [0, 0.0])
+                            p_map.setdefault(h, [0, 0.0, 0.0, 0])
                             p_map[h][0] += 1
                             p_map[h][1] += q
                     trajectory_entries.extend(self._trajectory_entries_for_input(local_trajectories, name, input_hash))
@@ -451,13 +744,44 @@ class ARC:
 
                 for h, stats in p_map.items():
                     stats[1] /= stats[0]
+                candidate_items = list(p_map.items())
+                if self.candidate_ranking == "structure_critic_ensemble":
+                    self._finalize_structure_ensemble_stats(candidate_items)
+                else:
+                    for _h, stats in candidate_items:
+                        stats[2] = (
+                            stats[2] / stats[3]
+                            if stats[3] > 0
+                            else float("-inf")
+                        )
                     
-                p_map = sorted(p_map.items(), key=lambda kv: kv[1], reverse=True)
+                p_map = self._rank_prediction_candidates(
+                    candidate_items,
+                    self.candidate_ranking,
+                )
+                if self.candidate_ranking == "mean_score_diverse":
+                    candidate_grids = {
+                        candidate_hash: hmap[candidate_hash]
+                        for hmap, _preds, _trajectories in global_hmap_preds
+                        for candidate_hash, _stats in p_map
+                        if candidate_hash in hmap
+                    }
+                    p_map = self._promote_diverse_second(
+                        p_map,
+                        candidate_grids,
+                        self.candidate_diversity_weight,
+                    )
                 selected_hash, selected_stats = p_map[0]
                 selected_correct = selected_hash == label_hash
-                diagnostic_limit = max(
-                    self.submission_K,
-                    max(self.pass_Ks, default=self.submission_K),
+                diagnostic_limit = (
+                    len(p_map)
+                    if self.include_intermediate_candidates
+                    or self.candidate_ranking
+                    in {"structure_critic", "structure_critic_ensemble"}
+                    else max(
+                        self.submission_K,
+                        max(self.pass_Ks, default=self.submission_K),
+                    )
                 )
                 candidate_diagnostics.append(
                     self._candidate_diagnostic(
@@ -467,6 +791,7 @@ class ARC:
                         ranked_candidates=p_map,
                         label_hash=label_hash,
                         limit=diagnostic_limit,
+                        include_source_stats=self.include_intermediate_candidates,
                     )
                 )
 

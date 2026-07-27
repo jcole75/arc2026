@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+from pathlib import Path
 import sys
 import time
 from typing import List, Optional
@@ -11,7 +12,7 @@ from typing import List, Optional
 import numpy as np
 import torch
 import torch.distributed as dist
-from hydra import compose, initialize
+from hydra import compose, initialize, initialize_config_dir
 from omegaconf import DictConfig, OmegaConf
 
 from pretrain import (
@@ -74,7 +75,13 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _compose_config(args: argparse.Namespace) -> DictConfig:
-    with initialize(config_path=args.config_path, version_base=None):
+    config_path = Path(args.config_path)
+    context = (
+        initialize_config_dir(config_dir=str(config_path), version_base=None)
+        if config_path.is_absolute()
+        else initialize(config_path=args.config_path, version_base=None)
+    )
+    with context:
         return compose(config_name=args.config_name, overrides=args.hydra_overrides)
 
 
@@ -240,6 +247,13 @@ def main() -> int:
         torch.cuda.synchronize()
     evaluation_seconds = time.monotonic() - evaluation_started
     benchmark = {"evaluation_seconds": evaluation_seconds}
+    if config.structure_critic_checkpoints:
+        benchmark.update(
+            {
+                "structure_critic_members": len(config.structure_critic_checkpoints),
+                "shared_generator_pass": True,
+            }
+        )
     if torch.cuda.is_available():
         device = torch.cuda.current_device()
         benchmark.update(

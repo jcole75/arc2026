@@ -5,11 +5,18 @@ import torch
 from models.drm_rl import (
     apply_position_action,
     arc_verifier_reward,
+    core_logits,
     group_relative_advantages,
     plackett_luce_log_prob,
     repeat_batch,
     sample_actions,
 )
+
+
+def test_core_logits_accepts_optional_diagnostics_output() -> None:
+    logits = torch.randn(2, 3, 4)
+    outputs = (object(), logits, object(), {"router_logits": torch.randn(2, 1)})
+    assert core_logits(outputs) is logits
 
 
 def test_repeat_batch_keeps_rollout_groups_contiguous() -> None:

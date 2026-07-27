@@ -109,6 +109,130 @@ def _continuous_score(observed: np.ndarray, predicted: np.ndarray, scale: float)
     )
 
 
+def _softmax(values: np.ndarray, axis: int = -1) -> np.ndarray:
+    values = np.asarray(values, dtype=np.float64)
+    shifted = values - np.max(values, axis=axis, keepdims=True)
+    exponentiated = np.exp(shifted)
+    return exponentiated / exponentiated.sum(axis=axis, keepdims=True)
+
+
+def _sigmoid(values: np.ndarray | float) -> np.ndarray:
+    values = np.asarray(values, dtype=np.float64)
+    positive = values >= 0
+    result = np.empty_like(values)
+    result[positive] = 1.0 / (1.0 + np.exp(-values[positive]))
+    negative_exp = np.exp(values[~positive])
+    result[~positive] = negative_exp / (1.0 + negative_exp)
+    return result
+
+
+def basic_structure_prediction_from_logits(
+    logits: Mapping[str, np.ndarray | float],
+) -> dict[str, np.ndarray | float]:
+    """Convert one basic-structure head output into reranker probabilities."""
+    return {
+        "height_probs": _softmax(np.asarray(logits["output_height_logits"])),
+        "width_probs": _softmax(np.asarray(logits["output_width_logits"])),
+        "palette_probs": _sigmoid(np.asarray(logits["palette_logits"])),
+        "color_mass": _softmax(np.asarray(logits["color_mass_logits"])),
+        "num_colors_probs": _softmax(np.asarray(logits["num_colors_logits"])),
+        "same_size_prob": float(_sigmoid(logits["same_size_logits"])),
+        "change_mask_probs": _sigmoid(np.asarray(logits["change_mask_logits"])),
+        "transition_matrix": _softmax(
+            np.asarray(logits["transition_logits"]).reshape(-1)
+        ).reshape(10, 10),
+        "row_color_mass": _softmax(
+            np.asarray(logits["row_color_mass_logits"]), axis=-1
+        ),
+        "column_color_mass": _softmax(
+            np.asarray(logits["column_color_mass_logits"]), axis=-1
+        ),
+    }
+
+
+def score_basic_structure_candidate(
+    logits: Mapping[str, np.ndarray | float],
+    input_grid: np.ndarray,
+    candidate: Candidate,
+    config: ScoreConfig | None = None,
+) -> CandidateScore:
+    """Score the feature families emitted by TargetIndependentBasicStructure."""
+    features = extract_features(input_grid, candidate.grid)
+    return score_basic_structure_features(
+        logits,
+        features,
+        generator_score=candidate.generator_score,
+        config=config,
+    )
+
+
+def score_basic_structure_features(
+    logits: Mapping[str, np.ndarray | float],
+    features: GridFeatureTargets,
+    *,
+    generator_score: float = 0.0,
+    config: ScoreConfig | None = None,
+) -> CandidateScore:
+    """Score cached deterministic features against one structure prediction."""
+    cfg = config or ScoreConfig(hard_dimension_mass=None)
+    prediction = basic_structure_prediction_from_logits(logits)
+    h, w = features.output_height, features.output_width
+
+    scores: dict[str, float] = {}
+    scores["dimensions"] = _log_prob(prediction["height_probs"][h - 1]) + _log_prob(  # type: ignore[index]
+        prediction["width_probs"][w - 1]  # type: ignore[index]
+    )
+    scores["palette"] = _bernoulli_mean_log_likelihood(
+        np.asarray(prediction["palette_probs"]), features.palette_present
+    )
+    scores["color_mass"] = _continuous_score(
+        features.color_mass,
+        np.asarray(prediction["color_mass"]),
+        cfg.scales["color_mass"],
+    )
+    scores["num_colors"] = _log_prob(
+        np.asarray(prediction["num_colors_probs"])[features.num_colors - 1]
+    )
+    same_size_prob = float(prediction["same_size_prob"])
+    scores["same_size"] = _log_prob(
+        same_size_prob if features.same_size else 1.0 - same_size_prob
+    )
+
+    if features.aligned_edits_available:
+        valid = features.change_mask_valid
+        scores["change_mask"] = _bernoulli_mean_log_likelihood(
+            np.asarray(prediction["change_mask_probs"])[valid],
+            features.change_mask[valid],
+        )
+        scores["transition"] = _continuous_score(
+            features.transition_matrix,
+            np.asarray(prediction["transition_matrix"]),
+            cfg.scales["transition"],
+        )
+    else:
+        scores["change_mask"] = 0.0
+        scores["transition"] = 0.0
+
+    row_valid = features.valid_rows
+    column_valid = features.valid_columns
+    row_score = _continuous_score(
+        features.row_color_mass[row_valid],
+        np.asarray(prediction["row_color_mass"])[row_valid],
+        cfg.scales["projections"],
+    )
+    column_score = _continuous_score(
+        features.column_color_mass[column_valid],
+        np.asarray(prediction["column_color_mass"])[column_valid],
+        cfg.scales["projections"],
+    )
+    scores["projections"] = 0.5 * (row_score + column_score)
+
+    total = cfg.generator_weight * float(generator_score)
+    for name, value in scores.items():
+        total += cfg.family_weights.get(name, 0.0) * _calibrate(name, value, cfg)
+    return CandidateScore(total=total, family_scores=scores)
+
+
 def _calibrate(name: str, value: float, config: ScoreConfig) -> float:
     if name not in config.calibration:
         return value

@@ -5974,3 +5974,498 @@ train/inference recurrence mismatch effect.
   `drm/DenoisingRecursionModels/results/local_gh200_w512_pretrain20k_ttt12k_recurrence_airv32_20260720/summary.json`; and
 - adapted two-cycle checkpoint:
   `drm/DenoisingRecursionModels/checkpoints/local_gh200_w512_pretrain20k_ttt12k_recurrence_airv32_20260720/adapted/w512_c2/step_12000`.
+
+#### Extra-small width/recursion, long TTT, and post-TTT RL, 2026-07-21
+
+A deliberately small local DRM screen tested whether the support-set encoder
+still works when the recurrent trunk is reduced far below the earlier
+width-512 models. The suite contains the 20 smallest ARC-AGI-1 training tasks,
+selected by input and demonstration sizes without reading the held-out query
+solutions. Each task has one held-out query. Widths `16, 32, 64, 128, 192,
+256` were crossed with learned recursion depths `4, 8, 12, 16, 20`, keeping
+the 64-channel ID-free support encoder fixed.
+
+The first 30-cell screen used only 100 TTT optimizer steps at batch 16. It was
+useful as a dense-quality and runtime screen, not as an exact-solve result: no
+arm produced an exact candidate through pass@4. A roughly 180-second
+compute-matched TTT follow-up selected width 256 with four learned recursions.
+Its cell accuracy was `0.58930`, ahead of width 192/recursion 4 at `0.55118`;
+deeper recurrence did not compensate for reduced width in this regime. The
+selected width-256 model has 2,023,010 dense parameters.
+
+AIRV-32 was then run on three shortlisted four-recursion models. After the
+short TTT allocation, only width 256 generated an exact grid, at rank 6. A
+separate approximately 130-second inference-compute match gave the narrow
+models more augmentation views: width 16 received 399 augmentations, width
+192 received 43, and width 256 received 32. Width 256 and width 192 each
+reached one exact task while width 16 remained at zero, so the width-256
+selection was not an artifact of giving it more inference time.
+
+The three models were next trained with ten times as many examples. Because
+the TTT budget was example-matched rather than step-matched, the final counts
+were 320,000 examples/20,000 steps for width 16, 115,680/7,230 for width 192,
+and 89,760/5,610 for width 256. AIRV-32 results were:
+
+| Arm | Parameters | TTT examples | Cell accuracy | pass@1 | pass@2 | pass@4 | pass@16 | pass@32 | Exact ranks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Width 16, recursion 4 | 304,658 | 320,000 | 0.54716 | 0% | 0% | 0% | 0% | 0% | none |
+| Width 192, recursion 4 | 1,192,866 | 115,680 | 0.50804 | **5%** | 5% | 5% | 5% | 10% | 1, 30 |
+| Width 256, recursion 4 | 2,023,010 | 89,760 | **0.53493** | 0% | **5%** | **10%** | **15%** | **15%** | 2, 3, 14 |
+
+The corresponding inference-compute match completed within `125.83` to
+`127.66` seconds per arm. Width 256 retained three exact candidates and 15%
+pass@32. Width 192 retained two and 10% pass@32. Width 16 needed 439 requested
+augmentations to use the same wall time and found only one very deep candidate
+at rank 189. The important small-model result is therefore not merely higher
+dense accuracy: the width-256/four-recursion point used the candidate budget
+far more effectively.
+
+The width-256 step-5,610 checkpoint was then used for a post-TTT reinforcement
+learning experiment. The existing implementation is mask-aware group-relative
+REINFORCE with shaped ARC reward, an SFT anchor, and a learned keep-position
+policy. A compatibility fix was required because the refactored recurrent core
+returns four values. One hundred RL steps used prompt batch 4, group size 6,
+learning rate `1e-6`, SFT coefficient `0.25`, entropy coefficient `0.001`, and
+four gradient boundaries. The run consumed 664.1 seconds and peaked at 2.82
+GiB allocated.
+
+Random-remasking AIRV-32 did not separate RL steps 10, 50, or 100 from the
+TTT-only control: every arm remained at 5% pass@2 and at most 15% pass@32.
+Confidence remasking was more informative because it exercises the keep-policy
+behavior trained by RL:
+
+| Checkpoint | Cell accuracy | pass@1 | pass@2 | pass@4 | pass@16 | pass@32 | Exact ranks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| TTT control | **0.53618** | **5%** | **5%** | 10% | 15% | 15% | 1, 3, 14 |
+| RL step 10 | 0.53862 | 0% | 0% | 10% | 15% | 15% | 3, 3, 13 |
+| RL step 50 | 0.53270 | 0% | 0% | 10% | 15% | **20%** | 3, 3, 15, 28 |
+| RL step 100 | 0.53665 | 0% | 5% | 10% | 15% | 15% | 2, 3, 16 |
+
+RL step 50 is the best candidate generator: it adds task `6e02f1e3` at rank
+28 and raises oracle pass@32 from 15% to 20%. Ordinary vote ranking, however,
+demotes the strongest candidates. Ranking unique candidates by mean Q score
+restores RL step 50 to 5% pass@1 and 5% pass@2 while retaining 20% pass@32.
+A fixed label-blind second-choice diversity rule with weight `0.25` did not
+promote the rank-3 `c8f0f002` candidate and left all pass cutoffs unchanged.
+Likewise, a compute-matched disjoint-view control/RL ensemble moved the third
+exact candidate into the top 16 but did not improve pass@2.
+
+RL step 50 plus confidence remasking is therefore the best tested extra-small
+candidate generator. More RL steps are not justified by this trajectory: step
+100 lost the additional exact candidate. The unresolved problem after RL was
+candidate selection, so the next experiment trained the existing target-
+independent structure heads as a frozen-generator, support-conditioned critic.
+This avoids the slice-dependent generator regression seen when the same
+auxiliary loss was backpropagated through the full model.
+
+The critic predicts output dimensions, palette, color mass, number of colors,
+same-size status, change mask, input-to-output color transitions, and row and
+column projections. Only its 243,895 parameters were optimized; the recurrent
+generator and support encoder were frozen. Each of three seeds received 1,000
+steps at batch 64, or 64,000 examples, using leave-one-out support pairs. The
+20 held-out query outputs were never used for fitting. Training took 24.75 to
+25.51 seconds per seed and peaked at 0.280 GiB. A tensor-by-tensor check
+confirmed that every non-critic generator parameter was unchanged.
+
+The seed-42 learning curve shows that the small critic was initially harmful
+but became useful after enough support-derived updates:
+
+| Critic steps | pass@1 | pass@2 | pass@4 | pass@8 | pass@16 | pass@32 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 0% | 0% | 0% | 0% | 5% | 20% |
+| 500 | 5% | 5% | 10% | 15% | 20% | 20% |
+| 1,000 | **10%** | **10%** | **20%** | **20%** | **20%** | 20% |
+
+Step 1,000 was then repeated with critic-training seeds 43 and 44. All rows use
+the same frozen RL50 generator, confidence remasking, AIRV-32 views, 16
+inference steps, evaluation seed 4242, and complete candidate pools. Identical
+cell accuracy (`0.5326953530`) across the runs is an additional check that only
+ranking changed.
+
+| Ranking | pass@1 | pass@2 | pass@4 | pass@8 | pass@16 | pass@32 | Exact ranks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Mean Q | 5% | 5% | 10% | 10% | 15% | 20% | 1, 3, 13, 28 |
+| Structure critic, seed 42 | **10%** | **10%** | **20%** | **20%** | **20%** | 20% | 4, 4, 1, 1 |
+| Structure critic, seed 43 | 5% | 5% | 10% | 10% | 15% | 20% | 10, 19, 1, 3 |
+| Structure critic, seed 44 | 5% | 5% | **20%** | **20%** | **20%** | 20% | 4, 3, 1, 4 |
+| Three-seed standardized ensemble | 5% | **10%** | 10% | **20%** | **20%** | 20% | 5, 7, 1, 2 |
+
+The single-seed top-two gain is not optimizer-seed robust: only seed 42 reaches
+10% pass@2 by itself. However, the predeclared equal-weight ensemble of the
+three per-query standardized critic scores does reproduce 10% pass@2. It puts
+the new RL candidate for `6e02f1e3` at rank 2 and `e9afcf9a` at rank 1, doubling
+top-two solves from one to two without sacrificing the four-candidate oracle.
+The ensemble was recomputed from complete 25-to-33-candidate pools, not the
+earlier top-32-truncated diagnostic files.
+
+This is a candidate-generation-compute-matched comparison: all rankings see
+the exact same AIRV pool, and each single-critic AIRV run took 134.17 to 140.88
+seconds versus 144.70 seconds for the recorded mean-Q run. It is not a strict
+end-to-end wall-clock match because critic fitting adds about 25 seconds per
+seed, or 75.5 seconds for the ensemble. Also, step 1,000 was selected after
+viewing the seed-42 learning curve on these tasks; seeds 43 and 44 measure
+optimization stability, not disjoint-task generalization. The result is strong
+enough to retain the ensemble as the best tested label-blind reranker, but it
+still needs confirmation on a disjoint task slice before promotion to the main
+evaluation protocol.
+
+The evaluator was then changed to run all frozen critic heads around one shared
+generator pass. It verifies tensor-for-tensor that every checkpoint has the
+same non-critic generator, extracts each candidate's deterministic grid
+features once, and scores those cached features with all three heads. The
+original three separate AIRV runs took `410.375` seconds in total; the shared
+run took `130.625` seconds, a **3.14x speedup**, while reproducing the ensemble
+metrics and exact ranks `5, 7, 1, 2` exactly. One complete diagnostic file can
+also recover mean-Q, each critic seed, and mean-, median-, or minimum-of-z-score
+ensembles without regenerating candidates. This turns reranker ablations into
+cheap postprocessing rather than additional AIRV runs. A later shared run on
+the final disjoint cohort took `129.938` seconds, so the speedup was not a
+one-off timing anomaly.
+
+Three query-solution-blind disjoint cohorts were used to check whether the
+reranker result transfers. The offset-20 and offset-40 cohorts are the next two
+blocks of 20 tasks under the same smallest-visible-grid ordering. The final
+cohort excludes all 60 task IDs from those three smallest slices and selects 20
+easy tasks using only demonstration input/output grids and query inputs. No
+held-out query output was read for selection, TTT, RL, or critic fitting.
+
+| Disjoint generator/cohort | Cell accuracy | Mean-Q exact ranks | Mean-z exact ranks | Frozen median-z exact ranks |
+| --- | ---: | --- | --- | --- |
+| RL50, smallest offset 20 | 0.44560 | 9 | 10 | 4 |
+| RL50, smallest offset 40 | 0.38592 | none | none | none |
+| RL50, easy excluding prior 60 | 0.56309 | none | none | none |
+| RL50 + 1,000-step local TTT, same easy 20 | **0.72463** | 2 | 2 | 2 |
+
+The offset-20 median result is exploratory: the median rule was chosen only
+after seeing the original and offset-20 cohorts. It was frozen before the
+offset-40 and excluded-60 evaluations. Offset 40 and the unadapted excluded-60
+cohort contain no exact candidate, so no reranker can improve their pass rate.
+On the untouched excluded-60 cohort, 1,000 full-weight support-only TTT steps
+at batch 16 (16,000 examples, 311.1 seconds) raised cell accuracy from
+`0.56309` to `0.72463` and created an exact `aabf363d` candidate at rank 2.
+Fresh critic heads were then fit to that adapted generator for 1,000 steps and
+64,000 support-derived examples per seed. Every individual seed and all three
+frozen ensemble rules retained rank 2 exactly. The critic therefore neither
+helps nor hurts this disjoint solve; the transferable gain is candidate
+generation from bounded local TTT, not post-TTT reranking.
+
+This changes the promotion decision. The three-seed critic remains a useful
+label-blind experimental reranker, and the shared implementation makes it
+cheap, but its apparent top-two gain on the original slice did not generalize
+as an improvement. The best next allocation is generator-side support-only TTT
+on larger disjoint cohorts, with the critic used as a zero-extra-generator-cost
+diagnostic. The critic trainer was also hardened so small support datasets
+cannot silently exhaust the finite loader before their requested optimizer
+step count; all reported 1,000-step fits now finish at exactly 64,000 examples.
+
+Local artifacts:
+
+- width/recursion runner:
+  `drm/DenoisingRecursionModels/scripts/run_xs_width_recursion_sweep.py`;
+- 10x TTT AIRV-32 summary:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20_xs_10xexamples_airv32_seed42/summary.json`;
+- inference-compute-matched summary:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20_xs_10xexamples_airv_compute130_seed42/summary.json`;
+- RL trajectory summary:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20_xs_10xexamples_postttt_rl100_summary_seed42.json`;
+- reranking follow-up:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20_xs_postttt_rl50_best_next_summary_seed42.json`;
+- frozen-critic trainer:
+  `drm/DenoisingRecursionModels/train_structure_critic.py`; and
+- exact three-seed critic ensemble:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20_xs_postttt_rl50_structure_critic_ensemble_airv32_seed42_44/summary.json`;
+- shared-generator ensemble and postprocessed ranking ablations:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20_xs_postttt_rl50_structure_critic_ensemble_shared_airv32_seed42_44`;
+- disjoint-cohort builder and manifests:
+  `drm/DenoisingRecursionModels/dataset/build_arc1_easy_eval_suite.py` and
+  `drm/DenoisingRecursionModels/data/arc1_easy_disjoint20_aug4/easy_suite_manifest.json`;
+- disjoint support-only TTT report:
+  `drm/DenoisingRecursionModels/checkpoints/arc1_easy_disjoint20_rl50_ttt1k_seed42/w256_r4/finetune_report.json`; and
+- final shared disjoint evaluation:
+  `drm/DenoisingRecursionModels/results/arc1_easy_disjoint20_rl50_ttt1k_structure_critic_ensemble_shared_airv32_seed42_44/method_summary.json`.
+
+#### Four-hour solve and runtime continuation, 2026-07-21
+
+The next local block optimized both exact-candidate coverage and wall time for
+the selected width-256/four-recursion support model. An outcome-blind bounded
+Codex Spark consultation independently prioritized inference-step sweeps,
+recursion reallocation, TTT horizon snapshots, and checkpoint fusion. It did
+not receive local outcomes. Those suggestions were used only to order tests;
+all promotion decisions below use local fixed-seed AIRV evidence.
+
+The largest clean speed gain came from reducing both the denoising trajectory
+and inference-only recurrence. AIRV-32 uses batch 64 throughout this table.
+
+| Denoising steps | Inference recursions | Recurrent units | Time | Cell accuracy | pass@1 | pass@32 | Exact ranks |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 16 | 4 | 64 | 144.70s | 0.53270 | 5% | 20% | 1, 3, 13, 28 |
+| 8 | 4 | 32 | 67.80s | 0.53523 | 5% | 20% | 1, 3, 11, 28 |
+| **8** | **2** | **16** | **45.61s** | **0.54597** | **5%** | **20%** | **1, 4, 10, 21** |
+| 8 | 1 | 8 | 32.11s | 0.54979 | 0% | 15% | 3, 2, 19 |
+| 6 | 2 | 12 | 28.84s | 0.54528 | 5% | 15% | 1, 3, 10 |
+| 6 | 3 | 18 | 38.09s | 0.53586 | 5% | 15% | 1, 3, 12 |
+| 4 | 4 | 16 | 37.75s | 0.53483 | 5% | 15% | 1, 3, 13 |
+| 8 | 8 | 64 | 130.34s | 0.53130 | 5% | 15% | 1, 3, 12 |
+
+The 8-step/two-recursion point is the promoted default. It is `3.17x` faster
+than the recorded 16-step/four-recursion confidence-remasking run, preserves
+all four exact candidates and every pass cutoff, and improves the two deeper
+ranks. Six denoising steps lose one candidate even when given three
+recursions, while four steps and eight recursions also lose coverage. The
+benefit is therefore not explained by recurrent-unit count alone. The same
+8x2 setting preserved the easy-disjoint `aabf363d` solve at rank 1 and the
+offset-20 four-candidate frontier. FP16 was rejected: it took 85.63 seconds
+versus 47.95 for BF16 and reduced pass@32 from 20% to 15%. Evaluation batch
+128 was also slower than batch 64, and batch 512 saturated the 8 GiB GPU
+without finishing inside twice the baseline time.
+
+Longer support-only TTT was evaluated by snapshot rather than by the noisy
+training loss. On the easy cohort, one 4,000-step batch-16 trajectory took
+1,323.16 seconds and preserved EMA checkpoints every 1,000 steps. At 8
+denoising steps/four recursions, the snapshots produced no exact candidate at
+1k, rank 1 at 2k, rank 1 at 3k, and none at 4k. The 2k checkpoint is preferred
+because it reaches the same solve with less adaptation. A batch-32 run reached
+the rank-1 solve after 1,000 steps/32,000 examples, but took 747.33 seconds and
+3.79 GiB. This is slower and nearly twice the memory of the equivalent
+batch-16 example budget, so batch 16 remains the TTT default.
+
+TTT transferred much more strongly to the smallest offset-20 cohort. The
+unadapted RL50 generator had cell accuracy `0.44560` and one candidate at rank
+9. A 2,000-step batch-16 TTT trajectory took 672.95 seconds. With 8x2 AIRV-32:
+
+| Offset-20 checkpoint | Cell accuracy | pass@4 | pass@8 | pass@16 | pass@32 | Exact ranks |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Unadapted RL50 | 0.44560 | 0% | 0% | 5% | 5% | `b1948b0a:9` |
+| TTT 1k | **0.57218** | 10% | 15% | 15% | 15% | `f76d97a5:7`, `b1948b0a:3`, `88a62173:3` |
+| TTT 2k | 0.57125 | 10% | 15% | 15% | **20%** | `f76d97a5:6`, `662c240a:3`, `b1948b0a:4`, `67385a82:32` |
+| TTT 3k | 0.57734 | 5% | 10% | 15% | 25% | `7b7f7511:14`, `662c240a:23`, `b1948b0a:4`, `67385a82:25`, `88a62173:7` |
+| TTT 4k | **0.57672** | **10%** | **15%** | **20%** | **25%** | `f76d97a5:7`, `b1948b0a:3`, `94f9d214:12`, `67385a82:22`, `88a62173:3` |
+
+Thus support-only TTT raises this disjoint cohort from one to five tasks
+within rank 32 on a single checkpoint. The 2k-to-4k resume took 654.67 seconds
+without recomputing the 672.95-second prefix. TTT-4k is the new standalone
+default because it ties 3k's coverage while moving four tasks inside rank 16.
+The snapshots remain complementary. A frozen, label-blind checkpoint-pool
+rule that first rewards cross-checkpoint coverage and then standardized mean
+Q reaches 25% pass@8 and **30% pass@32** across TTT-2k/3k/4k. The
+best-snapshot oracle contains seven distinct tasks and reaches 35% pass@32,
+showing one remaining fusion/selection gap. The new
+`scripts/summarize_checkpoint_candidate_pool.py` records the frozen primary,
+max-z, reciprocal-rank, best-rank, and oracle-union diagnostics.
+
+Post-TTT RL was then repeated from the stronger offset-20 TTT-2k checkpoint.
+Fifty support-only mask-aware group-relative REINFORCE steps took 326.3
+seconds and 2.82 GiB. Every rollout group stayed active and uniqueness stayed
+at 1.0, but no individual RL checkpoint beat its TTT parent:
+
+| RL step | Cell accuracy | pass@8 | pass@32 | Exact tasks/ranks |
+| ---: | ---: | ---: | ---: | --- |
+| 10 | 0.57231 | 10% | 10% | `f76d97a5:6`, `b1948b0a:4` |
+| 20 | 0.57229 | 10% | 10% | `f76d97a5:5`, `b1948b0a:4` |
+| 30 | 0.57250 | **15%** | **15%** | `3618c87e:5`, `f76d97a5:6`, `b1948b0a:4` |
+| 40 | **0.57342** | 10% | 10% | `f76d97a5:6`, `b1948b0a:4` |
+| 50 | 0.57263 | 10% | 10% | `f76d97a5:6`, `b1948b0a:4` |
+
+RL step 30 nevertheless creates a new exact `3618c87e` mode. Pooling only
+TTT-1k, TTT-2k, and RL-30 reaches 25% pass@32 under all four tested
+label-blind fusion families, versus 20% for the best TTT checkpoint. The
+frozen primary has ranks 24, 10, 17, 3, and 3 for the five retained tasks.
+The correct interpretation is that current RL is useful as a diversity branch,
+not as a checkpoint replacement. The three-branch pool costs three AIRV
+generations plus the RL stage, so it is a solve-maximizing rather than a
+compute-matched default.
+
+The later TTT-4k continuation supersedes that promotion decision for this
+cohort: its single AIRV pass already reaches the same 25% coverage as the
+TTT-1k/TTT-2k/RL-30 pool, and the TTT-only 2k/3k/4k pool reaches 30% under the
+frozen primary. RL remains evidence that policy updates can create distinct
+modes, but it is not needed on the current offset-20 frontier.
+
+AIRV view count was also screened at the promoted 8x2 setting. AIRV-16 took
+22.11 seconds on the original cohort and retained four tasks, with better
+pass@1/pass@8 than AIRV-32, but it swapped one solved task. On offset 20 it
+also retained four tasks; on the easy-disjoint cohort it missed the sole
+solve. AIRV-24 was similarly non-monotonic: it found five offset-20 tasks but
+only two original tasks and no easy-disjoint task. AIRV-8 found only one
+original task. These generated augmentation sets are not nested, so changing
+the view count changes candidate diversity as well as compute. AIRV-16 is a
+useful roughly half-cost mode that retained eight of nine aggregate cohort
+solves, but AIRV-32 remains the robust comparison protocol.
+
+The longer-horizon question was then repeated on the harder smallest
+offset-40 cohort. A fresh 4,000-step batch-16 support-only trajectory took
+1,300.5 seconds, peaked at 1.94 GiB, and saved EMA snapshots every 1,000
+steps. Eight-step/two-recursion AIRV-32 results were:
+
+| TTT step | Cell accuracy | pass@1 | pass@4 | pass@8 | pass@32 | Exact ranks |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1,000 | 0.50609 | 0% | 0% | 0% | 0% | none |
+| 2,000 | 0.51008 | 0% | 0% | 5% | 5% | `1b2d62fb:8` |
+| 3,000 | 0.51625 | 0% | 5% | 5% | 5% | `1b2d62fb:3` |
+| 4,000 | **0.51958** | **5%** | **10%** | **10%** | **10%** | `6f8cd79b:1`, `1b2d62fb:3` |
+| 5,000 | 0.51438 | 0% | 10% | 10% | 10% | `6f8cd79b:3`, `1b2d62fb:2` |
+| 6,000 | 0.51845 | 0% | 10% | 10% | 10% | `6f8cd79b:3`, `1b2d62fb:4` |
+
+Unlike the easy trajectory, this cohort benefits monotonically through 4k:
+the previously solve-free slice gains two top-four candidates. Extending the
+same optimizer state from 4k to 6k took 665.16 seconds; the new resume path
+avoided repeating the original 1,300.5-second prefix and now permits a larger
+total-step target while still rejecting attempts to shrink it. Neither later
+snapshot improves coverage, and both lose the rank-1 candidate, so 4k remains
+selected. This confirms that a 1k TTT cap was too short for at least some
+harder tasks, but that horizon should be checkpointed and selected per cohort
+rather than increased blindly.
+
+The DRM research notes also proposed harvesting every intermediate denoising
+grid before remasking. An opt-in evaluator path now collects those grids with
+no extra model forward, inverse-transforms them, deduplicates repeated states
+within each trajectory, excludes the already-counted final state, and retains
+per-step Q scores. It also tags final-state contributions so final-only and
+combined virtual pools can be fused from one AIRV pass.
+
+On the original cohort, harvesting expanded the average pool from 30.2 to
+145.0 candidates, added no exact task, and pushed one correct candidate from
+rank 7 to rank 33. It took 44.80 seconds versus 42.89 for the current-code
+control, so it is rejected as the default. On offset 40, however, it created a
+new exact `ce4f8723` candidate at rank 4 while demoting the final-only
+`6f8cd79b` candidate from rank 1 to rank 43. The one-pass source-tagged
+diagnostic recovers both virtual rankings. The already-defined label-blind
+best-rank fusion puts all three exact tasks at ranks 1, 4, and 8, raising
+pass@32 from 10% to **15%** without another generator pass. Max-z and
+reciprocal-rank fusion also reach 15%; the frozen coverage-first primary
+reaches only 10%, so candidate selection remains the limiting component.
+
+A 30-step post-TTT RL branch was also trained from the selected offset-40 4k
+checkpoint. Corrected AIRV-32 evaluations explicitly pinned the 32-view
+dataset: RL step 10 retained `ce4f8723:2` and `1b2d62fb:3`, while steps 20 and
+30 retained only `1b2d62fb:3`. Thus early RL rediscovers the
+intermediate-only candidate but loses the parent's `6f8cd79b` mode; it adds
+no task to the three-task union. Mixing RL-10 with the single-pass
+final/intermediate diagnostic still reaches 15% pass@32 and improves the
+deepest rank from 8 to 5 under best-rank fusion, but requires another AIRV
+generation for no coverage gain. Confidence masking on
+the 4k parent likewise reduced AIRV-32 coverage from two tasks to one. Both
+are rejected for this cohort. Short exploratory evaluations that inherited
+the adaptation config's four-view dataset were detected by their 100-example
+loader length and excluded from every comparison.
+
+The final speed screen combined AIRV budgets with intermediate harvesting.
+One random-remasking AIRV-16 pass at evaluation seed 4242 took 23.66 seconds
+and put the same two final-state tasks as AIRV-32 at rank 1. A second seed took
+24.23 seconds and added no task, so its 47.89-second compute-matched pool does
+not justify the extra pass. Enabling the zero-forward-cost intermediate path
+on the first AIRV-16 run took 25.00 seconds and contained all three exact
+outputs at ranks `6f8cd79b:1`, `1b2d62fb:1`, and `ce4f8723:12`. This matches
+AIRV-32's 15% pass@32 coverage in **1.79x less time**, although AIRV-32's
+single-pass fusion ranks all three within the top eight and remains the
+solve-maximizing mode. AIRV-24 again failed to interpolate smoothly: in 32.0
+seconds its exact ranks were 103, 17, and 2, leaving only two tasks inside
+rank 32. The promoted operating points are therefore AIRV-16 plus
+intermediate harvesting for speed, or AIRV-32 plus final/intermediate fusion
+for stronger shallow ranking.
+
+Finally, a second 30-step RL run from the offset-20 TTT-1k parent took 197.2
+seconds. RL steps 10, 20, and 30 all retained exactly the same three parent
+tasks and added no candidate mode. This rejects indiscriminate RL branching:
+the useful new `3618c87e` mode is specific to RL-30 from the TTT-2k parent.
+
+New local artifacts from this continuation:
+
+- checkpoint-pool and single-pass final/intermediate summarizer:
+  `drm/DenoisingRecursionModels/scripts/summarize_checkpoint_candidate_pool.py`;
+- intermediate candidate implementation:
+  `drm/DenoisingRecursionModels/evaluators/arc.py` and
+  `drm/DenoisingRecursionModels/pretrain.py`;
+- offset-20 TTT/RL three-branch pool:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20b_rl50_ttt2k_postrl50_meanq_airv32_steps8_lcycles2/checkpoint_pool_ttt1k_ttt2k_rl30.json`;
+- offset-20 2k/3k/4k TTT-only pool:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20b_rl50_ttt4k_meanq_airv32_steps8_lcycles2/checkpoint_pool_ttt2k_ttt3k_ttt4k.json`;
+- offset-40 4k trajectory:
+  `drm/DenoisingRecursionModels/checkpoints/arc1_smallest20c_rl50_ttt4k_seed42/w256_r4`;
+- offset-40 4k AIRV snapshots:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20c_rl50_ttt4k_meanq_airv32_steps8_lcycles2`; and
+- single-pass final/intermediate fusion:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20c_rl50_ttt4k_singlepass_final_intermediate_pool.json`;
+- corrected offset-40 post-TTT RL AIRV-32 trajectory:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20c_rl50_ttt4k_postrl30_confidence_airv32_steps8_lcycles2`; and
+- AIRV-16 speed-mode single-pass pool:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20c_rl50_ttt4k_airv16_seed4242_singlepass_final_intermediate_pool.json`.
+
+#### DRM TTT optimizer sweep: AdamW, Adam-atan2, and Muon, 2026-07-27
+
+A controlled optimizer sweep reused the smallest offset-20 cohort because it
+has enough exact candidates to distinguish both generation and ranking. Every
+main arm started from the same width-256 RL50 checkpoint, used the same
+query-solution-blind `aug4` adaptation data, batch 16, seed 42, 25-step
+warmup, 2,000 optimizer steps/32,000 examples, weight decay 0.1, betas
+0.9/0.95, and EMA 0.99. EMA snapshots at 1k and 2k were evaluated with the
+same BF16 AIRV-32 protocol: batch 64, evaluation seed 4242, random remasking,
+eight denoising steps, and two inference recursions.
+
+The trainer now selects `adamw`, `adam_atan2`, or `muon` explicitly. The
+installed Adam-atan2 package lacks its compiled Windows CUDA extension, so the
+arm used a pure-PyTorch implementation of the published fused update rather
+than silently substituting AdamW. Muon 0.1.0 required two compatibility fixes:
+inactive DRM heads must be skipped when their gradient is `None`, and
+flattened convolution updates must be restored to the parameter shape. Muon
+was applied to 2,011,136 eligible hidden matrix/convolution parameters; the
+remaining 11,874 embedding, head, gain, and bias parameters used its auxiliary
+Adam update.
+
+Muon's from-scratch default hidden learning rate of 0.02 was unsuitable for
+post-pretraining TTT. Training accuracy collapsed to roughly 0.3--0.45 and its
+2k AIRV run had cell accuracy 0.38402 with no exact candidate. A
+training-statistics-only 250-step screen compared hidden rates 0.002 and
+0.0003 without inspecting held-out AIRV outcomes. Rate 0.002 reached 0.868
+training accuracy versus 0.749 for 0.0003 and was promoted to the full matched
+run. Auxiliary Adam retained the common 3e-4 rate.
+
+| Optimizer snapshot | Hidden/auxiliary LR | Cell accuracy | pass@2 | pass@4 | pass@8 | pass@16 | pass@32 | Exact task ranks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| AdamW 1k | 3e-4 | **0.57697** | 0% | 5% | 5% | 5% | 10% | `7b7f7511:32`, `b1948b0a:3` |
+| **AdamW 2k** | 3e-4 | 0.57091 | **5%** | **20%** | **20%** | **20%** | **25%** | `3618c87e:22`, `f76d97a5:3`, `b1948b0a:4`, `88a62173:4`, `f2829549:2` |
+| Adam-atan2 1k | 3e-4 | 0.56648 | **5%** | 10% | 10% | 10% | 10% | `b1948b0a:2`, `88a62173:4` |
+| Adam-atan2 2k | 3e-4 | 0.56490 | 0% | 0% | 0% | 10% | 20% | `3618c87e:17`, `7b7f7511:11`, `67385a82:25`, `88a62173:12` |
+| **Muon 1k** | 0.002 / 3e-4 | 0.57426 | 0% | 5% | **15%** | **20%** | 20% | `3618c87e:8`, `f76d97a5:8`, `b1948b0a:3`, `88a62173:11` |
+| Muon 2k | 0.002 / 3e-4 | **0.57763** | 0% | 5% | 15% | 15% | 20% | `f76d97a5:7`, `b1948b0a:4`, `67385a82:23`, `88a62173:6` |
+| Muon 2k failure control | 0.02 / 3e-4 | 0.38402 | 0% | 0% | 0% | 0% | 0% | none |
+
+The best solve-maximizing arm is AdamW at 2k: five exact tasks, four within
+rank four, and 25% pass@32. Tuned Muon is the best shorter-horizon arm:
+Muon-1k finds four tasks with three inside rank eight and all four inside rank
+16, while both Adam variants find only two tasks at 1k. Muon-2k does not add
+coverage and slightly worsens one rank, so its selected horizon is 1k.
+Adam-atan2 reaches four tasks at 2k, but all remain outside rank eight and it
+does not beat AdamW on this cohort.
+
+Full 2k TTT wall time was effectively tied: 533.55 seconds for AdamW, 547.08
+seconds for portable Adam-atan2, and 529.56 seconds for tuned Muon. All three
+reported 1.936 GiB peak CUDA allocation because activations dominate this
+small model. Muon's resumable checkpoint was smaller, 23.21 MiB versus 30.89
+MiB for either Adam variant, because most hidden weights keep one momentum
+buffer rather than two moment buffers. AIRV generation took 36.81--42.19
+seconds and does not materially depend on the training optimizer.
+
+The optimizers generate complementary candidates. Pooling AdamW-2k,
+Adam-atan2-2k, and Muon-1k with the frozen coverage-first rule reaches 25%
+pass@8 and 30% pass@32, versus 25% for the best individual arm. The
+best-snapshot oracle reaches 35% pass@32. That three-AIRV pool is a
+solve-maximizing diagnostic, not a compute-matched default.
+
+The promotion decision from this single fixed-seed 20-task screen is:
+AdamW-2k for maximum standalone solves, Muon-1k at hidden LR 0.002 for a
+shorter TTT budget, and no promotion for Adam-atan2. Run-to-run CUDA variance
+is visible relative to older nominally similar AdamW experiments, so a
+disjoint-cohort replication is required before changing the global optimizer
+default.
+
+Artifacts:
+
+- optimizer implementation:
+  `drm/DenoisingRecursionModels/drm_optimizers.py`;
+- matched TTT checkpoints:
+  `drm/DenoisingRecursionModels/checkpoints/arc1_smallest20b_optimizer_sweep_20260727_*`;
+- AIRV-32 results:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20b_optimizer_sweep_20260727_airv32_steps8_lcycles2`; and
+- cross-optimizer pool:
+  `drm/DenoisingRecursionModels/results/arc1_smallest20b_optimizer_sweep_20260727_airv32_steps8_lcycles2/optimizer_pool_adamw2k_adamatan2_2k_muon1k.json`.

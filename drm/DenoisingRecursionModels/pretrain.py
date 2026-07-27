@@ -20,9 +20,14 @@ import coolname
 import hydra
 import pydantic
 from omegaconf import DictConfig
-from adam_atan2 import AdamATan2
 
 from puzzle_dataset import PuzzleDataset, PuzzleDatasetConfig, PuzzleDatasetMetadata
+from drm_optimizers import make_dense_optimizer
+
+# Backward-compatible experiment metadata flag. Adam-atan2 now has a portable
+# implementation, so an unavailable native extension no longer substitutes
+# AdamW.
+ADAM_ATAN2_FALLBACK = False
 from utils.functions import load_model_class, get_model_source_path
 from models.sparse_embedding import CastedSparseEmbeddingSignSGD_Distributed
 from models.ema import EMAHelper
@@ -110,6 +115,9 @@ class PretrainConfig(pydantic.BaseModel):
     weight_decay: float
     beta1: float
     beta2: float
+    optimizer: str = "adam_atan2"
+    muon_lr: float = 0.02
+    muon_momentum: float = 0.95
 
     # Puzzle embedding
     puzzle_emb_lr: float
@@ -164,6 +172,8 @@ class PretrainConfig(pydantic.BaseModel):
     change_map_aux_warmup_steps: int = 0
     basic_structure_aux_weight: float = 0.0
     basic_structure_aux_warmup_steps: int = 0
+    # Optional frozen critic heads evaluated around one shared generator pass.
+    structure_critic_checkpoints: List[str] = []
     # Optional long-run compile tuning.  CUDA-graph modes are intentionally
     # unsupported because DRM carries compiled outputs across iterations.
     compile_mode: Optional[str] = None
@@ -311,11 +321,14 @@ def create_model(config: PretrainConfig, train_metadata: PuzzleDatasetMetadata, 
     # Optimizers and lr
     if config.arch.puzzle_emb_ndim == 0:
         optimizers = [
-            AdamATan2(
-                model.parameters(),
-                lr=0,  # Needs to be set by scheduler
+            make_dense_optimizer(
+                model,
+                optimizer_name=config.optimizer,
+                lr=config.lr,
+                betas=(config.beta1, config.beta2),
                 weight_decay=config.weight_decay,
-                betas=(config.beta1, config.beta2)
+                muon_lr=config.muon_lr,
+                muon_momentum=config.muon_momentum,
             )
         ]
         optimizer_lrs = [
@@ -341,11 +354,14 @@ def create_model(config: PretrainConfig, train_metadata: PuzzleDatasetMetadata, 
                 weight_decay=config.puzzle_emb_weight_decay,
                 world_size=world_size
             ),
-            AdamATan2(
-                model.parameters(),
-                lr=0,  # Needs to be set by scheduler
+            make_dense_optimizer(
+                model,
+                optimizer_name=config.optimizer,
+                lr=config.lr,
+                betas=(config.beta1, config.beta2),
                 weight_decay=config.weight_decay,
-                betas=(config.beta1, config.beta2)
+                muon_lr=config.muon_lr,
+                muon_momentum=config.muon_momentum,
             )
         ]
         optimizer_lrs = [
@@ -830,7 +846,14 @@ def load_checkpoint(model: nn.Module, config: PretrainConfig) -> Optional[Dict[s
     if config.load_checkpoint is not None:
         print(f"Loading checkpoint {config.load_checkpoint}")
 
-        loaded = torch.load(config.load_checkpoint, map_location="cuda")
+        # Checkpoints are produced by this repository and may embed Hydra
+        # containers in their run metadata. PyTorch 2.6 defaults to the
+        # tensor-only unpickler, which rejects those trusted local objects.
+        loaded = torch.load(
+            config.load_checkpoint,
+            map_location="cuda",
+            weights_only=False,
+        )
         checkpoint_payload = None
         if isinstance(loaded, dict) and "model_state_dict" in loaded:
             checkpoint_payload = loaded
@@ -843,6 +866,90 @@ def load_checkpoint(model: nn.Module, config: PretrainConfig) -> Optional[Dict[s
         model.load_state_dict(state_dict, assign=True)
         return checkpoint_payload
     return None
+
+
+def _canonical_checkpoint_key(key: str) -> str:
+    for prefix in ("_orig_mod.model.", "model.", "_orig_mod."):
+        if key.startswith(prefix):
+            return key[len(prefix):]
+    return key
+
+
+def load_structure_critic_predictors(
+    base_model: nn.Module,
+    checkpoint_paths: Sequence[str],
+) -> List[nn.Module]:
+    """Load several frozen critic heads while verifying one shared generator."""
+    if not checkpoint_paths:
+        return []
+    core = getattr(base_model, "core", None)
+    template = getattr(core, "basic_structure_predictor", None)
+    if template is None:
+        raise RuntimeError(
+            "structure critic checkpoints require arch.basic_structure_aux=true"
+        )
+
+    marker = "basic_structure_predictor."
+    current_frozen = {
+        _canonical_checkpoint_key(name): value.detach().cpu()
+        for name, value in base_model.state_dict().items()
+        if marker not in name
+    }
+    predictors: List[nn.Module] = []
+    for checkpoint_path in checkpoint_paths:
+        loaded = torch.load(
+            checkpoint_path,
+            map_location="cpu",
+            weights_only=False,
+        )
+        state_dict = (
+            loaded["model_state_dict"]
+            if isinstance(loaded, dict) and "model_state_dict" in loaded
+            else loaded
+        )
+        critic_state = {}
+        checkpoint_frozen = {}
+        for name, value in state_dict.items():
+            canonical_name = _canonical_checkpoint_key(name)
+            if marker in canonical_name:
+                critic_state[canonical_name.split(marker, 1)[1]] = value
+            else:
+                checkpoint_frozen[canonical_name] = value
+
+        if set(critic_state) != set(template.state_dict()):
+            missing = sorted(set(template.state_dict()) - set(critic_state))
+            unexpected = sorted(set(critic_state) - set(template.state_dict()))
+            raise ValueError(
+                f"critic checkpoint {checkpoint_path} does not match the configured head; "
+                f"missing={missing[:3]} unexpected={unexpected[:3]}"
+            )
+        if set(checkpoint_frozen) != set(current_frozen):
+            raise ValueError(
+                f"critic checkpoint {checkpoint_path} does not match the shared generator keys"
+            )
+        changed = [
+            name
+            for name, value in checkpoint_frozen.items()
+            if not torch.equal(value.detach().cpu(), current_frozen[name])
+        ]
+        if changed:
+            raise ValueError(
+                f"critic checkpoint {checkpoint_path} changes frozen generator tensors: "
+                f"{changed[:3]}"
+            )
+
+        predictor = copy.deepcopy(template)
+        predictor.load_state_dict(critic_state, strict=True)
+        predictor.requires_grad_(False)
+        predictor.eval()
+        predictors.append(predictor)
+        del loaded, state_dict, checkpoint_frozen, critic_state
+
+    print(
+        f"Loaded {len(predictors)} frozen structure critics for shared-generator evaluation.",
+        flush=True,
+    )
+    return predictors
 
 
 def compute_lr(base_lr: float, config: PretrainConfig, train_state: TrainState):
@@ -1321,7 +1428,9 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
         lr_this_step = compute_lr(base_lr, config, train_state)
 
         for param_group in optim.param_groups:
-            param_group['lr'] = lr_this_step
+            param_group['lr'] = (
+                lr_this_step * float(param_group.get("_drm_lr_scale", 1.0))
+            )
             
         optim.step()
         optim.zero_grad()
@@ -1360,9 +1469,18 @@ def evaluate(
     reduced_metrics = None
     trajectory_mode = _normalize_eval_trajectory_mode(config.eval_trajectory_mode)
     supports_curated_trajectories = any(hasattr(evaluator, "update_trajectory_batch") for evaluator in evaluators)
+    evaluator_requires_trajectories = any(
+        bool(getattr(evaluator, "requires_trajectories", False))
+        for evaluator in evaluators
+    )
     save_all_trajectories = trajectory_mode == "all"
-    collect_trajectories = save_all_trajectories or (
-        trajectory_mode in {"selected", "debug"} and supports_curated_trajectories
+    collect_trajectories = (
+        save_all_trajectories
+        or evaluator_requires_trajectories
+        or (
+            trajectory_mode in {"selected", "debug"}
+            and supports_curated_trajectories
+        )
     )
     if rank == 0 and save_all_trajectories:
         print("[warning] eval_trajectory_mode=all can use significant disk space.")
@@ -1382,6 +1500,21 @@ def evaluate(
     )
     if use_drm_eval and len(drm_timesteps) == 0:
         raise ValueError("DRM inference is enabled but produced zero timesteps.")
+    requires_basic_structure = any(
+        "basic_structure_predictions" in evaluator.required_outputs
+        for evaluator in evaluators
+    )
+    structure_critic_predictors: List[nn.Module] = []
+    if config.structure_critic_checkpoints:
+        if not requires_basic_structure:
+            raise ValueError(
+                "structure_critic_checkpoints were provided but no evaluator "
+                "requested basic_structure_predictions"
+            )
+        structure_critic_predictors = load_structure_critic_predictors(
+            base_model,
+            config.structure_critic_checkpoints,
+        )
 
     # DRM inference uses random masking/noise during the timestep loop.
     # Scope and seed RNG here so checkpoint-loaded eval is reproducible for a given step.
@@ -1445,6 +1578,27 @@ def evaluate(
                 batch = {k: v.cuda() for k, v in batch.items()}
                 with torch.device("cuda"):
                     carry = train_state.model.initial_carry(batch)  # type: ignore
+                basic_structure_predictions = None
+                if requires_basic_structure:
+                    if not hasattr(base_model, "predict_basic_structure"):
+                        raise RuntimeError(
+                            "the evaluator requested basic-structure predictions, "
+                            "but the model does not expose a structure critic"
+                        )
+                    if structure_critic_predictors:
+                        basic_structure_predictions = [
+                            base_model.predict_basic_structure(
+                                batch,
+                                carry.task_prefix,
+                                predictor=predictor,
+                            )
+                            for predictor in structure_critic_predictors
+                        ]
+                    else:
+                        basic_structure_predictions = base_model.predict_basic_structure(
+                            batch,
+                            carry.task_prefix,
+                        )
 
                 # Forward
                 inference_steps = 0
@@ -1493,6 +1647,11 @@ def evaluate(
 
                 if rank == 0:
                     print(f"[eval]   completed model inference in {inference_steps} step(s)")
+
+                if basic_structure_predictions is not None:
+                    preds["basic_structure_predictions"] = (
+                        basic_structure_predictions
+                    )
 
                 for collection in (batch, preds):
                     for k, v in collection.items():

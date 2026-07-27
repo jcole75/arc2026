@@ -22,6 +22,7 @@ from models.drm_rl import (
     action_log_probs,
     apply_position_action,
     arc_verifier_reward,
+    core_logits,
     group_relative_advantages,
     repeat_batch,
     sample_actions,
@@ -365,11 +366,13 @@ def _policy_backward(
             scratchpad_latent=record.scratchpad_latent.cuda(non_blocking=True),
         )
         task_prefix = base.core.encode_task(rollout_batch)
-        _, logits, _ = base.core(
-            state,
-            rollout_batch,
-            task_prefix=task_prefix,
-            state_noise_scheduler=None,
+        logits = core_logits(
+            base.core(
+                state,
+                rollout_batch,
+                task_prefix=task_prefix,
+                state_noise_scheduler=None,
+            )
         )
         token_log_prob, position_log_prob, entropy = action_log_probs(
             logits,

@@ -3,7 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 import types
 
+import pytest
 import torch
+from torch import nn
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
@@ -60,6 +62,83 @@ def test_checkpoint_evaluators_accept_four_value_model_factory(monkeypatch) -> N
     for module in (evaluate_checkpoint, evaluate_checkpoint_ensemble):
         monkeypatch.setattr(module, "create_model", fake_create_model)
         assert module._create_eval_model(None, None, rank=0, world_size=1) is expected_model
+
+
+class _TinyCriticCore(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.generator = nn.Linear(2, 2, bias=False)
+        self.basic_structure_predictor = nn.Linear(2, 1)
+
+
+class _TinyCriticModel(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.core = _TinyCriticCore()
+
+
+def _save_tiny_critic_checkpoint(
+    path: Path,
+    model: _TinyCriticModel,
+    *,
+    critic_value: float,
+    generator_delta: float = 0.0,
+) -> None:
+    state = {
+        f"model.{name}": value.detach().clone()
+        for name, value in model.state_dict().items()
+    }
+    state["model.core.basic_structure_predictor.weight"].fill_(critic_value)
+    state["model.core.basic_structure_predictor.bias"].fill_(critic_value)
+    state["model.core.generator.weight"].add_(generator_delta)
+    torch.save({"model_state_dict": state}, path)
+
+
+def test_shared_generator_critic_loader_loads_only_matching_heads(tmp_path: Path) -> None:
+    model = _TinyCriticModel()
+    first = tmp_path / "critic_1.pt"
+    second = tmp_path / "critic_2.pt"
+    _save_tiny_critic_checkpoint(first, model, critic_value=1.0)
+    _save_tiny_critic_checkpoint(second, model, critic_value=2.0)
+
+    predictors = pretrain.load_structure_critic_predictors(
+        model,
+        [str(first), str(second)],
+    )
+
+    assert len(predictors) == 2
+    torch.testing.assert_close(
+        predictors[0].weight,
+        torch.ones_like(predictors[0].weight),
+    )
+    torch.testing.assert_close(
+        predictors[1].weight,
+        torch.full_like(predictors[1].weight, 2.0),
+    )
+    assert all(not parameter.requires_grad for predictor in predictors for parameter in predictor.parameters())
+
+
+def test_shared_generator_critic_loader_rejects_generator_changes(tmp_path: Path) -> None:
+    model = _TinyCriticModel()
+    changed = tmp_path / "changed_generator.pt"
+    _save_tiny_critic_checkpoint(
+        changed,
+        model,
+        critic_value=1.0,
+        generator_delta=1.0,
+    )
+
+    with pytest.raises(ValueError, match="changes frozen generator tensors"):
+        pretrain.load_structure_critic_predictors(model, [str(changed)])
+
+
+def test_ensemble_data_path_list_parsing(tmp_path: Path) -> None:
+    first = tmp_path / "fold_0"
+    second = tmp_path / "fold_1"
+    assert evaluate_checkpoint_ensemble._normalize_data_path_list(
+        [f"{first},{second}"]
+    ) == [str(first.resolve()), str(second.resolve())]
+    assert evaluate_checkpoint_ensemble._normalize_data_path_list(None) is None
 
 
 def test_checkpoint_resize_uses_real_task_mean_and_zero_blank() -> None:
@@ -143,6 +222,9 @@ def test_full_ttt_airv_config_keeps_paper_scale_and_fresh_stage_invariants() -> 
     assert config.global_batch_size == 768
     assert config.lr == 1.0e-4
     assert config.puzzle_emb_lr == 1.0e-2
+    assert config.optimizer == "adam_atan2"
+    assert config.muon_lr == 0.02
+    assert config.muon_momentum == 0.95
     assert config.lr_warmup_steps == 2_000
     assert config.lr_min_ratio == 1.0
     assert config.ema is True

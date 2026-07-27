@@ -54,6 +54,15 @@ def _parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--data-path-list",
+        nargs="+",
+        default=None,
+        help=(
+            "Optional dataset path per checkpoint. This permits disjoint-view "
+            "ensembles while preserving one shared evaluator candidate pool."
+        ),
+    )
+    parser.add_argument(
         "--output-dir",
         default=None,
         help="Directory for saving evaluation artifacts (metrics, submissions, predictions). "
@@ -109,6 +118,20 @@ def _normalize_checkpoint_list(values: List[str]) -> List[str]:
         raise ValueError("Empty --checkpoint-list.")
 
     return checkpoints
+
+
+def _normalize_data_path_list(values: Optional[List[str]]) -> Optional[List[str]]:
+    if values is None:
+        return None
+    paths: List[str] = []
+    for value in values:
+        for part in value.split(","):
+            part = part.strip()
+            if part:
+                paths.append(os.path.abspath(part))
+    if not paths:
+        raise ValueError("Empty --data-path-list.")
+    return paths
 
 def _infer_step(checkpoint_path: str) -> Optional[int]:
     base = os.path.basename(checkpoint_path.rstrip(os.sep))
@@ -169,6 +192,14 @@ def main() -> int:
     config = load_synced_config(hydra_config, rank=rank, world_size=world_size)
 
     checkpoint_list = _normalize_checkpoint_list(args.checkpoint_list)
+    data_path_list = _normalize_data_path_list(args.data_path_list)
+    if data_path_list is not None:
+        if len(data_path_list) != len(checkpoint_list):
+            raise ValueError(
+                "--data-path-list must contain exactly one path per checkpoint"
+            )
+        config.data_paths = [data_path_list[0]]
+        config.data_paths_test = [data_path_list[0]]
 
     if args.output_dir is not None:
         config.checkpoint_path = os.path.abspath(args.output_dir)
@@ -234,6 +265,27 @@ def main() -> int:
     metrics = None
 
     for ensemble_idx, checkpoint_path in enumerate(checkpoint_list):
+        if data_path_list is not None and ensemble_idx > 0:
+            config.data_paths = [data_path_list[ensemble_idx]]
+            config.data_paths_test = [data_path_list[ensemble_idx]]
+            eval_loader, current_eval_metadata = create_dataloader(
+                config,
+                split=args.split,
+                rank=rank,
+                world_size=world_size,
+                test_set_mode=True,
+                epochs_per_iter=1,
+                global_batch_size=config.global_batch_size,
+            )
+            if (
+                current_eval_metadata.blank_identifier_id
+                != eval_metadata.blank_identifier_id
+            ):
+                raise ValueError(
+                    "per-checkpoint datasets have incompatible identifier metadata"
+                )
+            eval_metadata = current_eval_metadata
+
         step = _infer_step(checkpoint_path)
         if step is None:
             if args.step is not None and len(checkpoint_list) == 1:
@@ -308,6 +360,7 @@ def main() -> int:
                     {
                         "checkpoints": checkpoint_list,
                         "checkpoint_count": len(checkpoint_list),
+                        "data_paths": data_path_list,
                         "split": args.split,
                         "metrics": metrics,
                     }

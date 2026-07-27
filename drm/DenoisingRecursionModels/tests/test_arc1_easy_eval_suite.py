@@ -43,6 +43,33 @@ def test_selector_prefers_small_exact_d4_tasks() -> None:
     assert [item["task_id"] for item in selected] == ["small_d4", "large_d4"]
 
 
+def test_smallest_selector_prioritizes_grid_size_over_rule_class() -> None:
+    challenges = {
+        "large_d4": _task(3, rotate=True),
+        "small_non_d4": {
+            "train": [
+                {
+                    "input": [[0, 0], [0, 0]],
+                    "output": [[0], [0]],
+                }
+            ],
+            "test": [{"input": [[0, 0], [0, 0]]}],
+        },
+    }
+    selected = select_query_blind_easy_tasks(
+        challenges,
+        count=2,
+        max_grid_side=10,
+        single_query_only=True,
+        selection_mode="smallest",
+    )
+
+    assert [item["task_id"] for item in selected] == [
+        "small_non_d4",
+        "large_d4",
+    ]
+
+
 def test_selector_rejects_multi_query_when_requested() -> None:
     single = _task(2)
     multiple = _task(1)
@@ -77,3 +104,20 @@ def test_selector_offset_returns_disjoint_next_slice() -> None:
 
     assert [item["task_id"] for item in first] == ["task_1", "task_2"]
     assert [item["task_id"] for item in second] == ["task_3", "task_4"]
+
+
+def test_selector_excludes_prior_query_blind_task_ids() -> None:
+    challenges = {
+        f"task_{size}": _task(size)
+        for size in range(1, 5)
+    }
+
+    selected = select_query_blind_easy_tasks(
+        challenges,
+        count=2,
+        max_grid_side=10,
+        single_query_only=True,
+        excluded_task_ids={"task_1", "task_3"},
+    )
+
+    assert [item["task_id"] for item in selected] == ["task_2", "task_4"]

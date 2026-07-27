@@ -58,6 +58,7 @@ try:
         configure_tokenizer_context_limits,
         load_auto_tokenizer_with_local_fallback,
         load_seq2seq_model_with_local_bin_fallback,
+        resize_token_embeddings_for_tokenizer,
         suppress_hf_progress_bars,
     )
 except Exception:  # pragma: no cover - script mode fallback
@@ -67,6 +68,7 @@ except Exception:  # pragma: no cover - script mode fallback
         configure_tokenizer_context_limits,
         load_auto_tokenizer_with_local_fallback,
         load_seq2seq_model_with_local_bin_fallback,
+        resize_token_embeddings_for_tokenizer,
         suppress_hf_progress_bars,
     )
 
@@ -1202,6 +1204,7 @@ class _ModelLoader:
     def _create_model(self, load_path: str, model_kwargs: dict[str, Any], tokenizer):
         if self.is_causal_lm:
             model = self._load_causal_model(load_path, model_kwargs)
+            self._resize_token_embeddings_if_needed(model, tokenizer)
             model = self._attach_lora_adapter_if_needed(model)
             if tokenizer.pad_token is None:
                 tokenizer.pad_token = tokenizer.eos_token
@@ -1211,6 +1214,7 @@ class _ModelLoader:
             tokenizer.padding_side = "right" if diffusion_enabled else "left"
             return model
         model = self._load_seq2seq_model(load_path, model_kwargs)
+        self._resize_token_embeddings_if_needed(model, tokenizer)
         return self._attach_lora_adapter_if_needed(model)
 
     def _attach_lora_adapter_if_needed(self, model):
@@ -1280,14 +1284,10 @@ class _ModelLoader:
             return
 
     def _resize_token_embeddings_if_needed(self, model, tokenizer) -> None:
-        if not getattr(self, "_prompt_tokens_added", False):
-            return
-        if not hasattr(model, "resize_token_embeddings"):
-            return
         try:
-            model.resize_token_embeddings(len(tokenizer))
-        except Exception:
-            pass
+            resize_token_embeddings_for_tokenizer(model, tokenizer, source=self._adapter_path or self.model_path)
+        except Exception as exc:
+            logger.warning("Token embedding resize warn (%s): %s", self._adapter_path or self.model_path, exc)
 
     def _load_causal_model(self, load_path: str, model_kwargs: dict[str, Any]):
         logger.info("Loading model weights from %s", os.path.basename(load_path) or load_path)
@@ -2460,7 +2460,17 @@ def _resolve_legacy_notebook_token_spec(tokenizer) -> dict[str, Any] | None:
 
 def _decode_constrained_notebook_tokens(tokenizer, token_ids: list[int], token_spec: dict[str, Any]) -> str:
     if str(token_spec.get("constraint_mode") or "nvarc_grid") == "legacy":
-        return tokenizer.decode(list(token_ids), skip_special_tokens=True).strip()
+        end_id = int(token_spec["im_end_id"])
+        token_text_by_id = token_spec.get("token_text_by_id") or {}
+        pieces: list[str] = []
+        for token_id in token_ids:
+            token_id = int(token_id)
+            if token_id == end_id:
+                break
+            piece = token_text_by_id.get(token_id)
+            if piece is not None:
+                pieces.append(str(piece))
+        return "".join(pieces).strip()
     return _decode_nvarc_notebook_tokens(tokenizer, token_ids, int(token_spec["im_end_id"]))
 
 
@@ -3480,6 +3490,83 @@ def _nvarc_notebook_generate_beams(
     return suffixes
 
 
+def _nvarc_notebook_generate_seq2seq_beams(
+    model,
+    input_ids: torch.Tensor,
+    attention_mask: torch.Tensor,
+    *,
+    tokenizer,
+    cfg: GenerationConfig,
+    token_spec: dict[str, Any],
+    row_token_budgets: list[int],
+    beam_limit: int,
+) -> dict[int, list[tuple[float, list[int]]]]:
+    batch_size = int(input_ids.size(0))
+    if batch_size <= 0:
+        return {}
+
+    row_token_budgets = [max(1, int(value)) for value in row_token_budgets[:batch_size]]
+    if len(row_token_budgets) < batch_size:
+        row_token_budgets.extend([max(row_token_budgets or [1])] * (batch_size - len(row_token_budgets)))
+    max_new_tokens = max(row_token_budgets)
+    start_token_id = _resolve_decoder_start_token_id(model, tokenizer)
+    num_sequences = 1
+
+    def _generated_suffix(beam_input_ids: torch.Tensor) -> list[int]:
+        generated = [int(token_id) for token_id in beam_input_ids.detach().cpu().tolist()]
+        if generated and int(generated[0]) == int(start_token_id):
+            generated = generated[1:]
+        return generated
+
+    def _prefix_allowed_tokens(batch_id: int, beam_input_ids: torch.Tensor) -> list[int]:
+        local_batch_id = int(batch_id) % batch_size
+        return _nvarc_notebook_allowed_tokens(
+            _generated_suffix(beam_input_ids),
+            token_spec=token_spec,
+            max_new_tokens=row_token_budgets[local_batch_id],
+        )
+
+    gen_kwargs: dict[str, Any] = {
+        "input_ids": input_ids,
+        "attention_mask": attention_mask,
+        "max_new_tokens": int(max_new_tokens),
+        "num_beams": 1,
+        "num_return_sequences": num_sequences,
+        "do_sample": False,
+        "early_stopping": False,
+        "length_penalty": 0.0,
+        "pad_token_id": int(token_spec["pad_id"]),
+        "eos_token_id": int(token_spec["im_end_id"]),
+        "decoder_start_token_id": int(start_token_id),
+        "return_dict_in_generate": True,
+        "output_scores": True,
+        "prefix_allowed_tokens_fn": _prefix_allowed_tokens,
+    }
+    use_cache = _resolve_generation_use_cache(model, cfg)
+    if use_cache is not None:
+        gen_kwargs["use_cache"] = bool(use_cache)
+
+    outputs = model.generate(**gen_kwargs)
+    sequences = outputs.sequences
+    sequence_scores = getattr(outputs, "sequences_scores", None)
+
+    suffixes: dict[int, list[tuple[float, list[int]]]] = defaultdict(list)
+    for row_idx in range(batch_size):
+        start = row_idx * num_sequences
+        end = start + num_sequences
+        for seq_idx, seq in enumerate(sequences[start:end]):
+            generated = _generated_suffix(seq)
+            if sequence_scores is not None:
+                raw_score = float(sequence_scores[start + seq_idx].detach().cpu().item())
+                score = -raw_score if np.isfinite(raw_score) else float(seq_idx)
+            else:
+                score = float(seq_idx)
+            suffixes[row_idx].append((score, generated))
+        if beam_limit is not None and len(suffixes[row_idx]) > int(beam_limit):
+            suffixes[row_idx] = sorted(suffixes[row_idx], key=lambda item: item[0])[: int(beam_limit)]
+    return suffixes
+
+
 def _nvarc_notebook_turbo_dfs(
     model,
     logits: torch.Tensor,
@@ -3763,18 +3850,6 @@ def multipredict_nvarc_notebook_dfs(
     try:
         with torch.no_grad(), _maybe_autocast(cfg.use_mixed_precision):
             is_encoder_decoder = bool(getattr(model.config, "is_encoder_decoder", False))
-            start_token_id = None
-            if is_encoder_decoder:
-                start_token_id = getattr(model.config, "decoder_start_token_id", None)
-                if start_token_id is None:
-                    start_token_id = getattr(model.config, "bos_token_id", None)
-                if start_token_id is None and tokenizer.pad_token_id is not None:
-                    start_token_id = tokenizer.pad_token_id
-                if start_token_id is None:
-                    start_token_id = tokenizer.eos_token_id
-                if start_token_id is None:
-                    start_token_id = 0
-                start_token_id = int(start_token_id)
 
             for group in grouped_prompts.values():
                 for start in range(0, len(group), 4):
@@ -3787,45 +3862,15 @@ def multipredict_nvarc_notebook_dfs(
                     input_ids = torch.tensor(group_tokens, device=device, dtype=torch.long)
                     attention_mask = torch.ones_like(input_ids, dtype=torch.long)
                     if is_encoder_decoder:
-                        encoder_outputs = model.get_encoder()(
-                            input_ids=input_ids,
-                            attention_mask=attention_mask,
-                            return_dict=True,
-                        )
-                        decoder_input_ids = torch.full(
-                            (input_ids.size(0), 1),
-                            int(start_token_id),
-                            device=device,
-                            dtype=torch.long,
-                        )
-                        decoder_attn = torch.ones_like(decoder_input_ids)
-                        model_outputs = model(
-                            encoder_outputs=encoder_outputs,
-                            attention_mask=attention_mask,
-                            decoder_input_ids=decoder_input_ids,
-                            decoder_attention_mask=decoder_attn,
-                            use_cache=True,
-                            return_dict=True,
-                        )
-                        suffixes = _nvarc_notebook_turbo_dfs(
+                        suffixes = _nvarc_notebook_generate_seq2seq_beams(
                             model,
-                            model_outputs.logits[:, -1],
-                            max_new_tokens=cfg.max_generation_length,
-                            max_score=max_score,
-                            scores=[0.0] * int(input_ids.size(0)),
-                            pos=1,
-                            cache=model_outputs.past_key_values,
-                            candidate_token_ids=token_spec["candidate_token_ids"],
-                            digit_token_ids=token_spec["digit_token_ids"],
-                            newline_id=token_spec["newline_id"],
-                            im_end_id=token_spec["im_end_id"],
-                            pad_id=token_spec["pad_id"],
+                            input_ids,
+                            attention_mask,
+                            tokenizer=tokenizer,
+                            cfg=cfg,
                             token_spec=token_spec,
-                            is_encoder_decoder=True,
-                            encoder_kwargs={"encoder_outputs": encoder_outputs, "attention_mask": attention_mask},
-                            decoder_attention_mask=decoder_attn,
+                            row_token_budgets=row_token_budgets,
                             beam_limit=dfs_beam_limit,
-                            remaining_tokens=row_token_budgets,
                         )
                     else:
                         suffixes = _nvarc_notebook_generate_beams(

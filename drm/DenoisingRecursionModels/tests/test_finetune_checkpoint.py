@@ -8,6 +8,7 @@ import types
 import finetune_checkpoint
 from omegaconf import OmegaConf
 from pretrain import TrainState
+import pytest
 import torch
 import yaml
 
@@ -19,6 +20,21 @@ def test_cli_defaults_to_full_ttt_airv_config() -> None:
     assert args.config_name == "cfg_full_ttt_airv_eval"
     assert args.adapt_epochs is None
     assert args.max_steps is None
+    assert args.ema_rate == 0.999
+
+
+def test_cli_accepts_short_screen_ema_rate() -> None:
+    args = finetune_checkpoint._parse_args(
+        [
+            "--checkpoint",
+            "source.pt",
+            "--output-dir",
+            "adapted",
+            "--ema-rate",
+            "0.99",
+        ]
+    )
+    assert args.ema_rate == 0.99
 
 
 def test_stage_overrides_force_fresh_full_weight_ema(tmp_path: Path) -> None:
@@ -71,6 +87,54 @@ def test_fresh_train_state_ignores_source_progress() -> None:
     assert state.total_steps == 9
     assert state.carry is None
     assert state.optimizers == [optimizer]
+
+
+def test_resume_target_may_extend_but_not_shrink() -> None:
+    model = torch.nn.Linear(2, 2)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+    helper = finetune_checkpoint.EMAHelper(mu=0.99)
+    helper.register(model)
+    payload = {
+        "stage": "full_weight_ttt_training_state",
+        "source_checkpoint": str(Path("source.pt")),
+        "total_steps": 4,
+        "step": 4,
+        "optimizer_state_dicts": [optimizer.state_dict()],
+        "ema_state_dict": helper.state_dict(),
+    }
+    extended = TrainState(
+        model=model,
+        optimizers=[optimizer],
+        optimizer_lrs=[0.1],
+        carry=None,
+        step=0,
+        total_steps=6,
+    )
+
+    finetune_checkpoint._restore_training_state(
+        payload,
+        extended,
+        helper,
+        source_checkpoint=Path("source.pt"),
+    )
+    assert extended.step == 4
+    assert extended.total_steps == 6
+
+    shrunken = TrainState(
+        model=model,
+        optimizers=[optimizer],
+        optimizer_lrs=[0.1],
+        carry=None,
+        step=0,
+        total_steps=3,
+    )
+    with pytest.raises(ValueError, match="cannot shrink"):
+        finetune_checkpoint._restore_training_state(
+            payload,
+            shrunken,
+            helper,
+            source_checkpoint=Path("source.pt"),
+        )
 
 
 def test_checkpoint_step_prefers_payload_then_filename() -> None:

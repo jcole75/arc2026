@@ -14,10 +14,14 @@ import json
 import math
 import os
 from pathlib import Path
-import resource
 import sys
 import time
 from typing import Any
+
+try:
+    import resource
+except ImportError:  # Windows does not provide the Unix resource module.
+    resource = None  # type: ignore[assignment]
 
 from hydra import compose, initialize, initialize_config_dir
 from models.ema import EMAHelper
@@ -45,6 +49,13 @@ def _positive_int(value: str) -> int:
     parsed = int(value)
     if parsed <= 0:
         raise argparse.ArgumentTypeError("must be positive")
+    return parsed
+
+
+def _ema_rate(value: str) -> float:
+    parsed = float(value)
+    if not 0.0 <= parsed < 1.0:
+        raise argparse.ArgumentTypeError("must be in [0, 1)")
     return parsed
 
 
@@ -78,6 +89,15 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Stop after this many fresh-stage optimizer steps.",
     )
     parser.add_argument("--log-every", type=_positive_int, default=25)
+    parser.add_argument(
+        "--ema-rate",
+        type=_ema_rate,
+        default=PAPER_EMA_RATE,
+        help=(
+            "EMA decay for the adapted inference checkpoint. The paper default "
+            "is 0.999; shorter architecture screens may use a faster decay."
+        ),
+    )
     parser.add_argument(
         "--checkpoint-every",
         type=_positive_int,
@@ -199,7 +219,7 @@ def _apply_stage_overrides(config: Any, args: argparse.Namespace) -> None:
     # not optional tuning knobs for this runner.
     config.freeze_weights = False
     config.ema = True
-    config.ema_rate = PAPER_EMA_RATE
+    config.ema_rate = getattr(args, "ema_rate", PAPER_EMA_RATE)
     # The final checkpoint is explicitly an EMA inference artifact.  Source
     # optimizer state is ignored and no fresh optimizer state is serialized.
     config.save_optimizer_state = False
@@ -335,8 +355,11 @@ def _restore_training_state(
         raise ValueError("resume checkpoint is not a full-weight TTT training state")
     if payload.get("source_checkpoint") != str(source_checkpoint):
         raise ValueError("resume checkpoint has a different source checkpoint")
-    if int(payload.get("total_steps", -1)) != train_state.total_steps:
-        raise ValueError("resume checkpoint has a different total-step target")
+    previous_target = int(payload.get("total_steps", -1))
+    if train_state.total_steps < previous_target:
+        raise ValueError("resume cannot shrink the previous total-step target")
+    if train_state.total_steps < int(payload.get("step", -1)):
+        raise ValueError("resume target is below the checkpoint step")
     optimizer_states = payload.get("optimizer_state_dicts")
     if not isinstance(optimizer_states, Sequence):
         raise ValueError("resume checkpoint has no optimizer states")
@@ -466,9 +489,20 @@ def _cuda_sync() -> None:
 
 
 def _memory_report() -> dict[str, Any]:
-    report: dict[str, Any] = {
-        "host_max_rss_gib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024**2),
-    }
+    report: dict[str, Any] = {}
+    if resource is not None:
+        report["host_max_rss_gib"] = (
+            resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024**2)
+        )
+    else:
+        try:
+            import psutil
+
+            memory = psutil.Process().memory_info()
+            peak_bytes = getattr(memory, "peak_wset", memory.rss)
+            report["host_max_rss_gib"] = peak_bytes / (1024**3)
+        except ImportError:
+            report["host_max_rss_gib"] = None
     if torch.cuda.is_available():
         device = torch.cuda.current_device()
         properties = torch.cuda.get_device_properties(device)
@@ -554,6 +588,23 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         rank=0,
         world_size=1,
     )
+    optimizer_description = [
+        {
+            "class": type(optimizer).__name__,
+            "backend": getattr(optimizer, "backend", None),
+            "parameter_groups": [
+                {
+                    "parameter_count": sum(
+                        parameter.numel() for parameter in group["params"]
+                    ),
+                    "use_muon": group.get("use_muon"),
+                    "lr_scale": float(group.get("_drm_lr_scale", 1.0)),
+                }
+                for group in optimizer.param_groups
+            ],
+        }
+        for optimizer in optimizers
+    ]
     _cuda_sync()
     setup_seconds = time.monotonic() - setup_started
     resume_payload = loaded_payload if resume_checkpoint is not None else None
@@ -607,7 +658,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         optimizer_lrs=list(optimizer_lrs),
         total_steps=total_steps,
     )
-    ema_helper = EMAHelper(mu=PAPER_EMA_RATE)
+    ema_helper = EMAHelper(mu=config.ema_rate)
     ema_helper.register(train_state.model)
     resumed_from_step = 0
     if resume_payload is not None:
@@ -631,7 +682,9 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         "[finetune] "
         f"{'resumed' if resume_checkpoint is not None else 'fresh'} full-weight stage "
         f"source_step={source_step} fresh_step={train_state.step} target_steps={total_steps} "
-        f"epochs={config.epochs} batch={config.global_batch_size} ema={PAPER_EMA_RATE}",
+        f"epochs={config.epochs} batch={config.global_batch_size} ema={config.ema_rate} "
+        f"optimizer={config.optimizer} backend="
+        f"{','.join(str(item['backend']) for item in optimizer_description)}",
         flush=True,
     )
     wandb_run = None
@@ -787,7 +840,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     train_state,
                     source_checkpoint=source_checkpoint,
                     source_step=source_step,
-                    ema_rate=PAPER_EMA_RATE,
+                    ema_rate=config.ema_rate,
                     effective_config=effective_config,
                     model_state_dict=ema_state_dict,
                     adapt_epoch_boundary=None,
@@ -826,7 +879,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 train_state,
                 source_checkpoint=source_checkpoint,
                 source_step=source_step,
-                ema_rate=PAPER_EMA_RATE,
+                ema_rate=config.ema_rate,
                 effective_config=effective_config,
                 model_state_dict=ema_state_dict,
                 adapt_epoch_boundary=completed_epochs,
@@ -876,7 +929,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         train_state,
         source_checkpoint=source_checkpoint,
         source_step=source_step,
-        ema_rate=PAPER_EMA_RATE,
+        ema_rate=config.ema_rate,
         effective_config=effective_config,
         model_state_dict=ema_state_dict,
         adapt_epoch_boundary=final_epoch_boundary,
@@ -937,13 +990,14 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             "epochs_per_chunk": chunk_epochs,
             "global_batch_size": config.global_batch_size,
             "optimizer_count": len(train_state.optimizers),
+            "optimizers": optimizer_description,
             "trainable_parameter_count": sum(
                 parameter.numel() for parameter in train_state.model.parameters() if parameter.requires_grad
             ),
             "all_model_parameters_trainable": True,
             "ema": {
                 "enabled": True,
-                "rate": PAPER_EMA_RATE,
+                "rate": config.ema_rate,
                 "materialized_for_snapshots": True,
                 "live_model_mutated_for_snapshots": False,
             },

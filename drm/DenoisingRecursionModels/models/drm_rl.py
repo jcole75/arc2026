@@ -22,6 +22,13 @@ class PolicyActions:
     token_entropy: torch.Tensor
 
 
+def core_logits(core_outputs: tuple) -> torch.Tensor:
+    """Extract logits without depending on optional core diagnostics outputs."""
+    if len(core_outputs) < 2 or not isinstance(core_outputs[1], torch.Tensor):
+        raise TypeError("recursive core outputs must contain logits at index 1")
+    return core_outputs[1]
+
+
 def repeat_batch(batch: Dict[str, torch.Tensor], repeats: int) -> Dict[str, torch.Tensor]:
     """Repeat each prompt contiguously for group-relative rollouts."""
     if repeats <= 0:

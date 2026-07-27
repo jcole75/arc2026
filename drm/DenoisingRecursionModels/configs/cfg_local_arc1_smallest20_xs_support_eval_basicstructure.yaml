@@ -1,0 +1,9 @@
+defaults:
+  - cfg_local_arc1_smallest20_xs_support_eval
+  - override arch: drm_support_w256_c4_basicstructure
+  - _self_
+
+# Used only when the auxiliary is trained jointly. The frozen-critic trainer
+# optimizes the structure predictor directly and leaves generator weights fixed.
+basic_structure_aux_weight: 0.05
+basic_structure_aux_warmup_steps: 0

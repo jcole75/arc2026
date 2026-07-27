@@ -1,0 +1,36 @@
+# Extra-small ID-free support-encoder architecture screen on a deterministic,
+# query-solution-blind slice of the 20 smallest ARC-AGI-1 training tasks.
+defaults:
+  - cfg_full_ttt_airv_eval
+  - override arch: drm_support_w512_c4
+  - _self_
+
+data_paths: ['data/arc1_smallest20_aug4']
+data_paths_test: ['data/arc1_smallest20_aug4']
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 4, 8, 16, 32]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc1_smallest20: 'arc1_smallest20::'
+
+global_batch_size: 16
+epochs: 2000
+max_steps: null
+eval_interval: null
+checkpoint_every_eval: false
+checkpoint_interval_steps: null
+
+# Short capacity screens need a useful learning rate within a few hundred
+# steps. The sweep runner keeps this schedule identical across all arms.
+lr: 3.0e-4
+lr_min_ratio: 1.0
+lr_warmup_steps: 25
+weight_decay: 0.01
+
+seed: 42
+eval_seed: 4242
+support_context: true
+support_max_examples: 8

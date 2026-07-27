@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w512_c4_basicstructure
+  - _self_
+
+hidden_size: 256
+num_heads: 8
+L_cycles: 4

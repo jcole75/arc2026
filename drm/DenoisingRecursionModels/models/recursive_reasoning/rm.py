@@ -1449,6 +1449,30 @@ class RecursiveReasoningModel(nn.Module):
         """Freeze the puzzle prefix once per eval batch (pretrain_drm behavior)."""
         return carry.recurrent_state.decode_latent[:, :self.core.puzzle_emb_len, :].clone()
 
+    def predict_basic_structure(
+        self,
+        batch: Dict[str, torch.Tensor],
+        task_prefix: torch.Tensor | None,
+        predictor: nn.Module | None = None,
+    ) -> Dict[str, torch.Tensor]:
+        """Run the target-independent structure critic once for an eval batch."""
+        if predictor is None:
+            predictor = getattr(self.core, "basic_structure_predictor", None)
+        if predictor is None:
+            raise RuntimeError(
+                "basic-structure predictions require arch.basic_structure_aux=true"
+            )
+        if task_prefix is None:
+            task_vector = torch.zeros(
+                batch["inputs"].shape[0],
+                self.config.hidden_size,
+                device=batch["inputs"].device,
+                dtype=self.core.forward_dtype,
+            )
+        else:
+            task_vector = task_prefix[:, 0]
+        return predictor(batch["inputs"], task_vector)
+
     @torch.no_grad()
     def update_drm_eval_carry(
         self,

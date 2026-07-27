@@ -18,6 +18,7 @@ __all__ = [
     "configure_tokenizer_context_limits",
     "load_auto_tokenizer_with_local_fallback",
     "load_seq2seq_model_with_local_bin_fallback",
+    "resize_token_embeddings_for_tokenizer",
     "suppress_hf_progress_bars",
 ]
 
@@ -402,6 +403,119 @@ def load_auto_tokenizer_with_local_fallback(tokenizer_source: str, **kwargs):
                 retry_err,
             )
             return _build_pretrained_tokenizer_fast(tokenizer_source, alpha=kwargs.get("alpha"))
+
+
+def _module_child(module, name: str):
+    if name.isdigit() and hasattr(module, "__getitem__"):
+        return module[int(name)]
+    return getattr(module, name)
+
+
+def _set_module_child(module, name: str, value) -> None:
+    if name.isdigit() and hasattr(module, "__setitem__"):
+        module[int(name)] = value
+    else:
+        setattr(module, name, value)
+
+
+def _replace_embedding_rows(model, module_name: str, target_size: int) -> bool:
+    import torch
+
+    parent = model
+    parts = module_name.split(".")
+    for part in parts[:-1]:
+        parent = _module_child(parent, part)
+    old_embedding = _module_child(parent, parts[-1])
+    old_weight = getattr(old_embedding, "weight", None)
+    if old_weight is None or old_weight.ndim != 2 or int(old_weight.shape[0]) == int(target_size):
+        return False
+
+    old_rows, embedding_dim = int(old_weight.shape[0]), int(old_weight.shape[1])
+    padding_idx = getattr(old_embedding, "padding_idx", None)
+    if padding_idx is not None and (int(padding_idx) < 0 or int(padding_idx) >= int(target_size)):
+        padding_idx = None
+    new_embedding = torch.nn.Embedding(
+        int(target_size),
+        embedding_dim,
+        padding_idx=padding_idx,
+        max_norm=getattr(old_embedding, "max_norm", None),
+        norm_type=getattr(old_embedding, "norm_type", 2.0),
+        scale_grad_by_freq=bool(getattr(old_embedding, "scale_grad_by_freq", False)),
+        sparse=bool(getattr(old_embedding, "sparse", False)),
+    ).to(device=old_weight.device, dtype=old_weight.dtype)
+    new_embedding.train(bool(getattr(old_embedding, "training", True)))
+    with torch.no_grad():
+        rows_to_copy = min(old_rows, int(target_size))
+        new_embedding.weight[:rows_to_copy].copy_(old_weight[:rows_to_copy])
+        if int(target_size) > rows_to_copy and rows_to_copy > 0:
+            filler = old_weight[:rows_to_copy].mean(dim=0, keepdim=True)
+            new_embedding.weight[rows_to_copy:].copy_(filler.expand(int(target_size) - rows_to_copy, -1))
+    new_embedding.weight.requires_grad = bool(getattr(old_weight, "requires_grad", True))
+    _set_module_child(parent, parts[-1], new_embedding)
+    return True
+
+
+def resize_token_embeddings_for_tokenizer(model, tokenizer, *, source: str | None = None) -> bool:
+    """Resize all token embedding tables to match a tokenizer, including split T5Gemma2 decoders."""
+
+    if model is None or tokenizer is None:
+        return False
+    try:
+        target_size = int(len(tokenizer))
+    except Exception:
+        return False
+    if target_size <= 0:
+        return False
+
+    changed = False
+    before_input_rows = None
+    try:
+        input_embeddings = model.get_input_embeddings()
+        input_weight = getattr(input_embeddings, "weight", None)
+        if input_weight is not None and input_weight.ndim == 2:
+            before_input_rows = int(input_weight.shape[0])
+    except Exception:
+        before_input_rows = None
+
+    if before_input_rows != target_size and hasattr(model, "resize_token_embeddings"):
+        try:
+            model.resize_token_embeddings(target_size)
+            changed = True
+        except Exception as exc:
+            logger.warning("Token embedding resize failed for %s: %s", source or type(model).__name__, exc)
+
+    for name, module in list(model.named_modules()):
+        if not name.endswith("embed_tokens"):
+            continue
+        weight = getattr(module, "weight", None)
+        if weight is None or getattr(weight, "ndim", 0) != 2 or int(weight.shape[0]) == target_size:
+            continue
+        try:
+            old_rows = int(weight.shape[0])
+            if _replace_embedding_rows(model, name, target_size):
+                changed = True
+                logger.info(
+                    "Resized token embedding table %s from %s to %s for %s.",
+                    name,
+                    old_rows,
+                    target_size,
+                    source or type(model).__name__,
+                )
+        except Exception as exc:
+            logger.warning(
+                "Token embedding table resize failed for %s on %s: %s",
+                name,
+                source or type(model).__name__,
+                exc,
+            )
+
+    config = getattr(model, "config", None)
+    if config is not None:
+        try:
+            setattr(config, "vocab_size", target_size)
+        except Exception:
+            pass
+    return changed
 
 
 def load_seq2seq_model_with_local_bin_fallback(model_source: str, **kwargs):

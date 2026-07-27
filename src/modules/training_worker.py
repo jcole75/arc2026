@@ -156,6 +156,7 @@ try:
         configure_tokenizer_context_limits,
         load_auto_tokenizer_with_local_fallback,
         load_seq2seq_model_with_local_bin_fallback,
+        resize_token_embeddings_for_tokenizer,
         suppress_hf_progress_bars,
     )
 except Exception:
@@ -221,6 +222,7 @@ except Exception:
     configure_tokenizer_context_limits = _hf_compat.configure_tokenizer_context_limits
     load_auto_tokenizer_with_local_fallback = _hf_compat.load_auto_tokenizer_with_local_fallback
     load_seq2seq_model_with_local_bin_fallback = _hf_compat.load_seq2seq_model_with_local_bin_fallback
+    resize_token_embeddings_for_tokenizer = _hf_compat.resize_token_embeddings_for_tokenizer
     suppress_hf_progress_bars = _hf_compat.suppress_hf_progress_bars
 
     _trm = import_module(f"{package_name}.trm")
@@ -3524,6 +3526,13 @@ def _load_model_and_tokenizer(args, model_id: str):
             requested_modules_to_save = _normalize_lora_list(getattr(args, "lora_modules_to_save", None)) or []
             _ensure_prepare_inputs_for_generation_compat(model)
             disable_incompatible_torchao_for_peft()
+            if _directory_has_tokenizer(adapter_path):
+                try:
+                    adapter_tok = _load_tokenizer_with_fallback(adapter_path)
+                    if resize_token_embeddings_for_tokenizer(model, adapter_tok, source=adapter_path) and not args.is_causal_lm:
+                        _retie_embeddings(model)
+                except Exception as resize_err:
+                    print(f"Adapter tokenizer resize warn ({adapter_path}): {resize_err}", flush=True)
             with suppress_hf_progress_bars(), t5gemma2_lora_adapter_namespace_for_model(
                 model,
                 adapter_path,
