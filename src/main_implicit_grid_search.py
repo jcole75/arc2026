@@ -20,6 +20,7 @@ import copy
 import importlib
 import json
 import os
+import random
 import sys
 import time
 import traceback
@@ -37,6 +38,29 @@ from .modules.implicit_grid_reporting import (
     find_latest_run_log,
     write_reports,
 )
+
+
+def _seed_runtime_from_env() -> int | None:
+    """Seed stochastic inference immediately before each grid combination."""
+    raw_seed = os.environ.get("ARC_INFERENCE_SEED")
+    if raw_seed is None or not raw_seed.strip():
+        return None
+    seed = int(raw_seed)
+    random.seed(seed)
+    try:
+        import numpy as np
+        np.random.seed(seed % (2**32))
+    except ImportError:
+        pass
+    try:
+        import torch
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
+    except ImportError:
+        pass
+    print(f"Implicit-grid runtime seed: ARC_INFERENCE_SEED={seed}", flush=True)
+    return seed
 
 
 class _RunTitleSafeDict(dict):
@@ -412,6 +436,7 @@ def run_single_combination(
         # Reload main to ensure fresh globals inside main module if needed
         main_module = importlib.import_module("src.main")
         importlib.reload(main_module)
+        _seed_runtime_from_env()
         # Execute
         if hasattr(main_module, "main"):
             main_module.main()

@@ -1,0 +1,10 @@
+defaults:
+  - drm_support_w512_c2_cooperative_r2lm_balanced_learned
+  - _self_
+
+# Scale the proxy's exact-capacity, counterfactual-only router onto the proven
+# 20k-pretrained width-512/c2 source without changing its dense initialization.
+routed_training_strategy: capacity_learned
+routed_router_bias_update_rate: 0.0
+routed_router_gate_gradient: false
+routed_router_supervision_weight: 4.0

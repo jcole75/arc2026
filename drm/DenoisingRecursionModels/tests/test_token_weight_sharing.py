@@ -61,3 +61,23 @@ def test_untied_checkpoint_is_averaged_and_retied_after_load() -> None:
     assert shared is model.embed_tokens_labels.embedding_weight
     assert shared is model.lm_head.weight
     torch.testing.assert_close(shared, torch.full_like(shared, 2), rtol=0, atol=0)
+
+
+def test_halt_head_can_train_without_backpropagating_to_backbone_features() -> None:
+    attached = RecursiveReasoningCore(_config("none"))
+    attached.q_head.weight.data.fill_(0.25)
+    attached_features = torch.randn(2, 17, 32, requires_grad=True)
+    attached._decode_q_logits(attached_features).sum().backward()
+    assert attached_features.grad is not None
+    assert torch.count_nonzero(attached_features.grad).item() > 0
+
+    detached_config = _config("none")
+    detached_config.halt_loss_backprop_to_backbone = False
+    detached = RecursiveReasoningCore(detached_config)
+    detached.q_head.weight.data.fill_(0.25)
+    detached_features = torch.randn(2, 17, 32, requires_grad=True)
+    detached._decode_q_logits(detached_features).sum().backward()
+
+    assert detached_features.grad is None
+    assert detached.q_head.weight.grad is not None
+    assert torch.count_nonzero(detached.q_head.weight.grad).item() > 0

@@ -1,0 +1,17 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c2_r2lm_full3_group_capacity_tournament_only
+  - _self_
+
+# Three routes make an 18-decision probe (six examples x the three
+# gradient-bearing recurrent calls) exactly balanceable.  Frequent probes and
+# per-route normalized margin mass are the selector repair validated by the
+# width-256 screen.
+routed_tournament_interval: 8
+routed_tournament_warmup_steps: 500
+routed_tournament_batch_size: 6
+routed_tournament_temperature: 0.25
+routed_tournament_target_mode: balanced_centered_winner_smoothed
+routed_tournament_label_smoothing: 0.10
+routed_tournament_margin_weighting: true
+disable_compile: true

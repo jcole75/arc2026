@@ -1,0 +1,9 @@
+defaults:
+  - cfg_local_arc1_easy_support_w256_cooperative_r2lm_group_capacity_tournament_only_eval
+  - _self_
+
+# Remove global route intercepts, then solve a minimum-loss assignment with
+# exact rotating route quotas across all probed examples and recurrent steps.
+# This prevents tournament supervision from degenerating into another global
+# majority prior while preserving the best conditional labels under balance.
+routed_tournament_target_mode: balanced_centered_winner_smoothed

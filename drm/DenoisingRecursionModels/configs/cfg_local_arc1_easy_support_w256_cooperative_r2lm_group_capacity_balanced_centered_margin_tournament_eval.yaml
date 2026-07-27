@@ -1,0 +1,8 @@
+defaults:
+  - cfg_local_arc1_easy_support_w256_cooperative_r2lm_group_capacity_balanced_centered_tournament_eval
+  - _self_
+
+# Exact balance can force some assignments away from their individual
+# counterfactual optimum.  Retain those labels at a small floor, but focus the
+# router update on assignments whose selected route beats every alternative.
+routed_tournament_margin_weighting: true

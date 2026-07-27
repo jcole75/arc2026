@@ -1,0 +1,4 @@
+defaults:
+  - cfg_local_arc1_easy_support_w256_cooperative_r2lm_capacity_tournament_only_eval
+  - override arch: drm_support_w256_c4_cooperative_r2lm_group_capacity_tournament_only
+  - _self_

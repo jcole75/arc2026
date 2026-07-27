@@ -2,12 +2,20 @@ from __future__ import annotations
 
 import torch
 
+from pretrain import support_aux_warmup_fraction
 from models.support_auxiliary import (
     _off_diagonal,
     _off_diagonal_covariance_square_sum,
     supervised_contrastive_support_loss,
     vicreg_support_loss,
 )
+
+
+def test_support_auxiliary_ramp_can_start_at_a_resumed_step() -> None:
+    assert support_aux_warmup_fraction(99_999, start_step=100_000, warmup_steps=2_000) == 0
+    assert support_aux_warmup_fraction(100_000, start_step=100_000, warmup_steps=2_000) == 0
+    assert support_aux_warmup_fraction(101_000, start_step=100_000, warmup_steps=2_000) == 0.5
+    assert support_aux_warmup_fraction(102_000, start_step=100_000, warmup_steps=2_000) == 1
 
 
 def test_vicreg_prefers_matching_views_and_backpropagates() -> None:

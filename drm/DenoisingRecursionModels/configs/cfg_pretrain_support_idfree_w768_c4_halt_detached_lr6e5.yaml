@@ -1,0 +1,11 @@
+defaults:
+  - cfg_pretrain_support_idfree_w768_c4
+  - _self_
+
+# Corrected matched pretraining schedule for the depth/recurrence transfer.
+lr: 6e-5
+lr_min_ratio: 0.1
+lr_warmup_steps: 2000
+
+arch:
+  halt_loss_backprop_to_backbone: false

@@ -5486,14 +5486,20 @@ without duplicating work.
 - worker:
   `drm/DenoisingRecursionModels/scripts/queue_support_scaling_factorial.sh`.
 
-#### Completed width/recurrence scaling, 2026-07-20 through 2026-07-21
+#### Completed width/recurrence scaling, 2026-07-20 through 2026-07-22
 
-The four-arm recurrence factorial and the companion two-recurrence width sweep
-completed with validated AIRV-1000 metrics. Every arm used the same seed-42
-ID-free support model, 2.4-million-family 80/15/5 pretraining mixture, 20,000
-pretraining steps at batch 128, and 20,000 full-weight TTT steps at batch 160.
-The table reports the combined 130-task ARC 1.5 hard100 plus ARC2 holdout30
-suite:
+The recurrence factorial, companion two-recurrence width sweep, and completed
+1,280×4 and 1,536×4 upper-width arms have validated AIRV-1000 metrics. Every arm
+used the same seed-42 ID-free support model, 2.4-million-family 80/15/5
+pretraining mixture, 20,000 pretraining steps at batch 128, and 20,000
+full-weight TTT steps at batch 160. They also used one shared pretraining
+schedule: a `1e-4` peak learning rate, 2,000 warmup steps, and cosine decay to
+`1e-5` at step 20,000. A retrospective stability audit described below found
+that this peak was increasingly too aggressive at widths 1,280 and 1,536.
+Consequently, the tables remain valid measurements of the common fixed-LR
+recipe, but the widest cells are not clean estimates of each architecture's
+best attainable performance. The table reports the combined 130-task ARC 1.5
+hard100 plus ARC2 holdout30 suite:
 
 | Width | Gradient recurrences | pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 | Total runtime |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -5501,11 +5507,13 @@ suite:
 | 512 | 4 | 2.56% | 2.56% | 4.10% | 5.64% | 6.67% | 6.92% | 2.60h |
 | 512 | 6 | 1.79% | 3.33% | 4.10% | 4.10% | 7.18% | 7.95% | 3.59h |
 | 768 | 2 | 3.08% | 3.08% | 4.10% | 4.10% | 5.64% | 7.18% | 2.63h |
-| 768 | 4 | 7.69% | **10.77%** | **12.56%** | **13.33%** | **16.41%** | **18.72%** | 4.30h |
-| 768 | 6 | 6.92% | 8.72% | 10.26% | 11.79% | **16.41%** | 16.41% | 6.05h |
+| 768 | 4 | 7.69% | 10.77% | 12.56% | 13.33% | 16.41% | 18.72% | 4.30h |
+| 768 | 6 | 6.92% | 8.72% | 10.26% | 11.79% | 16.41% | 16.41% | 6.05h |
 | 1024 | 2 | 8.46% | 11.03% | 11.03% | 11.79% | 15.64% | 17.95% | 4.00h |
-| 1024 | 4 | **9.23%** | **14.10%** | **14.87%** | **17.18%** | **19.49%** | **20.26%** | 6.57h |
-| 1536 | 2 | **9.23%** | 11.54% | 12.56% | 12.56% | 14.10% | 14.87% | 7.59h |
+| 1024 | 4 | 9.23% | 14.10% | 14.87% | 17.18% | 19.49% | 20.26% | 6.57h |
+| 1280 | 4 | **15.38%** | **16.92%** | **19.49%** | **21.79%** | **23.21%** | **23.21%** | 9.53h |
+| 1536 | 2 | 9.23% | 11.54% | 12.56% | 12.56% | 14.10% | 14.87% | 7.59h |
+| 1536 | 4 | **15.38%** | **16.92%** | 17.18% | 18.72% | 21.03% | 21.79% | 12.45h |
 
 The aggregate above separates into the following two benchmark components.
 ARC 1.5 hard100 contains 100 tasks and is the more stable architecture-ranking
@@ -5520,8 +5528,15 @@ signal in this suite:
 | 768 | 4 | 10% | 14% | 16% | 17% | 21% | 24% |
 | 768 | 6 | 9% | 11% | 13% | 15% | 21% | 21% |
 | 1024 | 2 | 11% | 14% | 14% | 15% | 20% | 23% |
-| 1024 | 4 | **12%** | **18%** | **19%** | **21%** | **24%** | **25%** |
-| 1536 | 2 | **12%** | 15% | 16% | 16% | 18% | 19% |
+| 1024 | 4 | 12% | 18% | 19% | 21% | 24% | 25% |
+| 1280 | 4 | **19%** | **21%** | **24%** | **27%** | **28%** | **28%** |
+| 1536 | 2 | 12% | 15% | 16% | 16% | 18% | 19% |
+| 1536 | 4 | **19%** | **21%** | 21% | 23% | 26% | 27% |
+
+![DRM width and recurrence scaling on ARC 1.5 hard100](images/drm_width_recurrence_arc15_20260722.png)
+
+*Historical shared-`1e-4` comparison; the widest cells are not a tuned-LR
+capacity frontier.*
 
 ARC2 holdout30 contains 30 tasks and 50 query outputs. The evaluator averages
 exact query scores within each task and then across tasks, so several changes
@@ -5530,20 +5545,32 @@ appear in 1.11-point increments and represent very few held-out outputs:
 | Width | Gradient recurrences | ARC2 pass@1 | pass@2 | pass@5 | pass@10 | pass@100 | pass@1000 |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 512 | 2 | 0% | 0% | 0% | 0% | 0% | 0% |
-| 512 | 4 | **1.11%** | **1.11%** | **1.11%** | 1.11% | 2.22% | 3.33% |
-| 512 | 6 | **1.11%** | **1.11%** | **1.11%** | 1.11% | 1.11% | 1.11% |
-| 768 | 2 | 0% | 0% | **1.11%** | 1.11% | 1.11% | 1.11% |
-| 768 | 4 | 0% | 0% | **1.11%** | 1.11% | 1.11% | 1.11% |
-| 768 | 6 | 0% | **1.11%** | **1.11%** | 1.11% | 1.11% | 1.11% |
-| 1024 | 2 | 0% | **1.11%** | **1.11%** | 1.11% | 1.11% | 1.11% |
-| 1024 | 4 | 0% | **1.11%** | **1.11%** | **4.44%** | **4.44%** | **4.44%** |
-| 1536 | 2 | 0% | 0% | **1.11%** | 1.11% | 1.11% | 1.11% |
+| 512 | 4 | 1.11% | 1.11% | 1.11% | 1.11% | 2.22% | 3.33% |
+| 512 | 6 | 1.11% | 1.11% | 1.11% | 1.11% | 1.11% | 1.11% |
+| 768 | 2 | 0% | 0% | 1.11% | 1.11% | 1.11% | 1.11% |
+| 768 | 4 | 0% | 0% | 1.11% | 1.11% | 1.11% | 1.11% |
+| 768 | 6 | 0% | 1.11% | 1.11% | 1.11% | 1.11% | 1.11% |
+| 1024 | 2 | 0% | 1.11% | 1.11% | 1.11% | 1.11% | 1.11% |
+| 1024 | 4 | 0% | 1.11% | 1.11% | **4.44%** | 4.44% | 4.44% |
+| 1280 | 4 | **3.33%** | **3.33%** | **4.44%** | **4.44%** | **7.22%** | **7.22%** |
+| 1536 | 2 | 0% | 0% | 1.11% | 1.11% | 1.11% | 1.11% |
+| 1536 | 4 | **3.33%** | **3.33%** | **4.44%** | **4.44%** | 4.44% | 4.44% |
 
-The 1,024×4 advantage is therefore not only an artifact of combining the two
-suites. It is the clear ARC 1.5 leader from pass@2 onward and also provides the
-best observed ARC2 deep-search coverage from pass@10 onward. ARC2 pass@1 is
-too sparse to rank the wider models: only the two width-512 recurrent arms
-score nonzero there, and each result is a single low-count effect.
+![DRM width and recurrence scaling on ARC-AGI-2 holdout30](images/drm_width_recurrence_arc2_20260722.png)
+
+*Historical shared-`1e-4` comparison; the widest cells are not a tuned-LR
+capacity frontier.*
+
+Under the shared `1e-4` recipe, 1,536×4 tied 1,280×4 combined pass@1 and
+pass@2 at `15.38%/16.92%`, then lost `2.31`, `3.07`, `2.18`, and `1.42`
+points at pass@5/10/100/1000. The component suites agree descriptively: ARC
+1.5 tied at pass@1/2 but lost one to four points at every deeper rank, while
+ARC2 tied through pass@10 and fell from `7.22%` to `4.44%` at pass@100 and
+pass@1000. Thus 1,280×4 is the best *observed fixed-recipe* four-cycle point
+and deep-candidate generator. The post-hoc learning-rate audit, however,
+invalidates the stronger claim that this comparison locates an architectural
+width ceiling: the 1,536×4 pretraining trajectory was much more impaired by
+the common peak learning rate than the 1,280×4 trajectory.
 
 The complete `512/768 × 2/4/6` cells show a real width-by-recurrence
 interaction rather than independent additive gains. Moving from two to four
@@ -5553,19 +5580,23 @@ interaction was +7.70 points. Six recurrences added only 0.77 pass@2 points at
 width 512 and lost 2.05 points at width 768, so the useful interaction peaks
 near four recurrences in the observed grid.
 
-The completed 1,536-wide arm sharpened the width-only conclusion. Relative to
-1,024×2 it gained 0.77 pass@1 points and 0.51 pass@2 points, tied pass@5, but
-lost 3.08 pass@1000 points while requiring about 90% more wall time. Thus
-two-recurrence width scaling is already saturating by width 1,024: the wider
-model improves early ranking slightly but reduces deep candidate coverage.
-That conclusion does not extend to the four-recurrence branch. The subsequently
-completed 1,024×4 cell is the best measured architecture in this scaling grid.
-Relative to 1,024×2, it gained 0.77, 3.08, 3.85, 5.38, 3.85, and 2.31
-percentage points at pass@1/2/5/10/100/1000, respectively. It tied 1,536×2
-for the best pass@1 and led every completed arm at all deeper ranks. This
-validates that useful width and recurrence are complementary in the tested
-compute regime; selecting width from the two-cycle sweep alone would have
-missed the strongest cell.
+Under the same fixed recipe, 1,536×2 gained 0.77 pass@1 points and 0.51 pass@2
+points over 1,024×2, tied pass@5, but lost 3.08 pass@1000 points while
+requiring about 90% more wall time. This is evidence of saturation for the
+tested recipe, not a clean width-only ceiling: 1,536×2 also showed a meaningful
+high-LR impairment and must be rerun before making that stronger claim. The
+1,024×4 cell first established the positive width-by-recurrence interaction,
+and 1,280×4 extended it to a new observed best at every combined rank.
+Relative to 1,024×4, 1,280×4 gained 6.15, 2.82, 4.62, 4.62, 3.72, and 2.95
+percentage points at pass@1/2/5/10/100/1000, respectively. Positive scaling
+through width 1,280 therefore remains supported—and may be conservative given
+the 1,280 trajectory—but the apparent plateau between 1,280 and 1,536 is
+confounded by width-dependent learning-rate sensitivity.
+
+![DRM scaling efficiency by end-to-end runtime](images/drm_width_recurrence_efficiency_20260722.png)
+
+*Runtime and score efficiency under the historical shared-`1e-4` recipe, not
+under per-width LR tuning.*
 
 The 1,024×4 run required 2:21:39 for pretraining, 2:56:35 for full-weight TTT,
 and 1:15:27 for AIRV-1000, or 6.57 hours end to end. Pretraining batch 128
@@ -5573,6 +5604,23 @@ peaked at 43.95 GiB allocated, while TTT batch 160 peaked at 55.03 GiB
 allocated and 56.15 GiB reserved. AIRV used batch 2,048. These measurements
 leave enough GH200 headroom to test wider four-recurrence cells with the same
 training batches, while reducing only the evaluation batch if necessary.
+
+The 1,280×4 run required 3:23:14 for pretraining, 4:15:43 for full-weight TTT,
+and approximately 1:52:31 for AIRV-1000, or 9.53 hours end to end. Pretraining
+peaked at 55.27 GiB allocated and 56.15 GiB reserved. TTT peaked at 69.41 GiB
+allocated and 70.41 GiB reserved. It used 41,126,498 trainable parameters and
+AIRV batch 1,024. Dense accuracy rose from `0.76009` at 1,024×4 to `0.77106`,
+while LM loss fell from `1.46606` to `1.33755`.
+
+The 1,536×4 run required approximately 4:27:10 for pretraining, 5:33:28 for
+full-weight TTT, and 2:25:49 for AIRV-1000, or 12.45 hours end to end. It used
+57,161,058 trainable parameters, 39% more than 1,280×4, and took 31% longer
+end to end. Pretraining peaked at 64.92 GiB allocated and 65.71 GiB reserved;
+TTT peaked at 81.59 GiB allocated and 84.86 GiB reserved. AIRV batch 1,024
+peaked at 51.74 GiB allocated and 60.35 GiB reserved. The added compute bought
+no pass@1/pass@2 gain and reduced deeper coverage. Therefore 1,536×4 is
+empirically dominated by 1,280×4 for this specific shared-`1e-4` protocol; it
+is not established as dominated after per-width learning-rate correction.
 
 The 1,536×2 result also raises a narrower inference-time hypothesis: the widest
 model may rank better with only one recurrent pass. In this implementation
@@ -5584,26 +5632,278 @@ raised pass@1 from 11/24 to 12/24 and left pass@2 at 13/24, but reduced
 pass@32 from 16/24 to 13/24. This is consistent with fewer cycles making the
 candidate ranking sharper while reducing candidate diversity.
 
-The next high-information training tests are 1,280×4 and 1,536×4. They bracket
-whether the improvement continues above width 1,024 and whether the
-two-cycle saturation at width 1,536 persists when paired with the stronger
-four-recurrence regime. Both use the same 20k-pretraining/20k-TTT protocol,
-with pretraining batch 128, TTT batch 160, and AIRV-1000 batch 1,024. Guarded
-workers were queued on both GH200s under group
-`drm_support_c4_width_ceiling_20kpre_20kttt_airv1000_20260721`; the first was
-released by the completed diffmap evaluation and began 1,280×4. Atomic claims
-allow either host to take the remaining 1,536×4 cell when it becomes free.
-The fixed-weight 1,536×2 inference-recurrence test remains useful but is a
-separate operating-point question rather than the main architecture decision.
+##### Post-hoc learning-rate stability audit, 2026-07-22
+
+All 11 W&B pretraining histories were audited after the long-run learning-rate
+investigation exposed a width-dependent instability. For the three affected
+wide arms, the comparison below uses an early-warmup window around
+steps 1,000–1,500 (mean LR `6.235e-5`), the near-peak window at steps
+3,000–5,000 (mean LR `9.707e-5`), and the step-15,000–20,000 decay tail.
+`exact_accuracy` is intrinsically noisy, but its movement is aligned with LM
+loss and becomes dramatically larger with width:
+
+| Arm | Warm LM loss / exact | Near-peak LM loss / exact | Change at peak | Tail LM loss / exact | Audit judgment |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1,280×4 | 0.4756 / 14.26% | 0.5937 / 5.81% | +24.8% loss / −59.3% exact | 0.3447 / 16.91% | Moderately disadvantaged, then recovered during decay |
+| 1,536×2 | 0.4644 / 15.16% | 0.5508 / 8.13% | +18.6% loss / −46.3% exact | 0.3607 / 13.92% | Suspect; tail exact did not regain its warm-window mean |
+| 1,536×4 | 0.4848 / 14.58% | 0.7831 / 3.25% | +61.6% loss / −77.7% exact | 0.3800 / 12.58% | Seriously confounded; tail exact did not regain its warm-window mean |
+
+The 512- and 768-width factorial cells continued to improve or remained stable
+through the high-LR region, so the finding that four recurrences outperform two
+or six at those widths remains usable. The 1,024×2 and 1,024×4 histories were
+also essentially stable, so the positive scaling trend through 1,024 is clean.
+Although 1,280×4 was measurably disadvantaged, it recovered during cosine
+decay and still produced the best AIRV scores; the positive 1,024-to-1,280
+result therefore remains credible and is likely conservative. The 1,536×2
+saturation claim is provisional, and the 1,280×4-versus-1,536×4 architectural
+ceiling claim is invalidated by the confound.
+
+The terminal full-weight TTT reports did not show mechanical divergence: the
+last reported 1,280×4 batch had LM loss `0.14776`, dense accuracy `0.94574`,
+and exact accuracy `0.23125`, while 1,536×4 had `0.11115`, `0.95788`, and
+`0.28125`, respectively. This local training health does not repair the
+different pretraining starting points. The AIRV numbers and charts above
+should therefore be retained as historical fixed-recipe observations, but
+they must not be presented as a learning-rate-normalized capacity frontier.
+
+If the project produces a winning or otherwise paper-worthy solution, repair
+the scaling evidence before the final write-up:
+
+1. Rerun matched 1,280×4 and 1,536×4 cells with a `6e-5` peak, 2,000-step
+   warmup, and cosine decay to an absolute `6e-6` endpoint at step 20,000.
+2. Apply the identical 20,000-step full-weight TTT and AIRV-1000 evaluation to
+   both checkpoints.
+3. Confirm from both histories that the peak region is stable; if either still
+   shows impairment, bracket it with a matched `3e-5` peak before drawing a
+   capacity conclusion.
+4. Optionally rerun 1,536×2 under the corrected schedule if the two-cycle width
+   saturation claim is included in the paper.
+5. Regenerate the scaling charts and replace the provisional ceiling language
+   only after those matched results are available.
+
+#### Parameter-count correction for the competition-scale models
+
+An earlier rough estimate described the 2,048×4 model as approximately 40M
+parameters. That estimate was wrong and should not be used in comparisons. The
+completed 2,048×4 W&B runs log **103,385,954 trainable parameters** (about
+103.4M). The four recurrent applications share weights, so recurrence increases
+compute but does not multiply this parameter count. For reference, the
+historical 1,280×4 scaling arm logged 41,126,498 trainable parameters. The
+2,048×4 model is therefore roughly 7.4× the size of the paper's 14M DRM model,
+not merely a 40M-class model.
+
+The exact 2,048 count is recorded in the W&B evaluation summaries and should be
+used in all future scaling tables and charts.
+
+The lower-width factorial does not need to be repeated for this repair. The
+competition-scale 1,280×4 and 2,048×4 runs use deliberately corrected but
+different schedules, so they can guide model selection and long-run training
+but cannot substitute for this matched small-budget scaling rerun. The
+fixed-weight 1,536×2 inference-recurrence test remains a separate
+operating-point question rather than evidence about the width ceiling.
 
 - factorial summary:
   `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_scaling_20kpre_20kttt_airv1000_20260719/summary.json`;
 - two-recurrence width summary:
   `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_c2_widths_20kpre_20kttt_airv1000_20260720/summary.json`;
 - 1,536×2 final metrics:
-  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_c2_widths_20kpre_20kttt_airv1000_20260720/w1536_c2/eval/step_20000/metrics.json`; and
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_c2_widths_20kpre_20kttt_airv1000_20260720/w1536_c2/eval/step_20000/metrics.json`;
 - 1,024×4 final metrics:
-  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_scaling_20kpre_20kttt_airv1000_20260719/w1024_c4/eval/step_20000/metrics.json`.
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_scaling_20kpre_20kttt_airv1000_20260719/w1024_c4/eval/step_20000/metrics.json`;
+- 1,280×4 final metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_c4_width_ceiling_20kpre_20kttt_airv1000_20260721/w1280_c4/eval/step_20000/metrics.json`;
+- 1,536×4 final metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_support_c4_width_ceiling_20kpre_20kttt_airv1000_20260721/w1536_c4/eval/step_20000/metrics.json`; and
+- chart source:
+  `scripts/plot_drm_width_recurrence_scaling.py`.
+
+#### Competition-scale halt-gradient intervention and ARC2 milestones, 2026-07-23 to 2026-07-24
+
+The competition-scale 1,280×4 and 2,048×4 runs exposed a second confound:
+the auxiliary halt/correctness objective could improve its own classifier
+while degrading the reconstruction backbone. The implemented
+`arch.halt_loss_backprop_to_backbone=false` switch does **not** remove the
+halt head or its loss. In `_decode_q_logits`, it detaches the first latent
+token before the shared two-logit `q_head`. The total objective still includes
+`0.5 * (q_halt_loss + q_continue_loss)`, and the Q head continues to receive
+gradients, but those gradients no longer reach the support encoder,
+transformer trunk, token embeddings, or LM head. The current pretraining and
+TTT paths do not apply global gradient clipping, so there is no remaining
+gradient-norm coupling between the detached Q loss and backbone parameters.
+
+The 1,280 run provides the cleanest causal comparison. Its detached branch
+replayed from the same atomic step-75,000 checkpoint as the original attached
+continuation, with the same data order, learning-rate values, batch size, and
+logging cadence. The table averages the 500 common logged optimizer steps from
+75,050 through 100,000:
+
+| Metric | Halt attached | Halt detached | Detached minus attached |
+| --- | ---: | ---: | ---: |
+| LM loss | 0.42950 | **0.37151** | **-0.05799 (-13.5%)** |
+| Dense token accuracy | 85.61% | **87.52%** | **+1.91 points** |
+| Exact training accuracy | 7.38% | **10.41%** | **+3.03 points** |
+| Q-halt accuracy | **94.55%** | 91.88% | -2.67 points |
+| Q-halt loss | **0.13956** | 0.20383 | +0.06427 |
+| Mean LR | 5.963e-5 | 5.963e-5 | 0 |
+
+The separation grew rather than disappearing late in the matched interval.
+Across steps 90,050–100,000, detached exact accuracy averaged `11.77%` versus
+`8.30%`, dense accuracy `88.05%` versus `85.96%`, and LM loss `0.35435`
+versus `0.41866`. Meanwhile Q-halt accuracy fell from `94.22%` to `90.66%`
+and Q-halt loss rose from `0.14424` to `0.23118`.
+
+This is direct evidence of a gradient tradeoff. The attached objective made
+the Q classifier better at its imbalanced binary target, but spent shared
+representation capacity in a direction that made the actual grid generator
+worse. A smaller reported *total* loss can therefore coexist with worse LM
+loss and exact accuracy when the attached model reduces Q loss. The 2,048
+trajectory improved sharply after its step-100,000 detachment as well, but
+that before/after comparison lacks a parallel attached replay and is only
+supportive evidence; the 1,280 replay is the controlled result.
+
+The first ARC2-only milestone evaluations used 5,000 full-weight TTT optimizer
+steps with the halt gradient detached, followed by AIRV-300 on ARC2
+holdout30. ARC 1.5 was intentionally excluded:
+
+| Model checkpoint | Pretraining exposure | TTT schedule | pass@1 | pass@2 | pass@5 | pass@10 | pass@100/300 | Dense accuracy | Per-view exact |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **1,280×4 step 175k** | 22.4M examples | cosine `6e-5` → `6e-6`, warmup 500 | **6.11%** | **7.22%** | **7.22%** | **10.56%** | **13.33%** | **83.06%** | **2.36%** |
+| 2,048×4 step 125k | 12.0M examples | cosine `3e-5` → `3e-6`, warmup 500 | 0.00% | 3.33% | 4.44% | 4.44% | 4.44% | 74.39% | 0.41% |
+
+The 1,280 checkpoint is decisively better under these two observed recipes,
+but this is not a clean architecture frontier. It had `1.87x` as many sampled
+pretraining examples, and the 2,048 TTT peak was half as large. Matching
+1,280's 22.4-million-example exposure at 2,048's batch 96 requires
+approximately step 233,333, so step 235k–250k is the appropriate
+exposure-matched milestone.
+
+The evaluator's Q metrics should not be used to reverse this ranking. The
+1,280 evaluation had Q-halt accuracy/loss `5.36%/3.6531`, whereas the much
+worse 2,048 evaluation had `73.15%/0.5427`. Both averaged the maximum `16`
+inference steps. Thus the current Q classifier is neither calibrated as a
+solution-quality proxy nor buying adaptive-compute savings in this evaluator.
+The likely class imbalance also makes raw Q-halt accuracy easy to inflate by
+predicting failure. ARC exact coverage, not Q-halt accuracy, remains the model
+selection target.
+
+The operational conclusion is regime-specific:
+
+1. **Long pretraining:** keep the Q/halt gradient detached from the backbone.
+   The matched 1,280 replay is strong evidence that attachment causes negative
+   transfer.
+2. **TTT on pretrained checkpoints:** keep detachment as the mainline setting
+   until a checkpoint-matched attached/detached TTT ablation says otherwise.
+3. **The Q head itself:** retain it and train it on detached features for now.
+   Removing it is not justified, but it requires calibration or a better
+   target before it should control inference or rank candidates.
+
+Primary artifacts:
+
+- matched 1,280 W&B runs:
+  `drm_w1280_c4_long_2week_20260721_control` and
+  `drm_w1280_c4_long_2week_20260721_halt_detached_replay75k`;
+- 1,280 ARC2 metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_c4_long_2week_20260721/evals/halt_detached_arc2_cosine5k_v2/step_175000/step_5000/metrics.json`; and
+- 2,048 ARC2 metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_c4_long_20260722_lr3e5_h1600k/evals/halt_detached_arc2_cosine5k/step_125000/step_5000/metrics.json`.
+
+#### Zero-pretraining halt, LR, depth, and width screen, 2026-07-23 to 2026-07-24
+
+A fast architecture-efficiency screen used the 24-task
+`arc1_easy24_aug32` set, seed 42, zero pretraining, 5,000 full-weight TTT
+steps at batch 160, and AIRV-32. This is a deliberately easy,
+single-seed diagnostic and is not comparable to the long-pretrained ARC2
+milestones above.
+
+The first phase separated TTT halt-gradient treatment from the learning-rate
+schedule:
+
+| TTT condition, width 512 / 2 layers / 4 recurrences | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 | Dense accuracy | TTT time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Halt attached, flat `1e-4`, warmup 2k | **4/24** | **4/24** | **5/24** | **6/24** | **6/24** | **68.30%** | 18.3m |
+| Halt detached, flat `1e-4`, warmup 2k | 3/24 | 3/24 | 4/24 | 4/24 | **6/24** | 67.78% | 18.0m |
+| Halt detached, cosine `6e-5` → `6e-6`, warmup 500 | 0/24 | 1/24 | 2/24 | 2/24 | 2/24 | 59.73% | 17.8m |
+| Halt detached, cosine `3e-5` → `3e-6`, warmup 500 | 0/24 | 0/24 | 0/24 | 0/24 | 2/24 | 57.28% | 17.8m |
+
+The fresh-TTT attached arm gained one top-one/top-two task over detached flat
+TTT and tied pass@32. This does not overturn the long-pretraining replay.
+It indicates either that the binary auxiliary can regularize a randomly
+initialized generator early, or ordinary one-seed/24-task variation. It is
+evidence that attachment may be regime-dependent, not evidence that it should
+be restored during long pretraining. A pretrained-checkpoint TTT-only
+attached/detached comparison remains the missing bridge experiment.
+
+The LR result is much larger: flat `1e-4` decisively beat both short cosine
+schedules from random initialization. These schedules reach their peak after
+500 updates and immediately decay, whereas this zero-pretraining problem
+still needs aggressive representation learning. This makes the poor
+2,048-step-125k ARC2 result potentially confounded by under-adaptation and
+motivates the queued 2,048 LR recovery.
+
+The fixed-width depth/recurrence phase used the winning detached flat schedule:
+
+| Width | Distinct layers | Recurrences | Layer applications | Parameters | pass@1 | pass@2 | pass@32 | Dense accuracy | TTT time |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512 | 1 | 4 | 4 | 3.77M | 2/24 | 2/24 | 3/24 | 62.06% | 9.5m |
+| 512 | 2 | 2 | 4 | 7.18M | 2/24 | 3/24 | 4/24 | 65.75% | 11.2m |
+| 512 | 1 | 8 | 8 | 3.77M | 3/24 | 3/24 | 4/24 | 63.48% | 16.4m |
+| 512 | 2 | 4 | 8 | 7.18M | 3/24 | 3/24 | 6/24 | 67.78% | 18.0m |
+| **512** | **4** | **2** | **8** | **13.99M** | **6/24** | **6/24** | **8/24** | **70.45%** | **21.4m** |
+
+At the matched eight layer applications, four distinct layers and two
+recurrences doubled pass@1/pass@2 relative to the current two-layer/four-cycle
+structure and added two pass@32 tasks. One layer reused eight times was worse.
+This directly weakens the earlier interpretation that adding physical layers
+is intrinsically harmful: in this controlled screen, allocating capacity to
+distinct depth was substantially more effective than repeated reuse.
+
+The winner was at the deepest tested boundary, so the layer optimum has not
+yet been located. A width-512, eight-layer, one-recurrence arm is running under
+the identical seed, 5,000-step detached-flat TTT, and AIRV-32 protocol. It
+completes the fixed-eight-application sequence `1×8 → 2×4 → 4×2 → 8×1`
+without adding forward block applications.
+
+The independent width phase retained two layers and four recurrences:
+
+| Width | Parameters | pass@1 | pass@2 | pass@5/10 | pass@32 | Dense accuracy | TTT time |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 256 | 2.02M | 1/24 | 3/24 | 3/24 / 4/24 | 4/24 | 65.95% | 8.4m |
+| 384 | 3.88M | 3/24 | 3/24 | 4/24 / 4/24 | 4/24 | 66.28% | 12.5m |
+| 512 | 7.18M | 3/24 | 3/24 | 4/24 / 4/24 | 6/24 | 67.78% | 18.0m |
+| **768** | **14.56M** | **6/24** | 6/24 | 7/24 / 7/24 | **9/24** | **70.32%** | 29.8m |
+| 1,024 | 26.14M | **6/24** | **8/24** | **8/24 / 8/24** | **9/24** | 70.00% | 45.2m |
+
+Width scaled strongly through 768. Width 1,024 promoted two additional tasks
+into pass@2 but did not improve pass@1, pass@32, or dense accuracy, while
+requiring 51.5% more TTT time than width 768.
+
+The most informative parameter-matched comparison is four-layer/two-cycle
+width 512 versus two-layer/four-cycle width 768. They use 13.99M and 14.56M
+parameters and tie at `6/24` pass@1/pass@2. Width 768 reaches `9/24` rather
+than `8/24` at pass@32, but the deeper width-512 model finishes TTT in 21.4
+minutes rather than 29.8 minutes, a 28.3% reduction. Distinct depth is
+therefore the better compute-efficiency direction on this slice, pending the
+8×1 boundary point and transfer to pretrained ARC2.
+
+Queued follow-up state at this snapshot:
+
+- 2,048 step-125k, detached cosine `6e-5` TTT + AIRV-300: running;
+- 2,048 step-125k, detached flat `6e-5` TTT + AIRV-300: queued next;
+- width-512, 8-layer × 1-recurrence fresh TTT + AIRV-32: queued after the LR
+  recovery; and
+- 2,048 long pretraining: continuing independently toward an exposure-matched
+  step-235k–250k evaluation.
+
+Primary screen artifacts:
+
+- complete summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_arc1_easy_halt_depth_width_ttt5k_airv32_20260723/summary.json`;
+- matched zero-step sources:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/drm_arc1_easy_halt_depth_width_ttt5k_airv32_20260723/sources_seed42`;
+- LR-recovery run root:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_step125k_ttt_lr_recovery_20260724`; and
+- 8×1 extension run root:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_arc1_easy_depth_l8c1_ttt5k_airv32_20260724`.
 
 #### Pretrained support-diffmap transfer, 2026-07-21
 
@@ -6469,3 +6769,887 @@ Artifacts:
   `drm/DenoisingRecursionModels/results/arc1_smallest20b_optimizer_sweep_20260727_airv32_steps8_lcycles2`; and
 - cross-optimizer pool:
   `drm/DenoisingRecursionModels/results/arc1_smallest20b_optimizer_sweep_20260727_airv32_steps8_lcycles2/optimizer_pool_adamw2k_adamatan2_2k_muon1k.json`.
+#### Routed Recurrent Layer Model screens, 2026-07-20 to 2026-07-22
+
+The first full R²LM stored one always-active width-512 anchor and seven
+distinct optional transformer blocks while executing only the anchor and one
+expert.  It was trained from random initialization for 24,000 steps on the
+same 24-task ARC1-easy distribution.  Its RNG-aligned learned-router AIRV-32
+result was `5/24`, `6/24`, `6/24`, `6/24`, and `8/24` at pass@1/2/5/10/32,
+with dense accuracy `0.68733` and 125.8 seconds of evaluation time.
+
+This was useful conditional capacity but not successful specialization.  The
+learned router collapsed to expert 5; forcing expert 5 reproduced the same
+pass curve and the hidden-label fixed-expert-per-task oracle remained `8/24`.
+The other six experts added no unique pass@32 solve.  The full bank therefore
+stored extra parameters without adding deployable coverage, and its runtime
+was substantially slower than the 64.8-second pretrained dense width-512/c2
+AIRV-32 reference.
+
+A faster cooperative proxy then represented four virtual layers with one
+shared optional transformer plus four rank-64 residual adapters.  The six
+unordered adapter pairs could be selected independently at recurrent steps.
+At width 256, batch 144, and 6,000 local steps, the best controlled version
+used exact-capacity execution and tournament-only router gradients.  Its full
+AIRV-32 policy diagnostic was:
+
+| Policy | pass@1 | pass@2 | pass@5 | pass@10/32 | Dense accuracy | Time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Learned step router | 0/24 | 0/24 | 1/24 | 2/24 | 0.57145 | 63.6s |
+| Capacity learned | 1/24 | 1/24 | 1/24 | 1/24 | 0.56549 | 65.8s |
+| Centered learned | 0/24 | 0/24 | 1/24 | 1/24 | 0.57584 | 65.1s |
+| Standardized learned | 0/24 | 0/24 | 1/24 | 1/24 | **0.57617** | 65.4s |
+| Coherent fixed-route ensemble | 0/24 | 0/24 | 0/24 | 2/24 | 0.56255 | 65.7s |
+| Balanced step cycling | 1/24 | 1/24 | 2/24 | 2/24 | 0.56044 | 65.7s |
+
+All deployable policies met the approximately 75-second speed gate.  However,
+the complete fixed-pair oracle was also only `2/24`, equal to the best fixed
+route, with no unique route solve.  Adapter scale `2x` and `4x` reduced rather
+than improved coverage.  This rejected width scaling of the redundant bank.
+
+Routing diagnostics isolated three successive shortcuts.  Raw winner targets
+learned the best global route prior; subtracting per-route loss intercepts
+merely changed the majority route; and exact balanced labels removed the
+majority baseline but left the head at `16.33%` accuracy after only 15 sparse
+updates.  The retained repair combines puzzle-coherent exact-capacity
+execution, globally minimum-loss balanced labels, route-normalized
+assigned-margin weights, and tournaments every eight steps.  Through the
+step-3,000 gate, its last 80 probes reached `20.28%` unweighted and `20.65%`
+confidence-weighted routing accuracy versus `16.67%` chance.  The strongest
+recent 20-probe window reached `23.25%`/`25.74%`, raw choices used four routes
+substantially, and the four adapter deltas remained geometrically distinct
+(pairwise cosine `-0.224` to `0.119`).
+
+The matched step-3,000 AIRV-8 result had zero exact solves under all 16 routing
+policies, including the hidden-label fixed-route oracle.  That is not yet a
+rejection because the earlier proxy also produced no exact solve at step
+3,000.  The denser signal favors the learned conditional router: standardized
+step routing reached `0.54981` token accuracy in 33.1 seconds, ahead of the
+best fixed route (`0.54451`), centered routing (`0.54526`), capacity routing
+(`0.54301`), and raw argmax (`0.54066`).  Task-coherent aggregation did not
+improve it, and a raw-router/EMA-trunk hybrid reached only `0.54943`, ruling out
+EMA lag as the explanation.  The exact step-3,000 optimizer/EMA/RNG state is
+therefore continuing to step 6,000 under W&B run
+`coopr2lmgcapbalcentroutenormmarginw256arc1easy6kcont3000`; exact coverage and
+fixed-route complementarity remain the promotion criteria.
+
+That continuation completed at step 6,000.  The final AIRV-8 policy screen
+showed that route calibration was genuinely useful: standardized routing and
+task-coherent capacity routing both reached `2/24` by pass@2 in about 33
+seconds, while raw learned routing needed pass@10 and balanced random routing
+reached `1/24`.  Standardized dense accuracy was `0.59240`, ahead of raw
+learned (`0.58823`) and random (`0.57525`).  The four adapter deltas remained
+geometrically distinct and late tournament accuracy remained above chance, so
+this was not another router-collapse failure.
+
+It nevertheless failed the decisive specialization test.  At AIRV-8 the
+hidden-label fixed-route oracle was only `2/24`, equal to the best individual
+route, with no unique route solve.  The full AIRV-32 diagnostic confirmed the
+same ceiling:
+
+| Policy | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 | Dense accuracy | Time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standardized learned | 1/24 | 1/24 | 1/24 | 2/24 | 2/24 | **0.59632** | 64.4s |
+| Task-coherent capacity | 1/24 | 1/24 | 1/24 | 1/24 | 2/24 | 0.58671 | 65.5s |
+| Coherent fixed-route ensemble | 0/24 | 0/24 | 0/24 | 0/24 | 1/24 | 0.57280 | 65.2s |
+| Best fixed-route oracle | 2/24 | 2/24 | 2/24 | 2/24 | 2/24 | hidden-label diagnostic | six sweeps |
+
+Supervised-window routing did not repair the representation: its dynamic
+variant reached `2/24` only by pass@10, sticky and group-warmup variants reached
+`1/24`, and the soft four-adapter mixture reached `0/24` while being slightly
+slower.  The low-rank cooperative bank is therefore rejected: routing and
+runtime are healthy, but there is no complementary solve for a selector to
+capture.
+
+The next branch increases route capacity while preserving the best known
+starting function.  Dense layer one from the 12,000-step adapted width-512/c2
+checkpoint (`16/24` pass@32 in `64.8s`) is cloned exactly into three full-rank
+optional experts behind the shared anchor.  Step zero is lossless; subsequent
+puzzle-balanced execution and three-way route-normalized tournaments are only
+responsible for expert diversification and selection.  Worst-case every-step
+tournament probes selected batch `112` (`21.13` GiB, `77.6` examples/s) over
+the marginally faster but low-headroom 120/128 batches.  The 3,000-step online
+gate is W&B run `postw512c2full3r2lmroutenorm3k20260722`, with AIRV-8 at step
+1,500 and the full AIRV-32 routing/fixed-expert diagnostic at step 3,000.
+
+The step-1,500 AIRV-8 gate is promising.  Inference batch 128 was required
+because evaluating all 192 trajectories together exceeded the 24 GiB device;
+all successful policy rows took `20.2--20.9s`:
+
+| Policy | pass@1 | pass@2 | pass@5 | pass@10/32 | Dense accuracy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Learned step router | 8/24 | 10/24 | 15/24 | 15/24 | 0.78607 |
+| Task-coherent capacity | 8/24 | 11/24 | 14/24 | 15/24 | 0.79197 |
+| Coherent fixed-route ensemble | **10/24** | 11/24 | 15/24 | 16/24 | **0.79574** |
+| Balanced random steps | 7/24 | 8/24 | 12/24 | 14/24 | 0.78786 |
+| Fixed L1 | 8/24 | 9/24 | 13/24 | 14/24 | 0.78819 |
+| Fixed L2 | **10/24** | 10/24 | 14/24 | 15/24 | 0.79431 |
+| Fixed L3 | 8/24 | **12/24** | **17/24** | **17/24** | 0.79372 |
+| Hidden-label fixed-expert oracle | 10/24 | **14/24** | **17/24** | **17/24** | diagnostic |
+
+Fixed L3 already improves solve efficiency over the dense reference: `17/24`
+with eight views versus `16/24` with 32 views.  Conditional routing has not
+yet added deep coverage, because L3 contains the full pass@32 oracle set; the
+oracle's remaining benefit is two tasks promoted into pass@2.  The coherent
+ensemble captures `16/24`, one more than learned routing, but still misses the
+best fixed expert.  The preserved midpoint continues to step 3,000.
+
+An exact fixed-expert compaction path was added in parallel.  It maps the
+anchor and chosen expert back to an ordinary two-layer block and retains the
+route embedding as one learned inter-layer bias vector.  Bit-exact tests pass.
+If final routing remains redundant, this provides a principled way to keep the
+best specialist's solve gain while removing the router, unused experts, and
+sparse-dispatch overhead.
+
+The step-3,000 run completed cleanly and the full AIRV-32 diagnostic closed the
+experiment.  The final batch had loss `0.0221`, token accuracy `0.9924`, router
+entropy `1.0907`, and balanced executed route shares.  Expert deltas reached
+`8.03--8.32%` of the source layer norm, with pairwise delta cosine
+`0.198--0.252`, confirming real full-rank divergence rather than route collapse.
+
+| Policy | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 | Dense acc. | Time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense source | 11/24 | 13/24 | 15/24 | 16/24 | 16/24 | 0.7944 | 64.8s |
+| Learned step router | **13/24** | 13/24 | 14/24 | 14/24 | 15/24 | 0.7983 | 69.2s |
+| Standardized learned | 12/24 | **14/24** | 14/24 | 14/24 | 16/24 | **0.8034** | 69.6s |
+| Task-coherent capacity | **13/24** | **14/24** | 15/24 | 16/24 | 16/24 | 0.8004 | 70.5s |
+| Coherent fixed-route ensemble | 12/24 | **14/24** | 14/24 | **17/24** | **17/24** | 0.7910 | 70.0s |
+| Balanced random steps | 10/24 | 11/24 | **16/24** | 16/24 | **17/24** | 0.7959 | 70.1s |
+| Fixed L1 | **13/24** | 13/24 | 15/24 | 16/24 | **17/24** | 0.7914 | 68.7s |
+| Fixed L2 | 10/24 | 12/24 | 13/24 | 15/24 | 16/24 | 0.7839 | 68.6s |
+| Fixed L3 | 10/24 | 11/24 | 14/24 | 14/24 | 15/24 | 0.7923 | 68.6s |
+| Hidden-label fixed-route oracle | **13/24** | **14/24** | **16/24** | **17/24** | **17/24** | diagnostic | -- |
+
+The result meets the joint promotion gate: the coherent ensemble captures the
+oracle at pass@2 and pass@32, reaches `17/24` by pass@10, and runs in `70.0s`.
+No expert has a unique pass@32 solve, so an improved adaptive selector cannot
+raise the deep oracle on this checkpoint.  Standardizing or task-balancing the
+learned selector still matters for calibration (`16/24` versus raw learned
+`15/24`), but the deployable routing winner is the coherent fixed ensemble.
+
+Final L1 was also compacted exactly into a dense two-layer checkpoint.  A
+post-model-construction evaluation reseed was added so routed and compact
+architectures receive identical denoising randomness; at batch 128 they then
+match exactly at dense accuracy `0.7914389968` and
+`[13, 13, 15, 16, 17]` pass counts.  Compaction reduces peak allocated memory
+from `2.78` to `2.53` GiB and the matched back-to-back runtime from `77.2` to
+`74.7s`; checkpoint size falls `49.4%`, from `56,817,219` to `28,733,927`
+bytes.  The optimized deployment uses batch 396, exactly two unpadded batches
+for 792 views: `[13, 13, 15, 16, 17]` in `64.66s` with `7.72` GiB peak allocated
+memory.  Batch 512 was slower because it padded the tail and computed 1,024
+rows, while a single padded 1,024 batch OOMed.
+
+The compact specialist is the strongest default: compared with the dense
+source it improves pass@1 from `11/24` to `13/24` and pass@32 from `16/24` to
+`17/24` at essentially the same runtime (`64.66s` versus `64.8s`).  Retain the
+coherent ensemble as the alternate readout when pass@2/pass@10 are preferred.
+Further training of this bank is stopped because solve coverage, available
+oracle capture, and deployment speed have all reached the experiment's gate.
+
+Primary artifacts:
+
+- full R²LM summary:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_r2lm_full_forced_experts_airv32_20260721/summary.json`;
+- cooperative full AIRV-32 diagnostic:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_w256_cooperative_r2lm_capacity_tournament_only6k_20260721/ema_step_6000/policy_diagnostic/summary.json`; and
+- active route-normalized run:
+  `drm/DenoisingRecursionModels/results/local_arc1_easy_w256_cooperative_r2lm_group_capacity_balanced_centered_route_normalized_margin_tournament6k_20260722`;
+- final full-rank AIRV-32 summary:
+  `drm/DenoisingRecursionModels/results/local_postttt_w512_c2_full3_r2lm_route_normalized3k_20260722/ema_step_3000_airv32/summary.md`; and
+- compact L1 deployment benchmark:
+  `drm/DenoisingRecursionModels/results/local_postttt_w512_c2_full3_r2lm_route_normalized3k_20260722/deployment_compacted_step3000_l1_airv32_b396`.
+
+### Matched dense-continuation control changes the R²LM conclusion
+
+The full-rank comparison above was missing the decisive control: the three
+specialists received 3,000 additional adaptation steps after cloning the
+12,000-step dense source.  The exact dense source was therefore continued
+without routing under the same data, batch `112`, learning rate `1e-4`,
+500-step warmup, EMA `0.999`, and 3,000-step optimizer budget.  Source,
+step-1,500, and step-3,000 checkpoints were evaluated with the corrected
+post-construction seed at AIRV-32 batch `396`.
+
+| Model | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 | Dense acc. | Time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense source, 12k TTT | 11/24 | 13/24 | 13/24 | 15/24 | 16/24 | 0.79495 | 66.73s |
+| **Dense +1,500** | **13/24** | **15/24** | **16/24** | **17/24** | **17/24** | **0.80094** | **57.75s** |
+| Dense +3,000 | 10/24 | 13/24 | 16/24 | 16/24 | 16/24 | 0.80267 | 66.70s |
+| R²LM compact L1 +3,000 | 13/24 | 13/24 | 15/24 | 16/24 | 17/24 | 0.79572 | 64.66s |
+| R²LM coherent ensemble +3,000 | 12/24 | 14/24 | 14/24 | 17/24 | 17/24 | 0.79099 | 70.03s |
+
+Dense +1,500 retains all 16 source pass@32 solves and adds `aedd82e4`.
+Its complete 17-task deep solve set is identical to compact L1 and the
+coherent ensemble.  It also dominates compact L1 at pass@2/5/10 and dominates
+the ensemble at pass@1/2/5.  No routed deployment has a unique pass@32 solve.
+The dense final checkpoint's higher token accuracy but worse exact coverage
+shows that the useful adaptation peak occurs around step 1,500, not step
+3,000.
+
+This control reverses the earlier architecture-specific interpretation.
+The gain is explained by ordinary continuation plus checkpoint selection;
+there is no remaining evidence that expert specialization or routing improves
+this model on the 24-task evaluation.  The R²LM branch also used additional
+tournament-forward compute every eight steps, so a stricter compute match
+does not rescue it.  Its time-separated training run was faster (`1,571s`
+versus `3,129s`), which is recorded as a systems observation rather than a
+controlled throughput comparison; deployment still favors the ordinary
+two-layer model with no router or expert bank.
+
+The revised recommendation is to deploy the dense step-1,500 EMA checkpoint
+and stop scaling R²LM.  Keep the implementation for research, but require a
+preregistered disjoint-task replication with a unique oracle solve and a gain
+over checkpoint-swept dense continuation before reopening the line.
+
+Control artifacts:
+
+- result summary:
+  `drm/DenoisingRecursionModels/results/local_postttt_w512_c2_dense_continue3k_matched_20260722/summary.md`;
+- selected checkpoint:
+  `drm/DenoisingRecursionModels/checkpoints/local_postttt_w512_c2_dense_continue3k_matched_20260722/adapted/dense/step_1500`; and
+- W&B run:
+  `https://wandb.ai/mindware/arc2026-drm-local-architecture/runs/postw512c2densecontinue3k20260722`.
+
+### Competition-scale boundary diagnosis, EOS-weighted continuation, and local long-TTT recovery, 2026-07-26
+
+The competition-scale zero-shot investigation identified an important
+distinction between DRM's serialized canvas, its supervised target, and the
+grid ultimately returned by the ARC evaluator. Every ARC input and output is
+stored as a row-major sequence of 900 tokens representing a 30-by-30 canvas:
+
+- token `0` is padding outside the grid;
+- token `1` is the EOS/boundary token;
+- tokens `2` through `11` represent ARC colors `0` through `9`; and
+- token `12` is the diffusion mask token.
+
+The true grid occupies a rectangle within the canvas. An L-shaped EOS marker
+is written immediately below the rectangle and immediately to its right; the
+bottom-right corner of that marker remains padding. ARC color zero is
+therefore token `2`, not padding token `0`.
+
+Translation augmentation does not place the output independently. One
+top-left offset is sampled using the maximum input/output height and width,
+then applied to both members of the pair. If the input is 30-by-30 and the
+output is 1-by-1, the maximum dimension leaves only offset `(0, 0)`, so the
+one-cell output is not randomly placed. If a 10-by-10 input and a 1-by-1
+output use offset `(r, c)`, both begin at `(r, c)`; the serialized query input
+therefore identifies the required output anchor. Different support pairs may
+receive different offsets, but every pair preserves its own input/output
+origin. Independently translating the output would be ambiguous and is not
+done.
+
+The more consequential mismatch is in the loss. Label padding is converted to
+ignore index `-100`, so the ordinary reconstruction loss supervises the true
+color cells and the EOS boundary but not the large outer padded area. At DRM
+inference, however, all 900 target positions start as mask token `12`. The
+model must recover content and infer where the rectangular answer stops
+without normally being penalized for additional color predictions in the
+ignored outer canvas. This explains how dense accuracy over supervised tokens
+can improve while extracted shape remains poor.
+
+#### Width-1,280 zero-shot diagnosis
+
+The detached-halt width-1,280 pretraining run was paused at a durable
+step-325,000 checkpoint after its healthy training loss and dense token
+accuracy failed to agree with unexpectedly weak fully masked zero-shot
+behavior. Canonical ARC2 holdout30 evaluations used no dataset augmentation
+and repeated inference seeds `626262` through `626265`. The degradation from
+step 250,000 to 325,000 was consistent across seeds:
+
+| Checkpoint | Macro cell accuracy | Raw valid-token accuracy | Raw color accuracy | EOS recall | EOS precision | Top-1 shape accuracy | Full 30×30 outputs |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 250,000 | **60.53%** | **68.58%** | **67.81%** | **78.46%** | **58.77%** | **73.0%** | 16.5% |
+| 325,000 | 51.68% | 60.57% | 61.48% | 49.01% | 51.15% | 46.0% | 28.0% |
+
+Support ablations confirmed that the support encoder was not simply being
+ignored. Normal support improved content relative to removing or shuffling
+support, but at step 325,000 it could worsen EOS/shape behavior relative to
+no support. Together with the healthy pretraining loss and token-accuracy
+curves, the result is best interpreted as fully masked task-induction and
+boundary forgetting under a sampled-corruption training objective, not a
+global optimization collapse.
+
+Shape accuracy was added as a first-class metric. It compares the height and
+width of the predicted and target color rectangles and is invariant to the
+random canvas translation used during training. It is emitted as
+`train/shape_accuracy` in W&B and `all/shape_accuracy` during evaluation.
+The dataset loader now also preserves `label_padding_mask` before converting
+padding labels to `-100`, making optional padding reconstruction possible
+without changing historical checkpoints.
+
+#### Matched boundary-objective screen and selected continuation
+
+Three checkpoint-compatible arms replayed the same step-325,000 source and
+optimizer state for 5,000 matched updates:
+
+1. the historical objective (`EOS=1`, no padding loss);
+2. EOS-weighted reconstruction (`EOS=4`, no padding loss); and
+3. EOS-weighted reconstruction plus light outer-padding reconstruction
+   (`EOS=4`, padding-loss weight `0.05`).
+
+Each step-330,000 checkpoint was evaluated on canonical ARC2 holdout30 with
+seeds `626262`, `626263`, and `626264`. All arms remained zero at pass@1, but
+the intermediate diagnostics clearly separated them:
+
+| Arm at step 330,000 | Macro cell accuracy | Raw color accuracy | EOS recall | Top-1 shape accuracy |
+| --- | ---: | ---: | ---: | ---: |
+| Historical control | 27.58% | 36.23% | 10.26% | 12.00% |
+| **EOS ×4** | **45.91%** | **54.09%** | **43.64%** | **28.67%** |
+| EOS ×4 + padding `0.05` | 35.94% | 50.20% | 30.11% | 23.33% |
+
+The ordinary continuation rapidly lost zero-shot boundary behavior. EOS ×4
+preserved substantially more content, boundary recall, and shape accuracy,
+although it did not fully retain the step-325,000 reference. Explicit padding
+reconstruction hurt rather than helped. The selected long-run objective is
+therefore:
+
+```text
+color-cell loss weight = 1
+EOS boundary loss weight = 4
+outer-padding loss weight = 0
+```
+
+No serialization, shared-translation rule, remasking procedure, support
+encoding, or inference schedule was changed. The selected EOS ×4 arm resumed
+from its step-330,000 optimizer state toward step 400,000, with online W&B
+logging under
+`https://wandb.ai/mindware/arc2026-drm/runs/l7qd01a1`. The objective screen is
+a boundary-loss mitigation, not evidence that the broader zero-shot
+train/inference mismatch has been eliminated.
+
+Implementation and validation:
+
+- boundary-weighted loss and shape metric:
+  `drm/DenoisingRecursionModels/models/losses.py`;
+- checkpoint-compatible configuration fields:
+  `drm/DenoisingRecursionModels/models/recursive_reasoning/rm.py`;
+- preserved padding mask:
+  `drm/DenoisingRecursionModels/puzzle_dataset.py`;
+- diagnostic analyzer:
+  `drm/DenoisingRecursionModels/scripts/analyze_drm_zero_shot.py`;
+- matched screen/continuation launcher:
+  `drm/DenoisingRecursionModels/scripts/run_w1280_boundary_objective_screen_gh200.sh`; and
+- focused validation: 19 loss, support-context, support-ablation, and boundary
+  tests passed.
+
+Remote artifacts:
+
+- zero-shot diagnostics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_zero_shot_diagnostics_20260726`;
+- matched objective screen:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_boundary_objective_screen_20260726`;
+- selected arm:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_boundary_objective_screen_20260726/eos4/checkpoints/step_330000`; and
+- continuous selected-arm log:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_boundary_screen_orchestrator_20260726.log`.
+
+#### Local width-2,048 long-TTT checkpoint sweep
+
+The local width-2,048 experiment is deliberately separate from the corrected
+width-1,280 continuation. It starts from the existing step-300,000 width-2,048
+checkpoint and does not include EOS-weighted pretraining. A 500-step LR screen
+with AIRV-20 selected a flat TTT learning rate of `6e-5`: cell accuracy rose
+from `14.16%` at zero-shot to `15.10%`, `16.50%`, `15.91%`, and `20.34%` for
+learning rates `3e-6`, `1e-5`, `3e-5`, and `6e-5`, respectively. Every screen
+arm remained zero at exact pass@1.
+
+The real run trains continuously through TTT checkpoints
+`0/10/100/5,000/10,000/25,000`, using TTT batch 4 and AIRV-100 at inference
+batch 192. Training through step 25,000 completed before the sequential AIRV
+evaluations. The available checkpoint curve is:
+
+| TTT steps | Dense cell accuracy | Raw shape accuracy | pass@1 | pass@2 | pass@5 | pass@10/100 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 14.64% | not logged | 0 | 0 | 0 | 0 |
+| 10 | 14.72% | 11.94% | 0 | 0 | 0 | 0 |
+| 100 | 14.77% | 11.98% | 0 | 0 | 0 | 0 |
+| **5,000** | **83.12%** | 12.02% | 0 | 0 | 0 | **1.11%** |
+
+At step 5,000, one of the 50 query outputs had an exact candidate:
+ARC2 task `d35bdbdc`, query index 2. The exact answer appeared in seven of the
+5,050 trajectories, so it was not a singleton draw, but ranked sixth among
+eight distinct candidates. It therefore entered pass@10 but not the
+competition-relevant top two. The evaluator's reported `1.11%` weights query
+success within each of the 30 tasks; this one solved query was one of three
+queries for its task. Step-10,000 and step-25,000 AIRV evaluations were still
+pending at this snapshot.
+
+The jump between 100 and 5,000 TTT steps is the first evidence that the weak
+zero-shot state need not determine final adapted performance. It supports
+selecting competition checkpoints by a fixed complete TTT→AIRV protocol,
+while retaining zero-shot shape and boundary metrics as diagnostics rather
+than hard gates. The simultaneous `83.12%` supervised-token accuracy and
+`12.02%` raw shape accuracy also localizes the remaining problem: content
+adaptation can become strong while ignored outer-canvas predictions and
+candidate ranking still prevent a correct grid from reaching the top two.
+
+Local artifacts:
+
+- LR-screen summary:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_step300k_arc2_ttt500_lr_screen_airv20_b192_20260726/summary.json`;
+- continuous checkpoint sweep:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_step300k_arc2_ttt_sweep_0_10_100_5k_10k_25k_lr6e5_airv100_b192_20260726`; and
+- local run log:
+  `run_logs/drm_w2048_arc2_ttt_step_sweep_lr6e5_airv100_b192_20260726.log`.
+
+## CodeT5-Small Post-TTT GRPO Checkpoint Sweep, 2026-07-22
+
+This pilot started every policy arm from the same saved CodeT5-small checkpoint,
+`work/codet5_small_airv_vs_giotto_decode_20260531_125643/model_fine_tuned`.
+GRPO used support-only leave-one-out targets from
+`data/arc-agi-1-5_eval_set_100_hard_challenges.json`; it did not read query
+solutions. Four stochastic rollouts were sampled per update. The shaped
+sequence reward combined parse and dimension validity, cell accuracy, and a
+large exact-grid bonus, with KL and supervised-target terms retained.
+
+The evaluation lineage needs an explicit correction. Although the launcher set
+the hard100 challenge and solution paths, the
+`codet5_small_airv_decode_only` configuration replaced `DATA_PATH`. The run
+logs show that all five matched AIRV evaluations actually loaded
+`data/arc-agi-1-5_challenges.json` and were scored against
+`data/arc-agi-1-5_solutions.json`. These are a different 100-task collection,
+not a palette variant of the GRPO support tasks. The within-sweep comparison is
+still matched and leakage-free, but it measures cross-task transfer rather
+than task-specific improvement on the GRPO training collection. Future launchers
+must assert the resolved data and solution paths before inference begins.
+
+Each evaluation used seed `515151`, all 100 tasks, and 10,000 requested AIRV
+inference items, yielding 400 valid votes per task. Exact results:
+
+| Policy checkpoint | Top-1 | Top-2 | Top-max | Pixel acc. @1 | Pixel acc. @2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unchanged post-TTT control | **47/100** | 52/100 | 72/100 | 0.8648 | 0.9067 |
+| +250 GRPO steps | 46/100 | **55/100** | 73/100 | 0.8583 | 0.9075 |
+| +500 GRPO steps | 46/100 | 49/100 | **76/100** | 0.8601 | 0.9058 |
+| +1,000 GRPO steps | 45/100 | 51/100 | 73/100 | **0.8697** | 0.9029 |
+| +2,000 GRPO steps | 45/100 | 51/100 | 75/100 | 0.8663 | **0.9124** |
+
+The 250-step Top-2 change is four tasks gained and one lost, for a net
+`+3/100`; Top-1 loses one task and gains none. Longer training does not preserve
+the Top-2 gain. It does sometimes improve the recoverable pool: 500 steps has
+the largest Top-max result, `76/100`, despite the worst Top-2 result,
+`49/100`. On this first inference seed, the evidence favored keeping the
+250-step checkpoint as a two-answer candidate. The multi-seed replication
+below changes that conclusion: 250 steps does not improve reliably, while 500
+steps has the best three-seed mean.
+
+### Correct-answer vote-count diagnostic
+
+For each task, the correct grid's occurrence count was read from saved
+`vote_metadata.vote_counts`. Means over all tasks include a zero when the
+correct grid was absent; conditional means include only Top-max-positive tasks.
+"Deep" means the correct grid occurred but was not selected in the first two
+answers.
+
+| Policy | Correct present | Mean correct votes, all tasks | Mean correct votes, present | Median, present | Deep correct count | Mean deep votes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 72 | 53.93 | 74.90 | 46 | 20 | 17.10 |
+| +250 | 73 | 54.84 | 75.12 | 44 | 18 | 10.11 |
+| +500 | **76** | 54.29 | 71.43 | 39 | 27 | 13.07 |
+| +1,000 | 73 | 55.17 | **75.58** | 40 | 22 | **17.36** |
+| +2,000 | 75 | **55.53** | 74.04 | 39 | 24 | 15.92 |
+
+The more relevant diagnostic is the correct grid's 1-indexed position after
+sorting unique candidates by vote count. This is defined only when the correct
+grid is present:
+
+| Policy | Correct present | Mean correct vote rank | Median rank | Maximum rank | Rank >20 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Control | 72 | **3.61** | 1 | 35 | 3 |
+| +250 | 73 | 9.64 | 1 | 241 | 6 |
+| +500 | **76** | 13.09 | 1 | 289 | 7 |
+| +1,000 | 73 | 14.48 | 1 | 301 | 5 |
+| +2,000 | 75 | 6.55 | 1 | 101 | 5 |
+
+This confirms that post-TTT GRPO is not monotonically moving correct answers
+toward the front of the vote ranking. The mean gets much worse through 1,000
+steps and partially recovers at 2,000, while the median remains rank 1 because
+most already-strong solves are unchanged and a few extreme tail discoveries
+dominate the mean.
+
+The paired decomposition is especially informative. At 500 steps, all 72
+control-covered tasks remain covered, but their mean correct rank worsens from
+`3.61` to `7.28`; the four newly covered tasks enter at ranks `23`, `36`,
+`123`, and `289`. At 2,000 steps, the 72 shared tasks move only from mean rank
+`3.61` to `4.51`, and the three new correct candidates appear at ranks `1`,
+`64`, and `101`. At 250 steps, the two new candidates enter at ranks `2` and
+`166`, while one control candidate formerly at rank 16 disappears. This is
+direct evidence that some longer-GRPO coverage gains begin as rare, deep
+candidates; it does not show that simply extending the same objective will
+eventually promote them into Top-2.
+
+Relative to control, the paired mean changes in correct votes per task are
+`+0.91`, `+0.36`, `+1.24`, and `+1.60` at 250, 500, 1,000, and 2,000 steps.
+A 20,000-resample paired task bootstrap gives respective 95% intervals of
+`[-0.78, 2.64]`, `[-1.13, 1.82]`, `[-0.41, 2.96]`, and
+`[-0.02, 3.33]`. None excludes zero. The gentle rise in the zero-filled mean
+is therefore suggestive but not decisive; the conditional mean stays close to
+74-75 votes except for the 500-step dip.
+
+Three interpretations remain live and should not be collapsed into one:
+
+1. The `+3/100` Top-2 result may be natural training or inference noise. One
+   training seed and one AIRV seed are insufficient to estimate variance.
+2. The useful GRPO optimum may lie near, but not exactly at, 250 steps. The
+   current checkpoint spacing cannot distinguish an optimum at roughly
+   125-400 updates from a lucky checkpoint.
+3. Longer GRPO does add some new correct candidates deep in the pool. The
+   500-step new-candidate ranks (`23`, `36`, `123`, and `289`) establish this
+   directly. What remains unknown is whether still more GRPO would promote
+   them, merely add more tail candidates, or erase earlier gains. The raw vote
+   mass does not increase reliably, so a better selector is at least as
+   plausible as extending the same policy objective.
+
+The next controlled sweep should separate training noise from inference noise:
+evaluate several training seeds at dense early checkpoints around 250. The
+multiple-fixed-seed AIRV replication and a frozen correctness-head rerank have
+now been completed below. Cell/token-level credit assignment has **not** yet
+been run; all results in this section use sequence-level GRPO.
+
+A first label-free saved-pool rerank was completed before regeneration. Simple
+sum-vote, maximum-vote, log-vote, checkpoint-agreement, and reciprocal-rank
+fusion over control/250/500 did not beat the standalone 250-step Top-2 score;
+the best of those fixed fusion rules reached `54/100`. The five-checkpoint
+union does raise Top-max to `77/100`, confirming additional complementarity,
+but all tested vote-fusion rules place only `53/100` in the first two slots.
+
+A fixed complementary-slot policy works better: retain the control's vote-rank
+1 candidate as slot 1 and use the 250-step checkpoint's vote-rank 2 candidate
+as slot 2, advancing past a duplicate when necessary. It reaches `47/100`
+Top-1 and `56/100` Top-2. Relative to control it gains four tasks and loses
+none; relative to standalone 250-step GRPO it gains one and loses none. This is
+post-hoc evidence from one inference seed, so it is being replicated before
+promotion, but it shows that the control and short-RL rankings are
+complementary in exactly the competition's two-slot objective.
+
+### Three-seed AIRV replication
+
+The unchanged control, 250-step checkpoint, and 500-step checkpoint were
+evaluated with two additional AIRV seeds under the same 100-task, 10,000-item
+protocol. The resolved challenge and solution paths were asserted explicitly.
+
+| AIRV seed | Control Top-1 / Top-2 / Top-max | +250 GRPO | +500 GRPO |
+| ---: | ---: | ---: | ---: |
+| 515151 | 47 / 52 / 72 | 46 / 55 / 73 | 46 / 49 / 76 |
+| 515152 | 45 / 50 / 75 | 47 / 52 / 76 | 48 / 53 / 75 |
+| 515153 | 47 / 53 / 75 | 44 / 51 / 74 | 48 / 54 / 75 |
+| **Mean** | **46.33 / 51.67 / 74.00** | **45.67 / 52.67 / 74.33** | **47.33 / 52.00 / 75.33** |
+
+Relative to the matched control mean, 250 GRPO steps change Top-1 / Top-2 /
+Top-max by `-0.67 / +1.00 / +0.33` points. At 500 steps the changes are
+`+1.00 / +0.33 / +1.33` points. The 500-step policy beats control at Top-1 on
+two of three seeds, but the effect is only one task on average and the sample
+contains one GRPO training seed. This is promising evidence for a small
+cross-task transfer effect, not a conclusive estimate.
+
+The originally promising fixed policy—control vote-rank 1 in slot 1 and the
+250-step vote-rank 2 candidate in slot 2—does not replicate. Its Top-1 / Top-2
+scores across seeds are `47/56`, `45/50`, and `47/53`, versus control's
+`47/52`, `45/50`, and `47/53`. All of the gain occurs on the seed used to
+discover the policy. It should not be promoted as a fixed submission rule.
+
+### Frozen correctness-head rerank
+
+A correctness head trained on support-domain rollout features had strong
+within-domain discrimination (`AUC = 0.937`) but failed as a frozen cross-task
+AIRV reranker. On seed 515151, pure verifier ranking scored only `23/27` on the
+control pool, `25/28` on the 250-step pool, and `23/26` on the 500-step pool.
+Vote/verifier blends also failed to beat the ordinary vote baselines. The best
+tested verifier-assisted two-slot policy reached `47/54`, below the
+vote-selected control-plus-250 result of `47/55` on that seed. The head is
+therefore learning a domain-specific correctness signal rather than a robust
+cross-task selector in its current form.
+
+### Cell-level GRPO comparison, completed 2026-07-23
+
+The original sweep used a scalar sequence reward: cell accuracy affected that
+scalar, but every generated token received the same advantage. A true localized
+arm was implemented on 2026-07-22. For every output coordinate, correctness is
+normalized across the rollout group independently. CodeT5 byte-BPE token spans
+are aligned to the serialized grid cells, and a token receives the mean local
+advantage of only the cells it emitted. Prefix and syntax tokens receive only a
+separate group-relative global advantage for parse validity, dimensions, and
+exact-grid correctness. Tokens that merge multiple digits necessarily operate
+at that tokenizer's joint granularity.
+
+A matched comparison was run from the same post-TTT source checkpoint and
+support/query split:
+
+1. cell/token-level GRPO;
+2. the original scalar sequence-level GRPO; and
+3. support-only supervised fine-tuning.
+
+All arms use seed `515151`, learning rate `1e-6`, 500 updates, and checkpoints
+at 100, 200, 300, and 500. Both GRPO arms use four rollouts, KL coefficient
+`0.01`, and SFT coefficient `0.25`. Every checkpoint received the same
+100-task, 10,000-item AIRV evaluation; the existing unchanged source-model
+result is the control. Focused unit tests and a real one-update GPU smoke test
+passed before launch.
+
+| Method | Steps | Top-1 | Top-2 | Top-max | Pixel @1 | Pixel @2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Unchanged control | 0 | 47 | 52 | 72 | 0.8648 | 0.9067 |
+| Cell GRPO | 100 | 46 | 54 | 74 | 0.8685 | 0.9112 |
+| Cell GRPO | 200 | **50** | 55 | 76 | 0.8733 | 0.8977 |
+| Cell GRPO | 300 | 46 | 51 | **77** | 0.8627 | 0.9091 |
+| Cell GRPO | 500 | 47 | **56** | 75 | 0.8686 | 0.9108 |
+| Sequence GRPO | 100 | 46 | 52 | 72 | 0.8677 | 0.9023 |
+| Sequence GRPO | 200 | 47 | 53 | 75 | 0.8737 | 0.9102 |
+| Sequence GRPO | 300 | 45 | 53 | 72 | 0.8499 | 0.8910 |
+| Sequence GRPO | 500 | 45 | 53 | 76 | 0.8546 | 0.8998 |
+| SFT | 100 | 48 | 55 | 75 | **0.8836** | **0.9126** |
+| SFT | 200 | 47 | 53 | 73 | 0.8571 | 0.8978 |
+| SFT | 300 | 46 | 48 | 72 | 0.8570 | 0.8926 |
+| SFT | 500 | 45 | 51 | 73 | 0.8586 | 0.8945 |
+
+Cell GRPO has the strongest method-level trajectory. Averaged over its four
+checkpoints it scores `47.25 / 54.00 / 75.50` for Top-1 / Top-2 / Top-max,
+versus `45.75 / 52.75 / 73.75` for matched sequence GRPO and
+`46.50 / 51.75 / 73.25` for SFT. The best cell checkpoints also set the sweep
+maximum for each exact metric: `50` Top-1 at 200 steps, `56` Top-2 at 500, and
+`77` Top-max at 300. SFT at 100 steps remains a strong short-update baseline at
+`48/55/75` and has the best pixel accuracies.
+
+At 500 steps, cell GRPO beats matched sequence GRPO by `+2` Top-1 and `+3`
+Top-2, and SFT by `+2` Top-1 and `+5` Top-2. Relative to the unchanged control,
+cell-500 gains five Top-2 tasks and loses one, for a net `+4`; Top-1 is
+unchanged at 47. This was positive one-seed evidence for localized cell credit.
+
+#### Independent training-and-AIRV seed replication
+
+The full sweep was repeated with training seed and AIRV seed `515152`. Its
+matched unchanged control was `45/50/75`.
+
+| Method | Steps | Top-1 | Top-2 | Top-max |
+| --- | ---: | ---: | ---: | ---: |
+| Cell GRPO | 100 | 47 | 52 | 75 |
+| Cell GRPO | 200 | 46 | 54 | 75 |
+| Cell GRPO | 300 | 47 | 52 | 75 |
+| Cell GRPO | 500 | 46 | 51 | 74 |
+| Sequence GRPO | 100 | 46 | 52 | 75 |
+| Sequence GRPO | 200 | 47 | 55 | 73 |
+| Sequence GRPO | 300 | **49** | **56** | 75 |
+| Sequence GRPO | 500 | 47 | 55 | 75 |
+| SFT | 100 | 47 | 52 | **76** |
+| SFT | 200 | 47 | 54 | 74 |
+| SFT | 300 | 47 | 51 | 73 |
+| SFT | 500 | 47 | 52 | 73 |
+
+The repeat confirms that post-training gains are real but weakens the claim
+that cell credit is categorically better than sequence GRPO. Cell-500 does not
+replicate its first-run `56` Top-2 result, falling to `51`, while sequence-300
+reaches `49/56/75`. Cell-200 is the most consistent localized checkpoint:
+`50/55/76` and `46/54/75` across the two runs. Relative to each run's control,
+its Top-1 changes are `+3` and `+1`, and its Top-2 changes are `+3` and `+4`.
+
+Two-run checkpoint means are:
+
+| Method | Steps | Mean Top-1 | Mean Top-2 | Mean Top-max |
+| --- | ---: | ---: | ---: | ---: |
+| Cell GRPO | 100 | 46.5 | 53.0 | 74.5 |
+| Cell GRPO | 200 | **48.0** | **54.5** | 75.5 |
+| Cell GRPO | 300 | 46.5 | 51.5 | **76.0** |
+| Cell GRPO | 500 | 46.5 | 53.5 | 74.5 |
+| Sequence GRPO | 100 | 46.0 | 52.0 | 73.5 |
+| Sequence GRPO | 200 | 47.0 | 54.0 | 74.0 |
+| Sequence GRPO | 300 | 47.0 | **54.5** | 73.5 |
+| Sequence GRPO | 500 | 46.0 | 54.0 | **75.5** |
+| SFT | 100 | 47.5 | 53.5 | **75.5** |
+| SFT | 200 | 47.0 | 53.5 | 73.5 |
+| SFT | 300 | 46.5 | 49.5 | 72.5 |
+| SFT | 500 | 46.0 | 51.5 | 73.0 |
+
+The mean unchanged control is `46.0/51.0/73.5`. Thus cell-200 is
+`+2.0/+3.5/+2.0` over control and narrowly exceeds sequence-200 by
+`+1.0/+0.5/+1.5`. Across all eight run-checkpoints per method, cell / sequence
+/ SFT average `46.88/53.13/75.13`, `46.50/53.63/74.13`, and
+`46.75/52.00/73.63`. Cell credit retains the best average Top-1 and Top-max,
+but sequence GRPO has the best overall Top-2 average. The defensible conclusion
+is that cell-200 is a promising, replicated operating point; the stronger
+claim that localized credit dominates sequence GRPO is not established.
+
+#### Invalidated augmented-generalization/MC-dropout pilot and repaired repeat
+
+The original four-arm run
+`work/codet5_small_postttt_augdrop_grpo_20260723` completed, but **all four
+training arms and all twelve AIRV results are invalid and excluded from every
+results table**. Two implementation defects were identified on 2026-07-24:
+
+1. MC-dropout generation put the full T5 model in training mode while gradient
+   checkpointing remained enabled. T5 then disabled autoregressive caching and
+   emitted short malformed fragments. The dropout and augmented-dropout arms
+   consequently had zero mapped cells on every training step.
+2. The generated policy labels in every arm retained T5's decoder-start pad
+   token, although rollout logits begin with the first sampled token. Teacher
+   forcing shifted that start token a second time, misaligning token
+   probabilities and cell advantages by one position. Removing it reduced the
+   rollout-versus-teacher-forced mean absolute log-probability discrepancy from
+   `0.291` to `0.0167` in the diagnostic example.
+
+The second defect invalidates the apparently plausible standard and
+augmentation-only scores as well as the visibly broken dropout scores. The 24
+JSON/HTML report files, 12 evaluator run records, 12 completion markers, and
+latest generated scoring pages were moved out of the normal report indexes to
+`work/codet5_small_postttt_augdrop_grpo_20260723/invalid_result_artifacts`.
+The four W&B runs `ibseqy19`, `oaemzoo9`, `9z9qs0ci`, and `qn834km0` are tagged
+`invalid` and `do-not-use`. Raw checkpoints and histories remain only as
+forensic evidence; `INVALID_RESULTS.md` records the failure.
+
+The repair now (a) temporarily suspends gradient checkpointing only during
+full-model MC-dropout generation, restoring every mode and dropout value
+exactly afterward; (b) strips the decoder-start token so policy labels,
+behavior log probabilities, and cell spans have identical positions; and (c)
+runs a fail-fast 10-step rollout gate before any checkpoint can be accepted.
+The gate requires mapped cells, dimension-valid rollouts, and active policy
+updates. Focused regression tests pass (`10/10`). A real-GPU repaired MCDO smoke
+passed with mapped cells and valid dimensions on `10/10` steps, policy updates
+on `9/10`, and `97.5%` mean dimension-correct candidates.
+
+A 48-rollout calibration showed that repaired native dropout `p=0.10` was
+functional but too destructive: only `66.7%` of generations were canonical,
+`70.8%` had correct dimensions, and `8.3%` were exact, versus
+`81.3%/83.3%/37.5%` at `p=0.025`. The corrected repeat therefore uses explicit
+`p=0.025` rather than silently inheriting the checkpoint's `0.10` rate.
+
+The valid four-arm repeat completed on 2026-07-24 under
+`work/codet5_small_postttt_augdrop_grpo_repaired_20260724`. It held constant
+the source checkpoint, seed `515154`, support dataset, four-rollout budget,
+temperature `0.5`, 200 updates, checkpoints 50/100/200, and the same 100-task,
+10,000-item dropout-disabled AIRV evaluation. All arms passed the repaired
+preflight. Exact results are:
+
+| Training arm | Steps | Top-1 | Top-2 | Top-max | Pixel @1 | Pixel @2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard cell GRPO | 50 | 45 | 53 | 75 | 0.8484 | 0.8930 |
+| Standard cell GRPO | 100 | 47 | 53 | 73 | 0.8630 | 0.9073 |
+| Standard cell GRPO | 200 | 46 | 54 | 74 | 0.8423 | 0.8949 |
+| Four-view generalization GRPO | 50 | 47 | 50 | 75 | **0.8743** | 0.9002 |
+| Four-view generalization GRPO | 100 | **48** | **56** | **76** | 0.8728 | **0.9154** |
+| Four-view generalization GRPO | 200 | **48** | 55 | 75 | 0.8705 | 0.9112 |
+| MC-dropout GRPO (`p=0.025`) | 50 | 45 | 52 | 73 | 0.8495 | 0.8915 |
+| MC-dropout GRPO (`p=0.025`) | 100 | 45 | 52 | 74 | 0.8591 | 0.8999 |
+| MC-dropout GRPO (`p=0.025`) | 200 | 46 | 52 | 73 | 0.8526 | 0.9020 |
+| Four-view + MC-dropout GRPO | 50 | 47 | 53 | 75 | 0.8637 | 0.8958 |
+| Four-view + MC-dropout GRPO | 100 | 46 | 52 | 73 | 0.8670 | 0.8994 |
+| Four-view + MC-dropout GRPO | 200 | 46 | 51 | 75 | 0.8563 | 0.8926 |
+
+The repaired result is unambiguous within this training/AIRV seed: the
+four-view generalization objective is the only arm that improves Top-1 and
+Top-2 together. At 100 steps it beats standard cell GRPO by `+1/+3/+3` on
+Top-1/Top-2/Top-max. Neither MC-dropout alone nor its combination with
+augmentation helps. The negative dropout result applies to this full-model
+`p=0.025` implementation; it does not invalidate stochastic ensembling in
+general.
+
+#### Generalization-view and rollout-group scaling, completed 2026-07-25
+
+Each semantic support item has 16 equivalent training records: all eight D4
+grid symmetries, each paired with one of two deterministic random permutations
+of the ten ARC colors. A transformation is applied consistently to every
+input and output in the task. At each update, a `V`-view arm samples `V` of
+these records. For rollout index `j`, rewards are coupled across views as
+mean reward plus `0.5` times minimum-view reward plus `0.25` times canonical
+cross-view consistency; this bundle advantage is added to localized cell-level
+advantages. Group size `G` is the number of sampled candidate rollouts per
+view. Thus reward-evaluation count scales approximately as `V * G`, although
+multi-view arms retain additional per-view encoder overhead.
+
+The first scaling run compared a matched SFT control, a second-seed 4v4
+replication, 4v8, and 8v4. The follow-up fixed `V * G = 32` and added 1v32 and
+2v16 while reusing the completed 4v8 and 8v4 checkpoints. The 1v32 arm set the
+generalization-advantage coefficient to zero, making it ordinary cell-level
+GRPO over one randomly selected transformed record; it is not a literal
+unaugmented-grid arm. Every primary arm used training and AIRV seed `515154`,
+the same source checkpoint and support/evaluation split, 200 updates, and
+dropout-disabled 100-task/10,000-item AIRV. Policy/reference forwards used
+microbatches of four candidates without changing the logical group loss.
+
+The complete primary-seed table is:
+
+| Views × rollouts | Steps | Top-1 | Top-2 | Top-max | Pixel @1 | Pixel @2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SFT control | 100 | 47 | 51 | 75 | 0.8663 | 0.9048 |
+| SFT control | 200 | 47 | 53 | 75 | 0.8680 | 0.9095 |
+| 1v × 32g | 50 | 46 | 50 | **76** | 0.8590 | 0.9028 |
+| 1v × 32g | 100 | 47 | 52 | 75 | 0.8588 | 0.8880 |
+| 1v × 32g | 150 | 47 | 54 | 75 | **0.8689** | 0.9068 |
+| 1v × 32g | 200 | 45 | 51 | 72 | 0.8648 | 0.8991 |
+| 2v × 16g | 50 | 46 | 54 | 75 | 0.8463 | 0.9024 |
+| 2v × 16g | 100 | 46 | **55** | 73 | 0.8560 | 0.9087 |
+| 2v × 16g | 150 | 47 | 54 | 75 | 0.8642 | 0.9033 |
+| 2v × 16g | 200 | 45 | 52 | 74 | 0.8651 | 0.9077 |
+| 4v × 8g | 50 | 45 | 50 | 75 | 0.8672 | 0.8934 |
+| 4v × 8g | 100 | **48** | **55** | 74 | 0.8680 | **0.9114** |
+| 4v × 8g | 150 | 47 | **55** | **76** | 0.8528 | 0.8888 |
+| 4v × 8g | 200 | **48** | 53 | **76** | 0.8585 | 0.8898 |
+| 8v × 4g | 50 | 47 | 52 | 74 | 0.8633 | 0.9019 |
+| 8v × 4g | 100 | 46 | 51 | 74 | 0.8629 | 0.8853 |
+| 8v × 4g | 150 | 44 | 51 | **76** | 0.8684 | 0.9093 |
+| 8v × 4g | 200 | **48** | 54 | 75 | 0.8629 | **0.9114** |
+
+The fixed-budget comparison places the useful tradeoff at two to four views.
+The 2v16 checkpoint at 100 steps ties the best Top-2 result (`55`) but gives up
+Top-1 and Top-max. The 4v8 arm is the strongest overall operating point: it
+reaches `48/55/74` at 100 steps, `47/55/76` at 150, and `48/53/76` at 200.
+The 8v4 arm does not improve on it, indicating that spending the full budget on
+more reward views is less useful than retaining eight rollout candidates.
+The 1v32 arm peaks at `47/54/75` after 150 steps and then falls to `45/51/72`,
+showing both the benefit of candidate diversity and the instability of longer
+ordinary GRPO.
+
+Relative to matched SFT, 4v8 at 100 steps changes Top-1/Top-2/Top-max by
+`+1/+4/-1`; at 200 steps the change is `+1/0/+1`. This is positive evidence
+that a modest cross-view generalization reward is useful, but the magnitude is
+small and checkpoint-dependent.
+
+Seed sensitivity remains material. The original repaired 4v4 generalization
+arm used seed `515154`; a full independent training-and-AIRV repeat used seed
+`515155`:
+
+| 4v × 4g run | Steps | Top-1 | Top-2 | Top-max |
+| --- | ---: | ---: | ---: | ---: |
+| Primary seed `515154` | 50 | 47 | 50 | 75 |
+| Primary seed `515154` | 100 | **48** | **56** | **76** |
+| Primary seed `515154` | 200 | **48** | 55 | 75 |
+| Replication seed `515155` | 50 | 47 | 53 | 75 |
+| Replication seed `515155` | 100 | 45 | 51 | **76** |
+| Replication seed `515155` | 150 | 45 | 53 | 74 |
+| Replication seed `515155` | 200 | 46 | 51 | 74 |
+
+The second seed does not reproduce the primary 4v4 Top-1/Top-2 gain. The
+recommended interpretation is therefore narrower than the best single-run
+table: generalization GRPO can improve the two-answer ranking and the
+compute-matched 2v16/4v8 results support the mechanism, but its expected gain
+and optimal checkpoint still require additional crossed training and AIRV
+seeds. For the next transfer test, use 4v8 with checkpoints around 75–150
+updates, retain 2v16 as the diversity-heavy comparator, and include matched
+SFT plus a no-bundle 1-view control.
+
+The valid launchers are `scripts/run_codet5_postttt_augdrop_grpo_repaired.sh`,
+`scripts/run_codet5_postttt_generalization_scale.sh`, and
+`scripts/run_codet5_postttt_compute_matched_views.sh`. Their artifacts are in
+the corresponding `work/codet5_small_postttt_*_20260724` and
+`work/codet5_small_postttt_compute_matched_views_20260725` directories; matched
+JSON reports are under `test_reports/` with the same run prefixes.
+
+Artifacts are under `work/codet5_small_postttt_cell_grpo_20260722`. W&B runs:
+cell `9jqsbvtt`, sequence `ywpuc78t`, and SFT `fgftudqc` in project
+`mindware/ARC-2026-CodeT5-RL`. Replication artifacts are under
+`work/codet5_small_postttt_cell_grpo_rep2_20260723`; its cell W&B run is
+`bsmk05gb`.
+
+Primary artifacts:
+
+- aggregate vote diagnostic:
+  `work/codet5_small_postttt_grpo_20260722/correct_vote_analysis.json`;
+- saved-pool fusion and complementary-slot analysis:
+  `work/codet5_small_postttt_grpo_20260722/candidate_ensemble_analysis.json`;
+- multi-seed replication analyses:
+  `work/codet5_small_postttt_grpo_replication_20260722/candidate_ensemble_seed51515{2,3}.json`;
+- frozen correctness-head rerank:
+  `work/codet5_small_postttt_grpo_20260722/verifier_rerank_analysis.json`;
+- checkpoints and training history:
+  `work/codet5_small_postttt_grpo_20260722/grpo_g4`;
+- matched evaluation reports:
+  `test_reports/codet5_small_postttt_grpo_20260722_*_airv10000_*.json`; and
+- W&B policy run:
+  `https://wandb.ai/mindware/ARC-2026-CodeT5-RL/runs/nf0t4x59`.

@@ -1,0 +1,8 @@
+defaults:
+  - cfg_local_arc1_easy_support_w256_cooperative_r2lm_group_capacity_balanced_centered_margin_tournament_eval
+  - _self_
+
+# Reuse detached router inputs after each expensive counterfactual tournament.
+# Eight head-only updates cost no additional transformer forwards; held-out
+# accuracy on the next tournament distinguishes learning from memorization.
+routed_router_replay_steps: 8

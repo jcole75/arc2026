@@ -1,6 +1,7 @@
 import os
 import json
-from typing import Tuple, List, Dict, Optional
+import math
+from typing import Tuple, List, Dict, Optional, Sequence
 import numpy as np
 import pydantic
 
@@ -37,6 +38,87 @@ def _sample_batch(rng: np.random.Generator, group_order: np.ndarray, puzzle_indi
     return start_index, np.concatenate(batch), np.concatenate(batch_puzzle_indices)
 
 
+def allocate_weighted_batch_sizes(
+    total: int,
+    family_weights: Sequence[float],
+    mean_examples: Sequence[float],
+) -> list[int]:
+    """Allocate example slots while preserving family-level source weights.
+
+    A family draw contributes a source-dependent number of examples. Allocating
+    batch slots proportional to ``family_weight * mean_examples`` therefore
+    preserves the requested family mixture in expectation while still mixing
+    every source inside each optimizer batch.
+    """
+    if total <= 0 or len(family_weights) != len(mean_examples) or not family_weights:
+        raise ValueError("invalid weighted batch allocation inputs")
+    scores = [
+        max(0.0, float(weight)) * max(0.0, float(mean))
+        for weight, mean in zip(family_weights, mean_examples)
+    ]
+    score_sum = sum(scores)
+    if score_sum <= 0:
+        raise ValueError("weighted batch allocation has no positive source")
+    exact = [total * score / score_sum for score in scores]
+    counts = [int(value) for value in exact]
+    order = sorted(
+        range(len(scores)),
+        key=lambda index: (exact[index] - counts[index], scores[index], -index),
+        reverse=True,
+    )
+    for index in order[: total - sum(counts)]:
+        counts[index] += 1
+    return counts
+
+
+class _CyclingGroupSampler:
+    """Uniformly cycle through fresh permutations of one source pool."""
+
+    def __init__(self, rng: np.random.Generator, group_count: int):
+        if group_count <= 0:
+            raise ValueError("a weighted source pool has no groups")
+        self.rng = rng
+        self.group_count = int(group_count)
+        self.order = np.empty(0, dtype=np.int32)
+        self.position = 0
+
+    def _next_group(self) -> int:
+        if self.position >= self.order.size:
+            base = np.arange(self.group_count, dtype=np.int32)
+            self.order = self.rng.permutation(base)
+            self.position = 0
+        group = int(self.order[self.position])
+        self.position += 1
+        return group
+
+    def sample_examples(
+        self,
+        puzzle_indices: np.ndarray,
+        group_indices: np.ndarray,
+        count: int,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        batch: list[np.ndarray] = []
+        batch_puzzles: list[np.ndarray] = []
+        current_size = 0
+        while current_size < count:
+            group_id = self._next_group()
+            puzzle_id = int(
+                self.rng.integers(group_indices[group_id], group_indices[group_id + 1])
+            )
+            puzzle_start = int(puzzle_indices[puzzle_id])
+            puzzle_size = int(puzzle_indices[puzzle_id + 1] - puzzle_start)
+            append_size = min(puzzle_size, count - current_size)
+            batch_puzzles.append(np.full(append_size, puzzle_id, dtype=np.int32))
+            batch.append(
+                puzzle_start
+                + self.rng.choice(puzzle_size, append_size, replace=False).astype(
+                    np.int64, copy=False
+                )
+            )
+            current_size += append_size
+        return np.concatenate(batch), np.concatenate(batch_puzzles)
+
+
 class PuzzleDatasetConfig(pydantic.BaseModel):
     seed: int
     dataset_paths: List[str]
@@ -54,6 +136,8 @@ class PuzzleDatasetConfig(pydantic.BaseModel):
     support_max_examples: int = 8
     support_aux_views: bool = False
     support_aux_max_examples: int = 4
+    data_sampling_weights: Optional[List[float]] = None
+    data_seed_offset: int = 0
 
 
 ARC_GRID_SIZE = 30
@@ -141,11 +225,20 @@ class PuzzleDataset(IterableDataset):
         prev_ignore_label_id = None
         prev_blank_identifier_id = None
         prev_sets = None
-        prev_num_identifiers = None
         mean_puzzle_examples = 0
         total_puzzles = 0
         total_groups = 0
-        num_identifiers = 0
+        num_identifiers = 1
+        identifier_offset = 0
+        self._identifier_offsets: list[int] = []
+        self._dataset_mean_examples: list[float] = []
+        if config.data_sampling_weights is not None:
+            if len(config.data_sampling_weights) != len(config.dataset_paths):
+                raise ValueError(
+                    "data_sampling_weights must match the number of dataset_paths"
+                )
+            if sum(max(0.0, float(value)) for value in config.data_sampling_weights) <= 0:
+                raise ValueError("data_sampling_weights must contain a positive value")
         for dataset_path in config.dataset_paths:
             current_metadata = self._load_metadata(dataset_path)
             if prev_seq_len is None:
@@ -156,7 +249,6 @@ class PuzzleDataset(IterableDataset):
                 prev_ignore_label_id = current_metadata.ignore_label_id
                 prev_blank_identifier_id = current_metadata.blank_identifier_id
                 prev_sets = current_metadata.sets
-                prev_num_identifiers = current_metadata.num_puzzle_identifiers
             else:
                 assert prev_seq_len == current_metadata.seq_len
                 assert prev_vocab_size == current_metadata.vocab_size
@@ -165,7 +257,6 @@ class PuzzleDataset(IterableDataset):
                 assert prev_ignore_label_id == current_metadata.ignore_label_id
                 assert prev_blank_identifier_id == current_metadata.blank_identifier_id
                 assert prev_sets == current_metadata.sets
-                assert prev_num_identifiers == current_metadata.num_puzzle_identifiers
             if self.config.max_tasks_per_set is None:
                 current_total_puzzles = current_metadata.total_puzzles
                 current_total_groups = current_metadata.total_groups
@@ -183,7 +274,14 @@ class PuzzleDataset(IterableDataset):
             mean_puzzle_examples += current_total_examples
             total_puzzles += current_total_puzzles
             total_groups += current_total_groups
-            num_identifiers += current_metadata.num_puzzle_identifiers
+            self._identifier_offsets.append(identifier_offset)
+            identifier_offset += current_metadata.num_puzzle_identifiers - 1
+            num_identifiers += current_metadata.num_puzzle_identifiers - 1
+            self._dataset_mean_examples.append(
+                current_total_examples / current_total_puzzles
+                if current_total_puzzles > 0
+                else 0.0
+            )
         mean_puzzle_examples = mean_puzzle_examples / total_puzzles if total_puzzles > 0 else 0.0
 
         self.metadata = PuzzleDatasetMetadata(
@@ -212,7 +310,14 @@ class PuzzleDataset(IterableDataset):
         # State
         self._data = None
         self._support_data = None
+        self._data_sampling_weights: Dict[str, float] = {}
+        self._data_mean_examples: Dict[str, float] = {}
+        self._puzzle_offsets: Dict[str, int] = {}
         self._iters = 0
+        if config.data_sampling_weights is not None and len(self.metadata.sets) != 1:
+            raise ValueError(
+                "weighted multi-pool sampling currently requires one set per dataset"
+            )
 
     def _load_metadata(self, dataset_path) -> PuzzleDatasetMetadata:
         with open(os.path.join(dataset_path, self.split, "dataset.json"), "r") as f:
@@ -279,6 +384,7 @@ class PuzzleDataset(IterableDataset):
         # Load data
         self._data = {}
         self._support_data = {}
+        puzzle_offset = 0
         for set_name in self.metadata.sets: # Load subset
             for i, dataset_path in enumerate(self.config.dataset_paths):
                 if i > 0:
@@ -289,7 +395,20 @@ class PuzzleDataset(IterableDataset):
                     field_name: np.load(os.path.join(dataset_path, self.split, f"{set_name}__{field_name}.npy"), mmap_mode=mmap_mode)
                     for field_name, mmap_mode in field_mmap_modes.items()
                 }
-                self._data[set_name_] = self._truncate_loaded_dataset(loaded)
+                loaded = self._truncate_loaded_dataset(loaded)
+                loaded["puzzle_identifiers"] = np.asarray(
+                    loaded["puzzle_identifiers"], dtype=np.int32
+                ) + int(self._identifier_offsets[i])
+                self._data[set_name_] = loaded
+                self._puzzle_offsets[set_name_] = puzzle_offset
+                puzzle_offset += len(loaded["puzzle_indices"]) - 1
+                if self.config.data_sampling_weights is not None:
+                    self._data_sampling_weights[set_name_] = float(
+                        self.config.data_sampling_weights[i]
+                    )
+                    self._data_mean_examples[set_name_] = float(
+                        self._dataset_mean_examples[i]
+                    )
 
                 if self.config.support_context and self.split != "train":
                     support_dir = os.path.join(dataset_path, "train")
@@ -305,6 +424,9 @@ class PuzzleDataset(IterableDataset):
                         for field_name, mmap_mode in field_mmap_modes.items()
                     }
                     support = self._truncate_loaded_dataset(support)
+                    support["puzzle_identifiers"] = np.asarray(
+                        support["puzzle_identifiers"], dtype=np.int32
+                    ) + int(self._identifier_offsets[i])
                     identifier_to_puzzle = {
                         int(identifier): puzzle_index
                         for puzzle_index, identifier in enumerate(support["puzzle_identifiers"])
@@ -387,7 +509,11 @@ class PuzzleDataset(IterableDataset):
 
         # Convert ignore label IDs
         if self.metadata.ignore_label_id is not None:
-            batch["labels"][batch["labels"] == self.metadata.ignore_label_id] = IGNORE_LABEL_ID
+            label_padding_mask = (
+                batch["labels"] == self.metadata.ignore_label_id
+            )
+            batch["label_padding_mask"] = label_padding_mask
+            batch["labels"][label_padding_mask] = IGNORE_LABEL_ID
 
         # Pad
         if batch["puzzle_identifiers"].size < self.local_batch_size:
@@ -395,6 +521,7 @@ class PuzzleDataset(IterableDataset):
             pad_values = {
                 "inputs": self.metadata.pad_id,
                 "labels": IGNORE_LABEL_ID,
+                "label_padding_mask": False,
                 "puzzle_identifiers": self.metadata.blank_identifier_id,
                 "support_inputs": self.metadata.pad_id,
                 "support_labels": self.metadata.pad_id,
@@ -437,8 +564,8 @@ class PuzzleDataset(IterableDataset):
     #         }
 
     #     # To tensor
-    #     return {k: torch.from_numpy(v) for k, v in batch.items()} 
-    
+    #     return {k: torch.from_numpy(v) for k, v in batch.items()}
+
     def _iter_test(self):
         for set_i, (set_name, dataset) in enumerate(self._data.items()):  # type: ignore
             total_examples = len(dataset["inputs"])
@@ -448,10 +575,10 @@ class PuzzleDataset(IterableDataset):
             while start_index < total_examples:
                 # Compute indices
                 end_index = min(total_examples, start_index + self.config.global_batch_size)
-                
+
                 local_start = start_index + self.config.rank * self.local_batch_size
                 local_end   = min(start_index + (self.config.rank + 1) * self.local_batch_size, end_index)
-                
+
                 # Get batch of examples, and also puzzle IDs
                 puzzle_indices = []
                 puzzle_index = np.searchsorted(dataset["puzzle_indices"], local_start, side="right") - 1
@@ -460,7 +587,7 @@ class PuzzleDataset(IterableDataset):
                         puzzle_index += 1
 
                     puzzle_indices.append(puzzle_index)
-                
+
                 identifiers = dataset["puzzle_identifiers"][puzzle_indices]
                 raw_batch = {
                     "inputs": dataset["inputs"][local_start: local_end],
@@ -476,9 +603,161 @@ class PuzzleDataset(IterableDataset):
                 batch = self._collate_batch(raw_batch)
 
                 yield set_name, batch, end_index - start_index
-                
+
                 # Advance to next batch
                 start_index += self.config.global_batch_size
+
+    def _prepare_train_batch(
+        self,
+        base_inputs: np.ndarray,
+        base_labels: np.ndarray,
+        batch_puzzle_indices: np.ndarray,
+        puzzle_identifiers: np.ndarray,
+        rng: np.random.Generator,
+        aux_rng: np.random.Generator,
+    ) -> Dict[str, torch.Tensor]:
+        batch_inputs: np.ndarray = base_inputs
+        batch_labels: np.ndarray = base_labels
+        if self.config.augment_train:
+            batch_inputs, batch_labels = augment_arc_batch(
+                base_inputs,
+                base_labels,
+                batch_puzzle_indices,
+                rng,
+                dihedral=self.config.augment_dihedral,
+                color=self.config.augment_color,
+                translate=self.config.augment_translate,
+            )
+        raw_batch = {
+            "inputs": batch_inputs,
+            "labels": batch_labels,
+            "puzzle_identifiers": puzzle_identifiers,
+        }
+        if self.config.support_context:
+            raw_batch.update(
+                self._support_context_from_batch(
+                    batch_inputs, batch_labels, batch_puzzle_indices
+                )
+            )
+        if self.config.support_aux_views:
+            # Preserve the task's D4/color frame in both positives.
+            # Independent translations and independently sampled
+            # leave-one-out subsets test support-state stability without
+            # forcing directional/color-specific rule state to vanish.
+            aux_a_inputs, aux_a_labels = augment_arc_batch(
+                batch_inputs,
+                batch_labels,
+                batch_puzzle_indices,
+                aux_rng,
+                dihedral=False,
+                color=False,
+                translate=self.config.augment_translate,
+            )
+            aux_b_inputs, aux_b_labels = augment_arc_batch(
+                batch_inputs,
+                batch_labels,
+                batch_puzzle_indices,
+                aux_rng,
+                dihedral=False,
+                color=False,
+                translate=self.config.augment_translate,
+            )
+            raw_batch.update(
+                self._support_context_from_batch(
+                    aux_a_inputs,
+                    aux_a_labels,
+                    batch_puzzle_indices,
+                    max_examples=self.config.support_aux_max_examples,
+                    rng=aux_rng,
+                    prefix="support_aux_a_",
+                )
+            )
+            raw_batch.update(
+                self._support_context_from_batch(
+                    aux_b_inputs,
+                    aux_b_labels,
+                    batch_puzzle_indices,
+                    max_examples=self.config.support_aux_max_examples,
+                    rng=aux_rng,
+                    prefix="support_aux_b_",
+                )
+            )
+        return self._collate_batch(raw_batch)
+
+    def _iter_weighted_train(self):
+        """Mix independent source pools at exact expected family weights."""
+        self._iters += 1
+        seed = self.config.seed + self.config.data_seed_offset + self._iters
+        rng = np.random.Generator(np.random.Philox(seed=seed))
+        aux_rng = np.random.Generator(
+            np.random.Philox(seed=seed + 10_000_019)
+        )
+        entries = list(self._data.items())  # type: ignore[union-attr]
+        family_weights = [self._data_sampling_weights[name] for name, _ in entries]
+        mean_examples = [self._data_mean_examples[name] for name, _ in entries]
+        example_quotas = allocate_weighted_batch_sizes(
+            self.config.global_batch_size,
+            family_weights,
+            mean_examples,
+        )
+        normalized_weight_sum = sum(max(0.0, value) for value in family_weights)
+        weighted_mean_examples = sum(
+            max(0.0, weight) * mean
+            for weight, mean in zip(family_weights, mean_examples)
+        ) / normalized_weight_sum
+        batches_per_epoch = math.ceil(
+            self.metadata.total_groups
+            * weighted_mean_examples
+            / self.config.global_batch_size
+        )
+        total_batches = batches_per_epoch * self.config.epochs_per_iter
+        samplers = [
+            _CyclingGroupSampler(rng, dataset["group_indices"].size - 1)
+            for _, dataset in entries
+        ]
+
+        for _ in range(total_batches):
+            input_chunks: list[np.ndarray] = []
+            label_chunks: list[np.ndarray] = []
+            puzzle_chunks: list[np.ndarray] = []
+            identifier_chunks: list[np.ndarray] = []
+            for (set_name, dataset), sampler, quota in zip(
+                entries, samplers, example_quotas
+            ):
+                if quota == 0:
+                    continue
+                batch_indices, batch_puzzles = sampler.sample_examples(
+                    dataset["puzzle_indices"], dataset["group_indices"], quota
+                )
+                input_chunks.append(np.asarray(dataset["inputs"][batch_indices]))
+                label_chunks.append(np.asarray(dataset["labels"][batch_indices]))
+                puzzle_chunks.append(
+                    batch_puzzles + int(self._puzzle_offsets[set_name])
+                )
+                identifier_chunks.append(dataset["puzzle_identifiers"][batch_puzzles])
+
+            base_inputs = np.concatenate(input_chunks)
+            base_labels = np.concatenate(label_chunks)
+            batch_puzzles = np.concatenate(puzzle_chunks)
+            identifiers = np.concatenate(identifier_chunks)
+            order = rng.permutation(self.config.global_batch_size)
+            base_inputs = base_inputs[order]
+            base_labels = base_labels[order]
+            batch_puzzles = batch_puzzles[order]
+            identifiers = identifiers[order]
+
+            local_slice = slice(
+                self.config.rank * self.local_batch_size,
+                (self.config.rank + 1) * self.local_batch_size,
+            )
+            yield "weighted", self._prepare_train_batch(
+                base_inputs[local_slice],
+                base_labels[local_slice],
+                batch_puzzles[local_slice],
+                identifiers[local_slice],
+                rng,
+                aux_rng,
+            ), self.config.global_batch_size
 
     def _iter_train(self):
         for set_name, dataset in self._data.items():  # type: ignore
@@ -495,7 +774,7 @@ class PuzzleDataset(IterableDataset):
 
             group_order = np.concatenate([rng.permutation(dataset["group_indices"].size - 1) for _i in range(self.config.epochs_per_iter)])
             start_index = 0
-            
+
             while start_index < group_order.size:
                 start_index, batch_indices, batch_puzzle_indices = _sample_batch(
                     rng,
@@ -515,86 +794,27 @@ class PuzzleDataset(IterableDataset):
 
                 batch_indices        = batch_indices       [self.config.rank * self.local_batch_size: (self.config.rank + 1) * self.local_batch_size]
                 batch_puzzle_indices = batch_puzzle_indices[self.config.rank * self.local_batch_size: (self.config.rank + 1) * self.local_batch_size]
-                batch_inputs = dataset["inputs"][batch_indices]
-                batch_labels = dataset["labels"][batch_indices]
-                base_inputs = np.asarray(batch_inputs)
-                base_labels = np.asarray(batch_labels)
-                if self.config.augment_train:
-                    batch_inputs, batch_labels = augment_arc_batch(
-                        base_inputs,
-                        base_labels,
-                        batch_puzzle_indices,
-                        rng,
-                        dihedral=self.config.augment_dihedral,
-                        color=self.config.augment_color,
-                        translate=self.config.augment_translate,
-                    )
-                raw_batch = {
-                    "inputs": batch_inputs,
-                    "labels": batch_labels,
-                    "puzzle_identifiers": dataset["puzzle_identifiers"][batch_puzzle_indices],
-                }
-                if self.config.support_context:
-                    raw_batch.update(
-                        self._support_context_from_batch(
-                            batch_inputs, batch_labels, batch_puzzle_indices
-                        )
-                    )
-                if self.config.support_aux_views:
-                    # Preserve the task's D4/color frame in both positives.
-                    # Independent translations and independently sampled
-                    # leave-one-out subsets test support-state stability without
-                    # forcing directional/color-specific rule state to vanish.
-                    aux_a_inputs, aux_a_labels = augment_arc_batch(
-                        batch_inputs,
-                        batch_labels,
-                        batch_puzzle_indices,
-                        aux_rng,
-                        dihedral=False,
-                        color=False,
-                        translate=self.config.augment_translate,
-                    )
-                    aux_b_inputs, aux_b_labels = augment_arc_batch(
-                        batch_inputs,
-                        batch_labels,
-                        batch_puzzle_indices,
-                        aux_rng,
-                        dihedral=False,
-                        color=False,
-                        translate=self.config.augment_translate,
-                    )
-                    raw_batch.update(
-                        self._support_context_from_batch(
-                            aux_a_inputs,
-                            aux_a_labels,
-                            batch_puzzle_indices,
-                            max_examples=self.config.support_aux_max_examples,
-                            rng=aux_rng,
-                            prefix="support_aux_a_",
-                        )
-                    )
-                    raw_batch.update(
-                        self._support_context_from_batch(
-                            aux_b_inputs,
-                            aux_b_labels,
-                            batch_puzzle_indices,
-                            max_examples=self.config.support_aux_max_examples,
-                            rng=aux_rng,
-                            prefix="support_aux_b_",
-                        )
-                    )
-                batch = self._collate_batch(raw_batch)
+                batch = self._prepare_train_batch(
+                    np.asarray(dataset["inputs"][batch_indices]),
+                    np.asarray(dataset["labels"][batch_indices]),
+                    batch_puzzle_indices,
+                    dataset["puzzle_identifiers"][batch_puzzle_indices],
+                    rng,
+                    aux_rng,
+                )
 
                 yield set_name, batch, global_effective_batch_size
-                
+
     def __iter__(self):
         worker_info = get_worker_info()
         assert worker_info is None or worker_info.num_workers == 1, "Multithreaded data loading is not currently supported."
-        
+
         self._lazy_load_dataset()
-        
+
         # Iterate using specified mode
         if self.config.test_set_mode:
             yield from self._iter_test()
+        elif self.config.data_sampling_weights is not None:
+            yield from self._iter_weighted_train()
         else:
             yield from self._iter_train()

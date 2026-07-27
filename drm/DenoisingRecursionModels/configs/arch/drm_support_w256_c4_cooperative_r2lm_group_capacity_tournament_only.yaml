@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w256_c4_cooperative_r2lm_capacity_tournament_only
+  - _self_
+
+# Keep all rows from one sampled puzzle family on the same route.  Capacity is
+# exact over puzzle groups (rather than individual rows), preserving balanced
+# exposure while giving the adapters a stable specialization unit.
+routed_training_strategy: group_capacity_learned

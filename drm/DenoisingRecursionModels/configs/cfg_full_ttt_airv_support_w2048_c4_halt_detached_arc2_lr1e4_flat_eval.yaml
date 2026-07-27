@@ -1,0 +1,10 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_halt_detached_arc2_eval
+  - _self_
+
+# Test whether pretrained-checkpoint TTT benefits from the released flat
+# 1e-4 adaptation schedule even though that peak is too aggressive for wide
+# pretraining.
+lr: 1e-4
+lr_min_ratio: 1.0
+lr_warmup_steps: 2000

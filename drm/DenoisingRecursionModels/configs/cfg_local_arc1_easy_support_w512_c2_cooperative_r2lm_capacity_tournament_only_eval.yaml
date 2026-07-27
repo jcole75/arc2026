@@ -1,0 +1,12 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c2_cooperative_r2lm_capacity_tournament_only
+  - _self_
+
+routed_tournament_interval: 32
+routed_tournament_warmup_steps: 500
+routed_tournament_batch_size: 8
+routed_tournament_temperature: 0.25
+routed_tournament_target_mode: winner_smoothed
+routed_tournament_label_smoothing: 0.10
+disable_compile: true

@@ -1,0 +1,12 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_halt_detached_eval
+  - _self_
+
+# Competition-directed milestone evaluation: ARC-AGI-2 only.
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 100, 300]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc2_holdout30: 'arc2_holdout30::'

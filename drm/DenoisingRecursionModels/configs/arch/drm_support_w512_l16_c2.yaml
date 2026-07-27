@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+# Fixed-32-application depth/recurrence scaling point.
+L_layers: 16
+L_cycles: 2

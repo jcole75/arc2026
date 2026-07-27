@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="${ROOT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+export ROOT_DIR
+export DRM_GROUP_ID="${DRM_GROUP_ID:-local_arc1_easy_w256_cooperative_r2lm_capacity_tournament_only6k_20260721}"
+export DRM_SOURCE_ROOT="${DRM_SOURCE_ROOT:-$ROOT_DIR/checkpoints/local_arc1_easy_w256_cooperative_r2lm_6k_20260721/sources}"
+export DRM_CONFIG_NAME="${DRM_CONFIG_NAME:-cfg_local_arc1_easy_support_w256_cooperative_r2lm_capacity_tournament_only_eval}"
+export DRM_ROUTED_TRAINING_STRATEGY="capacity_learned"
+export DRM_TOURNAMENT_INTERVAL="32"
+export DRM_TOURNAMENT_BATCH_SIZE="8"
+export DRM_RESUME_FROM="${DRM_RESUME_FROM:-$ROOT_DIR/checkpoints/local_arc1_easy_w256_cooperative_r2lm_hardbalanced6k_20260721/adapted/cooperative/training_state_step_500.pt}"
+export DRM_WANDB_RUN_NAME="${DRM_WANDB_RUN_NAME:-cooperative-r2lm-w256-capacity-tournament-only-arc1easy-6k}"
+export DRM_WANDB_RUN_ID="${DRM_WANDB_RUN_ID:-coopr2lmcapto4w256arc1easy6k20260721}"
+
+exec "$ROOT_DIR/scripts/run_local_arc1_easy_w256_cooperative_r2lm_6k.sh"

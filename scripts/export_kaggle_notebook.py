@@ -12,6 +12,7 @@ from typing import Any
 
 from upload_to_kaggle import DEFAULT_DATASET_ID, PROJECT_ROOT
 
+
 DEFAULT_NOTEBOOK = "notebooks/arc-2026-kaggle.ipynb"
 DEFAULT_KERNEL_ID = "jcole75/arc2026"
 DEFAULT_TITLE = "ARC Prize 2026 - Jack Cole"
@@ -102,24 +103,34 @@ def strip_notebook_outputs(source_path: Path, notebook_accelerator: str | None =
         if cell.get("cell_type") == "code":
             cell["execution_count"] = None
             cell["outputs"] = []
-    kaggle_meta = notebook.setdefault("metadata", {}).get("kaggle")
-    if isinstance(kaggle_meta, dict):
-        if notebook_accelerator:
-            kaggle_meta["accelerator"] = normalize_notebook_accelerator(notebook_accelerator)
-        else:
-            # Source notebooks can carry stale UI-only accelerator selections from
-            # a previous interactive edit session. The pushed kernel metadata and
-            # CLI accelerator flag control the actual runtime request.
-            kaggle_meta.pop("accelerator", None)
-        kaggle_meta["dataSources"] = []
-        kaggle_meta["isInternetEnabled"] = False
-        kaggle_meta["isGpuEnabled"] = True
-        kaggle_meta["sourceType"] = "notebook"
-        kaggle_meta["language"] = "python"
+    metadata = notebook.setdefault("metadata", {})
+    kernelspec = metadata.get("kernelspec")
+    if not isinstance(kernelspec, dict) or not kernelspec.get("name"):
+        metadata["kernelspec"] = {
+            "display_name": "Python 3",
+            "language": "python",
+            "name": "python3",
+        }
+    kaggle_meta = metadata.get("kaggle")
+    if not isinstance(kaggle_meta, dict):
+        kaggle_meta = {}
+        metadata["kaggle"] = kaggle_meta
+    if notebook_accelerator:
+        kaggle_meta["accelerator"] = normalize_notebook_accelerator(notebook_accelerator)
+    else:
+        # Source notebooks can carry stale UI-only accelerator selections from
+        # a previous interactive edit session. The pushed kernel metadata and
+        # CLI accelerator flag control the actual runtime request.
+        kaggle_meta.pop("accelerator", None)
+    kaggle_meta["dataSources"] = []
+    kaggle_meta["isInternetEnabled"] = False
+    kaggle_meta["isGpuEnabled"] = True
+    kaggle_meta["sourceType"] = "notebook"
+    kaggle_meta["language"] = "python"
     return notebook
 
 
-def export_kernel_bundle(
+def export_kernel_bundle(  # noqa: PLR0913
     source: Path,
     output_dir: Path,
     kernel_id: str,
@@ -221,7 +232,11 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Optional Kaggle docker image pinning type.",
     )
-    parser.add_argument("--no-default-datasets", action="store_true", help="Do not attach the default code/model datasets.")
+    parser.add_argument(
+        "--no-default-datasets",
+        action="store_true",
+        help="Do not attach the default code/model datasets.",
+    )
     parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
     parser.add_argument("--tpu", action="store_true", help="Enable TPU in kernel metadata.")
     parser.add_argument("--offline", action="store_true", help="Disable internet access in kernel metadata.")

@@ -1,0 +1,31 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Pretrained, compute-matched cooperative R²LM.  The ordinary two-layer
+# recurrent block maps exactly to anchor + shared expert; four rank-64 route
+# adapters add conditional capacity without changing the initial function.
+routed_num_experts: 4
+routed_execution_mode: top2_adapters
+routed_training_strategy: balanced_learned
+routed_route_granularity: example
+routed_step_routing: true
+routed_inference_strategy: learned
+# H=3 and L=2 produce nine routed calls per optimizer step.  A 4,500-call
+# bootstrap therefore covers the first 500 optimizer steps.
+routed_router_bootstrap_steps: 4500
+routed_router_exploration_prob: 0.05
+routed_router_bias_update_rate: 0.002
+routed_router_balance_weight: 0.001
+routed_router_z_weight: 0.001
+routed_router_supervision_weight: 1.0
+routed_router_gate_gradient: true
+routed_expert_weight_sharing: true
+routed_adapter_rank: 64
+routed_adapter_eval_scale: 1.0
+routed_intermediate_loss_weight: 0.10
+
+# Preserve the proven pretrained token basis and recurrence exactly.  Both can
+# be reconsidered only in a from-scratch pretraining experiment.
+token_weight_sharing: none
+recurrent_conditioning: false

@@ -117,6 +117,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Preserve an EMA inference checkpoint every N steps before the final step.",
     )
     parser.add_argument(
+        "--ema-snapshot-steps",
+        type=_positive_int,
+        nargs="*",
+        default=None,
+        help="Preserve EMA inference checkpoints at these exact optimizer steps.",
+    )
+    parser.add_argument(
         "--resume",
         action="store_true",
         help="Resume from output-dir/latest_training_state.json when present.",
@@ -727,6 +734,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     snapshot_save_seconds = 0.0
     snapshots: list[dict[str, Any]] = []
     recovery_snapshots: list[dict[str, Any]] = []
+    explicit_ema_snapshot_steps = set(args.ema_snapshot_steps or ())
     total_chunks = config.epochs // chunk_epochs
     train_state.model.train()
     for chunk_index in range(total_chunks):
@@ -829,9 +837,12 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     flush=True,
                 )
             if (
-                args.ema_snapshot_every is not None
-                and train_state.step < train_state.total_steps
-                and train_state.step % args.ema_snapshot_every == 0
+                train_state.step < train_state.total_steps
+                and (
+                    train_state.step in explicit_ema_snapshot_steps
+                    or (args.ema_snapshot_every is not None
+                        and train_state.step % args.ema_snapshot_every == 0)
+                )
             ):
                 interval_save_started = time.monotonic()
                 ema_state_dict = _ema_model_state_dict(train_state.model, ema_helper)

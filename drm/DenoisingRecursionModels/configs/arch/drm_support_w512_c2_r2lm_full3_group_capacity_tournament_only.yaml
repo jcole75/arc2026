@@ -1,0 +1,34 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Compact full-rank R²LM: retain the proven two-block compute path, but clone
+# the pretrained second layer into three optional experts.  Exact capacity is
+# applied over puzzle groups, so every expert receives equal exposure while
+# the router learns comparative task/step suitability from tournaments.
+routed_num_experts: 3
+routed_execution_mode: single
+routed_training_strategy: group_capacity_learned
+routed_route_granularity: example
+routed_step_routing: true
+routed_inference_strategy: learned
+
+# H=3 and L=2 produce nine routed calls per optimizer step.  Bootstrap for the
+# first 500 optimizer steps, then preserve a small amount of exploration.
+routed_router_bootstrap_steps: 4500
+routed_router_exploration_prob: 0.05
+routed_router_bias_update_rate: 0.0
+routed_router_balance_weight: 0.001
+routed_router_z_weight: 0.001
+routed_router_supervision_weight: 4.0
+routed_router_gate_gradient: false
+routed_expert_weight_sharing: false
+routed_adapter_rank: 32
+routed_adapter_eval_scale: 1.0
+routed_intermediate_loss_weight: 0.10
+
+# Preserve the pretrained token basis and recurrent computation exactly at
+# conversion time.  Route embeddings initialize at zero and every expert is a
+# clone of dense layer one.
+token_weight_sharing: none
+recurrent_conditioning: false

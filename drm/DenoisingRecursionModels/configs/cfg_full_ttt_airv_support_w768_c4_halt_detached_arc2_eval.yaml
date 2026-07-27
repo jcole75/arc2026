@@ -1,0 +1,14 @@
+defaults:
+  - cfg_full_ttt_airv_support_w768_c4_eval
+  - _self_
+
+arch:
+  halt_loss_backprop_to_backbone: false
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 100, 300]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc2_holdout30: 'arc2_holdout30::'

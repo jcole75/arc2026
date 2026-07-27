@@ -1,0 +1,9 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_halt_detached_arc2_eval
+  - _self_
+
+# Match the successful width-1280 milestone TTT schedule while preserving all
+# width-2048 model, halt-detachment, dataset, and evaluator settings.
+lr: 6e-5
+lr_min_ratio: 0.1
+lr_warmup_steps: 500

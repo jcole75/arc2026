@@ -85,4 +85,26 @@ These commands are not required for Kaggle submissions but are useful for valida
 - **ARC Mega pretraining (training entry point):** `MODEL_CONFIG_MODULES=codet5_660m_arcmega PRETRAINING_EXAMPLES=... python -m src.main`
 - **Scoring utilities:** `make score ...`, `make serve`
 
+## 5. DRM VICReg Kaggle entry point
+
+DRM uses its own native full-weight TTT and AIRV evaluator. The dedicated
+Kaggle script is `notebooks/arc-2026-drm-kaggle.py`; it invokes
+`drm/DenoisingRecursionModels/kaggle_drm_runner.py`, schedules independent
+task cohorts over L4x4, and writes `/kaggle/working/submission.json` after
+every completed cohort. Use `DRM_TASK_GROUP_SIZE=all` for the paper's joint
+task grouping, `auto` for a dynamic queue with two cohort waves per available
+L4, or `1` for per-task TTT. The default TTT auxiliary is support-state VICReg.
+The default `DRM_TTT_BUDGET_MODE=per-task` normalizes the update budget across
+those group sizes; use `per-cohort` only when each chunk should receive the
+full step cap.
+`DRM_TTT_SNAPSHOT_EVERY=0` uses the final EMA checkpoint only; a positive
+optimizer-step interval enables cumulative snapshot AIRV voting.
+
+- **Push command:** `make push-drm-kaggle-kernel`
+- **Checkpoint asset:** `make upload-drm-checkpoint ARGS="--source /path/to/step_N"`
+- **Offline dependencies:** `make build-drm-wheelhouse && make upload-drm-wheelhouse`
+- **Required assets:** `arc2026-solution-code` plus a mounted DRM checkpoint
+  dataset; attach `arc2026-drm-wheelhouse` if the base Kaggle image is missing
+  the small Hydra/DRM dependencies.
+
 These entry points are sufficient for reproducing the Kaggle solution and for extending it with additional training on the `mindware/arc-agi-mega` dataset.

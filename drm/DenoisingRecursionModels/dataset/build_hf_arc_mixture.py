@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import bisect
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 import gzip
 import hashlib
@@ -23,6 +24,11 @@ import time
 from typing import Any, Callable, Iterable, Iterator, Sequence
 
 import numpy as np
+
+try:  # Optional fast path for multi-gigabyte ARC-Mega JSONL shards.
+    import orjson
+except ImportError:  # pragma: no cover - exercised on minimal local installs
+    orjson = None
 
 from dataset.common import PuzzleDatasetMetadata
 
@@ -332,7 +338,7 @@ def _read_parquet_selections(
     try:
         import pyarrow as pa
         import pyarrow.parquet as pq
-        from huggingface_hub import HfFileSystem
+        from huggingface_hub import hf_hub_download
     except ImportError as exc:  # pragma: no cover - integration-only failure
         raise RuntimeError("Install pyarrow and huggingface-hub to sample Parquet") from exc
 
@@ -351,42 +357,45 @@ def _read_parquet_selections(
             (global_index - file_start, global_index, expected_component)
         )
 
-    fs = HfFileSystem()
     output: list[tuple[int, str, dict[str, Any]]] = []
     row_groups_read = 0
     sampled_files: list[str] = []
     for file_index in sorted(by_file):
         item = files[file_index]
-        remote_path = (
-            f"datasets/{source.dataset_name}@{source.revision}/{item['path']}"
+        local_path = hf_hub_download(
+            repo_id=source.dataset_name,
+            filename=item["path"],
+            repo_type="dataset",
+            revision=source.revision,
+            token=os.environ.get("HF_TOKEN")
+            or os.environ.get("HUGGINGFACE_TOKEN"),
         )
-        with fs.open(remote_path, "rb") as handle:
-            parquet = pq.ParquetFile(handle)
-            if parquet.metadata.num_rows != item["rows"]:
-                raise RuntimeError(
-                    f"Parquet row mismatch for {item['path']}: "
-                    f"{parquet.metadata.num_rows} != {item['rows']}"
-                )
-            group_ends: list[int] = []
-            group_running = 0
-            for group_index in range(parquet.num_row_groups):
-                group_running += parquet.metadata.row_group(group_index).num_rows
-                group_ends.append(group_running)
-            by_group: dict[int, list[tuple[int, int, str]]] = {}
-            for local_index, global_index, component in by_file[file_index]:
-                group_index = bisect.bisect_right(group_ends, local_index)
-                group_start = 0 if group_index == 0 else group_ends[group_index - 1]
-                by_group.setdefault(group_index, []).append(
-                    (local_index - group_start, global_index, component)
-                )
-            for group_index in sorted(by_group):
-                records = by_group[group_index]
-                table = parquet.read_row_group(group_index)
-                offsets = pa.array([record[0] for record in records], type=pa.int64())
-                rows = table.take(offsets).to_pylist()
-                for (_, global_index, component), row in zip(records, rows):
-                    output.append((global_index, component, row))
-                row_groups_read += 1
+        parquet = pq.ParquetFile(local_path)
+        if parquet.metadata.num_rows != item["rows"]:
+            raise RuntimeError(
+                f"Parquet row mismatch for {item['path']}: "
+                f"{parquet.metadata.num_rows} != {item['rows']}"
+            )
+        group_ends: list[int] = []
+        group_running = 0
+        for group_index in range(parquet.num_row_groups):
+            group_running += parquet.metadata.row_group(group_index).num_rows
+            group_ends.append(group_running)
+        by_group: dict[int, list[tuple[int, int, str]]] = {}
+        for local_index, global_index, component in by_file[file_index]:
+            group_index = bisect.bisect_right(group_ends, local_index)
+            group_start = 0 if group_index == 0 else group_ends[group_index - 1]
+            by_group.setdefault(group_index, []).append(
+                (local_index - group_start, global_index, component)
+            )
+        for group_index in sorted(by_group):
+            records = by_group[group_index]
+            table = parquet.read_row_group(group_index)
+            offsets = pa.array([record[0] for record in records], type=pa.int64())
+            rows = table.take(offsets).to_pylist()
+            for (_, global_index, component), row in zip(records, rows):
+                output.append((global_index, component, row))
+            row_groups_read += 1
         sampled_files.append(item["path"])
         print(
             f"[{source.name}] read {len(by_file[file_index]):,} selected rows "
@@ -535,7 +544,7 @@ def _collect_mega_source_families(
     min_examples: int,
 ) -> tuple[list[tuple[str, list[tuple[np.ndarray, np.ndarray]]]], dict[str, Any]]:
     try:
-        from huggingface_hub import HfFileSystem
+        from huggingface_hub import hf_hub_download
     except ImportError as exc:  # pragma: no cover - integration-only failure
         raise RuntimeError("Install huggingface-hub to sample ARC-Mega") from exc
 
@@ -562,10 +571,76 @@ def _collect_mega_source_families(
         item["name"]: quota for item, quota in zip(allocation_order, quotas)
     }
 
-    fs = HfFileSystem()
+    token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")
+    selected_files = [
+        item for item in files if int(quota_by_name[item["name"]]) > 0
+    ]
+    download_workers = max(1, int(os.environ.get("DRM_HF_DOWNLOAD_WORKERS", "8")))
+
+    def download_shard(item: dict[str, Any]) -> tuple[str, str]:
+        filename = f"data/train/arc_json/{item['name']}.jsonl.gz"
+        return item["name"], hf_hub_download(
+            repo_id=source.dataset_name,
+            filename=filename,
+            repo_type="dataset",
+            revision=source.revision,
+            token=token,
+        )
+
+    local_paths: dict[str, str] = {}
+    with ThreadPoolExecutor(max_workers=download_workers) as executor:
+        futures = {
+            executor.submit(download_shard, item): item for item in selected_files
+        }
+        completed = 0
+        for future in as_completed(futures):
+            name, local_path = future.result()
+            local_paths[name] = local_path
+            completed += 1
+            if completed == 1 or completed % 10 == 0 or completed == len(futures):
+                print(
+                    f"[{source.name}] cached {completed:,}/{len(futures):,} "
+                    f"pinned gzip shards with {download_workers} workers",
+                    flush=True,
+                )
+
     parser = ROW_PARSERS[source.row_parser]
-    all_families: list[tuple[str, list[tuple[np.ndarray, np.ndarray]]]] = []
     all_seen_ids: set[str] = set()
+
+    def parse_shard(
+        item: dict[str, Any]
+    ) -> tuple[
+        list[tuple[str, list[tuple[np.ndarray, np.ndarray]]]], int, int, int
+    ]:
+        quota = int(quota_by_name[item["name"]])
+        selected: list[tuple[str, list[tuple[np.ndarray, np.ndarray]]]] = []
+        valid_seen = 0
+        shard_scanned = 0
+        shard_skipped = 0
+        with gzip.open(local_paths[item["name"]], mode="rb") as handle:
+            for row_index, line in enumerate(handle):
+                if len(selected) >= quota:
+                    break
+                shard_scanned += 1
+                try:
+                    row = orjson.loads(line) if orjson is not None else json.loads(line)
+                except (TypeError, ValueError):
+                    shard_skipped += 1
+                    continue
+                pairs = parser(row)
+                if len(pairs) < min_examples:
+                    shard_skipped += 1
+                    continue
+                identifier = _row_identifier(source, row, row_index)
+                if identifier in all_seen_ids:
+                    shard_skipped += 1
+                    continue
+                all_seen_ids.add(identifier)
+                valid_seen += 1
+                selected.append((identifier, pairs))
+        return selected, valid_seen, shard_scanned, shard_skipped
+
+    all_families: list[tuple[str, list[tuple[np.ndarray, np.ndarray]]]] = []
     per_shard: list[dict[str, Any]] = []
     total_scanned = 0
     total_skipped = 0
@@ -573,40 +648,11 @@ def _collect_mega_source_families(
         quota = int(quota_by_name[item["name"]])
         if quota == 0:
             continue
-        selected: list[tuple[str, list[tuple[np.ndarray, np.ndarray]]]] = []
-        valid_seen = 0
-        shard_scanned = 0
-        shard_skipped = 0
-        remote_path = (
-            f"datasets/{source.dataset_name}@{source.revision}/data/train/arc_json/"
-            f"{item['name']}.jsonl.gz"
-        )
-        with fs.open(remote_path, "rb") as raw_handle:
-            with gzip.GzipFile(fileobj=raw_handle, mode="rb") as handle:
-                for row_index, line in enumerate(handle):
-                    if len(selected) >= quota:
-                        break
-                    shard_scanned += 1
-                    try:
-                        row = json.loads(line)
-                    except (TypeError, ValueError):
-                        shard_skipped += 1
-                        continue
-                    pairs = parser(row)
-                    if len(pairs) < min_examples:
-                        shard_skipped += 1
-                        continue
-                    identifier = _row_identifier(source, row, row_index)
-                    if identifier in all_seen_ids:
-                        shard_skipped += 1
-                        continue
-                    all_seen_ids.add(identifier)
-                    family = (identifier, pairs)
-                    valid_seen += 1
-                    selected.append(family)
+        selected, valid_seen, shard_scanned, shard_skipped = parse_shard(item)
         if len(selected) != quota:
             raise RuntimeError(
-                f"ARC-Mega {item['name']} retained {len(selected)} / {quota} families"
+                f"ARC-Mega {item['name']} retained {len(selected)} / "
+                f"{quota} families"
             )
         all_families.extend(selected)
         total_scanned += shard_scanned
@@ -960,10 +1006,16 @@ def validate_built_dataset(
             raise AssertionError(f"{item['name']} has no sampled-shard provenance")
         if sum((sampling.get("component_counts") or {}).values()) != item["families"]:
             raise AssertionError(f"{item['name']} component counts are not exact")
-        if sampling.get("strategy") in {"component_parquet", "mega_shuffled_gzip_prefix"} and (
-            sampling.get("component_counts") != sampling.get("component_quotas")
-        ):
-            raise AssertionError(f"{item['name']} component quotas were not preserved")
+        if sampling.get("strategy") in {"component_parquet", "mega_shuffled_gzip_prefix"}:
+            positive_quotas = {
+                name: int(count)
+                for name, count in (sampling.get("component_quotas") or {}).items()
+                if int(count) > 0
+            }
+            if sampling.get("component_counts") != positive_quotas:
+                raise AssertionError(
+                    f"{item['name']} component quotas were not preserved"
+                )
         files_available = sampling.get("files_available")
         if (
             isinstance(files_available, int)
@@ -996,13 +1048,29 @@ def build_mixture(
     *,
     total_families: int,
     sources: Sequence[SourceSpec] = DEFAULT_SOURCES,
+    source_family_counts: dict[str, int] | None = None,
     seed: int = 42,
     shuffle_buffer: int = 8192,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    counts = allocate_weighted_counts(
-        total_families, [source.weight for source in sources]
-    )
+    if source_family_counts is None:
+        counts = allocate_weighted_counts(
+            total_families, [source.weight for source in sources]
+        )
+    else:
+        unknown = set(source_family_counts) - {source.name for source in sources}
+        if unknown:
+            raise ValueError(f"unknown source family counts: {sorted(unknown)}")
+        counts = [int(source_family_counts.get(source.name, 0)) for source in sources]
+        if any(count < 0 for count in counts):
+            raise ValueError("source family counts must be non-negative")
+        total_families = sum(counts)
+        if total_families <= 0:
+            raise ValueError("explicit source family counts must sum to > 0")
+        sources = tuple(
+            source for source, count in zip(sources, counts) if count > 0
+        )
+        counts = [count for count in counts if count > 0]
     expected_counts = {
         source.name: count for source, count in zip(sources, counts)
     }
@@ -1056,6 +1124,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--total-families", type=int, default=50_000)
+    parser.add_argument(
+        "--source-count",
+        action="append",
+        default=[],
+        metavar="NAME=COUNT",
+        help=(
+            "Build explicit independent source pools instead of allocating "
+            "--total-families by mixture weight. May be repeated."
+        ),
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--shuffle-buffer", type=int, default=8192)
     parser.add_argument("--overwrite", action="store_true")
@@ -1064,9 +1142,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
+    source_family_counts: dict[str, int] | None = None
+    if args.source_count:
+        source_family_counts = {}
+        for item in args.source_count:
+            name, separator, raw_count = item.partition("=")
+            if not separator or not name:
+                raise ValueError(f"invalid --source-count value: {item!r}")
+            if name in source_family_counts:
+                raise ValueError(f"duplicate --source-count source: {name}")
+            source_family_counts[name] = int(raw_count.replace("_", ""))
     manifest = build_mixture(
         args.output_dir.expanduser().resolve(),
         total_families=args.total_families,
+        source_family_counts=source_family_counts,
         seed=args.seed,
         shuffle_buffer=args.shuffle_buffer,
         overwrite=args.overwrite,

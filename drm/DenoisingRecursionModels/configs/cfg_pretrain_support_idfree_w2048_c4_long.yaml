@@ -1,0 +1,8 @@
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_long
+  - override arch: drm_support_w2048_c4
+  - _self_
+
+# The queued launcher probes the exact GH200 and overrides this with the
+# fastest safe measured batch before step zero.
+global_batch_size: 80

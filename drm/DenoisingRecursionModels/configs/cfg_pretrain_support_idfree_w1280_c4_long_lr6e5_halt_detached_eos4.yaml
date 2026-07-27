@@ -1,0 +1,8 @@
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_long_lr6e5_halt_detached
+  - _self_
+
+# Selected by the boundary/grid-size objective screen.
+arch:
+  eos_loss_weight: 4.0
+  pad_loss_weight: 0.0

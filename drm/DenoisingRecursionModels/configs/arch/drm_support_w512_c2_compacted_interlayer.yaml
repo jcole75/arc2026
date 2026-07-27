@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Exact dense deployment target for one selected full-rank R²LM expert.  The
+# single learned vector between the two dense layers preserves that expert's
+# former route embedding without retaining a router or unused expert bank.
+recurrent_interlayer_bias: true

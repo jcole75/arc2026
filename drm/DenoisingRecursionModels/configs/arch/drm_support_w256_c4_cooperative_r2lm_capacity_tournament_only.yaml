@@ -1,0 +1,10 @@
+defaults:
+  - drm_support_w256_c4_cooperative_r2lm_capacity_learned
+  - _self_
+
+# Exact capacity already supplies every adapter with equal representation
+# training. Train route choice only from counterfactual marginal-loss labels;
+# the previous straight-through main-loss gain can reinforce arbitrary early
+# argmax preferences even when executed utilization is balanced.
+routed_router_gate_gradient: false
+routed_router_supervision_weight: 4.0

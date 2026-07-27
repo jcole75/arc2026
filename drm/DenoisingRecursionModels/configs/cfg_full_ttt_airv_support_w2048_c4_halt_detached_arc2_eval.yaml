@@ -1,0 +1,21 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_eval
+  - _self_
+
+# Width-2048 uses the empirically safe 3e-5 ceiling for its fresh TTT stage.
+# The shortened 5k milestone protocol uses a 10%-of-run warmup and cosine
+# decay to 10% of that peak.
+lr: 3e-5
+lr_min_ratio: 0.1
+lr_warmup_steps: 500
+
+arch:
+  halt_loss_backprop_to_backbone: false
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 100, 300]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc2_holdout30: 'arc2_holdout30::'

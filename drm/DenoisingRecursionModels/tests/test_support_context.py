@@ -1,10 +1,19 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import torch
 
+from dataset.common import PuzzleDatasetMetadata
 from models.recursive_reasoning.rm import SupportSetEncoder
-from puzzle_dataset import PuzzleDataset, PuzzleDatasetConfig
+from puzzle_dataset import (
+    PuzzleDataset,
+    PuzzleDatasetConfig,
+    _CyclingGroupSampler,
+    allocate_weighted_batch_sizes,
+)
 
 
 def _dataset_shell(max_examples: int = 3) -> PuzzleDataset:
@@ -21,6 +30,88 @@ def _dataset_shell(max_examples: int = 3) -> PuzzleDataset:
         support_max_examples=max_examples,
     )
     return dataset
+
+
+def test_weighted_batch_allocation_preserves_family_mixture_in_expectation() -> None:
+    counts = allocate_weighted_batch_sizes(
+        128,
+        [0.80, 0.15, 0.05],
+        [5.532, 4.846, 4.235],
+    )
+    assert counts == [106, 17, 5]
+    assert sum(counts) == 128
+
+
+def test_cycling_group_sampler_covers_pool_before_repeating() -> None:
+    rng = np.random.Generator(np.random.Philox(seed=7))
+    sampler = _CyclingGroupSampler(rng, group_count=4)
+    puzzle_indices = np.arange(5, dtype=np.int32)
+    group_indices = np.arange(5, dtype=np.int32)
+
+    _examples, puzzles = sampler.sample_examples(
+        puzzle_indices, group_indices, count=8
+    )
+
+    assert set(puzzles[:4].tolist()) == {0, 1, 2, 3}
+    assert set(puzzles[4:].tolist()) == {0, 1, 2, 3}
+
+
+def _write_weighted_pool(path: Path, value: int) -> None:
+    train = path / "train"
+    train.mkdir(parents=True)
+    inputs = np.full((4, 900), value, dtype=np.uint8)
+    labels = np.full((4, 900), value + 1, dtype=np.uint8)
+    np.save(train / "all__inputs.npy", inputs)
+    np.save(train / "all__labels.npy", labels)
+    np.save(train / "all__puzzle_identifiers.npy", np.array([1, 2], np.int32))
+    np.save(train / "all__puzzle_indices.npy", np.array([0, 2, 4], np.int32))
+    np.save(train / "all__group_indices.npy", np.array([0, 1, 2], np.int32))
+    metadata = PuzzleDatasetMetadata(
+        pad_id=0,
+        ignore_label_id=0,
+        blank_identifier_id=0,
+        vocab_size=13,
+        seq_len=900,
+        mask_token_id=12,
+        num_puzzle_identifiers=3,
+        total_groups=2,
+        mean_puzzle_examples=2.0,
+        total_puzzles=2,
+        sets=["all"],
+    )
+    (train / "dataset.json").write_text(
+        json.dumps(metadata.model_dump()), encoding="utf-8"
+    )
+
+
+def test_weighted_multi_pool_batch_mixes_sources_and_offsets_identifiers(
+    tmp_path: Path,
+) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    _write_weighted_pool(first, 2)
+    _write_weighted_pool(second, 4)
+    dataset = PuzzleDataset(
+        PuzzleDatasetConfig(
+            seed=11,
+            dataset_paths=[str(first), str(second)],
+            data_sampling_weights=[0.5, 0.5],
+            global_batch_size=6,
+            test_set_mode=False,
+            epochs_per_iter=1,
+            rank=0,
+            num_replicas=1,
+        )
+    )
+
+    _set_name, batch, effective_batch = next(iter(dataset))
+
+    assert effective_batch == 6
+    assert dataset.metadata.num_puzzle_identifiers == 5
+    identifiers = batch["puzzle_identifiers"].numpy()
+    assert np.count_nonzero(identifiers <= 2) == 3
+    assert np.count_nonzero(identifiers >= 3) == 3
+    assert set(batch["inputs"][:, 0].tolist()) == {2, 4}
 
 
 def test_train_support_context_is_leave_one_out_and_task_local() -> None:

@@ -24,9 +24,12 @@ from models.drm_rl import (
     arc_verifier_reward,
     core_logits,
     group_relative_advantages,
+    generalized_view_advantages,
     repeat_batch,
     sample_actions,
 )
+from models.losses import IGNORE_LABEL_ID
+from puzzle_dataset import augment_arc_batch
 from models.recursive_reasoning.rm import ACTLoopState, RecurrentState
 from pretrain import (
     PretrainConfig,
@@ -77,6 +80,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--steps", type=int, default=1_000)
     parser.add_argument("--prompt-batch-size", type=int, default=4)
     parser.add_argument("--group-size", type=int, default=6)
+    parser.add_argument("--augmentation-views", type=int, default=1)
+    parser.add_argument("--generalization-minimum-weight", type=float, default=0.5)
+    parser.add_argument("--generalization-consistency-weight", type=float, default=0.25)
+    parser.add_argument("--generalization-advantage-coef", type=float, default=1.0)
     parser.add_argument("--learning-rate", type=float, default=1e-6)
     parser.add_argument("--sft-coef", type=float, default=0.25)
     parser.add_argument("--position-coef", type=float, default=1.0)
@@ -133,10 +140,19 @@ def _load_config(args: argparse.Namespace) -> PretrainConfig:
             "evaluators": [],
         }
     )
+    if args.augmentation_views > 1:
+        # The explicit coupled-view builder below owns augmentation in the
+        # generalized protocol; avoid silently applying an extra transform
+        # before the views branch.
+        raw["augment_train"] = False
     if args.data_path:
         data_path = str(Path(args.data_path).resolve())
         raw["data_paths"] = [data_path]
         raw["data_paths_test"] = [data_path]
+        # A source pretraining config may describe a weighted multi-corpus
+        # mixture. Once --data-path replaces that mixture with one post-
+        # training corpus, the old weights are invalid.
+        raw["data_sampling_weights"] = None
     return PretrainConfig(**raw)
 
 
@@ -152,6 +168,69 @@ def _base_model(wrapped_model: nn.Module) -> nn.Module:
 
 def _to_device(batch: Dict[str, torch.Tensor]) -> Dict[str, torch.Tensor]:
     return {key: value.cuda(non_blocking=True) for key, value in batch.items()}
+
+
+def _augment_prompt_views(
+    batch: Dict[str, torch.Tensor],
+    *,
+    views: int,
+    rng: np.random.Generator,
+) -> Dict[str, torch.Tensor]:
+    """Create prompt-major task-consistent D4/color/translation views."""
+    if views == 1:
+        return batch
+    if views < 1:
+        raise ValueError("augmentation views must be positive")
+    rows: Dict[str, list[torch.Tensor]] = {key: [] for key in batch}
+    batch_size = int(batch["inputs"].shape[0])
+    for row_index in range(batch_size):
+        for _ in range(views):
+            transformed = {
+                key: value[row_index].clone()
+                for key, value in batch.items()
+            }
+            query_input = transformed["inputs"].numpy().astype(np.uint8, copy=False)
+            query_label = transformed["labels"].numpy().copy()
+            query_label[query_label == IGNORE_LABEL_ID] = 0
+            inputs = [query_input]
+            labels = [query_label.astype(np.uint8, copy=False)]
+            support_count = 0
+            if "support_mask" in transformed:
+                support_count = int(transformed["support_mask"].bool().sum().item())
+                for support_index in range(support_count):
+                    inputs.append(
+                        transformed["support_inputs"][support_index]
+                        .numpy().astype(np.uint8, copy=False)
+                    )
+                    labels.append(
+                        transformed["support_labels"][support_index]
+                        .numpy().astype(np.uint8, copy=False)
+                    )
+            augmented_inputs, augmented_labels = augment_arc_batch(
+                np.stack(inputs),
+                np.stack(labels),
+                np.zeros(len(inputs), dtype=np.int32),
+                rng,
+                dihedral=True,
+                color=True,
+                translate=True,
+            )
+            transformed["inputs"] = torch.from_numpy(
+                augmented_inputs[0].astype(np.int32)
+            )
+            query_augmented_labels = augmented_labels[0].astype(np.int32)
+            query_augmented_labels[query_augmented_labels == 0] = IGNORE_LABEL_ID
+            transformed["labels"] = torch.from_numpy(query_augmented_labels)
+            if support_count:
+                transformed["support_inputs"][:support_count] = torch.from_numpy(
+                    augmented_inputs[1:].astype(np.int32)
+                )
+                transformed["support_labels"][:support_count] = torch.from_numpy(
+                    augmented_labels[1:].astype(np.int32)
+                )
+            for key, value in transformed.items():
+                rows[key].append(value)
+    return {key: torch.stack(values) for key, values in rows.items()}
 
 
 def _boundary_indices(num_steps: int, requested: int) -> set[int]:
@@ -300,6 +379,11 @@ def collect_rollout_result(
     position_temperature: float,
     gradient_boundaries: int,
     generator: torch.Generator,
+    prompt_count: int,
+    augmentation_views: int,
+    generalization_minimum_weight: float,
+    generalization_consistency_weight: float,
+    generalization_advantage_coef: float,
 ) -> tuple[Dict[str, torch.Tensor], RolloutResult]:
     (
         rollout_batch,
@@ -321,10 +405,22 @@ def collect_rollout_result(
         predictions,
         rollout_batch["labels"],
     )
-    advantages, active_groups = group_relative_advantages(
-        rewards,
-        group_size=group_size,
-    )
+    if augmentation_views > 1:
+        advantages, active_groups, generalization_metrics = generalized_view_advantages(
+            rewards,
+            prompt_count=prompt_count,
+            augmentation_views=augmentation_views,
+            group_size=group_size,
+            minimum_weight=generalization_minimum_weight,
+            consistency_weight=generalization_consistency_weight,
+            generalization_coef=generalization_advantage_coef,
+        )
+        reward_metrics.update(generalization_metrics)
+    else:
+        advantages, active_groups = group_relative_advantages(
+            rewards,
+            group_size=group_size,
+        )
     return rollout_batch, RolloutResult(
         records=records,
         predictions=predictions,
@@ -459,6 +555,10 @@ def _write_run_metadata(
         "load_checkpoint": args.load_checkpoint,
         "data_path": args.data_path,
         "group_size": args.group_size,
+        "augmentation_views": args.augmentation_views,
+        "generalization_minimum_weight": args.generalization_minimum_weight,
+        "generalization_consistency_weight": args.generalization_consistency_weight,
+        "generalization_advantage_coef": args.generalization_advantage_coef,
         "prompt_batch_size": args.prompt_batch_size,
         "token_temperature": args.token_temperature,
         "position_temperature": args.position_temperature,
@@ -479,6 +579,8 @@ def main() -> int:
     args = parse_args()
     if args.steps <= 0 or args.prompt_batch_size <= 0 or args.group_size <= 1:
         raise ValueError("steps and prompt batch size must be positive; group size > 1")
+    if args.augmentation_views <= 0:
+        raise ValueError("augmentation views must be positive")
     if args.checkpoint_interval <= 0 or args.checkpoint_keep <= 0:
         raise ValueError("checkpoint interval and keep count must be positive")
     if args.disable_compile:
@@ -520,6 +622,7 @@ def main() -> int:
     )
     generator = torch.Generator(device="cuda")
     generator.manual_seed(args.seed + 1_000_003)
+    view_rng = np.random.Generator(np.random.Philox(args.seed + 2_000_003))
     stream = _batch_stream(train_loader)
     started = time.monotonic()
 
@@ -530,6 +633,12 @@ def main() -> int:
     )
     for step in range(1, args.steps + 1):
         set_name, cpu_batch, effective_batch = next(stream)
+        prompt_count = int(cpu_batch["inputs"].shape[0])
+        cpu_batch = _augment_prompt_views(
+            cpu_batch,
+            views=args.augmentation_views,
+            rng=view_rng,
+        )
         prompt_batch = _to_device(cpu_batch)
         for optimizer in train_state.optimizers:
             optimizer.zero_grad(set_to_none=True)
@@ -542,6 +651,11 @@ def main() -> int:
             position_temperature=args.position_temperature,
             gradient_boundaries=args.gradient_boundaries,
             generator=generator,
+            prompt_count=prompt_count,
+            augmentation_views=args.augmentation_views,
+            generalization_minimum_weight=args.generalization_minimum_weight,
+            generalization_consistency_weight=args.generalization_consistency_weight,
+            generalization_advantage_coef=args.generalization_advantage_coef,
         )
         policy_metrics = _policy_backward(
             train_state.model,
@@ -587,6 +701,7 @@ def main() -> int:
                 torch.unique(result.predictions, dim=0).shape[0]
                 / result.predictions.shape[0]
             ),
+            "rl/augmentation_views": args.augmentation_views,
             "train/grad_norm": float(grad_norm),
             "train/steps_per_second": step / max(elapsed, 1e-6),
             "train/effective_prompt_batch": effective_batch,
@@ -594,6 +709,14 @@ def main() -> int:
             **{f"rl/{key}": value for key, value in policy_metrics.items()},
             **{f"train/{key}": value for key, value in sft_metrics.items()},
         }
+        for key in (
+            "bundle_reward",
+            "mean_view_reward",
+            "minimum_view_reward",
+            "view_consistency",
+        ):
+            if key in result.reward_metrics:
+                metrics[f"rl/{key}"] = float(result.reward_metrics[key].mean())
         wandb.log(metrics, step=step)
         if step == 1 or step % 10 == 0:
             print(

@@ -1,0 +1,9 @@
+defaults:
+  - cfg_local_arc1_easy_support_w256_cooperative_r2lm_capacity_learned_eval
+  - _self_
+
+# Absolute LM-loss differences between freshly split routes are initially
+# tiny, making the previous temperature-softmax target effectively uniform.
+# A smoothed argmin target is scale invariant while retaining 10% uncertainty.
+routed_tournament_target_mode: winner_smoothed
+routed_tournament_label_smoothing: 0.10

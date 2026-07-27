@@ -1,5 +1,6 @@
 import math
 
+import pytest
 import torch
 
 from models.drm_rl import (
@@ -7,6 +8,7 @@ from models.drm_rl import (
     arc_verifier_reward,
     core_logits,
     group_relative_advantages,
+    generalized_view_advantages,
     plackett_luce_log_prob,
     repeat_batch,
     sample_actions,
@@ -72,3 +74,25 @@ def test_group_relative_advantages_zero_constant_groups() -> None:
     assert active.tolist() == [True, False]
     assert torch.allclose(advantages[:3].mean(), torch.tensor(0.0), atol=1e-6)
     assert advantages[3:].tolist() == [0.0, 0.0, 0.0]
+
+
+def test_generalized_view_advantages_couple_matching_candidates() -> None:
+    # Two views agree that candidate 0 generalizes and candidate 1 fails.
+    rewards = torch.tensor([3.0, 0.0, 2.0, 0.0])
+    advantages, active, metrics = generalized_view_advantages(
+        rewards,
+        prompt_count=1,
+        augmentation_views=2,
+        group_size=2,
+    )
+    shaped = advantages.reshape(1, 2, 2)
+    assert (shaped[:, :, 0] > shaped[:, :, 1]).all()
+    assert active.tolist() == [[True, True]]
+    assert metrics["minimum_view_reward"].tolist() == [[2.0, 0.0]]
+
+
+def test_generalized_view_advantages_reject_bad_layout() -> None:
+    with pytest.raises(ValueError):
+        generalized_view_advantages(
+            torch.ones(3), prompt_count=1, augmentation_views=2, group_size=2
+        )

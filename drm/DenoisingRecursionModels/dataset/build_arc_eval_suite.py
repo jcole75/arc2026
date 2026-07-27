@@ -54,8 +54,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arc2-challenges", type=Path, required=True)
     parser.add_argument("--arc2-solutions", type=Path, required=True)
-    parser.add_argument("--arc15-challenges", type=Path, required=True)
-    parser.add_argument("--arc15-solutions", type=Path, required=True)
+    parser.add_argument("--arc15-challenges", type=Path)
+    parser.add_argument("--arc15-solutions", type=Path)
+    parser.add_argument(
+        "--arc2-only",
+        action="store_true",
+        help="Build only the ARC-AGI-2 holdout group and omit ARC-1.5.",
+    )
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=20260714)
     parser.add_argument(
@@ -73,18 +78,33 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    if not args.arc2_only and (
+        args.arc15_challenges is None or args.arc15_solutions is None
+    ):
+        raise ValueError(
+            "--arc15-challenges and --arc15-solutions are required unless "
+            "--arc2-only is set"
+        )
     source_paths = {
         "arc2_challenges": args.arc2_challenges.resolve(),
         "arc2_solutions": args.arc2_solutions.resolve(),
-        "arc15_challenges": args.arc15_challenges.resolve(),
-        "arc15_solutions": args.arc15_solutions.resolve(),
     }
+    if not args.arc2_only:
+        source_paths.update(
+            {
+                "arc15_challenges": args.arc15_challenges.resolve(),
+                "arc15_solutions": args.arc15_solutions.resolve(),
+            }
+        )
     arc2_challenges = _read_json(source_paths["arc2_challenges"])
     arc2_solutions = _read_json(source_paths["arc2_solutions"])
-    arc15_challenges = _read_json(source_paths["arc15_challenges"])
-    arc15_solutions = _read_json(source_paths["arc15_solutions"])
     _validate_pair(arc2_challenges, arc2_solutions, "arc2_holdout30")
-    _validate_pair(arc15_challenges, arc15_solutions, "arc15_hard100")
+    arc15_challenges: dict[str, Any] = {}
+    arc15_solutions: dict[str, Any] = {}
+    if not args.arc2_only:
+        arc15_challenges = _read_json(source_paths["arc15_challenges"])
+        arc15_solutions = _read_json(source_paths["arc15_solutions"])
+        _validate_pair(arc15_challenges, arc15_solutions, "arc15_hard100")
 
     combined_challenges = {
         **_prefix_tasks(arc2_challenges, "arc2_holdout30"),
@@ -115,22 +135,29 @@ def main() -> int:
         )
     )
 
+    task_groups = {
+        "arc2_holdout30": {
+            "tasks": len(arc2_challenges),
+            "support_pairs": sum(len(task["train"]) for task in arc2_challenges.values()),
+            "query_outputs": sum(len(task["test"]) for task in arc2_challenges.values()),
+        },
+    }
+    if not args.arc2_only:
+        task_groups["arc15_hard100"] = {
+            "tasks": len(arc15_challenges),
+            "support_pairs": sum(len(task["train"]) for task in arc15_challenges.values()),
+            "query_outputs": sum(len(task["test"]) for task in arc15_challenges.values()),
+        }
+
     manifest = {
-        "version": "drm-arc-checkpoint-eval-suite-v1",
+        "version": (
+            "drm-arc2-checkpoint-eval-suite-v1"
+            if args.arc2_only
+            else "drm-arc-checkpoint-eval-suite-v1"
+        ),
         "seed": args.seed,
         "num_aug": args.num_aug,
-        "task_groups": {
-            "arc2_holdout30": {
-                "tasks": len(arc2_challenges),
-                "support_pairs": sum(len(task["train"]) for task in arc2_challenges.values()),
-                "query_outputs": sum(len(task["test"]) for task in arc2_challenges.values()),
-            },
-            "arc15_hard100": {
-                "tasks": len(arc15_challenges),
-                "support_pairs": sum(len(task["train"]) for task in arc15_challenges.values()),
-                "query_outputs": sum(len(task["test"]) for task in arc15_challenges.values()),
-            },
-        },
+        "task_groups": task_groups,
         "sources": {
             name: {"path": str(path), "sha256": _sha256(path)}
             for name, path in source_paths.items()

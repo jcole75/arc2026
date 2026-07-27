@@ -20,6 +20,11 @@ import coolname
 import hydra
 import pydantic
 from omegaconf import DictConfig
+try:
+    from adam_atan2 import AdamATan2
+except (ImportError, OSError):
+    from models.adam_atan2_fallback import AdamATan2Fallback as AdamATan2
+from scipy.optimize import linear_sum_assignment
 
 from puzzle_dataset import PuzzleDataset, PuzzleDatasetConfig, PuzzleDatasetMetadata
 from drm_optimizers import make_dense_optimizer
@@ -35,6 +40,7 @@ from models.support_auxiliary import (
     supervised_contrastive_support_loss,
     vicreg_support_loss,
 )
+from models.losses import routed_layer_supervision
 
 
 class _FallbackDDPMScheduler:
@@ -101,6 +107,8 @@ class PretrainConfig(pydantic.BaseModel):
     # Data
     data_paths: List[str]
     data_paths_test: List[str] = []
+    data_sampling_weights: Optional[List[float]] = None
+    data_seed_offset: int = 0
     # Evaluators
     evaluators: List[EvaluatorConfig] = []
 
@@ -126,6 +134,7 @@ class PretrainConfig(pydantic.BaseModel):
     # Names
     project_name: Optional[str] = None
     run_name: Optional[str] = None
+    wandb_log_interval_steps: int = 1
     load_checkpoint: Optional[str] = None
     # True resumes an interrupted run, including its step and optimizer state.
     # False is a fresh fine-tuning stage: load weights (and resize/mean-init the
@@ -133,6 +142,9 @@ class PretrainConfig(pydantic.BaseModel):
     resume_checkpoint_state: bool = True
     checkpoint_path: Optional[str] = None
     max_steps: Optional[int] = None
+    # End this invocation at an intermediate resumable milestone while keeping
+    # the optimizer/LR schedule defined by max_steps.
+    stop_after_steps: Optional[int] = None
     checkpoint_interval_steps: Optional[int] = None
     checkpoint_keep: int = 4
     save_optimizer_state: bool = True
@@ -144,6 +156,10 @@ class PretrainConfig(pydantic.BaseModel):
     min_eval_interval: Optional[int] = 0 # when to start eval
     eval_save_outputs: List[str] = []
     eval_trajectory_mode: str = "off"
+    # Diagnostic-only support ablations for checkpoint evaluation. ``none``
+    # preserves tensor shapes but forces the learned no-support vector;
+    # ``shuffle`` assigns each real query another query's complete support set.
+    eval_support_mode: str = "normal"
     # Keep checkpoint comparisons on the same stochastic DRM inference path.
     # When unset, preserve the historical step-dependent seed.
     eval_seed: Optional[int] = None
@@ -160,6 +176,7 @@ class PretrainConfig(pydantic.BaseModel):
     support_aux_loss: str = "none"
     support_aux_weight: float = 0.0
     support_aux_warmup_steps: int = 0
+    support_aux_start_step: int = 0
     support_aux_temperature: float = 0.1
     support_aux_variance_weight: float = 1.0
     support_aux_covariance_weight: float = 0.01
@@ -168,6 +185,13 @@ class PretrainConfig(pydantic.BaseModel):
     routed_tournament_warmup_steps: int = 0
     routed_tournament_batch_size: int = 8
     routed_tournament_temperature: float = 0.25
+    routed_tournament_target_mode: str = "softmax"
+    routed_tournament_label_smoothing: float = 0.1
+    routed_tournament_margin_weighting: bool = False
+    # Cheap head-only optimizer repeats on detached router inputs from a
+    # tournament-labelled forward. This improves selector sample efficiency
+    # without re-running the transformer or changing inference compute.
+    routed_router_replay_steps: int = 0
     change_map_aux_weight: float = 0.0
     change_map_aux_warmup_steps: int = 0
     basic_structure_aux_weight: float = 0.0
@@ -207,6 +231,8 @@ def create_dataloader(config: PretrainConfig, split: str, rank: int, world_size:
         support_max_examples=config.support_max_examples,
         support_aux_views=(config.support_aux_loss != "none" and split == "train"),
         support_aux_max_examples=config.support_aux_max_examples,
+        data_sampling_weights=config.data_sampling_weights,
+        data_seed_offset=config.data_seed_offset,
         rank=rank,
         num_replicas=world_size,
         **kwargs
@@ -785,9 +811,209 @@ def _resize_puzzle_embedding_if_needed(state_dict: dict, model: nn.Module) -> No
                 state_dict[key] = resized.contiguous()
 
 
+def _upgrade_dense_checkpoint_to_routed(state_dict: dict, model: nn.Module) -> dict:
+    """Initialize a two-block routed model from an ordinary two-layer block.
+
+    The anchor receives dense layer zero and every optional expert receives an
+    identical copy of dense layer one. Route-only tensors retain their target
+    model initialization, so both a shared-expert adapter bank and a
+    full-expert bank preserve the pretrained function before route
+    specialization begins.
+    """
+    model_state = model.state_dict()
+    anchor_marker = ".core.recurrent_block.anchor."
+    target_anchor_key = next(
+        (key for key in model_state if anchor_marker in key),
+        None,
+    )
+    if target_anchor_key is None:
+        return state_dict
+    target_prefix = target_anchor_key.split(anchor_marker, 1)[0]
+    core_prefix = f"{target_prefix}.core."
+    block_prefix = f"{core_prefix}recurrent_block."
+    dense_prefix = f"{block_prefix}layers."
+    if not any(key.startswith(f"{dense_prefix}0.") for key in state_dict):
+        return state_dict
+    if not any(key.startswith(f"{dense_prefix}1.") for key in state_dict):
+        raise ValueError("dense-to-routed conversion requires exactly two source layers")
+
+    upgraded = {
+        key: value
+        for key, value in state_dict.items()
+        if not key.startswith(dense_prefix)
+    }
+    mapped = 0
+    for key, value in state_dict.items():
+        if key.startswith(f"{dense_prefix}0."):
+            suffix = key[len(f"{dense_prefix}0."):]
+            upgraded[f"{block_prefix}anchor.{suffix}"] = value
+            mapped += 1
+        elif key.startswith(f"{dense_prefix}1."):
+            suffix = key[len(f"{dense_prefix}1."):]
+            expert_keys = [
+                target_key
+                for target_key in model_state
+                if target_key.startswith(f"{block_prefix}experts.")
+                and target_key.endswith(f".{suffix}")
+            ]
+            if not expert_keys:
+                raise ValueError(
+                    f"routed target has no optional expert parameter for {suffix}"
+                )
+            for expert_key in expert_keys:
+                upgraded[expert_key] = value.clone()
+                mapped += 1
+
+    route_only_prefixes = (
+        f"{block_prefix}route_embeddings",
+        f"{block_prefix}adapters.",
+        f"{block_prefix}route_expert_pairs",
+        f"{block_prefix}adapter_gate_logits",
+        f"{core_prefix}layer_router.",
+        f"{core_prefix}router_training_calls",
+        f"{core_prefix}router_load_bias",
+        f"{core_prefix}router_step_embeddings",
+        f"{core_prefix}router_mode_embeddings",
+    )
+    initialized = 0
+    for key, value in model_state.items():
+        if key not in upgraded and key.startswith(route_only_prefixes):
+            upgraded[key] = value.clone()
+            initialized += 1
+    print(
+        "Converted dense two-layer checkpoint to routed anchor/expert "
+        f"layout: mapped={mapped}, initialized_route_tensors={initialized}"
+    )
+    return upgraded
+
+
+def _upgrade_dense_checkpoint_to_route_loop(
+    state_dict: dict,
+    model: nn.Module,
+) -> dict:
+    """Wrap every dense FFN as a shared path plus zero RouteLoop deltas."""
+    model_state = model.state_dict()
+    shared_marker = ".mlp.shared."
+    target_shared_keys = [
+        key for key in model_state if shared_marker in key
+    ]
+    if not target_shared_keys:
+        return state_dict
+
+    upgraded = dict(state_dict)
+    mapped_source_keys: set[str] = set()
+    mapped = 0
+    for target_key in target_shared_keys:
+        source_key = target_key.replace(shared_marker, ".mlp.", 1)
+        source_value = state_dict.get(source_key)
+        if source_value is None:
+            # Already-converted RouteLoop checkpoints load without remapping.
+            if target_key in state_dict:
+                continue
+            raise ValueError(
+                f"dense-to-RouteLoop conversion is missing source tensor {source_key}"
+            )
+        upgraded[target_key] = source_value
+        mapped_source_keys.add(source_key)
+        mapped += 1
+    for source_key in mapped_source_keys:
+        upgraded.pop(source_key, None)
+
+    initialized = 0
+    route_markers = (
+        ".mlp.experts.",
+        ".mlp.local_router.",
+        ".mlp.global_router.",
+        ".mlp.clock_router.",
+        ".mlp.iter_modulation.",
+    )
+    for key, value in model_state.items():
+        if key not in upgraded and any(marker in key for marker in route_markers):
+            upgraded[key] = value.clone()
+            initialized += 1
+    print(
+        "Converted dense FFNs to RouteLoop shared paths: "
+        f"mapped={mapped}, initialized_route_tensors={initialized}"
+    )
+    return upgraded
+
+
+def _compact_fixed_routed_expert_to_dense(
+    state_dict: dict[str, torch.Tensor],
+    *,
+    expert_index: int,
+) -> dict[str, torch.Tensor]:
+    """Remove a router bank while exactly preserving one fixed expert path.
+
+    The routed anchor becomes dense layer zero, the selected full-rank expert
+    becomes dense layer one, and its additive route embedding becomes the
+    dense block's optional inter-layer bias.  Router tensors and unused
+    experts are omitted.
+    """
+    if expert_index < 0:
+        raise ValueError("expert_index must be nonnegative")
+    anchor_marker = ".core.recurrent_block.anchor."
+    anchor_keys = [key for key in state_dict if anchor_marker in key]
+    if not anchor_keys:
+        raise ValueError("checkpoint has no routed anchor")
+    prefixes = {key.split(anchor_marker, 1)[0] for key in anchor_keys}
+    if len(prefixes) != 1:
+        raise ValueError("checkpoint has ambiguous routed model prefixes")
+    prefix = prefixes.pop()
+    core_prefix = f"{prefix}.core."
+    block_prefix = f"{core_prefix}recurrent_block."
+    expert_prefix = f"{block_prefix}experts.{expert_index}."
+    if not any(key.startswith(expert_prefix) for key in state_dict):
+        raise ValueError(f"checkpoint has no routed expert {expert_index}")
+    route_embeddings_key = f"{block_prefix}route_embeddings"
+    route_embeddings = state_dict.get(route_embeddings_key)
+    if route_embeddings is None:
+        raise ValueError("checkpoint has no route embeddings")
+    if expert_index >= route_embeddings.shape[0]:
+        raise ValueError("expert_index is outside the route embedding bank")
+
+    compacted: dict[str, torch.Tensor] = {}
+    for key, value in state_dict.items():
+        if key.startswith(f"{block_prefix}anchor."):
+            suffix = key[len(f"{block_prefix}anchor."):]
+            compacted[f"{block_prefix}layers.0.{suffix}"] = value
+        elif key.startswith(expert_prefix):
+            suffix = key[len(expert_prefix):]
+            compacted[f"{block_prefix}layers.1.{suffix}"] = value
+        elif key.startswith(f"{block_prefix}experts."):
+            continue
+        elif key.startswith(f"{block_prefix}route_"):
+            continue
+        elif key.startswith(f"{block_prefix}adapters."):
+            continue
+        elif key == f"{block_prefix}adapter_gate_logits":
+            continue
+        elif key.startswith(f"{core_prefix}layer_router."):
+            continue
+        elif key.startswith(f"{core_prefix}router_"):
+            continue
+        else:
+            compacted[key] = value
+    compacted[f"{block_prefix}interlayer_bias"] = (
+        route_embeddings[expert_index].detach().clone().unsqueeze(0)
+    )
+    return compacted
+
+
 def _reconcile_checkpoint_shapes(state_dict: dict, model: nn.Module) -> dict:
     model_state = model.state_dict()
     reconciled_state = dict(state_dict)
+
+    initialized_missing_keys = []
+    for key, expected_value in model_state.items():
+        if key not in reconciled_state and key.endswith(".router_load_bias"):
+            reconciled_state[key] = expected_value.clone()
+            initialized_missing_keys.append(key)
+    if initialized_missing_keys:
+        print(
+            "Initialized load-balancing state absent from an older checkpoint: "
+            + ", ".join(initialized_missing_keys)
+        )
 
     ignored_unexpected_keys = []
     for key in list(reconciled_state.keys()):
@@ -861,6 +1087,8 @@ def load_checkpoint(model: nn.Module, config: PretrainConfig) -> Optional[Dict[s
         else:
             state_dict = loaded
         state_dict = _upgrade_legacy_checkpoint_keys(state_dict, model)
+        state_dict = _upgrade_dense_checkpoint_to_routed(state_dict, model)
+        state_dict = _upgrade_dense_checkpoint_to_route_loop(state_dict, model)
         _resize_puzzle_embedding_if_needed(state_dict, model)
         state_dict = _reconcile_checkpoint_shapes(state_dict, model)
         model.load_state_dict(state_dict, assign=True)
@@ -962,6 +1190,16 @@ def compute_lr(base_lr: float, config: PretrainConfig, train_state: TrainState):
     )
 
 
+def support_aux_warmup_fraction(
+    step: int, *, start_step: int, warmup_steps: int
+) -> float:
+    if step < start_step:
+        return 0.0
+    if warmup_steps <= 0:
+        return 1.0
+    return min(1.0, max(0, step - start_step) / warmup_steps)
+
+
 
 def create_evaluators(config: PretrainConfig, eval_metadata: PuzzleDatasetMetadata) -> List[Any]:
     data_paths =config.data_paths_test if len(config.data_paths_test)>0 else config.data_paths
@@ -978,6 +1216,142 @@ def create_evaluators(config: PretrainConfig, eval_metadata: PuzzleDatasetMetada
 
 
 @torch.no_grad()
+def _routed_tournament_targets(
+    losses: torch.Tensor,
+    config: PretrainConfig,
+    *,
+    phase: int = 0,
+) -> torch.Tensor:
+    mode = getattr(config, "routed_tournament_target_mode", "softmax")
+    if mode == "softmax":
+        return torch.softmax(
+            -losses / config.routed_tournament_temperature,
+            dim=-1,
+        )
+    if mode not in {
+        "winner_smoothed",
+        "centered_winner_smoothed",
+        "balanced_centered_winner_smoothed",
+    }:
+        raise ValueError(
+            "routed_tournament_target_mode must be 'softmax', "
+            "'winner_smoothed', 'centered_winner_smoothed', or "
+            "'balanced_centered_winner_smoothed'"
+        )
+    smoothing = getattr(config, "routed_tournament_label_smoothing", 0.1)
+    if not 0 <= smoothing < 1:
+        raise ValueError(
+            "routed_tournament_label_smoothing must be in [0, 1)"
+        )
+    route_count = losses.shape[-1]
+    if route_count < 2:
+        raise ValueError("winner-smoothed tournaments require at least two routes")
+    off_target = smoothing / (route_count - 1)
+    if mode == "balanced_centered_winner_smoothed":
+        flat_losses = losses.reshape(-1, route_count)
+        comparison_losses = flat_losses - flat_losses.mean(dim=0, keepdim=True)
+        decision_count = flat_losses.shape[0]
+        base_capacity, extra_capacity = divmod(decision_count, route_count)
+        route_order = [
+            (route_index + int(phase)) % route_count
+            for route_index in range(route_count)
+        ]
+        route_slots = []
+        for order_index, route_index in enumerate(route_order):
+            capacity = base_capacity + int(order_index < extra_capacity)
+            route_slots.extend([route_index] * capacity)
+        slot_routes = torch.as_tensor(
+            route_slots,
+            device=losses.device,
+            dtype=torch.long,
+        )
+        # The balanced assignment is a very small linear-sum problem (normally
+        # 40 decisions).  Solving it jointly avoids the route-order bias of a
+        # sequential quota fill while retaining the lowest-loss conditional
+        # labels possible under the exact capacity constraint.
+        assignment_cost = comparison_losses.index_select(1, slot_routes)
+        row_indices, column_indices = linear_sum_assignment(
+            assignment_cost.detach().float().cpu().numpy()
+        )
+        assignments = torch.empty(
+            decision_count,
+            device=losses.device,
+            dtype=torch.long,
+        )
+        assignments[
+            torch.as_tensor(row_indices, device=losses.device)
+        ] = slot_routes[torch.as_tensor(column_indices, device=losses.device)]
+        targets = torch.full_like(flat_losses, off_target)
+        targets.scatter_(1, assignments.unsqueeze(1), 1.0 - smoothing)
+        return targets.reshape_as(losses)
+    targets = torch.full_like(losses, off_target)
+    winner_losses = losses
+    if mode == "centered_winner_smoothed":
+        # Learn conditional comparative advantage rather than the globally
+        # strongest route's intercept.  This is the training counterpart of
+        # centered-learned inference and is invariant to per-route offsets.
+        winner_losses = losses - losses.mean(dim=0, keepdim=True)
+    winners = winner_losses.argmin(dim=-1, keepdim=True)
+    return targets.scatter(-1, winners, 1.0 - smoothing)
+
+
+@torch.no_grad()
+def _routed_tournament_assigned_margins(
+    losses: torch.Tensor,
+    targets: torch.Tensor,
+    config: PretrainConfig,
+) -> torch.Tensor:
+    """Return assigned-route advantage over its best alternative."""
+    comparison_losses = losses
+    target_mode = getattr(config, "routed_tournament_target_mode", "softmax")
+    if target_mode == "balanced_centered_winner_smoothed":
+        flat_losses = losses.reshape(-1, losses.shape[-1])
+        comparison_losses = (
+            flat_losses - flat_losses.mean(dim=0, keepdim=True)
+        ).reshape_as(losses)
+    elif target_mode == "centered_winner_smoothed":
+        comparison_losses = losses - losses.mean(dim=0, keepdim=True)
+    assigned_routes = targets.argmax(dim=-1, keepdim=True)
+    assigned_losses = comparison_losses.gather(-1, assigned_routes).squeeze(-1)
+    alternatives = comparison_losses.scatter(
+        -1,
+        assigned_routes,
+        torch.inf,
+    )
+    return alternatives.min(dim=-1).values - assigned_losses
+
+
+@torch.no_grad()
+def _routed_tournament_margin_weights(
+    losses: torch.Tensor,
+    targets: torch.Tensor,
+    config: PretrainConfig,
+) -> torch.Tensor:
+    """Weight confident assigned winners without changing mean scale."""
+    margins = _routed_tournament_assigned_margins(
+        losses,
+        targets,
+        config,
+    ).clamp_min(0)
+    relative = margins / margins.mean().clamp_min(1e-8)
+    # Preserve a small learning signal for near-ties, cap outliers, then
+    # renormalize so the supervision coefficient keeps its original meaning.
+    relative = relative.clamp(min=0.05, max=4.0)
+    # Confidence itself can have a route-wide intercept, recreating the exact
+    # majority shortcut that balanced targets are intended to remove.  Keep
+    # equal mean weight within each assigned class while retaining confidence
+    # ranking among examples assigned to that route.
+    assigned_routes = targets.argmax(dim=-1)
+    for route_index in range(targets.shape[-1]):
+        route_mask = assigned_routes == route_index
+        if bool(route_mask.any().item()):
+            relative[route_mask] = (
+                relative[route_mask]
+                / relative[route_mask].mean().clamp_min(1e-8)
+            )
+    return relative / relative.mean().clamp_min(1e-8)
+
+
 def attach_routed_tournament_targets(
     config: PretrainConfig,
     train_state: TrainState,
@@ -995,6 +1369,17 @@ def attach_routed_tournament_targets(
         raise ValueError("routed_tournament_batch_size must be positive")
     if config.routed_tournament_temperature <= 0:
         raise ValueError("routed_tournament_temperature must be positive")
+    if getattr(config, "routed_tournament_target_mode", "softmax") not in {
+        "softmax",
+        "winner_smoothed",
+        "centered_winner_smoothed",
+        "balanced_centered_winner_smoothed",
+    }:
+        raise ValueError(
+            "routed_tournament_target_mode must be 'softmax', "
+            "'winner_smoothed', 'centered_winner_smoothed', or "
+            "'balanced_centered_winner_smoothed'"
+        )
 
     base_model = _get_base_model(train_state.model)
     model_config = getattr(base_model, "config", None)
@@ -1115,10 +1500,7 @@ def attach_routed_tournament_targets(
                 probe_batch_size, num_routes
             )
             tournament_losses.append(losses)
-            targets[:, route_step] = torch.softmax(
-                -losses / config.routed_tournament_temperature,
-                dim=-1,
-            )
+            targets[:, route_step] = _routed_tournament_targets(losses, config)
 
         if router_call_counter is not None and saved_router_calls is not None:
             router_call_counter.copy_(saved_router_calls)
@@ -1143,9 +1525,50 @@ def attach_routed_tournament_targets(
         ) >= gradient_start
 
         stacked_losses = torch.stack(tournament_losses, dim=1)
+        if (
+            getattr(config, "routed_tournament_target_mode", "softmax")
+            == "balanced_centered_winner_smoothed"
+        ):
+            targets[:, gradient_start:] = _routed_tournament_targets(
+                stacked_losses,
+                config,
+                phase=train_state.step,
+            )
+            batch["routed_router_targets"][
+                :probe_batch_size,
+                gradient_start:,
+            ] = targets[:, gradient_start:]
+        if getattr(config, "routed_tournament_margin_weighting", False):
+            target_weights = torch.zeros(
+                full_batch_size,
+                recurrent_calls,
+                device=targets.device,
+                dtype=torch.float32,
+            )
+            target_weights[:probe_batch_size, gradient_start:] = (
+                _routed_tournament_margin_weights(
+                    stacked_losses,
+                    targets[:, gradient_start:],
+                    config,
+                )
+            )
+            batch["routed_router_target_weights"] = target_weights
+            gradient_target_weights = target_weights[
+                :probe_batch_size,
+                gradient_start:,
+            ]
+        else:
+            gradient_target_weights = torch.ones_like(
+                targets[:, gradient_start:, 0]
+            )
         oracle_loss = stacked_losses.min(dim=-1).values
         mean_loss = stacked_losses.mean(dim=-1)
         gradient_targets = targets[:, gradient_start:]
+        assigned_margins = _routed_tournament_assigned_margins(
+            stacked_losses,
+            gradient_targets,
+            config,
+        )
         metrics = {
             "router_tournament_count": torch.as_tensor(
                 probe_batch_size * len(tuple(gradient_steps)),
@@ -1158,12 +1581,30 @@ def attach_routed_tournament_targets(
                 gradient_targets
                 * torch.log(gradient_targets.clamp_min(1e-9))
             ).sum(),
+            "router_tournament_assigned_margin": assigned_margins.sum(),
+            "router_tournament_positive_margin_count": (
+                assigned_margins > 0
+            ).sum(),
         }
-        winners = stacked_losses.argmin(dim=-1)
+        winners = gradient_targets.argmax(dim=-1)
         for route_index in range(num_routes):
             metrics[f"router_tournament_route_{route_index}_wins"] = (
                 winners == route_index
             ).sum()
+            metrics[f"router_tournament_route_{route_index}_weight"] = (
+                gradient_target_weights[winners == route_index].sum()
+            )
+        for local_step, route_step in enumerate(gradient_steps):
+            for route_index in range(num_routes):
+                step_winners = winners[:, local_step] == route_index
+                metrics[
+                    f"router_tournament_step_{route_step}_route_{route_index}_wins"
+                ] = step_winners.sum()
+                metrics[
+                    f"router_tournament_step_{route_step}_route_{route_index}_weight"
+                ] = gradient_target_weights[:, local_step][
+                    step_winners
+                ].sum()
         return metrics
 
     cpu_rng_state = torch.random.get_rng_state()
@@ -1209,9 +1650,10 @@ def attach_routed_tournament_targets(
         if post_probe_cuda_state is not None:
             torch.cuda.set_rng_state(post_probe_cuda_state)
     losses = torch.stack(expert_losses, dim=-1)
-    targets = torch.softmax(
-        -losses / config.routed_tournament_temperature,
-        dim=-1,
+    targets = _routed_tournament_targets(
+        losses,
+        config,
+        phase=train_state.step,
     )
     batch["routed_router_targets"] = torch.full(
         (full_batch_size, num_routes),
@@ -1224,9 +1666,33 @@ def attach_routed_tournament_targets(
         full_batch_size,
         device=targets.device,
     ) < probe_batch_size
+    if getattr(config, "routed_tournament_margin_weighting", False):
+        target_weights = torch.zeros(
+            full_batch_size,
+            device=targets.device,
+            dtype=torch.float32,
+        )
+        target_weights[:probe_batch_size] = _routed_tournament_margin_weights(
+            losses,
+            targets,
+            config,
+        )
+        batch["routed_router_target_weights"] = target_weights
+        probe_target_weights = target_weights[:probe_batch_size]
+    else:
+        probe_target_weights = torch.ones(
+            probe_batch_size,
+            device=targets.device,
+            dtype=targets.dtype,
+        )
     oracle_loss = losses.min(dim=-1).values
     mean_loss = losses.mean(dim=-1)
-    return {
+    assigned_margins = _routed_tournament_assigned_margins(
+        losses,
+        targets,
+        config,
+    )
+    metrics = {
         "router_tournament_count": torch.as_tensor(
             probe_batch_size,
             device=targets.device,
@@ -1237,7 +1703,63 @@ def attach_routed_tournament_targets(
         "router_tournament_target_entropy": -(
             targets * torch.log(targets.clamp_min(1e-9))
         ).sum(),
+        "router_tournament_assigned_margin": assigned_margins.sum(),
+        "router_tournament_positive_margin_count": (
+            assigned_margins > 0
+        ).sum(),
     }
+    winners = targets.argmax(dim=-1)
+    for route_index in range(num_routes):
+        metrics[f"router_tournament_route_{route_index}_wins"] = (
+            winners == route_index
+        ).sum()
+        metrics[f"router_tournament_route_{route_index}_weight"] = (
+            probe_target_weights[winners == route_index].sum()
+        )
+    return metrics
+
+
+def replay_routed_router_head(
+    *,
+    layer_router: nn.Module,
+    router_inputs: torch.Tensor,
+    batch: Dict[str, torch.Tensor],
+    model_config: Any,
+    optimizers: Sequence[torch.optim.Optimizer],
+    global_batch_size: int,
+    replay_steps: int,
+) -> Dict[str, torch.Tensor]:
+    """Run cheap selector-only updates on one counterfactual-labelled batch."""
+    if replay_steps <= 0:
+        return {}
+    if global_batch_size <= 0:
+        raise ValueError("router replay requires a positive global batch size")
+    replay_metrics: Dict[str, torch.Tensor] = {}
+    for _ in range(replay_steps):
+        replay_logits = layer_router(router_inputs).to(torch.float32)
+        replay_loss, replay_metrics = routed_layer_supervision(
+            {"router_logits": replay_logits},
+            batch,
+            model_config,
+        )
+        if not isinstance(replay_loss, torch.Tensor):
+            raise RuntimeError("router replay requires tournament targets")
+        (replay_loss / global_batch_size).backward()
+        for optimizer in optimizers:
+            optimizer.step()
+            optimizer.zero_grad()
+    return {
+        "router_replay_loss": replay_metrics["router_supervision_loss"],
+        "router_replay_count": replay_metrics["router_supervision_count"],
+        "router_replay_correct": replay_metrics["router_supervision_correct"],
+        "router_replay_weight_sum": replay_metrics[
+            "router_supervision_weight_sum"
+        ],
+        "router_replay_weighted_correct": replay_metrics[
+            "router_supervision_weighted_correct"
+        ],
+    }
+
 
 def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, global_batch_size: int, rank: int, world_size: int):
     train_state.step += 1
@@ -1376,12 +1898,11 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
                 temperature=config.support_aux_temperature,
             )
 
-        if config.support_aux_warmup_steps > 0:
-            warmup_fraction = min(
-                1.0, train_state.step / config.support_aux_warmup_steps
-            )
-        else:
-            warmup_fraction = 1.0
+        warmup_fraction = support_aux_warmup_fraction(
+            train_state.step,
+            start_step=config.support_aux_start_step,
+            warmup_steps=config.support_aux_warmup_steps,
+        )
         auxiliary_weight = config.support_aux_weight * warmup_fraction
         auxiliary_loss_sum = auxiliary_loss * valid_count * auxiliary_weight
         local_batch_size = batch["inputs"].shape[0]
@@ -1407,7 +1928,39 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
     )
 
     # Forward
-    train_state.carry, loss, metrics, _, _ = train_state.model(carry=train_state.carry, batch=batch, return_keys=[])
+    replay_steps = int(getattr(config, "routed_router_replay_steps", 0))
+    if replay_steps < 0:
+        raise ValueError("routed_router_replay_steps must be nonnegative")
+    router_inputs: list[torch.Tensor] = []
+    router_hook = None
+    replay_router = None
+    replay_model_config = None
+    if replay_steps > 0 and "routed_router_targets" in batch:
+        base_model = _get_base_model(train_state.model)
+        core = getattr(base_model, "core", None)
+        replay_router = getattr(core, "layer_router", None)
+        replay_model_config = getattr(base_model, "config", None)
+        if replay_router is None or replay_model_config is None:
+            raise ValueError("router replay requires a routed recursive core")
+
+        def capture_router_input(
+            _module: nn.Module,
+            inputs: tuple[torch.Tensor, ...],
+        ) -> None:
+            router_inputs.append(inputs[0].detach())
+
+        router_hook = replay_router.register_forward_pre_hook(
+            capture_router_input
+        )
+    try:
+        train_state.carry, loss, metrics, _, _ = train_state.model(
+            carry=train_state.carry,
+            batch=batch,
+            return_keys=[],
+        )
+    finally:
+        if router_hook is not None:
+            router_hook.remove()
     metrics.update(tournament_metrics)
 
     if auxiliary_loss_sum is not None:
@@ -1421,9 +1974,9 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
         for param in train_state.model.parameters():
             if param.grad is not None:
                 dist.all_reduce(param.grad)
-            
+
     # Apply optimizer
-    lr_this_step = None    
+    lr_this_step = None
     for optim, base_lr in zip(train_state.optimizers, train_state.optimizer_lrs):
         lr_this_step = compute_lr(base_lr, config, train_state)
 
@@ -1431,9 +1984,29 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
             param_group['lr'] = (
                 lr_this_step * float(param_group.get("_drm_lr_scale", 1.0))
             )
-            
         optim.step()
         optim.zero_grad()
+
+    if replay_router is not None and replay_model_config is not None:
+        if not router_inputs:
+            raise RuntimeError("router replay did not capture router inputs")
+        stacked_router_inputs = torch.stack(router_inputs, dim=1)
+        target_shape = batch["routed_router_targets"].shape
+        if stacked_router_inputs.shape[:2] != target_shape[:2]:
+            raise RuntimeError(
+                "captured router replay inputs do not match tournament targets"
+            )
+        metrics.update(
+            replay_routed_router_head(
+                layer_router=replay_router,
+                router_inputs=stacked_router_inputs,
+                batch=batch,
+                model_config=replay_model_config,
+                optimizers=train_state.optimizers,
+                global_batch_size=global_batch_size,
+                replay_steps=replay_steps,
+            )
+        )
 
     # Reduce metrics
     if len(metrics):
@@ -1448,13 +2021,63 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
         if rank == 0:
             metric_values = metric_values.cpu().numpy()
             reduced_metrics = {k: metric_values[i] for i, k in enumerate(metric_keys)}
-            
+
             # Postprocess
             count = max(reduced_metrics["count"], 1)  # Avoid NaNs
             reduced_metrics = {f"train/{k}": v / (global_batch_size if k.endswith("loss") else count) for k, v in reduced_metrics.items()}
 
             reduced_metrics["train/lr"] = lr_this_step
+            base_model = _get_base_model(train_state.model)
+            core = getattr(base_model, "core", None)
+            router_load_bias = getattr(core, "router_load_bias", None)
+            if router_load_bias is not None and router_load_bias.numel() > 0:
+                load_bias = router_load_bias.detach().to(
+                    device="cpu", dtype=torch.float32
+                )
+                reduced_metrics["train/router_load_bias_span"] = float(
+                    load_bias.max() - load_bias.min()
+                )
+                for route_index, value in enumerate(load_bias.tolist()):
+                    reduced_metrics[
+                        f"train/router_load_bias_{route_index}"
+                    ] = value
+            router_training_calls = getattr(core, "router_training_calls", None)
+            if router_training_calls is not None:
+                reduced_metrics["train/router_training_calls"] = int(
+                    router_training_calls.detach().cpu().item()
+                )
             return reduced_metrics
+
+def _apply_eval_support_mode(
+    batch: Dict[str, torch.Tensor],
+    mode: str,
+) -> None:
+    """Apply a deterministic, evaluation-only support-context ablation."""
+    if mode == "normal":
+        return
+    if mode not in {"none", "shuffle"}:
+        raise ValueError(
+            "eval_support_mode must be one of: normal, none, shuffle"
+        )
+    required = {"support_inputs", "support_labels", "support_mask"}
+    missing = required.difference(batch)
+    if missing:
+        raise KeyError(
+            "eval support ablation requires batch fields: "
+            + ", ".join(sorted(missing))
+        )
+    if mode == "none":
+        batch["support_mask"].zero_()
+        return
+
+    valid_rows = torch.where(batch["support_mask"].any(dim=1))[0]
+    if valid_rows.numel() < 2:
+        return
+    source_rows = valid_rows.roll(1)
+    for key in sorted(required):
+        shuffled = batch[key].index_select(0, source_rows).clone()
+        batch[key].index_copy_(0, valid_rows, shuffled)
+
 
 def evaluate(
     config: PretrainConfig,
@@ -1559,7 +2182,25 @@ def evaluate(
 
             carry = None
             processed_batches = 0
-        
+            processed_examples = 0
+            planned_examples = round(
+                eval_metadata.total_puzzles * eval_metadata.mean_puzzle_examples
+            )
+            planned_batches = math.ceil(planned_examples / config.global_batch_size)
+            if config.max_eval_batches is not None:
+                planned_batches = min(planned_batches, config.max_eval_batches)
+                planned_examples = min(
+                    planned_examples,
+                    planned_batches * config.global_batch_size,
+                )
+            if rank == 0:
+                print(
+                    "[eval] plan "
+                    f"batches={planned_batches} views={planned_examples} "
+                    f"batch_size={config.global_batch_size}",
+                    flush=True,
+                )
+
             for set_name, batch, global_batch_size in eval_loader:
                 if (
                     config.max_eval_batches is not None
@@ -1573,9 +2214,10 @@ def evaluate(
                         f"processing test batch {processed_batches} | "
                         f"set={set_name} | effective_global_batch={global_batch_size}"
                     )
-            
+
                 # To device
                 batch = {k: v.cuda() for k, v in batch.items()}
+                _apply_eval_support_mode(batch, config.eval_support_mode)
                 with torch.device("cuda"):
                     carry = train_state.model.initial_carry(batch)  # type: ignore
                 basic_structure_predictions = None
@@ -1698,6 +2340,14 @@ def evaluate(
                 metric_values[set_id] += torch.stack([metrics[k] for k in metric_keys])
 
                 del metrics
+                processed_examples += global_batch_size
+                if rank == 0:
+                    print(
+                        "[eval] completed test batch "
+                        f"{processed_batches}/{planned_batches} | "
+                        f"views={processed_examples}/{planned_examples}",
+                        flush=True,
+                    )
 
             # concatenate save preds
             save_preds = {k: torch.cat(v, dim=0) for k, v in save_preds.items()}
@@ -1776,11 +2426,11 @@ def evaluate(
             # Run evaluators
             if rank == 0:
                 print(f"\n[eval] Running {len(evaluators)} evaluator(s) on aggregated outputs...")
-            
+
             for i, evaluator in enumerate(evaluators):
                 if rank == 0:
                     print(f"[eval] Running evaluator {i+1}/{len(evaluators)}: {evaluator.__class__.__name__}")
-                
+
                 # Path for saving
                 evaluator_save_path = None
                 if config.checkpoint_path is not None:
@@ -1805,7 +2455,7 @@ def evaluate(
 
                     reduced_metrics.update(metrics)
                     print(f"[eval]   completed {evaluator.__class__.__name__}")
-                    
+
             if rank == 0:
                 print("[eval] All evaluators completed.")
 
@@ -1885,7 +2535,7 @@ def launch(hydra_config: DictConfig):
         WORLD_SIZE = dist.get_world_size()
 
         torch.cuda.set_device(int(os.environ["LOCAL_RANK"]))
-        
+
         # CPU GLOO process group
         CPU_PROCESS_GROUP = dist.new_group(backend="gloo")
         assert (
@@ -1929,7 +2579,18 @@ def launch(hydra_config: DictConfig):
             total=train_state.total_steps,
             initial=train_state.step,
         )
-        wandb.init(project=config.project_name, name=config.run_name, config=config.model_dump(), settings=wandb.Settings(_disable_stats=True))  # type: ignore
+        wandb_init_kwargs: Dict[str, Any] = {
+            "project": config.project_name,
+            "name": config.run_name,
+            "config": config.model_dump(),
+            "settings": wandb.Settings(_disable_stats=True),
+        }
+        if os.environ.get("WANDB_RUN_ID"):
+            wandb_init_kwargs["id"] = os.environ["WANDB_RUN_ID"]
+            wandb_init_kwargs["resume"] = os.environ.get("WANDB_RESUME", "allow")
+        if os.environ.get("WANDB_RUN_GROUP"):
+            wandb_init_kwargs["group"] = os.environ["WANDB_RUN_GROUP"]
+        wandb.init(**wandb_init_kwargs)  # type: ignore[arg-type]
         wandb.log(
             {"num_params": sum(x.numel() for x in train_state.model.parameters())},
             step=train_state.step,
@@ -1940,8 +2601,22 @@ def launch(hydra_config: DictConfig):
         ema_helper = EMAHelper(mu=config.ema_rate)
         ema_helper.register(train_state.model)
 
+    invocation_stop_step = min(
+        train_state.total_steps,
+        config.stop_after_steps
+        if config.stop_after_steps is not None
+        else train_state.total_steps,
+    )
+    if invocation_stop_step < train_state.step:
+        raise ValueError(
+            f"stop_after_steps={invocation_stop_step} precedes resumed step "
+            f"{train_state.step}"
+        )
+
     # Training Loop
     for _iter_id in range(total_iters):
+        if train_state.step >= invocation_stop_step:
+            break
         print (f"[Rank {RANK}, World Size {WORLD_SIZE}]: Epoch {_iter_id * train_epochs_per_iter}")
 
         ############ Train Iter
@@ -1954,7 +2629,7 @@ def launch(hydra_config: DictConfig):
         train_state.model.train()
         train_batches_processed = 0
         for set_name, batch, global_batch_size in train_loader:
-            if train_state.step >= train_state.total_steps:
+            if train_state.step >= invocation_stop_step:
                 break
             train_batches_processed += 1
             if RANK == 0 and (train_batches_processed == 1 or train_batches_processed % 100 == 0):
@@ -1967,7 +2642,13 @@ def launch(hydra_config: DictConfig):
             metrics = train_batch(config, train_state, batch, global_batch_size, rank=RANK, world_size=WORLD_SIZE)
 
             if RANK == 0 and metrics is not None:
-                wandb.log(metrics, step=train_state.step)
+                log_interval = max(1, int(config.wandb_log_interval_steps))
+                if (
+                    train_state.step <= 1
+                    or train_state.step % log_interval == 0
+                    or train_state.step >= invocation_stop_step
+                ):
+                    wandb.log(metrics, step=train_state.step)
                 progress_bar.update(train_state.step - progress_bar.n)  # type: ignore
             if config.ema:
                 ema_helper.update(train_state.model)
@@ -1997,18 +2678,18 @@ def launch(hydra_config: DictConfig):
             else:
                 train_state_eval = train_state
             train_state_eval.model.eval()
-            metrics = evaluate(config, 
-                train_state_eval, 
-                eval_loader, 
-                eval_metadata, 
+            metrics = evaluate(config,
+                train_state_eval,
+                eval_loader,
+                eval_metadata,
                 evaluators,
-                rank=RANK, 
+                rank=RANK,
                 world_size=WORLD_SIZE,
                 cpu_group=CPU_PROCESS_GROUP)
 
             if RANK == 0 and metrics is not None:
                 wandb.log(metrics, step=train_state.step)
-                
+
             ############ Checkpointing
             if RANK == 0:
                 print("SAVE CHECKPOINT")

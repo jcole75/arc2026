@@ -1,0 +1,9 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_halt_detached_arc2_eval
+  - _self_
+
+# Separate peak LR from schedule shape. This uses the winning no-decay shape
+# from the zero-pretraining screen at the more conservative 6e-5 peak.
+lr: 6e-5
+lr_min_ratio: 1.0
+lr_warmup_steps: 2000

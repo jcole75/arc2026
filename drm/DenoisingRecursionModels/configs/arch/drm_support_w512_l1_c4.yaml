@@ -1,0 +1,6 @@
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+L_layers: 1
+L_cycles: 4

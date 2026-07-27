@@ -1,0 +1,8 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_lr6e5_eval
+  - _self_
+
+# Preserve the halt-detached treatment during TTT while retaining the learned
+# head for AIRV candidate scoring.
+arch:
+  halt_loss_backprop_to_backbone: false

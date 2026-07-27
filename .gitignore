@@ -275,6 +275,7 @@ dashboard/
 model_codet5small_*
 *.sqlite
 refine_test_output.png
+/daemon.log
 
 # Ignore heavy directories under drm/ but keep the codebase
 drm/**/checkpoints/

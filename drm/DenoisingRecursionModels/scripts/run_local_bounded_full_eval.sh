@@ -28,6 +28,15 @@ if [[ "${DRM_TTT_COMPILE:-0}" != "1" ]]; then
 else
   TTT_ENV+=(-u DISABLE_COMPILE)
 fi
+TTT_WANDB_ARGS=()
+if [[ -n "${DRM_WANDB_MODE:-}" ]]; then
+  TTT_WANDB_ARGS+=(--wandb-mode "$DRM_WANDB_MODE")
+  TTT_WANDB_ARGS+=(--wandb-project "${DRM_WANDB_PROJECT:-arc2026-drm}")
+  TTT_WANDB_ARGS+=(--wandb-run-name "${DRM_WANDB_RUN_NAME:-$RUN_NAME-ttt}")
+  if [[ -n "${DRM_WANDB_RUN_ID:-}" ]]; then
+    TTT_WANDB_ARGS+=(--wandb-run-id "$DRM_WANDB_RUN_ID")
+  fi
+fi
 env "${TTT_ENV[@]}" PYTHONPATH="$ROOT" "$PYTHON" finetune_checkpoint.py \
   --config-name "$EVAL_CONFIG_NAME" \
   --checkpoint "$SOURCE_CHECKPOINT" \
@@ -36,6 +45,7 @@ env "${TTT_ENV[@]}" PYTHONPATH="$ROOT" "$PYTHON" finetune_checkpoint.py \
   --adapt-epochs "$TTT_ADAPT_EPOCHS" \
   --max-steps "$TTT_MAX_STEPS" \
   --log-every 25 \
+  "${TTT_WANDB_ARGS[@]}" \
   "global_batch_size=$TTT_BATCH_SIZE"
 
 ADAPTED_CHECKPOINT="$(PYTHONPATH="$ROOT" "$PYTHON" - "$ADAPT_DIR/latest_checkpoint.json" "$ADAPT_DIR" <<'PY'

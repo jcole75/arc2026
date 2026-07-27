@@ -1,0 +1,16 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_halt_detached_arc2_lr1e4_flat_eval
+  - _self_
+
+# The paired local experiment uses short fresh TTT stages, so reach the
+# validated flat 1e-4 adaptation rate after 10% of the stage rather than the
+# 2,000-step warmup used by the longer recovery run.
+lr_warmup_steps: 50
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 100, 1000]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc2_holdout30: 'arc2_holdout30::'

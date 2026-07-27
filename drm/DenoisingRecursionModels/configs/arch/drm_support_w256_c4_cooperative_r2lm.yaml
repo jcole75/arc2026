@@ -27,6 +27,7 @@ routed_router_supervision_weight: 0.5
 routed_router_gate_gradient: true
 routed_expert_weight_sharing: true
 routed_adapter_rank: 64
+routed_adapter_eval_scale: 1.0
 routed_intermediate_loss_weight: 0.10
 
 recurrent_conditioning: true

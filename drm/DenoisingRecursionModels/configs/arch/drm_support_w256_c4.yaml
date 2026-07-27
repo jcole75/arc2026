@@ -1,0 +1,6 @@
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+hidden_size: 256
+num_heads: 4

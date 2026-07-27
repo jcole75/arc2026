@@ -1,0 +1,11 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_eval
+  - _self_
+
+# The released 1e-4 TTT peak was tuned for the smaller width-768 model.  The
+# width-1280 pretraining trajectory showed a lower stability ceiling.  For the
+# shortened 5k milestone TTT protocol, retain a 10%-of-run warmup and cosine
+# decay to 10% of the corrected peak.
+lr: 6e-5
+lr_min_ratio: 0.1
+lr_warmup_steps: 500

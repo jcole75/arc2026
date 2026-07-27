@@ -1,0 +1,8 @@
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_long_lr6e5
+  - _self_
+
+# The correctness head still learns normally, but its BCE cannot alter the
+# shared recurrent/support representation.
+arch:
+  halt_loss_backprop_to_backbone: false

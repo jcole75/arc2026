@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+# Depth-plus-recurrence expansion: eight distinct blocks, each reused across
+# four recurrent calls. This executes 32 low-level block applications.
+L_layers: 8
+L_cycles: 4

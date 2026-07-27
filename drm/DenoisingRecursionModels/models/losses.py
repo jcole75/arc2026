@@ -56,6 +56,107 @@ def softmax_cross_entropy(logits, labels, ignore_index: int = -100):
     return F.cross_entropy(logits.to(torch.float32).view(-1, logits.shape[-1]), labels.to(torch.long).view(-1), ignore_index=ignore_index, reduction="none").view(labels.shape)
 
 
+def weighted_token_loss(
+    loss_fn,
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    valid_mask: torch.Tensor,
+    *,
+    eos_loss_weight: float,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return per-example valid-token loss and its effective divisor."""
+    if eos_loss_weight <= 0:
+        raise ValueError("eos_loss_weight must be positive")
+    token_weights = valid_mask.to(torch.float32)
+    if eos_loss_weight != 1.0:
+        token_weights = torch.where(
+            labels == 1,
+            token_weights * float(eos_loss_weight),
+            token_weights,
+        )
+    divisor = token_weights.sum(dim=-1).clamp_min(1)
+    token_loss = loss_fn(
+        logits,
+        labels,
+        ignore_index=IGNORE_LABEL_ID,
+        valid_mask=valid_mask,
+    )
+    return (
+        (token_loss * token_weights / divisor.unsqueeze(-1)).sum(dim=-1),
+        divisor,
+    )
+
+
+def padding_reconstruction_loss(
+    loss_fn,
+    logits: torch.Tensor,
+    padding_mask: torch.Tensor | None,
+) -> torch.Tensor:
+    """Return a per-example mean loss for reconstructing padding token zero."""
+    if padding_mask is None:
+        return logits.new_zeros(logits.shape[0], dtype=torch.float32)
+    padding_mask = padding_mask.to(torch.bool)
+    pad_targets = torch.zeros_like(padding_mask, dtype=torch.long)
+    token_loss = loss_fn(
+        logits,
+        pad_targets,
+        ignore_index=IGNORE_LABEL_ID,
+        valid_mask=padding_mask,
+    )
+    divisor = padding_mask.sum(dim=-1).clamp_min(1)
+    return (token_loss / divisor.unsqueeze(-1)).sum(dim=-1)
+
+
+def arc_grid_shape_match(
+    predictions: torch.Tensor,
+    labels: torch.Tensor,
+) -> torch.Tensor:
+    """Return per-example output-shape correctness on a square ARC canvas.
+
+    The bounding span of color tokens is translation invariant, so this metric
+    remains meaningful for the randomly translated examples used in pretraining.
+    """
+    if predictions.shape != labels.shape or predictions.ndim != 2:
+        raise ValueError("ARC shape metric expects matching [batch, sequence] tensors")
+    sequence_length = predictions.shape[1]
+    grid_side = math.isqrt(sequence_length)
+    if grid_side * grid_side != sequence_length:
+        raise ValueError("ARC shape metric requires a square token canvas")
+
+    def spans(tokens: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        colors = ((tokens >= 2) & (tokens <= 11)).reshape(
+            -1, grid_side, grid_side
+        )
+        occupied_rows = colors.any(dim=2)
+        occupied_columns = colors.any(dim=1)
+        positions = torch.arange(grid_side, device=tokens.device).unsqueeze(0)
+        first_row = torch.where(
+            occupied_rows, positions, grid_side
+        ).min(dim=1).values
+        last_row = torch.where(
+            occupied_rows, positions, -1
+        ).max(dim=1).values
+        first_column = torch.where(
+            occupied_columns, positions, grid_side
+        ).min(dim=1).values
+        last_column = torch.where(
+            occupied_columns, positions, -1
+        ).max(dim=1).values
+        present = occupied_rows.any(dim=1) & occupied_columns.any(dim=1)
+        height = (last_row - first_row + 1).clamp_min(0)
+        width = (last_column - first_column + 1).clamp_min(0)
+        return height, width, present
+
+    predicted_height, predicted_width, prediction_present = spans(predictions)
+    target_height, target_width, target_present = spans(labels)
+    return (
+        prediction_present
+        & target_present
+        & (predicted_height == target_height)
+        & (predicted_width == target_width)
+    )
+
+
 def routed_layer_auxiliary(
     outputs: Dict[str, torch.Tensor],
     config: Any,
@@ -88,6 +189,7 @@ def routed_layer_auxiliary(
         dim=-1,
         index=route_indices.unsqueeze(-1),
     ).squeeze(-1)
+    raw_route_indices = route_probabilities.argmax(dim=-1)
     recurrent_steps = route_indices.shape[1] if route_indices.ndim == 2 else 1
     metrics = {
         "router_aux_loss": auxiliary_loss.detach(),
@@ -102,12 +204,37 @@ def routed_layer_auxiliary(
         metrics[f"router_route_{expert_index}_count"] = (
             route_indices == expert_index
         ).sum() / recurrent_steps
+        metrics[f"router_raw_route_{expert_index}_count"] = (
+            raw_route_indices == expert_index
+        ).sum() / recurrent_steps
     if route_indices.ndim == 2:
         for step_index in range(route_indices.shape[1]):
             for expert_index in range(num_experts):
                 metrics[
                     f"router_step_{step_index}_route_{expert_index}_count"
                 ] = (route_indices[:, step_index] == expert_index).sum()
+                metrics[
+                    f"router_raw_step_{step_index}_route_{expert_index}_count"
+                ] = (raw_route_indices[:, step_index] == expert_index).sum()
+    return auxiliary_loss, metrics
+
+
+def route_loop_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Return MoLE token-router regularization and compact diagnostics."""
+    auxiliary_loss = outputs.get("route_loop_aux_loss")
+    if auxiliary_loss is None:
+        return 0, {}
+    metrics = {
+        "route_loop_aux_loss": auxiliary_loss.detach(),
+        "route_loop_balance_loss": outputs["route_loop_balance_loss"],
+        "route_loop_z_loss": outputs["route_loop_z_loss"],
+        "route_loop_entropy": outputs["route_loop_entropy"],
+        "route_loop_calls": outputs["route_loop_calls"],
+    }
+    for expert_index, load in enumerate(outputs["route_loop_expert_load"]):
+        metrics[f"route_loop_expert_{expert_index}_load"] = load
     return auxiliary_loss, metrics
 
 
@@ -154,13 +281,40 @@ def routed_layer_supervision(
                     "routed_router_step_target_mask must have shape [steps]"
                 )
             target_mask = target_mask & step_mask.unsqueeze(0)
+    target_weights = active_batch.get("routed_router_target_weights")
+    if target_weights is None:
+        target_weights = torch.ones_like(router_cross_entropy)
+    else:
+        target_weights = target_weights.to(
+            device=router_cross_entropy.device,
+            dtype=router_cross_entropy.dtype,
+        )
+        if target_weights.shape != router_cross_entropy.shape:
+            raise ValueError(
+                "routed_router_target_weights must match router target decisions"
+            )
     supervision_loss = (
-        router_cross_entropy[target_mask].sum()
+        (
+            router_cross_entropy[target_mask]
+            * target_weights[target_mask]
+        ).sum()
         * config.routed_router_supervision_weight
     )
+    target_winners = router_targets.argmax(dim=-1)
+    predicted_winners = router_logits.argmax(dim=-1)
+    supervision_correct = (
+        predicted_winners[target_mask] == target_winners[target_mask]
+    ).sum()
+    weighted_correct = (
+        (predicted_winners == target_winners).to(target_weights.dtype)
+        * target_weights
+    )[target_mask].sum()
     return supervision_loss, {
         "router_supervision_loss": supervision_loss.detach(),
         "router_supervision_count": target_mask.sum(),
+        "router_supervision_correct": supervision_correct,
+        "router_supervision_weight_sum": target_weights[target_mask].sum(),
+        "router_supervision_weighted_correct": weighted_correct,
     }
 
 
@@ -169,7 +323,7 @@ class ACTLossHead(nn.Module):
         super().__init__()
         self.model = model
         self.loss_fn = globals()[loss_type]
-        
+
     def initial_carry(self, *args, **kwargs):
         return self.model.initial_carry(*args, **kwargs)  # type: ignore
 
@@ -195,14 +349,16 @@ class ACTLossHead(nn.Module):
 
             is_correct = mask & (outputs["preds"] == labels)
             seq_is_correct = is_correct.sum(-1) == loss_counts
-            
+            shape_is_correct = arc_grid_shape_match(outputs["preds"], labels)
+
             # Metrics (halted)
             valid_metrics = new_carry.halted & (loss_counts > 0)
             metrics = {
                 "count": valid_metrics.sum(),
-                
+
                 "accuracy":       torch.where(valid_metrics, (is_correct.to(torch.float32) / loss_divisor).sum(-1), 0).sum(),
                 "exact_accuracy": (valid_metrics & seq_is_correct).sum(),
+                "shape_accuracy": (valid_metrics & shape_is_correct).sum(),
 
                 "q_halt_accuracy": (valid_metrics & ((outputs["q_halt_logits"] >= 0) == seq_is_correct)).sum(),
                 "steps":          torch.where(valid_metrics, new_carry.steps, 0).sum(),
@@ -210,20 +366,28 @@ class ACTLossHead(nn.Module):
 
         # Losses
 
-        per_example_lm_loss = (
-            self.loss_fn(
-                outputs["logits"],
-                labels,
-                ignore_index=IGNORE_LABEL_ID,
-                valid_mask=mask,
-            )
-            / loss_divisor
-        ).sum(dim=-1)
+        per_example_lm_loss, _weighted_divisor = weighted_token_loss(
+            self.loss_fn,
+            outputs["logits"],
+            labels,
+            mask,
+            eos_loss_weight=float(self.model.config.eos_loss_weight),  # type: ignore[attr-defined]
+        )
+        per_example_pad_loss = padding_reconstruction_loss(
+            self.loss_fn,
+            outputs["logits"],
+            new_carry.current_data.get("label_padding_mask"),
+        )
+        pad_lm_loss = (
+            per_example_pad_loss.sum()
+            * float(self.model.config.pad_loss_weight)  # type: ignore[attr-defined]
+        )
         lm_loss = per_example_lm_loss.sum()
         outputs["per_example_lm_loss"] = per_example_lm_loss
         q_halt_loss = F.binary_cross_entropy_with_logits(outputs["q_halt_logits"], seq_is_correct.to(outputs["q_halt_logits"].dtype), reduction="sum")
         metrics.update({
             "lm_loss": lm_loss.detach(),
+            "pad_lm_loss": pad_lm_loss.detach(),
             "q_halt_loss": q_halt_loss.detach(),
         })
 
@@ -267,11 +431,15 @@ class ACTLossHead(nn.Module):
             labels.shape[0],
         )
         metrics.update(router_metrics)
+        route_loop_aux_loss_sum, route_loop_metrics = route_loop_auxiliary(
+            outputs
+        )
+        metrics.update(route_loop_metrics)
 
         # Filter outputs for return
         detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
 
-        return new_carry, lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + router_aux_loss_sum, metrics, detached_outputs, new_carry.halted.all()
+        return new_carry, lm_loss + pad_lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + router_aux_loss_sum + route_loop_aux_loss_sum, metrics, detached_outputs, new_carry.halted.all()
 
 
 class ACTLossHeadV2(nn.Module):
@@ -302,30 +470,40 @@ class ACTLossHeadV2(nn.Module):
 
             is_correct = mask & (outputs["preds"] == labels)
             seq_is_correct = is_correct.sum(-1) == loss_counts
+            shape_is_correct = arc_grid_shape_match(outputs["preds"], labels)
 
             valid_metrics = new_carry.is_halted & (loss_counts > 0)
             metrics = {
                 "count": valid_metrics.sum(),
                 "accuracy":       torch.where(valid_metrics, (is_correct.to(torch.float32) / loss_divisor).sum(-1), 0).sum(),
                 "exact_accuracy": (valid_metrics & seq_is_correct).sum(),
+                "shape_accuracy": (valid_metrics & shape_is_correct).sum(),
                 "q_halt_accuracy": (valid_metrics & ((outputs["q_halt_logits"] >= 0) == seq_is_correct)).sum(),
                 "steps":          torch.where(valid_metrics, new_carry.step_count, 0).sum(),
             }
 
-        per_example_lm_loss = (
-            self.loss_fn(
-                outputs["logits"],
-                labels,
-                ignore_index=IGNORE_LABEL_ID,
-                valid_mask=mask,
-            )
-            / loss_divisor
-        ).sum(dim=-1)
+        per_example_lm_loss, _weighted_divisor = weighted_token_loss(
+            self.loss_fn,
+            outputs["logits"],
+            labels,
+            mask,
+            eos_loss_weight=float(self.model.config.eos_loss_weight),  # type: ignore[attr-defined]
+        )
+        per_example_pad_loss = padding_reconstruction_loss(
+            self.loss_fn,
+            outputs["logits"],
+            new_carry.active_batch.get("label_padding_mask"),
+        )
+        pad_lm_loss = (
+            per_example_pad_loss.sum()
+            * float(self.model.config.pad_loss_weight)  # type: ignore[attr-defined]
+        )
         lm_loss = per_example_lm_loss.sum()
         outputs["per_example_lm_loss"] = per_example_lm_loss
         q_halt_loss = F.binary_cross_entropy_with_logits(outputs["q_halt_logits"], seq_is_correct.to(outputs["q_halt_logits"].dtype), reduction="sum")
         metrics.update({
             "lm_loss": lm_loss.detach(),
+            "pad_lm_loss": pad_lm_loss.detach(),
             "q_halt_loss": q_halt_loss.detach(),
         })
 
@@ -453,18 +631,24 @@ class ACTLossHeadV2(nn.Module):
             )
         )
         metrics.update(router_supervision_metrics)
+        route_loop_aux_loss_sum, route_loop_metrics = route_loop_auxiliary(
+            outputs
+        )
+        metrics.update(route_loop_metrics)
 
         detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
 
         return (
             new_carry,
             lm_loss
+            + pad_lm_loss
             + 0.5 * (q_halt_loss + q_continue_loss)
             + change_aux_loss_sum
             + basic_structure_aux_loss_sum
             + intermediate_lm_loss_sum
             + router_aux_loss_sum
-            + router_supervision_loss_sum,
+            + router_supervision_loss_sum
+            + route_loop_aux_loss_sum,
             metrics,
             detached_outputs,
             new_carry.is_halted.all(),

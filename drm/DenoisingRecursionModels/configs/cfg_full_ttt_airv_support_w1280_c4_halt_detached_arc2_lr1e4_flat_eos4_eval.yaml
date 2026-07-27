@@ -1,0 +1,12 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_halt_detached_arc2_lr1e4_flat_eval
+  - _self_
+
+# Match the selected boundary-objective continuation.
+arch:
+  eos_loss_weight: 4.0
+  pad_loss_weight: 0.0
+
+# A 2,000-step warmup is unsuitable for a 2,500-step adaptation. Start at the
+# selected flat learning rate immediately.
+lr_warmup_steps: 0

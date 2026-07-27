@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+# Complete the fixed-eight-layer-application depth/recurrence sequence:
+# 1x8, 2x4, 4x2, 8x1.
+L_layers: 8
+L_cycles: 1

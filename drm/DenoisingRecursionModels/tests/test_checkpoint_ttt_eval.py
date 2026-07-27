@@ -8,13 +8,15 @@ import torch
 from torch import nn
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
-
+from dataset.build_arc_eval_suite import _parse_args, _prefix_tasks, _validate_pair
 import evaluate_checkpoint
 import evaluate_checkpoint_ensemble
-import pretrain
-from dataset.build_arc_eval_suite import _parse_args, _prefix_tasks, _validate_pair
 from evaluators.arc import ARC
+from hydra import compose, initialize_config_dir
+from omegaconf import OmegaConf
+import pretrain
 from pretrain import PretrainConfig, _resize_puzzle_embedding_if_needed, init_train_state
+import torch
 
 
 def test_eval_suite_prefixes_parent_task_ids() -> None:
@@ -51,6 +53,22 @@ def test_eval_suite_defaults_to_full_offline_augmentation_count() -> None:
 def test_eval_suite_allows_explicit_zero_augmentation_short_mode() -> None:
     args = _parse_args([*_eval_suite_cli_args(), "--num-aug", "0"])
     assert args.num_aug == 0
+
+
+def test_eval_suite_arc2_only_does_not_require_arc15_sources() -> None:
+    args = _parse_args(
+        [
+            "--arc2-challenges", "arc2_challenges.json",
+            "--arc2-solutions", "arc2_solutions.json",
+            "--arc2-only",
+            "--output-dir", "arc2_suite",
+            "--num-aug", "300",
+        ]
+    )
+    assert args.arc2_only is True
+    assert args.arc15_challenges is None
+    assert args.arc15_solutions is None
+    assert args.num_aug == 300
 
 
 def test_checkpoint_evaluators_accept_four_value_model_factory(monkeypatch) -> None:
@@ -259,6 +277,10 @@ def test_support_auxiliary_ttt_configs_retain_calibrated_objectives() -> None:
             "loss": "vicreg",
             "weight": 0.02,
         },
+        "cfg_full_ttt_airv_support_w1280_c4_vicreg_eval": {
+            "loss": "vicreg",
+            "weight": 0.02,
+        },
     }
 
     for config_name, objective in expected.items():
@@ -277,6 +299,10 @@ def test_support_auxiliary_ttt_configs_retain_calibrated_objectives() -> None:
         assert config.resume_checkpoint_state is False
         assert config.ema is True
         assert config.ema_rate == 0.999
+
+        if config_name == "cfg_full_ttt_airv_support_w1280_c4_vicreg_eval":
+            assert config.arch.hidden_size == 1280
+            assert config.arch.L_cycles == 4
 
     assert config.support_aux_variance_weight == 1.0
     assert config.support_aux_covariance_weight == 0.01

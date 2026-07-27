@@ -1,0 +1,6 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_halt_detached_arc2_lr1e4_flat_eval
+  - _self_
+
+# Short 2,500-step TTT runs should use the selected flat rate immediately.
+lr_warmup_steps: 0

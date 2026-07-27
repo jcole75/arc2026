@@ -1,0 +1,12 @@
+# Matched continuation of the shared long-run trunk with support-state VICReg.
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_long
+  - _self_
+
+support_aux_loss: vicreg
+support_aux_weight: 0.02
+support_aux_start_step: 100000
+support_aux_warmup_steps: 2000
+support_aux_variance_weight: 1.0
+support_aux_covariance_weight: 0.01
+support_aux_max_examples: 4

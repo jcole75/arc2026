@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w768_c4
+  - _self_
+
+# Match the control's eight transformer-block applications while reallocating
+# capacity from recurrent reuse to four distinct layers.
+L_layers: 4
+L_cycles: 2

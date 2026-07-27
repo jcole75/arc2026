@@ -1020,6 +1020,525 @@ logs, results, and resumable checkpoints live under:
 * `drm/DenoisingRecursionModels/results/local_arc1_easy_w256_cooperative_r2lm_6k_20260721`;
 * `drm/DenoisingRecursionModels/checkpoints/local_arc1_easy_w256_cooperative_r2lm_6k_20260721`.
 
+#### Cooperative proxy result and balanced-route follow-up, 2026-07-21
+
+The 6,000-step cooperative proxy completed.  At AIRV-8, learned routing solved
+`1/24` tasks by pass@5 through pass@32, balanced random routing solved `0/24`,
+and the hidden-label best-fixed-pair oracle also solved only `1/24`.  Learned
+AIRV-32 improved to `2/24` by pass@2 and stayed there through pass@32.  Dense
+accuracy was `0.5418` for the learned router; the best fixed pair, `L1+L2`,
+reached `0.5515`.
+
+The apparent learned-routing gain is not yet evidence for cooperative
+specialization.  The router selected `L0+L3` for roughly 92% of training
+examples at the end and selected it exclusively in evaluation.  Fixed
+`L0+L3`, `L1+L2`, and `L2+L3` all covered the same sole AIRV-8 exact task, so
+the six routes provided no unique fixed-route solves.  The existing `0.01`
+soft-probability balance loss did not control hard utilization, and the
+counterfactual tournament targets themselves became nearly one-hot.  This is
+consistent with a self-reinforcing loop: a small early advantage causes one
+pair to receive most updates, which then makes it the tournament winner.
+
+The next matched run therefore uses uniform random pair execution for all
+6,000 optimizer steps, not a larger soft balance coefficient.  It retains the
+same seed-42 initialization, width 256, batch 144, data, recurrence schedule,
+intermediate loss, router balance/z losses, and tournament supervision.  Thus
+all pair adapters receive equal expected training while the router learns
+off-policy from counterfactual labels.  Final AIRV-8 again compares the learned
+router, deterministic balanced random routing, all six fixed pairs, and the
+fixed-pair oracle, followed by learned AIRV-32.  This directly tests whether
+balanced exposure can create complementary specialists without the router's
+hard choices starving alternatives.  If the fixed-pair oracle still has no
+gain or unique solves, the cooperative adapter bank should be stopped rather
+than scaled; if it gains but learned routing does not, routing rather than
+representation is the remaining bottleneck.
+
+The balanced-exposure run completed with a clear representation gain but no
+specialization.  Learned AIRV-32 reached `1/24`, `2/24`, and `3/24` at
+pass@1, pass@2, and pass@32, respectively, versus `0/24`, `2/24`, and `2/24`
+for the collapsed learned-routing run.  Dense accuracy rose from `0.5531` to
+`0.6263` and LM loss fell from `1.9499` to `1.6035`.  The gain came from
+training every adapter rather than from successful selection: matched
+AIRV-32 for learned, balanced-random, and all six fixed-pair policies produced
+the same three-task pass@32 set.  The hidden-label best-fixed-pair oracle also
+remained `3/24`, with no unique route solve.  Fixed `L0+L3`, `L1+L3`, and
+`L2+L3` each reached `2/24` pass@1, while learned routing reached only `1/24`.
+
+This rejects random balanced exposure as a specialization mechanism.  It
+makes every route competent, but because routes see the same task distribution
+they converge to redundant generalists.  The learned head cannot recover an
+oracle gap that does not exist.  AIRV-32 runtime at batch 512 was 70.5--72.4
+seconds for fixed/learned policies and 75.1 seconds for balanced random
+routing.  A shared-expert vectorization experiment was also rejected: it took
+73.2 seconds at batch 512 and 73.9 seconds at batch 1,024, provided no coverage
+gain, and changed candidate ranks through BF16 batch-shape numerics.  The
+measured faster sparse-dispatch implementation was retained.
+
+The next small-model iteration uses **loss-free hard-load balancing**.  A
+persistent non-gradient route bias is updated from actual hard utilization,
+while raw router logits remain free to express task and recurrent-step
+preferences.  This is intended to break starvation without destroying the
+correlation needed for specialization.  Soft balance weight is reduced from
+`0.01` to `0.001`, tournament supervision weight is doubled to `1.0`, and
+probe coverage changes from two examples every 32 steps to eight every 64
+steps.  The same seed-42 weights, 6,000-step budget, batch 144, and six pair
+routes make it a matched test.  The online run is
+`arc2026-drm-local-architecture/coopr2lmhardbalw256arc1easy6k20260721`.
+
+That controller was rejected early at optimizer step 1,000.  Across learned
+steps 500--999, mean hard utilization was `23.9%`, `12.7%`, `9.0%`, `12.4%`,
+`32.5%`, and `9.4%` for routes zero through five.  The controller accumulated
+large compensating biases (`-1.10`, `+0.59`, `+1.17`, `+0.65`, `-2.41`,
+`+1.11` logits), but utilization merely moved in waves: route four reached
+`61.2%` in one batch, after which routes zero, one, and three temporarily
+dominated.  Mean raw-router entropy fell from `1.724` over steps 500--749 to
+`1.080` over steps 750--999.  Thus a higher bias update rate would make the
+oscillation faster, not create stable conditional specialization.  The exact
+step-500 optimizer/EMA/RNG recovery state was retained and the failed branch
+was stopped rather than consuming the full budget.
+
+The replacement is **capacity-constrained learned routing**.  On every routed
+block call, each pair receives exactly one sixth of the batch.  Route priority
+rotates with the persisted routed-call counter; in priority order each route
+claims its highest-scoring currently unassigned examples.  This makes
+starvation impossible while preserving the important conditional signal: a
+route still trains on the examples for which its raw learned score is
+relatively strongest.  Random scores implement the bootstrap and exploration,
+whereas inference uses the ordinary unconstrained learned argmax and pays no
+capacity-assignment cost.  The implementation and dense-checkpoint migration
+pass the full suite (`108 passed`).  The matched run resumed from the common
+step-500 state under W&B ID
+`arc2026-drm-local-architecture/coopr2lmcapw256arc1easy6k20260721`; its first
+learned log at step 550 was exactly `16.7%` on all six routes.  The initial
+startup-inclusive wall-time estimate appeared slightly slower, but matched W&B
+timestamps over steps 549--700 measured `0.782` optimizer steps/s versus
+`0.776` for the bias controller.  Exact capacity therefore has no measurable
+steady-state training penalty and no inference-path cost.
+
+Two short router-supervision branches then isolated a second failure.  With the
+original temperature-`0.25` softmax, the tournament target entropy remained at
+the exact six-way maximum (`1.792` nats per decision), so the router received
+almost no marginal-route signal.  Replacing it with a scale-invariant smoothed
+winner target (`0.90` on the argmin route and `0.02` on each alternative)
+reduced target entropy to `0.486` nats, but the straight-through main-loss
+router still chose route five for 100% of raw argmax decisions through step
+700.  That branch was stopped rather than continued.
+
+The selected proxy branch cleanly separates representation and selection:
+exact-capacity assignments train the adapters, while the straight-through
+router gain is disabled and the routing head is trained only from 4x-weighted
+smoothed tournament winners every 32 steps.  Through step 1,000 it keeps exact
+`16.7%` executed utilization and near-maximum raw entropy.  Its raw argmax is
+still not a useful selector, so evaluation now includes a new
+`capacity_learned` policy: within each inference batch, every route receives
+an exact quota and claims the candidates it scores most highly.  This uses the
+relative within-route ranking learned during training, guarantees that all
+folds contribute to AIRV, consumes no RNG, and adds no model evaluations.
+
+Matched steps 700--999 averaged `0.8534` LM loss and `0.7844` token accuracy,
+versus `0.8553`/`0.7846` for the soft-capacity control and
+`0.8508`/`0.7866` for the rejected oscillating-bias branch.  The important
+win is mechanics and speed rather than training loss: tournament-only capacity
+ran at `0.858` optimizer steps/s versus `0.775`--`0.777`, about 11% faster,
+because it removes the straight-through route-gain backward path even while
+doubling tournament frequency.
+
+At step 3,000, a matched AIRV-8 diagnostic found no exact solve under any of
+the eleven policies: learned argmax, capacity-learned, centered learned,
+coherent fixed-route ensemble, balanced random, or any of the six fixed pair
+routes.  Consequently, the hidden-label best-fixed-pair oracle was also
+`0/24`, with no unique route solves.  This does not yet distinguish the branch
+from the earlier successful 6,000-step proxies, which were likewise at zero
+exact solves at step 3,000.  Dense token accuracy does, however, favor
+calibration over raw argmax: centered learned reached `0.5415`, followed by
+fixed `L0+L1` at `0.5370`, capacity-learned at `0.5361`, and raw learned at
+`0.5343`.  Coherent fixed-route and balanced-random reached `0.5271` and
+`0.5300`, respectively.  Inference took 32.2--33.6 seconds, versus 35.2--37.7
+seconds before the dispatch cleanup, an 8--14% speed improvement with every
+new deployable policy inside the runtime gate.
+
+Because the tournament oracle gap grew from `0.00025` at steps 500--999 to
+about `0.0010` after step 1,500, and because exact solves are known to emerge
+late on this proxy, the selected branch is continuing from its exact step-3,000
+optimizer/EMA/RNG state to step 6,000.  The clean continuation is logged under
+W&B ID `arc2026-drm-local-architecture/coopr2lmcapto4resume3000w25620260721`;
+the original run remains the record for steps 500--3,000 and the step-3,000
+policy diagnostic.  The corresponding pretrained width-512/c2 configuration
+and lossless dense-checkpoint migration are prepared but remain gated until
+the step-6,000 proxy establishes route complementarity.
+
+The continuation also exposed why raw argmax is not yet a deployable router.
+Across tournament probes from steps 3,008--3,552, route-zero won `29.3%` of
+the counterfactual decisions and the router's conditional winner accuracy was
+`29.2%` (chance is `16.7%`).  That apparent gain is entirely explained by the
+majority class: raw argmax selected route zero about `98.9%` of the time.
+The mean oracle loss gap was `0.00149` (`0.00100` with one large outlier
+removed), so the adapter bank has a real but small marginal effect while the
+selector learns its global intercept rather than example-dependent advantage.
+
+Two guarded follow-ups are therefore ready.  First, evaluation sweeps adapter
+residual scale `1x`, `2x`, and `4x` for centered, capacity, and coherent-fixed
+policies; training always remains at `1x`, so this is a checkpoint-preserving
+calibration test.  Second, if no one-pass policy beats the best fixed pair at
+AIRV-32, the next matched proxy switches to **puzzle-coherent group capacity**
+and **centered tournament winners**.  All examples from a sampled puzzle share
+one route per call, while loss targets subtract each route's probe-wide mean
+before choosing the smoothed winner.  This directly trains comparative
+task/step suitability and is invariant to the global per-route loss offsets
+that caused the collapse.  The fallback is fully tested but remains behind
+the step-6,000 gate so it does not confound the active run.
+
+The selected capacity/tournament-only proxy completed at step 6,000 with final
+training loss `0.3782`, token accuracy `0.8794`, and exact `16.7%` executed
+utilization on every route.  Its matched AIRV-32 result is mixed.  Raw learned
+routing reached `0/24`, `0/24`, `1/24`, and `2/24` at pass@1, pass@2,
+pass@5, and pass@10--32 in 63.6 seconds.  Capacity, centered, and standardized
+learned policies reached only `1/24` pass@32.  Balanced step cycling and the
+coherent fixed-route ensemble both reached `2/24`; cycling did so by pass@5,
+whereas the coherent ensemble needed pass@10.  All policies stayed inside the
+75-second runtime gate (`63.3`--`65.8` seconds), confirming the dispatch and
+calibration additions are cheap.
+
+The adapter-scale screen rejected under-expression as the main problem.  At
+AIRV-8, coherent fixed routing at the trained `1x` scale reached `2/24` by
+pass@2 in 33.3 seconds.  Every `2x` and `4x` centered, standardized, capacity,
+or coherent policy fell to `1/24`; dense accuracy and LM loss also degraded
+monotonically with amplification.  Scale `1x` is retained.
+
+Most importantly, the complete AIRV-32 fixed-pair oracle was only `2/24`,
+equal to the best individual fixed route, and no pair had a unique pass@32
+solve.  Thus the apparent AIRV-8 unique `L1+L3` solve did not survive the full
+candidate protocol.  This fails the specialization promotion gate: width-512
+scaling would make a redundant bank larger, not repair routing.  The automated
+gate instead launched the matched puzzle-coherent group-capacity / centered-
+winner proxy from the exact common step-500 state under W&B ID
+`arc2026-drm-local-architecture/coopr2lmgcapcentw256arc1easy6k20260721`.
+
+The solve gate also includes a **coherent fixed-route ensemble**.  It assigns
+AIRV candidates evenly across the six pair routes and holds each candidate on
+the same pair for all recurrent calls.  This preserves a specialist's complete
+denoising trajectory while covering the entire bank in one ordinary evaluation
+pass.  It is distinct from balanced-random or capacity-learned *step* routing,
+which may change the pair during a trajectory, and from six separate fixed
+sweeps, which cost six times as much.  Both new inference policies are
+deterministic and pass exact-quota/no-RNG tests.
+
+The first puzzle-coherent repair was also stopped early.  Centering removed
+the old route-zero intercept, but did not remove the underlying majority-class
+shortcut: over probes from steps 1,000--1,499, centered tournament winners
+shifted to `25.7%`, `10.3%`, `11.0%`, `9.3%`, `12.5%`, and `31.2%` across
+the six routes.  Router accuracy was exactly the route-five majority rate
+(`31.2%`), and raw argmax chose route five for `100%` of decisions.  The
+median counterfactual gap was only about `0.00026`.  The branch was terminated
+after preserving its clean step-1,500 recovery state; centering merely moved
+the global prior and did not create conditional selection.
+
+The next repair balanced the **supervision labels**, not only the
+executed adapter load.  At each tournament it subtracts route intercepts and
+solves a globally minimum-loss linear assignment across all 40 probed
+example/step decisions, subject to exact rotating route quotas.  Each probe
+has target counts `7,7,7,7,6,6` up to rotation, and the implementation avoids
+the route-order bias of a greedy quota fill.  The matched run resumed from the
+exact step-1,000 state under W&B ID
+`arc2026-drm-local-architecture/coopr2lmgcapbalcentw256arc1easy6k20260722`.
+At the step-1,500 gate, aggregate target shares were exactly `16.67%` for
+every route, but router accuracy was `16.33%`, supervision loss had not
+improved, and raw argmax shares were `1.6%`, `11.7%`, `0%`, `5.6%`, `6.7%`,
+and `74.5%`.  The branch was stopped at its clean step-1,500 state.  Exact
+class balance removed the majority baseline but 15 sparse selector updates
+were not enough to learn the conditional signal.
+
+The active higher-signal branch runs tournaments
+every eight rather than 32 steps and margin-weights only assignments for which
+the quota-selected route actually beats every alternative.  Quota-forced
+labels remain at a small floor but cannot receive a large weight merely
+because some *other* route has a clear margin.  A first implementation exposed
+another useful failure mode: confidence weights put about `29%` of total
+supervision mass on route five despite balanced label counts.  It was stopped
+immediately.  The retained implementation normalizes confidence weights
+within each target route, preserving balanced class mass while ranking the
+clearest examples inside each class.  It runs under W&B ID
+`arc2026-drm-local-architecture/coopr2lmgcapbalcentroutenormmarginw256arc1easy6k20260722`.
+At the step-3,000 gate, the last 80 tournament probes reached `20.28%`
+unweighted and `20.65%` confidence-weighted router accuracy versus `16.67%`
+chance.  The signal was noisy but repeatable: the strongest recent 20-probe
+window, steps 2,624--2,776, reached `23.25%`/`25.74%`; the final 20 fell to
+`19.25%`/`17.20%`.  Across the last 80 probes, raw choices used four routes
+substantially (`30.7%`, `31.6%`, `19.4%`, and `14.6%`) rather than copying one
+global prior, while route-normalized supervision mass remained balanced.
+This is the first repair to demonstrate conditional selection beyond a global
+route prior on multiple fresh windows.
+
+The representation-side diagnostic is also positive.  From step 1,000 to
+3,000, the Frobenius norms of the four effective low-rank adapter deltas grew
+from approximately `0.28--0.29` to `0.77--1.07`.  Final pairwise cosine
+similarities ranged from `-0.224` to `0.119`, rather than converging to copies.
+After the dataloader crossed into a fresh epoch chunk, the first 21 new-stream
+probes reached `18.45%` unweighted and `18.71%` weighted routing accuracy; a
+later 20-probe window recovered to `21.62%`/`22.07%`.  This rules out pure
+memorization of the first tournament stream while preserving the need for an
+exact-solve complementarity test.
+
+The matched step-3,000 AIRV-8 diagnostic found no exact solve under any of 16
+policies, including all six fixed routes, so the hidden-label fixed-route
+oracle is still `0/24` at this midpoint.  Dense accuracy nevertheless confirms
+that route selection is useful: standardized step routing reached `0.54981`,
+ahead of the best fixed route (`L0+L1`, `0.54451`), centered routing
+(`0.54526`), capacity routing (`0.54301`), and raw learned argmax (`0.54066`).
+Task-coherent aggregation did not help; its best variant reached `0.54543`.
+All policies took `32.0--33.6` seconds.  Replacing only the EMA router with its
+raw step-3,000 weights also failed to improve standardized routing (`0.54943`),
+so EMA lag is not masking a newer selector.  Because earlier proxies likewise
+had zero exact solves at step 3,000 and only separated by step 6,000, the exact
+optimizer/EMA/RNG state is continuing under W&B ID
+`arc2026-drm-local-architecture/coopr2lmgcapbalcentroutenormmarginw256arc1easy6kcont3000`.
+
+Per-step telemetry identified a remaining train/inference mismatch.  The
+truncated recurrent graph and tournament target mask supervise only route
+calls 10--14, but the original learned policies trusted router logits on all
+15 calls.  New **supervised-window** policies therefore give candidates
+deterministic balanced fixed routes on the ten warm-up calls and enable
+standardized learned routing only in the five supervised calls.  A sticky
+control holds the step-10 selection through steps 11--14; the dynamic version
+allows the strongly step-dependent tournament signal to change it.  Both are
+single-pass policies, skip the ten unused warm-up selector MLP evaluations,
+and add no transformer compute.  They are fully tested and queued for matched
+step-3,000/6,000 solve, routing, and runtime evaluation.
+
+A soft supervised-window control implements the related cooperative-denoising
+idea without rerunning the transformer.  Standardized probabilities over the
+six pair routes are converted into four adapter weights, all adapter residuals
+are blended, and the shared optional transformer executes once on the full
+batch.  A one-hot route is exactly equivalent to the corresponding hard pair.
+This trades two adapter evaluations per example for four only in calls 10--14,
+but can be faster than sparse partitioning and is robust to a router whose
+relative scores are useful even when top-1 classification is imperfect.
+
+A cheaper fallback is also implemented and tested but remains inactive.  It
+captures detached router inputs on a tournament-labelled forward and performs
+eight head-only optimizer repeats without rerunning the transformer.  The next
+tournament's pre-replay accuracy distinguishes generalization from replay
+memorization.  Evaluation now also includes
+task-coherent learned, centered, standardized, and group-capacity policies:
+their router scores are averaged over all candidates sharing a puzzle ID, and
+one route is used for the whole candidate group at a recurrent step.  This
+matches puzzle-coherent training, suppresses candidate-level routing noise,
+adds no model evaluations, and caches the group mapping across recurrent
+calls.
+
+Promotion is deliberately gated.  Before the width-512 conversion, the proxy
+must show (1) a
+fixed-route oracle or unique-route solve beyond the best single policy,
+(2) a deployable centered, capacity, or coherent-ensemble policy that captures
+that complementarity rather than merely improving dense accuracy, and (3)
+runtime within 10% of the existing routed AIRV path.  Only then is the
+20k-pretrained width-512/c2 conversion promoted.  The scaled target is at
+least the established dense baseline's `17/24` pass@32 coverage, at least
+`13/24` by pass@2, and no more than roughly 75 seconds for AIRV-32 on the local
+evaluation protocol.
+
+#### Route-normalized proxy result and full-rank pivot, 2026-07-22
+
+The route-normalized continuation completed cleanly at step 6,000.  Its final
+training batch had loss `0.4094`, token accuracy `0.8749`, router entropy
+`1.777`, and exact balanced executed route shares near one sixth.  Late
+tournament windows continued to beat the `16.67%` chance selector baseline,
+typically reaching about `20--24%` confidence-weighted accuracy.  The four
+adapter deltas also remained distinct: at step 4,000 their Frobenius norms
+were `1.04--1.18` and their pairwise cosines ranged from `-0.175` to `0.113`.
+Thus the balancing and supervision repair worked mechanically; the remaining
+question was whether its route effect was large enough to change exact solves.
+
+The complete step-6,000 AIRV-8 screen answered the policy part positively but
+the representation part negatively.  Standardized routing and task-coherent
+capacity routing both reached `2/24` by pass@2 in `32.9--33.3` seconds.  Raw
+learned routing reached the same `2/24` only by pass@10, and balanced random
+routing reached `1/24`.  Standardized routing had dense accuracy `0.59240`,
+versus `0.58823` for raw learned routing and `0.57525` for random routing.
+However, the hidden-label fixed-route oracle was still only `2/24`, equal to
+the best individual fixed route, and no route had a unique pass@32 solve.
+
+The supervised-window hypotheses were rejected.  Trusting standardized logits
+only on the five tournament-supervised recurrent calls reached `2/24` by
+pass@10 but reduced dense accuracy to `0.57156`; sticky and group-warmup
+variants reached only `1/24`.  Softly mixing all four adapters in the
+supervised window reached `0/24`, dense accuracy `0.57598`, and was slightly
+slower (`33.8` seconds).  The midpoint checkpoint showed the same ordering, so
+these failures are not a late-training artifact.
+
+The full AIRV-32 confirmation retained the speed win but closed the promotion
+gate.  Standardized routing reached `1/24`, `1/24`, `1/24`, `2/24`, and
+`2/24` at pass@1/2/5/10/32 with dense accuracy `0.59632` in `64.4` seconds.
+Task-coherent capacity reached `2/24` only at pass@32 in `65.5` seconds, and
+the coherent fixed-route ensemble reached `1/24` in `65.2` seconds.  Across
+all six fixed pairs, the hidden-label oracle remained exactly `2/24` at every
+reported rank from pass@1 through pass@32.  This is decisive evidence that the
+rank-64 route adapters are redundant generalists despite useful router
+calibration; the low-rank branch is stopped and will not be scaled.
+
+The replacement keeps the successful mechanics but increases route effect.
+It starts from the proven 12,000-step adapted width-512/c2 dense checkpoint
+(`16/24` pass@32 in `64.8` seconds), maps dense layer zero to the anchor, and
+clones dense layer one exactly into three full-rank optional experts.  All
+three routes therefore reproduce the dense source at step zero.  Puzzle-group
+exact-capacity execution, three-way balanced centered tournament labels,
+per-route normalized margin mass, and tournament-only router gradients then
+train specialization without starving an expert.  Three routes give each
+expert twice the exposure of the six-pair proxy and avoid the original
+seven-expert selector's severe class problem.
+
+A real every-step-tournament batch probe selected batch `112`: it sustained
+`77.6` examples/s with `21.13` GiB reserved.  Batches `120` and `128` reached
+only `78.8--79.6` examples/s while reserving about `22.3` GiB, so their
+`1.5--2.5%` throughput gain was not worth the reduced device headroom.  The
+first post-TTT specialization gate runs for 3,000 steps, pauses for AIRV-8 at
+step 1,500, and performs the full nine-policy AIRV-32 fixed-expert diagnostic
+at step 3,000.  It logs online under W&B ID
+`postw512c2full3r2lmroutenorm3k20260722`.
+
+The step-1,500 AIRV-8 gate is the first strong full-rank result.  Because the
+three-expert bank OOMed when all 192 trajectories were evaluated together,
+the matched policy screen used inference batch 128; each policy took
+`20.2--20.9` seconds.  Results were:
+
+| Policy | pass@1 | pass@2 | pass@5 | pass@10/32 | Dense accuracy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Learned step router | 8/24 | 10/24 | 15/24 | 15/24 | 0.78607 |
+| Task-coherent capacity | 8/24 | 11/24 | 14/24 | 15/24 | 0.79197 |
+| Coherent fixed-route ensemble | **10/24** | 11/24 | 15/24 | 16/24 | **0.79574** |
+| Balanced random steps | 7/24 | 8/24 | 12/24 | 14/24 | 0.78786 |
+| Fixed L1 | 8/24 | 9/24 | 13/24 | 14/24 | 0.78819 |
+| Fixed L2 | **10/24** | 10/24 | 14/24 | 15/24 | 0.79431 |
+| Fixed L3 | 8/24 | **12/24** | **17/24** | **17/24** | 0.79372 |
+| Hidden-label fixed-expert oracle | 10/24 | **14/24** | **17/24** | **17/24** | diagnostic |
+
+This is a meaningful solve-efficiency gain: fixed L3 reaches `17/24` using
+only eight views, whereas the dense source reached `16/24` with 32 views in
+64.8 seconds.  It is not yet a conditional-routing win.  L3 contains the
+complete pass@32 solve set, so the oracle has no unique deep solve beyond that
+single expert; the oracle advantage is instead two additional tasks promoted
+into pass@2.  The coherent ensemble captures one more deep task than the
+learned router but not the pass@2 oracle.  Training therefore continues to
+step 3,000 with the midpoint checkpoint preserved.
+
+The fixed-expert path can now be compacted exactly.  The selected full expert
+maps back to dense layer one, the anchor maps to dense layer zero, and the
+small learned route embedding is retained as a single inter-layer bias vector.
+A unit test verifies bit-exact logits between a forced routed expert and its
+compacted two-layer model.  This removes the router and two unused experts, so
+if the final bank still lacks complementary deep solves, the best specialist
+can retain its solve gain with dense-model memory and dispatch speed.
+
+#### Final full-rank result and deployment, 2026-07-22
+
+The three-expert run completed cleanly at step 3,000.  Its last batch had
+language-model loss `0.0221`, token accuracy `0.9924`, router entropy `1.0907`,
+and balanced executed route shares of `33.8%`, `34.1%`, and `32.0%`.  The EMA
+experts are no longer near-identical clones: their changes relative to the
+dense source have `8.03--8.32%` relative norm, pairwise delta cosine
+`0.198--0.252`, and pairwise expert distance `6.59--6.72`.
+
+The complete matched AIRV-32 diagnostic is:
+
+| Policy | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 | Dense acc. | Time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense source | 11/24 | 13/24 | 15/24 | 16/24 | 16/24 | 0.7944 | 64.8s |
+| Learned step router | **13/24** | 13/24 | 14/24 | 14/24 | 15/24 | 0.7983 | 69.2s |
+| Standardized learned | 12/24 | **14/24** | 14/24 | 14/24 | 16/24 | **0.8034** | 69.6s |
+| Task-coherent capacity | **13/24** | **14/24** | 15/24 | 16/24 | 16/24 | 0.8004 | 70.5s |
+| Coherent fixed-route ensemble | 12/24 | **14/24** | 14/24 | **17/24** | **17/24** | 0.7910 | 70.0s |
+| Balanced random steps | 10/24 | 11/24 | **16/24** | 16/24 | **17/24** | 0.7959 | 70.1s |
+| Fixed L1 | **13/24** | 13/24 | 15/24 | 16/24 | **17/24** | 0.7914 | 68.7s |
+| Fixed L2 | 10/24 | 12/24 | 13/24 | 15/24 | 16/24 | 0.7839 | 68.6s |
+| Fixed L3 | 10/24 | 11/24 | 14/24 | 14/24 | 15/24 | 0.7923 | 68.6s |
+| Hidden-label fixed-route oracle | **13/24** | **14/24** | **16/24** | **17/24** | **17/24** | diagnostic | -- |
+
+This meets the predeclared joint gate.  The coherent fixed ensemble captures
+the oracle at pass@2 and pass@32, reaches `17/24` by pass@10, and stays below
+the 75-second limit.  Standardization and task-coherent capacity improve the
+learned selector from `15/24` to `16/24`, but neither captures the final solve.
+The fixed-route oracle contains no unique pass@32 solve for L1, L2, or L3, so
+additional selector work cannot raise deep coverage on this bank.  Step 3,000
+also changes the best specialist from midpoint L3 to final L1.  The midpoint
+L3 checkpoint remains notable for `17/24` with its selected AIRV-8 fold, but it
+falls to `16/24` in the larger AIRV-32 candidate pool; extra candidates are not
+monotonic under vote-and-score ranking.
+
+Final L1 was compacted exactly into a normal two-layer checkpoint with one
+learned inter-layer bias.  Evaluation now reseeds RNG after model construction,
+so a routed bank and its compact form receive identical denoising randomness
+regardless of how many inactive parameters were initialized.  In a matched
+batch-128 comparison, forced routed L1 and compact L1 have identical dense
+accuracy `0.7914389968` and identical `[13, 13, 15, 16, 17]` solve counts.
+Compaction reduces peak allocated memory from `2.78` to `2.53` GiB and reduced
+the back-to-back time from `77.2` to `74.7` seconds.  The checkpoint shrinks
+from `56,817,219` to `28,733,927` bytes, a `49.4%` reduction.  Batch 396 is the better
+deployment shape because two batches cover all 792 views without padding: it
+retains `[13, 13, 15, 16, 17]`, runs in `64.66` seconds, and uses `7.72` GiB
+peak allocated memory.  A padded batch-512 run was slower (`83.98` seconds),
+and the single padded batch at 1,024 exceeded the 24 GiB card.
+
+The operational choice is therefore explicit.  Use the coherent three-route
+ensemble when pass@2/pass@10 quality matters (`14/24`, `17/24`, `70.0s`).  Use
+the compact L1 checkpoint for the best pass@1 and deployment efficiency
+(`13/24`, `17/24` pass@32, `64.66s`).  Relative to the dense source, compact L1
+adds one pass@32 solve at essentially unchanged wall time.  Further training
+of this expert bank is stopped: specialization succeeded, routing reaches the
+available deep oracle, and exact compaction recovers dense speed.
+
+Primary final artifacts are:
+
+* `results/local_postttt_w512_c2_full3_r2lm_route_normalized3k_20260722/ema_step_3000_airv32/summary.md`;
+* `checkpoints/local_postttt_w512_c2_full3_r2lm_route_normalized3k_20260722/compacted/fixed_l1_step_3000`;
+* `results/local_postttt_w512_c2_full3_r2lm_route_normalized3k_20260722/seedstable_compacted_step3000_l1_airv32_b128`; and
+* `results/local_postttt_w512_c2_full3_r2lm_route_normalized3k_20260722/deployment_compacted_step3000_l1_airv32_b396`.
+
+#### Matched dense-continuation control and R²LM decision, 2026-07-22
+
+The full-rank result still had one major confound: every specialist received
+3,000 more optimizer steps after the common 12,000-step dense TTT source.  A
+decisive control therefore continued that exact width-512/c2 dense checkpoint
+without routing.  It matched the R²LM run's data, batch `112`, learning rate
+`1e-4`, 500-step warmup, EMA `0.999`, and 3,000-step budget.  The source,
+1,500-step EMA midpoint, and 3,000-step EMA final were evaluated with the
+post-construction RNG reseed at AIRV-32 batch `396`, exactly two unpadded
+batches.
+
+| Model | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 | Dense acc. | Time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense source, 12k TTT | 11/24 | 13/24 | 13/24 | 15/24 | 16/24 | 0.79495 | 66.73s |
+| **Dense +1,500** | **13/24** | **15/24** | **16/24** | **17/24** | **17/24** | **0.80094** | **57.75s** |
+| Dense +3,000 | 10/24 | 13/24 | 16/24 | 16/24 | 16/24 | 0.80267 | 66.70s |
+| R²LM compact L1 +3,000 | 13/24 | 13/24 | 15/24 | 16/24 | 17/24 | 0.79572 | 64.66s |
+| R²LM coherent ensemble +3,000 | 12/24 | 14/24 | 14/24 | 17/24 | 17/24 | 0.79099 | 70.03s |
+
+The task-level result is stronger than the aggregate tie.  Dense +1,500
+retains all 16 source pass@32 solves and adds `aedd82e4`.  Its 17-task deep
+solve set is identical to compact L1 and the coherent ensemble.  Relative to
+compact L1 it adds `0d3d703e` and `6e02f1e3` by pass@2 with no compensating
+compact-only solve; relative to the ensemble it has one more pass@1 solve, two
+more pass@2 solves, and the identical pass@10/pass@32 set.  The 3,000-step
+dense checkpoint raises token accuracy further but loses exact-solve ranking,
+so adaptation has an early optimum around 1,500 steps.
+
+This removes the architecture-specific interpretation of the R²LM result.
+Ordinary dense continuation reaches the same deep capability and is better at
+the earlier ranks, while using the standard two-layer checkpoint and no
+router or expert bank.  The R²LM training budget was also favorable to the
+new method rather than the control because its every-eight-step tournaments
+added counterfactual forward passes.  Its observed training wall time was
+shorter in these time-separated runs (`1,571s` versus `3,129s`), so that
+number is retained as a systems observation but not treated as a controlled
+throughput claim.  At deployment, dense +1,500 is the clear choice.
+
+The routing branch is therefore **stopped, not scaled**.  Keep the code as a
+research harness, but reopen the architecture only after a preregistered
+disjoint-task replication demonstrates a unique fixed-expert oracle solve and
+a gain over checkpoint-swept dense continuation.  The default artifact is
+`checkpoints/local_postttt_w512_c2_dense_continue3k_matched_20260722/adapted/dense/step_1500`;
+the full comparison is in
+`results/local_postttt_w512_c2_dense_continue3k_matched_20260722/summary.md`.
+
 ---
 
 # 7. Confidence by component

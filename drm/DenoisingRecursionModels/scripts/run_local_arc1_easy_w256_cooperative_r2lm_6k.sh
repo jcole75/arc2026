@@ -15,7 +15,11 @@ SOURCE_CHECKPOINT="$SOURCE_ROOT/cooperative/step_0"
 ADAPT_DIR="${DRM_ADAPT_DIR:-$CHECKPOINT_ROOT/adapted/cooperative}"
 TRAIN_DATA="${DRM_TRAIN_DATA_PATH:-$ROOT_DIR/data/arc1_easy24_aug32}"
 AIRV8_DATA="${DRM_AIRV8_DATA_PATH:-$ROOT_DIR/data/arc1_easy24_aug32_loopdrop4/fold_1}"
-CONFIG_NAME="cfg_local_arc1_easy_support_w256_cooperative_r2lm_eval"
+CONFIG_NAME="${DRM_CONFIG_NAME:-cfg_local_arc1_easy_support_w256_cooperative_r2lm_eval}"
+TRAINING_STRATEGY="${DRM_ROUTED_TRAINING_STRATEGY:-learned}"
+RESUME_FROM="${DRM_RESUME_FROM:-}"
+TOURNAMENT_INTERVAL="${DRM_TOURNAMENT_INTERVAL:-32}"
+TOURNAMENT_BATCH="${DRM_TOURNAMENT_BATCH_SIZE:-2}"
 TRAIN_STEPS="${DRM_TRAIN_STEPS:-6000}"
 TRAIN_BATCH="${DRM_TRAIN_BATCH_SIZE:-144}"
 EVAL_BATCH="${DRM_EVAL_BATCH_SIZE:-512}"
@@ -23,6 +27,14 @@ WANDB_PROJECT="${DRM_WANDB_PROJECT:-arc2026-drm-local-architecture}"
 WANDB_RUN_NAME="${DRM_WANDB_RUN_NAME:-cooperative-r2lm-w256-c4-arc1easy-6k}"
 WANDB_RUN_ID="${DRM_WANDB_RUN_ID:-coopr2lmw256arc1easy6k20260721b}"
 FINAL_CHECKPOINT="$ADAPT_DIR/step_$TRAIN_STEPS"
+
+case "$TRAINING_STRATEGY" in
+  learned|random|balanced_learned|capacity_learned|group_capacity_learned) ;;
+  *)
+    echo "unsupported routed training strategy: $TRAINING_STRATEGY" >&2
+    exit 2
+    ;;
+esac
 
 mkdir -p "$GROUP_ROOT/.locks" "$CHECKPOINT_ROOT"
 exec 9>"$GROUP_ROOT/.locks/worker.lock"
@@ -67,13 +79,17 @@ PY
 
 validate_adaptation() {
   [[ -s "$FINAL_CHECKPOINT" && -s "$ADAPT_DIR/step_3000" && -s "$ADAPT_DIR/finetune_report.json" ]] || return 1
-  "$PYTHON_BIN" - "$ADAPT_DIR/finetune_report.json" "$SOURCE_CHECKPOINT" "$TRAIN_STEPS" "$TRAIN_BATCH" <<'PY'
+  "$PYTHON_BIN" - "$ADAPT_DIR/finetune_report.json" "$SOURCE_CHECKPOINT" "$TRAIN_STEPS" "$TRAIN_BATCH" \
+    "$TRAINING_STRATEGY" "$TOURNAMENT_INTERVAL" "$TOURNAMENT_BATCH" <<'PY'
 import json
 from pathlib import Path
 import sys
 
 report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-source, steps, batch = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+source, steps, batch, training_strategy, tournament_interval, tournament_batch = (
+    sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5],
+    int(sys.argv[6]), int(sys.argv[7])
+)
 adaptation = report["adaptation"]
 config, arch = adaptation["config"], adaptation["config"]["arch"]
 assert report["stage"] == "full_weight_ttt"
@@ -82,8 +98,12 @@ assert int(adaptation["optimizer_steps"]) == steps
 assert int(adaptation["global_batch_size"]) == batch
 assert arch["routed_execution_mode"] == "top2_adapters"
 assert arch["routed_step_routing"] is True
-assert int(config["routed_tournament_interval"]) == 32
-assert any(int(item["optimizer_step"]) == 3000 for item in adaptation["snapshots"])
+assert arch["routed_training_strategy"] == training_strategy
+assert int(config["routed_tournament_interval"]) == tournament_interval
+assert int(config["routed_tournament_batch_size"]) == tournament_batch
+# A resumed report lists snapshots produced by the continuation process only.
+# The shell precondition above independently validates the persisted step-3000
+# EMA artifact, so requiring it to be duplicated in this report is incorrect.
 assert report["wandb"]["mode"] == "online"
 PY
 }
@@ -114,14 +134,16 @@ PY
 
 write_protocol() {
   "$PYTHON_BIN" - "$GROUP_ROOT/protocol.json" "$SOURCE_CHECKPOINT" "$TRAIN_DATA" "$AIRV8_DATA" \
-    "$TRAIN_BATCH" "$EVAL_BATCH" "$WANDB_PROJECT" "$WANDB_RUN_NAME" "$WANDB_RUN_ID" <<'PY'
+    "$TRAIN_BATCH" "$EVAL_BATCH" "$WANDB_PROJECT" "$WANDB_RUN_NAME" "$WANDB_RUN_ID" \
+    "$TRAINING_STRATEGY" "$TOURNAMENT_INTERVAL" "$TOURNAMENT_BATCH" <<'PY'
 import json, os
 from pathlib import Path
 import sys
 
 output, source, train_data, airv8_data = map(Path, sys.argv[1:5])
 train_batch, eval_batch = map(int, sys.argv[5:7])
-project, run_name, run_id = sys.argv[7:10]
+project, run_name, run_id, training_strategy = sys.argv[7:11]
+tournament_interval, tournament_batch = map(int, sys.argv[11:13])
 payload = {
     "format_version": 1,
     "group_id": output.parent.name,
@@ -139,14 +161,21 @@ payload = {
         "calls_per_forward": 15,
         "adapter_rank": 64,
         "token_weight_sharing": "input_label_output",
+        "training_route_policy": training_strategy,
     },
     "source": {"checkpoint": str(source), "seed": 42, "optimizer_steps": 0},
     "training": {
         "dataset": str(train_data), "optimizer_steps": 6000,
         "batch_size": train_batch, "ema": 0.999,
         "bootstrap_optimizer_steps": 500,
-        "tournament_interval": 32, "tournament_probe_batch": 2,
+        "tournament_interval": tournament_interval,
+        "tournament_probe_batch": tournament_batch,
         "intermediate_loss_weight": 0.1,
+        "route_execution": {
+            "random": "uniform random for all optimizer steps",
+            "capacity_learned": "500-step random bootstrap, then exact-capacity learned assignment",
+            "group_capacity_learned": "500-step random bootstrap, then puzzle-coherent group-capacity learned assignment",
+        }.get(training_strategy, "500-step random bootstrap, then learned routing with exploration"),
         "batch_probe": {
             "batch_128_examples_per_second": 115.87,
             "batch_144_examples_per_second": 116.81,
@@ -187,7 +216,10 @@ run_eval() {
 }
 
 log_eval() {
-  local label="$1" step="$2" log_step="$3" root="$GROUP_ROOT/ema_step_$step/$label"
+  local label="$1"
+  local step="$2"
+  local log_step="$3"
+  local root="$GROUP_ROOT/ema_step_$step/$label"
   local marker="$root/.wandb_logged"
   [[ -e "$marker" ]] && return
   "$PYTHON_BIN" scripts/log_airv_metrics_wandb.py \
@@ -197,7 +229,7 @@ log_eval() {
   touch "$marker"
 }
 
-echo "[cooperative-r2lm] $(date -Is) group=$GROUP_ID train=${TRAIN_STEPS}x${TRAIN_BATCH} eval_batch=$EVAL_BATCH"
+echo "[cooperative-r2lm] $(date -Is) group=$GROUP_ID train=${TRAIN_STEPS}x${TRAIN_BATCH} strategy=$TRAINING_STRATEGY tournament=${TOURNAMENT_BATCH}/${TOURNAMENT_INTERVAL} eval_batch=$EVAL_BATCH"
 echo "[cooperative-r2lm] wandb=online project=$WANDB_PROJECT id=$WANDB_RUN_ID"
 
 if ! validate_source; then
@@ -222,15 +254,23 @@ else
   fi
   mkdir -p "$ADAPT_DIR"
   echo "[cooperative-r2lm] $(date -Is) starting/resuming training"
+  resume_args=(--resume)
+  if [[ -n "$RESUME_FROM" ]]; then
+    [[ -s "$RESUME_FROM" ]] || { echo "missing resume checkpoint: $RESUME_FROM" >&2; exit 1; }
+    resume_args=(--resume-from "$RESUME_FROM")
+  fi
   env DISABLE_COMPILE=1 WANDB_MODE=online PYTHONPATH="$ROOT_DIR" \
     "$PYTHON_BIN" finetune_checkpoint.py \
       --config-name "$CONFIG_NAME" --checkpoint "$SOURCE_CHECKPOINT" \
       --data-path "$TRAIN_DATA" --output-dir "$ADAPT_DIR" \
       --adapt-epochs 12000 --max-steps "$TRAIN_STEPS" --log-every 50 \
       --checkpoint-every 500 --recovery-keep 2 --ema-snapshot-every 3000 \
-      --resume --wandb-mode online --wandb-project "$WANDB_PROJECT" \
+      "${resume_args[@]}" --wandb-mode online --wandb-project "$WANDB_PROJECT" \
       --wandb-run-name "$WANDB_RUN_NAME" --wandb-run-id "$WANDB_RUN_ID" \
-      "global_batch_size=$TRAIN_BATCH"
+      "global_batch_size=$TRAIN_BATCH" \
+      "arch.routed_training_strategy=$TRAINING_STRATEGY" \
+      "routed_tournament_interval=$TOURNAMENT_INTERVAL" \
+      "routed_tournament_batch_size=$TOURNAMENT_BATCH"
   validate_adaptation
 fi
 

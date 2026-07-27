@@ -47,6 +47,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="highest",
     )
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--override",
+        action="append",
+        default=[],
+        help="Additional Hydra override; may be repeated.",
+    )
     return parser.parse_args(argv)
 
 
@@ -69,7 +75,8 @@ def _compose_config(args: argparse.Namespace):
                 "checkpoint_path=null",
                 "load_checkpoint=null",
                 "run_name=vicreg_training_benchmark",
-            ],
+            ]
+            + args.override,
         )
     return load_synced_config(hydra_config, rank=0, world_size=1)
 

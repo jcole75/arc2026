@@ -1,0 +1,36 @@
+# Two-week, source-aware 1280x4 competition pretraining trunk.
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4
+  - _self_
+
+data_paths:
+  - data/drm_pool_nvarc_v2_all_seed42
+  - data/drm_pool_arc_mega_8m_seed1039
+  - data/drm_pool_arc_gen_v2_all_seed2036
+data_sampling_weights: [0.80, 0.15, 0.05]
+data_seed_offset: 0
+
+# Five logical loader passes safely exceed the two-million-step optimizer
+# horizon for the expanded pools. Chunk launchers stop at milestones without
+# changing this shared cosine schedule.
+epochs: 5
+eval_interval: 1
+min_eval_interval: 1000000
+max_steps: 2000000
+stop_after_steps: 100000
+
+global_batch_size: 128
+checkpoint_interval_steps: 25000
+checkpoint_keep: 80
+save_optimizer_state: true
+resume_checkpoint_state: true
+
+lr: 1e-4
+lr_min_ratio: 0.1
+lr_warmup_steps: 2000
+# PyTorch 2.7/Triton on GH200 aborts in max-autotune for the support-mask
+# reduction. Default compile is stable and slightly faster than larger batches.
+compile_mode: null
+
+# Stay fully online while avoiding millions of tiny network/history writes.
+wandb_log_interval_steps: 50

@@ -1,0 +1,11 @@
+defaults:
+  - drm_support_w256_c4_cooperative_r2lm
+  - _self_
+
+# Use a loss-free moving bias to control actual hard-route utilization while
+# leaving raw router logits free to represent task/step preferences.
+routed_training_strategy: balanced_learned
+routed_router_bias_update_rate: 0.002
+routed_router_balance_weight: 0.001
+routed_router_supervision_weight: 1.0
+routed_router_exploration_prob: 0.05

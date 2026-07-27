@@ -327,3 +327,60 @@ def group_relative_advantages(
         torch.zeros_like(centered),
     )
     return advantages.reshape_as(rewards), active
+
+
+def generalized_view_advantages(
+    rewards: torch.Tensor,
+    *,
+    prompt_count: int,
+    augmentation_views: int,
+    group_size: int,
+    minimum_weight: float = 0.5,
+    consistency_weight: float = 0.25,
+    generalization_coef: float = 1.0,
+) -> tuple[torch.Tensor, torch.Tensor, Dict[str, torch.Tensor]]:
+    """Combine view-local GRPO credit with a coupled worst-view bundle.
+
+    Input ordering is prompt, augmented view, rollout candidate. Candidate
+    indices are coupled across equivalent views just as in the validated
+    CodeT5 generalized-GRPO implementation.
+    """
+    expected = prompt_count * augmentation_views * group_size
+    if rewards.ndim != 1 or rewards.numel() != expected:
+        raise ValueError(f"expected {expected} flat rewards, found {rewards.shape}")
+    if prompt_count <= 0 or augmentation_views <= 0 or group_size <= 1:
+        raise ValueError("prompt/view counts must be positive and group size > 1")
+
+    shaped = rewards.reshape(prompt_count, augmentation_views, group_size)
+    local_centered = shaped - shaped.mean(dim=2, keepdim=True)
+    local_std = shaped.std(dim=2, correction=0, keepdim=True)
+    local_advantages = torch.where(
+        local_std > 1e-6,
+        local_centered / local_std.clamp_min(1e-6),
+        torch.zeros_like(local_centered),
+    )
+
+    mean_reward = shaped.mean(dim=1)
+    minimum_reward = shaped.amin(dim=1)
+    view_std = shaped.std(dim=1, correction=0)
+    consistency = 1.0 / (1.0 + view_std)
+    bundle_reward = (
+        mean_reward
+        + minimum_weight * minimum_reward
+        + consistency_weight * consistency
+    )
+    bundle_centered = bundle_reward - bundle_reward.mean(dim=1, keepdim=True)
+    bundle_std = bundle_reward.std(dim=1, correction=0, keepdim=True)
+    bundle_advantage = torch.where(
+        bundle_std > 1e-6,
+        bundle_centered / bundle_std.clamp_min(1e-6),
+        torch.zeros_like(bundle_centered),
+    )
+    combined = local_advantages + generalization_coef * bundle_advantage[:, None, :]
+    active = (local_std.squeeze(2) > 1e-6) | (bundle_std > 1e-6)
+    return combined.reshape_as(rewards), active, {
+        "bundle_reward": bundle_reward,
+        "mean_view_reward": mean_reward,
+        "minimum_view_reward": minimum_reward,
+        "view_consistency": consistency,
+    }

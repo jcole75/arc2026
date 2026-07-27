@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable
 import json
 import os
 from pathlib import Path
@@ -11,12 +12,30 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Iterable
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 METADATA_PATH = PROJECT_ROOT / "dataset-metadata.json"
 DEFAULT_DATASET_ID = "jcole75/arc2026-solution-code"
 DATASET_URL_PREFIX = "https://www.kaggle.com/datasets/"
+
+DRM_RUNTIME_PATHS: tuple[str, ...] = (
+    "drm/DenoisingRecursionModels/configs",
+    "drm/DenoisingRecursionModels/dataset",
+    "drm/DenoisingRecursionModels/diffusion",
+    "drm/DenoisingRecursionModels/evaluators",
+    "drm/DenoisingRecursionModels/models",
+    "drm/DenoisingRecursionModels/utils",
+    "drm/DenoisingRecursionModels/evaluate_checkpoint.py",
+    "drm/DenoisingRecursionModels/evaluate_checkpoint_ensemble.py",
+    "drm/DenoisingRecursionModels/finetune_checkpoint.py",
+    "drm/DenoisingRecursionModels/kaggle_drm_runner.py",
+    "drm/DenoisingRecursionModels/pretrain.py",
+    "drm/DenoisingRecursionModels/puzzle_dataset.py",
+    "drm/DenoisingRecursionModels/requirements-kaggle.txt",
+    "drm/DenoisingRecursionModels/LICENSE",
+    "drm/DenoisingRecursionModels/UPSTREAM_REVISION",
+)
 
 INCLUDE_PATHS: tuple[str, ...] = (
     "src",
@@ -33,6 +52,7 @@ INCLUDE_PATHS: tuple[str, ...] = (
     "pytest.ini",
     "entry_points.md",
     "agents.md",
+    *DRM_RUNTIME_PATHS,
 )
 
 EXCLUDE_PATTERNS: tuple[str, ...] = (
@@ -147,7 +167,11 @@ def _copy_path(src: Path, dst: Path) -> int:
     return 0
 
 
-def create_dataset_archive(dataset_id: str, metadata: dict | None = None, include_paths: Iterable[str] = INCLUDE_PATHS) -> Path:
+def create_dataset_archive(
+    dataset_id: str,
+    metadata: dict | None = None,
+    include_paths: Iterable[str] = INCLUDE_PATHS,
+) -> Path:
     """Create a temporary directory with the code dataset payload."""
     temp_dir = tempfile.mkdtemp(prefix="arc2026_dataset_")
     temp_path = Path(temp_dir)

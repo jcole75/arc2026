@@ -1,0 +1,8 @@
+defaults:
+  - cfg_local_arc1_easy_support_w256_cooperative_r2lm_group_capacity_centered_tournament_eval
+  - _self_
+
+# Downweight arbitrary near-tie tournament winners and concentrate selector
+# learning on decisions with a clear centered counterfactual margin.  Weights
+# are renormalized to mean one, preserving the supervision loss scale.
+routed_tournament_margin_weighting: true

@@ -1,0 +1,9 @@
+defaults:
+  - cfg_local_arc1_easy_support_w256_cooperative_r2lm_group_capacity_tournament_only_eval
+  - _self_
+
+# Remove each route's batch-wide loss intercept before choosing tournament
+# winners.  The router therefore learns comparative task/step suitability,
+# matching centered-learned deployment instead of copying the best global
+# route prior.
+routed_tournament_target_mode: centered_winner_smoothed

@@ -1,0 +1,12 @@
+defaults:
+  - cfg_pretrain_support_idfree_w2048_c4_long
+  - _self_
+
+# Matched warmup comparisons locate the 2,048-wide optimization ceiling near
+# 3e-5: exact accuracy and LM loss both turn worse as the warmup crosses into
+# the 4e-5 to 6e-5 range. Preserve the shared absolute 6e-6 endpoint by using
+# a 0.2 minimum ratio.
+lr: 3e-5
+lr_min_ratio: 0.2
+lr_warmup_steps: 2000
+max_steps: 1600000

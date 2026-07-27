@@ -216,6 +216,14 @@ def main() -> int:
     )
     model.eval()
 
+    # Model construction initializes every parameter before loading the
+    # checkpoint.  Architectures with different amounts of inactive storage
+    # (for example, a routed bank and its exact compacted expert) therefore
+    # consume different RNG amounts unless evaluation is reseeded here.  Keep
+    # denoising randomness a property of the evaluation seed, not parameter
+    # count, so functionally identical deployments can be compared exactly.
+    torch.random.manual_seed(config.seed + rank)
+
     step = args.step
     if step is None:
         step = _infer_step(config.load_checkpoint) or 0

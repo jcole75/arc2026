@@ -1,0 +1,18 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_halt_detached_arc2_eval
+  - _self_
+
+# Long ARC2 adaptation for the 103M-parameter width-2048 DRM. With the local
+# batch of four, 25,000 optimizer steps expose exactly 100,000 examples.
+lr: 1.0e-5
+lr_min_ratio: 0.1
+lr_warmup_steps: 2500
+data_sampling_weights: null
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 100, 1000]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc2_holdout30: 'arc2_holdout30::'

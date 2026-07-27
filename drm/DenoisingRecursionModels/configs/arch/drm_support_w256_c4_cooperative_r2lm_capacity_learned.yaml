@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w256_c4_cooperative_r2lm_balanced_learned
+  - _self_
+
+# Assign every route an exact per-call capacity while allowing its learned
+# score to choose which examples it claims. This preserves conditional
+# specialization and makes hard-route starvation impossible by construction.
+routed_training_strategy: capacity_learned
+routed_router_bias_update_rate: 0.0

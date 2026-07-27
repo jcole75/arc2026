@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+# Maximum distinct depth at the fixed 32 block-application budget.
+L_layers: 32
+L_cycles: 1

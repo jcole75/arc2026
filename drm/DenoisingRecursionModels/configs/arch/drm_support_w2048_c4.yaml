@@ -1,0 +1,9 @@
+# Competition-scale support-encoder DRM. Keep the established 64-dimensional
+# attention heads and four recurrent calls while increasing width to 2,048.
+defaults:
+  - drm_width_1024_support
+  - _self_
+
+L_cycles: 4
+hidden_size: 2048
+num_heads: 32

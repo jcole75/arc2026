@@ -1,0 +1,12 @@
+defaults:
+  - cfg_pretrain_support_idfree_w2048_c4_long
+  - _self_
+
+# The first 2M-horizon attempt became less accurate immediately after its
+# 2k warmup reached 1e-4. The 1,536-wide short run recovered only once its
+# cosine schedule fell through roughly 6e-5, so use that as the 2,048-wide
+# ceiling and approach it more gradually.
+lr: 6e-5
+lr_min_ratio: 0.1
+lr_warmup_steps: 4000
+max_steps: 1600000

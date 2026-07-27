@@ -13,6 +13,7 @@ PROBE_ROOT="${PROBE_ROOT:?Set PROBE_ROOT}"
 TTT_BATCHES="${TTT_BATCHES:-64 96 128 144 160}"
 INFER_BATCHES="${INFER_BATCHES:-256 512 1024 1536 1792}"
 TTT_PROBE_STEPS="${TTT_PROBE_STEPS:-20}"
+TTT_PROBE_EPOCHS="${TTT_PROBE_EPOCHS:-100000}"
 TTT_COMPILE="${TTT_COMPILE:-0}"
 INFER_PROBE_BATCHES="${INFER_PROBE_BATCHES:-16}"
 INFER_SKIP_EVALUATORS="${INFER_SKIP_EVALUATORS:-1}"
@@ -70,7 +71,7 @@ for batch_size in $TTT_BATCHES; do
       --checkpoint "$SOURCE_CHECKPOINT" \
       --data-path "$DATA_PATH" \
       --output-dir "$output_dir" \
-      --adapt-epochs 20 \
+      --adapt-epochs "$TTT_PROBE_EPOCHS" \
       --max-steps "$TTT_PROBE_STEPS" \
       --log-every 1 \
       "global_batch_size=$batch_size" \
@@ -78,7 +79,7 @@ for batch_size in $TTT_BATCHES; do
   status=$?
   set -e
   if [[ "$status" -eq 0 && -s "$output_dir/finetune_report.json" ]]; then
-    "$PYTHON_BIN" - "$output_dir/finetune_report.json" <<'PY'
+    "$PYTHON_BIN" - "$output_dir/finetune_report.json" "$TTT_PROBE_STEPS" <<'PY'
 import json
 import sys
 
@@ -86,6 +87,10 @@ report = json.load(open(sys.argv[1], encoding="utf-8"))
 memory = report["memory"]
 runtime = report["runtime_seconds"]
 adaptation = report["adaptation"]
+expected_steps = int(sys.argv[2])
+assert int(adaptation["optimizer_steps"]) == expected_steps, (
+    adaptation["optimizer_steps"], expected_steps
+)
 print(
     "[probe][ttt][ok] "
     f"batch={adaptation['global_batch_size']} "

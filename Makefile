@@ -1,7 +1,7 @@
 # Makefile for ARC Prize 2026 Solution
 # Provides common development and deployment commands
 
-.PHONY: help install install-unsloth test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle export-kaggle-notebook push-kaggle-kernel push-nvarc-qwen-global-smoke serve scaling-menu grid-nvarc-qwen-single-task-lr-lora grid-nvarc-qwen-single-task-followup grid-nvarc-qwen-single-task-inference grid-nvarc-qwen-single-task-joint grid-nvarc-architects-compare setup-colab-nvarc-sweeps
+.PHONY: help install install-unsloth test test-simple test-full clean run run-test setup-venv lint format check upload-kaggle export-kaggle-notebook push-kaggle-kernel build-drm-wheelhouse upload-drm-checkpoint upload-drm-wheelhouse push-drm-kaggle-kernel push-nvarc-qwen-global-smoke serve scaling-menu grid-nvarc-qwen-single-task-lr-lora grid-nvarc-qwen-single-task-followup grid-nvarc-qwen-single-task-inference grid-nvarc-qwen-single-task-joint grid-nvarc-architects-compare setup-colab-nvarc-sweeps
 
 PYTHON ?= $(shell if [ -x ".venv/bin/python" ]; then echo ".venv/bin/python"; else echo "python"; fi)
 
@@ -79,6 +79,10 @@ help:
 	@echo "  upload-kaggle         Upload the private code dataset to Kaggle"
 	@echo "  export-kaggle-notebook Export a notebook/kernel bundle into dist/kaggle-kernels"
 	@echo "  push-kaggle-kernel    Export and push a Kaggle notebook/kernel bundle"
+	@echo "  build-drm-wheelhouse  Download DRM's offline Kaggle dependency wheels"
+	@echo "  upload-drm-checkpoint Upload one pretrained DRM step_* checkpoint dataset"
+	@echo "  upload-drm-wheelhouse Upload the DRM offline wheelhouse dataset"
+	@echo "  push-drm-kaggle-kernel Push the dedicated DRM VICReg L4x4 kernel"
 	@echo "  push-nvarc-qwen-global-smoke Push the fast Kaggle smoke notebook for global vLLM env checks"
 	@echo "  clean         Clean temporary files and caches"
 
@@ -273,6 +277,22 @@ push-kaggle-kernel:
 	else \
 		echo "Kaggle kernel push script not found. Check scripts/ directory."; \
 	fi
+
+push-drm-kaggle-kernel:
+	@if [ -f "scripts/push_drm_kernel.py" ]; then \
+		$(PYTHON) scripts/push_drm_kernel.py $(ARGS); \
+	else \
+		echo "DRM Kaggle push script not found. Check scripts/ directory."; \
+	fi
+
+build-drm-wheelhouse:
+	$(PYTHON) scripts/build_drm_kaggle_wheelhouse.py $(ARGS)
+
+upload-drm-checkpoint:
+	$(PYTHON) scripts/upload_drm_asset_to_kaggle.py checkpoint $(ARGS)
+
+upload-drm-wheelhouse:
+	$(PYTHON) scripts/upload_drm_asset_to_kaggle.py wheelhouse $(ARGS)
 
 push-nvarc-qwen:
 	@if [ -f "scripts/push_nvarc_qwen_kernel.py" ]; then \

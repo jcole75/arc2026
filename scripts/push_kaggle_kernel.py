@@ -82,10 +82,18 @@ def _pull_remote_kernel_metadata(kernel_id: str) -> tuple[dict, str | None]:
         if isinstance(code_file, str) and code_file.endswith(".ipynb"):
             notebook_path = temp_dir / code_file
             if notebook_path.exists():
-                notebook = json.loads(notebook_path.read_text())
-                kaggle_meta = notebook.get("metadata", {}).get("kaggle", {})
-                if isinstance(kaggle_meta, dict):
-                    notebook_accelerator = kaggle_meta.get("accelerator")
+                try:
+                    notebook = json.loads(notebook_path.read_text())
+                except json.JSONDecodeError:
+                    # Kaggle can canonicalize a pushed script kernel to an
+                    # ``.ipynb`` filename while returning the original plain
+                    # Python source. In that case machine_shape is the only
+                    # applicable accelerator metadata.
+                    metadata["_pulled_code_is_plain_script"] = True
+                else:
+                    kaggle_meta = notebook.get("metadata", {}).get("kaggle", {})
+                    if isinstance(kaggle_meta, dict):
+                        notebook_accelerator = kaggle_meta.get("accelerator")
         return metadata, notebook_accelerator
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
@@ -162,7 +170,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tpu", action="store_true", help="Enable TPU in kernel metadata.")
     parser.add_argument("--offline", action="store_true", help="Disable internet access in kernel metadata.")
     parser.add_argument("--public", action="store_true", help="Push kernel as public.")
-    parser.add_argument("--timeout", type=int, default=None, help="Optional Kaggle kernel push timeout.")
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=None,
+        help="Optional maximum Kaggle kernel execution time in seconds.",
+    )
     parser.add_argument("--accelerator", default=None, help="Optional accelerator override for kaggle kernels push.")
     return parser.parse_args()
 
@@ -268,14 +281,18 @@ def main() -> int:
             return 1
         expected_notebook_accelerator = normalize_notebook_accelerator(effective_accelerator or effective_machine_shape)
         remote_code_file = remote_metadata.get("code_file")
-        if isinstance(remote_code_file, str) and remote_code_file.endswith(".ipynb"):
+        remote_is_notebook = (
+            isinstance(remote_code_file, str)
+            and remote_code_file.endswith(".ipynb")
+            and not remote_metadata.get("_pulled_code_is_plain_script", False)
+        )
+        if remote_is_notebook:
             print(f"Remote notebook accelerator: {remote_notebook_accelerator}")
         else:
             print("Remote notebook accelerator: <not applicable for script kernel>")
         if (
             expected_notebook_accelerator
-            and isinstance(remote_code_file, str)
-            and remote_code_file.endswith(".ipynb")
+            and remote_is_notebook
             and remote_notebook_accelerator != expected_notebook_accelerator
         ):
             print(

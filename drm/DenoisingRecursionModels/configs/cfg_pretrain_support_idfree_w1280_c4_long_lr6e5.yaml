@@ -1,0 +1,11 @@
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_long
+  - _self_
+
+# Applied as a resumable continuation at step 75k. At that point warmup is
+# already complete, so the live LR drops directly from the original 1e-4
+# schedule to approximately this safer ceiling without resetting Adam state.
+lr: 6e-5
+lr_min_ratio: 0.1
+lr_warmup_steps: 4000
+max_steps: 1600000

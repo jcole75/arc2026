@@ -1,0 +1,10 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w256_c4_cooperative_r2lm_balanced_learned
+  - _self_
+
+routed_tournament_interval: 64
+routed_tournament_warmup_steps: 500
+routed_tournament_batch_size: 8
+routed_tournament_temperature: 0.25
+disable_compile: true
