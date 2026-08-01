@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import copy
 import types
 
 import pytest
@@ -17,6 +18,53 @@ from omegaconf import OmegaConf
 import pretrain
 from pretrain import PretrainConfig, _resize_puzzle_embedding_if_needed, init_train_state
 import torch
+
+
+def test_optimizer_resume_can_append_zero_start_parameters() -> None:
+    base = nn.Sequential(nn.Linear(3, 4), nn.Linear(4, 2))
+    source_optimizer = torch.optim.AdamW(base.parameters(), lr=1e-3)
+    base(torch.randn(2, 3)).sum().backward()
+    source_optimizer.step()
+    saved = copy.deepcopy(source_optimizer.state_dict())
+
+    class Extended(nn.Module):
+        def __init__(self, source: nn.Sequential) -> None:
+            super().__init__()
+            self.base = source
+            # Optional architecture features are appended as a submodule after
+            # the checkpointed backbone, matching DRM's module registration
+            # order.
+            self.appended_gate = nn.Linear(5, 1)
+            nn.init.zeros_(self.appended_gate.weight)
+            nn.init.zeros_(self.appended_gate.bias)
+
+    extended = Extended(base)
+    resumed_optimizer = torch.optim.AdamW(extended.parameters(), lr=1e-3)
+    pretrain._load_optimizer_state(
+        resumed_optimizer,
+        saved,
+        allow_appended_params=True,
+    )
+
+    restored = resumed_optimizer.state_dict()
+    assert len(restored["param_groups"][0]["params"]) == len(list(extended.parameters()))
+    assert len(restored["state"]) == len(list(base.parameters()))
+    for appended_id in restored["param_groups"][0]["params"][-2:]:
+        assert appended_id not in restored["state"]
+
+
+def test_optimizer_resume_rejects_append_without_explicit_permission() -> None:
+    source = nn.Linear(3, 4)
+    source_optimizer = torch.optim.AdamW(source.parameters(), lr=1e-3)
+    saved = source_optimizer.state_dict()
+    extended = nn.Sequential(source, nn.Linear(4, 2))
+    resumed_optimizer = torch.optim.AdamW(extended.parameters(), lr=1e-3)
+    with pytest.raises(ValueError, match="parameter count changed"):
+        pretrain._load_optimizer_state(
+            resumed_optimizer,
+            saved,
+            allow_appended_params=False,
+        )
 
 
 def test_eval_suite_prefixes_parent_task_ids() -> None:

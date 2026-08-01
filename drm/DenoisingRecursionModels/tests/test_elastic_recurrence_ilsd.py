@@ -132,6 +132,15 @@ def test_balanced_depth_and_student_schedules_are_exact_resume_functions() -> No
     ] == [1, 2, 3, 4]
 
 
+def test_c4_anchored_schedule_is_exact_resume_and_compute_matched() -> None:
+    schedule = (4, 2, 4, 3, 4, 5, 4, 6, 4, 4)
+    assert sum(schedule) == 10 * 4
+    assert [
+        elastic_recurrence_depth_for_step(schedule, step)
+        for step in range(1, 21)
+    ] == list(schedule) * 2
+
+
 def test_pretrain_control_attachment_uses_restored_optimizer_step() -> None:
     arch = types.SimpleNamespace(
         elastic_recurrence_depths=(2, 3, 4, 5, 6),
@@ -148,6 +157,26 @@ def test_pretrain_control_attachment_uses_restored_optimizer_step() -> None:
     )
     assert batch["elastic_recurrence_depth"].tolist() == [4, 4, 4]
     assert batch["elastic_recurrence_train_step"].tolist() == [8, 8, 8]
+
+
+def test_pretrain_control_attachment_uses_anchored_schedule() -> None:
+    schedule = (4, 2, 4, 3, 4, 5, 4, 6, 4, 4)
+    arch = types.SimpleNamespace(
+        elastic_recurrence_depths=(2, 3, 4, 5, 6),
+        elastic_recurrence_schedule=schedule,
+        elastic_intermediate_loss_weight=0.0,
+        elastic_ilsd_weight=0.0,
+        L_cycles=4,
+    )
+    config = types.SimpleNamespace(arch=arch)
+    for step, expected in enumerate(schedule, start=1):
+        batch = {"inputs": torch.zeros(2, 4, dtype=torch.long)}
+        _attach_elastic_recurrence_controls(
+            config,
+            types.SimpleNamespace(step=step),
+            batch,
+        )
+        assert batch["elastic_recurrence_depth"].eq(expected).all()
 
 
 def test_training_uses_selected_depth_and_same_head_and_edit_prior() -> None:
@@ -379,6 +408,13 @@ def test_active_batch_refreshes_elastic_controls_for_unhalted_items() -> None:
     (
         ({"elastic_recurrence_depths": (2, 2)}, "duplicates"),
         ({"elastic_recurrence_depths": (0, 4)}, "positive"),
+        (
+            {
+                "elastic_recurrence_depths": (2, 3, 4),
+                "elastic_recurrence_schedule": (2, 5, 4),
+            },
+            "configured elastic depths",
+        ),
         ({"elastic_ilsd_temperature": 0.0}, "temperature"),
         ({"elastic_ilsd_ramp_steps": -1}, "ramp"),
         (

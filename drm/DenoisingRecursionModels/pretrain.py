@@ -147,6 +147,11 @@ class PretrainConfig(pydantic.BaseModel):
     # False is a fresh fine-tuning stage: load weights (and resize/mean-init the
     # target puzzle table) but start new optimizers and a step-zero schedule.
     resume_checkpoint_state: bool = True
+    # Permit a checkpoint-compatible continuation to append newly
+    # zero-initialized parameters while preserving optimizer state for every
+    # existing parameter. Disabled by default so ordinary architecture
+    # mismatches still fail closed.
+    resume_optimizer_allow_appended_params: bool = False
     checkpoint_path: Optional[str] = None
     max_steps: Optional[int] = None
     # End this invocation at an intermediate resumable milestone while keeping
@@ -461,7 +466,11 @@ def init_train_state(config: PretrainConfig, train_metadata: PuzzleDatasetMetada
                     "checkpoint optimizer count does not match the configured optimizers"
                 )
             for optimizer, state_dict in zip(optimizers, optimizer_states):
-                optimizer.load_state_dict(state_dict)
+                _load_optimizer_state(
+                    optimizer,
+                    state_dict,
+                    allow_appended_params=config.resume_optimizer_allow_appended_params,
+                )
             print(f"Restored {len(optimizers)} optimizer state(s) at step {initial_step}.")
     elif checkpoint_payload is not None:
         print(
@@ -478,6 +487,79 @@ def init_train_state(config: PretrainConfig, train_metadata: PuzzleDatasetMetada
         optimizer_lrs=optimizer_lrs,
         carry=None
     )
+
+
+def _load_optimizer_state(
+    optimizer: torch.optim.Optimizer,
+    saved_state: Dict[str, Any],
+    *,
+    allow_appended_params: bool,
+) -> None:
+    """Restore an optimizer, optionally extending groups by appended params.
+
+    PyTorch rejects an optimizer state when a current parameter group is
+    longer than the saved group. A checkpoint-compatible zero-start module is
+    nevertheless safe when every old parameter remains an identical prefix of
+    its group: retain all saved buffers and let the newly appended parameters
+    lazily create empty optimizer state on their first gradient. Shape checks
+    make parameter reordering fail closed.
+    """
+
+    current_state = optimizer.state_dict()
+    saved_groups = saved_state.get("param_groups")
+    current_groups = current_state.get("param_groups")
+    if not isinstance(saved_groups, list) or not isinstance(current_groups, list):
+        raise ValueError("optimizer state is missing parameter groups")
+    if len(saved_groups) != len(current_groups):
+        raise ValueError("checkpoint optimizer parameter-group count changed")
+
+    appended = 0
+    upgraded = dict(saved_state)
+    upgraded_groups: list[dict[str, Any]] = []
+    saved_buffers = saved_state.get("state", {})
+    for group_index, (saved_group, current_group) in enumerate(
+        zip(saved_groups, current_groups)
+    ):
+        saved_ids = list(saved_group.get("params", ()))
+        current_ids = list(current_group.get("params", ()))
+        if len(saved_ids) > len(current_ids):
+            raise ValueError(
+                f"optimizer group {group_index} lost parameters on resume"
+            )
+        if len(saved_ids) != len(current_ids) and not allow_appended_params:
+            raise ValueError(
+                f"optimizer group {group_index} parameter count changed; "
+                "set resume_optimizer_allow_appended_params only for an "
+                "audited zero-start append"
+            )
+
+        live_parameters = optimizer.param_groups[group_index]["params"]
+        for offset, saved_id in enumerate(saved_ids):
+            parameter = live_parameters[offset]
+            state_entry = saved_buffers.get(saved_id, {})
+            for buffer_name, value in state_entry.items():
+                if not isinstance(value, torch.Tensor) or value.ndim == 0:
+                    continue
+                if tuple(value.shape) != tuple(parameter.shape):
+                    raise ValueError(
+                        "optimizer parameter order/shape mismatch at "
+                        f"group={group_index} offset={offset} "
+                        f"buffer={buffer_name}: saved={tuple(value.shape)} "
+                        f"current={tuple(parameter.shape)}"
+                    )
+
+        group_copy = dict(saved_group)
+        group_copy["params"] = current_ids
+        upgraded_groups.append(group_copy)
+        appended += len(current_ids) - len(saved_ids)
+
+    upgraded["param_groups"] = upgraded_groups
+    optimizer.load_state_dict(upgraded)
+    if appended:
+        print(
+            "Extended restored optimizer state with "
+            f"{appended} appended zero-start parameter(s)."
+        )
 
 
 def save_train_state(config: PretrainConfig, train_state: TrainState):
@@ -2189,13 +2271,21 @@ def _attach_elastic_recurrence_controls(
         int(depth)
         for depth in getattr(config.arch, "elastic_recurrence_depths", ())
     )
+    configured_schedule = tuple(
+        int(depth)
+        for depth in getattr(config.arch, "elastic_recurrence_schedule", ())
+    )
     auxiliary_enabled = (
         float(getattr(config.arch, "elastic_intermediate_loss_weight", 0.0)) > 0
         or float(getattr(config.arch, "elastic_ilsd_weight", 0.0)) > 0
     )
     if not configured_depths and not auxiliary_enabled:
         return
-    schedule_depths = configured_depths or (int(config.arch.L_cycles),)
+    schedule_depths = (
+        configured_schedule
+        or configured_depths
+        or (int(config.arch.L_cycles),)
+    )
     selected_depth = elastic_recurrence_depth_for_step(
         schedule_depths,
         int(train_state.step),

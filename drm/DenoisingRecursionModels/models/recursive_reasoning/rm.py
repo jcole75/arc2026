@@ -201,6 +201,13 @@ class RecursiveReasoningConfig(BaseModel):
     # per optimizer step with a deterministic balanced schedule; evaluation
     # always uses the configured fixed ``L_cycles`` value.
     elastic_recurrence_depths: tuple[int, ...] = ()
+    # Optional exact-resume schedule over the allowed depths. Repeating a
+    # depth gives it greater training probability without introducing a
+    # stochastic sampler. For example, a ten-entry schedule containing six
+    # fours and one each of 2/3/5/6 anchors 60% of updates at C4 while keeping
+    # exactly C4 mean compute. When empty, the allowed depths themselves form
+    # the historical balanced round robin.
+    elastic_recurrence_schedule: tuple[int, ...] = ()
     # Retain exactly one intermediate THINK state.  Its supervised objective
     # is linearly exchanged for final-to-intermediate self-distillation over
     # ``elastic_ilsd_ramp_steps``.  Both zero weights remove the extra readout.
@@ -1653,10 +1660,23 @@ class RecursiveReasoningCore(nn.Module):
         if self.config.routed_intermediate_loss_weight < 0:
             raise ValueError("routed_intermediate_loss_weight must be nonnegative")
         elastic_depths = tuple(self.config.elastic_recurrence_depths)
+        elastic_schedule = tuple(self.config.elastic_recurrence_schedule)
         if any(depth <= 0 for depth in elastic_depths):
             raise ValueError("elastic_recurrence_depths must contain positive values")
         if len(set(elastic_depths)) != len(elastic_depths):
             raise ValueError("elastic_recurrence_depths must not contain duplicates")
+        if elastic_schedule and not elastic_depths:
+            raise ValueError(
+                "elastic_recurrence_schedule requires elastic_recurrence_depths"
+            )
+        if any(depth <= 0 for depth in elastic_schedule):
+            raise ValueError(
+                "elastic_recurrence_schedule must contain positive values"
+            )
+        if any(depth not in elastic_depths for depth in elastic_schedule):
+            raise ValueError(
+                "elastic_recurrence_schedule must use configured elastic depths"
+            )
         for field_name in (
             "elastic_intermediate_loss_weight",
             "elastic_ilsd_weight",
@@ -2847,7 +2867,11 @@ class RecursiveReasoningCore(nn.Module):
         if bool((step_controls != optimizer_step).any().item()):
             raise ValueError("elastic recurrence train step must be batch coherent")
 
-        schedule_depths = configured_depths or (self.config.grad_cycles,)
+        schedule_depths = (
+            tuple(self.config.elastic_recurrence_schedule)
+            or configured_depths
+            or (self.config.grad_cycles,)
+        )
         expected_depth = elastic_recurrence_depth_for_step(
             schedule_depths,
             optimizer_step,
