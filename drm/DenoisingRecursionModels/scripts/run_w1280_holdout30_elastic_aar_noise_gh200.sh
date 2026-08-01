@@ -158,10 +158,13 @@ for batch in $SPEED_BATCHES; do
   [[ -s "$out/finetune_report.json" || -s "$out/OOM" ]] && continue
   TRAIN_BATCH="$batch"; train_args attack_weight001 "$out" 35
   TRAIN_ARGS+=(--timing-warmup-steps 10 --record-step-timings)
-  set +e
-  WANDB_MODE=disabled "${TRAIN_ARGS[@]}" >"$out.log" 2>&1
-  status=$?
-  set -e
+  # Put the probe in an if-condition so the global ERR trap does not convert
+  # an intentional batch-sweep OOM into a program-level failure.
+  if WANDB_MODE=disabled "${TRAIN_ARGS[@]}" >"$out.log" 2>&1; then
+    status=0
+  else
+    status=$?
+  fi
   if (( status != 0 )); then
     mkdir -p "$out"
     if grep -Eqi 'out of memory|CUDA error.*memory' "$out.log"; then

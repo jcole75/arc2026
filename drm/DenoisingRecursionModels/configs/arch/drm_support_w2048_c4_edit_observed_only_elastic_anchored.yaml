@@ -1,0 +1,15 @@
+defaults:
+  - drm_support_w2048_c4
+  - _self_
+
+# Checkpoint-compatible dense prior: the edit gate is initialized to exactly
+# zero, and evaluation remains the historical fixed C4 path.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral
+
+# Ten-step exact-resume schedule: C4 receives 60% of updates; C2/C3/C5/C6
+# receive 10% each. The sum is 40 THINK calls, exactly matching ten fixed-C4
+# updates. The order spaces the non-C4 visits and begins at C4 when forking at
+# a checkpoint divisible by ten.
+elastic_recurrence_depths: [2, 3, 4, 5, 6]
+elastic_recurrence_schedule: [4, 2, 4, 3, 4, 5, 4, 6, 4, 4]

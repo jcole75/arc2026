@@ -1,0 +1,9 @@
+defaults:
+  - cfg_pretrain_support_idfree_w2048_c4_long_lr3e5_halt_detached
+  - override /arch: drm_support_w2048_c4_edit_observed_only_elastic_anchored
+  - _self_
+
+# The source optimizer predates the two zero-start edit-gate parameters.
+# Preserve all existing Adam-atan2 buffers and append empty state only for
+# those audited new parameters.
+resume_optimizer_allow_appended_params: true

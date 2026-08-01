@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w2048_c4
+  - _self_
+
+# Function-preserving observed-cell edit prior plus balanced train-time
+# recurrence. Mean THINK depth remains four; evaluation remains fixed C=4.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral
+elastic_recurrence_depths: [2, 3, 4, 5, 6]

@@ -9099,3 +9099,167 @@ The old GPU-idle width waiter was replaced only after the new experiment
 waiter was alive. Width pretraining will resume unchanged from step 575,000,
 batch 128, toward step 1,600,000 under the fresh orchestration root
 `queued_from575000_to1600000_after_w1280_holdout30_factorial`.
+
+#### Width-1,280 holdout30 factorial completion and exact 1k conditions, 2026-08-01
+
+The repaired program completed successfully at `2026-08-01 16:39 UTC`.
+The authoritative immutable result root is
+`/lambda/nfs/east-3/arc2026-drm/runs/w1280_holdout30_elastic_aar_noise_20260801_repair1`;
+the successful staged source is
+`/lambda/nfs/east-3/arc2026-drm/repo_w1280_holdout30_elastic_aar_noise_20260731_repair3`.
+The earlier `..._20260731` result root remains a preserved orchestration
+failure and is not a model result.
+
+This experiment was **short full-weight checkpoint adaptation**, not fresh
+pretraining or held-out-task generalization. Every arm started independently
+from the same width-1,280 step-575,000 pretrained weights (source SHA-256
+`a7a86c09...d9e7f9f`) and used `arc2_holdout30_aug300` for adaptation and
+AIRV evaluation. Thus the result asks how the four adaptation treatments rank
+on these 30 parent tasks. It does not establish that the treatment will
+improve broad pretraining or transfer to unseen task parents.
+
+The conditions common to all four 1,000-step arms were:
+
+- width `1280`, 20 heads, one shared dense two-layer recurrent block,
+  `H=3`, and nominal `C=4`;
+- train-only balanced elastic THINK depth `C={2,3,4,5,6}`, with exact mean
+  `C=4` and 30 physical Transformer-layer applications per core forward;
+- fixed `C=4` clean evaluation and the observed-only neutral edit prior;
+- batch `64`, seed `0`, 1,000 optimizer updates, and therefore 64,000 sampled
+  adaptation examples per arm;
+- Muon hidden-matrix LR `0.002`, momentum `0.95`, auxiliary Adam LR `1e-4`,
+  weight decay `0.1`, no LR warmup, and a flat LR;
+- EMA rate `0.999`, with both live and EMA checkpoints evaluated;
+- AIRV-300 aggregated voting at evaluation batch `160`; and
+- task-weighted pass@1, pass@2, and pass@32 as the primary metrics, followed
+  by valid-cell accuracy and LM loss.
+
+The four treatments were:
+
+| arm | attack-only AAR | recurrent training-weight noise |
+|---|---:|---:|
+| `control` | no | 0 |
+| `weight001` | no | relative RMS `0.001` |
+| `attack` | yes | 0 |
+| `attack_weight001` | yes | relative RMS `0.001` |
+
+Attack-only AAR used rank `128`, perturbation bound `0.05`, gradient-reversal
+weight `0.25`, attack probability `0.5`, and a 250-step warmup. It was active
+only during training. Weight noise was sampled once per optimizer step over
+the recurrent matrix weights, held fixed across all tied recurrent calls in
+that update, warmed up for 100 steps, and scheduled to anneal from step 3,000
+to zero at step 4,000. It was therefore at its full selected scale during the
+step-1,000 comparison, while every evaluation was clean.
+
+A real ARC2 batch verified bitwise-equal clean step-zero outputs across all
+four arms before training. The largest-arm speed sweep measured batch 64 at
+`101.73` examples/s with `58.81` GiB peak reserved memory and batch 96 at
+`102.93` examples/s with `88.29` GiB. Batch 96 violated the preregistered
+10%-headroom limit of 86 GiB, while batches 128 and 160 OOMed. Batch 64 was
+therefore selected for every quality arm.
+
+The complete step-1,000 results are:
+
+| arm / weights | pass@1 | pass@2 | pass@32 | accuracy | LM loss |
+|---|---:|---:|---:|---:|---:|
+| control live | 10.00% | 10.00% | 12.78% | 0.834700 | 0.967978 |
+| control EMA | 10.00% | 10.00% | 16.67% | 0.849371 | 0.720253 |
+| weight001 live | 6.67% | 8.33% | 8.33% | 0.830463 | 0.934224 |
+| weight001 EMA | 10.00% | 10.00% | 14.44% | 0.846605 | 0.673905 |
+| attack live | 8.33% | 8.33% | 13.33% | 0.827496 | 1.026042 |
+| attack EMA | 10.00% | 10.00% | 17.78% | 0.847640 | 0.712107 |
+| combined live | 8.33% | 8.33% | 11.11% | 0.826086 | 0.929222 |
+| **combined EMA** | **11.11%** | **12.22%** | **20.56%** | **0.851668** | **0.670552** |
+
+The preregistered selector summed live and EMA pass@1, pass@2, and pass@32,
+then used accuracy and inverse loss only as tie-breakers. The aggregate pass
+sums were `0.694444` for control, `0.577778` for weight noise alone,
+`0.677778` for attack alone, and **`0.716667` for the combined arm**. It
+therefore promoted `attack_weight001` with the control to step 4,000.
+
+| step-4,000 arm / weights | pass@1 | pass@2 | pass@32 | accuracy | LM loss |
+|---|---:|---:|---:|---:|---:|
+| control live | 6.67% | 6.67% | 6.67% | 0.820996 | 1.116322 |
+| control EMA | 7.78% | 7.78% | 9.44% | 0.833646 | 1.112263 |
+| combined live | 8.33% | 8.33% | 8.33% | 0.815688 | 1.065795 |
+| combined EMA | 8.33% | 8.33% | 14.44% | 0.832196 | 1.130561 |
+
+Both arms deteriorated substantially from 1,000 to 4,000 updates. The most
+defensible result is therefore the combined EMA checkpoint at step 1,000:
+relative to control EMA at the same step it gained `+1.11`, `+2.22`, and
+`+3.89` percentage points at pass@1/2/32, respectively. This is promising
+evidence for the combined short-adaptation regularizer, but not evidence for
+permanent AAR or weight noise during long pretraining. It also makes dense
+checkpointing and early selection between roughly 500 and 1,500 updates more
+important than extending every adaptation to 4,000 updates.
+
+Three early metric payloads were generated before pass@32 was restored to the
+ARC configuration. Their pass@32 values were reconstructed deterministically
+from the saved `candidate_diagnostics.json` files using the mean per-task
+fraction whose first exact candidate rank was at most 32. Original metrics
+were preserved as `metrics.pre_pass32.json`, each reconstruction has a
+`pass32_backfill.json` audit, and the final configuration now requests
+`[1,2,5,10,32,100,300]` directly. The authoritative completion artifacts are
+`program_manifest.json`, `step_zero_equivalence.json`,
+`batch_selection.json`, `selection_1k.json`, `final_summary.json`, and
+`COMPLETE.json` in the successful result root.
+
+After valid completion, the unchanged protected width-1,280 pretraining
+lineage resumed from optimizer-bearing step 575,000. The experiment did not
+alter that checkpoint directory, architecture, long-run optimizer, data
+mixture, batch 128, or target step 1,600,000.
+
+#### Paired width-2,048 best-of-breed pretraining fork, armed 2026-08-01
+
+The next long experiment is a two-GH200 paired fork designed to test whether
+the strongest low-risk architectural priors improve an already capable
+pretrained model. Both arms will restart from the same optimizer-bearing
+width-2,048 checkpoint at step 900,000 and continue to step 1,600,000. This
+is deliberately a much stronger comparison than contrasting unrelated model
+sizes or example counts.
+
+The control retains the current width-2,048 fixed-C4 architecture. The
+candidate adds only two features:
+
+- the observed-only neutral edit-logit prior, initialized behind an exactly
+  zero gate so the fork begins function-preserving; and
+- a deterministic C4-anchored elastic recurrence schedule
+  `[4,2,4,3,4,5,4,6,4,4]`. It gives 60% of updates to C4 and 10% each to
+  C2/C3/C5/C6, while preserving an exact mean C4 and 30 physical layer
+  applications per recurrent core forward.
+
+A real mixed-pretraining batch must prove bitwise equality of the candidate's
+fixed-C4 clean outputs and every pretrained tensor before training. Optimizer
+migration must preserve every saved Adam-atan2 buffer and may append empty
+state for exactly the two new zero-start edit-gate parameters; any other
+parameter or optimizer mismatch fails closed. Evaluation remains fixed C4,
+so elastic depth is a training prior rather than a hidden inference-compute
+advantage.
+
+The paired-comparison controls are preregistered as follows:
+
+- identical step-900,000 source checkpoint and optimizer history;
+- identical pretraining data mixture `0.80/0.15/0.05` and data seed offset
+  900,000;
+- identical global batch, chosen by candidate preflight from 96, 80, and 64
+  with at least 10% GH200 memory headroom;
+- identical number of optimizer updates and sampled examples;
+- identical mean recurrence compute; and
+- separate immutable checkpoints, run roots, and W&B identities.
+
+GH200A continues the protected width-1,280 run until its next validated
+optimizer checkpoint, step 600,000, then pauses it and starts the candidate.
+GH200B keeps the existing width-2,048 control productive until the candidate
+preflight publishes the common batch, then restarts the paired control from
+step 900,000. After the candidate reaches its target—or terminates with a
+preserved failure artifact—the unchanged width-1,280 lineage is queued to
+resume from step 600,000, ensuring that an experiment failure cannot leave
+GH200A idle.
+
+The pinned staged source is
+`/lambda/nfs/east-3/arc2026-drm/repo_w2048_edit_elastic_headtohead_20260801`.
+The candidate and paired-control roots are respectively
+`drm_w2048_edit_elastic_anchored_headtohead_from900000_20260801` and
+`drm_w2048_fixed_c4_headtohead_from900000_20260801`. At arming time, all 38
+focused schedule, exact-resume, checkpoint, and optimizer-migration tests
+passed both locally and in the GH200 runtime.

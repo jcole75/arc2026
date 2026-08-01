@@ -18,8 +18,19 @@ while tmux has-session -t "$PREDECESSOR" 2>/dev/null; do
   printf '[%s] waiting for predecessor=%s\n' "$(date -Is)" "$PREDECESSOR"
   sleep 60
 done
-[[ -s "$PREDECESSOR_ROOT/COMPLETE" ]] || hold_blocker \
+[[ -e "$PREDECESSOR_ROOT/COMPLETE" ]] || hold_blocker \
   "predecessor exited without valid COMPLETE: $PREDECESSOR_ROOT"
+[[ -s "$PREDECESSOR_ROOT/completion.json" ]] || hold_blocker \
+  "predecessor exited without completion.json: $PREDECESSOR_ROOT"
+python3 - "$PREDECESSOR_ROOT/completion.json" <<'PY' || hold_blocker \
+  "predecessor completion.json is invalid: $PREDECESSOR_ROOT"
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("schema_version") == 1
+assert payload.get("status") == "complete"
+PY
 [[ ! -e "$OUTPUT_ROOT/BLOCKED" ]] || hold_blocker \
   "holdout30 root already BLOCKED: $OUTPUT_ROOT"
 export DRM_W1280_H30_AUTHORIZED=1
@@ -29,5 +40,5 @@ set +e
 status=$?
 set -e
 (( status == 0 )) || hold_blocker "holdout30 experiment failed status=$status"
-[[ -s "$OUTPUT_ROOT/COMPLETE" ]] || hold_blocker \
+[[ -e "$OUTPUT_ROOT/COMPLETE" ]] || hold_blocker \
   "holdout30 experiment exited without COMPLETE"

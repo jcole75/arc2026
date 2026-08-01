@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from hydra import compose, initialize_config_dir
-from omegaconf import OmegaConf
 import torch
 
 from pretrain import create_dataloader, create_model, load_synced_config
@@ -169,17 +168,11 @@ def main() -> int:
             "clean_eval_sha256": _digest(output),
             "pretrained_state_sha256": _digest(pretrained),
             "parameter_count": sum(p.numel() for p in model.parameters()),
-            "attack_mode": str(
-                OmegaConf.select(
-                    arch, "adversarial_assistant_mode", default="none"
-                )
-            ),
+            # load_synced_config validates into a Pydantic ArchConfig rather
+            # than leaving this as an OmegaConf node.
+            "attack_mode": str(getattr(arch, "adversarial_assistant_mode", "none")),
             "weight_noise_relative_std": float(
-                OmegaConf.select(
-                    arch,
-                    "training_recurrent_weight_noise_relative_std",
-                    default=0.0,
-                )
+                getattr(arch, "training_recurrent_weight_noise_relative_std", 0.0)
             ),
         }
         del model

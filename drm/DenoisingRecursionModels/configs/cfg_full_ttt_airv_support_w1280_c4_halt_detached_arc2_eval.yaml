@@ -6,7 +6,7 @@ defaults:
 evaluators:
   - name: arc@ARC
     submission_K: 2
-    pass_Ks: [1, 2, 5, 10, 100, 300]
+    pass_Ks: [1, 2, 5, 10, 32, 100, 300]
     aggregated_voting: true
     task_group_prefixes:
       arc2_holdout30: 'arc2_holdout30::'
