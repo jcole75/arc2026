@@ -11,6 +11,7 @@ TTT_ADAPT_EPOCHS="${DRM_TTT_ADAPT_EPOCHS:-2000}"
 TTT_MAX_STEPS="${DRM_TTT_MAX_STEPS:-2000}"
 EVAL_BATCH_SIZE="${DRM_EVAL_BATCH_SIZE:-256}"
 EVAL_CONFIG_NAME="${DRM_EVAL_CONFIG_NAME:-cfg_full_ttt_airv_eval}"
+TTT_RESUME="${DRM_TTT_RESUME:-0}"
 
 ADAPT_DIR="${DRM_ADAPT_DIR:-$ROOT/checkpoints/full_ttt_airv/$RUN_NAME}"
 EVAL_DIR="${DRM_EVAL_DIR:-$ROOT/results/full_ttt_airv/$RUN_NAME}"
@@ -37,6 +38,13 @@ if [[ -n "${DRM_WANDB_MODE:-}" ]]; then
     TTT_WANDB_ARGS+=(--wandb-run-id "$DRM_WANDB_RUN_ID")
   fi
 fi
+TTT_RECOVERY_ARGS=()
+if [[ "$TTT_RESUME" == "1" ]]; then
+  TTT_RECOVERY_ARGS+=(--resume)
+elif [[ "$TTT_RESUME" != "0" ]]; then
+  echo "DRM_TTT_RESUME must be 0 or 1, found: $TTT_RESUME" >&2
+  exit 2
+fi
 env "${TTT_ENV[@]}" PYTHONPATH="$ROOT" "$PYTHON" finetune_checkpoint.py \
   --config-name "$EVAL_CONFIG_NAME" \
   --checkpoint "$SOURCE_CHECKPOINT" \
@@ -45,6 +53,7 @@ env "${TTT_ENV[@]}" PYTHONPATH="$ROOT" "$PYTHON" finetune_checkpoint.py \
   --adapt-epochs "$TTT_ADAPT_EPOCHS" \
   --max-steps "$TTT_MAX_STEPS" \
   --log-every 25 \
+  "${TTT_RECOVERY_ARGS[@]}" \
   "${TTT_WANDB_ARGS[@]}" \
   "global_batch_size=$TTT_BATCH_SIZE"
 

@@ -7322,6 +7322,151 @@ Local artifacts:
 - local run log:
   `run_logs/drm_w2048_step375k_arc2_ttt5k_b20_flat_lr_airv100_20260726.log`.
 
+#### Routed-loop and MoLE architecture records, 2026-07-23 to 2026-07-28
+
+The detailed records for the routing- and loop-heavy DRM architecture program
+are maintained separately because they include full mechanics screens,
+throughput sweeps, route-oracle diagnostics, negative results, and exact
+artifact manifests:
+
+- [Routed Loop Architecture Program](../drm/experiments_to_do/routed_loop_architecture_program.md)
+  covers OptionLoop, PonderRoute, RouteTree, ClockFiLM, sampled route-policy
+  training, GH200 speed/quality screens, the 50k ClockFiLM pretraining run,
+  ARC2 evaluation, ARC 1.5 hard10 transfer, and the completed width-1,280
+  step-50k equal-example, unequal-capacity comparison.
+- [Mixture of Looped Experts](../drm/experiments_to_do/mixture_of_looped_experts.md)
+  covers the earlier RouteLoop/MoLE M0-M4 experiments, routing and fixed-pair
+  oracles, dense controls, 2k/12k learning curves, and the evidence for not
+  promoting that expert-bank design.
+- [ClockFiLM Attention-Residual and Predictive-Coding Program](../drm/experiments_to_do/clockfilm_attnres_predictive_coding_program.md)
+  implements and specifies three checkpoint-compatible variants: pure loop-time
+  Attention Residuals, ClockFiLM with conditioned low-rank depth routing, and
+  precision-weighted predictive-error ClockFiLM. It records exact checkpoint
+  conversion, CPU/GPU validation, the RNG-matched CUDA smoke, the completed
+  GH200 throughput sweep, and the matched 250/1,000-step and equal-time
+  experiments on the smaller ARC-1 train subset.
+- [Dense Information-Prior Program](../drm/experiments_to_do/dense_information_prior_program.md)
+  keeps the dense recurrent path intact while testing cross-denoising evidence,
+  fixed grid-agreement attenuation, support-conditioned edit logits,
+  source-separated fusion, soft belief self-conditioning, true-grid local
+  contrast, and immutable input-shape logits. It records the completed
+  batch-88 250/1,000-step and fusion equal-time results, the nine-cell
+  batch-384/448/512 throughput sweep, and the active batch-384
+  1,000/4,000-step screen. The first larger-batch dense checkpoint reaches
+  `0.746259` mean accuracy, `1.601124` loss, and pass@1/2/32 of `10/10/12`
+  at step 1,000, versus `0.672546`, `1.957914`, and `4/6/6` for the batch-88
+  bridge. After the dense-program queue, the validated optimizer-bearing
+  width-1,280 checkpoint is queued to resume from step 500,000 through its
+  original 1.6M-step pretraining horizon, with a two-hour GH200 health
+  heartbeat active.
+
+The current ClockFiLM hard10 result improves cell accuracy from `21.99%`
+zero-shot to `67.76%` after 4,994 Muon TTT updates and reduces LM loss from
+`6.2748` to `2.2922`; pass@1 and pass@2 remain `0/10`, while pass@32 is
+`1/10`. The linked architecture record is authoritative for protocol caveats,
+current queue state, and subsequent matched controls.
+
+The example-count-matched width-1,280 step-50,000 comparison completed on
+2026-07-28. On the same ARC-1.5 hard10 suite, its zero-shot cell accuracy/loss
+were `50.73%`/`2.3653` with pass@1/2/32 all `0/10`. After exactly 4,994 Muon
+TTT updates at batch 88 and hidden LR `0.002`, cell accuracy rose to `85.48%`
+and loss fell to `1.0802`; pass@1 was `2/10`, pass@2 was `3/10`, and pass@32
+was `3/10`. These observed checkpoint results are better than the current
+ClockFiLM checkpoint on both dense metrics and every reported pass rate, but
+they are **not an architecture-controlled comparison**. The dense model is
+width-1,280 with four recurrent cycles and `41,129,058` model parameters;
+ClockFiLM is width-512 with two recurrent cycles and `9,587,051` parameters.
+The former therefore has about `4.29x` the stored model parameters, twice the
+recurrent-cycle count, and substantially greater model compute per training
+example. The pretraining input implementations also differ: both checkpoints
+saw 50,000 batches of 128 examples and intended 80/15/5 mixtures, but the
+width-1,280 run used the older combined dataset while ClockFiLM used the newer
+three-pool sampler. The valid conclusion is that the larger-capacity dense
+checkpoint is stronger under this equal-example evaluation—not that dense
+width-1,280 decisively defeats the ClockFiLM architectural prior. A causal
+architecture claim requires width/recurrence/data matching or a measured
+compute-matched scaling curve. The authoritative artifacts are under
+`runs/w1280_step50k_arc15_hard10_20260728/zero_shot_airv300/step_50000/`
+and
+`runs/w1280_step50k_arc15_hard10_20260728/adapted_airv300_b256/step_4994/`
+on the GH200 host.
+
+#### ClockFiLM memory variants: small-ARC-1 and compute-matched result, 2026-07-28
+
+None of the three memory additions promotes. Precision-Error ClockFiLM had
+the best speed overhead and the best 250-step early signal, but reversed by
+step 1,000. Pure LoopAttnRes had a superficially interesting equal-step pass
+curve, but the faster dense parent beat it after receiving the same measured
+training time.
+
+The GH200 throughput screen used 10 warm-up plus 25 measured Muon updates at
+each point. Values are examples/second; the selected point retained at least
+10% memory headroom and was within 3% of peak:
+
+| Arm | Exact batch:examples/s sweep | Safe selection and headroom | Same-batch parent speed | First OOM |
+| --- | --- | --- | ---: | ---: |
+| dense | `128:490.638`, `192:496.887`, `256:499.961`, `320:501.927`, `384:502.330`, `448:502.988`, `512:504.115` | 512, 15.07% | control | none through 512 |
+| pure LoopAttnRes | `128:331.822`, `192:340.091`, `256:343.759`, `320:345.817`, `384:346.917` | 384, 12.39% | 69.06% | 448 |
+| ClockFiLM | `128:258.930`, `192:277.066`, `256:288.690`, `320:293.692`, `384:298.485`, `448:301.024` | 384, 12.19% | control | 512 |
+| ClockFiLM + LoopAttnRes | `128:207.338`, `192:219.842`, `256:227.238`, `320:231.738` | 256, 24.76% | 78.71% | 384 |
+| Precision-Error ClockFiLM | `128:229.008`, `192:247.411`, `256:256.653`, `320:261.004`, `384:263.988` | 320, 19.80% | 88.87% | 448 |
+
+The quality screen used `arc1_easy24_aug32`, batch 88, seed 0, Muon LR
+`0.002`, auxiliary Adam LR `0.0001`, EMA `0.999`, and AIRV batch 256. All
+five arms had pass@1/2/32 `0/24, 0/24, 0/24` at step 250. Step-1,000 times
+below are cumulative across exact resumed 0-to-250 and 250-to-1,000 stages.
+
+| Arm | Step-250 seconds, accuracy, loss | Step-1,000 seconds, accuracy, loss | Step-1,000 pass@1/2/32 |
+| --- | --- | --- | --- |
+| dense | 47.393s, 21.0900%, 5.058118 | 187.063s, 63.1217%, 2.211881 | 0/24, 3/24, 3/24 |
+| pure LoopAttnRes | 70.378s, 20.2404%, 5.116034 | 278.225s, 58.4297%, 2.567502 | 2/24, 2/24, 5/24 |
+| ClockFiLM | 96.822s, 8.5658%, 7.626628 | 381.158s, 23.6327%, 6.207923 | 0/24, 0/24, 0/24 |
+| ClockFiLM + LoopAttnRes | 119.339s, 9.1251%, 7.639335 | 477.889s, 19.5252%, 6.535140 | 0/24, 0/24, 0/24 |
+| Precision-Error ClockFiLM | 108.532s, 9.3259%, 7.457247 | 430.919s, 17.1225%, 6.928909 | 0/24, 0/24, 0/24 |
+
+At 250 steps predictive coding was the only addition ahead of its parent on
+both smooth metrics (`+0.7601` accuracy points, `-0.169381` loss). By step
+1,000 it was behind by `6.5102` points and `+0.720986` loss. Conditioned
+LoopAttnRes was behind ClockFiLM by `4.1075` points and `+0.327217` loss, and
+pure LoopAttnRes was behind dense by `4.6920` points and `+0.355621` loss.
+
+The new branches were active rather than dead. From step 250 to 1,000, pure
+attention correction RMS grew `0.001329` to `0.008662` while effective
+sources stayed diffuse at `5.9999` to `5.9912`. Conditioned attention had
+correction RMS `0.520860` to `0.385042`, absolute gate `0.083453` to
+`0.081374`, and effective sources `5.9088` to `5.3668`. Predictive correction
+RMS grew `0.105703` to `0.442483`, mean precision grew `2.272855` to
+`4.780178`, but error RMS did not fall (`0.847536` to `0.852802`) and its NLL
+worsened (`0.348873` to `0.808139`).
+
+For the compute match, each parent resumed from its exact step-1,000
+optimizer/EMA/RNG/dataloader state on the same small ARC-1 data and batch 88.
+The target was the nearest whole parent step implied by measured cumulative
+time:
+
+| Comparison | Candidate time | Parent target and actual time | Accuracy, candidate vs parent | Loss, candidate vs parent | Pass@1/2/32, candidate vs parent |
+| --- | ---: | --- | --- | --- | --- |
+| pure LoopAttnRes vs dense | 278.225s | step 1,487, 281.299s; +1.11% | 58.4297% vs 71.3972% | 2.567502 vs 1.677277 | 2/2/5 vs 4/5/6 of 24 |
+| ClockFiLM + LoopAttnRes vs ClockFiLM | 477.889s | step 1,254, 481.518s; +0.76% | 19.5252% vs 49.9166% | 6.535140 vs 4.047716 | 0/0/0 vs 0/0/0 of 24 |
+| Precision-Error ClockFiLM vs ClockFiLM | 430.919s | step 1,131, 436.524s; +1.30% | 17.1225% vs 41.1456% | 6.928909 vs 4.718056 | 0/0/0 vs 0/0/0 of 24 |
+
+Thus the pure arm's `2/24`, `2/24`, `5/24` equal-step pass curve was
+misleading: the compute-matched dense continuation reached `4/24`, `5/24`,
+`6/24` and also won by `12.9675` accuracy points and `0.890225` loss.
+Predictive coding remains the most efficient of the new mechanisms and may
+inform a redesigned target, but this implementation's early gain did not
+persist. No candidate proceeds to 2,000 steps or broad pretraining.
+
+Authoritative GH200 artifacts are rooted at
+`/lambda/nfs/east-3/arc2026-drm/runs/clockfilm_memory_architecture_screen_20260728`:
+`speed/gh200_v1/`, `mechanics/arc1easy24_b88_seed0_memory_v1/`, and
+`compute_matched/arc1easy24_b88_seed0_memory_v1_b88_v1/`, each with immutable
+protocol and summary files. Replay and validation use
+[`clockfilm_memory_compute_match.py`](../drm/DenoisingRecursionModels/scripts/clockfilm_memory_compute_match.py),
+[`run_clockfilm_memory_compute_matched.sh`](../drm/DenoisingRecursionModels/scripts/run_clockfilm_memory_compute_matched.sh),
+and
+[`test_clockfilm_memory_compute_match.py`](../drm/DenoisingRecursionModels/tests/test_clockfilm_memory_compute_match.py).
+
 ## CodeT5-Small Post-TTT GRPO Checkpoint Sweep, 2026-07-22
 
 This pilot started every policy arm from the same saved CodeT5-small checkpoint,
@@ -7784,3 +7929,1173 @@ Primary artifacts:
   `test_reports/codet5_small_postttt_grpo_20260722_*_airv10000_*.json`; and
 - W&B policy run:
   `https://wandb.ai/mindware/ARC-2026-CodeT5-RL/runs/nf0t4x59`.
+
+### DeepEdit width-1024 best-of-breed experiment, launched 2026-07-29
+
+The next DRM architecture experiment uses the smaller ARC-1 easy24 training
+suite and combines the strongest dense-preserving edit prior with a corrected
+loop-depth intervention. The initial proposal described ordinary two-layer ×
+four-recurrence and four-layer × two-recurrence models as having equal
+transformer application counts. That interpretation was wrong because every
+DRM H-cycle performs `L_cycles` THINK updates plus one WRITE update. With
+`H_cycles=3`, the ordinary configurations execute:
+
+- two layers × four recurrences: `3 * (4 + 1) * 2 = 30` layer applications;
+- four layers × two recurrences: `3 * (2 + 1) * 4 = 36` applications.
+
+The earlier four-layer × two-recurrence result therefore had 20% more trunk
+work and different input-injection boundaries. It remains a valid historical
+architecture result but is not a clean fixed-compute depth comparison.
+
+The corrected candidate retains four recurrent THINK calls and stores four
+layers, while deterministically routing alternating loop phases through two
+dense layer pairs. THINK steps 0 and 2 use layers 0–1, THINK steps 1 and 3 use
+layers 2–3, and WRITE uses layers 0–1. Layers 2–3 initialize as exact clones of
+layers 0–1. This keeps every recurrent boundary and all 30 transformer
+applications unchanged while permitting the two loop-phase pairs to
+specialize. It is dense within every call; the routing prior is deterministic
+loop-phase routing rather than sparse token or example routing.
+
+The four causal arms are:
+
+| Arm | Recurrent layers | Observed-transition edit prior |
+| --- | --- | --- |
+| `deep_shared` | one shared two-layer pair | no |
+| `deep_phase` | two alternating two-layer pairs | no |
+| `deep_shared_edit` | one shared two-layer pair | yes |
+| `deep_phase_edit` | two alternating two-layer pairs | yes |
+
+All arms load the same width-1024, two-layer × four-recurrence step-20,000
+checkpoint. The edit prior has a zero gate, and the phase-pair loader clones
+layers 0–1 into 2–3. A real GH200 ARC-1 batch verified bitwise-identical logits,
+Q-halt/Q-continue logits, and recurrent carry across all four arms before
+training. The shared and phase-pair models contain 26,140,514 and 51,830,626
+parameters respectively, but both activate two layers per recurrent call and
+execute 30 layer applications per core forward.
+
+The launch protocol is:
+
+- data: `arc1_easy24_aug32`;
+- batch selection: 10 warm-up plus 25 measured Muon updates at batches
+  128, 160, 192, 224, 256, and 288, selecting the largest common batch with at
+  least 10% VRAM headroom and within 3% of each speed arm's peak throughput;
+- adaptation milestones: 1,000 and 4,000 optimizer steps with exact
+  optimizer/EMA/RNG/dataloader continuation;
+- optimizer: Muon hidden LR `0.002`, momentum `0.95`, auxiliary Adam LR
+  `1e-4`, flat schedule, EMA `0.999`;
+- Q/halt gradients detached from the backbone;
+- live and EMA AIRV-32 evaluation at both milestones, reporting pass@1,
+  pass@2, pass@32, valid-cell accuracy, and LM loss; and
+- a post-4,000 wall-clock extension of the faster member of each paired
+  comparison whenever cumulative synchronized compute differs by more than
+  3%.
+
+The completed GH200 speed sweep selected batch 160. At that batch, shared
+dense processed `146.1169` examples/s with 21.41% reserved-memory headroom,
+while phase pairs processed `145.4195` examples/s with 21.20% headroom. Thus
+the loop-phase schedule costs only about 0.48% throughput despite doubling
+stored recurrent-layer parameters. Batch 192 retained similar throughput
+(`146.1793` and `145.5480` examples/s) but left only 5.84% and 5.64% headroom,
+so it was excluded by the preregistered safety rule. Both batch-224 probes
+OOMed and were retained as boundary evidence. The first main `deep_shared`
+1,000-step arm then launched successfully at batch 160; its W&B run is
+`mindware/arc2026-drm-full-eval/nx8a7pxm`.
+
+The protected width-1280 lineage was stopped only after validating the
+optimizer-bearing step-550,000 checkpoint:
+
+- checkpoint:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_eos1_switchback_from400000/checkpoints/step_550000`;
+- SHA-256:
+  `efef7d997c2924657972bec7d04b5a8912a87782f8d5479f2e608e7e9816675a`;
+- payload: `step=550000`, `total_steps=1600000`, one optimizer state.
+
+Its unchanged continuation is queued behind the DeepEdit tmux session using a
+new immutable orchestration root
+`queued_from550000_to1600000`; the model checkpoint directory, original
+`/repo` source contract, configuration, data, batch 128, and 1.6M target remain
+unchanged.
+
+Primary DeepEdit artifacts:
+
+- immutable source snapshot:
+  `/lambda/nfs/east-3/arc2026-drm/repo_deepedit_phasepairs_20260729`;
+- experiment root:
+  `/lambda/nfs/east-3/arc2026-drm/runs/deepedit_w1024_phasepairs_arc1easy24_2x2_20260729`;
+- common source checkpoint:
+  `/lambda/nfs/east-3/arc2026-drm/checkpoints/drm_support_scaling_20kpre_20kttt_airv1000_20260719/pretrain/w1024_c4/step_20000`;
+- source SHA-256:
+  `a3d0461c1dcf0a5e34fbd76efdb917b89ca901cff62bec7d47dabf9392a1c5d5`;
+- step-zero proof: `step0_equivalence.json`; and
+- launchers:
+  `scripts/run_deepedit_bestofbreed_gh200.sh` and
+  `scripts/run_deepedit_compute_match_extensions.sh`.
+
+### Nested per-layer recurrence experiment, prepared 2026-07-29
+
+The completed historical depth/recurrence screen tested one shared layer
+reused eight times, but it used that geometry *instead of* the ordinary
+multi-layer recurrent block. It did not test a third recurrence axis that
+loops each physical layer locally while retaining the existing block and
+outer recurrences. The new screen implements that missing intervention on top
+of the width-1024 phase-pair model.
+
+The historical execution order for one selected phase pair is:
+
+```text
+layer 0 -> layer 1
+```
+
+The new candidates execute:
+
+```text
+micro-last2: layer 0 -> layer 1 -> layer 1
+micro-all2:  layer 0 -> layer 0 -> layer 1 -> layer 1
+```
+
+This adds no parameters and does not alter checkpoint keys. It changes the
+unrolled function at step zero because the additional physical-layer calls
+are real, rather than zero-gated. The source checkpoint, phase-pair cloning,
+four THINK calls, WRITE boundary, input injection, Muon settings, seed, and
+dataset otherwise remain fixed.
+
+| Arm | Per-call execution | Layer applications/core | Relative trunk calls |
+| --- | --- | ---: | ---: |
+| `deep_phase` | each active layer once | 30 | 1.0× |
+| `deep_phase_micro_last2` | repeat only the second active layer | 45 | 1.5× |
+| `deep_phase_micro_all2` | repeat both active layers | 60 | 2.0× |
+
+The experiment uses `arc1_easy24_aug32` because harder suites are too
+insensitive for short architecture runs. It first measures all three arms at
+batches 48, 64, 80, 96, 112, 128, and 160 using 10 warm-up plus 25 measured
+Muon updates. The main run uses the largest common batch with at least 10%
+reserved-memory headroom and within 3% of each arm's peak throughput. This
+gives an example-matched comparison without allowing the lighter control to
+use a larger batch.
+
+Each arm then receives:
+
+- exact-resume 1,000- and 4,000-step adaptation milestones;
+- Muon hidden LR `0.002`, momentum `0.95`, auxiliary Adam LR `1e-4`, flat
+  schedule, and detached halt gradients;
+- live and EMA AIRV-32 evaluation with pass@1, pass@2, pass@32, valid-cell
+  accuracy, and LM loss; and
+- identical recovery/checkpoint and deterministic dataloader continuation.
+
+The 4,000-step rows are the primary example-count-matched comparison. Because
+the candidates execute more trunk work per example, the control is then
+continued from its exact 4,000-step state to the measured cumulative
+wall-clock budget of each candidate whenever the gap exceeds 3%. The two
+control extensions provide the compute-matched comparison requested for this
+program. A candidate should not be promoted from pass@32 alone: improvement
+should be supported by mean valid-cell accuracy or LM loss and should not come
+with a material pass@1/pass@2 regression.
+
+The protected width-1280 continuation remains unchanged in checkpoint,
+optimizer lineage, source contract, configuration, data, batch 128, and
+1.6-million-step target. Its queue predecessor is changed from the active
+DeepEdit session to the nested-layer experiment, producing:
+
+```text
+deepedit_w1024_phasepairs
+  -> nested_layer_recurrence_w1024
+  -> w1280_resume_after_dense_program
+```
+
+Primary implementation and launch surfaces:
+
+- model control:
+  `recurrent_layer_microcycles` and
+  `recurrent_layer_microcycle_scope` in
+  `models/recursive_reasoning/rm.py`;
+- launcher:
+  `scripts/run_nested_layer_recurrence_gh200.sh`;
+- wall-clock extensions:
+  `scripts/run_nested_layer_compute_match_extensions.sh`; and
+- planned experiment root:
+  `/lambda/nfs/east-3/arc2026-drm/runs/nested_layer_recurrence_w1024_phasepairs_arc1easy24_20260729`.
+
+### Gated recurrence-grammar experiment, queued 2026-07-30
+
+The cyclic-single-layer screen separates stored-layer identity from the
+ordinary shared two-layer block, but it does not test whether a structured
+*composition order* is itself a useful ARC prior. The next program therefore
+keeps the width, outer recurrence, optimizer, initialization, and exactly 30
+physical transformer-layer applications per core forward fixed while changing
+the within-loop recurrence grammar:
+
+| Geometry | Stored layers | Per-H-cycle execution, including WRITE | Calls/core |
+| --- | ---: | --- | ---: |
+| Reversive pair | 2 | `(L0,L1) → (L1,L0) → (L0,L1) → (L1,L0) → WRITE:(L0,L1)` | 30 |
+| Staggered single/pair | 2 | `L0 → (L0,L1) → L1 → L0 → (L0,L1) → L1 → WRITE:(L0,L1)` | 30 |
+| Permutative three-layer | 3 | `(L0,L1) → (L1,L2) → (L0,L2) → (L1,L2) → WRITE:(L0,L1)` | 30 |
+
+Every geometry is crossed with the observed-only edit-logit prior, yielding
+six new causal arms. The two-layer schedules load the pinned two-layer
+width-1024 checkpoint directly. For the three-layer schedule, `L2` is an exact
+clone of `L0` at initialization and can then specialize independently.
+
+The program uses a gated two-dataset protocol:
+
+1. On `arc1_easy24_aug32`, sweep common batches 64–192 with at least 10% VRAM
+   headroom, then run all six new arms through exact-resume steps 250 and
+   1,000 with live and EMA AIRV-32.
+2. Rank each geometry by its better edit/no-edit member using live
+   `(pass@1 + pass@2 + pass@32, accuracy, -loss)` at step 1,000.
+3. Promote the top two geometries, both with and without the edit prior, to
+   the disjoint harder `arc1_easy_next24_aug32` set. Compare those four arms
+   against shared two-layer controls with and without the edit prior through
+   exact-resume steps 1,000 and 4,000.
+
+All arms use Muon hidden LR `0.002`, momentum `0.95`, auxiliary Adam LR
+`1e-4`, seed 0, detached halt gradients, and the same pinned step-20,000 source
+checkpoint SHA-256
+`a3d0461c1dcf0a5e34fbd76efdb917b89ca901cff62bec7d47dabf9392a1c5d5`.
+The common-batch sweep records whether selected-arm throughput differs by more
+than 3%; the primary comparison is both example-count matched and
+layer-application matched.
+
+The authorized GH200 queue becomes:
+
+```text
+cyclic_single_after_nested_repair
+  -> recurrence_grammar_next24
+  -> w1280_resume_after_dense_program
+```
+
+The width-1280 continuation remains protected and unchanged in checkpoint
+lineage, source contract, configuration, data, batch 128, and target step
+1,600,000. The new experiment writes
+`/lambda/nfs/east-3/arc2026-drm/runs/recurrence_grammar_next24_w1024_20260730`
+from the isolated source snapshot
+`/lambda/nfs/east-3/arc2026-drm/repo_recurrence_grammar_next24_20260730`.
+
+### Literal reversal, inference-policy, and stochastic-recursion program, prepared 2026-07-30
+
+The completed recurrence-grammar work distinguishes several superficially
+similar meanings of “reverse.” The existing `reversive_pairs` schedule
+alternates forward and reversed layer order across separate recurrent state
+updates:
+
+```text
+(L0,L1) -> (L1,L0) -> (L0,L1) -> (L1,L0) -> WRITE:(L0,L1)
+```
+
+It does **not** run the ordinary forward composition and its reversal inside
+the same state update. The new `forward_reverse_pair` operator implements that
+literal interpretation:
+
+```text
+THINK 0: (L0,L1,L1,L0)
+THINK 1: (L0,L1,L1,L0)
+WRITE:   (L0,L1)
+```
+
+With two stored layers, two THINK updates, three H-cycles, and the final WRITE
+inside every H-cycle, this still executes exactly
+`3 * (4 + 4 + 2) = 30` physical transformer-layer applications per core
+forward. It is therefore layer-call matched to shared dense `2 x 4`,
+reversive-pair `2 x 4`, staggered, and permutative controls. This is a layer
+order reversal, not an attempt to analytically invert attention or MLP
+functions.
+
+The operator also exposes an explicit train/inference policy. A checkpoint
+trained with reverse-order calls can be evaluated in three modes without
+changing any weights:
+
+| Inference policy | THINK calls | Calls/core | Question answered |
+| --- | --- | ---: | --- |
+| literal forward+reverse, `C=2` | `(01,10)` twice | 30 | same execution as training |
+| forward only, `C=2` | `01` twice | 18 | 40%-cheaper deployment policy |
+| forward only, `C=4` | `01` four times | 30 | equal-compute train/inference mismatch |
+
+The `C=4` forward-only comparison is the clean test of the hypothesis that
+reverse elements can regularize training while canonical forward recurrence
+is better at inference. The `C=2` comparison is separately useful as a
+speed/quality frontier; it must not be presented as compute matched.
+
+The current evidence argues against blindly adding more recurrence grammar.
+The observed-only support edit prior has been the most repeatable dense
+addition, while isolated layer relooping, phase specialization, cyclic
+single-layer execution, and several routed variants have not established a
+smooth-metric advantage over shared dense recurrence. On the harder next24
+1,000-step screen, the best new grammar arms improved cell accuracy and loss
+but added almost no novel correct-task coverage beyond the two shared
+controls. This makes the following ordering deliberate:
+
+1. retain the observed-only edit prior;
+2. test the genuinely missing literal forward/reverse operator;
+3. test a different inference policy from the same trained weights;
+4. spend additional test-time compute on diverse latent trajectories; and
+5. measure the candidate-oracle/selector gap before adding another routing
+   mechanism.
+
+The recent paper most likely meant by “TRM weight perturbation” is
+[Probabilistic Tiny Recursive Model](https://arxiv.org/abs/2605.19943).
+It does not perturb weights. PTRM adds Gaussian noise to recurrent latent
+`z` before every deep recursion, runs independent trajectories, and selects
+with the existing Q head. On ARC-AGI-2, its reported standard-TRM reproduction
+and PTRM rows were:
+
+| Method | pass@1 | pass@2 | pass@100 |
+| --- | ---: | ---: | ---: |
+| standard TRM reproduction | 7.36% | 9.72% | 14.31% |
+| PTRM, `D=16`, `K=25`, latent `sigma=0.2` | **8.47%** | 9.72% | **15.97%** |
+
+The unchanged pass@2 alongside higher pass@1 and pass@100 is directly
+relevant: stochastic generation and usable top-rank selection are separate
+problems. The implementation therefore adds eval-only Gaussian noise to the
+DRM scratchpad immediately before every core/deep-recurrence call. A zero
+standard deviation is a bitwise no-op, training is unchanged, and independent
+evaluation seeds provide independent trajectory pools.
+
+Two other 2026 results refine the follow-up:
+
+- [Energy-guided Recursive Model](https://arxiv.org/abs/2607.10128) obtains
+  its gains primarily by selecting a fixed candidate pool with
+  task-specific energies. ARC does not provide a comparable hand-written
+  energy, so the transferable protocol is to report
+  `candidate oracle - best deployable selector` before training a
+  demonstration-conditioned critic.
+- [TRM-Planner](https://aclanthology.org/2026.findings-acl.1350/) caches
+  longer stochastic teacher rollouts and distills them into a student while
+  leaving student inference unchanged. Its reproduced ARC-1 pass@2 moved
+  from 43.13% to 45.13% with compute-matched longer training, 47.13% with
+  rollout-cache distillation, and 48.13% with the full planner. This is a
+  stronger next training intervention than another unstructured layer-order
+  permutation if stochastic rollouts expose a useful oracle gap.
+
+For completeness, a true inference-time parameter-noise control is also
+implemented, but it is lower priority because no primary TRM/HRM study was
+found that supports the claimed weight-perturbation mechanism. It samples one
+Gaussian perturbation per complete evaluation trajectory, holds it fixed
+across every recurrent update, scales each delta by its transformer's matrix
+RMS, and excludes embeddings, normalization parameters, logits, and Q heads.
+This follows the episode-consistent principle of
+[Parameter Space Noise for Exploration](https://arxiv.org/abs/1706.01905)
+rather than conflating parameter noise with PTRM latent noise.
+
+The gated experiment program is:
+
+1. **Post-hoc inference policy.** Re-evaluate the existing easy24
+   reversive+edit step-1,000 checkpoint with its trained reversive schedule
+   and with `C=4` forward-only inference. Both use 30 layer calls/core and the
+   same AIRV-32 seed.
+2. **Literal-reversal screen.** Speed-sweep common safe batches, then adapt
+   `forward_reverse_pair` with and without the observed-only edit prior through
+   exact-resume steps 250 and 1,000 on `arc1_easy24_aug32`. Compare against the
+   already completed shared and reversive controls. Promote the edit arm only
+   if it preserves pass@1 and pass@2 and improves at least two of pass-sum,
+   valid-cell accuracy, and LM loss by preregistered margins.
+3. **Disjoint confirmation.** If promoted, run literal forward+reverse+edit
+   through exact-resume steps 1,000 and 4,000 on
+   `arc1_easy_next24_aug32`, then compare same-policy 30-call,
+   forward-only 18-call, and forward-only 30-call inference.
+4. **PTRM screen.** On the best completed shared/edit checkpoint, evaluate
+   scratchpad noise standard deviations `0`, `.05`, `.1`, `.2`, and `.4`
+   across four matched seeds. Pool identical predictions across all AIRV
+   trajectories and report vote-ranked, Q-ranked, confidence-ranked, and
+   label-only candidate-oracle pass@1/pass@2/pass@32 plus unique task solves.
+   Confirm only a nonzero level that adds oracle coverage without reducing
+   deployable pass@1/pass@2.
+5. **Actual parameter-noise pilot.** Test relative matrix RMS levels `0`,
+   `1e-4`, `3e-4`, and `1e-3` with the same four-seed pool. This remains a
+   small diagnostic and does not expand to the harder confirmation unless it
+   improves both oracle coverage and selected pass@1/pass@2.
+
+All new training arms retain width 1,024, the pinned step-20,000 source,
+Muon hidden LR `.002`, auxiliary Adam LR `1e-4`, seed 0, detached halt
+gradients, 30 physical layer applications/core, and live+EMA AIRV-32. The
+program is intended to run after the active recurrence-grammar confirmation
+and before the unchanged protected width-1,280 continuation.
+
+The implementation was staged as an isolated, hash-checked source snapshot at
+`/lambda/nfs/east-3/arc2026-drm/repo_reverse_noise_20260730`; results and
+completion/blocking contracts live under
+`/lambda/nfs/east-3/arc2026-drm/runs/reverse_noise_w1024_arc1_20260730`.
+The authorized GH200 chain is now:
+
+`recurrence_grammar_next24 -> reverse_noise_program -> w1280_resume_after_dense_program`
+
+The reverse/noise queue is fail closed: an invalid prerequisite, failed stage,
+or absent top-level `COMPLETE` leaves a `BLOCKED` artifact and a live blocking
+session rather than silently releasing the width-1,280 continuation. The
+width-1,280 waiter still targets the validated optimizer-bearing step-550,000
+checkpoint, batch 128, the original code/config/data contract, and step
+1,600,000.
+
+Before staging, the new recurrence policies, perturbation utilities, pooled
+candidate summarizer, configuration composition, experiment harness, and
+existing recurrence/model tests passed as a 105-test local suite. The same
+105 tests passed again inside the staged GH200 snapshot. Shell parsing,
+warning-level ShellCheck, Python byte compilation, configuration composition,
+call-budget assertions, source hashes, and whitespace validation also passed.
+
+### Adversarial and assistant layers: scoped decision, 2026-07-30
+
+An unconstrained pair of full Transformer layers—one trained to sabotage the
+state and one trained to repair it—is rejected. It would consume the matched
+reasoning budget, make simultaneous optimization unstable, and give the
+adversarial layer no principled inference role. This concern is empirical as
+well as conceptual: role-separated fusion, generic critics, and the free-form
+predictive corrector have not produced durable disjoint gains, while the
+observed-only edit prior has.
+
+A narrower **Adversarial–Assistant Recurrence (AAR)** remains worth a small
+falsification experiment. It preserves shared dense recurrence and the
+observed-only edit prior. During training THINK updates, a rank-64 low-rank
+module applies a bounded gradient-reversed perturbation to scratchpad grid
+tokens with probability 0.5. A separate zero-initialized rank-64 assistant
+residual learns after the ordinary recurrent block. The adversary is disabled
+at inference while the assistant remains active, directly testing whether
+train-time challenge can improve a cleaner inference trajectory. Neither
+module adds a physical Transformer call, both start as exact no-ops, and the
+attack magnitude and gradient reversal ramp in over 250 steps.
+
+The required controls are shared+edit, equal-capacity assistant-only,
+attack-only, full AAR, a strictly observed-cell innovation-assistant, and its
+reconstruction-only control. The easy24 250/1,000-step screen retains the
+30-call budget and requires no pass@1/pass@2 regression, improvements on two
+preregistered coverage/smooth criteria, at least one novel correct task in the
+pass@32 candidate oracle, and a measured wall-time match. Only a passing arm
+may proceed to disjoint next24 1,000/4,000 confirmation.
+
+The complete specification is
+[`adversarial_assistant_recurrence.md`](../drm/experiments_to_do/adversarial_assistant_recurrence.md).
+
+#### AAR implementation, validation, and authorized queue insertion
+
+The user subsequently authorized inserting this previously omitted experiment
+before the protected width-1,280 continuation. The implementation now includes:
+
+- deterministic, train-only Bernoulli attacks on grid tokens during final
+  gradient-window THINK updates;
+- a bounded gradient-reversal adversary and an inference-retained assistant;
+- a continuous observed-color innovation assistant that remains active at
+  inference, plus a reconstruction-only no-feedback control;
+- strict old-checkpoint upgrades that initialize a wholly absent assistant
+  family but reject partially present families;
+- auxiliary-Adam routing for all new low-rank parameters;
+- live telemetry for attack fraction, perturbation RMS, assistant correction
+  RMS, and observed-innovation reconstruction/correction RMS;
+- paired AIRV cell transitions and correct-task overlap against shared+edit;
+  and
+- exact-resume live+EMA AIRV-32 evaluation at easy24 steps 250/1,000 and,
+  only after promotion, disjoint next24 steps 1,000/4,000.
+
+Independent review found a launch-blocking numerical issue before staging:
+although the zero-initialized adversary was a forward no-op, differentiating
+`sqrt(mean(raw^2))` at exactly zero produced NaN adversary gradients. The
+normalizer is now `sqrt(mean(raw^2) + 1)`. This preserves the hard
+`epsilon * latent-RMS` bound while giving finite first-step gradients. Tests
+also caught and corrected two integration details: innovation feedback must
+run during evaluation, and its observed-cell mask must exclude PAD, EOS, and
+MASK rather than treating every non-MASK token as a color.
+
+The final six-arm screen is:
+
+| arm | adversary | retained assistant | observed reconstruction | purpose |
+| --- | --- | --- | --- | --- |
+| shared+edit | none | none | no | dense-prior control |
+| assistant-only | none | rank 128 | no | equal adapter-capacity control |
+| attack-only | rank 128 | none | no | train-only robustness control |
+| AAR | rank 64 | rank 64 | no | challenge/repair interaction |
+| innovation-assistant | none | rank 64 feedback | rank 64 | support-grounded prediction error |
+| reconstruction-only | none | no feedback | rank 64 | auxiliary-loss control |
+
+Every arm retains the same width-1,024 shared two-layer recurrent block,
+`H=3`, `C=4`, and exactly 30 physical Transformer applications/core. The
+program first proves eval and training-warmup step-zero equality, then sweeps
+batches 64/96/128/160/192 and selects a common batch with at least 10% VRAM
+headroom. If any candidate's measured 1,000-step wall time exceeds shared+edit
+by more than 3%, shared+edit is extended to the slowest candidate's equal-time
+budget, rounded up to a 250-step optimizer-checkpoint boundary. Crucially, the
+extended live and EMA control are evaluated and used in the promotion
+comparison; a Boolean “wall match completed” is not accepted as a substitute
+for quality results.
+
+The isolated source is
+`/lambda/nfs/east-3/arc2026-drm/repo_adversarial_assistant_recurrence_20260730`;
+the immutable result root is
+`/lambda/nfs/east-3/arc2026-drm/runs/adversarial_assistant_recurrence_w1024_20260730`.
+The finalized source passed 232 focused model, loss, optimizer, checkpoint,
+configuration, reporter, and recurrence tests locally and the same 232 tests
+inside the staged GH200 snapshot with CUDA hidden from the test process.
+
+The first launch nevertheless failed before acquiring the GPU. The initial
+diagnosis that the staged source lacked the AAR model API was incorrect:
+SHA-256 comparison subsequently proved that the staged `rm.py`, `pretrain.py`,
+and both AAR modules exactly matched the validated local files, and direct
+inspection found every required API field. The runner used `rg -q` for its
+preflight checks, but `rg` was not installed on the GH200. Bash therefore
+returned command-not-found for every search, which the fail-closed wrapper
+misreported as a missing model API. The original result root, `BLOCKED`
+markers, and logs remain preserved as orchestration-failure evidence; they
+contain no model-quality result.
+
+The repair replaces those checks with portable fixed-string `grep`, fixes a
+separate Bash expansion defect in `evaluate_arm` that could have constructed
+an incorrect output namespace, and makes `--dry-run` execute the actual
+model/trainer API check before composing all twelve easy24/next24
+configurations. The repaired runner passed warning-level ShellCheck, 51
+focused AAR/innovation/optimizer/finetune tests locally, the same 51 tests in
+CPU-only mode on the GH200, and the real GH200 dry-run with `rg` absent. That
+dry-run verified all six arms at exactly 30 Transformer calls/core.
+
+The repaired immutable source snapshot is:
+
+`/lambda/nfs/east-3/arc2026-drm/repo_adversarial_assistant_recurrence_20260730_repair1`
+
+A future run must use a fresh result namespace, for example
+`/lambda/nfs/east-3/arc2026-drm/runs/adversarial_assistant_recurrence_w1024_20260730_repair1`;
+it must not reuse or erase the failed root. It has not been relaunched while
+the protected width-1,280 continuation is healthy. The live Host-A workload is
+therefore only `w1280_resume_after_dense_program`, with the original
+source/config/data, batch 128, validated optimizer-bearing step-550,000 start,
+immutable orchestration root, and step-1,600,000 target unchanged.
+
+At the time of this queue insertion, reverse/noise had also produced a
+preliminary literal-reversal step-250 result on easy24. Live
+forward+reverse without the edit prior scored pass@1/2/32 `4/4/6`, accuracy
+`0.5888`, and loss `2.3800`; adding the observed-only edit prior scored
+`3/4/7`, accuracy `0.6752`, and loss `1.8145`. EMA was still immature
+(`0/0/0` versus `0/0/1`), so this is encouraging smooth-metric and pass@32
+evidence, not a promotion conclusion.
+
+#### Step-575,000 intervention: repaired AAR and training-time state noise
+
+The protected width-1,280 run was subsequently authorized to pause at the
+next optimizer-checkpoint boundary, step 575,000. This is an intentional,
+exact-resume intervention rather than a termination of the lineage. A watcher
+waits for `step_575000`, verifies the stored step/target and optimizer state,
+then interrupts the active width job and removes its retrying tmux wrapper
+only after the GPU process has exited. It records
+`INTENTIONALLY_PAUSED_AT_575000`; it does not edit the checkpoint, source,
+configuration, data mixture, or training target.
+
+The resulting authorized chain is:
+
+1. repaired AAR in fresh result root
+   `adversarial_assistant_recurrence_w1024_20260730_repair1`;
+2. a four-arm training-time recurrent-state-noise study in
+   `training_state_noise_w1024_arc1easy24_20260730`; and
+3. exact width-1,280 continuation from the validated optimizer-bearing
+   `step_575000` checkpoint to step 1,600,000, batch 128, with the original
+   source/configuration and 0.80/0.15/0.05 data mixture, under the fresh
+   orchestration root `queued_from575000_to1600000`.
+
+The new noise study addresses an important limitation of the completed
+perturbation diagnostics: those earlier state and parameter perturbations
+were inference-time candidate-diversity probes, not robustness training. The
+new model option injects isotropic Gaussian noise into the recurrent
+scratchpad immediately before every recurrent core call **during training**.
+It never corrupts support/input tokens, and its default standard deviation is
+zero, preserving historical behavior exactly.
+
+All four arms retain width 1,024, shared dense two-layer recurrence, the
+observed-only edit prior, and 30 physical Transformer calls/core:
+
+| arm | training scratchpad noise |
+| --- | ---: |
+| shared+edit control | 0 |
+| train-noise-005 | 0.05 |
+| train-noise-010 | 0.10 |
+| train-noise-020 | 0.20 |
+
+The program speed-sweeps batches 128/160/192 and selects one common batch with
+at least 10% VRAM headroom and within 3% of the best measured throughput. It
+then performs exact-resume 1,000/4,000-step comparisons on ARC1 easy24 with
+clean live and EMA AIRV-32 evaluation. Finally, it runs K=4 inference
+perturbation pools: the clean-trained control at inference sigmas
+0/0.05/0.10/0.20 and each noise-trained arm at its matched sigma. This
+separates three hypotheses that the earlier post-hoc experiment conflated:
+whether noise improves the deterministic model, whether it improves candidate
+diversity, and whether training on the perturbation makes perturbed inference
+trajectories more useful.
+
+The implementation and staged GH200 snapshot passed a real no-GPU dry-run and
+44 focused recurrent-policy, AAR, checkpoint, and optimizer tests. At arming
+time the width run was near step 570,200 at roughly 1.62 optimizer steps/s;
+exactly one GPU workload was present, while the intervention and downstream
+sessions were GPU-idle waiters.
+
+#### Itemwise full-weight TTT compute match, queued 2026-07-31
+
+The easy24 architecture screens above adapt one shared model across all 24
+parent tasks. Although every parent is sampled, all tasks update the same
+recurrent trunk, so a strong or weak result can conflate within-task learning
+with cross-task gradient transfer or interference. The existing DRM
+checkpoint evaluator can maintain separate task-embedding rows, and the
+competition runner can isolate task cohorts, but the width-1,024 architecture
+program had not produced a clean result in which the full model is reset and
+adapted separately for every ARC item.
+
+The new stage tests that missing condition using the shared two-layer
+recurrence plus observed-only edit prior. It slices the exact existing
+`arc1_easy24_aug32` arrays rather than regenerating examples. Every one-task
+dataset therefore preserves the original 33 reversible views, support/query
+arrays, parent identifier, and evaluation labels. For each of the 24 tasks,
+the runner:
+
+1. resets all full weights from the same pinned width-1,024 step-20,000
+   checkpoint;
+2. performs 42 Muon updates at batch 128, hidden LR 0.002, momentum 0.95,
+   auxiliary LR 0.0001, weight decay 0.1, and seed 0;
+3. evaluates both live and EMA weights with AIRV-32 only on that task; and
+4. records the exact solved-task sets at pass@1, pass@2, and pass@32.
+
+This is an example-count match to the unexpectedly strong pooled shared+edit
+control. Itemwise training sees `24 * 42 * 128 = 129,024` examples versus
+`1,000 * 128 = 128,000` for the pooled run, a +0.8% difference. It is not a
+wall-clock match because loading 24 fresh checkpoints and running 48 small
+evaluations adds fixed overhead. The primary question is whether removing
+cross-task trunk interference improves exact-answer coverage or merely changes
+candidate ordering.
+
+The validated splitter produced 24 unique one-parent datasets, each with one
+group and 33 puzzle families. The immutable source and result roots are:
+
+- `/lambda/nfs/east-3/arc2026-drm/repo_itemwise_ttt_20260731`; and
+- `/lambda/nfs/east-3/arc2026-drm/runs/itemwise_ttt_w1024_shared_edit_arc1easy24_20260731`.
+
+The protected queue is now:
+
+```text
+adversarial_assistant_repair1
+  -> training_state_noise_after_aar
+  -> itemwise_ttt_compute_match
+  -> w1280_resume_after_perturb_program
+```
+
+The width-1,280 continuation remains unchanged and will resume from the
+validated optimizer-bearing step-575,000 checkpoint under the fresh
+orchestration root `queued_from575000_to1600000_after_itemwise`.
+
+#### Attack-only persistence and ARC 1.5 replication, queued 2026-07-31
+
+At easy24 step 1,000, the train-only adversarial arm produced the strongest
+smooth metrics in the repaired AAR program: live accuracy `0.834591` and loss
+`0.937920`, versus `0.825820` and `0.969420` for shared+edit. Its
+pass@1/2/32 curve was `14/16/18` versus the control's `16/16/17`. This is not
+a uniform win—the unusually strong control retained two more rank-one
+solutions—but it is qualitatively different from inference perturbation:
+the adversary is disabled at evaluation, so any benefit must have entered the
+learned live weights during training.
+
+A focused persistence stage is therefore inserted before the broader
+training-state-noise and itemwise programs. It does not extend the weaker
+assistant-only arm. On easy24 it exact-resumes the optimizer, EMA, RNG, and
+dataloader states of shared+edit and attack-only from step 1,000 to steps
+2,000 and 4,000, evaluating live and EMA AIRV-32 at both milestones. Because
+attack-only measured lower throughput, the program computes cumulative
+wall-clock time after step 4,000 and, when the gap exceeds 3%, extends and
+evaluates the faster control to the nearest 250-step equal-time boundary.
+
+The same two arms are then independently initialized from the pinned
+width-1,024 step-20,000 checkpoint and trained on the existing ARC 1.5 hard10
+dataset through steps 1,000 and 4,000. This replication uses batch 128, Muon
+LR 0.002, momentum 0.95, auxiliary LR 0.0001, weight decay 0.1, seed 0, and
+live+EMA AIRV-300. ARC 1.5 is deliberately treated as a harder replication:
+smooth metrics and exact-candidate coverage are reported even if pass@1
+remains sparse.
+
+The validated immutable source and output roots are:
+
+- `/lambda/nfs/east-3/arc2026-drm/repo_aar_attack_extension_20260731`; and
+- `/lambda/nfs/east-3/arc2026-drm/runs/aar_attack_extension_w1024_easy24_arc15hard10_20260731`.
+
+The authorized chain is now:
+
+```text
+adversarial_assistant_repair1
+  -> aar_attack_extension
+  -> training_state_noise_after_aar
+  -> itemwise_ttt_compute_match
+  -> w1280_resume_after_perturb_program
+```
+
+The protected width continuation remains architecturally and
+optimizer-lineage unchanged; only its fresh orchestration namespace is now
+`queued_from575000_to1600000_after_attack_itemwise`.
+
+#### AAR completion, persistence result, and width-1,280 release, 2026-07-31
+
+The repaired six-arm AAR screen completed successfully. The final
+reconstruction-only arm was not competitive at step 1,000: its live
+pass@1/2/32 was `10/13/17`, accuracy `0.820462`, and loss `1.014723`; its EMA
+result was `6/7/7`, accuracy `0.762836`, and loss `1.049933`. The earlier
+innovation-assistant result was smoother but still did not beat attack-only:
+live `11/13/17`, accuracy `0.830911`, and loss `0.939764`.
+
+The exact-resume easy24 persistence comparison produced:
+
+| step / weights | shared+edit pass@1/2/32 | attack-only pass@1/2/32 | shared accuracy / loss | attack accuracy / loss |
+|---|---:|---:|---:|---:|
+| 2,000 live | `13/15/18` | `12/16/17` | `0.836948 / 0.968487` | `0.827198 / 1.036847` |
+| 2,000 EMA | `12/14/16` | `13/15/17` | `0.850604 / 0.846821` | `0.844474 / 0.864770` |
+| 4,000 live | `14/16/20` | `14/16/19` | `0.837919 / 1.059235` | `0.845382 / 1.019967` |
+| 4,000 EMA | `14/18/20` | `14/17/20` | `0.863092 / 0.905849` | `0.850199 / 0.989745` |
+
+Thus attack-only's promising step-1,000 smooth-metric advantage did not become
+a robust longer-run quality win. At step 4,000 it tied the control on live
+pass@1/2, lost one pass@32 candidate, and lost one EMA pass@2; its live loss
+remained better, but its EMA accuracy and loss were worse. This keeps
+train-only adversarial perturbation interesting as a regularizer, but does not
+justify promoting this implementation over shared+edit.
+
+The wall-clock matcher extended the faster control to step 4,250. Its EMA
+evaluation reached `14/17/21`, accuracy `0.862788`, and loss `0.913191`.
+The subsequent live evaluation failed because the runner requested a missing
+`training_state_step_4250.pt`; consequently the fail-closed program wrote
+`BLOCKED` before beginning the planned ARC 1.5 replication. This is an
+orchestration/checkpoint-retention failure, not an ARC 1.5 or architectural
+result.
+
+At the user's direction, the blocked experimental session and its downstream
+idle training-noise/itemwise waiters were removed while preserving all
+artifacts. The protected width-1,280 checkpoint was revalidated as step
+`575000` with both model and optimizer state, and the existing unchanged
+continuation was released. It restored the optimizer successfully and advanced
+to step `575061` at approximately `1.64` optimizer steps/s, with one GH200
+workload at 100% utilization. The active immutable orchestration root is
+`queued_from575000_to1600000_after_attack_itemwise`; architecture, source,
+data mixture, batch 128, checkpoint directory, and step-1,600,000 target remain
+unchanged.
+
+#### Perturbation audit and remaining experiments, 2026-07-31
+
+No training-time weight-perturbation experiment has been run. The completed
+`P0` diagnostic perturbed recurrent Transformer matrix weights only during
+evaluation, holding one RMS-scaled Gaussian draw fixed across a trajectory.
+Relative standard deviations `0`, `1e-4`, `3e-4`, and `1e-3` all produced the
+same vote, Q-ranked, and oracle pass curves (`14/18/19` vote pass@1/2/32 and
+`19/19/19` oracle on easy24). Thus that pilot found no useful inference
+diversity at those scales; it is not evidence about learning through noisy
+weights.
+
+The staged training-time scratchpad-noise program also produced no result.
+Likewise, itemwise full-weight TTT and the planned ARC 1.5 attack/control
+replication did not run: they were downstream of the blocked attack-extension
+tail and were removed when the user directed width-1,280 pretraining to resume.
+
+The highest-priority remaining intervention is therefore a clean perturbation
+factorial on the dense shared+observed-edit baseline: clean control,
+training-time scratchpad noise, training-time recurrent-weight noise, and the
+combination. Weight noise should be resampled once per optimizer step, held
+fixed across every tied recurrent use within that step, applied only to the
+recurrent attention/MLP matrices, and evaluated with clean weights. Because
+attack-only's early advantage faded by step 4,000, a warmup/hold/cosine-to-zero
+schedule is preferable to leaving a train/eval mismatch at the end. A short
+scale screen should precede exact-resume 1,000/4,000 live+EMA comparisons, with
+common-batch and wall-clock controls; only a passing arm should move to the
+disjoint harder next24 or ARC 1.5 set. Itemwise TTT remains the second useful
+unanswered question. The negative longer-run AAR result makes repairing its
+step-4,250 live evaluation or ARC 1.5 replication lower priority.
+
+#### Training perturbation factorial launched, 2026-07-31
+
+At the user's direction, width-1,280 was interrupted at live step `576460`.
+The newest durable checkpoint remained the validated optimizer-bearing
+`step_575000`, so approximately 1,460 uncheckpointed updates were deliberately
+discarded. The checkpoint was reloaded on CPU and again verified as
+`step=575000`, `total_steps=1600000`, with model state and one optimizer state.
+
+A true training-time recurrent-weight perturbation is now implemented without
+mutating stored parameters. Every recurrent attention/MLP matrix computes with
+`W + delta`; `delta` is a detached Gaussian draw scaled by that tensor's RMS,
+resampled deterministically once per optimizer step, and cached across every
+tied use of the layer in all 30 physical recurrent calls. Gradients flow to
+the unperturbed learned `W`. Embeddings, normalization, edit-prior, LM, and Q
+heads are excluded, cached noise is nonpersistent, and clean evaluation clears
+it. Noise warms up over 100 steps, remains at its selected level, then
+cosine-anneals from step 3,000 to exactly zero at step 4,000.
+
+The isolated source
+`/lambda/nfs/east-3/arc2026-drm/repo_training_perturbation_factorial_20260731`
+passed 39 focused tests locally and remotely. A real GH200 smoke test then
+completed two Muon optimizer steps for clean, scratchpad-noise, weight-noise,
+and combined arms with finite gradients, losses, and checkpoints.
+
+The active immutable experiment root is
+`/lambda/nfs/east-3/arc2026-drm/runs/training_perturbation_factorial_w1024_20260731`.
+It first selects a common fast batch with at least 10% VRAM headroom, then
+screens relative weight RMS levels `0.003`, `0.01`, and `0.03` against clean
+shared+observed-edit at easy24 step 250. The selected nonzero scale is used in
+a fresh four-arm comparison—clean, scratchpad sigma `0.10`, selected weight
+noise, and their combination—through exact-resume steps 1,000 and 4,000 with
+clean live+EMA AIRV-32. A preregistered aggregate live+EMA gate promotes only a
+real winner to disjoint next24 control-versus-winner 1,000/4,000 confirmation.
+
+The protected chain is:
+
+```text
+training_perturbation_factorial
+  -> itemwise_ttt_after_perturbation
+  -> w1280_resume_after_training_perturbation
+```
+
+Itemwise TTT retains its 24 fresh resets, 42 Muon updates at batch 128 per
+task, live+EMA AIRV-32, example-count match, and solved-task-overlap report.
+Width-1,280 is queued behind both valid `COMPLETE` contracts from step 575,000
+under the fresh immutable root
+`queued_from575000_to1600000_after_training_perturbation_itemwise`; its source,
+architecture, data mixture, batch 128, optimizer lineage, and 1.6M target are
+unchanged. At launch the first batch-128 speed arm was the sole GPU workload,
+using about 61.9 GiB at 100% utilization.
+
+The common-batch sweep subsequently selected batch 160. All four arms were
+essentially throughput-neutral at that batch: `145.52` examples/s for clean
+and `145.44`, `145.22`, and `145.33` for relative weight RMS `0.003`, `0.01`,
+and `0.03`. Batch 192 was rejected by the preregistered headroom rule despite
+similar throughput because it left only about 5.8% VRAM headroom.
+
+The easy24 step-250 live scale screen produced:
+
+| relative weight RMS | pass@1/2/32 | accuracy | loss |
+|---:|---:|---:|---:|
+| clean | `7/7/9` | `0.741028` | `1.171458` |
+| `0.003` | **`8/8/9`** | **`0.754924`** | `1.132628` |
+| `0.01` | `6/6/8` | `0.749010` | `1.116736` |
+| `0.03` | `6/6/8` | `0.754800` | **`0.982985`** |
+
+All step-250 EMA pass counts were zero and are treated as immature. The
+preregistered live pass-sum/accuracy/loss ordering selected `0.003`: it added
+one pass@1 and one pass@2 solution over clean while preserving pass@32,
+raising mean accuracy by `0.013896` and lowering loss by `0.038830`. The much
+lower loss at `0.03` did not compensate for its worse exact-answer coverage.
+The fresh four-arm 1k/4k factorial therefore uses clean, scratchpad sigma
+`0.10`, weight RMS `0.003`, and their combination.
+
+### Looped-model literature audit and elastic-depth experiment decision, 2026-07-31
+
+The 20 papers in the user-provided
+[looped-model research folder](https://www.alphaxiv.org/shared/folder/019fa228-032c-761a-a252-a0f13944f90e)
+were audited against the implemented width-1,024 DRM family, its completed
+architecture experiments, and the protected width-1,280 pretraining lineage.
+The audit changes the near-term experiment plan, but it does **not** overturn
+the central local result: dense shared recurrence plus the observed-only edit
+prior remains the best established starting point. The useful omissions are
+ways to make that dense recurrent computation stable and useful at multiple
+depths, not another sparse expert bank.
+
+#### Primary-source inventory and disposition
+
+The table records the transferable mechanism from every paper in the folder
+and whether it is genuinely absent from the current program. Reported results
+from different papers are not treated as directly comparable to the local
+AIRV protocol.
+
+| Paper | Transferable mechanism | Disposition for DRM |
+| --- | --- | --- |
+| [ELT: Elastic Looped Transformers for Visual Generation](https://arxiv.org/abs/2604.09168) | Train the maximum-depth path while distilling its stopped-gradient prediction into a sampled intermediate exit (intra-loop self-distillation, or ILSD). | **Missing and selected now.** The local intermediate loss is ground-truth-only and was primarily routed-model plumbing; dense stochastic early exit plus final-to-intermediate distillation has not been tested. |
+| [DeepLoop: Depth Scaling for Looped Transformers](https://arxiv.org/abs/2607.13491) | Scale residual branches for the correlated gradient accumulation created by tied recurrent visits. | **Important omission, deferred to new pretraining.** It changes initialization/residual parameterization and is not a clean adaptation of the pinned step-20,000 checkpoint. |
+| [Bridging the Gap Between Latent and Explicit Reasoning with Looped Transformers](https://arxiv.org/abs/2606.31779) | Couple latent recurrence to supervised explicit reasoning traces. | Not directly actionable on ARC because gold step-by-step traces are unavailable. ILSD and the observed-only edit target provide trace-free intermediate supervision. |
+| [Hyperloop Transformers](https://arxiv.org/abs/2604.21254) | Carry several cheap parallel residual streams and perform input-dependent read/write mixing at loop boundaries while leaving the expensive transformer dense. | **Genuinely distinct and promising, but deferred one stage.** It is not the failed LoopAttnRes history-attention mechanism; it requires a structural, identity-preserving implementation and its own common-batch screen. |
+| [Scaling Latent Reasoning via Looped Language Models](https://arxiv.org/abs/2510.25741) | Train useful exits across depths, then estimate whether the detached marginal loss improvement justifies another loop. | The loss-improvement gate is missing and is a stronger follow-up than the current correctness-prediction Q halt. First establish that elastic depth creates a useful exit frontier. |
+| [Looped World Models](https://arxiv.org/abs/2606.18208) | Reuse a recurrent latent transition for additional planning/world-model computation. | General support for recurrence, but no sufficiently direct ARC intervention beyond the selected elastic-depth work. |
+| [Fixed-Point Reasoners: Stable and Adaptive Deep Looped Transformers](https://arxiv.org/abs/2606.18206) | Halt from consecutive latent convergence and stabilize long recurrence with recurrently appropriate normalization/residual scaling. | **Convergence instrumentation is missing and low risk.** Its 2D convolution is not wholly missing: local spatial/shape and ConvSwiGLU variants have already been tested and were architecture dependent. |
+| [Looped Diffusion Language Models](https://arxiv.org/abs/2605.26106) | Sample loop count during training, preserve unique nonlooped boundary processing, and allocate more loops where the denoising state benefits from them. | **Closest-domain missing result and selected now.** DRM also has a large masked output workspace, yet its dense baseline has been trained at one fixed THINK depth. |
+| [LT2: Linear-Time Looped Transformers](https://arxiv.org/abs/2605.20670) | Reduce recurrent attention cost and gate attention output to suppress recurrent residual growth. | Output gating is a plausible later stability arm. Linear/sparse attention is secondary at the fixed 900-token grid length and could discard useful global cell interactions. |
+| [Training-Free Looped Transformers](https://arxiv.org/abs/2605.23872) | Treat repeated pre-norm blocks as damped numerical substeps rather than naively applying full additional residual updates. | A cheap inference-only diagnostic after convergence logging. It is not a direct guarantee for the already loop-trained, post-RMSNorm DRM block. |
+| [Memory-Efficient Looped Transformer](https://arxiv.org/abs/2605.07721) | Decouple autoregressive cache/memory growth from recurrent compute. | Mostly addresses autoregressive KV-cache cost, which is not the bottleneck in the nonautoregressive 900-cell DRM evaluator. |
+| [Solve the Loop: Attractor Models for Language and Reasoning](https://arxiv.org/abs/2605.12466) | Produce an output proposal and refine it toward a fixed point with a small attractor block, convergence stopping, and implicit-gradient machinery. | **Promising but high risk.** An output-side proposal/refiner fits DRM, but equilibrium solvers and implicit differentiation should follow the simpler elastic-depth test. |
+| [Parcae: Scaling Laws For Stable Looped Language Models](https://arxiv.org/abs/2604.12946) | Characterize stable recurrence schedules and how looped capacity scales. | Supports treating loop count and stability as first-class variables; it does not justify a separate immediate arm beyond the selected factorial. |
+| [A Mechanistic Analysis of Looped Reasoning Language Models](https://arxiv.org/abs/2604.11791) | Measure per-layer cyclic fixed points and distinguish stable useful computation from overthinking. | **Diagnostics are missing.** Immutable input reinjection is already present, but whole-core change alone is insufficient; per-layer residual, logit stability, and answer-flip traces should be logged. |
+| [Loop, Think, & Generalize: Implicit Reasoning in Recurrent-Depth Transformers](https://arxiv.org/abs/2604.07822) | Training across recurrent depth improves systematic extrapolation, while excessive inference looping can overthink. | Consistent with the local result that fixed extra inference loops are small and nonmonotonic; supports training elasticity rather than another post-hoc overloop sweep. |
+| [Mixture-of-Recursions](https://arxiv.org/abs/2507.10524) | Route tokens to different recursive depths while preserving unique input/output processing. | Dynamic compute is relevant, but sparse token routing is deliberately deferred: local MoLE/routed models did not produce durable unique solves once dense continuation controls were included. |
+| [Relaxed Recursive Transformers](https://arxiv.org/abs/2410.20672) | Add loop/layer-specific low-rank deltas to otherwise shared recurrent weights. | Substantially overlaps the completed ClockFiLM, phase-pair, low-rank, and recurrence-grammar work. Hyperloop's dense state preservation is the more distinct next structural prior. |
+| [Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach](https://arxiv.org/abs/2502.05171) | Train a model that remains useful across recurrent depths and spend more test-time compute when warranted. | The principle is accepted; fixed post-hoc loop sweeps were already run. The missing test is depth variation **during training**. |
+| [MoEUT: Mixture-of-Experts Universal Transformers](https://arxiv.org/abs/2405.16039) | Combine tied recurrent depth with sparse experts. | Deprioritized by the local routing evidence. It would add capacity/sparsity without yet addressing the stronger information-loss and depth-robustness hypotheses. |
+| [Universal Transformers](https://arxiv.org/abs/1807.03819) | Tie depth, reinject recurrent-step information, and optionally allocate computation adaptively. | Foundational mechanism already embodied by DRM recurrence; learned halting remains unresolved locally. |
+
+#### What is actually missing versus what has already been tested
+
+Five ideas survive the local-evidence filter:
+
+1. **Variable loop count during training.** The model has not learned one set
+   of dense weights across a balanced range of complete THINK depths.
+2. **Dense final-to-intermediate self-distillation.** No completed dense arm
+   teaches a randomly selected early state from the final recurrent state.
+3. **Loop-aware residual scaling.** The current post-RMSNorm recurrent block
+   was not initialized using tied-visit gradient statistics.
+4. **Cheap parallel residual streams.** Hyperloop-style state preservation is
+   different from attending over a stored history of loop states.
+5. **Mechanically grounded stopping.** Relative latent/logit convergence and
+   detached marginal-loss improvement have not been compared with fixed depth
+   and the Q head.
+
+By contrast, this audit does not justify reopening mechanisms already given a
+fair local test: MoLE and other sparse routers; ClockFiLM/phase-pair
+specialization; low-rank routing; LoopAttnRes; predictive-coding additions;
+fixed inference overlooping; Q halt and PonderRoute; literal/reversive/cyclic
+recurrence grammars; local spatial and shape paths; or immutable input
+reinjection. Their negative or mixed results do not prove that every related
+paper mechanism is bad, but they make a dense information-preserving test the
+better next allocation. The observed-only edit prior is retained in every new
+arm because it is the most durable locally established new prior.
+
+DeepLoop is the strongest new-pretraining lead. For a post-RMSNorm loop with
+effective unrolled block-equivalent depth `N`, the paper derives the tied-loop
+scaling exponent `p=1/2` rather than the untied DeepNorm exponent `p=1/4`, with
+skip scale `alpha=(2N)^(1/2)` and residual-matrix initialization gain
+`beta=(8N)^(-1/2)`. In its HRM ARC-AGI-1 experiment, the paper reports the
+two-attempt result moving from `36.50%` to `39.75%`; this is unusually direct
+ARC evidence, although its dataset and evaluation protocol remain different
+from ours. Repeated visits to the same weights align their updates, so treating
+them like independent untied layers can accumulate residuals and gradients at
+the wrong scale.
+
+#### Approved 2x2 elastic-depth/ILSD experiment contract
+
+The immediate experiment keeps the width-1,024 dense shared two-layer core,
+`H=3`, observed-only edit prior, pinned pretrained source checkpoint, Muon at
+learning rate `0.002`, training data, and AIRV evaluation contract unchanged.
+Only two factors vary:
+
+| Arm | Training THINK depth | Intermediate self-distillation | Physical transformer calls/core |
+| --- | --- | --- | ---: |
+| fixed control | fixed `C=4` | no | `30` |
+| elastic depth | balanced `C={2,3,4,5,6}` | no | `18/24/30/36/42`, exact mean `30` |
+| fixed + ILSD | fixed `C=4` | yes | `30` plus a cheap auxiliary output-head evaluation |
+| elastic + ILSD | balanced `C={2,3,4,5,6}` | yes | `18/24/30/36/42`, exact mean `30`, plus the auxiliary head |
+
+The accounting includes the final WRITE in every H-cycle:
+
+```text
+calls/core = H * (C + 1 WRITE) * stored_layers
+           = 3 * (C + 1) * 2.
+```
+
+The elastic schedule is deterministically balanced over complete five-update
+blocks. It therefore executes `18+24+30+36+42 = 150` physical layer calls per
+core over the same interval in which five fixed-C4 updates execute
+`5*30 = 150`. Steps 1,000 and 4,000 are both exact multiples of the schedule,
+so this is an exact layer-call match, not merely a Monte Carlo expectation.
+With the common selected batch and the same number of optimizer steps, it is
+also example-count matched. The implemented order is the exact-resume
+optimizer-step schedule `[2,3,4,5,6]`; resumed training derives the next depth
+from the restored optimizer step rather than mutable RNG state.
+
+For ILSD, the full scheduled path remains the teacher. One nonfinal recurrent
+exit is sampled, its teacher target is the stopped-gradient final prediction,
+and its loss combines the ordinary target objective with final-to-intermediate
+consistency. This adds no transformer-layer application, though the extra
+output-head/loss computation must be timed. If an ILSD arm differs from the
+control by more than 3% wall clock, an explicit wall-clock-matched control
+extension is required in addition to the exact call/example match.
+
+All four arms receive a common safe-batch sweep with at least 10% VRAM
+headroom and exact-resume evaluation at step 1,000. The preregistered ranking
+must use live and EMA pass@1/pass@2/pass@32, mean cell accuracy, loss, and
+solved-task overlap rather than pass@32 alone. The fixed control and the best
+candidate continue from their exact optimizer checkpoints to step 4,000. A
+candidate advances to the disjoint harder next24 set only if the aggregate
+live+EMA promotion gate passes. Results must report examples/s, physical
+layer calls/s, elapsed wall clock, and the correct-answer overlap, so a gain
+cannot be attributed silently to more examples or more compute.
+
+This design isolates the two most actionable findings from LoopMDM and ELT.
+It does not cross in a new residual parameterization or stream topology, which
+would make a four-arm result uninterpretable.
+
+#### Deferred follow-ups and best-of-breed decision
+
+DeepLoop is deferred because it is an initialization and residual-scaling
+contract. Applying its factors directly to the step-20,000 checkpoint would
+change the function and optimizer geometry, while an exact-function
+reparameterization has not been established. It belongs in the next
+from-scratch pretraining A/B: current residual parameterization versus
+DeepLoop `p=1/2`, with identical architecture, data order, batch, optimizer,
+examples, and both example- and wall-clock-matched checkpoints. Measuring
+gradient alignment across tied visits before that run is a useful diagnostic.
+
+Hyperloop is deferred until elastic depth is isolated. It is still a serious
+candidate because two cheap residual streams could preserve alternative
+state without sparsifying the transformer, directly addressing the user's
+information-loss hypothesis. Its first implementation should be an `n=2`
+HyperDRM-lite arm with loop-boundary mixing only, identity/copy-stream
+initialization, real-batch step-zero equality, and the same 30-call common-
+batch comparison. The completed LoopAttnRes loss does not rule it out:
+LoopAttnRes mixed stored historical states through attention and paid roughly
+21% speed overhead, whereas Hyperloop carries parallel streams through cheap
+boundary maps.
+
+Convergence diagnostics should precede either learned halting or an attractor
+model. At every loop, record relative latent change, per-layer cyclic
+residuals, logit KL, candidate flips, and whether a task was correct at loop
+`k` but wrong at the final loop. A threshold sweep can then compare fixed C4,
+convergence stopping, and gently damped extra loops without retraining. Only
+if these signals expose a useful oracle frontier should a frozen continuation
+head be trained from detached marginal loss improvement. The higher-risk
+output-side attractor refiner remains a later candidate.
+
+Finally, the perturbation terminology is kept explicit. The likely study
+behind the earlier “TRM weight perturbation” reference is
+[Probabilistic Tiny Recursive Model](https://arxiv.org/abs/2605.19943). It
+injects Gaussian noise into the recurrent latent state at inference, runs
+parallel trajectories, and selects among them; it does **not** perturb weights
+and does **not** train through the perturbation. The active training-time
+recurrent-weight-noise factorial is therefore a separate empirical hypothesis,
+not a reproduction of that paper. Its outcome must stand on the clean
+easy24/next24 comparisons already specified above.
+
+The resulting best-of-breed sequence is: test dense balanced elastic depth and
+ILSD now; use DeepLoop scaling in the next new pretraining comparison; then
+screen HyperDRM-lite if elastic recurrence demonstrates a durable benefit.
+The protected width-1,280 optimizer lineage remains a downstream continuation,
+not a control that may be silently changed by any of these experiments.
+
+#### Implementation, validation, and queued handoff
+
+The selected program was implemented and staged on 2026-07-31 under the fresh
+source root
+`/lambda/nfs/east-3/arc2026-drm/repo_elastic_dense_anytime_20260731` and the
+fresh result root
+`/lambda/nfs/east-3/arc2026-drm/runs/elastic_dense_anytime_w1024_arc1_20260731`.
+The implementation adds train-only, batch-coherent elastic-depth controls;
+one retained dense intermediate student; a `0.25` auxiliary objective that
+transitions from target CE to stopped-final-teacher KL over 250 updates; and
+fixed-C4 evaluation. The final and intermediate paths use the same vocabulary
+head and observed-only edit prior. A >3% cumulative training-time difference
+automatically triggers an optimizer-exact continuation of the faster 4k arm
+and live+EMA evaluation in a separate immutable wall-clock namespace.
+
+Local validation passed all `563` DRM tests. The staged source separately
+passed the `24` focused elastic/protocol tests, shell syntax checks, Hydra
+config composition, model-API preflight, and runner dry-runs. The queued
+program must additionally produce a real ARC batch forced-C4 bitwise equality
+artifact before its first speed or training arm; failure leaves a persistent
+`BLOCKED` contract.
+
+The authorized GH200 chain is now:
+
+```text
+training_perturbation_factorial
+  -> itemwise_ttt_after_perturbation
+  -> elastic_dense_anytime_after_itemwise
+  -> w1280_resume_after_elastic_anytime
+```
+
+The retired width waiter was stopped only after the new elastic waiter was
+alive and holding its queue lock. The replacement width waiter is GPU-idle
+behind the elastic session and preserves the validated optimizer-bearing
+width-1,280 `step_575000`, original code/config/data mixture, batch 128, and
+target step 1,600,000. Its new immutable orchestration root is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_eos1_switchback_from400000/queued_from575000_to1600000_after_elastic_dense_anytime`.
+
+#### Omitted-experiment audit and ARC 1.5 attack replication queue
+
+A subsequent request to queue the remaining reverse/adversarial/assistant
+experiments triggered a fresh artifact audit before launching new GPU work.
+That audit found that rerunning the six-arm AAR screen would be a duplicate:
+the valid completed program is already
+`adversarial_assistant_recurrence_w1024_20260730_repair2`, with
+`COMPLETE`, step-zero proof, all six easy24 arms, the evaluated wall-clock
+control, telemetry, overlap reports, and the negative promotion result. The
+newly constructed duplicate waiter was therefore canceled while it was still
+waiting behind elastic recurrence; it never acquired the GPU or launched a
+training step. Its small preserved namespace contains
+`CANCELLED_DUPLICATE_PRIOR_COMPLETE` rather than a model result.
+
+The genuinely unfinished preregistered experiment was the independent ARC 1.5
+hard10 shared+edit versus attack-only replication. The earlier attack
+persistence program blocked during an easy24 step-4,250 live-evaluation tail
+and never entered this fresh-data stage. A standalone runner now performs only
+that missing comparison:
+
+- width 1,024, shared two-layer recurrence, `H=3`, `C=4`, and exactly 30
+  physical Transformer calls/core in both arms;
+- the same pinned step-20,000 checkpoint
+  (`a3d0461c…d5d5`), batch 128, seed 0, Muon LR `0.002`, auxiliary Adam LR
+  `1e-4`, momentum `0.95`, and weight decay `0.1`;
+- independent fresh control and attack-only trajectories through exact-resume
+  steps 1,000 and 4,000;
+- live and EMA AIRV-300 at both milestones, including solved-task overlap and
+  paired wrong-to-right/right-to-wrong cell transitions; and
+- an evaluated wall-clock match: if cumulative training time differs by more
+  than 3%, the faster arm is extended to the nearest 250-step optimizer
+  boundary and both live and EMA weights are evaluated there.
+
+The immutable source and output roots are:
+
+- `/lambda/nfs/east-3/arc2026-drm/repo_aar_arc15_replication_20260731`; and
+- `/lambda/nfs/east-3/arc2026-drm/runs/aar_attack_arc15_hard10_replication_w1024_20260731`.
+
+Validation completed before queueing: all 563 local DRM tests passed; the
+staged GH200 source passed the real Hydra/data/checkpoint dry-run and 35
+focused CPU-only AAR, checkpoint, overlap, and transition tests. The dry-run
+confirmed both AIRV-300 configurations, the pinned checkpoint SHA, the hard10
+metadata hashes, and the 30-call geometry.
+
+The final fail-closed Host-A chain is:
+
+```text
+training_perturbation_factorial
+  -> itemwise_ttt_after_perturbation
+  -> elastic_dense_anytime_after_itemwise
+  -> aar_arc15_replication_after_elastic
+  -> w1280_resume_after_elastic_anytime
+```
+
+The ARC 1.5 waiter requires elastic `COMPLETE` plus a valid `COMPLETE.json`,
+then waits for zero GPU owners. On any missing prerequisite, GPU-query error,
+runner failure, or incomplete result contract it remains alive with a
+`BLOCKED*` artifact, so the protected width waiter cannot bypass it. The width
+continuation still uses the validated optimizer-bearing step 575,000,
+unchanged code/config/data, batch 128, target 1,600,000, and the existing
+immutable orchestration root.
+
+#### Pretrained width-1,280 ARC2 holdout30 combination factorial
+
+The strongest compatible ideas are now queued for a direct ARC2 holdout30
+test from the protected width-1,280 optimizer-bearing step-575,000 checkpoint.
+This is checkpoint adaptation, not fresh pretraining. Every arm retains dense
+two-layer recurrence, `H=3`, balanced elastic THINK depth
+`C={2,3,4,5,6}` (exact mean 30 physical layer applications/core), and the
+observed-only neutral edit prior. The 2x2 treatment is:
+
+| arm | attack-only AAR | recurrent weight noise |
+|---|---:|---:|
+| control | no | 0 |
+| weight001 | no | relative RMS `0.001` |
+| attack | yes | 0 |
+| attack_weight001 | yes | relative RMS `0.001` |
+
+The AAR assistant path is deliberately excluded: the earlier evidence did not
+justify it, whereas attack-only remains a plausible train-only regularizer.
+Weight noise is resampled once per optimizer step and held coherent across all
+tied recurrent calls; it warms up over 100 steps and anneals from step 3,000
+to exactly zero at step 4,000. Evaluation is therefore clean. The experiment
+speed-sweeps the largest arm at batches 64/96/128/160, requires at least 10%
+GH200 memory headroom, trains all four arms to step 1,000, and evaluates live
+and EMA weights with AIRV-300. It promotes the best non-control arm by the
+preregistered live+EMA pass@1+pass@2+pass@32 sum, then accuracy and inverse
+loss, and continues that arm plus control to exact-resume step 4,000.
+
+Combining elastic depth and AAR required one substantive correctness repair:
+attack-control tensors now use the deterministic elastic depth selected for
+the restored optimizer step instead of the fixed inference depth four.
+Elastic controls are attached first, and non-coherent per-example depths fail
+closed. The staged source passed 45 focused AAR/elastic/noise tests and its
+Hydra protocol dry-run. Before training, it must additionally write a real
+holdout30 batch proof that all pretrained tensors are identical and all four
+clean step-zero outputs are bitwise equal.
+
+Immutable roots:
+
+- source: `/lambda/nfs/east-3/arc2026-drm/repo_w1280_holdout30_elastic_aar_noise_20260731`;
+- results: `/lambda/nfs/east-3/arc2026-drm/runs/w1280_holdout30_elastic_aar_noise_20260731`.
+
+The updated fail-closed queue is:
+
+```text
+elastic_dense_anytime_after_itemwise
+  -> aar_arc15_replication_after_elastic
+  -> w1280_holdout30_factorial_after_aar
+  -> w1280_resume_after_elastic_anytime
+```
+
+The old GPU-idle width waiter was replaced only after the new experiment
+waiter was alive. Width pretraining will resume unchanged from step 575,000,
+batch 128, toward step 1,600,000 under the fresh orchestration root
+`queued_from575000_to1600000_after_w1280_holdout30_factorial`.

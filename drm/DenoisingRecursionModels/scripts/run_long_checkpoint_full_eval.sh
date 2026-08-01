@@ -23,6 +23,8 @@ fi
 TTT_BATCH_SIZE="${DRM_TTT_BATCH_SIZE:-160}"
 TTT_STEPS="${DRM_TTT_MAX_STEPS:-20000}"
 TTT_EPOCHS="${DRM_TTT_ADAPT_EPOCHS:-$TTT_STEPS}"
+TTT_COMPILE="${DRM_TTT_COMPILE:-1}"
+TTT_RESUME="${DRM_TTT_RESUME:-0}"
 INFERENCE_BATCH_SIZE="${DRM_EVAL_BATCH_SIZE:-1024}"
 AIRV_VIEWS="${DRM_AIRV_VIEWS:-1000}"
 ARCH_CACHE_TAG="${DRM_ARCH_CACHE_TAG:-w1280_c4}"
@@ -31,6 +33,25 @@ EVAL_NAME="${GROUP_ID}_${BRANCH}_step${PRETRAIN_STEP}_ttt${TTT_STEPS}_airv${AIRV
 ADAPT_DIR="$REMOTE_BASE/checkpoints/long_pretrain_evals/$EVAL_NAME"
 EVAL_DIR="$REMOTE_BASE/runs/$GROUP_ID/evals/$BRANCH/step_$PRETRAIN_STEP"
 METRICS_MARKER="$EVAL_DIR/PUBLISHED_WANDB"
+
+wandb_safe_id() {
+  "$PYTHON_BIN" - "$1" <<'PY'
+import hashlib
+import sys
+
+value = sys.argv[1]
+limit = 128
+if len(value) <= limit:
+    print(value)
+else:
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+    prefix = value[: limit - len(digest) - 1]
+    print(f"{prefix}-{digest}")
+PY
+}
+
+WANDB_TTT_ID="$(wandb_safe_id "$EVAL_NAME-ttt")"
+WANDB_EVAL_ID="$(wandb_safe_id "$EVAL_NAME")"
 
 if [[ ! -s "$SOURCE_CHECKPOINT" ]]; then
   echo "missing source checkpoint: $SOURCE_CHECKPOINT" >&2
@@ -42,6 +63,7 @@ if [[ -e "$METRICS_MARKER" ]]; then
 fi
 
 cd "$ROOT_DIR"
+# shellcheck source=/dev/null
 source "$REMOTE_BASE/secrets.env" 2>/dev/null || true
 export PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}"
 export WANDB_MODE=online
@@ -60,14 +82,15 @@ DRM_EVAL_CONFIG_NAME="$EVAL_CONFIG_NAME" \
 DRM_TTT_BATCH_SIZE="$TTT_BATCH_SIZE" \
 DRM_TTT_ADAPT_EPOCHS="$TTT_EPOCHS" \
 DRM_TTT_MAX_STEPS="$TTT_STEPS" \
-DRM_TTT_COMPILE=1 \
+DRM_TTT_COMPILE="$TTT_COMPILE" \
+DRM_TTT_RESUME="$TTT_RESUME" \
 DRM_EVAL_BATCH_SIZE="$INFERENCE_BATCH_SIZE" \
 DRM_ADAPT_DIR="$ADAPT_DIR" \
 DRM_EVAL_DIR="$EVAL_DIR" \
 DRM_WANDB_MODE=online \
 DRM_WANDB_PROJECT="$WANDB_PROJECT" \
-DRM_WANDB_RUN_NAME="$EVAL_NAME-ttt" \
-DRM_WANDB_RUN_ID="$EVAL_NAME-ttt" \
+DRM_WANDB_RUN_NAME="$WANDB_TTT_ID" \
+DRM_WANDB_RUN_ID="$WANDB_TTT_ID" \
 bash "$ROOT_DIR/scripts/run_local_bounded_full_eval.sh" \
   "$SOURCE_CHECKPOINT" "$EVAL_DATA_PATH" "$EVAL_NAME"
 
@@ -78,8 +101,8 @@ if [[ -z "$METRICS_FILE" || ! -s "$METRICS_FILE" ]]; then
 fi
 "$PYTHON_BIN" scripts/log_eval_metrics_wandb.py "$METRICS_FILE" \
   --project "$WANDB_PROJECT" \
-  --name "$EVAL_NAME" \
-  --run-id "$EVAL_NAME" \
+  --name "$WANDB_EVAL_ID" \
+  --run-id "$WANDB_EVAL_ID" \
   --group "$GROUP_ID" \
   --pretrain-step "$PRETRAIN_STEP" \
   --branch "$BRANCH"

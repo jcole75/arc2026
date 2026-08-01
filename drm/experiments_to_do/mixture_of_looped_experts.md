@@ -518,6 +518,106 @@ suite is harder by construction, so interpret it as disjoint confirmation,
 not an identically distributed repeat. Every endpoint saves raw candidate
 diagnostics for solve-set overlap analysis.
 
+The replication completed. Across seeds 1 and 2, M4 averaged 73.14% cell
+accuracy and 1.6790 LM loss, versus 71.09%/1.8658 for M1 and 71.35%/1.7958
+for M3. This confirms a modest M4 token-level advantage. It does not confirm
+an exact-solve advantage: M1 averaged 1.5 pass@32 tasks, while M3 and M4 each
+averaged 1.0. Every learned-route solve was also found by M1, and M1 alone
+solved `ce22a75a`.
+
+M3/M4 kept all expert loads above 16%, while M1's fixed coalition left at
+least one expert below 0.5% in each seed. Thus the learned arms are balanced,
+but balanced dynamic routing has not produced unique solution coverage.
+
+Decision: keep the 5,000-update Q1 stopped. Run only a fixed expert-pair
+oracle on the completed M4 checkpoints. If the oracle finds no new solve,
+stop this formulation; if it does, redesign routing/selection before scaling.
+Full replication metrics and solve identities are under
+`results/route_loop_disjoint_replication_muon002_20260727/`.
+
+The fixed-pair oracle also completed. All six top-2 coalitions on both M4
+seeds solve only `aabf363d`; none recover M1's additional `ce22a75a` solve.
+Seed-1 pair 02 raises cell accuracy from learned M4's 73.31% to 73.88%, but
+does not change exact coverage. On seed 2, learned M4 is already marginally
+better than every constant pair.
+
+Final result: **stop the current MoLE formulation**. There is no hidden
+exact-solve coverage in the constant expert-pair oracle, and selector quality
+is not the main limitation. Do not run Q1 with the current low-rank expert
+deltas and router objective. Revisit only with a new specialization mechanism
+that has a plausible path to distinct solve coverage, then rerun the same
+dense/fixed/cyclic/learned Q0 gate before scaling.
+
+### User-directed longer learning-curve test
+
+The stop decision above prioritizes exact solve coverage. The user instead
+prioritizes the replicated LM-loss and mean cell-accuracy improvements and
+has requested a longer test. Preserve both interpretations.
+
+Run a staged exact continuation of M0 dense and M4 full MoLE on the original
+easy24 Q0 trajectories:
+
+1. resume full optimizer, EMA, model, and RNG state from step 1,000;
+2. extend both arms to step 2,000 and evaluate AIRV-32;
+3. treat cell accuracy and LM loss as primary learning-curve metrics, with
+   exact pass rates secondary; and
+4. continue the same trajectories to step 5,000 only if M4's advantage over
+   dense is stable or widening at step 2,000.
+
+This is encoded in `scripts/extend_route_loop_dense_m4.sh`. It does not erase
+the oracle result or reinterpret the disjoint suite; it tests the separate
+hypothesis that MoLE's smoother token-level objective needs a longer horizon.
+
+The 2,000-step gate completed with exact continuation. Dense improves from
+53.65% to 74.97% cell accuracy and from 2.9209 to 1.5806 LM loss. M4 improves
+from 60.23% to 75.88% and from 2.4004 to 1.5131. M4 therefore retains a
+positive primary-metric edge (+0.92 percentage points and -0.0675 loss), but
+the advantage is much smaller than at step 1,000 (+6.58 points and -0.5205
+loss).
+
+Secondary pass@32 is 10/24 dense versus 9/24 M4, with seven overlapping tasks,
+three dense-only tasks, and two M4-only tasks. This supports treating solve
+counts as noisy and complementary, but it does not show an aggregate M4 pass
+advantage.
+
+Do not automatically extend to 5,000 under the staged rule: the primary gap
+is narrowing, not stable or widening. Both step-2,000 optimizer/EMA/RNG
+recovery states are preserved, so a further user-directed continuation can
+resume exactly.
+
+The user has explicitly overridden that staged stop and requested 12,000
+steps. Continue M0 dense and M4 full MoLE exactly from step 2,000, retaining
+EMA checkpoints and raw AIRV-32 diagnostics at 5,000, 8,000, and 12,000.
+Compare cell accuracy, LM loss, pass@1, pass@2, and pass@32 at every retained
+checkpoint. This is a learning-curve test; do not select only the most
+favorable endpoint.
+
+Both 12,000-step trajectories and all retained AIRV evaluations are complete:
+
+| Step | Arm | Cell accuracy | LM loss | pass@1 | pass@2 | pass@32 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 5,000 | Dense | 84.59% | 1.0273 | 12/24 | 14/24 | **19/24** |
+| 5,000 | M4 | **85.24%** | **0.9742** | **15/24** | **16/24** | 17/24 |
+| 8,000 | Dense | 84.49% | 1.0669 | 14/24 | 15/24 | **20/24** |
+| 8,000 | M4 | **85.99%** | **0.9504** | 14/24 | 15/24 | 18/24 |
+| 12,000 | Dense | 85.09% | 1.0540 | 13/24 | 16/24 | **19/24** |
+| 12,000 | M4 | **86.01%** | **0.9716** | **15/24** | 16/24 | 17/24 |
+
+M4 wins cell accuracy and LM loss at all three long-run checkpoints. Its
+accuracy edge is +0.66, +1.50, and +0.91 percentage points at 5k, 8k, and
+12k, respectively; its loss is lower by 0.0531, 0.1165, and 0.0825. At 12k,
+M4 also wins pass@1 by two tasks and ties pass@2, while dense wins pass@32 by
+two tasks. All 17 M4 pass@32 tasks at 12k are contained in dense's 19-task
+solve set.
+
+The completed curves confirm why no single pass statistic should select an
+endpoint. They provide a persistent, promising M4 token-level advantage, but
+not an exact-coverage advantage. The 10,000-update continuation runs at
+107.37 examples/s for dense versus 79.37 examples/s for M4 on the RTX 3090;
+M4 therefore has 26.1% lower throughput and uses 18.42 versus 12.66 GiB peak
+allocated GPU memory. Replication on disjoint tasks and additional seeds
+remains necessary.
+
 ## Bottom Line
 
 The strongest version of the idea is:
