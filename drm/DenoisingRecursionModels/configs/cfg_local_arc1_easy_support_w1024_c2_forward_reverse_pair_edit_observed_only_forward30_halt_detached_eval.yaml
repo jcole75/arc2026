@@ -1,0 +1,10 @@
+defaults:
+  - cfg_local_arc1_easy_support_w1024_c2_forward_reverse_pair_edit_observed_only_halt_detached_eval
+  - _self_
+
+# Equal-layer-call forward-only counterfactual: 3 * (4 THINK * 2 layers +
+# WRITE * 2 layers) = 30.  This changes inference recurrence depth only; the
+# width, parameters, and checkpoint tensors are unchanged.
+arch:
+  L_cycles: 4
+  recurrent_layer_inference_schedule: forward_only

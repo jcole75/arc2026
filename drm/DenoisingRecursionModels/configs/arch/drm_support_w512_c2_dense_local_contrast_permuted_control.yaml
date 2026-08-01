@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Parameter-identical causal control: run the same local operator after a
+# fixed permutation of cell identities, then restore row-major order.
+dense_local_contrast_mode: permuted_grid

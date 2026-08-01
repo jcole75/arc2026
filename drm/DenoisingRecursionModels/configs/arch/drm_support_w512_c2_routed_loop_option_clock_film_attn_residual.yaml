@@ -1,0 +1,14 @@
+# ClockFiLM-AttnRes: preserve the sticky structured-option controller and add
+# depth attention over earlier post-controller recurrent states.  The new
+# attention output is zero-initialized so a ClockFiLM checkpoint is an exact
+# functional starting point before adaptation.
+defaults:
+  - drm_support_w512_c2_routed_loop_option_clock_film
+  - _self_
+
+loop_attention_residual: true
+loop_attention_key_dim: 32
+loop_attention_conditioned: true
+# Reset memory at each model forward and retain states across recurrent calls.
+loop_attention_history_scope: full
+loop_attention_max_history: 0

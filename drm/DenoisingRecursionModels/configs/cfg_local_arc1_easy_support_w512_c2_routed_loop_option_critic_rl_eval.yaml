@@ -1,0 +1,6 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c2_routed_loop_option_critic_rl
+  - _self_
+
+disable_compile: true

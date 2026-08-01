@@ -1,0 +1,12 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Smooth-metric combination control: retain only support-observed color
+# transitions, without the unseen-color copy fallback, beside the independently
+# positive fixed grid-agreement attenuation.
+dense_grid_rope_fixed_mix: 0.5
+dense_grid_rope_fixed_mode: amplitude_1d
+dense_grid_rope_fixed_amplitude_power: 0.25
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral

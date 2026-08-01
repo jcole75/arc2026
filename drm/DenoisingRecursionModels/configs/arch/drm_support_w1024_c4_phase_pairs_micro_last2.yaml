@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w1024_c4_phase_pairs
+  - _self_
+
+# Efficient third-axis recurrence: apply the first active layer once and loop
+# the second active layer twice. This executes 45 layer applications per core
+# forward versus 30 for the phase-pair control and 60 for micro-all2.
+recurrent_layer_microcycles: 2
+recurrent_layer_microcycle_scope: last

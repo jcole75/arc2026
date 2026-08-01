@@ -1,0 +1,11 @@
+defaults:
+  - drm_support_w1024_c4_edit_observed_only
+  - _self_
+
+# A singleton schedule exercises the same optimizer-step control path as the
+# elastic arm while retaining exactly four THINK calls on every batch.
+elastic_recurrence_depths: [4]
+elastic_intermediate_loss_weight: 0.25
+elastic_ilsd_weight: 0.25
+elastic_ilsd_ramp_steps: 250
+elastic_ilsd_temperature: 1.0

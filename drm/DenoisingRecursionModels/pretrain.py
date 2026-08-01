@@ -40,7 +40,14 @@ from models.support_auxiliary import (
     supervised_contrastive_support_loss,
     vicreg_support_loss,
 )
-from models.losses import routed_layer_supervision
+from models.losses import (
+    IGNORE_LABEL_ID,
+    arc_grid_shape_match,
+    padding_reconstruction_loss,
+    routed_layer_supervision,
+    weighted_token_loss,
+)
+from models.recursive_reasoning.rm import elastic_recurrence_depth_for_step
 
 
 class _FallbackDDPMScheduler:
@@ -163,6 +170,20 @@ class PretrainConfig(pydantic.BaseModel):
     # Keep checkpoint comparisons on the same stochastic DRM inference path.
     # When unset, preserve the historical step-dependent seed.
     eval_seed: Optional[int] = None
+    # Optional product-of-experts readout over the final DRM denoising steps.
+    # This retains dense evidence that would otherwise be discarded when each
+    # outer step is reduced to an argmax grid. A zero weight is the historical
+    # path exactly. ``feedback`` additionally uses the accumulated prediction
+    # for the next remasking step; the safer default changes only the readout.
+    eval_drm_evidence_weight: float = 0.0
+    eval_drm_evidence_decay: float = 1.0
+    eval_drm_evidence_last_steps: int = 0
+    eval_drm_evidence_feedback: bool = False
+    # Preserve the previous clean-token distribution at cells that remain
+    # masked by injecting its expected token embedding into the next DRM call.
+    # Zero is exactly the historical discrete-remasking path.
+    eval_drm_self_conditioning_weight: float = 0.0
+    eval_drm_self_conditioning_temperature: float = 1.0
     max_tasks_per_set: Optional[int] = None
     # Benchmark/debug cap that leaves the complete dataset metadata (and thus
     # the production puzzle-embedding table shape) intact.
@@ -788,6 +809,115 @@ def _upgrade_legacy_checkpoint_keys(state_dict: dict, model: nn.Module) -> dict:
     return upgraded_state_dict
 
 
+def _upgrade_dense_checkpoint_depth(
+    state_dict: dict[str, torch.Tensor],
+    model: nn.Module,
+) -> dict[str, torch.Tensor]:
+    """Cyclically clone a shallower dense stack into a deeper target stack.
+
+    This migration is intentionally narrow: both source and target must expose
+    one contiguous ordinary ``recurrent_block.layers`` stack and every target
+    tensor must have an exact source suffix match. Grouped recurrence normally
+    requires the target depth to be an integer multiple of the source depth.
+    The three-layer permutative schedule is the one explicit exception: it
+    expands a two-layer source to three layers by cloning layer 0 into layer 2.
+    Strict loading remains responsible for rejecting every partial or
+    incompatible layout.
+    """
+
+    base_model = _get_base_model(model)
+    core = getattr(base_model, "core", None)
+    config = getattr(core, "config", None)
+    target_schedule = getattr(config, "recurrent_layer_schedule", "all")
+    if target_schedule not in {
+        "alternating_pairs",
+        "cyclic_single",
+        "permutative_pairs",
+    }:
+        return state_dict
+
+    marker = "recurrent_block.layers."
+
+    def split_layer_key(key: str) -> tuple[str, int, str] | None:
+        if marker not in key:
+            return None
+        prefix, remainder = key.split(marker, 1)
+        index_text, separator, suffix = remainder.partition(".")
+        if not separator or not index_text.isdigit():
+            return None
+        return f"{prefix}{marker}", int(index_text), f".{suffix}"
+
+    source_parts = {
+        key: parts
+        for key in state_dict
+        if (parts := split_layer_key(key)) is not None
+    }
+    target_state = model.state_dict()
+    target_parts = {
+        key: parts
+        for key in target_state
+        if (parts := split_layer_key(key)) is not None
+    }
+    if not source_parts or not target_parts:
+        return state_dict
+
+    source_prefixes = {parts[0] for parts in source_parts.values()}
+    target_prefixes = {parts[0] for parts in target_parts.values()}
+    if len(source_prefixes) != 1 or len(target_prefixes) != 1:
+        return state_dict
+    source_prefix = source_prefixes.pop()
+    target_prefix = target_prefixes.pop()
+    source_indices = sorted({parts[1] for parts in source_parts.values()})
+    target_indices = sorted({parts[1] for parts in target_parts.values()})
+    if source_indices == target_indices:
+        return state_dict
+    is_permutative_two_to_three = (
+        target_schedule == "permutative_pairs"
+        and len(source_indices) == 2
+        and len(target_indices) == 3
+    )
+    if (
+        source_indices != list(range(len(source_indices)))
+        or target_indices != list(range(len(target_indices)))
+        or len(target_indices) <= len(source_indices)
+        or (
+            len(target_indices) % len(source_indices) != 0
+            and not is_permutative_two_to_three
+        )
+    ):
+        return state_dict
+
+    upgraded = dict(state_dict)
+    cloned = 0
+    for target_key, (_prefix, target_index, suffix) in target_parts.items():
+        if target_key in upgraded:
+            continue
+        source_index = target_index % len(source_indices)
+        source_key = f"{source_prefix}{source_index}{suffix}"
+        source_value = state_dict.get(source_key)
+        if source_value is None:
+            raise ValueError(
+                "dense depth expansion has no source tensor for "
+                f"target={target_key} expected_source={source_key}"
+            )
+        expected_value = target_state[target_key]
+        if source_value.shape != expected_value.shape:
+            raise ValueError(
+                "dense depth expansion shape mismatch for "
+                f"target={target_key}: source={tuple(source_value.shape)} "
+                f"target={tuple(expected_value.shape)}"
+            )
+        upgraded[target_key] = source_value.clone()
+        cloned += 1
+
+    print(
+        "Expanded dense recurrent depth by cyclic layer cloning: "
+        f"source_layers={len(source_indices)}, "
+        f"target_layers={len(target_indices)}, cloned_tensors={cloned}"
+    )
+    return upgraded
+
+
 def _resize_puzzle_embedding_if_needed(state_dict: dict, model: nn.Module) -> None:
     base_model = _get_base_model(model)
     if not hasattr(base_model, "puzzle_emb"):
@@ -935,6 +1065,165 @@ def _upgrade_dense_checkpoint_to_route_loop(
         "Converted dense FFNs to RouteLoop shared paths: "
         f"mapped={mapped}, initialized_route_tensors={initialized}"
     )
+    return upgraded
+
+
+def _upgrade_dense_checkpoint_to_routed_loop_controller(
+    state_dict: dict,
+    model: nn.Module,
+) -> dict:
+    """Add only a target controller's freshly initialized parameters.
+
+    The controller's option operators have zero output projections, so this
+    preserves the dense checkpoint's function exactly.  A compatible
+    OptionLoop checkpoint may also gain only the zero-initialized ClockFiLM
+    tensors.  Every other partial, stale, or incompatible controller remains
+    untouched so strict loading catches it instead of silently mixing states.
+    """
+    model_state = model.state_dict()
+    controller_keys = [
+        key for key in model_state if "routed_loop_controller." in key
+    ]
+    if not controller_keys:
+        return state_dict
+    present_controller_keys = {
+        key for key in controller_keys if key in state_dict
+    }
+    if present_controller_keys:
+        missing_controller_keys = (
+            set(controller_keys) - present_controller_keys
+        )
+        if missing_controller_keys and all(
+            ".clock_film." in key for key in missing_controller_keys
+        ):
+            upgraded = dict(state_dict)
+            for key in sorted(missing_controller_keys):
+                upgraded[key] = model_state[key].clone()
+            print(
+                "Added zero-initialized ClockFiLM tensors to a compatible "
+                "routed loop controller checkpoint: "
+                f"initialized_controller_tensors={len(missing_controller_keys)}"
+            )
+            return upgraded
+        return state_dict
+
+    upgraded = dict(state_dict)
+    for key in controller_keys:
+        upgraded[key] = model_state[key].clone()
+    print(
+        "Initialized routed loop controller from target state without "
+        f"changing dense tensors: initialized_controller_tensors={len(controller_keys)}"
+    )
+    return upgraded
+
+
+def _upgrade_checkpoint_to_loop_residuals(
+    state_dict: dict,
+    model: nn.Module,
+) -> dict:
+    """Attach complete zero-start loop residual modules to a checkpoint.
+
+    Each family is initialized only when none of its target tensors is
+    present.  A partially present family is deliberately left untouched so
+    the subsequent strict load exposes stale or corrupt checkpoints.
+    """
+
+    model_state = model.state_dict()
+    upgraded = state_dict
+    families = (
+        ("loop_attention_residual.", "LoopAttnRes"),
+        ("predictive_coding_residual.", "predictive-coding residual"),
+    )
+    for marker, label in families:
+        target_keys = [
+            key for key in model_state if marker in key
+        ]
+        if not target_keys:
+            continue
+        present_keys = [
+            key for key in target_keys if key in state_dict
+        ]
+        if present_keys:
+            continue
+        if upgraded is state_dict:
+            upgraded = dict(state_dict)
+        for key in target_keys:
+            upgraded[key] = model_state[key].clone()
+        print(
+            f"Initialized {label} from target state without changing "
+            f"checkpoint tensors: initialized_tensors={len(target_keys)}"
+        )
+    return upgraded
+
+
+def _upgrade_checkpoint_to_dense_priors(
+    state_dict: dict,
+    model: nn.Module,
+) -> dict:
+    """Attach complete zero-start dense-prior families to a checkpoint.
+
+    A family is initialized from the target model only when none of that
+    family's tensors are present in the checkpoint.  If even one tensor is
+    present, the state is left alone so strict loading rejects partial or stale
+    checkpoints instead of silently mixing two initializations.
+    """
+
+    model_state = model.state_dict()
+    upgraded = state_dict
+    families = (
+        ("support_edit_logit_prior.", "support edit-logit prior"),
+        ("dense_source_fusion.", "dense source-fusion residual"),
+        ("dense_local_contrast.", "dense local-contrast residual"),
+        ("dense_input_shape_prior.", "dense input-shape logit prior"),
+        (".self_attn.grid_rope_gate", "dense 2-D RoPE gates"),
+    )
+    for marker, label in families:
+        target_keys = [key for key in model_state if marker in key]
+        if not target_keys:
+            continue
+        if any(key in state_dict for key in target_keys):
+            continue
+        if upgraded is state_dict:
+            upgraded = dict(state_dict)
+        for key in target_keys:
+            upgraded[key] = model_state[key].clone()
+        print(
+            f"Initialized {label} from target state without changing "
+            f"checkpoint tensors: initialized_tensors={len(target_keys)}"
+        )
+    return upgraded
+
+
+def _upgrade_checkpoint_to_recurrence_assistants(
+    state_dict: dict,
+    model: nn.Module,
+) -> dict:
+    """Attach complete zero-start recurrence assistant families.
+
+    Old optimizer-bearing checkpoints have no assistant tensors.  Initializing
+    an entirely absent family from the target model preserves the dense
+    trajectory exactly; partial families deliberately remain untouched so the
+    strict load below rejects corrupt or stale state.
+    """
+
+    model_state = model.state_dict()
+    upgraded = state_dict
+    families = (
+        ("adversarial_assistant.", "adversarial-assistant recurrence"),
+        ("observed_innovation_assistant.", "observed innovation assistant"),
+    )
+    for marker, label in families:
+        target_keys = [key for key in model_state if marker in key]
+        if not target_keys or any(key in state_dict for key in target_keys):
+            continue
+        if upgraded is state_dict:
+            upgraded = dict(state_dict)
+        for key in target_keys:
+            upgraded[key] = model_state[key].clone()
+        print(
+            f"Initialized {label} from target state without changing "
+            f"checkpoint tensors: initialized_tensors={len(target_keys)}"
+        )
     return upgraded
 
 
@@ -1087,8 +1376,25 @@ def load_checkpoint(model: nn.Module, config: PretrainConfig) -> Optional[Dict[s
         else:
             state_dict = loaded
         state_dict = _upgrade_legacy_checkpoint_keys(state_dict, model)
+        state_dict = _upgrade_dense_checkpoint_depth(state_dict, model)
         state_dict = _upgrade_dense_checkpoint_to_routed(state_dict, model)
         state_dict = _upgrade_dense_checkpoint_to_route_loop(state_dict, model)
+        state_dict = _upgrade_dense_checkpoint_to_routed_loop_controller(
+            state_dict,
+            model,
+        )
+        state_dict = _upgrade_checkpoint_to_loop_residuals(
+            state_dict,
+            model,
+        )
+        state_dict = _upgrade_checkpoint_to_dense_priors(
+            state_dict,
+            model,
+        )
+        state_dict = _upgrade_checkpoint_to_recurrence_assistants(
+            state_dict,
+            model,
+        )
         _resize_puzzle_embedding_if_needed(state_dict, model)
         state_dict = _reconcile_checkpoint_shapes(state_dict, model)
         model.load_state_dict(state_dict, assign=True)
@@ -1761,6 +2067,154 @@ def replay_routed_router_head(
     }
 
 
+def _attach_routed_loop_policy_uniforms(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+    *,
+    rank: int,
+) -> None:
+    """Attach stateless controller samples without advancing the DRM RNG."""
+    arch = config.arch
+    if not getattr(
+        arch,
+        "routed_loop_controller_stochastic_policy",
+        False,
+    ):
+        return
+    controller_calls = int(arch.H_cycles) * (int(arch.L_cycles) + 1)
+    microsteps = int(arch.routed_loop_controller_microsteps)
+    if controller_calls <= 0 or microsteps <= 0:
+        raise ValueError("stochastic routed loop policy has no decisions")
+
+    # Each optimizer step/rank receives an independent deterministic stream.
+    # A dedicated generator keeps route exploration from shifting diffusion,
+    # remasking, augmentation, or evaluation randomness.
+    modulus = (1 << 63) - 1
+    seed = (
+        int(config.seed)
+        + 0x1E35A7BD * int(train_state.step)
+        + 0x9E3779B1 * int(rank)
+    ) % modulus
+    generator = torch.Generator(device=batch["inputs"].device)
+    generator.manual_seed(seed)
+    batch["routed_loop_controller_uniforms"] = torch.rand(
+        (
+            batch["inputs"].shape[0],
+            controller_calls,
+            microsteps,
+            2,
+        ),
+        device=batch["inputs"].device,
+        dtype=torch.float32,
+        generator=generator,
+    )
+
+
+def _attach_adversarial_assistant_controls(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+    *,
+    rank: int,
+) -> None:
+    """Attach deterministic AAR Bernoulli uniforms without shifting DRM RNG."""
+
+    mode = getattr(config.arch, "adversarial_assistant_mode", "none")
+    if mode not in {"attack_only", "aar"}:
+        return
+    elastic_depth = batch.get("elastic_recurrence_depth")
+    if elastic_depth is None:
+        grad_cycles = int(config.arch.L_cycles)
+    else:
+        unique_depths = torch.unique(elastic_depth.detach())
+        if unique_depths.numel() != 1:
+            raise ValueError(
+                "adversarial assistant requires one batch-coherent elastic depth"
+            )
+        grad_cycles = int(unique_depths.item())
+    if grad_cycles <= 0:
+        raise ValueError("adversarial assistant has no gradient THINK calls")
+    modulus = (1 << 63) - 1
+    seed = (
+        int(config.seed)
+        + 0x6A09E667 * int(train_state.step)
+        + 0xBB67AE85 * int(rank)
+    ) % modulus
+    generator = torch.Generator(device=batch["inputs"].device)
+    generator.manual_seed(seed)
+    batch["adversarial_assistant_attack_uniforms"] = torch.rand(
+        (batch["inputs"].shape[0], grad_cycles),
+        device=batch["inputs"].device,
+        dtype=torch.float32,
+        generator=generator,
+    )
+    batch["adversarial_assistant_train_step"] = torch.full(
+        (batch["inputs"].shape[0],),
+        int(train_state.step),
+        device=batch["inputs"].device,
+        dtype=torch.long,
+    )
+
+
+def _attach_training_weight_noise_controls(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+) -> None:
+    """Attach the optimizer step used to seed coherent recurrent weight noise."""
+    if float(
+        getattr(
+            config.arch,
+            "training_recurrent_weight_noise_relative_std",
+            0.0,
+        )
+    ) == 0:
+        return
+    batch["training_recurrent_weight_noise_step"] = torch.full(
+        (batch["inputs"].shape[0],),
+        int(train_state.step),
+        device=batch["inputs"].device,
+        dtype=torch.long,
+    )
+
+
+def _attach_elastic_recurrence_controls(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+) -> None:
+    """Attach exact-resume elastic depth and ILSD clock controls."""
+    configured_depths = tuple(
+        int(depth)
+        for depth in getattr(config.arch, "elastic_recurrence_depths", ())
+    )
+    auxiliary_enabled = (
+        float(getattr(config.arch, "elastic_intermediate_loss_weight", 0.0)) > 0
+        or float(getattr(config.arch, "elastic_ilsd_weight", 0.0)) > 0
+    )
+    if not configured_depths and not auxiliary_enabled:
+        return
+    schedule_depths = configured_depths or (int(config.arch.L_cycles),)
+    selected_depth = elastic_recurrence_depth_for_step(
+        schedule_depths,
+        int(train_state.step),
+    )
+    control_shape = (batch["inputs"].shape[0],)
+    batch["elastic_recurrence_depth"] = torch.full(
+        control_shape,
+        selected_depth,
+        device=batch["inputs"].device,
+        dtype=torch.long,
+    )
+    batch["elastic_recurrence_train_step"] = torch.full(
+        control_shape,
+        int(train_state.step),
+        device=batch["inputs"].device,
+        dtype=torch.long,
+    )
+
+
 def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, global_batch_size: int, rank: int, world_size: int):
     train_state.step += 1
     if train_state.step > train_state.total_steps:  # At most train_total_steps
@@ -1768,6 +2222,31 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
 
     # To device
     batch = {k: v.cuda() for k, v in batch.items()}
+    _attach_routed_loop_policy_uniforms(
+        config,
+        train_state,
+        batch,
+        rank=rank,
+    )
+    # Elastic depth is batch-coherent and an exact function of optimizer step.
+    # Attach it first so recurrence-dependent controls use the selected number
+    # of THINK calls rather than the fixed inference depth.
+    _attach_elastic_recurrence_controls(
+        config,
+        train_state,
+        batch,
+    )
+    _attach_adversarial_assistant_controls(
+        config,
+        train_state,
+        batch,
+        rank=rank,
+    )
+    _attach_training_weight_noise_controls(
+        config,
+        train_state,
+        batch,
+    )
 
     # A leave-one-out loop ensemble uses a deterministic balanced mask cycle.
     # Pinning the omission in the batch keeps a fold fixed across ACT/DRM
@@ -2079,6 +2558,141 @@ def _apply_eval_support_mode(
         batch[key].index_copy_(0, valid_rows, shuffled)
 
 
+def _update_drm_logit_evidence(
+    logits: torch.Tensor,
+    evidence_sum: torch.Tensor | None,
+    evidence_mass: float,
+    *,
+    decay: float,
+    weight: float,
+) -> tuple[torch.Tensor, torch.Tensor, float]:
+    """Accumulate normalized log-probability evidence across DRM steps.
+
+    Averaging log probabilities is a product-of-experts consensus: a color
+    must remain plausible across denoising steps instead of winning only the
+    final overwrite. Centering the evidence over vocabulary makes the
+    correction invariant to the log-softmax normalizer.
+    """
+    if logits.ndim < 2:
+        raise ValueError("DRM evidence logits must include a vocabulary axis")
+    if not 0 <= decay <= 1:
+        raise ValueError("DRM evidence decay must be between zero and one")
+    if weight < 0:
+        raise ValueError("DRM evidence weight must be nonnegative")
+    log_probabilities = torch.log_softmax(logits.to(torch.float32), dim=-1)
+    if evidence_sum is None:
+        updated_sum = log_probabilities
+        updated_mass = 1.0
+    else:
+        if evidence_sum.shape != logits.shape:
+            raise ValueError("DRM evidence shape does not match current logits")
+        updated_sum = decay * evidence_sum + log_probabilities
+        updated_mass = decay * evidence_mass + 1.0
+    mean_evidence = updated_sum / max(updated_mass, 1e-8)
+    centered_evidence = mean_evidence - mean_evidence.mean(
+        dim=-1,
+        keepdim=True,
+    )
+    combined = logits.to(torch.float32) + weight * centered_evidence
+    return combined.to(logits.dtype), updated_sum, updated_mass
+
+
+@torch.no_grad()
+def _recompute_drm_readout_metrics(
+    metrics: Dict[str, torch.Tensor],
+    predictions: Dict[str, torch.Tensor],
+    batch: Dict[str, torch.Tensor],
+    *,
+    loss_fn,
+    eos_loss_weight: float,
+    pad_loss_weight: float,
+) -> tuple[Dict[str, torch.Tensor], Dict[str, torch.Tensor]]:
+    """Make final DRM metrics agree with an evidence-modified readout."""
+
+    if "logits" not in predictions:
+        raise KeyError("DRM readout metrics require logits")
+    if "labels" not in batch:
+        raise KeyError("DRM readout metrics require labels")
+    logits = predictions["logits"]
+    labels = batch["labels"]
+    if logits.shape[:-1] != labels.shape:
+        raise ValueError("DRM readout logits and labels have incompatible shapes")
+
+    updated_predictions = dict(predictions)
+    decoded = logits.argmax(dim=-1)
+    updated_predictions["preds"] = decoded
+    valid = labels != IGNORE_LABEL_ID
+    loss_counts = valid.sum(dim=-1)
+    loss_divisor = loss_counts.clamp_min(1)
+    valid_examples = loss_counts > 0
+    is_correct = valid & (decoded == labels)
+    sequence_correct = is_correct.sum(dim=-1) == loss_counts
+    shape_correct = arc_grid_shape_match(decoded, labels)
+
+    per_example_lm_loss, _ = weighted_token_loss(
+        loss_fn,
+        logits,
+        labels,
+        valid,
+        eos_loss_weight=eos_loss_weight,
+    )
+    if "per_example_lm_loss" in updated_predictions:
+        updated_predictions["pre_evidence_per_example_lm_loss"] = (
+            updated_predictions["per_example_lm_loss"]
+        )
+    updated_predictions["per_example_lm_loss"] = per_example_lm_loss
+
+    updated_metrics = dict(metrics)
+    prediction_metric_names = (
+        "accuracy",
+        "exact_accuracy",
+        "shape_accuracy",
+        "lm_loss",
+        "pad_lm_loss",
+        "q_halt_accuracy",
+    )
+    for name in prediction_metric_names:
+        if name in metrics:
+            updated_metrics[f"pre_evidence_{name}"] = metrics[name]
+    updated_metrics.update(
+        {
+            "count": valid_examples.sum(),
+            "accuracy": torch.where(
+                valid_examples,
+                is_correct.to(torch.float32).sum(dim=-1) / loss_divisor,
+                0,
+            ).sum(),
+            "exact_accuracy": (valid_examples & sequence_correct).sum(),
+            "shape_accuracy": (valid_examples & shape_correct).sum(),
+            "lm_loss": per_example_lm_loss.sum().detach(),
+        }
+    )
+    if "pad_lm_loss" in updated_metrics:
+        per_example_pad_loss = padding_reconstruction_loss(
+            loss_fn,
+            logits,
+            batch.get("label_padding_mask"),
+        )
+        updated_metrics["pad_lm_loss"] = (
+            per_example_pad_loss.sum() * pad_loss_weight
+        ).detach()
+    if (
+        "q_halt_accuracy" in updated_metrics
+        and "q_halt_logits" in updated_predictions
+    ):
+        updated_metrics["q_halt_accuracy"] = (
+            valid_examples
+            & (
+                (updated_predictions["q_halt_logits"] >= 0)
+                == sequence_correct
+            )
+        ).sum()
+    for name in prediction_metric_names:
+        if name in updated_metrics:
+            updated_metrics[f"evidence_{name}"] = updated_metrics[name]
+    return updated_metrics, updated_predictions
+
+
 def evaluate(
     config: PretrainConfig,
     train_state: TrainState,
@@ -2123,6 +2737,40 @@ def evaluate(
     )
     if use_drm_eval and len(drm_timesteps) == 0:
         raise ValueError("DRM inference is enabled but produced zero timesteps.")
+    if not 0 <= config.eval_drm_evidence_decay <= 1:
+        raise ValueError("eval_drm_evidence_decay must be between zero and one")
+    if config.eval_drm_evidence_weight < 0:
+        raise ValueError("eval_drm_evidence_weight must be nonnegative")
+    if config.eval_drm_evidence_last_steps < 0:
+        raise ValueError("eval_drm_evidence_last_steps must be nonnegative")
+    if (
+        config.eval_drm_evidence_weight > 0
+        and config.eval_drm_evidence_last_steps == 0
+    ):
+        raise ValueError(
+            "positive DRM evidence weight requires "
+            "eval_drm_evidence_last_steps > 0"
+        )
+    if config.eval_drm_evidence_feedback and (
+        config.eval_drm_evidence_weight == 0
+        or config.eval_drm_evidence_last_steps == 0
+    ):
+        raise ValueError(
+            "DRM evidence feedback requires an enabled evidence accumulator"
+        )
+    if not 0 <= config.eval_drm_self_conditioning_weight <= 1:
+        raise ValueError(
+            "eval_drm_self_conditioning_weight must be between zero and one"
+        )
+    if config.eval_drm_self_conditioning_temperature <= 0:
+        raise ValueError(
+            "eval_drm_self_conditioning_temperature must be positive"
+        )
+    evidence_enabled = (
+        use_drm_eval
+        and config.eval_drm_evidence_weight > 0
+        and config.eval_drm_evidence_last_steps > 0
+    )
     requires_basic_structure = any(
         "basic_structure_predictions" in evaluator.required_outputs
         for evaluator in evaluators
@@ -2252,16 +2900,50 @@ def evaluate(
 
                 if use_drm_eval:
                     drm_puzzle_prefix = base_model.get_drm_eval_puzzle_prefix(carry)
-                    for timestep in drm_timesteps:
+                    evidence_sum = None
+                    evidence_mass = 0.0
+                    evidence_start = max(
+                        len(drm_timesteps)
+                        - config.eval_drm_evidence_last_steps,
+                        0,
+                    )
+                    for drm_step_index, timestep in enumerate(drm_timesteps):
                         carry, loss, metrics, preds, all_finish = train_state.model(
                             carry=carry, batch=batch, return_keys=return_keys
                         )
+                        carry_predictions = preds
+                        if evidence_enabled and drm_step_index >= evidence_start:
+                            (
+                                combined_logits,
+                                evidence_sum,
+                                evidence_mass,
+                            ) = _update_drm_logit_evidence(
+                                preds["logits"],
+                                evidence_sum,
+                                evidence_mass,
+                                decay=config.eval_drm_evidence_decay,
+                                weight=config.eval_drm_evidence_weight,
+                            )
+                            evidence_predictions = dict(preds)
+                            evidence_predictions["logits"] = combined_logits
+                            evidence_predictions["preds"] = combined_logits.argmax(
+                                dim=-1
+                            )
+                            if config.eval_drm_evidence_feedback:
+                                carry_predictions = evidence_predictions
+                            preds = evidence_predictions
                         carry = base_model.update_drm_eval_carry(
                             carry=carry,
-                            preds=preds,
+                            preds=carry_predictions,
                             timestep=timestep,
                             mask_token_id=drm_mask_token_id,
                             puzzle_prefix=drm_puzzle_prefix,
+                            self_conditioning_weight=(
+                                config.eval_drm_self_conditioning_weight
+                            ),
+                            self_conditioning_temperature=(
+                                config.eval_drm_self_conditioning_temperature
+                            ),
                         )
                         inference_steps += 1
                         if trajectory_items is not None:
@@ -2271,6 +2953,28 @@ def evaluate(
                                 inference_step=inference_steps,
                                 timestep=int(timestep),
                             )
+                    if evidence_enabled:
+                        loss_head = getattr(
+                            train_state.model,
+                            "_orig_mod",
+                            train_state.model,
+                        )
+                        if not hasattr(loss_head, "loss_fn"):
+                            raise RuntimeError(
+                                "DRM evidence metrics require the loss head"
+                            )
+                        metrics, preds = _recompute_drm_readout_metrics(
+                            metrics,
+                            preds,
+                            batch,
+                            loss_fn=loss_head.loss_fn,
+                            eos_loss_weight=float(
+                                base_model.config.eos_loss_weight
+                            ),
+                            pad_loss_weight=float(
+                                base_model.config.pad_loss_weight
+                            ),
+                        )
                 else:
                     while True:
                         carry, loss, metrics, preds, all_finish = train_state.model(

@@ -1,0 +1,8 @@
+defaults:
+  - cfg_local_arc1_easy_support_w1024_c2_forward_reverse_pair_edit_observed_only_halt_detached_eval
+  - _self_
+
+# Deployment policy: retain the trained weights, but use only L0 -> L1 at
+# inference. With H=3 and C=2 this costs 18 rather than 30 layer calls/core.
+arch:
+  recurrent_layer_inference_schedule: forward_only

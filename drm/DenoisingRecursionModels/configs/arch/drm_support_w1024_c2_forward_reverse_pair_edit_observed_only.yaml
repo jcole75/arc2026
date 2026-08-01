@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w1024_c2_forward_reverse_pair
+  - _self_
+
+# The causal dense-preserving support-transition prior selected by the
+# high-batch dense program.  The gate is zero at conversion, so this source
+# checkpoint remains exactly functional until adaptation begins.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral

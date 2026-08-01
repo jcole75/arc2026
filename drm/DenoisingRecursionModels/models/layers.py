@@ -1,5 +1,6 @@
 from typing import Tuple
 import einops
+import math
 import torch
 from torch import nn
 import torch.nn.functional as F
@@ -41,6 +42,82 @@ def apply_rotary_pos_emb(q: torch.Tensor, k: torch.Tensor, cos: torch.Tensor, si
     return q_embed.to(orig_dtype), k_embed.to(orig_dtype)
 
 
+def _grid_rotary_cache(
+    head_dim: int,
+    grid_tokens: int,
+    base: float,
+    *,
+    device=None,
+) -> CosSin:
+    """Build separable row/column RoPE in the existing split-half basis."""
+    if head_dim % 4 != 0:
+        raise ValueError(
+            f"grid RoPE requires head_dim divisible by 4, got {head_dim}"
+        )
+    if grid_tokens <= 0:
+        raise ValueError(f"grid_tokens must be positive, got {grid_tokens}")
+    grid_side = int(grid_tokens**0.5)
+    if grid_side * grid_side != grid_tokens:
+        raise ValueError(f"grid_tokens must be square, got {grid_tokens}")
+    if base <= 0:
+        raise ValueError(f"rope_theta must be positive, got {base}")
+
+    axis_dim = head_dim // 2
+    inv_freq = 1.0 / (
+        base
+        ** (
+            torch.arange(0, axis_dim, 2, dtype=torch.float32, device=device)
+            / axis_dim
+        )
+    )
+    positions = torch.arange(grid_side, dtype=torch.float32, device=device)
+    rows = positions.repeat_interleave(grid_side)
+    columns = positions.repeat(grid_side)
+    pair_freqs = torch.cat(
+        (
+            torch.outer(rows, inv_freq),
+            torch.outer(columns, inv_freq),
+        ),
+        dim=-1,
+    )
+    # ``rotate_half`` pairs the first and second halves, so each pair's angle
+    # must appear once in both halves.
+    embeddings = torch.cat((pair_freqs, pair_freqs), dim=-1)
+    return embeddings.cos(), embeddings.sin()
+
+
+def _flat_rotary_cache(
+    head_dim: int,
+    token_count: int,
+    base: float,
+    *,
+    device=None,
+) -> CosSin:
+    """Build the existing flattened 1-D RoPE cache without a module."""
+
+    inv_freq = 1.0 / (
+        base
+        ** (
+            torch.arange(
+                0,
+                head_dim,
+                2,
+                dtype=torch.float32,
+                device=device,
+            )
+            / head_dim
+        )
+    )
+    positions = torch.arange(
+        token_count,
+        dtype=torch.float32,
+        device=device,
+    )
+    frequencies = torch.outer(positions, inv_freq)
+    embeddings = torch.cat((frequencies, frequencies), dim=-1)
+    return embeddings.cos(), embeddings.sin()
+
+
 class CastedLinear(nn.Module):
     def __init__(self,
                  in_features: int,
@@ -56,8 +133,65 @@ class CastedLinear(nn.Module):
             # Zero init bias
             self.bias = nn.Parameter(torch.zeros((out_features, )))
 
+        # Nonpersistent, forward-only training perturbation. The owning
+        # recurrent block refreshes this once per optimizer step; keeping the
+        # sampled tensor here makes tied layer reuse coherent across every
+        # recurrent call without mutating the learned parameter.
+        self.register_buffer(
+            "_training_weight_noise",
+            torch.empty(0),
+            persistent=False,
+        )
+        self._training_weight_noise_seed: int | None = None
+        self._training_weight_noise_relative_std: float = 0.0
+
+    @torch.no_grad()
+    def set_training_weight_noise(
+        self,
+        *,
+        relative_std: float,
+        seed: int,
+    ) -> None:
+        """Cache one RMS-scaled Gaussian draw for coherent noisy training."""
+        if not math.isfinite(relative_std) or relative_std < 0:
+            raise ValueError("relative_std must be finite and nonnegative")
+        if seed < 0:
+            raise ValueError("seed must be nonnegative")
+        if relative_std == 0:
+            self._training_weight_noise = torch.empty(
+                0,
+                device=self.weight.device,
+                dtype=torch.float32,
+            )
+            self._training_weight_noise_seed = None
+            self._training_weight_noise_relative_std = 0.0
+            return
+        if (
+            self._training_weight_noise_seed == seed
+            and self._training_weight_noise_relative_std == relative_std
+            and self._training_weight_noise.shape == self.weight.shape
+            and self._training_weight_noise.device == self.weight.device
+        ):
+            return
+
+        weight_float = self.weight.detach().to(torch.float32)
+        weight_rms = weight_float.square().mean().sqrt()
+        generator = torch.Generator(device=self.weight.device)
+        generator.manual_seed(seed)
+        self._training_weight_noise = torch.randn(
+            self.weight.shape,
+            device=self.weight.device,
+            dtype=torch.float32,
+            generator=generator,
+        ).mul_(relative_std * weight_rms)
+        self._training_weight_noise_seed = seed
+        self._training_weight_noise_relative_std = relative_std
+
     def forward(self, input: torch.Tensor) -> torch.Tensor:
-        return F.linear(input, self.weight.to(input.dtype), bias=self.bias.to(input.dtype) if self.bias is not None else None)
+        weight = self.weight.to(input.dtype)
+        if self._training_weight_noise.numel() > 0:
+            weight = weight + self._training_weight_noise.to(input.dtype)
+        return F.linear(input, weight, bias=self.bias.to(input.dtype) if self.bias is not None else None)
 
 
 class CastedEmbedding(nn.Module):
@@ -73,7 +207,7 @@ class CastedEmbedding(nn.Module):
         self.embedding_weight = nn.Parameter(
             trunc_normal_init_(torch.empty((num_embeddings, embedding_dim)), std=init_std)
         )
-        
+
     def forward(self, input: torch.Tensor) -> torch.Tensor:
         return F.embedding(input, self.embedding_weight.to(self.cast_to))
 
@@ -97,7 +231,22 @@ class RotaryEmbedding(nn.Module):
 
 
 class Attention(nn.Module):
-    def __init__(self, hidden_size, head_dim, num_heads, num_key_value_heads, causal=False):
+    def __init__(
+        self,
+        hidden_size,
+        head_dim,
+        num_heads,
+        num_key_value_heads,
+        causal=False,
+        *,
+        grid_rope_residual=False,
+        grid_rope_fixed_mix=None,
+        grid_rope_fixed_mode="raw",
+        grid_rope_fixed_amplitude_power=1.0,
+        grid_tokens=None,
+        prefix_tokens=0,
+        rope_theta=10000.0,
+    ):
         super().__init__()
 
         self.hidden_size = hidden_size
@@ -106,9 +255,313 @@ class Attention(nn.Module):
         self.num_heads = num_heads
         self.num_key_value_heads = num_key_value_heads
         self.causal = causal
+        self.grid_rope_residual = grid_rope_residual
+        self.grid_rope_fixed_mix = grid_rope_fixed_mix
+        self.grid_rope_fixed_mode = grid_rope_fixed_mode
+        self.grid_rope_fixed_amplitude_power = (
+            grid_rope_fixed_amplitude_power
+        )
+        self.grid_tokens = grid_tokens
+        self.prefix_tokens = prefix_tokens
 
         self.qkv_proj = CastedLinear(self.hidden_size, (self.num_heads + 2 * self.num_key_value_heads) * self.head_dim, bias=False)
         self.o_proj = CastedLinear(self.output_size, self.hidden_size, bias=False)
+
+        if (
+            self.grid_rope_residual
+            and self.grid_rope_fixed_mix is not None
+        ):
+            raise ValueError(
+                "learned and fixed grid RoPE interpolation are mutually "
+                "exclusive"
+            )
+        if self.grid_rope_fixed_mix is not None and not (
+            0 <= self.grid_rope_fixed_mix <= 1
+        ):
+            raise ValueError("grid_rope_fixed_mix must be between zero and one")
+        if self.grid_rope_fixed_mode not in {
+            "raw",
+            "unit",
+            "amplitude_1d",
+        }:
+            raise ValueError(
+                "grid_rope_fixed_mode must be 'raw', 'unit', or "
+                "'amplitude_1d'"
+            )
+        if (
+            not math.isfinite(self.grid_rope_fixed_amplitude_power)
+            or self.grid_rope_fixed_amplitude_power < 0
+        ):
+            raise ValueError(
+                "grid_rope_fixed_amplitude_power must be finite and "
+                "nonnegative"
+            )
+        if (
+            self.grid_rope_fixed_mode != "amplitude_1d"
+            and self.grid_rope_fixed_amplitude_power != 1
+        ):
+            raise ValueError(
+                "a non-default grid_rope_fixed_amplitude_power requires "
+                "amplitude_1d mode"
+            )
+        if (
+            self.grid_rope_fixed_mix is None
+            and self.grid_rope_fixed_mode != "raw"
+        ):
+            raise ValueError(
+                "non-raw grid_rope_fixed_mode requires a fixed mix"
+            )
+        if (
+            self.grid_rope_residual
+            or self.grid_rope_fixed_mix is not None
+        ):
+            if grid_tokens is None:
+                raise ValueError(
+                    "grid_tokens is required when grid RoPE is enabled"
+                )
+            if prefix_tokens < 0:
+                raise ValueError(
+                    f"prefix_tokens must be non-negative, got {prefix_tokens}"
+                )
+            if num_heads % num_key_value_heads != 0:
+                raise ValueError(
+                    "grid RoPE requires num_heads divisible by "
+                    f"num_key_value_heads, got {num_heads} and "
+                    f"{num_key_value_heads}"
+                )
+            grid_cos, grid_sin = _grid_rotary_cache(
+                head_dim=head_dim,
+                grid_tokens=grid_tokens,
+                base=rope_theta,
+            )
+            self.register_buffer(
+                "_grid_rope_cos_cached",
+                grid_cos,
+                persistent=False,
+            )
+            self.register_buffer(
+                "_grid_rope_sin_cached",
+                grid_sin,
+                persistent=False,
+            )
+            if self.grid_rope_fixed_mix is not None:
+                flat_cos, flat_sin = _flat_rotary_cache(
+                    head_dim=head_dim,
+                    token_count=prefix_tokens + grid_tokens,
+                    base=rope_theta,
+                )
+                fixed_cos, fixed_sin = self._select_fixed_grid_cache(
+                    flat_cos[prefix_tokens:],
+                    flat_sin[prefix_tokens:],
+                    grid_cos,
+                    grid_sin,
+                )
+                self.register_buffer(
+                    "_fixed_grid_rope_cos_cached",
+                    fixed_cos,
+                    persistent=False,
+                )
+                self.register_buffer(
+                    "_fixed_grid_rope_sin_cached",
+                    fixed_sin,
+                    persistent=False,
+                )
+            else:
+                self._fixed_grid_rope_cos_cached = None
+                self._fixed_grid_rope_sin_cached = None
+            self.grid_rope_gate = (
+                nn.Parameter(torch.zeros(num_heads))
+                if self.grid_rope_residual
+                else None
+            )
+        else:
+            self._grid_rope_cos_cached = None
+            self._grid_rope_sin_cached = None
+            self._fixed_grid_rope_cos_cached = None
+            self._fixed_grid_rope_sin_cached = None
+            self.grid_rope_gate = None
+
+    def _select_fixed_grid_cache(
+        self,
+        flat_cos: torch.Tensor,
+        flat_sin: torch.Tensor,
+        grid_cos: torch.Tensor,
+        grid_sin: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return the selected fixed 1-D/2-D positional phasor control."""
+
+        mix = self.grid_rope_fixed_mix
+        if mix == 1:
+            raw_cos, raw_sin = grid_cos, grid_sin
+        elif mix == 0:
+            raw_cos, raw_sin = flat_cos, flat_sin
+        else:
+            raw_cos = torch.lerp(flat_cos, grid_cos, mix)
+            raw_sin = torch.lerp(flat_sin, grid_sin, mix)
+
+        if self.grid_rope_fixed_mode == "raw":
+            return raw_cos, raw_sin
+
+        # Preserve exact endpoint controls. Recomputing the magnitude of a
+        # rounded unit phasor can differ from one by a few ulps, which is
+        # enough to perturb stochastic iterative decoding.
+        if self.grid_rope_fixed_mode == "unit":
+            if mix == 0:
+                return flat_cos, flat_sin
+            if mix == 1:
+                return grid_cos, grid_sin
+
+        magnitude = torch.sqrt(raw_cos.square() + raw_sin.square())
+        if self.grid_rope_fixed_mode == "amplitude_1d":
+            if (
+                mix in {0, 1}
+                or self.grid_rope_fixed_amplitude_power == 0
+            ):
+                magnitude = torch.ones_like(magnitude)
+            elif self.grid_rope_fixed_amplitude_power != 1:
+                magnitude = magnitude.pow(
+                    self.grid_rope_fixed_amplitude_power
+                )
+            return flat_cos * magnitude, flat_sin * magnitude
+
+        # A normalized chord gives a pure phase interpolation. At a degenerate
+        # antipodal midpoint, retain the ordinary 1-D phase rather than
+        # producing a zero phasor or dividing by zero.
+        safe = magnitude > 1e-6
+        normalized_cos = raw_cos / magnitude.clamp_min(1e-6)
+        normalized_sin = raw_sin / magnitude.clamp_min(1e-6)
+        return (
+            torch.where(safe, normalized_cos, flat_cos),
+            torch.where(safe, normalized_sin, flat_sin),
+        )
+
+    def _fixed_grid_rope_cache(
+        self,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Join runtime prefix RoPE to the precomputed fixed grid cache."""
+
+        return (
+            torch.cat(
+                (
+                    cos[: self.prefix_tokens],
+                    self._fixed_grid_rope_cos_cached,
+                ),
+                dim=0,
+            ),
+            torch.cat(
+                (
+                    sin[: self.prefix_tokens],
+                    self._fixed_grid_rope_sin_cached,
+                ),
+                dim=0,
+            ),
+        )
+
+    def _apply_fixed_grid_rope(
+        self,
+        query: torch.Tensor,
+        key: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        expected_tokens = self.prefix_tokens + self.grid_tokens
+        if query.shape[1] != expected_tokens:
+            raise ValueError(
+                f"grid RoPE expected {expected_tokens} tokens, "
+                f"got {query.shape[1]}"
+            )
+        if cos.shape[0] != expected_tokens or sin.shape[0] != expected_tokens:
+            raise ValueError(
+                "grid RoPE cache length does not match the runtime sequence"
+            )
+        effective_cos, effective_sin = self._fixed_grid_rope_cache(
+            cos,
+            sin,
+        )
+        return apply_rotary_pos_emb(
+            query,
+            key,
+            effective_cos,
+            effective_sin,
+        )
+
+    def _grid_key_gate(self) -> torch.Tensor:
+        assert self.grid_rope_gate is not None
+        if self.num_heads == self.num_key_value_heads:
+            return self.grid_rope_gate
+        heads_per_key = self.num_heads // self.num_key_value_heads
+        return self.grid_rope_gate.reshape(
+            self.num_key_value_heads,
+            heads_per_key,
+        ).mean(dim=-1)
+
+    def _apply_grid_rope_residual(
+        self,
+        query: torch.Tensor,
+        key: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        expected_tokens = self.prefix_tokens + self.grid_tokens
+        if query.shape[1] != expected_tokens:
+            raise ValueError(
+                f"grid RoPE expected {expected_tokens} tokens, "
+                f"got {query.shape[1]}"
+            )
+        if cos.shape[0] != expected_tokens or sin.shape[0] != expected_tokens:
+            raise ValueError(
+                "grid RoPE cache length does not match the runtime sequence"
+            )
+
+        # Rotation is linear in cos/sin, so interpolate the tiny positional
+        # caches per head and rotate Q/K only once. Materializing both full
+        # 1-D and 2-D Q/K tensors was exact but memory-bandwidth bound on GH200.
+        grid_cos = torch.cat(
+            (
+                cos[: self.prefix_tokens],
+                self._grid_rope_cos_cached,
+            ),
+            dim=0,
+        )
+        grid_sin = torch.cat(
+            (
+                sin[: self.prefix_tokens],
+                self._grid_rope_sin_cached,
+            ),
+            dim=0,
+        )
+        cos_delta = grid_cos - cos
+        sin_delta = grid_sin - sin
+        query_gate = self.grid_rope_gate.to(cos.dtype).view(
+            1,
+            self.num_heads,
+            1,
+        )
+        key_gate = self._grid_key_gate().to(cos.dtype).view(
+            1,
+            self.num_key_value_heads,
+            1,
+        )
+        query_cos = cos.unsqueeze(1) + query_gate * cos_delta.unsqueeze(1)
+        query_sin = sin.unsqueeze(1) + query_gate * sin_delta.unsqueeze(1)
+        key_cos = cos.unsqueeze(1) + key_gate * cos_delta.unsqueeze(1)
+        key_sin = sin.unsqueeze(1) + key_gate * sin_delta.unsqueeze(1)
+
+        query_dtype = query.dtype
+        key_dtype = key.dtype
+        query = query.to(cos.dtype)
+        key = key.to(cos.dtype)
+        query = (
+            query * query_cos.unsqueeze(0)
+            + rotate_half(query) * query_sin.unsqueeze(0)
+        )
+        key = (
+            key * key_cos.unsqueeze(0)
+            + rotate_half(key) * key_sin.unsqueeze(0)
+        )
+        return query.to(query_dtype), key.to(key_dtype)
 
     def forward(self, cos_sin: CosSin, hidden_states: torch.Tensor) -> torch.Tensor:
         batch_size, seq_len, _ = hidden_states.shape
@@ -125,7 +578,22 @@ class Attention(nn.Module):
         # RoPE
         if cos_sin is not None:
             cos, sin = cos_sin
-            query, key = apply_rotary_pos_emb(query, key, cos, sin)
+            if self.grid_rope_fixed_mix is not None:
+                query, key = self._apply_fixed_grid_rope(
+                    query,
+                    key,
+                    cos,
+                    sin,
+                )
+            elif self.grid_rope_residual:
+                query, key = self._apply_grid_rope_residual(
+                    query,
+                    key,
+                    cos,
+                    sin,
+                )
+            else:
+                query, key = apply_rotary_pos_emb(query, key, cos, sin)
 
         # flash attn
         query, key, value = map(lambda t: einops.rearrange(t, 'B S H D -> B H S D'), (query, key, value)) # needed for scaled_dot_product_attention but not flash_attn_func

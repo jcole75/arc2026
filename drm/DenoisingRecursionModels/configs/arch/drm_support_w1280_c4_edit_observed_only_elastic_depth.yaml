@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w1280_c4
+  - _self_
+
+# Function-preserving observed-cell edit prior plus a balanced recurrence
+# schedule.  Mean THINK depth remains four, matching fixed C4 compute.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral
+elastic_recurrence_depths: [2, 3, 4, 5, 6]

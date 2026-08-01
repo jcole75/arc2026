@@ -45,6 +45,8 @@ class BoundaryRecord:
     timestep: int
     decode_latent: torch.Tensor
     scratchpad_latent: torch.Tensor
+    outer_timestep: torch.Tensor
+    mask_fraction: torch.Tensor
     tokens: torch.Tensor
     position_order: torch.Tensor
     keep_count: int
@@ -241,6 +243,35 @@ def _boundary_indices(num_steps: int, requested: int) -> set[int]:
     return set(int(value) for value in values.tolist())
 
 
+def _cpu_snapshot(tensor: torch.Tensor) -> torch.Tensor:
+    """Detach and own a CPU copy of one rollout-boundary tensor."""
+    return tensor.detach().to("cpu", non_blocking=False).clone()
+
+
+def _drm_rollout_clocks(
+    remasked_grid: torch.Tensor,
+    *,
+    timestep: int,
+    num_train_timesteps: int,
+    mask_token_id: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Derive the clocks consumed by the next DRM recurrent update."""
+    if remasked_grid.ndim != 2:
+        raise ValueError("remasked DRM grid must have shape [batch, sequence]")
+    if num_train_timesteps <= 0:
+        raise ValueError("DRM scheduler must have positive training timesteps")
+    outer_timestep = torch.full(
+        (remasked_grid.shape[0],),
+        float(timestep) / max(num_train_timesteps - 1, 1),
+        device=remasked_grid.device,
+        dtype=torch.float32,
+    )
+    mask_fraction = (
+        remasked_grid == mask_token_id
+    ).to(torch.float32).mean(dim=-1)
+    return outer_timestep, mask_fraction
+
+
 def _snapshot_boundary(
     *,
     step_index: int,
@@ -250,16 +281,43 @@ def _snapshot_boundary(
     position_order: torch.Tensor,
     keep_count: int,
 ) -> BoundaryRecord:
+    if state.outer_timestep is None or state.mask_fraction is None:
+        raise ValueError(
+            "DRM policy boundaries require outer_timestep and mask_fraction"
+        )
     return BoundaryRecord(
         step_index=step_index,
         timestep=timestep,
-        decode_latent=state.decode_latent.detach().to("cpu", non_blocking=False),
-        scratchpad_latent=state.scratchpad_latent.detach().to(
-            "cpu", non_blocking=False
-        ),
-        tokens=tokens.detach().to("cpu", non_blocking=False),
-        position_order=position_order.detach().to("cpu", non_blocking=False),
+        decode_latent=_cpu_snapshot(state.decode_latent),
+        scratchpad_latent=_cpu_snapshot(state.scratchpad_latent),
+        outer_timestep=_cpu_snapshot(state.outer_timestep),
+        mask_fraction=_cpu_snapshot(state.mask_fraction),
+        tokens=_cpu_snapshot(tokens),
+        position_order=_cpu_snapshot(position_order),
         keep_count=keep_count,
+    )
+
+
+def _restore_boundary_state(
+    record: BoundaryRecord,
+    *,
+    device: torch.device | str,
+    non_blocking: bool = False,
+) -> RecurrentState:
+    """Reconstruct the exact recurrent input used for policy-gradient replay."""
+    return RecurrentState(
+        decode_latent=record.decode_latent.to(
+            device=device, non_blocking=non_blocking
+        ),
+        scratchpad_latent=record.scratchpad_latent.to(
+            device=device, non_blocking=non_blocking
+        ),
+        outer_timestep=record.outer_timestep.to(
+            device=device, non_blocking=non_blocking
+        ),
+        mask_fraction=record.mask_fraction.to(
+            device=device, non_blocking=non_blocking
+        ),
     )
 
 
@@ -342,6 +400,12 @@ def generate_rollouts(
             keep_count=keep_count,
             mask_token_id=mask_token_id,
         )
+        outer_timestep, mask_fraction = _drm_rollout_clocks(
+            next_grid,
+            timestep=int(timestep),
+            num_train_timesteps=train_timesteps,
+            mask_token_id=mask_token_id,
+        )
         full_embedding = base.core._embed_labels(next_grid, carry.task_prefix)
         decode_latent = torch.cat(
             [puzzle_prefix, full_embedding[:, base.core.puzzle_emb_len :, :]],
@@ -351,6 +415,8 @@ def generate_rollouts(
             recurrent_state=RecurrentState(
                 decode_latent=decode_latent,
                 scratchpad_latent=new_carry.recurrent_state.scratchpad_latent,
+                outer_timestep=outer_timestep,
+                mask_fraction=mask_fraction,
             ),
             step_count=new_carry.step_count,
             is_halted=new_carry.is_halted,
@@ -456,10 +522,13 @@ def _policy_backward(
     total_token_log_prob = 0.0
     total_position_log_prob = 0.0
     total_entropy = 0.0
+    replay_device = rollout_batch["inputs"].device
+    replay_non_blocking = replay_device.type == "cuda"
     for record in result.records:
-        state = RecurrentState(
-            decode_latent=record.decode_latent.cuda(non_blocking=True),
-            scratchpad_latent=record.scratchpad_latent.cuda(non_blocking=True),
+        state = _restore_boundary_state(
+            record,
+            device=replay_device,
+            non_blocking=replay_non_blocking,
         )
         task_prefix = base.core.encode_task(rollout_batch)
         logits = core_logits(
@@ -472,8 +541,14 @@ def _policy_backward(
         )
         token_log_prob, position_log_prob, entropy = action_log_probs(
             logits,
-            tokens=record.tokens.cuda(non_blocking=True),
-            position_order=record.position_order.cuda(non_blocking=True),
+            tokens=record.tokens.to(
+                device=replay_device,
+                non_blocking=replay_non_blocking,
+            ),
+            position_order=record.position_order.to(
+                device=replay_device,
+                non_blocking=replay_non_blocking,
+            ),
             keep_count=record.keep_count,
             mask_token_id=int(base.config.mask_token_id),
             token_temperature=token_temperature,

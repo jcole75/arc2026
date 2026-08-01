@@ -1,0 +1,12 @@
+defaults:
+  - cfg_full_ttt_airv_support_w512_c2_routed_loop_option_clock_film_arc2_eval
+  - _self_
+
+# Exact ARC-1.5 hard10 slice used by the earlier comparison runs.
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 32, 100, 300]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc15_hard10: 'arc15_hard10::'

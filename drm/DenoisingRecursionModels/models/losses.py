@@ -107,6 +107,147 @@ def padding_reconstruction_loss(
     return (token_loss / divisor.unsqueeze(-1)).sum(dim=-1)
 
 
+def elastic_ilsd_ramp_fraction(
+    optimizer_step: int,
+    ramp_steps: int,
+) -> float:
+    """Linear GT-to-teacher transition, keyed only by optimizer step."""
+    if optimizer_step <= 0:
+        raise ValueError("elastic ILSD optimizer step must be positive")
+    if ramp_steps < 0:
+        raise ValueError("elastic ILSD ramp steps must be nonnegative")
+    if ramp_steps <= 1:
+        return 1.0
+    return min(1.0, max(0.0, (optimizer_step - 1) / (ramp_steps - 1)))
+
+
+def elastic_intermediate_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+    labels: torch.Tensor,
+    valid_mask: torch.Tensor,
+    loss_fn,
+    config: Any,
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """One-student GT/ILSD objective with a stopped-gradient final teacher."""
+    selected_depth = outputs.get("elastic_recurrence_depth")
+    if selected_depth is None:
+        return 0, {}
+
+    valid_counts = valid_mask.sum(dim=-1)
+    valid_examples = valid_counts > 0
+    metric_count = valid_examples.sum().to(
+        device=selected_depth.device,
+        dtype=torch.float32,
+    )
+    metrics: Dict[str, torch.Tensor] = {
+        "elastic_recurrence_depth": selected_depth.detach().to(torch.float32)
+        * metric_count,
+    }
+    student_logits = outputs.get("elastic_intermediate_logits")
+    gt_base_weight = float(config.elastic_intermediate_loss_weight)
+    il_sd_base_weight = float(config.elastic_ilsd_weight)
+    if student_logits is None:
+        if gt_base_weight > 0 or il_sd_base_weight > 0:
+            raise RuntimeError(
+                "elastic intermediate objective is missing student logits"
+            )
+        return 0, metrics
+    if student_logits.shape != outputs["logits"].shape:
+        raise ValueError("elastic student and teacher logits must have equal shape")
+
+    train_step_tensor = outputs.get("elastic_recurrence_train_step")
+    student_cycle = outputs.get("elastic_intermediate_cycle")
+    if train_step_tensor is None or student_cycle is None:
+        raise RuntimeError("elastic intermediate objective is missing diagnostics")
+    optimizer_step = int(train_step_tensor.item())
+    ramp = elastic_ilsd_ramp_fraction(
+        optimizer_step,
+        int(config.elastic_ilsd_ramp_steps),
+    )
+    gt_weight = gt_base_weight * (1.0 - ramp)
+    il_sd_weight = il_sd_base_weight * ramp
+
+    per_example_gt, effective_divisor = weighted_token_loss(
+        loss_fn,
+        student_logits,
+        labels,
+        valid_mask,
+        eos_loss_weight=float(config.eos_loss_weight),
+    )
+    gt_loss = per_example_gt[valid_examples].sum()
+
+    temperature = float(config.elastic_ilsd_temperature)
+    # The final output remains trainable through its ordinary supervised loss,
+    # but it is a strict stop-gradient target on the distillation branch.
+    teacher_scaled = outputs["logits"].detach().to(torch.float32) / temperature
+    student_scaled = student_logits.to(torch.float32) / temperature
+    teacher_log_prob = F.log_softmax(teacher_scaled, dim=-1)
+    teacher_prob = teacher_log_prob.exp()
+    student_log_prob = F.log_softmax(student_scaled, dim=-1)
+    token_kl = (
+        teacher_prob * (teacher_log_prob - student_log_prob)
+    ).sum(dim=-1) * (temperature * temperature)
+    token_weights = valid_mask.to(torch.float32)
+    if float(config.eos_loss_weight) != 1.0:
+        token_weights = torch.where(
+            labels == 1,
+            token_weights * float(config.eos_loss_weight),
+            token_weights,
+        )
+    per_example_kl = (
+        token_kl * token_weights / effective_divisor.unsqueeze(-1)
+    ).sum(dim=-1)
+    il_sd_loss = per_example_kl[valid_examples].sum()
+    auxiliary_loss = gt_weight * gt_loss + il_sd_weight * il_sd_loss
+
+    token_entropy = -(teacher_prob * teacher_log_prob).sum(dim=-1)
+    per_example_entropy = (
+        token_entropy * valid_mask.to(torch.float32)
+        / valid_counts.clamp_min(1).unsqueeze(-1)
+    ).sum(dim=-1)
+    token_agreement = (
+        student_logits.argmax(dim=-1) == outputs["logits"].argmax(dim=-1)
+    ) & valid_mask
+    per_example_agreement = (
+        token_agreement.to(torch.float32).sum(dim=-1)
+        / valid_counts.clamp_min(1)
+    )
+    metrics.update(
+        {
+            "elastic_intermediate_cycle": student_cycle.detach().to(torch.float32)
+            * metric_count,
+            "elastic_ilsd_ramp": torch.as_tensor(
+                ramp,
+                device=selected_depth.device,
+                dtype=torch.float32,
+            )
+            * metric_count,
+            "elastic_intermediate_gt_weight": torch.as_tensor(
+                gt_weight,
+                device=selected_depth.device,
+                dtype=torch.float32,
+            )
+            * metric_count,
+            "elastic_ilsd_weight": torch.as_tensor(
+                il_sd_weight,
+                device=selected_depth.device,
+                dtype=torch.float32,
+            )
+            * metric_count,
+            "elastic_intermediate_gt_loss": gt_loss.detach(),
+            "elastic_ilsd_loss": il_sd_loss.detach(),
+            "elastic_aux_loss": auxiliary_loss.detach(),
+            "elastic_teacher_entropy": per_example_entropy[
+                valid_examples
+            ].sum().detach(),
+            "elastic_student_teacher_agreement": per_example_agreement[
+                valid_examples
+            ].sum().detach(),
+        }
+    )
+    return auxiliary_loss, metrics
+
+
 def arc_grid_shape_match(
     predictions: torch.Tensor,
     labels: torch.Tensor,
@@ -236,6 +377,475 @@ def route_loop_auxiliary(
     for expert_index, load in enumerate(outputs["route_loop_expert_load"]):
         metrics[f"route_loop_expert_{expert_index}_load"] = load
     return auxiliary_loss, metrics
+
+
+def loop_residual_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+    active_batch: Dict[str, torch.Tensor],
+    config: Any,
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Return predictive NLL plus loop-attention/prediction diagnostics."""
+
+    has_attention = "loop_attention_calls" in outputs
+    has_predictive = "predictive_coding_calls" in outputs
+    if not has_attention and not has_predictive:
+        return 0, {}
+
+    labels = active_batch.get("labels")
+    if labels is not None:
+        batch_size = labels.shape[0]
+        valid_examples = (labels != IGNORE_LABEL_ID).reshape(
+            batch_size,
+            -1,
+        ).any(dim=-1)
+    else:
+        inputs = active_batch.get("inputs")
+        if inputs is None:
+            raise ValueError(
+                "loop residual metrics require labels or inputs"
+            )
+        batch_size = inputs.shape[0]
+        valid_examples = torch.ones(
+            batch_size,
+            device=inputs.device,
+            dtype=torch.bool,
+        )
+    reference = (
+        outputs["loop_attention_calls"]
+        if has_attention
+        else outputs["predictive_coding_calls"]
+    )
+    metric_count = valid_examples.sum().to(
+        device=reference.device,
+        dtype=torch.float32,
+    )
+    metrics: Dict[str, torch.Tensor] = {}
+
+    if has_attention:
+        attention_names = (
+            "entropy",
+            "effective_sources",
+            "max_weight",
+            "anchor_weight",
+            "current_weight",
+            "off_diagonal_weight",
+            "effective_age",
+            "gate",
+            "gate_abs",
+            "query_norm",
+            "retrieval_rms_ratio",
+            "correction_rms",
+            "calls",
+        )
+        metrics.update(
+            {
+                f"loop_attention_{name}": outputs[
+                    f"loop_attention_{name}"
+                ].detach()
+                * metric_count
+                for name in attention_names
+            }
+        )
+
+    total_loss: torch.Tensor | int = 0
+    if has_predictive:
+        predictive_names = (
+            "nll",
+            "error_rms",
+            "precision_mean",
+            "precision_std",
+            "precision_min",
+            "precision_max",
+            "correction_rms",
+            "error_context_rms",
+            "calls",
+        )
+        metrics.update(
+            {
+                f"predictive_coding_{name}": outputs[
+                    f"predictive_coding_{name}"
+                ].detach()
+                * metric_count
+                for name in predictive_names
+            }
+        )
+        nll_per_example = outputs.get(
+            "predictive_coding_nll_per_example"
+        )
+        if nll_per_example is not None:
+            if nll_per_example.shape != (batch_size,):
+                raise ValueError(
+                    "predictive coding NLL must have shape [batch]"
+                )
+            auxiliary_loss = (
+                float(config.predictive_coding_aux_weight)
+                * nll_per_example.to(torch.float32)[valid_examples]
+                .sum()
+            )
+            total_loss = auxiliary_loss
+            metrics[
+                "predictive_coding_aux_loss"
+            ] = auxiliary_loss.detach()
+    return total_loss, metrics
+
+
+def observed_innovation_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+    active_batch: Dict[str, torch.Tensor],
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Return the already-weighted observed-innovation reconstruction loss.
+
+    The recurrent core averages the per-example term over final-gradient
+    THINK calls, so it is added exactly once here.  Reconstruction-only and
+    feedback arms share this path; the feedback flag changes only the state
+    correction, not the predictor objective.
+    """
+
+    per_example = outputs.get("observed_innovation_auxiliary_loss_per_example")
+    if per_example is None:
+        return 0, {}
+    labels = active_batch.get("labels")
+    if labels is None:
+        raise ValueError("observed innovation auxiliary requires labels")
+    batch_size = labels.shape[0]
+    if per_example.shape != (batch_size,):
+        raise ValueError(
+            "observed innovation auxiliary loss must have shape [batch]"
+        )
+    valid_examples = (labels != IGNORE_LABEL_ID).reshape(batch_size, -1).any(
+        dim=-1
+    )
+    metric_count = valid_examples.sum().to(
+        device=per_example.device,
+        dtype=torch.float32,
+    )
+    auxiliary_loss = per_example.to(torch.float32)[valid_examples].sum()
+    metric_names = (
+        "reconstruction_rms",
+        "innovation_rms",
+        "assistant_correction_rms",
+        "observed_cell_fraction",
+        "observed_cells_per_example",
+        "feedback_enabled",
+        "reconstruction_weight",
+        "calls",
+    )
+    metrics = {
+        f"observed_innovation_{name}": outputs[
+            f"observed_innovation_{name}"
+        ].detach()
+        * metric_count
+        for name in metric_names
+    }
+    metrics["observed_innovation_aux_loss"] = auxiliary_loss.detach()
+    return auxiliary_loss, metrics
+
+
+def dense_prior_diagnostics(
+    outputs: dict[str, torch.Tensor],
+    active_batch: dict[str, torch.Tensor],
+) -> dict[str, torch.Tensor]:
+    """Return batch-weighted, detached diagnostics for dense-only priors."""
+
+    diagnostic_names = (
+        "dense_source_fusion_residual_rms",
+        "dense_source_fusion_injection_rms_ratio",
+        "dense_grid_rope_gate",
+        "dense_grid_rope_gate_abs",
+        "dense_edit_prior_gate_abs",
+        "dense_edit_prior_prior_rms",
+        "dense_edit_prior_seen_row_fraction",
+        "dense_edit_prior_query_seen_transition_fraction",
+        "dense_edit_prior_query_copy_fallback_fraction",
+        "dense_local_contrast_gate",
+        "dense_local_contrast_gate_abs",
+        "dense_local_contrast_contrast_rms",
+        "dense_local_contrast_residual_rms",
+        "dense_local_contrast_residual_rms_ratio",
+        "dense_input_shape_prior_gate",
+        "dense_input_shape_prior_gate_abs",
+        "dense_input_shape_prior_prior_rms",
+        "dense_input_shape_prior_input_eos_fraction",
+        "dense_input_shape_prior_input_interior_fraction",
+    )
+    present_names = [
+        name for name in diagnostic_names if name in outputs
+    ]
+    if not present_names:
+        return {}
+
+    labels = active_batch.get("labels")
+    if labels is not None:
+        batch_size = labels.shape[0]
+        valid_examples = (labels != IGNORE_LABEL_ID).reshape(
+            batch_size,
+            -1,
+        ).any(dim=-1)
+    else:
+        inputs = active_batch.get("inputs")
+        if inputs is None:
+            raise ValueError(
+                "dense prior metrics require labels or inputs"
+            )
+        batch_size = inputs.shape[0]
+        valid_examples = torch.ones(
+            batch_size,
+            device=inputs.device,
+            dtype=torch.bool,
+        )
+
+    reference = outputs[present_names[0]]
+    metric_count = valid_examples.sum().to(
+        device=reference.device,
+        dtype=torch.float32,
+    )
+    metrics: dict[str, torch.Tensor] = {}
+    for name in present_names:
+        value = outputs[name]
+        if value.numel() != 1:
+            raise ValueError(
+                f"dense prior diagnostic {name} must be scalar"
+            )
+        metrics[name] = value.detach().to(torch.float32) * metric_count
+    return metrics
+
+
+def _standardized_returns(values: torch.Tensor) -> torch.Tensor:
+    centered = values - values.mean()
+    scale = centered.square().mean().sqrt().clamp_min(1e-6)
+    return centered / scale
+
+
+def routed_loop_group_relative_returns(
+    rewards: torch.Tensor,
+    puzzle_identifiers: torch.Tensor | None,
+) -> torch.Tensor:
+    """Normalize detached controller rewards within repeated puzzle groups.
+
+    A singleton cannot provide a counterfactual baseline, so it receives the
+    batch-standardized return for critic calibration; the actor masks such
+    examples later.  Batch standardization is also the complete fallback when
+    candidate grouping metadata is absent or no puzzle repeats in the batch.
+    """
+    rewards = rewards.detach().to(torch.float32).reshape(-1)
+    batch_returns = _standardized_returns(rewards)
+    if puzzle_identifiers is None:
+        return batch_returns
+    identifiers = puzzle_identifiers.detach().to(rewards.device).reshape(-1)
+    if identifiers.shape != rewards.shape:
+        raise ValueError(
+            "puzzle_identifiers must have one entry per controller reward"
+        )
+
+    _, inverse, counts = torch.unique(
+        identifiers,
+        return_inverse=True,
+        return_counts=True,
+    )
+    group_sums = torch.zeros(
+        counts.shape[0],
+        device=rewards.device,
+        dtype=rewards.dtype,
+    )
+    group_sums.index_add_(0, inverse, rewards)
+    group_means = group_sums / counts.to(rewards.dtype)
+    centered = rewards - group_means[inverse]
+    group_square_sums = torch.zeros_like(group_sums)
+    group_square_sums.index_add_(0, inverse, centered.square())
+    group_scales = (
+        group_square_sums / counts.to(rewards.dtype)
+    ).sqrt().clamp_min(1e-6)
+    group_returns = centered / group_scales[inverse]
+    return torch.where(counts[inverse] > 1, group_returns, batch_returns)
+
+
+def routed_loop_controller_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+    active_batch: Dict[str, torch.Tensor],
+    per_example_lm_loss: torch.Tensor,
+    config: Any,
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Return controller regularization, actor-critic losses, and diagnostics."""
+    calls = outputs.get("routed_loop_controller_calls")
+    if calls is None:
+        return 0, {}
+
+    batch_size = per_example_lm_loss.shape[0]
+    labels = active_batch.get("labels")
+    if labels is not None and labels.shape[:1] == (batch_size,):
+        valid_examples = (labels != IGNORE_LABEL_ID).reshape(
+            batch_size,
+            -1,
+        ).any(dim=-1)
+    else:
+        valid_examples = torch.ones(
+            batch_size,
+            device=per_example_lm_loss.device,
+            dtype=torch.bool,
+        )
+    metric_count = valid_examples.sum().to(per_example_lm_loss.dtype)
+    metric_names = (
+        "balance_loss",
+        "z_loss",
+        "budget_loss",
+        "entropy",
+        "route_margin",
+        "mean_depth",
+        "continue_rate",
+        "halt_rate",
+        "reopen_rate",
+        "depth_entropy",
+        "option_termination_rate",
+        "option_termination_entropy",
+        "calls",
+    )
+    metrics = {
+        f"routed_loop_controller_{name}": outputs[
+            f"routed_loop_controller_{name}"
+        ].detach()
+        * metric_count
+        for name in metric_names
+    }
+    for option_index, load in enumerate(
+        outputs["routed_loop_controller_option_load"]
+    ):
+        metrics[f"routed_loop_controller_option_{option_index}_load"] = (
+            load.detach() * metric_count
+        )
+    for option_index, load in enumerate(
+        outputs["routed_loop_controller_argmax_option_load"]
+    ):
+        metrics[
+            f"routed_loop_controller_argmax_option_{option_index}_load"
+        ] = load.detach() * metric_count
+
+    auxiliary_loss = outputs.get("routed_loop_controller_aux_loss")
+    total_loss: torch.Tensor | int = 0
+    if auxiliary_loss is not None:
+        total_loss = auxiliary_loss
+        metrics["routed_loop_controller_aux_loss"] = auxiliary_loss.detach()
+
+    optimization_names = (
+        "routed_loop_controller_policy_terms",
+        "routed_loop_controller_value_terms",
+        "routed_loop_controller_policy_entropy_terms",
+    )
+    present_optimization = [name in outputs for name in optimization_names]
+    if any(present_optimization) and not all(present_optimization):
+        raise ValueError(
+            "routed loop controller optimization outputs must be complete"
+        )
+    if not all(present_optimization):
+        return total_loss, metrics
+
+    policy_weight = float(
+        config.routed_loop_controller_policy_loss_weight
+    )
+    value_weight = float(
+        config.routed_loop_controller_value_loss_weight
+    )
+    entropy_weight = float(
+        config.routed_loop_controller_entropy_loss_weight
+    )
+    if policy_weight == value_weight == entropy_weight == 0:
+        return total_loss, metrics
+
+    reward = -per_example_lm_loss.detach()
+    puzzle_identifiers = active_batch.get("puzzle_identifiers")
+    returns = torch.zeros_like(reward, dtype=torch.float32)
+    if valid_examples.any():
+        valid_identifiers = (
+            None
+            if puzzle_identifiers is None
+            else puzzle_identifiers[valid_examples]
+        )
+        returns[valid_examples] = routed_loop_group_relative_returns(
+            reward[valid_examples],
+            valid_identifiers,
+        )
+    policy_terms = outputs[
+        "routed_loop_controller_policy_terms"
+    ].to(torch.float32)
+    value_terms = outputs[
+        "routed_loop_controller_value_terms"
+    ].to(torch.float32)
+    policy_entropy_terms = outputs[
+        "routed_loop_controller_policy_entropy_terms"
+    ].to(torch.float32)
+    expected_shape = (batch_size,)
+    for name, tensor in (
+        ("policy_terms", policy_terms),
+        ("value_terms", value_terms),
+        ("policy_entropy_terms", policy_entropy_terms),
+    ):
+        if tensor.ndim != 2 or tensor.shape[:1] != expected_shape:
+            raise ValueError(
+                f"routed loop controller {name} must have shape "
+                "[batch, decisions]"
+            )
+    if not (
+        policy_terms.shape
+        == value_terms.shape
+        == policy_entropy_terms.shape
+    ):
+        raise ValueError(
+            "routed loop controller decision terms must have equal shapes"
+        )
+
+    advantage = returns.unsqueeze(1) - value_terms.detach()
+    actor_mask = torch.zeros_like(returns)
+    if puzzle_identifiers is not None:
+        identifiers = puzzle_identifiers.detach().to(
+            returns.device
+        ).reshape(-1)
+        valid_identifiers = identifiers[valid_examples]
+        if valid_identifiers.numel() > 0:
+            _, inverse, counts = torch.unique(
+                valid_identifiers,
+                return_inverse=True,
+                return_counts=True,
+            )
+            actor_mask[valid_examples] = (
+                counts[inverse] > 1
+            ).to(returns.dtype)
+    valid_weight = valid_examples.to(returns.dtype)
+    policy_objective = -(
+        advantage * policy_terms * actor_mask.unsqueeze(1)
+    ).sum()
+    value_objective = 0.5 * (
+        value_terms - returns.unsqueeze(1)
+    ).square().mean(dim=1).mul(valid_weight).sum()
+    entropy_objective = -(
+        policy_entropy_terms * valid_weight.unsqueeze(1)
+    ).sum()
+    policy_loss = policy_weight * policy_objective
+    value_loss = value_weight * value_objective
+    entropy_loss = entropy_weight * entropy_objective
+    total_loss = total_loss + policy_loss + value_loss + entropy_loss
+    metrics.update(
+        {
+            "routed_loop_controller_policy_loss": policy_loss.detach(),
+            "routed_loop_controller_value_loss": value_loss.detach(),
+            "routed_loop_controller_entropy_loss": entropy_loss.detach(),
+            "routed_loop_controller_reward": (
+                reward * valid_weight
+            ).sum(),
+            "routed_loop_controller_return": returns.sum(),
+            "routed_loop_controller_advantage": (
+                advantage.detach().mean(dim=1).mul(valid_weight).sum()
+            ),
+            "routed_loop_controller_actor_examples": actor_mask.sum(),
+            "routed_loop_controller_policy_entropy": (
+                policy_entropy_terms.detach()
+                .mul(valid_weight.unsqueeze(1))
+                .sum()
+            ),
+            "routed_loop_controller_value": (
+                value_terms.detach().mean(dim=1).mul(valid_weight).sum()
+            ),
+        }
+    )
+    return total_loss, metrics
 
 
 def routed_layer_supervision(
@@ -418,6 +1028,14 @@ class ACTLossHead(nn.Module):
             metrics["intermediate_lm_loss_weighted"] = (
                 intermediate_lm_loss_sum.detach()
             )
+        elastic_aux_loss_sum, elastic_metrics = elastic_intermediate_auxiliary(
+            outputs,
+            labels,
+            mask,
+            self.loss_fn,
+            self.model.config,  # type: ignore[attr-defined]
+        )
+        metrics.update(elastic_metrics)
         # Q continue (bootstrapping target loss); Alexia: This fits Q-learning, but seems totally unecessary
         q_continue_loss = 0
         if "target_q_continue" in outputs:
@@ -435,11 +1053,41 @@ class ACTLossHead(nn.Module):
             outputs
         )
         metrics.update(route_loop_metrics)
+        controller_loss_sum, controller_metrics = (
+            routed_loop_controller_auxiliary(
+                outputs,
+                new_carry.current_data,
+                per_example_lm_loss,
+                self.model.config,  # type: ignore[attr-defined]
+            )
+        )
+        metrics.update(controller_metrics)
+        loop_residual_loss_sum, loop_residual_metrics = (
+            loop_residual_auxiliary(
+                outputs,
+                new_carry.current_data,
+                self.model.config,  # type: ignore[attr-defined]
+            )
+        )
+        metrics.update(loop_residual_metrics)
+        observed_innovation_loss_sum, observed_innovation_metrics = (
+            observed_innovation_auxiliary(
+                outputs,
+                new_carry.current_data,
+            )
+        )
+        metrics.update(observed_innovation_metrics)
+        metrics.update(
+            dense_prior_diagnostics(
+                outputs,
+                new_carry.current_data,
+            )
+        )
 
         # Filter outputs for return
         detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
 
-        return new_carry, lm_loss + pad_lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + router_aux_loss_sum + route_loop_aux_loss_sum, metrics, detached_outputs, new_carry.halted.all()
+        return new_carry, lm_loss + pad_lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + elastic_aux_loss_sum + router_aux_loss_sum + route_loop_aux_loss_sum + controller_loss_sum + loop_residual_loss_sum + observed_innovation_loss_sum, metrics, detached_outputs, new_carry.halted.all()
 
 
 class ACTLossHeadV2(nn.Module):
@@ -534,6 +1182,15 @@ class ACTLossHeadV2(nn.Module):
             metrics["intermediate_lm_loss_weighted"] = (
                 intermediate_lm_loss_sum.detach()
             )
+
+        elastic_aux_loss_sum, elastic_metrics = elastic_intermediate_auxiliary(
+            outputs,
+            labels,
+            mask,
+            self.loss_fn,
+            self.model.config,  # type: ignore[attr-defined]
+        )
+        metrics.update(elastic_metrics)
 
         q_continue_loss = 0
         if "target_q_continue" in outputs:
@@ -635,6 +1292,36 @@ class ACTLossHeadV2(nn.Module):
             outputs
         )
         metrics.update(route_loop_metrics)
+        controller_loss_sum, controller_metrics = (
+            routed_loop_controller_auxiliary(
+                outputs,
+                new_carry.active_batch,
+                per_example_lm_loss,
+                self.model.config,  # type: ignore[attr-defined]
+            )
+        )
+        metrics.update(controller_metrics)
+        loop_residual_loss_sum, loop_residual_metrics = (
+            loop_residual_auxiliary(
+                outputs,
+                new_carry.active_batch,
+                self.model.config,  # type: ignore[attr-defined]
+            )
+        )
+        metrics.update(loop_residual_metrics)
+        observed_innovation_loss_sum, observed_innovation_metrics = (
+            observed_innovation_auxiliary(
+                outputs,
+                new_carry.active_batch,
+            )
+        )
+        metrics.update(observed_innovation_metrics)
+        metrics.update(
+            dense_prior_diagnostics(
+                outputs,
+                new_carry.active_batch,
+            )
+        )
 
         detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
 
@@ -646,9 +1333,13 @@ class ACTLossHeadV2(nn.Module):
             + change_aux_loss_sum
             + basic_structure_aux_loss_sum
             + intermediate_lm_loss_sum
+            + elastic_aux_loss_sum
             + router_aux_loss_sum
             + router_supervision_loss_sum
-            + route_loop_aux_loss_sum,
+            + route_loop_aux_loss_sum
+            + controller_loss_sum
+            + loop_residual_loss_sum
+            + observed_innovation_loss_sum,
             metrics,
             detached_outputs,
             new_carry.is_halted.all(),

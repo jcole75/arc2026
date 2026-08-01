@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w1024_c4_edit_observed_only
+  - _self_
+
+# Deterministic batch-coherent depth cycling.  The five-step schedule has
+# mean THINK depth four, so the expected physical layer applications/core are
+# exactly matched to fixed C4:
+#   3 H cycles * (mean(2,3,4,5,6) + 1 WRITE) * 2 layers = 30.
+elastic_recurrence_depths: [2, 3, 4, 5, 6]

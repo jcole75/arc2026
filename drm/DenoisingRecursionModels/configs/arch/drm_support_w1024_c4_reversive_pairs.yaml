@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w1024_c4
+  - _self_
+
+# A=(L0,L1), B=(L1,L0); four THINK calls alternate A/B and WRITE uses A.
+# Five two-layer calls per H-cycle preserve 30 layer applications/core.
+L_layers: 2
+L_cycles: 4
+recurrent_layer_schedule: reversive_pairs

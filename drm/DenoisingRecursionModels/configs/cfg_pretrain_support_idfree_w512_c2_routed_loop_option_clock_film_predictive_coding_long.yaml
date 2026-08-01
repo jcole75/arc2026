@@ -1,0 +1,16 @@
+# Long PredictiveClock continuation on the exact 80/15/5 source mixture used by
+# the width-1280 program.  Supply a compatible ClockFiLM checkpoint at launch;
+# the zero-initialized correction preserves its initial model outputs.
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_long
+  - override arch: drm_support_w512_c2_routed_loop_option_clock_film_predictive_coding
+  - _self_
+
+disable_compile: true
+# New parameters are absent from the source optimizer payload.  Matched
+# controls must reset their optimizer too.
+resume_checkpoint_state: false
+
+# Keep the established broad-pretraining optimizer.  The inherited batch size
+# is provisional and should be overridden with the GH200 throughput winner.
+optimizer: adam_atan2

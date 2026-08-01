@@ -1,0 +1,23 @@
+defaults:
+  - cfg_full_ttt_airv_support_w512_c2_eval
+  - override arch: drm_support_w512_c2_routed_loop_option_critic
+  - _self_
+
+# Dynamic sparse dispatch is currently faster and more reliable in eager mode.
+disable_compile: true
+
+# Match the promoted ARC-1 mechanics protocol.
+optimizer: muon
+lr: 1.0e-4
+muon_lr: 2.0e-3
+muon_momentum: 0.95
+lr_warmup_steps: 0
+lr_min_ratio: 1.0
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 32, 100, 300]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc2_holdout30: 'arc2_holdout30::'

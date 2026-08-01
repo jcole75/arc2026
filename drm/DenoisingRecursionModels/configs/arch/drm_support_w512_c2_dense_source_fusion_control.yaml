@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Parameter-identical control for source fusion: erase role identity before
+# the low-rank adapter so the comparison isolates provenance, not capacity.
+dense_source_fusion_mode: summed_state
+dense_source_fusion_rank: 32

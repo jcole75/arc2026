@@ -1,0 +1,12 @@
+defaults:
+  - drm_support_w1024_c4
+  - _self_
+
+# Keep the source model's four recurrent THINK calls and two active dense
+# layers per call, but let alternating loop phases specialize independent
+# two-layer pairs. The checkpoint loader initializes layers 2/3 as exact
+# clones of layers 0/1.
+L_layers: 4
+recurrent_layer_schedule: alternating_pairs
+recurrent_layer_microcycles: 1
+recurrent_layer_microcycle_scope: all

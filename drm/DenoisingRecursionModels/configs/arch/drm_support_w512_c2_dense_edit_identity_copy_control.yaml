@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Capacity-matched edit-prior control: ignore support edits and apply only the
+# learned-gate identity/copy prior to every query color cell.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: identity_copy_only

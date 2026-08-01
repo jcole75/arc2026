@@ -1,0 +1,13 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Combine only the two dense-preserving priors that independently improved
+# the matched step-1,000 screen. Attention remains fully dense. The fixed
+# grid-agreement mask adds no parameters; the support edit path is zero-gated
+# when converted from the dense source checkpoint.
+dense_grid_rope_fixed_mix: 0.5
+dense_grid_rope_fixed_mode: amplitude_1d
+dense_grid_rope_fixed_amplitude_power: 0.25
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: support_with_copy_fallback

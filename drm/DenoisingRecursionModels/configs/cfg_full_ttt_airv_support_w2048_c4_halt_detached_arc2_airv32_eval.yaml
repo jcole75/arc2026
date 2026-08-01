@@ -1,0 +1,13 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_halt_detached_arc2_eval
+  - _self_
+
+# Short, seed-stable ARC2 screen. Training settings are supplied explicitly by
+# the launcher so this configuration can also evaluate the aggressive control.
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 32]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc2_holdout30: 'arc2_holdout30::'

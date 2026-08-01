@@ -1,0 +1,7 @@
+# ClockFiLM-OptionLoop: sticky structured options plus loop-conditioned state
+# modulation, reviving the strongest mechanism from the earlier RouteLoop work.
+defaults:
+  - drm_support_w512_c2_routed_loop_option_critic
+  - _self_
+
+routed_loop_controller_clock_film: true

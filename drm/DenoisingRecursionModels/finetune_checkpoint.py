@@ -9,7 +9,8 @@ so AIRV aggregation remains reproducible and restartable.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 import json
 import math
 import os
@@ -17,6 +18,7 @@ from pathlib import Path
 import sys
 import time
 from typing import Any
+
 
 try:
     import resource
@@ -42,13 +44,29 @@ import yaml
 REPORT_FORMAT_VERSION = 1
 ADAPTED_CHECKPOINT_FORMAT_VERSION = 2
 PAPER_EMA_RATE = 0.999
-TRAINING_STATE_FORMAT_VERSION = 1
+TRAINING_STATE_FORMAT_VERSION = 2
+
+
+@dataclass
+class DataloaderResumeProgress:
+    """Mutable accounting for deterministic dataloader prefix regeneration."""
+
+    requested_batches: int
+    skipped_batches: int = 0
+    completed_chunks: int = 0
 
 
 def _positive_int(value: str) -> int:
     parsed = int(value)
     if parsed <= 0:
         raise argparse.ArgumentTypeError("must be positive")
+    return parsed
+
+
+def _nonnegative_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be nonnegative")
     return parsed
 
 
@@ -88,6 +106,23 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Stop after this many fresh-stage optimizer steps.",
     )
+    parser.add_argument(
+        "--timing-warmup-steps",
+        type=_nonnegative_int,
+        default=0,
+        help=(
+            "Exclude this many invocation-local optimizer updates from the "
+            "synchronized throughput timing window."
+        ),
+    )
+    parser.add_argument(
+        "--record-step-timings",
+        action="store_true",
+        help=(
+            "Record asynchronous CUDA-event durations for every measured "
+            "optimizer update; intended for short throughput screens."
+        ),
+    )
     parser.add_argument("--log-every", type=_positive_int, default=25)
     parser.add_argument(
         "--ema-rate",
@@ -126,7 +161,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--resume",
         action="store_true",
-        help="Resume from output-dir/latest_training_state.json when present.",
+        help=(
+            "Resume from output-dir/latest_training_state.json when present, "
+            "including the exact deterministic training-batch position."
+        ),
     )
     parser.add_argument(
         "--resume-from",
@@ -295,6 +333,81 @@ def _resolve_resume_state(args: argparse.Namespace, output_dir: Path) -> Path | 
     return path.resolve()
 
 
+def _resume_dataloader_position(
+    payload: Mapping[str, Any],
+) -> tuple[int, str]:
+    """Return the saved dataloader offset and the checkpoint field providing it.
+
+    Format-v1 recovery states predate an explicit dataloader field. Fine-tuning
+    consumes exactly one dataloader batch per optimizer step, so their saved
+    step is an exact backward-compatible offset.
+    """
+    if "dataloader_batches_consumed" in payload:
+        raw_offset = payload["dataloader_batches_consumed"]
+        source = "dataloader_batches_consumed"
+    else:
+        raw_offset = payload.get("step", 0)
+        source = "step_legacy_fallback"
+    try:
+        offset = int(raw_offset)
+    except (TypeError, ValueError) as error:
+        raise ValueError("resume checkpoint has an invalid dataloader offset") from error
+    if offset < 0:
+        raise ValueError("resume checkpoint dataloader offset cannot be negative")
+    if source == "dataloader_batches_consumed":
+        try:
+            checkpoint_step = int(payload.get("step", 0))
+        except (TypeError, ValueError) as error:
+            raise ValueError("resume checkpoint has an invalid optimizer step") from error
+        if offset != checkpoint_step:
+            raise ValueError(
+                "resume checkpoint dataloader offset does not match optimizer step"
+            )
+    return offset, source
+
+
+def _iter_dataloader_chunks_from_offset(
+    dataloader: Any,
+    *,
+    total_chunks: int,
+    progress: DataloaderResumeProgress,
+) -> Iterator[tuple[int, Iterator[Any]]]:
+    """Yield chunk iterators after discarding a deterministic batch prefix.
+
+    Iterating the same loader repeatedly is significant: ``PuzzleDataset``
+    advances its deterministic epoch/chunk seed on each iterator. This helper
+    therefore skips across chunk boundaries instead of flattening or rebuilding
+    a single iterator.
+    """
+    if total_chunks < 0:
+        raise ValueError("total_chunks cannot be negative")
+    if progress.requested_batches < 0:
+        raise ValueError("requested_batches cannot be negative")
+
+    for chunk_index in range(total_chunks):
+        chunk_iterator = iter(dataloader)
+        while progress.skipped_batches < progress.requested_batches:
+            try:
+                next(chunk_iterator)
+            except StopIteration:
+                progress.completed_chunks = chunk_index + 1
+                break
+            progress.skipped_batches += 1
+
+        if progress.skipped_batches < progress.requested_batches:
+            continue
+
+        yield chunk_index, chunk_iterator
+        progress.completed_chunks = chunk_index + 1
+
+    if progress.skipped_batches < progress.requested_batches:
+        raise RuntimeError(
+            "resume dataloader offset exceeds the deterministic training stream: "
+            f"requested={progress.requested_batches} "
+            f"available={progress.skipped_batches}"
+        )
+
+
 def _save_training_state_atomic(
     output_dir: Path,
     train_state: TrainState,
@@ -315,6 +428,10 @@ def _save_training_state_atomic(
         "stage": "full_weight_ttt_training_state",
         "step": train_state.step,
         "total_steps": train_state.total_steps,
+        # train_batch advances the optimizer step exactly once per consumed
+        # batch. Persist the data position explicitly so future formats need
+        # not infer that invariant.
+        "dataloader_batches_consumed": train_state.step,
         "source_checkpoint": str(source_checkpoint),
         "model_state_dict": dict(train_state.model.state_dict()),
         "optimizer_state_dicts": [
@@ -335,6 +452,7 @@ def _save_training_state_atomic(
                 "checkpoint": checkpoint_name,
                 "step": train_state.step,
                 "total_steps": train_state.total_steps,
+                "dataloader_batches_consumed": train_state.step,
                 "source_checkpoint": str(source_checkpoint),
             },
             indent=2,
@@ -372,7 +490,11 @@ def _restore_training_state(
         raise ValueError("resume checkpoint has no optimizer states")
     if len(optimizer_states) != len(train_state.optimizers):
         raise ValueError("resume checkpoint optimizer count does not match")
-    for optimizer, state_dict in zip(train_state.optimizers, optimizer_states):
+    for optimizer, state_dict in zip(
+        train_state.optimizers,
+        optimizer_states,
+        strict=True,
+    ):
         optimizer.load_state_dict(state_dict)
     ema_state = payload.get("ema_state_dict")
     if not isinstance(ema_state, Mapping):
@@ -668,9 +790,17 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     ema_helper = EMAHelper(mu=config.ema_rate)
     ema_helper.register(train_state.model)
     resumed_from_step = 0
+    resume_dataloader_batches = 0
+    resume_dataloader_position_source: str | None = None
+    resume_cpu_rng_state: torch.Tensor | None = None
+    resume_cuda_rng_states: list[torch.Tensor] | None = None
     if resume_payload is not None:
         if not isinstance(resume_payload, Mapping):
             raise ValueError("resume checkpoint payload must be a mapping")
+        (
+            resume_dataloader_batches,
+            resume_dataloader_position_source,
+        ) = _resume_dataloader_position(resume_payload)
         _restore_training_state(
             resume_payload,
             train_state,
@@ -678,8 +808,22 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             source_checkpoint=source_checkpoint,
         )
         resumed_from_step = train_state.step
+        # Data-prefix regeneration starts workers and may consume the parent
+        # process's RNG while constructing DataLoader iterators. Restore these
+        # checkpoint RNG states immediately before the first unskipped batch.
+        resume_cpu_rng_state = torch.random.get_rng_state().clone()
+        resume_cuda_rng_states = [
+            state.clone() for state in torch.cuda.get_rng_state_all()
+        ]
         del resume_payload, loaded_payload
         torch.cuda.empty_cache()
+    timing_start_step = resumed_from_step + args.timing_warmup_steps
+    if timing_start_step >= train_state.total_steps:
+        raise ValueError(
+            "timing warmup must leave at least one measured optimizer update: "
+            f"start={resumed_from_step} warmup={args.timing_warmup_steps} "
+            f"target={train_state.total_steps}"
+        )
     # The effective stage config records the original source; recovery state is
     # recorded separately in the report and W&B metadata.
     config.load_checkpoint = str(source_checkpoint)
@@ -689,6 +833,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         "[finetune] "
         f"{'resumed' if resume_checkpoint is not None else 'fresh'} full-weight stage "
         f"source_step={source_step} fresh_step={train_state.step} target_steps={total_steps} "
+        f"dataloader_skip={resume_dataloader_batches} "
         f"epochs={config.epochs} batch={config.global_batch_size} ema={config.ema_rate} "
         f"optimizer={config.optimizer} backend="
         f"{','.join(str(item['backend']) for item in optimizer_description)}",
@@ -722,11 +867,18 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     if parameter.requires_grad
                 ),
                 "run/resumed_from_step": resumed_from_step,
+                "run/dataloader_batches_to_skip": resume_dataloader_batches,
             },
             step=train_state.step,
         )
         print(f"[finetune] W&B online run={wandb_run.url}", flush=True)
+    _cuda_sync()
     train_started = time.monotonic()
+    timing_started = (
+        train_started if args.timing_warmup_steps == 0 else None
+    )
+    timing_finished: float | None = None
+    timing_events: list[tuple[torch.cuda.Event, torch.cuda.Event]] = []
     recent_metrics: dict[str, Any] = {}
     started_chunks = 0
     completed_chunks = 0
@@ -736,8 +888,33 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     recovery_snapshots: list[dict[str, Any]] = []
     explicit_ema_snapshot_steps = set(args.ema_snapshot_steps or ())
     total_chunks = config.epochs // chunk_epochs
+    dataloader_resume_progress = DataloaderResumeProgress(
+        requested_batches=resume_dataloader_batches
+    )
+    resume_rng_restored = resume_checkpoint is None
     train_state.model.train()
-    for chunk_index in range(total_chunks):
+    for chunk_index, chunk_iterator in _iter_dataloader_chunks_from_offset(
+        train_loader,
+        total_chunks=total_chunks,
+        progress=dataloader_resume_progress,
+    ):
+        completed_chunks = max(
+            completed_chunks,
+            dataloader_resume_progress.completed_chunks,
+        )
+        completed_epochs = completed_chunks * chunk_epochs
+        if not resume_rng_restored:
+            if resume_cpu_rng_state is None or resume_cuda_rng_states is None:
+                raise AssertionError("resume RNG state was not captured")
+            torch.random.set_rng_state(resume_cpu_rng_state)
+            torch.cuda.set_rng_state_all(resume_cuda_rng_states)
+            resume_rng_restored = True
+            print(
+                "[finetune] resumed dataloader positioned "
+                f"skipped_batches={dataloader_resume_progress.skipped_batches} "
+                f"offset_source={resume_dataloader_position_source}",
+                flush=True,
+            )
         if train_state.step >= train_state.total_steps:
             break
         started_chunks = chunk_index + 1
@@ -747,10 +924,20 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             flush=True,
         )
         chunk_exhausted = True
-        for set_name, batch, effective_global_batch_size in train_loader:
+        for set_name, batch, effective_global_batch_size in chunk_iterator:
             if train_state.step >= train_state.total_steps:
                 chunk_exhausted = False
                 break
+            step_timing_events = None
+            if (
+                args.record_step_timings
+                and train_state.step >= timing_start_step
+            ):
+                step_timing_events = (
+                    torch.cuda.Event(enable_timing=True),
+                    torch.cuda.Event(enable_timing=True),
+                )
+                step_timing_events[0].record()
             metrics = train_batch(
                 config,
                 train_state,
@@ -760,6 +947,14 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 world_size=1,
             )
             ema_helper.update(train_state.model)
+            if step_timing_events is not None:
+                step_timing_events[1].record()
+                timing_events.append(step_timing_events)
+            if train_state.step == train_state.total_steps:
+                # End at the exact final measured update, before final metric
+                # logging or a for-loop fetch of one unused dataloader batch.
+                _cuda_sync()
+                timing_finished = time.monotonic()
             if metrics is not None:
                 recent_metrics = metrics
                 if wandb_run is not None:
@@ -793,7 +988,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     if "train/router_supervision_loss" in recent_metrics:
                         router_summary += (
                             f" router_supervision={_metric_float(recent_metrics, 'train/router_supervision_loss'):.5f}"
-                            f" router_oracle_gap={_metric_float(recent_metrics, 'train/router_tournament_oracle_gap'):.5f}"
+                            " router_oracle_gap="
+                            f"{_metric_float(recent_metrics, 'train/router_tournament_oracle_gap'):.5f}"
                         )
                 print(
                     f"[finetune] set={set_name} step={train_state.step}/{train_state.total_steps} "
@@ -877,6 +1073,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     f"checkpoint={interval_checkpoint}",
                     flush=True,
                 )
+            if (
+                timing_started is None
+                and train_state.step == timing_start_step
+            ):
+                # Start after all warmup-step logging/snapshots. The window
+                # includes subsequent dataloader waits and the full measured
+                # optimizer updates without per-update synchronization.
+                _cuda_sync()
+                timing_started = time.monotonic()
         if not chunk_exhausted:
             break
 
@@ -916,8 +1121,52 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 f"step={train_state.step} checkpoint={interval_checkpoint}",
                 flush=True,
             )
+    completed_chunks = max(
+        completed_chunks,
+        dataloader_resume_progress.completed_chunks,
+    )
+    started_chunks = max(started_chunks, completed_chunks)
+    completed_epochs = completed_chunks * chunk_epochs
     _cuda_sync()
-    training_seconds = time.monotonic() - train_started
+    training_finished = time.monotonic()
+    training_seconds = training_finished - train_started
+    if timing_started is None:
+        raise RuntimeError(
+            "training ended before the throughput timing window began"
+        )
+    measured_optimizer_steps = train_state.step - timing_start_step
+    if measured_optimizer_steps <= 0:
+        raise RuntimeError(
+            "training produced no optimizer updates in the timing window"
+        )
+    if timing_finished is None:
+        # This is reachable only when the epoch stream ends before its
+        # estimated target. Preserve a usable, synchronized partial window.
+        timing_finished = training_finished
+    measured_training_seconds = timing_finished - timing_started
+    cuda_step_samples_ms = [
+        float(start_event.elapsed_time(end_event))
+        for start_event, end_event in timing_events
+    ]
+    if (
+        args.record_step_timings
+        and len(cuda_step_samples_ms) != measured_optimizer_steps
+    ):
+        raise RuntimeError(
+            "CUDA step-timing sample count does not match measured updates: "
+            f"samples={len(cuda_step_samples_ms)} "
+            f"measured={measured_optimizer_steps}"
+        )
+    cuda_step_median_ms = (
+        float(np.median(cuda_step_samples_ms))
+        if cuda_step_samples_ms
+        else None
+    )
+    cuda_step_p90_ms = (
+        float(np.percentile(cuda_step_samples_ms, 90))
+        if cuda_step_samples_ms
+        else None
+    )
     if train_state.step == 0:
         raise RuntimeError("Full-weight adaptation produced zero optimizer steps")
     if train_state.step < train_state.total_steps:
@@ -1014,8 +1263,34 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             },
             "snapshots": snapshots,
             "recovery_snapshots": recovery_snapshots,
+            "dataloader_batches_consumed": train_state.step,
             "last_train_metrics": recent_metrics,
             "config": effective_config,
+        },
+        "timing_window": {
+            "warmup_optimizer_steps": args.timing_warmup_steps,
+            "start_optimizer_step": timing_start_step,
+            "measured_optimizer_steps": measured_optimizer_steps,
+            "seconds": measured_training_seconds,
+            "steps_per_second": (
+                measured_optimizer_steps / measured_training_seconds
+            ),
+            "examples_per_second": (
+                config.global_batch_size
+                * measured_optimizer_steps
+                / measured_training_seconds
+            ),
+            "includes_dataloader_wait": True,
+            "includes_interval_saves": True,
+            "synchronized_at_boundaries": True,
+            "cuda_step_samples_ms": cuda_step_samples_ms,
+            "cuda_step_median_ms": cuda_step_median_ms,
+            "cuda_step_p90_ms": cuda_step_p90_ms,
+            "cuda_step_sample_scope": (
+                "train_batch_plus_ema_excludes_dataloader_wait"
+                if cuda_step_samples_ms
+                else None
+            ),
         },
         "resume": {
             "enabled": bool(args.resume or args.resume_from is not None),
@@ -1023,6 +1298,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 str(resume_checkpoint) if resume_checkpoint is not None else None
             ),
             "resumed_from_step": resumed_from_step,
+            "dataloader_position_source": resume_dataloader_position_source,
+            "dataloader_batches_requested": resume_dataloader_batches,
+            "dataloader_batches_skipped": (
+                dataloader_resume_progress.skipped_batches
+            ),
+            "dataloader_position_exact": (
+                dataloader_resume_progress.skipped_batches
+                == resume_dataloader_batches
+            ),
         },
         "wandb": {
             "mode": args.wandb_mode,
@@ -1034,6 +1318,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         "runtime_seconds": {
             "setup_and_checkpoint_load": setup_seconds,
             "training_loop_including_interval_saves": training_seconds,
+            "measured_training_window": measured_training_seconds,
             "all_snapshot_saves": snapshot_save_seconds,
             "final_ema_and_atomic_save": save_seconds,
             "total": time.monotonic() - started,
@@ -1058,6 +1343,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             {
                 "run/training_complete": 1,
                 "run/training_seconds": training_seconds,
+                "run/measured_training_seconds": measured_training_seconds,
+                "run/measured_steps_per_second": (
+                    measured_optimizer_steps / measured_training_seconds
+                ),
+                "run/measured_examples_per_second": (
+                    config.global_batch_size
+                    * measured_optimizer_steps
+                    / measured_training_seconds
+                ),
                 "run/cuda_peak_allocated_gib": report["memory"].get(
                     "cuda_peak_allocated_gib"
                 ),

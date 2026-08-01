@@ -1,0 +1,12 @@
+# AAR program control: the existing dense shared recurrence plus the promoted
+# observed-only edit prior.  The mode keys are the agreed model-owner API.
+defaults:
+  - drm_support_w1024_c4_edit_observed_only
+  - _self_
+
+adversarial_assistant_mode: none
+adversarial_assistant_rank: 64
+adversarial_assistant_epsilon: 0.0
+adversarial_assistant_grl_weight: 0.0
+adversarial_assistant_attack_probability: 0.0
+adversarial_assistant_warmup_steps: 0

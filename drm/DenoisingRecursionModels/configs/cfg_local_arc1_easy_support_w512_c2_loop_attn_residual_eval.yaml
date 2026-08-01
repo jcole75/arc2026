@@ -1,0 +1,7 @@
+# Matched ARC-1 easy24 mechanics/quality arm for pure LoopAttnRes.
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c2_loop_attn_residual
+  - _self_
+
+disable_compile: true

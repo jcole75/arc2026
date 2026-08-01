@@ -116,6 +116,8 @@ _MUON_EXCLUDED_NAME_PARTS = (
     "embedding",
     "lm_head",
     "q_head",
+    "adversarial_assistant",
+    "observed_innovation_assistant",
 )
 
 

@@ -1,0 +1,12 @@
+# Long ClockFiLM-OptionLoop pretraining on the exact 80/15/5 source mixture
+# used by the width-1280 program.
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_long
+  - override arch: drm_support_w512_c2_routed_loop_option_clock_film
+  - _self_
+
+disable_compile: true
+
+# Keep the established broad-pretraining optimizer; Muon 0.002 is used for
+# the separately measured ARC adaptation protocol.
+optimizer: adam_atan2

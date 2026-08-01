@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Keep every dense transformer call and add a zero-gated signed correction
+# from the true 2-D neighborhood after each recurrent block.
+dense_local_contrast_mode: grid

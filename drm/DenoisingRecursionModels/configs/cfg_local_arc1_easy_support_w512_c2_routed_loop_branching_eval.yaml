@@ -1,0 +1,7 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c2_routed_loop_branching
+  - _self_
+
+# The bounded sibling-set selection currently has dynamic control flow.
+# Keep the first mechanics screen eager unless explicitly overridden.

@@ -1,0 +1,8 @@
+defaults:
+  - cfg_local_arc1_easy_support_w1024_c4_reversive_pairs_edit_observed_only_halt_detached_eval
+  - _self_
+
+# The c4 reversive checkpoint retains its four recurrent THINK boundaries.
+# Changing only this eval policy therefore remains exactly 30 layer calls/core.
+arch:
+  recurrent_layer_inference_schedule: forward_only

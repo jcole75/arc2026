@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Preserve PAD/EOS/interior canvas categories from the immutable query input
+# while leaving all ten possible output colors equiprobable inside the grid.
+dense_input_shape_prior_mode: full

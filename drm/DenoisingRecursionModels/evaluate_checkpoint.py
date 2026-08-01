@@ -24,6 +24,7 @@ from pretrain import (
     evaluate,
     load_synced_config,
 )
+from models.inference_perturbations import apply_fixed_recurrent_parameter_noise
 
 
 def _parse_args() -> argparse.Namespace:
@@ -67,6 +68,24 @@ def _parse_args() -> argparse.Namespace:
         "--skip-evaluators",
         action="store_true",
         help="Skip custom evaluators (e.g., ARC submission generation).",
+    )
+    parser.add_argument(
+        "--parameter-noise-relative-std",
+        type=float,
+        default=0.0,
+        help=(
+            "Inference-only Gaussian parameter noise, scaled by each recurrent "
+            "transformer matrix's RMS and held fixed for the whole evaluation."
+        ),
+    )
+    parser.add_argument(
+        "--parameter-noise-seed",
+        type=int,
+        default=None,
+        help=(
+            "Seed for fixed recurrent parameter noise. Defaults to the composed "
+            "evaluation seed."
+        ),
     )
 
     known_args, hydra_overrides = parser.parse_known_args()
@@ -208,11 +227,29 @@ def main() -> int:
             if rank == 0:
                 print(f"Warning: failed to instantiate evaluators ({exc}); continuing without them.")
 
+    step = args.step
+    if step is None:
+        step = _infer_step(config.load_checkpoint) or 0
+
     model = _create_eval_model(
         config,
         model_metadata,
         rank=rank,
         world_size=world_size,
+    )
+    parameter_noise_seed = (
+        (
+            config.eval_seed
+            if config.eval_seed is not None
+            else config.seed + step
+        )
+        if args.parameter_noise_seed is None
+        else args.parameter_noise_seed
+    )
+    parameter_noise = apply_fixed_recurrent_parameter_noise(
+        model,
+        relative_std=args.parameter_noise_relative_std,
+        seed=parameter_noise_seed,
     )
     model.eval()
 
@@ -223,10 +260,6 @@ def main() -> int:
     # denoising randomness a property of the evaluation seed, not parameter
     # count, so functionally identical deployments can be compared exactly.
     torch.random.manual_seed(config.seed + rank)
-
-    step = args.step
-    if step is None:
-        step = _infer_step(config.load_checkpoint) or 0
 
     train_state = TrainState(
         model=model,
@@ -254,7 +287,10 @@ def main() -> int:
     if torch.cuda.is_available():
         torch.cuda.synchronize()
     evaluation_seconds = time.monotonic() - evaluation_started
-    benchmark = {"evaluation_seconds": evaluation_seconds}
+    benchmark = {
+        "evaluation_seconds": evaluation_seconds,
+        "parameter_noise": parameter_noise,
+    }
     if config.structure_critic_checkpoints:
         benchmark.update(
             {

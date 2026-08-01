@@ -1,0 +1,6 @@
+defaults:
+  - drm_support_w1024_c6_staggered_single_pair
+  - _self_
+
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral

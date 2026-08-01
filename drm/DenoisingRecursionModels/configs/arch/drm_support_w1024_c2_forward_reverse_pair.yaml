@@ -1,0 +1,10 @@
+defaults:
+  - drm_support_w1024_c4
+  - _self_
+
+# Each THINK update is a literal forward/reverse composition:
+# (L0,L1,L1,L0) -> (L0,L1,L1,L0) -> WRITE:(L0,L1).
+# With H=3 this is 3 * (4 + 4 + 2) = 30 physical layer applications/core.
+L_layers: 2
+L_cycles: 2
+recurrent_layer_schedule: forward_reverse_pair

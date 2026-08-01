@@ -5,3 +5,17 @@ defaults:
   - _self_
 
 L_cycles: 4
+
+# Keep the historical dense two-layer schedule explicit so raw Hydra
+# experiment manifests can validate it without relying on dataclass defaults.
+recurrent_layer_schedule: all
+recurrent_layer_inference_schedule: same
+recurrent_layer_microcycles: 1
+recurrent_layer_microcycle_scope: all
+training_scratchpad_noise_std: 0.0
+inference_scratchpad_noise_std: 0.0
+training_recurrent_weight_noise_relative_std: 0.0
+training_recurrent_weight_noise_seed: 1729
+training_recurrent_weight_noise_warmup_steps: 100
+training_recurrent_weight_noise_anneal_start_step: 3000
+training_recurrent_weight_noise_anneal_end_step: 4000

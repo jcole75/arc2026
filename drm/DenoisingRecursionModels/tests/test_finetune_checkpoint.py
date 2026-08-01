@@ -21,6 +21,8 @@ def test_cli_defaults_to_full_ttt_airv_config() -> None:
     assert args.adapt_epochs is None
     assert args.max_steps is None
     assert args.ema_rate == 0.999
+    assert args.timing_warmup_steps == 0
+    assert args.record_step_timings is False
 
 
 def test_cli_accepts_short_screen_ema_rate() -> None:
@@ -35,6 +37,34 @@ def test_cli_accepts_short_screen_ema_rate() -> None:
         ]
     )
     assert args.ema_rate == 0.99
+
+
+def test_cli_accepts_nonnegative_timing_warmup() -> None:
+    args = finetune_checkpoint._parse_args(
+        [
+            "--checkpoint",
+            "source.pt",
+            "--output-dir",
+            "adapted",
+            "--timing-warmup-steps",
+            "10",
+            "--record-step-timings",
+        ]
+    )
+    assert args.timing_warmup_steps == 10
+    assert args.record_step_timings is True
+
+    with pytest.raises(SystemExit):
+        finetune_checkpoint._parse_args(
+            [
+                "--checkpoint",
+                "source.pt",
+                "--output-dir",
+                "adapted",
+                "--timing-warmup-steps",
+                "-1",
+            ]
+        )
 
 
 def test_stage_overrides_force_fresh_full_weight_ema(tmp_path: Path) -> None:
@@ -135,6 +165,106 @@ def test_resume_target_may_extend_but_not_shrink() -> None:
             helper,
             source_checkpoint=Path("source.pt"),
         )
+
+
+def test_resume_dataloader_position_is_backward_compatible() -> None:
+    assert finetune_checkpoint._resume_dataloader_position(
+        {"step": 17}
+    ) == (17, "step_legacy_fallback")
+    assert finetune_checkpoint._resume_dataloader_position(
+        {"step": 17, "dataloader_batches_consumed": 17}
+    ) == (17, "dataloader_batches_consumed")
+    with pytest.raises(ValueError, match="does not match"):
+        finetune_checkpoint._resume_dataloader_position(
+            {"step": 17, "dataloader_batches_consumed": 19}
+        )
+
+
+def test_resume_dataloader_skips_exact_prefix_across_chunks() -> None:
+    class FakeChunkLoader:
+        def __init__(self) -> None:
+            self.chunks = [[0, 1, 2], [3, 4, 5], [6, 7]]
+            self.iterations = 0
+
+        def __iter__(self):
+            chunk = self.chunks[self.iterations]
+            self.iterations += 1
+            return iter(chunk)
+
+    loader = FakeChunkLoader()
+    progress = finetune_checkpoint.DataloaderResumeProgress(
+        requested_batches=4
+    )
+    remaining = [
+        (chunk_index, list(chunk_iterator))
+        for chunk_index, chunk_iterator in (
+            finetune_checkpoint._iter_dataloader_chunks_from_offset(
+                loader,
+                total_chunks=3,
+                progress=progress,
+            )
+        )
+    ]
+
+    assert remaining == [(1, [4, 5]), (2, [6, 7])]
+    assert progress.skipped_batches == 4
+    assert progress.completed_chunks == 3
+    assert loader.iterations == 3
+
+
+def test_resume_dataloader_rejects_offset_past_stream() -> None:
+    class FakeChunkLoader:
+        def __iter__(self):
+            return iter((1, 2))
+
+    progress = finetune_checkpoint.DataloaderResumeProgress(
+        requested_batches=5
+    )
+    with pytest.raises(RuntimeError, match="requested=5 available=4"):
+        list(
+            finetune_checkpoint._iter_dataloader_chunks_from_offset(
+                FakeChunkLoader(),
+                total_chunks=2,
+                progress=progress,
+            )
+        )
+
+
+def test_recovery_checkpoint_persists_dataloader_position(
+    tmp_path: Path,
+) -> None:
+    model = torch.nn.Linear(2, 2)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+    state = TrainState(
+        model=model,
+        optimizers=[optimizer],
+        optimizer_lrs=[0.1],
+        carry=None,
+        step=7,
+        total_steps=12,
+    )
+    helper = finetune_checkpoint.EMAHelper(mu=0.99)
+    helper.register(model)
+    source = tmp_path / "source.pt"
+    source.touch()
+
+    checkpoint = finetune_checkpoint._save_training_state_atomic(
+        tmp_path / "adapted",
+        state,
+        helper,
+        source_checkpoint=source,
+        effective_config={},
+        recent_metrics={},
+        keep=1,
+    )
+
+    payload = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    latest = json.loads(
+        (checkpoint.parent / "latest_training_state.json").read_text()
+    )
+    assert payload["format_version"] == 2
+    assert payload["dataloader_batches_consumed"] == 7
+    assert latest["dataloader_batches_consumed"] == 7
 
 
 def test_checkpoint_step_prefers_payload_then_filename() -> None:

@@ -1,0 +1,6 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Parameter-identical control isolating direct EOS-boundary retention.
+dense_input_shape_prior_mode: eos_only

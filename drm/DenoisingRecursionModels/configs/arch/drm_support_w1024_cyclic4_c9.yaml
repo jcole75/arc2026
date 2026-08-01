@@ -1,0 +1,12 @@
+defaults:
+  - drm_support_w1024_c4
+  - _self_
+
+# Four stored layers, one active physical layer per recurrent call. Nine THINK
+# calls plus WRITE across three H-cycles preserve the source model's 30 total
+# transformer applications while exposing ten recurrent boundaries per cycle.
+L_cycles: 9
+L_layers: 4
+recurrent_layer_schedule: cyclic_single
+recurrent_layer_microcycles: 1
+recurrent_layer_microcycle_scope: all

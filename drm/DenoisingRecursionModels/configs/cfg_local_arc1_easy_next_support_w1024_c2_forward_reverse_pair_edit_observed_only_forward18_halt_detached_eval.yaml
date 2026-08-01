@@ -1,0 +1,6 @@
+defaults:
+  - cfg_local_arc1_easy_next_support_w1024_c2_forward_reverse_pair_edit_observed_only_halt_detached_eval
+  - _self_
+
+arch:
+  recurrent_layer_inference_schedule: forward_only

@@ -1,0 +1,12 @@
+# PredictiveClock-DRM: ClockFiLM OptionLoop receives an explicit learned
+# prediction-error correction between recurrent calls.  The correction path is
+# zero-initialized; its auxiliary objective trains the predictor immediately.
+defaults:
+  - drm_support_w512_c2_routed_loop_option_clock_film
+  - _self_
+
+predictive_coding_residual: true
+predictive_coding_rank: 64
+predictive_coding_aux_weight: 0.01
+# Expose pooled prediction-error statistics to the ClockFiLM/router context.
+predictive_coding_error_context: true

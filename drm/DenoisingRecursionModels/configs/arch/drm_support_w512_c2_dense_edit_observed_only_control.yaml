@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Capacity-matched edit-prior control: use support-observed color transitions,
+# but make query colors absent from the support transition table exactly
+# neutral instead of silently imposing an identity/copy prior.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral

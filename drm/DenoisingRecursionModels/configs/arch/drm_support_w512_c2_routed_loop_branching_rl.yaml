@@ -1,0 +1,11 @@
+# RouteTree policy/value post-training with true sampled categorical actions.
+# Start from a supervised RouteTree checkpoint after a nonzero route-oracle gap.
+defaults:
+  - drm_support_w512_c2_routed_loop_branching
+  - _self_
+
+routed_loop_controller_stochastic_policy: true
+routed_loop_controller_forced_route: -1
+routed_loop_controller_policy_loss_weight: 0.01
+routed_loop_controller_value_loss_weight: 0.05
+routed_loop_controller_entropy_loss_weight: 0.0005

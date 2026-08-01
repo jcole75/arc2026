@@ -1,0 +1,5 @@
+defaults:
+  - drm_support_w1024_c4_edit_observed_only
+  - _self_
+
+training_recurrent_weight_noise_relative_std: 0.003

@@ -1,0 +1,7 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w1024_c4_train_weight_noise030_edit_observed_only
+  - _self_
+
+arch:
+  halt_loss_backprop_to_backbone: false

@@ -1,0 +1,10 @@
+defaults:
+  - drm_support_w1024_c4_phase_pairs
+  - _self_
+
+# Third-axis recurrence: within each selected phase pair, apply each physical
+# layer twice consecutively before advancing to the next layer. With H=3 and
+# four THINK plus one WRITE call, this executes 60 layer applications per core
+# forward versus 30 for the phase-pair control.
+recurrent_layer_microcycles: 2
+recurrent_layer_microcycle_scope: all

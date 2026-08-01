@@ -1,0 +1,11 @@
+defaults:
+  - drm_support_w1024_c4
+  - _self_
+
+# Overlapping K3 edge walk:
+# (L0,L1) -> (L1,L2) -> (L0,L2) -> (L1,L2) -> WRITE:(L0,L1).
+# Five two-layer calls preserve 30 layer applications/core. Layer 2 initializes
+# as a cyclic clone of source layer 0 and then specializes independently.
+L_layers: 3
+L_cycles: 4
+recurrent_layer_schedule: permutative_pairs

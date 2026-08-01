@@ -1,0 +1,10 @@
+defaults:
+  - drm_support_w1024_c4
+  - _self_
+
+# L0 -> (L0,L1) -> L1, repeated twice, then WRITE:(L0,L1).
+# Seven recurrent boundaries and ten applications per H-cycle preserve
+# two-layer parameter count and 30 layer applications/core.
+L_layers: 2
+L_cycles: 6
+recurrent_layer_schedule: staggered_single_pair

@@ -1,0 +1,11 @@
+defaults:
+  - drm_support_w1024_c4_edit_observed_only_elastic_depth
+  - _self_
+
+# The retained intermediate student's auxiliary target shifts linearly from
+# ground truth to the detached final-loop teacher during updates 1..250.  The
+# constant 0.25 auxiliary coefficient avoids changing the primary-loss scale.
+elastic_intermediate_loss_weight: 0.25
+elastic_ilsd_weight: 0.25
+elastic_ilsd_ramp_steps: 250
+elastic_ilsd_temperature: 1.0

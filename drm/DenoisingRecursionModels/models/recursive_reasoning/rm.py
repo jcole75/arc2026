@@ -19,6 +19,28 @@ from models.layers import (
 )
 from models.sparse_embedding import CastedSparseEmbedding
 from models.route_loop import RouteLoopContext, SparseRoutedSwiGLU
+from models.routed_loop_controller import (
+    RoutedLoopController,
+    RoutedLoopControllerContext,
+)
+from models.loop_residual_memory import (
+    LoopAttentionResidual,
+    LoopAttentionSource,
+    LoopResidualContext,
+    PredictiveCodingResidual,
+)
+from models.dense_priors import (
+    DenseInputShapeLogitPrior,
+    DenseLocalContrastResidual,
+    RoleSeparatedDenseFusion,
+    SupportEditLogitPrior,
+)
+from models.adversarial_assistant import (
+    AdversarialAssistantRecurrence,
+)
+from models.observed_innovation_assistant import (
+    ObservedCellInnovationAssistant,
+)
 from models.grid_features.basic_structure_auxiliary import (
     TargetIndependentBasicStructure,
 )
@@ -108,6 +130,21 @@ class RecursiveReasoningConfig(BaseModel):
     basic_structure_aux_blocks: int = 2
     spatial_mlp: bool = False
     spatial_mlp_kernel_size: int = 3
+    # Preserve full dense attention while interpolating its grid suffix from
+    # flattened 1-D RoPE toward separable row/column RoPE. Per-head gates start
+    # at zero, so an existing dense checkpoint is exactly unchanged.
+    dense_grid_rope_residual: bool = False
+    # A nonnegative value uses a fixed, parameter-free interpolation instead.
+    # This gives up zero-start equivalence but avoids the substantial backward
+    # cost of learning a gate through every recurrent attention call.
+    dense_grid_rope_fixed_mix: float = -1.0
+    # ``raw`` blends phasors and therefore phase plus amplitude. ``unit``
+    # isolates phase/geometry; ``amplitude_1d`` is its spectral-filter control.
+    dense_grid_rope_fixed_mode: str = "raw"
+    # In amplitude-only mode this exponent controls the strength of the
+    # precomputed coordinate-agreement mask without changing its geometry.
+    # Zero is the exact 1-D dense control; one is the original chord magnitude.
+    dense_grid_rope_fixed_amplitude_power: float = 1.0
     support_prefix_memory: bool = False
     recurrent_conditioning: bool = False
     # Share the semantic token basis between clean inputs, noisy target
@@ -159,12 +196,84 @@ class RecursiveReasoningConfig(BaseModel):
     routed_inference_fixed_schedule: tuple[int, ...] = ()
     routed_inference_soft_temperature: float = 1.0
     routed_intermediate_loss_weight: float = 0.0
+    # Dense elastic recurrence.  An empty tuple preserves the historical
+    # fixed ``L_cycles`` path.  During training, pretrain.py selects one entry
+    # per optimizer step with a deterministic balanced schedule; evaluation
+    # always uses the configured fixed ``L_cycles`` value.
+    elastic_recurrence_depths: tuple[int, ...] = ()
+    # Retain exactly one intermediate THINK state.  Its supervised objective
+    # is linearly exchanged for final-to-intermediate self-distillation over
+    # ``elastic_ilsd_ramp_steps``.  Both zero weights remove the extra readout.
+    elastic_intermediate_loss_weight: float = 0.0
+    elastic_ilsd_weight: float = 0.0
+    elastic_ilsd_ramp_steps: int = 0
+    elastic_ilsd_temperature: float = 1.0
     # Nonnegative values force one expert for controlled evaluation/oracle
     # sweeps. The default -1 uses normal random/learned routing.
     routed_forced_expert: int = -1
     # A dense two-layer block can retain the additive route embedding from a
     # compacted fixed-expert R²LM without keeping the router or unused experts.
     recurrent_interlayer_bias: bool = False
+    # Deterministic dense routing over loop phase. ``alternating_pairs`` stores
+    # four layers but executes only one two-layer pair per recurrent call:
+    # THINK steps alternate pairs and WRITE uses the first pair. ``cyclic_single``
+    # stores a deeper bank but executes one physical layer per recurrent call,
+    # advancing by recurrent step. ``reversive_pairs`` alternates a two-layer
+    # block's forward and reverse compositions. ``staggered_single_pair``
+    # alternates singleton refinement with the forward pair, and
+    # ``permutative_pairs`` walks overlapping edges of a three-layer bank.
+    # ``forward_reverse_pair`` applies the full two-layer composition and its
+    # layer-order reversal inside each THINK update.
+    # Initializing deeper banks cyclically from a shallower checkpoint gives
+    # loop-time specialization without changing transformer applications when
+    # L_cycles is adjusted accordingly.
+    recurrent_layer_schedule: str = "all"
+    # Evaluation can intentionally use a simpler execution order while
+    # preserving the trained recurrence weights. ``same`` is historical
+    # behavior; ``forward_only`` runs the stored two-layer block as (0, 1) on
+    # every recurrent call. It is useful for testing whether reverse-order
+    # training improves a canonical forward-only inference trajectory.
+    recurrent_layer_inference_schedule: str = "same"
+    # Optional third recurrence axis inside the dense block. Each selected
+    # physical layer is applied consecutively this many times before execution
+    # advances to the next layer. ``last`` repeats only the final active layer
+    # in each scheduled block call, while ``all`` repeats every active layer.
+    # A value of one exactly preserves historical checkpoint behavior and adds
+    # no parameters.
+    recurrent_layer_microcycles: int = 1
+    recurrent_layer_microcycle_scope: str = "all"
+    # Latent exploration in the native scratchpad units. Training and
+    # inference scales are separate so noise-trained dynamics can be evaluated
+    # both cleanly and with matched stochastic rollouts. Noise is injected
+    # immediately before every deep/core recurrence call; zero preserves the
+    # historical path bitwise.
+    training_scratchpad_noise_std: float = 0.0
+    inference_scratchpad_noise_std: float = 0.0
+    # Coherent parameter-space augmentation for the recurrent Transformer.
+    # One RMS-scaled Gaussian draw is sampled per optimizer step and held fixed
+    # across every tied recurrence. Evaluation always clears the perturbation.
+    training_recurrent_weight_noise_relative_std: float = 0.0
+    training_recurrent_weight_noise_seed: int = 0
+    training_recurrent_weight_noise_warmup_steps: int = 0
+    training_recurrent_weight_noise_anneal_start_step: int = 0
+    training_recurrent_weight_noise_anneal_end_step: int = 0
+    # Adversarial--Assistant Recurrence (AAR): a bounded, train-only
+    # gradient-reversed scratchpad perturbation and/or an inference-retained
+    # zero-start low-rank repair residual. The shared dense transformer keeps
+    # its historical layer-call budget.
+    adversarial_assistant_mode: str = "none"
+    adversarial_assistant_rank: int = 64
+    adversarial_assistant_epsilon: float = 0.05
+    adversarial_assistant_grl_weight: float = 0.25
+    adversarial_assistant_attack_probability: float = 0.5
+    adversarial_assistant_warmup_steps: int = 250
+    # Observed-cell innovation assistant.  Unlike a free-form residual, it
+    # reconstructs only embeddings of unmasked query cells and can feed the
+    # resulting masked innovation back through a zero-start adapter.
+    observed_innovation_assistant: bool = False
+    observed_innovation_rank: int = 64
+    observed_innovation_aux_weight: float = 0.01
+    observed_innovation_feedback: bool = True
     # Mixture of Looped Experts (MoLE-DRM / RouteLoop-DRM).  This is distinct
     # from whole-block R²LM: grid cells route through sparse FFN deltas while
     # attention and the pretrained dense FFN remain shared.
@@ -177,6 +286,56 @@ class RecursiveReasoningConfig(BaseModel):
     route_loop_iter_norm: bool = True
     route_loop_router_balance_weight: float = 0.01
     route_loop_router_z_weight: float = 0.001
+    # Post-block routed loop controllers.  Unlike RouteLoop's token-local FFN
+    # deltas, these controllers make an explicit option/depth decision after
+    # every recurrent block call and can execute several learned microsteps.
+    routed_loop_controller_mode: str = "none"
+    routed_loop_controller_num_options: int = 4
+    routed_loop_controller_rank: int = 128
+    routed_loop_controller_microsteps: int = 2
+    routed_loop_controller_option_dwell: int = 2
+    routed_loop_controller_temperature: float = 1.0
+    routed_loop_controller_budget_target: float = 0.67
+    routed_loop_controller_balance_weight: float = 0.01
+    routed_loop_controller_z_weight: float = 0.001
+    routed_loop_controller_budget_weight: float = 0.01
+    routed_loop_controller_policy_loss_weight: float = 0.0
+    routed_loop_controller_value_loss_weight: float = 0.0
+    routed_loop_controller_entropy_loss_weight: float = 0.0
+    routed_loop_controller_stochastic_policy: bool = False
+    routed_loop_controller_clock_film: bool = False
+    # Nonnegative values force one option at every controller site for
+    # counterfactual evaluation. The default -1 uses learned routing.
+    routed_loop_controller_forced_route: int = -1
+    # Attention Residuals over effective depth (the unrolled recurrent calls).
+    # A zero key dimension uses full-width normalized keys; positive dimensions
+    # use the projected low-rank variant while retaining full-width values.
+    loop_attention_residual: bool = False
+    loop_attention_key_dim: int = 0
+    loop_attention_conditioned: bool = False
+    loop_attention_history_scope: str = "full"
+    # Zero keeps all calls in this core forward; positive values bound prior
+    # raw updates while always retaining the embedding anchor/current update.
+    loop_attention_max_history: int = 0
+    # Precision-weighted internal prediction errors can correct each latent
+    # before its recurrent block and optionally condition the routed controller.
+    predictive_coding_residual: bool = False
+    predictive_coding_rank: int = 64
+    predictive_coding_aux_weight: float = 0.0
+    predictive_coding_error_context: bool = False
+    # Additive dense priors. They neither skip nor replace the shared
+    # transformer. ``dense_source_fusion_mode`` isolates whether preserving
+    # pre-sum role identity helps beyond a parameter-matched summed adapter.
+    dense_edit_logit_prior: bool = False
+    dense_edit_logit_prior_mode: str = "support_with_copy_fallback"
+    dense_source_fusion_mode: str = "none"
+    dense_source_fusion_rank: int = 32
+    # A zero-gated signed residual over fixed local neighbor contrast. The
+    # dense transformer and every recurrent call remain unchanged.
+    dense_local_contrast_mode: str = "none"
+    # Preserve immutable input canvas categories at the output without copying
+    # the input colors themselves.
+    dense_input_shape_prior_mode: str = "none"
 
     @property
     def warmup_cycles(self) -> int:
@@ -187,6 +346,35 @@ class RecursiveReasoningConfig(BaseModel):
     def grad_cycles(self) -> int:
         """Number of recurrences executed inside the gradient window."""
         return self.L_cycles
+
+
+def elastic_recurrence_depth_for_step(
+    depths: tuple[int, ...] | list[int],
+    optimizer_step: int,
+) -> int:
+    """Select one cycle count with an exact-resume balanced round robin."""
+    if optimizer_step <= 0:
+        raise ValueError("elastic recurrence optimizer step must be positive")
+    if not depths:
+        raise ValueError("elastic recurrence schedule requires at least one depth")
+    return int(depths[(optimizer_step - 1) % len(depths)])
+
+
+def elastic_intermediate_cycle_for_step(
+    *,
+    selected_depth: int,
+    optimizer_step: int,
+    schedule_length: int,
+) -> int:
+    """Balance the one retained student across visits of each depth arm."""
+    if selected_depth <= 0:
+        raise ValueError("selected elastic recurrence depth must be positive")
+    if optimizer_step <= 0:
+        raise ValueError("elastic recurrence optimizer step must be positive")
+    if schedule_length <= 0:
+        raise ValueError("elastic recurrence schedule length must be positive")
+    depth_occurrence = (optimizer_step - 1) // schedule_length
+    return depth_occurrence % selected_depth + 1
 
 class Layer(nn.Module):
     def __init__(
@@ -213,7 +401,20 @@ class Layer(nn.Module):
                 head_dim=config.hidden_size // config.num_heads,
                 num_heads=config.num_heads,
                 num_key_value_heads=config.num_heads,
-                causal=False
+                causal=False,
+                grid_rope_residual=config.dense_grid_rope_residual,
+                grid_rope_fixed_mix=(
+                    config.dense_grid_rope_fixed_mix
+                    if config.dense_grid_rope_fixed_mix >= 0
+                    else None
+                ),
+                grid_rope_fixed_mode=config.dense_grid_rope_fixed_mode,
+                grid_rope_fixed_amplitude_power=(
+                    config.dense_grid_rope_fixed_amplitude_power
+                ),
+                grid_tokens=config.seq_len,
+                prefix_tokens=config.puzzle_emb_len,
+                rope_theta=config.rope_theta,
             )
         if config.route_loop_num_experts > 0:
             if config.spatial_mlp:
@@ -276,6 +477,27 @@ class Layer(nn.Module):
         hidden_states = rms_norm(hidden_states + out, variance_epsilon=self.norm_eps)
         return hidden_states
 
+def _training_weight_noise_scale(
+    config: RecursiveReasoningConfig,
+    train_step: int,
+) -> float:
+    """Warm up, hold, then cosine-anneal recurrent weight noise to zero."""
+    base = float(config.training_recurrent_weight_noise_relative_std)
+    if base == 0:
+        return 0.0
+    warmup = int(config.training_recurrent_weight_noise_warmup_steps)
+    if warmup > 0 and train_step < warmup:
+        return base * max(train_step, 0) / warmup
+    start = int(config.training_recurrent_weight_noise_anneal_start_step)
+    end = int(config.training_recurrent_weight_noise_anneal_end_step)
+    if end > start and train_step > start:
+        if train_step >= end:
+            return 0.0
+        progress = (train_step - start) / (end - start)
+        return base * 0.5 * (1.0 + math.cos(math.pi * progress))
+    return base
+
+
 class RecurrentBlock(nn.Module):
     """Stack of layers that is applied repeatedly during recurrence."""
     def __init__(
@@ -284,25 +506,189 @@ class RecurrentBlock(nn.Module):
         *,
         hidden_size: int,
         interlayer_bias: bool = False,
+        layer_schedule: str = "all",
+        inference_schedule: str = "same",
+        layer_microcycles: int = 1,
+        layer_microcycle_scope: str = "all",
     ):
         super().__init__()
+        if layer_schedule not in {
+            "all",
+            "alternating_pairs",
+            "cyclic_single",
+            "reversive_pairs",
+            "staggered_single_pair",
+            "permutative_pairs",
+            "forward_reverse_pair",
+        }:
+            raise ValueError(
+                "unsupported recurrent layer schedule"
+            )
+        if layer_schedule == "alternating_pairs" and len(layers) != 4:
+            raise ValueError(
+                "alternating_pairs requires exactly four stored layers"
+            )
+        if layer_schedule == "alternating_pairs" and interlayer_bias:
+            raise ValueError(
+                "alternating_pairs is incompatible with interlayer_bias"
+            )
+        if layer_schedule in {
+            "reversive_pairs",
+            "staggered_single_pair",
+            "forward_reverse_pair",
+        } and len(layers) != 2:
+            raise ValueError(
+                f"{layer_schedule} requires exactly two stored layers"
+            )
+        if layer_schedule == "permutative_pairs" and len(layers) != 3:
+            raise ValueError(
+                "permutative_pairs requires exactly three stored layers"
+            )
+        if layer_schedule != "all" and interlayer_bias:
+            raise ValueError(
+                "scheduled dense recurrence is incompatible with "
+                "interlayer_bias"
+            )
+        if layer_microcycles <= 0:
+            raise ValueError("layer_microcycles must be positive")
+        if inference_schedule not in {"same", "forward_only"}:
+            raise ValueError(
+                "inference_schedule must be 'same' or 'forward_only'"
+            )
+        if (
+            inference_schedule == "forward_only"
+            and layer_schedule not in {
+                "reversive_pairs",
+                "forward_reverse_pair",
+            }
+        ):
+            raise ValueError(
+                "forward_only inference is supported only by two-layer "
+                "reverse schedules"
+            )
+        if layer_microcycle_scope not in {"all", "last"}:
+            raise ValueError(
+                "layer_microcycle_scope must be 'all' or 'last'"
+            )
         self.layers = torch.nn.ModuleList(layers)
+        self.layer_schedule = layer_schedule
+        self.inference_schedule = inference_schedule
+        self.layer_microcycles = layer_microcycles
+        self.layer_microcycle_scope = layer_microcycle_scope
         self.interlayer_bias = (
             nn.Parameter(torch.zeros(len(layers) - 1, hidden_size))
             if interlayer_bias and len(layers) > 1
             else None
         )
 
+    def set_training_weight_noise(
+        self,
+        *,
+        relative_std: float,
+        seed: int,
+    ) -> None:
+        """Configure coherent noise on recurrent attention/MLP matrices."""
+        modulus = (1 << 63) - 1
+        linear_index = 0
+        for module in self.modules():
+            if not isinstance(module, CastedLinear):
+                continue
+            module.set_training_weight_noise(
+                relative_std=relative_std,
+                seed=(seed + 0x9E3779B1 * linear_index) % modulus,
+            )
+            linear_index += 1
     def forward(
-        self, hidden_states: torch.Tensor, input_injection: torch.Tensor, **kwargs
+        self,
+        hidden_states: torch.Tensor,
+        input_injection: torch.Tensor,
+        *,
+        recurrent_step: int = 0,
+        write_mode: bool = False,
+        **kwargs,
     ) -> torch.Tensor:
         hidden_states = hidden_states + input_injection
-        for layer_index, layer in enumerate(self.layers):
+        if (
+            not self.training
+            and self.inference_schedule == "forward_only"
+        ):
+            # This is deliberately a runtime policy rather than a new layer
+            # bank: a reversive-trained checkpoint can be evaluated forward
+            # only with exactly the same weights and recurrent-call budget.
+            active_layer_indices = (0, 1)
+        elif self.layer_schedule == "alternating_pairs":
+            pair_index = 0 if write_mode else recurrent_step % 2
+            layer_offset = pair_index * 2
+            active_layer_indices = (layer_offset, layer_offset + 1)
+        elif self.layer_schedule == "cyclic_single":
+            layer_offset = recurrent_step % len(self.layers)
+            active_layer_indices = (layer_offset,)
+        elif self.layer_schedule == "reversive_pairs":
+            active_layer_indices = (
+                (0, 1)
+                if write_mode or recurrent_step % 2 == 0
+                else (1, 0)
+            )
+        elif self.layer_schedule == "forward_reverse_pair":
+            # A literal forward pass followed by its layer-order reversal is
+            # one recurrent THINK update. WRITE retains the canonical forward
+            # composition so decoded state has the usual direction.
+            active_layer_indices = (
+                (0, 1)
+                if write_mode
+                else (0, 1, 1, 0)
+            )
+        elif self.layer_schedule == "staggered_single_pair":
+            staggered_indices = (
+                (0,),
+                (0, 1),
+                (1,),
+                (0,),
+                (0, 1),
+                (1,),
+            )
+            active_layer_indices = (
+                (0, 1)
+                if write_mode
+                else staggered_indices[
+                    recurrent_step % len(staggered_indices)
+                ]
+            )
+        elif self.layer_schedule == "permutative_pairs":
+            permutative_indices = (
+                (0, 1),
+                (1, 2),
+                (0, 2),
+                (1, 2),
+            )
+            active_layer_indices = (
+                (0, 1)
+                if write_mode
+                else permutative_indices[
+                    recurrent_step % len(permutative_indices)
+                ]
+            )
+        else:
+            active_layer_indices = tuple(range(len(self.layers)))
+        for local_layer_index, layer_index in enumerate(active_layer_indices):
+            layer = self.layers[layer_index]
             if self.interlayer_bias is not None and layer_index > 0:
                 hidden_states = hidden_states + self.interlayer_bias[
                     layer_index - 1
                 ].to(hidden_states.dtype).view(1, 1, -1)
-            hidden_states = layer(hidden_states=hidden_states, **kwargs)
+            microcycles = (
+                self.layer_microcycles
+                if (
+                    self.layer_microcycle_scope == "all"
+                    or local_layer_index == len(active_layer_indices) - 1
+                )
+                else 1
+            )
+            for _microcycle in range(microcycles):
+                hidden_states = layer(
+                    hidden_states=hidden_states,
+                    **kwargs,
+                )
         return hidden_states
 
 
@@ -765,12 +1151,28 @@ class RecursiveReasoningCore(nn.Module):
     def __init__(self, config: RecursiveReasoningConfig) -> None:
         super().__init__()
         self.config = config
-        if (
-            self.config.route_loop_num_experts > 0
-            and self.config.routed_num_experts > 0
-        ):
+        controller_modes = {
+            "none",
+            "option_critic",
+            "adaptive_depth",
+            "branching",
+        }
+        if self.config.routed_loop_controller_mode not in controller_modes:
             raise ValueError(
-                "RouteLoop token routing and R²LM block routing are mutually exclusive"
+                "routed_loop_controller_mode must be 'none', 'option_critic', "
+                "'adaptive_depth', or 'branching'"
+            )
+        active_routing_families = sum(
+            (
+                self.config.routed_num_experts > 0,
+                self.config.route_loop_num_experts > 0,
+                self.config.routed_loop_controller_mode != "none",
+            )
+        )
+        if active_routing_families > 1:
+            raise ValueError(
+                "R²LM block routing, RouteLoop token routing, and the routed "
+                "loop controller are mutually exclusive"
             )
         if self.config.route_loop_num_experts < 0:
             raise ValueError("route_loop_num_experts must be nonnegative")
@@ -784,6 +1186,402 @@ class RecursiveReasoningCore(nn.Module):
             )
         if self.config.route_loop_router_z_weight < 0:
             raise ValueError("route_loop_router_z_weight must be nonnegative")
+        if self.config.routed_loop_controller_num_options < 2:
+            raise ValueError(
+                "routed_loop_controller_num_options must be at least two"
+            )
+        for field_name in (
+            "routed_loop_controller_rank",
+            "routed_loop_controller_microsteps",
+            "routed_loop_controller_option_dwell",
+        ):
+            if getattr(self.config, field_name) <= 0:
+                raise ValueError(f"{field_name} must be positive")
+        if self.config.routed_loop_controller_temperature <= 0:
+            raise ValueError(
+                "routed_loop_controller_temperature must be positive"
+            )
+        if not 0 < self.config.routed_loop_controller_budget_target <= 1:
+            raise ValueError(
+                "routed_loop_controller_budget_target must be in (0, 1]"
+            )
+        for field_name in (
+            "routed_loop_controller_balance_weight",
+            "routed_loop_controller_z_weight",
+            "routed_loop_controller_budget_weight",
+            "routed_loop_controller_policy_loss_weight",
+            "routed_loop_controller_value_loss_weight",
+            "routed_loop_controller_entropy_loss_weight",
+        ):
+            if getattr(self.config, field_name) < 0:
+                raise ValueError(f"{field_name} must be nonnegative")
+        if (
+            self.config.routed_loop_controller_policy_loss_weight > 0
+            and not self.config.routed_loop_controller_stochastic_policy
+        ):
+            raise ValueError(
+                "routed loop controller policy loss requires sampled "
+                "categorical actions"
+            )
+        if (
+            self.config.routed_loop_controller_stochastic_policy
+            and self.config.routed_loop_controller_mode == "none"
+        ):
+            raise ValueError(
+                "routed loop stochastic policy requires an active controller"
+            )
+        if (
+            self.config.routed_loop_controller_clock_film
+            and self.config.routed_loop_controller_mode == "none"
+        ):
+            raise ValueError(
+                "routed loop clock FiLM requires an active controller"
+            )
+        if self.config.routed_loop_controller_forced_route < -1:
+            raise ValueError(
+                "routed_loop_controller_forced_route must be -1 or an "
+                "option index"
+            )
+        if (
+            self.config.routed_loop_controller_forced_route
+            >= self.config.routed_loop_controller_num_options
+        ):
+            raise ValueError(
+                "routed_loop_controller_forced_route is outside the option "
+                "bank"
+            )
+        if (
+            self.config.routed_loop_controller_mode == "none"
+            and self.config.routed_loop_controller_forced_route != -1
+        ):
+            raise ValueError(
+                "routed_loop_controller_forced_route requires an active "
+                "controller"
+            )
+        if (
+            self.config.routed_loop_controller_forced_route >= 0
+            and self.config.routed_loop_controller_policy_loss_weight > 0
+        ):
+            raise ValueError(
+                "forced controller routes cannot train a sampled policy loss"
+            )
+        if self.config.loop_attention_key_dim < 0:
+            raise ValueError("loop_attention_key_dim must be nonnegative")
+        if self.config.loop_attention_key_dim > self.config.hidden_size:
+            raise ValueError(
+                "loop_attention_key_dim cannot exceed hidden_size"
+            )
+        if self.config.loop_attention_history_scope not in {"full", "mode"}:
+            raise ValueError(
+                "loop_attention_history_scope must be 'full' or 'mode'"
+            )
+        if self.config.loop_attention_max_history < 0:
+            raise ValueError(
+                "loop_attention_max_history must be nonnegative"
+            )
+        if (
+            self.config.loop_attention_conditioned
+            and not self.config.loop_attention_residual
+        ):
+            raise ValueError(
+                "conditioned loop attention requires loop attention residuals"
+            )
+        if self.config.predictive_coding_rank <= 0:
+            raise ValueError("predictive_coding_rank must be positive")
+        if self.config.predictive_coding_aux_weight < 0:
+            raise ValueError(
+                "predictive_coding_aux_weight must be nonnegative"
+            )
+        if (
+            self.config.predictive_coding_error_context
+            and not self.config.predictive_coding_residual
+        ):
+            raise ValueError(
+                "predictive error context requires predictive coding"
+            )
+        if self.config.dense_source_fusion_mode not in {
+            "none",
+            "role_separated",
+            "summed_state",
+        }:
+            raise ValueError(
+                "dense_source_fusion_mode must be 'none', "
+                "'role_separated', or 'summed_state'"
+            )
+        if self.config.dense_source_fusion_rank <= 0:
+            raise ValueError("dense_source_fusion_rank must be positive")
+        if self.config.dense_local_contrast_mode not in {
+            "none",
+            "grid",
+            "permuted_grid",
+            "flat_1d",
+        }:
+            raise ValueError(
+                "dense_local_contrast_mode must be 'none', 'grid', "
+                "'permuted_grid', or 'flat_1d'"
+            )
+        if self.config.dense_input_shape_prior_mode not in {
+            "none",
+            "full",
+            "eos_only",
+            "interior_only",
+        }:
+            raise ValueError(
+                "dense_input_shape_prior_mode must be 'none', 'full', "
+                "'eos_only', or 'interior_only'"
+            )
+        if self.config.recurrent_layer_schedule not in {
+            "all",
+            "alternating_pairs",
+            "cyclic_single",
+            "reversive_pairs",
+            "staggered_single_pair",
+            "permutative_pairs",
+            "forward_reverse_pair",
+        }:
+            raise ValueError(
+                "unsupported recurrent_layer_schedule"
+            )
+        if self.config.recurrent_layer_inference_schedule not in {
+            "same",
+            "forward_only",
+        }:
+            raise ValueError(
+                "recurrent_layer_inference_schedule must be 'same' or "
+                "'forward_only'"
+            )
+        if (
+            self.config.recurrent_layer_inference_schedule == "forward_only"
+            and self.config.recurrent_layer_schedule not in {
+                "reversive_pairs",
+                "forward_reverse_pair",
+            }
+        ):
+            raise ValueError(
+                "forward_only recurrent-layer inference requires a two-layer "
+                "reverse schedule"
+            )
+        for name in (
+            "training_scratchpad_noise_std",
+            "inference_scratchpad_noise_std",
+            "training_recurrent_weight_noise_relative_std",
+        ):
+            value = getattr(self.config, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative")
+        if self.config.training_recurrent_weight_noise_seed < 0:
+            raise ValueError(
+                "training_recurrent_weight_noise_seed must be nonnegative"
+            )
+        for name in (
+            "training_recurrent_weight_noise_warmup_steps",
+            "training_recurrent_weight_noise_anneal_start_step",
+            "training_recurrent_weight_noise_anneal_end_step",
+        ):
+            if getattr(self.config, name) < 0:
+                raise ValueError(f"{name} must be nonnegative")
+        if (
+            self.config.training_recurrent_weight_noise_anneal_end_step
+            and self.config.training_recurrent_weight_noise_anneal_end_step
+            <= self.config.training_recurrent_weight_noise_anneal_start_step
+        ):
+            raise ValueError(
+                "weight-noise anneal end must exceed its start"
+            )
+        if self.config.adversarial_assistant_mode not in {
+            "none",
+            "assistant_only",
+            "attack_only",
+            "aar",
+        }:
+            raise ValueError(
+                "adversarial_assistant_mode must be 'none', "
+                "'assistant_only', 'attack_only', or 'aar'"
+            )
+        if self.config.adversarial_assistant_rank <= 0:
+            raise ValueError("adversarial_assistant_rank must be positive")
+        for name in (
+            "adversarial_assistant_epsilon",
+            "adversarial_assistant_grl_weight",
+        ):
+            value = getattr(self.config, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative")
+        if not 0 <= self.config.adversarial_assistant_attack_probability <= 1:
+            raise ValueError(
+                "adversarial_assistant_attack_probability must be in [0, 1]"
+            )
+        if self.config.adversarial_assistant_warmup_steps < 0:
+            raise ValueError(
+                "adversarial_assistant_warmup_steps must be nonnegative"
+            )
+        if self.config.observed_innovation_rank <= 0:
+            raise ValueError("observed_innovation_rank must be positive")
+        if (
+            not math.isfinite(self.config.observed_innovation_aux_weight)
+            or self.config.observed_innovation_aux_weight < 0
+        ):
+            raise ValueError(
+                "observed_innovation_aux_weight must be finite and nonnegative"
+            )
+        if (
+            self.config.adversarial_assistant_mode != "none"
+            and (
+                self.config.routed_num_experts > 0
+                or self.config.route_loop_num_experts > 0
+                or self.config.routed_loop_controller_mode != "none"
+            )
+        ):
+            raise ValueError(
+                "adversarial-assistant recurrence requires the dense "
+                "non-routed recurrent block"
+            )
+        if (
+            self.config.routed_num_experts > 0
+            and self.config.recurrent_layer_schedule != "all"
+        ):
+            raise ValueError(
+                "scheduled dense recurrence is incompatible with routed layers"
+            )
+        if self.config.recurrent_layer_microcycles <= 0:
+            raise ValueError(
+                "recurrent_layer_microcycles must be positive"
+            )
+        if self.config.recurrent_layer_microcycle_scope not in {
+            "all",
+            "last",
+        }:
+            raise ValueError(
+                "recurrent_layer_microcycle_scope must be 'all' or 'last'"
+            )
+        if (
+            self.config.routed_num_experts > 0
+            and self.config.recurrent_layer_microcycles != 1
+        ):
+            raise ValueError(
+                "per-layer microcycles are supported only by dense blocks"
+            )
+        if (
+            self.config.recurrent_layer_schedule == "alternating_pairs"
+            and self.config.L_layers != 4
+        ):
+            raise ValueError(
+                "alternating_pairs requires L_layers=4"
+            )
+        if (
+            self.config.recurrent_layer_schedule == "cyclic_single"
+            and self.config.L_layers < 2
+        ):
+            raise ValueError(
+                "cyclic_single requires at least two stored layers"
+            )
+        if (
+            self.config.recurrent_layer_schedule in {
+                "reversive_pairs",
+                "staggered_single_pair",
+                "forward_reverse_pair",
+            }
+            and self.config.L_layers != 2
+        ):
+            raise ValueError(
+                f"{self.config.recurrent_layer_schedule} requires L_layers=2"
+            )
+        if (
+            self.config.recurrent_layer_schedule == "permutative_pairs"
+            and self.config.L_layers != 3
+        ):
+            raise ValueError(
+                "permutative_pairs requires L_layers=3"
+            )
+        if (
+            self.config.recurrent_layer_schedule != "all"
+            and self.config.recurrent_interlayer_bias
+        ):
+            raise ValueError(
+                "scheduled dense recurrence is incompatible with recurrent "
+                "interlayer bias"
+            )
+        if self.config.dense_edit_logit_prior and not self.config.support_context:
+            raise ValueError(
+                "dense edit-logit prior requires support_context"
+            )
+        if self.config.dense_edit_logit_prior_mode not in {
+            "support_with_copy_fallback",
+            "observed_only_neutral",
+            "identity_copy_only",
+        }:
+            raise ValueError(
+                "dense_edit_logit_prior_mode must be "
+                "'support_with_copy_fallback', "
+                "'observed_only_neutral', or 'identity_copy_only'"
+            )
+        if (
+            self.config.dense_edit_logit_prior_mode
+            != "support_with_copy_fallback"
+            and not self.config.dense_edit_logit_prior
+        ):
+            raise ValueError(
+                "a non-default dense_edit_logit_prior_mode requires "
+                "dense_edit_logit_prior"
+            )
+        if (
+            (
+                self.config.dense_grid_rope_residual
+                or self.config.dense_grid_rope_fixed_mix >= 0
+            )
+            and self.config.pos_encodings != "rope"
+        ):
+            raise ValueError(
+                "dense grid RoPE residual requires rope position encodings"
+            )
+        if (
+            self.config.dense_grid_rope_fixed_mix != -1.0
+            and not 0.0 <= self.config.dense_grid_rope_fixed_mix <= 1.0
+        ):
+            raise ValueError(
+                "dense_grid_rope_fixed_mix must be -1 or between zero and one"
+            )
+        if self.config.dense_grid_rope_fixed_mode not in {
+            "raw",
+            "unit",
+            "amplitude_1d",
+        }:
+            raise ValueError(
+                "dense_grid_rope_fixed_mode must be 'raw', 'unit', or "
+                "'amplitude_1d'"
+            )
+        if (
+            self.config.dense_grid_rope_fixed_mix < 0
+            and self.config.dense_grid_rope_fixed_mode != "raw"
+        ):
+            raise ValueError(
+                "non-raw dense_grid_rope_fixed_mode requires a fixed mix"
+            )
+        if (
+            not math.isfinite(
+                self.config.dense_grid_rope_fixed_amplitude_power
+            )
+            or self.config.dense_grid_rope_fixed_amplitude_power < 0
+        ):
+            raise ValueError(
+                "dense_grid_rope_fixed_amplitude_power must be finite and "
+                "nonnegative"
+            )
+        if (
+            self.config.dense_grid_rope_fixed_mode != "amplitude_1d"
+            and self.config.dense_grid_rope_fixed_amplitude_power != 1.0
+        ):
+            raise ValueError(
+                "a non-default dense_grid_rope_fixed_amplitude_power requires "
+                "amplitude_1d mode"
+            )
+        if (
+            self.config.dense_grid_rope_residual
+            and self.config.dense_grid_rope_fixed_mix >= 0
+        ):
+            raise ValueError(
+                "learned and fixed dense grid RoPE are mutually exclusive"
+            )
         if self.config.routed_training_strategy not in {
             "random",
             "learned",
@@ -854,6 +1652,37 @@ class RecursiveReasoningCore(nn.Module):
             )
         if self.config.routed_intermediate_loss_weight < 0:
             raise ValueError("routed_intermediate_loss_weight must be nonnegative")
+        elastic_depths = tuple(self.config.elastic_recurrence_depths)
+        if any(depth <= 0 for depth in elastic_depths):
+            raise ValueError("elastic_recurrence_depths must contain positive values")
+        if len(set(elastic_depths)) != len(elastic_depths):
+            raise ValueError("elastic_recurrence_depths must not contain duplicates")
+        for field_name in (
+            "elastic_intermediate_loss_weight",
+            "elastic_ilsd_weight",
+        ):
+            value = float(getattr(self.config, field_name))
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{field_name} must be finite and nonnegative")
+        if self.config.elastic_ilsd_ramp_steps < 0:
+            raise ValueError("elastic_ilsd_ramp_steps must be nonnegative")
+        if (
+            not math.isfinite(self.config.elastic_ilsd_temperature)
+            or self.config.elastic_ilsd_temperature <= 0
+        ):
+            raise ValueError("elastic_ilsd_temperature must be finite and positive")
+        elastic_training = bool(elastic_depths) or (
+            self.config.elastic_intermediate_loss_weight > 0
+            or self.config.elastic_ilsd_weight > 0
+        )
+        if elastic_training and active_routing_families:
+            raise ValueError(
+                "elastic recurrence and ILSD require the dense non-routed core"
+            )
+        if elastic_training and self.config.routed_intermediate_loss_weight > 0:
+            raise ValueError(
+                "elastic and routed intermediate objectives are mutually exclusive"
+            )
         if self.config.routed_forced_expert < -1:
             raise ValueError("routed_forced_expert must be -1 or nonnegative")
         configured_route_count = self.config.routed_num_experts
@@ -1038,6 +1867,32 @@ class RecursiveReasoningCore(nn.Module):
                 ],
                 hidden_size=self.config.hidden_size,
                 interlayer_bias=self.config.recurrent_interlayer_bias,
+                layer_schedule=self.config.recurrent_layer_schedule,
+                inference_schedule=(
+                    self.config.recurrent_layer_inference_schedule
+                ),
+                layer_microcycles=self.config.recurrent_layer_microcycles,
+                layer_microcycle_scope=(
+                    self.config.recurrent_layer_microcycle_scope
+                ),
+            )
+        if self.config.routed_loop_controller_mode != "none":
+            self.routed_loop_controller = RoutedLoopController(
+                hidden_size=self.config.hidden_size,
+                grid_tokens=self.config.seq_len,
+                prefix_tokens=self.puzzle_emb_len,
+                mode=self.config.routed_loop_controller_mode,
+                num_options=self.config.routed_loop_controller_num_options,
+                rank=self.config.routed_loop_controller_rank,
+                microsteps=self.config.routed_loop_controller_microsteps,
+                option_dwell=self.config.routed_loop_controller_option_dwell,
+                temperature=self.config.routed_loop_controller_temperature,
+                budget_target=self.config.routed_loop_controller_budget_target,
+                balance_weight=self.config.routed_loop_controller_balance_weight,
+                z_weight=self.config.routed_loop_controller_z_weight,
+                budget_weight=self.config.routed_loop_controller_budget_weight,
+                clock_film=self.config.routed_loop_controller_clock_film,
+                norm_eps=self.config.rms_norm_eps,
             )
         if self.config.recurrent_conditioning:
             self.recurrent_conditioning = RecurrentConditioning(
@@ -1057,6 +1912,105 @@ class RecursiveReasoningCore(nn.Module):
         with torch.no_grad():
             self.q_head.weight.zero_()
             self.q_head.bias.fill_(-5)  # type: ignore
+
+        # Instantiate optional continuation modules only after every base-model
+        # tensor, and restore the active CPU/device RNG afterward.  This keeps
+        # both source-model initialization and downstream stochastic data
+        # augmentation identical across source-matched experiment arms.
+        total_loop_calls = self.config.H_cycles * (
+            self.config.grad_cycles + 1
+        )
+        if (
+            self.config.loop_attention_residual
+            or self.config.predictive_coding_residual
+            or self.config.dense_edit_logit_prior
+            or self.config.dense_source_fusion_mode != "none"
+            or self.config.dense_local_contrast_mode != "none"
+            or self.config.dense_input_shape_prior_mode != "none"
+            or self.config.adversarial_assistant_mode != "none"
+            or self.config.observed_innovation_assistant
+        ):
+            module_device = self.decode_init.device
+            rng_devices: list[int] = []
+            if module_device.type == "cuda":
+                rng_devices.append(
+                    torch.cuda.current_device()
+                    if module_device.index is None
+                    else module_device.index
+                )
+            with torch.random.fork_rng(devices=rng_devices):
+                if self.config.loop_attention_residual:
+                    self.loop_attention_residual = LoopAttentionResidual(
+                        hidden_size=self.config.hidden_size,
+                        prefix_tokens=self.puzzle_emb_len,
+                        total_loop_calls=total_loop_calls,
+                        query_slots=self.config.grad_cycles + 1,
+                        key_dim=self.config.loop_attention_key_dim,
+                        conditioned=self.config.loop_attention_conditioned,
+                        history_scope=self.config.loop_attention_history_scope,
+                        max_history=self.config.loop_attention_max_history,
+                        norm_eps=self.config.rms_norm_eps,
+                    )
+                if self.config.predictive_coding_residual:
+                    self.predictive_coding_residual = PredictiveCodingResidual(
+                        hidden_size=self.config.hidden_size,
+                        grid_tokens=self.config.seq_len,
+                        prefix_tokens=self.puzzle_emb_len,
+                        rank=self.config.predictive_coding_rank,
+                        error_context=self.config.predictive_coding_error_context,
+                        norm_eps=self.config.rms_norm_eps,
+                    )
+                if self.config.dense_edit_logit_prior:
+                    self.support_edit_logit_prior = SupportEditLogitPrior(
+                        hidden_size=self.config.hidden_size,
+                        vocab_size=self.config.vocab_size,
+                        mask_token_id=self.config.mask_token_id,
+                        mode=self.config.dense_edit_logit_prior_mode,
+                    )
+                if self.config.dense_source_fusion_mode != "none":
+                    self.dense_source_fusion = RoleSeparatedDenseFusion(
+                        hidden_size=self.config.hidden_size,
+                        rank=self.config.dense_source_fusion_rank,
+                        mode=self.config.dense_source_fusion_mode,
+                        norm_eps=self.config.rms_norm_eps,
+                    )
+                if self.config.dense_local_contrast_mode != "none":
+                    self.dense_local_contrast = DenseLocalContrastResidual(
+                        hidden_size=self.config.hidden_size,
+                        grid_tokens=self.config.seq_len,
+                        prefix_tokens=self.puzzle_emb_len,
+                        mode=self.config.dense_local_contrast_mode,
+                        norm_eps=self.config.rms_norm_eps,
+                    )
+                if self.config.dense_input_shape_prior_mode != "none":
+                    self.dense_input_shape_prior = DenseInputShapeLogitPrior(
+                        hidden_size=self.config.hidden_size,
+                        vocab_size=self.config.vocab_size,
+                        mask_token_id=self.config.mask_token_id,
+                        mode=self.config.dense_input_shape_prior_mode,
+                    )
+                if self.config.adversarial_assistant_mode != "none":
+                    self.adversarial_assistant = AdversarialAssistantRecurrence(
+                        hidden_size=self.config.hidden_size,
+                        prefix_tokens=self.puzzle_emb_len,
+                        rank=self.config.adversarial_assistant_rank,
+                        mode=self.config.adversarial_assistant_mode,
+                        norm_eps=self.config.rms_norm_eps,
+                    )
+                if self.config.observed_innovation_assistant:
+                    self.observed_innovation_assistant = (
+                        ObservedCellInnovationAssistant(
+                            hidden_size=self.config.hidden_size,
+                            rank=self.config.observed_innovation_rank,
+                            reconstruction_weight=(
+                                self.config.observed_innovation_aux_weight
+                            ),
+                            feedback_enabled=(
+                                self.config.observed_innovation_feedback
+                            ),
+                            norm_eps=self.config.rms_norm_eps,
+                        )
+                    )
 
     def _token_weights_to_share(self) -> list[nn.Parameter]:
         weights = [
@@ -1857,6 +2811,60 @@ class RecursiveReasoningCore(nn.Module):
 
         return scheduler.add_noise(latent, eps, timesteps)
 
+    def _training_recurrence_schedule(
+        self,
+        batch: Dict[str, torch.Tensor],
+        batch_size: int,
+    ) -> tuple[int, int | None, int | None]:
+        """Resolve train-only elastic depth and the single retained student."""
+        auxiliary_enabled = (
+            self.config.elastic_intermediate_loss_weight > 0
+            or self.config.elastic_ilsd_weight > 0
+        )
+        configured_depths = tuple(self.config.elastic_recurrence_depths)
+        if not self.training or (not configured_depths and not auxiliary_enabled):
+            return self.config.grad_cycles, None, None
+
+        depth_controls = batch.get("elastic_recurrence_depth")
+        step_controls = batch.get("elastic_recurrence_train_step")
+        if depth_controls is None or step_controls is None:
+            raise ValueError(
+                "elastic recurrence training requires depth and train-step controls"
+            )
+        expected_shape = (batch_size,)
+        if depth_controls.shape != expected_shape:
+            raise ValueError(
+                "elastic recurrence depth must have shape (batch_size,)"
+            )
+        if step_controls.shape != expected_shape:
+            raise ValueError(
+                "elastic recurrence train step must have shape (batch_size,)"
+            )
+        selected_depth = int(depth_controls[0].item())
+        optimizer_step = int(step_controls[0].item())
+        if bool((depth_controls != selected_depth).any().item()):
+            raise ValueError("elastic recurrence depth must be batch coherent")
+        if bool((step_controls != optimizer_step).any().item()):
+            raise ValueError("elastic recurrence train step must be batch coherent")
+
+        schedule_depths = configured_depths or (self.config.grad_cycles,)
+        expected_depth = elastic_recurrence_depth_for_step(
+            schedule_depths,
+            optimizer_step,
+        )
+        if selected_depth != expected_depth:
+            raise ValueError(
+                "elastic recurrence depth does not match its optimizer-step schedule"
+            )
+        student_cycle = None
+        if auxiliary_enabled:
+            student_cycle = elastic_intermediate_cycle_for_step(
+                selected_depth=selected_depth,
+                optimizer_step=optimizer_step,
+                schedule_length=len(schedule_depths),
+            )
+        return selected_depth, optimizer_step, student_cycle
+
     def forward(
         self,
         carry: RecurrentState,
@@ -1874,6 +2882,14 @@ class RecursiveReasoningCore(nn.Module):
         )
 
         input_embeddings = self._embed_inputs(batch["inputs"], task_prefix)
+        (
+            grad_cycles,
+            elastic_optimizer_step,
+            elastic_student_cycle,
+        ) = self._training_recurrence_schedule(
+            batch,
+            input_embeddings.shape[0],
+        )
         decode_latent, scratchpad_latent = carry.decode_latent, carry.scratchpad_latent
         routing_outputs = None
         route_indices = None
@@ -1883,8 +2899,138 @@ class RecursiveReasoningCore(nn.Module):
         step_router_logits: list[torch.Tensor] = []
         step_route_indices: list[torch.Tensor] = []
         intermediate_logits: list[torch.Tensor] = []
+        elastic_student_latent: torch.Tensor | None = None
         route_call_index = 0
         route_loop_collector: list[dict[str, torch.Tensor]] = []
+        controller_call_index = 0
+        controller_total_calls = self.config.H_cycles * (grad_cycles + 1)
+        loop_residual_call_index = 0
+        loop_residual_total_calls = controller_total_calls
+        loop_attention_history: list[LoopAttentionSource] = []
+        loop_attention_diagnostics: list[dict[str, torch.Tensor]] = []
+        predictive_coding_diagnostics: list[dict[str, torch.Tensor]] = []
+        predictive_coding_optimization: list[torch.Tensor] = []
+        dense_source_fusion_diagnostics: list[dict[str, torch.Tensor]] = []
+        dense_local_contrast_diagnostics: list[dict[str, torch.Tensor]] = []
+        aar_attack_diagnostics: list[dict[str, torch.Tensor]] = []
+        aar_assistant_diagnostics: list[dict[str, torch.Tensor]] = []
+        observed_innovation_diagnostics: list[dict[str, torch.Tensor]] = []
+        observed_innovation_optimization: list[torch.Tensor] = []
+        effective_prefix_tokens = (
+            input_embeddings.shape[1] - batch["inputs"].shape[1]
+        )
+        if effective_prefix_tokens not in {0, self.puzzle_emb_len}:
+            raise RuntimeError("input embeddings have an unexpected prefix length")
+        observed_query_embeddings = input_embeddings[:, effective_prefix_tokens:]
+        # ARC colors occupy [2, mask_token_id): never reconstruct padding,
+        # EOS, or the deliberately hidden mask token as an observed cell.
+        observed_query_mask = batch["inputs"].ge(2) & batch["inputs"].lt(
+            self.config.mask_token_id
+        )
+        controller_uniforms = batch.get(
+            "routed_loop_controller_uniforms"
+        )
+        if controller_uniforms is not None:
+            expected_uniform_shape = (
+                input_embeddings.shape[0],
+                controller_total_calls,
+                self.config.routed_loop_controller_microsteps,
+                2,
+            )
+            if controller_uniforms.shape != expected_uniform_shape:
+                raise ValueError(
+                    "routed loop controller uniforms must have shape "
+                    f"{expected_uniform_shape}"
+                )
+        if (
+            self.training
+            and self.config.routed_loop_controller_stochastic_policy
+            and controller_uniforms is None
+        ):
+            raise ValueError(
+                "sampled routed loop training requires stateless policy "
+                "uniforms in the batch"
+            )
+        aar_attack_uniforms = batch.get(
+            "adversarial_assistant_attack_uniforms"
+        )
+        aar_train_steps = batch.get("adversarial_assistant_train_step")
+        weight_noise_steps = batch.get(
+            "training_recurrent_weight_noise_step"
+        )
+        configured_weight_noise = float(
+            self.config.training_recurrent_weight_noise_relative_std
+        )
+        if self.training and configured_weight_noise > 0:
+            if weight_noise_steps is None:
+                raise ValueError(
+                    "training recurrent-weight noise requires train-step controls"
+                )
+            if weight_noise_steps.shape != (input_embeddings.shape[0],):
+                raise ValueError(
+                    "training recurrent-weight noise step must have shape "
+                    "(batch_size,)"
+                )
+            train_step = int(weight_noise_steps[0].item())
+            if bool((weight_noise_steps != train_step).any().item()):
+                raise ValueError(
+                    "training recurrent-weight noise step must be batch coherent"
+                )
+            effective_weight_noise = _training_weight_noise_scale(
+                self.config,
+                train_step,
+            )
+            weight_noise_seed = (
+                int(self.config.training_recurrent_weight_noise_seed)
+                + 0x6A09E667 * train_step
+            ) % ((1 << 63) - 1)
+        else:
+            if not self.training and weight_noise_steps is not None:
+                raise ValueError(
+                    "training recurrent-weight noise controls are training-only"
+                )
+            effective_weight_noise = 0.0
+            weight_noise_seed = 0
+        if not hasattr(self.recurrent_block, "set_training_weight_noise"):
+            if effective_weight_noise > 0:
+                raise ValueError(
+                    "training recurrent-weight noise requires a shared dense block"
+                )
+        else:
+            self.recurrent_block.set_training_weight_noise(
+                relative_std=effective_weight_noise,
+                seed=weight_noise_seed,
+            )
+        if (
+            hasattr(self, "adversarial_assistant")
+            and self.adversarial_assistant.has_adversary
+        ):
+            expected_attack_shape = (
+                input_embeddings.shape[0],
+                grad_cycles,
+            )
+            if self.training:
+                if aar_attack_uniforms is None or aar_train_steps is None:
+                    raise ValueError(
+                        "adversarial-assistant attack training requires "
+                        "deterministic uniforms and train-step tensors"
+                    )
+                if aar_attack_uniforms.shape != expected_attack_shape:
+                    raise ValueError(
+                        "adversarial-assistant attack uniforms must have "
+                        f"shape {expected_attack_shape}"
+                    )
+                if aar_train_steps.shape != (input_embeddings.shape[0],):
+                    raise ValueError(
+                        "adversarial-assistant train step must have shape "
+                        "(batch_size,)"
+                    )
+            elif aar_attack_uniforms is not None or aar_train_steps is not None:
+                raise ValueError(
+                    "adversarial-assistant attack controls are training-only"
+                )
+        controller_diagnostics: list[dict[str, torch.Tensor]] = []
+        controller_optimization: list[dict[str, torch.Tensor]] = []
         if task_prefix is None:
             route_loop_task_vector = torch.zeros(
                 input_embeddings.shape[0],
@@ -1946,6 +3092,8 @@ class RecursiveReasoningCore(nn.Module):
             mode: int,
         ) -> torch.Tensor:
             nonlocal route_call_index
+            nonlocal controller_call_index
+            nonlocal loop_residual_call_index
             local_route_indices = route_indices
             local_route_gains = route_gains
             local_route_weights = route_weights
@@ -1974,7 +3122,7 @@ class RecursiveReasoningCore(nn.Module):
                     == "supervised_window_soft_standardized"
                     and route_call_index
                     >= (self.config.H_cycles - 1)
-                    * (self.config.L_cycles + 1)
+                    * (grad_cycles + 1)
                 ):
                     normalized_scores = self._standardized_route_scores(
                         local_router_logits
@@ -2001,33 +3149,293 @@ class RecursiveReasoningCore(nn.Module):
                     outer_timestep=route_loop_outer_timestep,
                     mask_fraction=route_loop_mask_fraction,
                     inner_step=step,
-                    inner_steps=self.config.grad_cycles,
+                    inner_steps=grad_cycles,
                     mode=mode,
                     route_call=route_call_index,
                     collector=route_loop_collector,
                 )
                 route_call_index += 1
-            if local_route_indices is None:
-                return self.recurrent_block(
+            loop_residual_context = None
+            prediction_error_context = None
+            if (
+                hasattr(self, "loop_attention_residual")
+                or hasattr(self, "predictive_coding_residual")
+                or hasattr(self, "dense_source_fusion")
+            ):
+                loop_residual_context = LoopResidualContext(
+                    task_vector=route_loop_task_vector,
+                    outer_timestep=route_loop_outer_timestep,
+                    mask_fraction=route_loop_mask_fraction,
+                    inner_step=step,
+                    inner_steps=grad_cycles,
+                    mode=mode,
+                    loop_call=loop_residual_call_index,
+                    total_loop_calls=loop_residual_total_calls,
+                )
+            if hasattr(self, "predictive_coding_residual"):
+                if loop_residual_context is None:
+                    raise RuntimeError(
+                        "predictive coding is missing loop context"
+                    )
+                (
+                    hidden_states,
+                    prediction_error_context,
+                    predictive_output,
+                ) = self.predictive_coding_residual(
                     hidden_states,
                     input_injection,
+                    context=loop_residual_context,
+                )
+                predictive_coding_diagnostics.append(
+                    {
+                        key: value.detach()
+                        for key, value in predictive_output.items()
+                        if key != "nll_per_example"
+                    }
+                    | {
+                        "nll": predictive_output[
+                            "nll_per_example"
+                        ].detach().mean()
+                    }
+                )
+                if torch.is_grad_enabled():
+                    predictive_coding_optimization.append(
+                        predictive_output["nll_per_example"]
+                    )
+            attention_input_states = hidden_states
+            block_input_injection = input_injection
+            if hasattr(self, "dense_source_fusion"):
+                if loop_residual_context is None:
+                    raise RuntimeError(
+                        "dense source fusion is missing loop context"
+                    )
+                fusion = self.dense_source_fusion(
+                    hidden_states,
+                    input_injection,
+                    input_embeddings,
+                    route_loop_task_vector,
+                    loop_residual_context,
+                )
+                block_input_injection = input_injection + fusion
+                dense_source_fusion_diagnostics.append(
+                    {
+                        "residual_rms": fusion.detach()
+                        .to(torch.float32)
+                        .square()
+                        .mean()
+                        .sqrt(),
+                        "injection_rms_ratio": (
+                            fusion.detach()
+                            .to(torch.float32)
+                            .square()
+                            .mean()
+                            .sqrt()
+                            / input_injection.detach()
+                            .to(torch.float32)
+                            .square()
+                            .mean()
+                            .sqrt()
+                            .clamp_min(1e-8)
+                        ),
+                    }
+                )
+            if (
+                hasattr(self, "adversarial_assistant")
+                and self.adversarial_assistant.has_adversary
+                and self.training
+                and torch.is_grad_enabled()
+                and mode == RecurrentConditioning.THINK_MODE
+            ):
+                if aar_attack_uniforms is None or aar_train_steps is None:
+                    raise RuntimeError(
+                        "validated adversarial-assistant controls vanished"
+                    )
+                train_step = int(aar_train_steps[0].item())
+                if self.config.adversarial_assistant_warmup_steps == 0:
+                    aar_progress = 1.0
+                else:
+                    aar_progress = min(
+                        1.0,
+                        train_step
+                        / self.config.adversarial_assistant_warmup_steps,
+                    )
+                attack_mask = (
+                    aar_attack_uniforms[:, step]
+                    < self.config.adversarial_assistant_attack_probability
+                )
+                hidden_states, aar_attack_output = (
+                    self.adversarial_assistant.apply_adversary(
+                        hidden_states,
+                        attack_mask=attack_mask,
+                        epsilon=(
+                            self.config.adversarial_assistant_epsilon
+                            * aar_progress
+                        ),
+                        grl_weight=(
+                            self.config.adversarial_assistant_grl_weight
+                            * aar_progress
+                        ),
+                        prefix_tokens=effective_prefix_tokens,
+                    )
+                )
+                aar_attack_diagnostics.append(aar_attack_output)
+            if local_route_indices is None:
+                block_output = self.recurrent_block(
+                    hidden_states,
+                    block_input_injection,
+                    recurrent_step=step,
+                    write_mode=mode == RecurrentConditioning.WRITE_MODE,
                     route_loop_context=route_loop_context,
                     **seq_info,
                 )
-            return self.recurrent_block(
-                hidden_states,
-                input_injection,
-                route_indices=local_route_indices,
-                route_gains=local_route_gains,
-                route_weights=local_route_weights,
-                route_partitions=local_route_partitions,
-                **seq_info,
-            )
+            else:
+                block_output = self.recurrent_block(
+                    hidden_states,
+                    block_input_injection,
+                    route_indices=local_route_indices,
+                    route_gains=local_route_gains,
+                    route_weights=local_route_weights,
+                    route_partitions=local_route_partitions,
+                    **seq_info,
+                )
+            if hasattr(self, "adversarial_assistant"):
+                block_output, aar_assistant_output = (
+                    self.adversarial_assistant.apply_assistant(block_output)
+                )
+                aar_assistant_diagnostics.append(aar_assistant_output)
+            if (
+                hasattr(self, "observed_innovation_assistant")
+                and mode == RecurrentConditioning.THINK_MODE
+            ):
+                grid_states = block_output[:, effective_prefix_tokens:]
+                innovation_output = self.observed_innovation_assistant(
+                    grid_states,
+                    observed_query_embeddings,
+                    observed_query_mask,
+                )
+                block_output = torch.cat(
+                    (
+                        block_output[:, :effective_prefix_tokens],
+                        innovation_output.hidden_states,
+                    ),
+                    dim=1,
+                )
+                observed_innovation_diagnostics.append(
+                    innovation_output.diagnostics
+                )
+                if self.training and torch.is_grad_enabled():
+                    observed_innovation_optimization.append(
+                        innovation_output.auxiliary_loss_per_example
+                    )
+            if hasattr(self, "dense_local_contrast"):
+                (
+                    block_output,
+                    local_contrast_output,
+                ) = self.dense_local_contrast(block_output)
+                dense_local_contrast_diagnostics.append(
+                    local_contrast_output
+                )
+            if hasattr(self, "routed_loop_controller"):
+                block_output, controller_output = self.routed_loop_controller(
+                    block_output,
+                    context=RoutedLoopControllerContext(
+                        task_vector=route_loop_task_vector,
+                        outer_timestep=route_loop_outer_timestep,
+                        mask_fraction=route_loop_mask_fraction,
+                        inner_step=step,
+                        inner_steps=grad_cycles,
+                        mode=mode,
+                        route_call=controller_call_index,
+                        total_route_calls=controller_total_calls,
+                        policy_uniforms=(
+                            controller_uniforms[:, controller_call_index]
+                            if controller_uniforms is not None
+                            else None
+                        ),
+                        predictive_error_context=prediction_error_context,
+                    ),
+                    forced_route=(
+                        None
+                        if self.config.routed_loop_controller_forced_route < 0
+                        else self.config.routed_loop_controller_forced_route
+                    ),
+                )
+                controller_call_index += 1
+                diagnostic_keys = (
+                    "balance_loss",
+                    "z_loss",
+                    "budget_loss",
+                    "entropy",
+                    "load",
+                    "argmax_load",
+                    "route_margin",
+                    "mean_depth",
+                    "continue_rate",
+                    "halt_rate",
+                    "reopen_rate",
+                    "depth_entropy",
+                    "option_termination_rate",
+                    "option_termination_entropy",
+                )
+                controller_diagnostics.append(
+                    {
+                        key: controller_output[key].detach()
+                        for key in diagnostic_keys
+                    }
+                )
+                if torch.is_grad_enabled():
+                    controller_optimization.append(
+                        {
+                            "aux_loss": controller_output["aux_loss"],
+                            "policy_log_prob": controller_output[
+                                "policy_log_prob"
+                            ],
+                            "policy_term": controller_output["policy_term"],
+                            "value": controller_output["value"],
+                            "value_term": controller_output["value_term"],
+                            "policy_entropy": controller_output[
+                                "policy_entropy"
+                            ],
+                            "policy_entropy_term": controller_output[
+                                "policy_entropy_term"
+                            ],
+                        }
+                    )
+            if hasattr(self, "loop_attention_residual"):
+                if loop_residual_context is None:
+                    raise RuntimeError(
+                        "loop attention is missing loop context"
+                    )
+                (
+                    block_output,
+                    attention_source,
+                    attention_output,
+                ) = self.loop_attention_residual(
+                    attention_input_states,
+                    block_output,
+                    anchor=input_embeddings,
+                    history=loop_attention_history,
+                    context=loop_residual_context,
+                )
+                loop_attention_history.append(attention_source)
+                loop_attention_diagnostics.append(
+                    {
+                        key: value.detach()
+                        for key, value in attention_output.items()
+                    }
+                )
+            if (
+                hasattr(self, "loop_attention_residual")
+                or hasattr(self, "predictive_coding_residual")
+                or hasattr(self, "dense_source_fusion")
+            ):
+                loop_residual_call_index += 1
+            return block_output
 
         # Warm-up recurrences (no grad). These advance the recursion state before the gradient window.
         with torch.no_grad():
             for _warmup_step in range(self.config.warmup_cycles):
-                for _grad_step in range(self.config.grad_cycles):
+                for _grad_step in range(grad_cycles):
                     scratchpad_latent = recurrent_update(
                         scratchpad_latent,
                         conditioned(
@@ -2042,15 +3450,15 @@ class RecursiveReasoningCore(nn.Module):
                     decode_latent,
                     conditioned(
                         scratchpad_latent,
-                        step=self.config.grad_cycles,
+                        step=grad_cycles,
                         mode=RecurrentConditioning.WRITE_MODE,
                     ),
-                    step=self.config.grad_cycles,
+                    step=grad_cycles,
                     mode=RecurrentConditioning.WRITE_MODE,
                 )
 
         # Gradient window recurrences (with grad).
-        for _grad_step in range(self.config.grad_cycles):
+        for _grad_step in range(grad_cycles):
             scratchpad_latent = recurrent_update(
                 scratchpad_latent,
                 conditioned(
@@ -2061,6 +3469,8 @@ class RecursiveReasoningCore(nn.Module):
                 step=_grad_step,
                 mode=RecurrentConditioning.THINK_MODE,
             )
+            if elastic_student_cycle == _grad_step + 1:
+                elastic_student_latent = scratchpad_latent
             if self.config.routed_intermediate_loss_weight > 0:
                 intermediate_logits.append(
                     self.lm_head(scratchpad_latent)[:, self.puzzle_emb_len :]
@@ -2069,17 +3479,15 @@ class RecursiveReasoningCore(nn.Module):
             decode_latent,
             conditioned(
                 scratchpad_latent,
-                step=self.config.grad_cycles,
+                step=grad_cycles,
                 mode=RecurrentConditioning.WRITE_MODE,
             ),
-            step=self.config.grad_cycles,
+            step=grad_cycles,
             mode=RecurrentConditioning.WRITE_MODE,
         )
 
         if self.config.routed_step_routing:
-            expected_route_calls = self.config.H_cycles * (
-                self.config.L_cycles + 1
-            )
+            expected_route_calls = self.config.H_cycles * (grad_cycles + 1)
             if route_call_index != expected_route_calls:
                 raise RuntimeError(
                     f"expected {expected_route_calls} routed calls, got {route_call_index}"
@@ -2127,9 +3535,443 @@ class RecursiveReasoningCore(nn.Module):
                     ),
                 }
             )
+        if hasattr(self, "routed_loop_controller"):
+            if controller_call_index != controller_total_calls:
+                raise RuntimeError(
+                    f"expected {controller_total_calls} controller calls, "
+                    f"got {controller_call_index}"
+                )
+            if not controller_diagnostics:
+                raise RuntimeError(
+                    "routed loop controller produced no diagnostics"
+                )
+            if routing_outputs is None:
+                routing_outputs = {}
+            scalar_diagnostics = (
+                "balance_loss",
+                "z_loss",
+                "budget_loss",
+                "entropy",
+                "route_margin",
+                "mean_depth",
+                "continue_rate",
+                "halt_rate",
+                "reopen_rate",
+                "depth_entropy",
+                "option_termination_rate",
+                "option_termination_entropy",
+            )
+            routing_outputs.update(
+                {
+                    f"routed_loop_controller_{key}": torch.stack(
+                        [item[key] for item in controller_diagnostics]
+                    ).mean()
+                    for key in scalar_diagnostics
+                }
+            )
+            routing_outputs.update(
+                {
+                    "routed_loop_controller_option_load": torch.stack(
+                        [item["load"] for item in controller_diagnostics]
+                    ).mean(dim=0),
+                    "routed_loop_controller_argmax_option_load": torch.stack(
+                        [item["argmax_load"] for item in controller_diagnostics]
+                    ).mean(dim=0),
+                    "routed_loop_controller_calls": torch.tensor(
+                        controller_call_index,
+                        device=input_embeddings.device,
+                        dtype=torch.float32,
+                    ),
+                }
+                )
+            if controller_optimization:
+                policy_terms = torch.cat(
+                    [
+                        item["policy_term"]
+                        for item in controller_optimization
+                    ],
+                    dim=1,
+                )
+                value_terms = torch.cat(
+                    [
+                        item["value_term"]
+                        for item in controller_optimization
+                    ],
+                    dim=1,
+                )
+                policy_entropy_terms = torch.cat(
+                    [
+                        item["policy_entropy_term"]
+                        for item in controller_optimization
+                    ],
+                    dim=1,
+                )
+                routing_outputs.update(
+                    {
+                        "routed_loop_controller_aux_loss": (
+                            input_embeddings.shape[0]
+                            * torch.stack(
+                                [
+                                    item["aux_loss"]
+                                    for item in controller_optimization
+                                ]
+                            ).mean()
+                        ),
+                        "routed_loop_controller_policy_terms": policy_terms,
+                        "routed_loop_controller_value_terms": value_terms,
+                        "routed_loop_controller_policy_entropy_terms": (
+                            policy_entropy_terms
+                        ),
+                        # Keep compact trajectory summaries for callers that
+                        # request the historical output names.
+                        "routed_loop_controller_policy_log_prob": (
+                            policy_terms.sum(dim=1)
+                        ),
+                        "routed_loop_controller_value": value_terms.mean(dim=1),
+                        "routed_loop_controller_policy_entropy": (
+                            policy_entropy_terms.sum(dim=1)
+                        ),
+                    }
+                )
+
+        if (
+            hasattr(self, "loop_attention_residual")
+            or hasattr(self, "predictive_coding_residual")
+            or hasattr(self, "dense_source_fusion")
+        ):
+            if loop_residual_call_index != loop_residual_total_calls:
+                raise RuntimeError(
+                    f"expected {loop_residual_total_calls} loop residual "
+                    f"calls, got {loop_residual_call_index}"
+                )
+        if hasattr(self, "loop_attention_residual"):
+            if not loop_attention_diagnostics:
+                raise RuntimeError(
+                    "loop attention residual produced no diagnostics"
+                )
+            if routing_outputs is None:
+                routing_outputs = {}
+            attention_scalar_names = (
+                "entropy",
+                "effective_sources",
+                "max_weight",
+                "anchor_weight",
+                "current_weight",
+                "off_diagonal_weight",
+                "effective_age",
+                "gate",
+                "gate_abs",
+                "query_norm",
+                "retrieval_rms_ratio",
+                "correction_rms",
+            )
+            routing_outputs.update(
+                {
+                    f"loop_attention_{name}": torch.stack(
+                        [item[name] for item in loop_attention_diagnostics]
+                    ).mean()
+                    for name in attention_scalar_names
+                }
+            )
+            routing_outputs.update(
+                {
+                    "loop_attention_source_load": torch.stack(
+                        [
+                            item["source_load"]
+                            for item in loop_attention_diagnostics
+                        ],
+                        dim=0,
+                    ),
+                    "loop_attention_calls": torch.tensor(
+                        loop_residual_call_index,
+                        device=input_embeddings.device,
+                        dtype=torch.float32,
+                    ),
+                }
+            )
+        if hasattr(self, "predictive_coding_residual"):
+            if not predictive_coding_diagnostics:
+                raise RuntimeError(
+                    "predictive coding produced no diagnostics"
+                )
+            if routing_outputs is None:
+                routing_outputs = {}
+            predictive_scalar_names = (
+                "nll",
+                "error_rms",
+                "precision_mean",
+                "precision_std",
+                "precision_min",
+                "precision_max",
+                "correction_rms",
+                "error_context_rms",
+            )
+            routing_outputs.update(
+                {
+                    f"predictive_coding_{name}": torch.stack(
+                        [
+                            item[name]
+                            for item in predictive_coding_diagnostics
+                        ]
+                    ).mean()
+                    for name in predictive_scalar_names
+                }
+            )
+            routing_outputs["predictive_coding_calls"] = torch.tensor(
+                loop_residual_call_index,
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+            if predictive_coding_optimization:
+                routing_outputs[
+                    "predictive_coding_nll_per_example"
+                ] = torch.stack(
+                    predictive_coding_optimization,
+                    dim=1,
+                ).mean(dim=1)
+        if hasattr(self, "dense_source_fusion"):
+            if not dense_source_fusion_diagnostics:
+                raise RuntimeError(
+                    "dense source fusion produced no diagnostics"
+                )
+            if routing_outputs is None:
+                routing_outputs = {}
+            for name in ("residual_rms", "injection_rms_ratio"):
+                routing_outputs[f"dense_source_fusion_{name}"] = torch.stack(
+                    [
+                        item[name]
+                        for item in dense_source_fusion_diagnostics
+                    ]
+                ).mean()
+        if hasattr(self, "dense_local_contrast"):
+            if (
+                len(dense_local_contrast_diagnostics)
+                != loop_residual_total_calls
+            ):
+                raise RuntimeError(
+                    f"expected {loop_residual_total_calls} dense local "
+                    "contrast calls, got "
+                    f"{len(dense_local_contrast_diagnostics)}"
+                )
+            if routing_outputs is None:
+                routing_outputs = {}
+            for name in (
+                "gate",
+                "gate_abs",
+                "contrast_rms",
+                "residual_rms",
+                "residual_rms_ratio",
+            ):
+                routing_outputs[f"dense_local_contrast_{name}"] = torch.stack(
+                    [
+                        item[name]
+                        for item in dense_local_contrast_diagnostics
+                    ]
+                ).mean()
+        if hasattr(self, "adversarial_assistant"):
+            if routing_outputs is None:
+                routing_outputs = {}
+            zero = torch.zeros(
+                (),
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+            attack_names = (
+                "attack_fraction",
+                "perturbation_rms",
+                "perturbation_relative_rms",
+                "raw_rms",
+                "epsilon",
+                "grl_weight",
+            )
+            for name in attack_names:
+                routing_outputs[f"aar_{name}"] = (
+                    torch.stack(
+                        [item[name] for item in aar_attack_diagnostics]
+                    ).mean()
+                    if aar_attack_diagnostics
+                    else zero
+                )
+            routing_outputs["aar_attack_calls"] = torch.tensor(
+                len(aar_attack_diagnostics),
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+            routing_outputs["aar_assistant_correction_rms"] = (
+                torch.stack(
+                    [item["correction_rms"] for item in aar_assistant_diagnostics]
+                ).mean()
+                if aar_assistant_diagnostics
+                else zero
+            )
+            routing_outputs["aar_assistant_calls"] = torch.tensor(
+                len(aar_assistant_diagnostics),
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+        if hasattr(self, "observed_innovation_assistant"):
+            if routing_outputs is None:
+                routing_outputs = {}
+            zero = torch.zeros(
+                (),
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+            for name in (
+                "reconstruction_rms",
+                "innovation_rms",
+                "assistant_correction_rms",
+                "observed_cell_fraction",
+                "observed_cells_per_example",
+                "feedback_enabled",
+                "reconstruction_weight",
+            ):
+                routing_outputs[f"observed_innovation_{name}"] = (
+                    torch.stack(
+                        [item[name] for item in observed_innovation_diagnostics]
+                    ).mean()
+                    if observed_innovation_diagnostics
+                    else zero
+                )
+            routing_outputs["observed_innovation_calls"] = torch.tensor(
+                len(observed_innovation_diagnostics),
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+            if observed_innovation_optimization:
+                routing_outputs[
+                    "observed_innovation_auxiliary_loss_per_example"
+                ] = torch.stack(
+                    observed_innovation_optimization,
+                    dim=1,
+                ).mean(dim=1)
+        if self.config.dense_grid_rope_residual:
+            grid_rope_gates = [
+                module.grid_rope_gate
+                for module in self.recurrent_block.modules()
+                if isinstance(module, Attention)
+                and module.grid_rope_gate is not None
+            ]
+            if not grid_rope_gates:
+                raise RuntimeError("dense grid RoPE has no attention gates")
+            if routing_outputs is None:
+                routing_outputs = {}
+            stacked_grid_rope_gates = torch.cat(grid_rope_gates)
+            routing_outputs["dense_grid_rope_gate"] = (
+                stacked_grid_rope_gates.to(torch.float32).mean()
+            )
+            routing_outputs["dense_grid_rope_gate_abs"] = (
+                stacked_grid_rope_gates.to(torch.float32).abs().mean()
+            )
+        elif self.config.dense_grid_rope_fixed_mix >= 0:
+            if routing_outputs is None:
+                routing_outputs = {}
+            fixed_mix = torch.tensor(
+                self.config.dense_grid_rope_fixed_mix,
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+            routing_outputs["dense_grid_rope_gate"] = fixed_mix
+            routing_outputs["dense_grid_rope_gate_abs"] = fixed_mix.abs()
 
         # Only decode from the answer latent.
         output = self.lm_head(decode_latent)[:, self.puzzle_emb_len:]
+        if hasattr(self, "dense_input_shape_prior"):
+            shape_delta, shape_diagnostics = (
+                self.dense_input_shape_prior.logit_delta(
+                    decode_latent[:, self.puzzle_emb_len :],
+                    batch["inputs"],
+                )
+            )
+            output = output + shape_delta.to(output.dtype)
+            if routing_outputs is None:
+                routing_outputs = {}
+            for name in (
+                "gate",
+                "gate_abs",
+                "prior_rms",
+                "input_eos_fraction",
+                "input_interior_fraction",
+            ):
+                routing_outputs[f"dense_input_shape_prior_{name}"] = (
+                    shape_diagnostics[name]
+                )
+        if hasattr(self, "support_edit_logit_prior"):
+            edit_delta, edit_diagnostics = (
+                self.support_edit_logit_prior.logit_delta(
+                    decode_latent[:, self.puzzle_emb_len :],
+                    batch["inputs"],
+                    batch["support_inputs"],
+                    batch["support_labels"],
+                    batch["support_mask"],
+                )
+            )
+            output = output + edit_delta.to(output.dtype)
+            if routing_outputs is None:
+                routing_outputs = {}
+            for name in (
+                "gate_abs",
+                "prior_rms",
+                "seen_row_fraction",
+                "query_seen_transition_fraction",
+                "query_copy_fallback_fraction",
+            ):
+                routing_outputs[f"dense_edit_prior_{name}"] = (
+                    edit_diagnostics[name]
+                )
+        if elastic_optimizer_step is not None:
+            if routing_outputs is None:
+                routing_outputs = {}
+            routing_outputs["elastic_recurrence_depth"] = torch.tensor(
+                grad_cycles,
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+            routing_outputs["elastic_recurrence_train_step"] = torch.tensor(
+                elastic_optimizer_step,
+                device=input_embeddings.device,
+                dtype=torch.long,
+            )
+            if elastic_student_cycle is not None:
+                if elastic_student_latent is None:
+                    raise RuntimeError(
+                        "elastic intermediate student state was not retained"
+                    )
+                student_output = self.lm_head(elastic_student_latent)[
+                    :, self.puzzle_emb_len :
+                ]
+                # The student and final teacher must use exactly the same
+                # output-side priors.  Diagnostics remain attached to the
+                # teacher/final path so historical metric names are unchanged.
+                if hasattr(self, "dense_input_shape_prior"):
+                    student_shape_delta, _ = (
+                        self.dense_input_shape_prior.logit_delta(
+                            elastic_student_latent[:, self.puzzle_emb_len :],
+                            batch["inputs"],
+                        )
+                    )
+                    student_output = student_output + student_shape_delta.to(
+                        student_output.dtype
+                    )
+                if hasattr(self, "support_edit_logit_prior"):
+                    student_edit_delta, _ = (
+                        self.support_edit_logit_prior.logit_delta(
+                            elastic_student_latent[:, self.puzzle_emb_len :],
+                            batch["inputs"],
+                            batch["support_inputs"],
+                            batch["support_labels"],
+                            batch["support_mask"],
+                        )
+                    )
+                    student_output = student_output + student_edit_delta.to(
+                        student_output.dtype
+                    )
+                routing_outputs["elastic_intermediate_logits"] = student_output
+                routing_outputs["elastic_intermediate_cycle"] = torch.tensor(
+                    elastic_student_cycle,
+                    device=input_embeddings.device,
+                    dtype=torch.float32,
+                )
         q_logits = self._decode_q_logits(decode_latent)
 
         # Apply a single perturbation at the end of the window (SPRM-style),
@@ -2222,10 +4064,23 @@ class RecursiveReasoningModel(nn.Module):
         timestep: int,
         mask_token_id: int,
         puzzle_prefix: torch.Tensor,
+        self_conditioning_weight: float = 0.0,
+        self_conditioning_temperature: float = 1.0,
     ) -> ACTLoopState:
         """
-        Apply one DRM remasking step to predictions and inject back into decode_latent.
+        Apply one DRM remasking step and inject it back into ``decode_latent``.
+
+        A positive self-conditioning weight preserves the previous clean-token
+        distribution at positions that remain masked. The historical path
+        replaces every such position by the single MASK embedding, discarding
+        the logits that were just computed. Here the expected vocabulary
+        embedding is added as a residual from MASK. At weight zero the method
+        follows the historical operations exactly.
         """
+        if not 0.0 <= self_conditioning_weight <= 1.0:
+            raise ValueError("self_conditioning_weight must be between zero and one")
+        if self_conditioning_temperature <= 0:
+            raise ValueError("self_conditioning_temperature must be positive")
         scheduler = self.core.masking_scheduler
         grid_predictions = preds["preds"].clone()
         device = grid_predictions.device
@@ -2272,6 +4127,34 @@ class RecursiveReasoningModel(nn.Module):
 
         full_y_embedding = self.core._embed_labels(grid_predictions, carry.task_prefix)
         previous_y_embedding = full_y_embedding[:, self.core.puzzle_emb_len:, :]
+        if self_conditioning_weight > 0:
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError(
+                    "self-conditioning logits must match prediction batch/tokens"
+                )
+            embedding_weight = self.core.embed_tokens_labels.embedding_weight
+            if logits.shape[-1] != embedding_weight.shape[0]:
+                raise ValueError(
+                    "self-conditioning logits vocabulary does not match embeddings"
+                )
+            probabilities = torch.softmax(
+                logits.to(torch.float32) / self_conditioning_temperature,
+                dim=-1,
+            )
+            expected_embedding = probabilities.to(embedding_weight.dtype).matmul(
+                embedding_weight
+            )
+            mask_embedding = embedding_weight[mask_token_id].view(1, 1, -1)
+            belief_residual = self.core.embed_scale * (
+                expected_embedding - mask_embedding
+            )
+            remained_masked = grid_predictions == mask_token_id
+            previous_y_embedding = previous_y_embedding + (
+                remained_masked.unsqueeze(-1).to(belief_residual.dtype)
+                * self_conditioning_weight
+                * belief_residual
+            ).to(previous_y_embedding.dtype)
         decode_latent = torch.cat([puzzle_prefix, previous_y_embedding], dim=1)
         new_state = RecurrentState(
             decode_latent=decode_latent,
@@ -2320,17 +4203,64 @@ class RecursiveReasoningModel(nn.Module):
             return self.core.diffusion_state(batch, task_prefix)
         return self.core.inference_state(batch, task_prefix)
 
+    def _maybe_add_scratchpad_noise(
+        self,
+        recurrent_state: RecurrentState,
+    ) -> RecurrentState:
+        """Perturb only the scratchpad supplied to this core call.
+
+        The returned state becomes the input to the deep recurrence and the
+        core's resulting state is subsequently carried forward. Keeping this
+        immediately beside the core invocation makes the noise semantics match
+        one independent perturbation per outer/ACT recursion, rather than one
+        perturbation per batch initialization. Separate train/eval scales make
+        clean evaluation of noise-trained checkpoints explicit.
+        """
+        noise_std = (
+            self.config.training_scratchpad_noise_std
+            if self.training
+            else self.config.inference_scratchpad_noise_std
+        )
+        if noise_std == 0:
+            return recurrent_state
+        return RecurrentState(
+            decode_latent=recurrent_state.decode_latent,
+            scratchpad_latent=(
+                recurrent_state.scratchpad_latent
+                + torch.randn_like(recurrent_state.scratchpad_latent)
+                * noise_std
+            ),
+            outer_timestep=recurrent_state.outer_timestep,
+            mask_fraction=recurrent_state.mask_fraction,
+        )
+
     def _merge_active_batch(self, carry: ACTLoopState, new_batch: Dict[str, torch.Tensor]) -> Dict[str, torch.Tensor]:
         """
         pretrain.py streams new batches every step. For any item that has not halted,
         keep its previous data so the recursion continues on the same example.
+        Stateless controller and adversarial-assistant controls are
+        per-optimizer-step noise/clock data, not example data, so they must
+        always be refreshed.
         """
         halted = carry.is_halted
         return {
-            k: torch.where(
-                halted.view((-1, ) + (1, ) * (new_batch[k].ndim - 1)),
-                new_batch[k],
-                v
+            k: (
+                new_batch[k]
+                if k in {
+                    "routed_loop_controller_uniforms",
+                    "adversarial_assistant_attack_uniforms",
+                    "adversarial_assistant_train_step",
+                    "training_recurrent_weight_noise_step",
+                    "elastic_recurrence_depth",
+                    "elastic_recurrence_train_step",
+                }
+                else torch.where(
+                    halted.view(
+                        (-1, ) + (1, ) * (new_batch[k].ndim - 1)
+                    ),
+                    new_batch[k],
+                    v,
+                )
             )
             for k, v in carry.active_batch.items()
         }
@@ -2365,14 +4295,13 @@ class RecursiveReasoningModel(nn.Module):
                     carry.task_prefix,
                 )
 
-
         (
             new_recurrent_state,
             logits,
             (q_halt_logits, q_continue_logits),
             routing_outputs,
         ) = self.core(
-            new_recurrent_state,
+            self._maybe_add_scratchpad_noise(new_recurrent_state),
             new_active_batch,
             task_prefix=new_task_prefix,
             state_noise_scheduler=self.state_noise_scheduler,

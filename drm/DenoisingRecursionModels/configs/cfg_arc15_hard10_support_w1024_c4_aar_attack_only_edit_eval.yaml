@@ -1,0 +1,18 @@
+defaults:
+  - cfg_full_ttt_airv_eval
+  - override arch: drm_support_w1024_c4_aar_attack_only_edit
+  - _self_
+
+support_context: true
+support_max_examples: 8
+
+arch:
+  halt_loss_backprop_to_backbone: false
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 32, 100, 300]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc15_hard10: 'arc15_hard10::'

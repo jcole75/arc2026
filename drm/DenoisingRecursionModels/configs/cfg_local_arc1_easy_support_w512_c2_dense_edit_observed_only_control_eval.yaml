@@ -1,0 +1,4 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c2_dense_edit_observed_only_control
+  - _self_

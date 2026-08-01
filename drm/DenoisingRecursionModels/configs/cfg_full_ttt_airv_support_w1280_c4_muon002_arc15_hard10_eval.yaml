@@ -1,0 +1,20 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_eval
+  - _self_
+
+# Match the ClockFiLM hard10 adaptation mechanics so the step-50k comparison
+# differs in pretrained architecture/weights rather than TTT optimizer.
+optimizer: muon
+lr: 1.0e-4
+muon_lr: 2.0e-3
+muon_momentum: 0.95
+lr_warmup_steps: 0
+lr_min_ratio: 1.0
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 32, 100, 300]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc15_hard10: 'arc15_hard10::'

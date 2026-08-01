@@ -1,0 +1,9 @@
+defaults:
+  - drm_support_w1280_c4_edit_observed_only_elastic_depth
+  - _self_
+
+# Resampled once per optimizer step and shared across tied recurrent calls.
+training_recurrent_weight_noise_relative_std: 0.001
+training_recurrent_weight_noise_warmup_steps: 100
+training_recurrent_weight_noise_anneal_start_step: 3000
+training_recurrent_weight_noise_anneal_end_step: 4000

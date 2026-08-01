@@ -188,6 +188,89 @@ def test_drm_eval_carry_tracks_outer_clock_and_mask_fraction() -> None:
     assert torch.all(updated.recurrent_state.mask_fraction >= 0.25)
 
 
+def test_drm_eval_self_conditioning_zero_is_exact_historical_path() -> None:
+    model = RecursiveReasoningModel(_config(route_loop=False).model_dump())
+    model.eval()
+    batch = _batch()
+    carry = model.initial_carry(batch)
+    prefix = model.get_drm_eval_puzzle_prefix(carry)
+    predictions = torch.ones_like(batch["labels"])
+    logits = torch.randn(
+        *predictions.shape,
+        model.config.vocab_size,
+    )
+
+    torch.manual_seed(19)
+    historical = model.update_drm_eval_carry(
+        carry,
+        {"preds": predictions, "logits": logits},
+        timestep=500,
+        mask_token_id=model.config.mask_token_id,
+        puzzle_prefix=prefix,
+    )
+    torch.manual_seed(19)
+    explicit_zero = model.update_drm_eval_carry(
+        carry,
+        {"preds": predictions, "logits": logits},
+        timestep=500,
+        mask_token_id=model.config.mask_token_id,
+        puzzle_prefix=prefix,
+        self_conditioning_weight=0.0,
+        self_conditioning_temperature=0.7,
+    )
+
+    torch.testing.assert_close(
+        explicit_zero.recurrent_state.decode_latent,
+        historical.recurrent_state.decode_latent,
+        rtol=0,
+        atol=0,
+    )
+
+
+def test_drm_eval_self_conditioning_preserves_expected_embedding() -> None:
+    model = RecursiveReasoningModel(_config(route_loop=False).model_dump())
+    model.eval()
+    batch = _batch()
+    carry = model.initial_carry(batch)
+    prefix = model.get_drm_eval_puzzle_prefix(carry)
+    predictions = torch.ones_like(batch["labels"])
+    logits = torch.randn(
+        *predictions.shape,
+        model.config.vocab_size,
+    )
+
+    updated = model.update_drm_eval_carry(
+        carry,
+        {"preds": predictions, "logits": logits},
+        # A ratio of one remasks every cell on the uniform-noise path.
+        timestep=model.core.masking_scheduler.num_train_timesteps,
+        mask_token_id=model.config.mask_token_id,
+        puzzle_prefix=prefix,
+        self_conditioning_weight=1.0,
+        self_conditioning_temperature=1.0,
+    )
+
+    embedding_weight = model.core.embed_tokens_labels.embedding_weight
+    expected_raw = torch.softmax(logits.float(), dim=-1).to(
+        embedding_weight.dtype
+    ).matmul(embedding_weight)
+    historical_masked = model.core._embed_labels(
+        torch.full_like(predictions, model.config.mask_token_id),
+        carry.task_prefix,
+    )[:, model.core.puzzle_emb_len :]
+    expected = historical_masked + (
+        model.core.embed_scale
+        * (
+            expected_raw
+            - embedding_weight[model.config.mask_token_id].view(1, 1, -1)
+        )
+    ).to(historical_masked.dtype)
+    torch.testing.assert_close(
+        updated.recurrent_state.decode_latent[:, model.core.puzzle_emb_len :],
+        expected,
+    )
+
+
 def test_learned_route_loop_full_training_backward() -> None:
     model = ACTLossHeadV2(
         RecursiveReasoningModel(_config(route_loop=True).model_dump()),

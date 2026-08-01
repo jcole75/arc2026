@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w1024_c4_reversive_pairs
+  - _self_
+
+# Training remains the reversive schedule; evaluation uses L0 -> L1 on every
+# call with the same 30-application core budget and no checkpoint mutation.
+recurrent_layer_inference_schedule: forward_only

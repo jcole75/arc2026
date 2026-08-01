@@ -1,0 +1,4 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_halt_detached_arc2_lr1e4_flat_nowarmup_eval
+  - override /arch: drm_support_w1280_c4_edit_observed_only_elastic_depth_attack_only_weight001
+  - _self_

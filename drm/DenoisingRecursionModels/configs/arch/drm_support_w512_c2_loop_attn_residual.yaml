@@ -1,0 +1,14 @@
+# LoopAttnRes-DRM: the dense recurrent trunk attends over states produced by
+# earlier recurrent calls, then adds a zero-initialized retrieved residual.
+# This is the smallest attention-residual arm and isolates depth memory from
+# the ClockFiLM routed controller.
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+loop_attention_residual: true
+loop_attention_key_dim: 0
+loop_attention_conditioned: false
+# Reset memory at each model forward and retain states across recurrent calls.
+loop_attention_history_scope: full
+loop_attention_max_history: 0

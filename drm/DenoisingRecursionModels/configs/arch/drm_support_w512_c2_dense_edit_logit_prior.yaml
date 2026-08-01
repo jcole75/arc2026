@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Add a zero-gated output-logit bias derived from aligned support color edits.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: support_with_copy_fallback

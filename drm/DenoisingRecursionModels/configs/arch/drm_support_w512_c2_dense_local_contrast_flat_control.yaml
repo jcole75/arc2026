@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Parameter-identical sequence-local control using only predecessor/successor
+# cells in flattened order rather than true row/column neighborhoods.
+dense_local_contrast_mode: flat_1d

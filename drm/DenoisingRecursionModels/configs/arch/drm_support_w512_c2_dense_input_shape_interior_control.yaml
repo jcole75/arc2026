@@ -1,0 +1,7 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Parameter-identical control that favors color tokens inside the immutable
+# input canvas but does not preserve EOS or PAD boundary categories.
+dense_input_shape_prior_mode: interior_only

@@ -1,0 +1,5 @@
+defaults:
+  - drm_support_w1024_c4_train_weight_noise010_edit_observed_only
+  - _self_
+
+training_scratchpad_noise_std: 0.10

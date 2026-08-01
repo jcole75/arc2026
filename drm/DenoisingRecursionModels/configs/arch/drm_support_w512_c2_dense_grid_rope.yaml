@@ -1,0 +1,15 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Keep dense all-to-all attention and the trained flattened 1-D RoPE phase,
+# while suppressing position/frequency components where that phase conflicts
+# with separable row/column geometry.  A three-way inference control showed
+# that the gain at 0.5 comes from this fixed agreement-amplitude mask rather
+# than from changing to 2-D phase.  The mask is precomputed, so the attention
+# operation itself remains a single Q/K rotation.  A clean exponent screen at
+# dense steps 1,000 and 1,487 selected power 0.25: it improved mean/loss at
+# both checkpoints without reducing pass@1, pass@2, or pass@32 at either one.
+dense_grid_rope_fixed_mix: 0.5
+dense_grid_rope_fixed_mode: amplitude_1d
+dense_grid_rope_fixed_amplitude_power: 0.25

@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w512_c2
+  - _self_
+
+# Let a zero-start low-rank dense residual see recurrent state, injection,
+# immutable input, and task context before those roles are summed.
+dense_source_fusion_mode: role_separated
+dense_source_fusion_rank: 32
