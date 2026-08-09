@@ -4574,10 +4574,14 @@ class RecursiveReasoningModel(nn.Module):
                     feature_task_vector,
                 )
             )
-        if (
-            self.training
-            and self.config.input_denoising_context_consistency_weight > 0
-        ):
+        context_consistency_weight = float(
+            getattr(
+                self.config,
+                "input_denoising_context_consistency_weight",
+                0.0,
+            )
+        )
+        if self.training and context_consistency_weight > 0:
             if not hasattr(self.core, "support_encoder"):
                 raise ValueError(
                     "support context consistency requires the support encoder"
@@ -4618,9 +4622,7 @@ class RecursiveReasoningModel(nn.Module):
                 noisy_context,
                 example_mask=active,
             )
-            weight = float(
-                self.config.input_denoising_context_consistency_weight
-            )
+            weight = context_consistency_weight
             outputs[
                 "support_context_consistency_loss_per_example"
             ] = per_example * weight
