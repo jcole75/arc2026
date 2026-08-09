@@ -124,11 +124,13 @@ not reset per task. The runner exposes that distinction explicitly:
 - `DRM_TASK_GROUP_SIZE=all` uses one whole-suite, single-process adaptation and
   therefore matches the paper's task grouping (but uses only one L4 with the
   current `finetune_checkpoint.py`);
-- `DRM_TASK_GROUP_SIZE=auto` (the Kaggle default) targets two recoverable
-  cohort waves per L4, resets each cohort from the same pretrained checkpoint,
-  balances whole parent tasks by support-pair and test-item cost, and feeds
-  them through a dynamic four-GPU queue. Set
-  `DRM_AUTO_COHORTS_PER_GPU=1` for one larger cohort per L4; and
+- `DRM_TASK_GROUP_SIZE=auto` (the Kaggle default) targets one shared cohort per
+  L4, so each worker adapts jointly over its complete task group and runs one
+  combined AIRV pool over that group. It resets each cohort from the same
+  pretrained checkpoint, balances whole parent tasks by support-pair and
+  test-item cost, and feeds them through a dynamic four-GPU queue. Set
+  `DRM_AUTO_COHORTS_PER_GPU=2` only when intentionally requesting two smaller
+  recoverable cohort waves per L4; and
 - `DRM_TASK_GROUP_SIZE=1` performs independent per-parent-task TTT. Numeric
   values create cohorts of that many parent tasks. Multi-query tasks are never
   split.
@@ -140,13 +142,16 @@ therefore require up to three complete AIRV vote pools.
 
 Independent cohorts are a deployment approximation, not the paper's
 synchronized data-parallel protocol. They merge predictions, never adapted
-weights. VICReg is also a project extension rather than a DRM-paper feature;
-the default width-1280 config is
-`cfg_full_ttt_airv_support_w1280_c4_vicreg_eval`.
+weights. The current submission default is the width-2048 Combined-EMA
+treatment with Adam-atan2:
+`cfg_full_ttt_airv_support_w2048_c4_elastic_edit_attack_weight001_adamatan2_kaggle_eval`.
+It combines elastic train-time depth, the observed-only edit prior, attack-only
+AAR, and recurrent weight noise 0.001. VICReg remains supported, but is off for
+this recipe because the promoted local factorial did not test that interaction.
 
 TTT is budgeted in parent-task epochs, not query items or suite-relative
-optimizer steps. `DRM_TTT_TASK_EPOCHS_PER_PARENT=250` means that every parent
-task group is visited 250 times; each visit samples one transformed task view
+optimizer steps. `DRM_TTT_TASK_EPOCHS_PER_PARENT=3500` means that every parent
+task group is visited 3,500 times; each visit samples one transformed task view
 and its support pairs. This keeps per-parent exposure stable when the visible
 120-task suite is replaced by the 240-task scored rerun, and it also preserves
 the requested exposure if OOM backoff reduces the optimizer batch. The
@@ -156,17 +161,18 @@ a nonzero value is only an emergency per-cohort cap.
 
 The two augmentation budgets are explicit:
 
-- `DRM_TTT_AUGMENTATION_POOL_PER_PARENT=500` builds the offline transformed
+- `DRM_TTT_AUGMENTATION_POOL_PER_PARENT=600` builds the offline transformed
   view reservoir from which each TTT task epoch samples; and
-- `DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM=500` evaluates the original plus up
-  to 500 unique reversible views for every individual test item.
+- `DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM=32` evaluates the original plus up to
+  32 unique reversible views for every individual test item.
 
 When both values match, TTT and AIRV share one on-disk dataset. When they
 differ, the runner builds separate datasets so AIRV support context remains in
 the same transformed frame as each query. Multi-query tasks remain one parent
-TTT group but incur a complete AIRV vote pool for every query. LR and VICReg
-warmup default to 10% of each cohort's derived schedule, so short public
-cohorts and larger hidden cohorts both reach their configured weights.
+TTT group but incur a complete AIRV vote pool for every query. LR, adversary,
+and weight-noise schedules are fractions of each cohort's derived horizon, so
+visible and hidden cohorts receive the same per-task treatment after OOM batch
+backoff.
 
 The Kaggle default evaluates one final EMA checkpoint to keep AIRV bounded.
 Set `DRM_TTT_SNAPSHOT_EVERY=N` to save an EMA checkpoint every `N` optimizer

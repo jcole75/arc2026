@@ -226,6 +226,10 @@ src/modules/config/model_configs/t5gemma_2b_kaggle.py
 src/modules/config/model_configs/t5gemma_2b.py
 src/modules/config/model_configs/t5gemma_9b_2b.py
 model_pretrained/
+# Root-level local result exports and archive-mounted model links.
+results/
+model_fine_tuned
+model_pretrained
 train_dataset_prepared_smoke/
 data/pretrain_samples/
 tmp_train_ds/

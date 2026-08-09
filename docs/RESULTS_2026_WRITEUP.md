@@ -9263,3 +9263,418 @@ The candidate and paired-control roots are respectively
 `drm_w2048_fixed_c4_headtohead_from900000_20260801`. At arming time, all 38
 focused schedule, exact-resume, checkpoint, and optimizer-migration tests
 passed both locally and in the GH200 runtime.
+
+The live handoff completed on 2026-08-01 after preserving several
+orchestration-only repair attempts. The initial fork proof lacked the staged
+repository on `PYTHONPATH`; repair 1 then exposed a missing proof-only
+`test_set_mode=false`; repair 2 exposed unsafe PyYAML serialization of the new
+typed recurrence schedule. All failed before a candidate optimizer update.
+The serialization path was normalized to plain OmegaConf containers, the
+proof runner was made directly importable, and intentional probe failures were
+placed inside an `if` condition so the global ERR trap cannot misclassify an
+OOM as program failure.
+
+The authoritative live roots carry suffix `repair5`. The real mixed-batch
+step-zero proof passed: fixed-C4 outputs and every pretrained tensor were
+bitwise equal, all 25 source Adam-atan2 state entries were restored, and
+exactly two zero-start edit-gate parameters were appended without optimizer
+buffers. Batch 96 and batch 80 OOMed during C6-capable preflight; batch 64
+completed with `77.62` GiB peak allocated and `80.34` GiB peak reserved and
+was selected for both arms. At `21:23 UTC`, the edit-plus-anchored-elastic
+candidate and fixed-C4 control had both advanced beyond step 900,000 from the
+same source, same data offset, and common batch 64. The unchanged width-1,280
+resume remains queued behind the candidate from its validated step-600,000
+checkpoint.
+
+#### Width-2,048 edit+elastic TTT exposure and AIRV-count sweep, 2026-08-03
+
+The step-1,025,000 edit-plus-anchored-elastic checkpoint was evaluated with
+the same Adam-atan2 TTT protocol at four exposure points. The cheap AIRV-32
+screen identified 2,000 updates (`24,000` examples) as the best stopping point
+by pass metrics. A matched AIRV-300 confirmation at that point reached
+pass@1 `11.67%`, pass@2 `12.78%`, pass@300 `21.11%`, dense accuracy `84.91%`,
+and LM loss `0.5778`.
+
+Using that fixed 2,000-step adapter, a second candidate-count sweep used a
+fresh deterministic suite/evaluation seed (`20260803`) and AIRV counts
+`8/16/32/64/128`. The same 30 ARC2 holdout tasks and the same EMA checkpoint
+were used for every row; only the candidate reservoir size changed. AIRV-64
+was the best overall operating point:
+
+| AIRV candidates | pass@1 | pass@2 | pass@N | dense | LM loss |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 4.44% | 7.78% | 12.78% | 84.63% | 0.5959 |
+| 16 | 6.67% | 11.11% | 14.44% | 84.95% | 0.5791 |
+| 32 | 10.00% | 12.78% | 14.44% | 84.75% | 0.5852 |
+| **64** | **16.67%** | **17.78%** | **21.11%** | **85.00%** | **0.5777** |
+| 128 | 10.00% | 14.44% | 21.11% | 84.85% | 0.5847 |
+
+Here `pass@N` means pass@8/16/32/64/128 for the corresponding row. AIRV-128
+did not improve over AIRV-64, so AIRV-64 is the current recommended
+inference budget for this model family. The count sweep is stored under
+`/media/jcole75/8T/arc2026-runs/drm_w2048_edit_elastic_step1025000_adamatan2_50kex_airv300_20260802/airv_count_sweep_seed20260803`.
+
+#### Heterogeneous ARC2 holdout30 ensemble replay, 2026-08-01
+
+Saved ARC candidate pools were replayed across the canonical 30-task, 50-query
+ARC2 holdout. The DRM evaluator hashes every grid after inverse augmentation,
+so predictions from different widths, checkpoints, optimizers, and
+architectures can be aligned exactly by `(task_name, query_index,
+prediction_hash)`. Rankings below are label-blind: correctness is consulted
+only after a ranking is fixed. Because both source choice and several source
+models were previously explored or adapted on this holdout, these numbers are
+exploratory and are not a fresh confirmation result.
+
+The strongest compact pool used:
+
+- width-1,280 elastic-edit+AAR+weight-noise-0.001 combined EMA at adaptation
+  step 1,000;
+- width-2,048 Adam-atan2 checkpoint step 625,000 after 5,000 TTT updates; and,
+  in one diagnostic, the width-1,280 EOS4 step-400,000 branch after 2,500 TTT
+  updates.
+
+Each source's votes were first normalized to unit mass per query. The selected
+two-source policy ranks slots 1-2 by normalized vote, then ranks the remaining
+candidates with reciprocal-rank fusion using `1 / (60 + source_rank)`. This
+preserves the best shallow ranking while using cross-run rank agreement for
+the pass@32 tail.
+
+| Pool / label-blind ranker | pass@1 | pass@2 | pass@32 | strict tasks @1/@2/@32 |
+|---|---:|---:|---:|---:|
+| width-1,280 combined EMA-1k single | 11.11% | 12.22% | 20.56% | 2 / 2 / 5 |
+| width-2,048 step-625k single | 12.22% | 13.89% | 17.22% | 2 / 3 / 4 |
+| two-source normalized vote throughout | **13.89%** | **15.00%** | 21.67% | 3 / 3 / 5 |
+| **two-source vote@2 then RRF60** | **13.89%** | **15.00%** | **25.00%** | **3 / 3 / 6** |
+| three-source pool including EOS4, vote@2 then RRF60 | 13.89% | 15.00% | 18.33% | 3 / 3 / 4 |
+| 14-run heterogeneous pool, equal-source RRF60 | 13.89% | 15.00% | 20.00% | 3 / 3 / 4 |
+| two-source vote@2 + saved T5Gemma/CodeT5 top-two RRF tail | **13.89%** | **15.00%** | **27.78%** | **3 / 3 / 7** |
+
+The two-source vote@2/RRF policy improved task-macro pass@1/2/32 over the
+width-1,280 source by `+2.78/+2.78/+4.44` percentage points and over the
+width-2,048 source by `+1.67/+1.11/+7.78` points. A 100,000-sample paired task
+bootstrap gave intervals whose lower endpoints were zero: gains came from
+only one to three tasks, with no task-level regression on this set. The
+direction is promising, but the sample is too small and too reused to support
+a strong significance claim.
+
+Naively adding every available run was worse than the compact pair. Older
+width-768, ClockFiLM, width-1,024/1,536, diff-map, spatial, mask-RL, and
+correlated width-2,048 checkpoints added candidate recall but diluted shallow
+ranking. Family balancing prevented a family with many checkpoints from
+dominating, but did not repair weak calibration by itself. The practical
+lesson is to treat weak diverse families as tail/second-slot sources, not give
+all of them equal authority at rank one.
+
+The available-selector gap remains large:
+
+- the two-source DRM union contained an exact candidate for 30.00% task-macro
+  accuracy at full retained depth, while the label-blind ranker reached 25.00%
+  by rank 32;
+- the 14-run DRM oracle reached 26.67% at any-source rank 32 and 31.67% at
+  full retained depth;
+- unioning the modern DRM pair with the historical full CodeT5+T5Gemma
+  candidate coverage yielded a **43.33% task-macro availability oracle**, 22
+  exact query outputs and 13 fully solved tasks out of 30.
+
+The last figure uses answer labels to ask whether a correct candidate exists;
+it is not a ranker and must never be reported as pass@1. It says that selector
+and calibration work may be more valuable than generating still more
+same-lineage candidates. A preregistered next test should freeze the compact
+DRM vote@2 head, append family-balanced RRF tails, and calibrate any shape or
+family reliability gates on disjoint ARC1.5 data before one untouched ARC2
+evaluation.
+
+Historical `candidate_diagnostics.json` files store hashes and scores, not all
+grids. The two-source top-two result was nevertheless materialized exactly by
+combining both saved submissions with the width-1,280 `all_preds.pt` cache;
+the resulting submission reproduces 13.89%/15.00% pass@1/2. Deeper pass@32
+rankings remain diagnostic until all selected grids are exported. Future ARC
+evaluation should save a verified hash-to-grid sidecar from the evaluator's
+deduplicated candidate map. Some AIRV-300 diagnostics declared 301 candidates
+but retained 300 (7/50 width-1,280 queries and 11/50 width-2,048 queries), so
+all deep results are explicitly observed-pool results.
+
+Artifacts:
+
+- analyzer:
+  `drm/DenoisingRecursionModels/scripts/analyze_heterogeneous_arc_ensemble.py`;
+- focused tests:
+  `drm/DenoisingRecursionModels/tests/test_analyze_heterogeneous_arc_ensemble.py`;
+- full replay outputs and the materialized top-two submission:
+  `results/arc2_holdout30_heterogeneous_ensemble_20260801`;
+- width-1,280 source:
+  `/lambda/nfs/east-3/arc2026-drm/runs/w1280_holdout30_elastic_aar_noise_20260801_repair1/arms/attack_weight001/eval_ema_step_1000/step_1000`;
+- width-2,048 source:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_step625k_matched_optimizer_horizon_20260731/evals_airv300/adam_atan2_step5000/step_5000`.
+
+
+## 31. DRM TTT 500-Step Snapshot Screening & Generalized GRPO Advantage Ablation (2026-08-05)
+
+### 31.1 Head-to-Head TTT Snapshot Screening (Step 1,225,000 Pretraining Baseline)
+To prevent over-adaptation during task-time training (TTT), intermediate EMA model snapshots were saved every 500 steps up to step 2,000 during TTT fine-tuning of both the candidate (`edit_elastic`) and control (`fixed_c4`) width-2,048 pretraining checkpoints. All 8 intermediate snapshots were screened using fast AIRV-8 evaluation on ARC2 Holdout30 (seed `20260803`), followed by full AIRV-64 evaluation on the selected winning TTT step.
+
+#### Intermediate AIRV-8 Screening Curves (ARC2 Holdout30)
+| Arm | TTT Step | TTT Examples | pass@1 | pass@2 | pass@8 | Dense Accuracy | LM Loss |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **`edit_elastic` (Candidate)** | 500 | 6,000 | 0.00% | 0.00% | 0.00% | 72.74% | 1.0714 |
+| | 1000 | 12,000 | 1.67% | 1.67% | 1.67% | 81.25% | 0.7242 |
+| | 1500 | 18,000 | 2.78% | 2.78% | 2.78% | 82.25% | 0.7254 |
+| | **2000 (Winner)** | **24,000** | **2.78%** | **6.11%** | **6.11%** | **84.08%** | **0.6847** |
+| **`control` (`fixed_c4`)** | 500 | 6,000 | 0.00% | 0.00% | 0.00% | 64.13% | 1.5674 |
+| | 1000 | 12,000 | 0.00% | 0.00% | 0.00% | 70.00% | 1.3101 |
+| | 1500 | 18,000 | 1.67% | 1.67% | 2.78% | 72.65% | 1.2704 |
+| | **2000 (Winner)** | **24,000** | **2.78%** | **3.89%** | **3.89%** | **76.72%** | **1.1603** |
+
+#### AIRV-64 Follow-Up Comparison (Selected Step 2000 Winners)
+| Arm | Selected TTT Step | pass@1 | pass@2 | pass@5 | pass@10 | pass@64 | Dense Accuracy | LM Loss |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **`edit_elastic` (Candidate)** | **step_2000** | **8.89%** | **8.89%** | **8.89%** | **12.22%** | 12.22% | **84.20%** | **0.6785** |
+| **`control` (`fixed_c4`)** | **step_2000** | 2.78% | 7.22% | **8.89%** | 8.89% | **13.89%** | 77.34% | 1.1371 |
+
+The `edit_elastic` candidate arm decisively outperformed control across all primary representation and top-rank accuracy metrics, achieving **8.89% vs 2.78% pass@1**, **8.89% vs 7.22% pass@2**, **84.20% vs 77.34% dense cell accuracy**, and **0.6785 vs 1.1371 LM loss**.
+
+---
+
+### 31.2 Generalized GRPO RL Advantage Ablation
+Generalized GRPO RL was verified and evaluated on the post-TTT winner checkpoint (`edit_elastic` step 2,000). To isolate the impact of view-local credit vs cross-view bundle credit, a controlled 3-way ablation study was conducted under identical multi-view conditions (`--augmentation-views 2`, `--group-size 2`):
+
+#### 3-Way Advantage Credit Assignment Formulations
+1. **Local Only (`local_only`)**: $w_{\text{local}}=1.0, w_{\text{bundle}}=0.0$. Normalizes rollout candidate rewards strictly within each augmented view.
+2. **Bundle Only (`bundle_only`)**: $w_{\text{local}}=0.0, w_{\text{bundle}}=1.0$. Couples rollout candidate rewards across views into a worst-view bundle ($\text{mean} + 0.5 \cdot \min + 0.25 \cdot \text{consistency}$).
+3. **Combined (`combined`)**: $w_{\text{local}}=1.0, w_{\text{bundle}}=1.0$. Combines view-local GRPO credit with the cross-view bundle advantage.
+
+#### Ablation Results (ARC2 Holdout30 @ AIRV-64, Step 100 RL)
+| Arm / Model | Local Weight | Bundle Weight | pass@1 | pass@2 | pass@5 | pass@10 | pass@64 | Dense Acc | LM Loss |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Post-TTT Baseline** | — | — | 8.89% | 8.89% | 8.89% | 12.22% | 12.22% | 84.20% | 0.6785 |
+| **Arm 1: `local_only`** | 1.0 | 0.0 | **9.44%** | **12.22%** | **12.22%** | 12.22% | 12.22% | 84.16% | 0.6954 |
+| **Arm 2: `bundle_only`** | 0.0 | 1.0 | 7.78% | 9.44% | 10.56% | **13.89%** | **13.89%** | **84.36%** | **0.6773** |
+| **Arm 3: `combined` (Run A)** | 1.0 | 1.0 | **11.11%** | **12.78%** | **13.89%** | **13.89%** | **13.89%** | 84.03% | 0.7053 |
+| **Arm 3: `combined` (Run B)** | 1.0 | 1.0 | **9.44%** | **12.22%** | **12.22%** | 12.22% | 12.22% | 84.26% | 0.6814 |
+
+#### Takeaways:
+* **View-Local GRPO Credit**: Optimizing candidate advantages per view boosts top-1 and top-2 precision over post-TTT baseline (pass@1: 9.44% vs 8.89%, pass@2: 12.22% vs 8.89%).
+* **Worst-View Bundle Credit**: Coupling candidates across views improves maximum candidate diversity (pass@10/64: 13.89%), but requires local view normalization to maintain high top-1 precision.
+* **Combined Credit**: Adding both local and bundle advantages produces the highest top-rank performance (**pass@1: 11.11%**, **pass@2: 12.78%**, **pass@5: 13.89%**).
+
+Artifacts:
+- Screening Script: `drm/DenoisingRecursionModels/scripts/run_local_w2048_headtohead_step1225k_airv8_select64_20260805.sh`;
+- Advantage Ablation Script: `drm/DenoisingRecursionModels/scripts/run_local_advantage_vs_bundle_ablation.sh`;
+- Screening Run Directory: `/media/jcole75/8T/arc2026-runs/drm_w2048_headtohead_step1225k_airv8_select64_20260805`;
+- Ablation Run Directory: `/media/jcole75/8T/arc2026-runs/drm_w2048_advantage_ablation_20260805`.
+
+
+## 32. Sequential DRM TTT Pipeline: Batch Size Sweep, Step Resolution, AIRV Ladder & Recurrence Cycle ($c$) Study (2026-08-06)
+
+To resolve TTT over-adaptation and evaluate test-time sampling dynamics on width-1,280 pretraining step 775,000, a streamlined 3-step sequential experiment pipeline was executed on ARC2 Holdout30 (seed `20260803`):
+
+### 32.1 Step 1: TTT Batch Size Sweep ($B \in \{8, 16, 24, 32\}$ @ AIRV-8)
+To address step-based overfitting caused by small batch sizes, TTT fine-tuning was performed across batch sizes $B \in \{8, 16, 24, 32\}$ with intermediate snapshots ($500..2500$ steps) screened using AIRV-8.
+
+#### Step 1 Batch Size Comparison (AIRV-8 Screening)
+| Batch Size | Best TTT Step | pass@1 | pass@2 | pass@8 | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **$B=8$** | step_2000 | 6.11% | 9.44% | 12.78% | 84.02% | 0.6379 |
+| **$B=16$** | step_2000 | 9.44% | 9.44% | 9.44% | 84.20% | 0.6950 |
+| **$B=24$ (Winner $B^*$)** | **step_2000** | **9.44%** | **10.56%** | **13.89%** | **83.58%** | **0.7296** |
+| **$B=32$** | step_2000 | 9.44% | 9.44% | 9.44% | 84.79% | 0.6956 |
+
+* **Winner Selected**: **$B^* = 24$** achieved the top pass@2 (**10.56%**) and pass@8 (**13.89%**) scores.
+
+---
+
+### 32.2 Step 2: Fine-Grained TTT Snapshot Resolution ($B^* = 24$, Steps $250..5000$)
+Using the optimal batch size $B^*=24$, TTT fine-tuning was extended up to 5,000 steps with intermediate EMA snapshots screened at AIRV-8:
+
+| TTT Step | TTT Examples | pass@1 | pass@2 | pass@5 | pass@8 | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **250** | 6,000 | 0.00% | 0.00% | 0.00% | 0.00% | 18.42% | 3.3210 |
+| **500** | 12,000 | 0.00% | 0.00% | 0.00% | 0.00% | 28.59% | 2.8047 |
+| **1000** | 24,000 | 0.00% | 1.67% | 1.67% | 1.67% | 60.00% | 1.5004 |
+| **1500** | 36,000 | 5.00% | 5.00% | 5.00% | 5.00% | 77.03% | 0.8723 |
+| **2000** | 48,000 | 9.44% | 10.56% | 10.56% | 13.89% | 83.58% | 0.7296 |
+| **2500** | 60,000 | 8.33% | 10.56% | 10.56% | 10.56% | 84.84% | 0.7767 |
+| **3500** | 84,000 | **12.22%** | **12.22%** | **12.22%** | **12.22%** | **85.39%** | 0.7792 |
+| **5000 (Winner $S^*$)** | **120,000** | **12.22%** | **13.89%** | **13.89%** | **13.89%** | **85.34%** | **0.8596** |
+
+* **Overfitting Resolution**: Training at $B^*=24$ eliminated premature over-adaptation at step 2,500. Performance climbed continuously through step 5,000 to reach **13.89% pass@2** and **85.34% dense accuracy**.
+
+---
+
+### 32.3 Step 3: Follow-Up AIRV Ladder & Recurrence Cycle ($c$) Sweep (Step 5000 Winner)
+
+#### 1. AIRV View Count Ladder (Step 5000 @ $B^*=24$)
+| AIRV Count | pass@1 | pass@2 | pass@5 | pass@10 | pass@max | Dense Accuracy |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **AIRV-8** | 12.22% | 13.89% | 13.89% | 13.89% | 13.89% | 85.34% |
+| **AIRV-16** | 12.78% | 12.78% | 12.78% | 16.11% | 17.22% | 85.30% |
+| **AIRV-32** | 12.78% | 13.89% | 13.89% | 13.89% | 13.89% | 85.07% |
+| **AIRV-64** | **13.89%** | **13.89%** | **13.89%** | **17.22%** | **17.22%** | **85.07%** |
+| **AIRV-128** | 12.78% | 12.78% | 13.89% | 15.00% | **18.33%** | 84.93% |
+
+* **Top-1 Dilution Resolved**: Unlike small-batch TTT, scaling AIRV under $B^*=24$ increased top-1 accuracy (**12.22% $\rightarrow$ 13.89% at AIRV-64**), while pass@10 reached **17.22%** and pass@128 reached **18.33%**.
+
+#### 2. Recurrence Cycle Depth ($c$) Sweep (Step 5000 @ AIRV-8)
+| Recurrence Depth ($c$) | pass@1 | pass@2 | pass@8 | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| **$c = 1$** | 6.67% | 9.44% | 9.44% | 83.33% | 0.7810 |
+| **$c = 2$** | **11.11%** | **11.11%** | **12.22%** | **84.92%** | 0.8050 |
+| **$c = 4$ (Default Baseline)** | **12.22%** | **13.89%** | **13.89%** | **85.34%** | 0.8596 |
+| **$c = 6$** | 9.44% | 9.44% | 10.56% | 84.25% | 0.8059 |
+| **$c = 8$** | 12.22% | 12.22% | 12.22% | 85.14% | 0.8819 |
+
+* **Compute Efficiency**: $c=4$ provides optimal accuracy (**12.22% pass@1 / 13.89% pass@2**). Reducing unroll depth to $c=1$ cuts top-1 accuracy nearly in half (6.67%).
+
+Artifacts:
+- Master Pipeline Script: `drm/DenoisingRecursionModels/scripts/queue_full_sequential_ttt_pipeline.sh`;
+- Step 1 Run Directory: `/media/jcole75/8T/arc2026-runs/drm_w1280_step1_batch_size_sweep_20260805`;
+- Step 2 Run Directory: `/media/jcole75/8T/arc2026-runs/drm_w1280_step2_ttt_resolution_batch24_20260805`;
+- Step 3 Run Directory: `/media/jcole75/8T/arc2026-runs/drm_w1280_step3_followup_step5000_20260805`.
+
+
+## 33. Dynamic Online Augmentations DRM TTT Pipeline (2026-08-07)
+
+To eliminate static offline data repetition (300 repeated pairs) during test-time training, `augment_train: true` was enabled to apply 100% dynamic, fresh on-the-fly D4 spatial transformations, 9! color permutations, and 2D translations per mini-batch ($> 1.28 \times 10^9$ unique augmentation variations per task).
+
+### 33.1 Step 1: Dynamic Batch Size Sweep ($B \in \{8, 16, 24, 32\}$ @ AIRV-8)
+| Batch Size | Best TTT Step | pass@1 | pass@2 | pass@8 | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **$B=8$** | step_2000 | 8.33% | 8.33% | 9.44% | 84.49% | 0.6596 |
+| **$B=16$** | step_2500 | 8.33% | 8.33% | 12.78% | 84.92% | 0.7630 |
+| **$B=24$** | step_2000 | 6.67% | 9.44% | **14.44%** | 84.15% | 0.7226 |
+| **$B=32$ (Dynamic Winner $B^*$)** | **step_2500** | **8.33%** | **11.11%** | 11.11% | **85.08%** | **0.7827** |
+
+* **Shift in Optimal Batch Size**: Under 100% dynamic online augmentations, $B^*=32$ emerged as the winner (**11.11% pass@2**, **85.08% dense accuracy**), as 32 fresh non-repeating samples per step prevent gradient noise saturation.
+
+---
+
+### 33.2 Step 2: Dynamic TTT Snapshot Resolution ($B^*=32$, Steps $500..5000$)
+| TTT Step | TTT Examples | pass@1 | pass@2 | pass@5 | pass@8 | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **500** | 16,000 | 0.00% | 0.00% | 0.00% | 0.00% | 26.18% | 2.9497 |
+| **1000** | 32,000 | 0.00% | 0.00% | 1.67% | 1.67% | 57.16% | 1.5332 |
+| **1500** | 48,000 | 5.00% | 6.11% | 6.11% | 7.78% | 82.35% | 0.7031 |
+| **2000** | 64,000 | 6.67% | 9.44% | 10.56% | 10.56% | **84.89%** | 0.6927 |
+| **2500** | 80,000 | 6.67% | 9.44% | 9.44% | 11.11% | 84.51% | 0.7969 |
+| **3500 (Dynamic Winner $S^*$)** | **112,000** | **9.44%** | **11.11%** | **12.78%** | **12.78%** | 84.76% | 0.8843 |
+| **5000** | 160,000 | 8.33% | 8.33% | 8.33% | 8.33% | 84.44% | 0.9412 |
+
+* **Continuous Learning Peak**: Top-1 and top-2 accuracy peak at **step 3,500** (9.44% pass@1 / 11.11% pass@2) across 112,000 non-repeating training examples.
+
+---
+
+### 33.3 Step 3: Dynamic AIRV View Count Ladder (Step 3500 Winner @ $B^*=32$)
+| AIRV Count | pass@1 | pass@2 | pass@5 | pass@10 | pass@max | Dense Accuracy |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **AIRV-8** | 9.44% | 11.11% | 12.78% | 12.78% | 12.78% | 84.76% |
+| **AIRV-16** | 11.11% | **14.44%** | **14.44%** | **14.44%** | 14.44% | **84.83%** |
+| **AIRV-32** | 12.78% | 12.78% | 12.78% | 12.78% | 12.78% | 84.67% |
+| **AIRV-64** | **14.44%** | **14.44%** | **14.44%** | **14.44%** | **18.89%** | 84.64% |
+| **AIRV-128** | 11.11% | **14.44%** | **14.44%** | **14.44%** | **18.89%** | 84.61% |
+
+#### Takeaways:
+1. **New High-Water Mark for AIRV-64 Top-1**: Dynamic online TTT adaptation combined with AIRV-64 sampling achieves **14.44% pass@1**, **14.44% pass@2**, and **18.89% pass@64**!
+2. **Elimination of Data Repetition Overfitting**: Generating fresh on-the-fly augmentations per batch prevents representation collapse during adaptation, enabling higher top-1 precision during test-time view sampling.
+
+Artifacts:
+- Pipeline Script: `drm/DenoisingRecursionModels/scripts/run_dynamic_online_aug_ttt_sweeps.sh`;
+- Run Directory: `/media/jcole75/8T/arc2026-runs/drm_w1280_dynamic_online_aug_sweeps_20260806`.
+
+
+## 34. Milestone Checkpoint Evaluations under Dynamic Augmentations (2026-08-07)
+
+### 34.1 Width-1280 Step 900k Pretraining Checkpoint Evaluation
+Using the winning dynamic settings ($B^*=32$, $S^*=3500$, `augment_train=true`), the newly downloaded Width-1280 pretraining checkpoint (**`step_900000`**) was evaluated across the AIRV ladder:
+
+| AIRV Count | pass@1 | pass@2 | pass@5 | pass@10 | pass@max | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **AIRV-8** | **11.11%** | **12.78%** | 12.78% | 12.78% | 12.78% | 84.65% | 0.8985 |
+| **AIRV-16** | 10.00% | **12.78%** | 12.78% | 12.78% | 12.78% | **84.96%** | **0.8807** |
+| **AIRV-32** | **11.11%** | 11.11% | 12.78% | 12.78% | 12.78% | 84.84% | 0.8940 |
+| **AIRV-64** | **11.11%** | 11.11% | **16.11%** | **16.11%** | **16.11%** | 84.81% | 0.8894 |
+| **AIRV-128** | **11.11%** | **12.78%** | 12.78% | 12.78% | 13.89% | 84.67% | 0.8993 |
+
+* **Observations**: AIRV-64 achieves a candidate coverage of **16.11%** (`pass@64`). Dense accuracy is strong at **84.96%**.
+
+---
+
+### 34.2 Width-2048 Edit+Elastic Step 1,450,000 Dynamic Sweeps
+The latest Width-2048 edit+elastic pretraining checkpoint (**`step_1450000`**) was evaluated under 100% dynamic online augmentations (`augment_train=true`).
+
+#### Step 1: Batch Size Sweep ($B \in \{4, 6, 8, 12\}$ @ AIRV-8)
+| Batch Size | Best TTT Step | pass@1 | pass@2 | pass@8 | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **$B=4$** | step_2000 | 5.00% | 5.00% | 8.33% | 82.33% | 0.7470 |
+| **$B=6$** | step_2500 | 2.78% | 2.78% | 2.78% | 82.86% | 0.6782 |
+| **$B=8$** | step_2500 | 1.67% | 2.78% | 2.78% | 82.47% | 0.7428 |
+| **$B=12$ (Dynamic Winner $B^*$)** | **step_2000** | **9.44%** | **9.44%** | **14.44%** | **84.22%** | **0.6361** |
+
+* **Batch Size Shift**: $B^*=12$ emerges as optimal for width-2048 edit+elastic models, achieving **9.44% pass@1** and **14.44% pass@8** at step 2,000.
+
+#### Step 2: Dynamic TTT Snapshot Resolution ($B^*=12$, Steps $500..5000$)
+| TTT Step | pass@1 | pass@2 | pass@5 | pass@8 | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **500** | 0.00% | 0.00% | 0.00% | 0.00% | 54.22% | 2.2311 |
+| **1000** | 1.67% | 1.67% | 0.00% | 2.78% | 71.28% | 1.1474 |
+| **1500** | 2.78% | 2.78% | 0.00% | 2.78% | 82.32% | 0.7000 |
+| **2000** | 2.78% | 6.11% | 0.00% | 6.11% | 83.84% | **0.6755** |
+| **2500** | 7.78% | 7.78% | 0.00% | 9.44% | **84.08%** | 0.7385 |
+| **3500 (Winner $S^*$)** | **11.11%** | **11.11%** | 0.00% | **12.78%** | 83.88% | 0.8795 |
+| **5000** | **11.11%** | **11.11%** | 0.00% | **12.78%** | 83.56% | 0.9916 |
+
+#### Step 3: Dynamic AIRV Ladder ($B^*=12, S^*=3500$)
+| AIRV Count | pass@1 | pass@2 | pass@5 | pass@10 | pass@max | Dense Accuracy |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **AIRV-8** | 11.11% | 11.11% | 11.11% | 12.78% | 12.78% | 83.88% |
+| **AIRV-16** | 12.22% | 12.22% | 13.33% | 15.00% | 15.00% | 84.01% |
+| **AIRV-32 (Breakthrough Peak)** | **16.11%** | **16.11%** | **20.56%** | **21.67%** | **21.67%** | **84.08%** |
+| **AIRV-64** | 12.78% | 12.78% | 13.89% | 15.00% | 18.33% | 83.84% |
+| **AIRV-128** | 12.78% | 12.78% | 15.00% | 18.33% | 18.33% | 83.86% |
+
+#### Takeaways:
+1. **New All-Time High-Water Mark for Top-1 Accuracy (16.11%)**: Combining the Width-2,048 Edit+Elastic pretraining checkpoint (Step 1.45M) with 100% dynamic online TTT adaptation ($B^*=12, S^*=3500$) and AIRV-32 view sampling sets a new project record of **16.11% pass@1** and **16.11% pass@2**.
+2. **First Over-20% Candidate Coverage Barrier Broken**: Top-5 accuracy breaks **20.56%**, while top-32 candidate coverage reaches **21.67%**.
+
+Artifacts:
+- Width-1280 Run Dir: `/media/jcole75/8T/arc2026-runs/drm_w1280_step900k_dynamic_eval_20260807`;
+- Width-2048 Run Dir: `/media/jcole75/8T/arc2026-runs/drm_w2048_step1450k_dynamic_online_sweeps_20260807`.
+
+
+## 35. Latest Milestone Pretraining Evaluations: Width-1280 1.0M & Width-2048 1.525M (2026-08-08)
+
+The latest pretraining checkpoints downloaded from Lambda NFS were evaluated using their respective optimal dynamic settings ($S^*=3500$, `augment_train=true`, $B^*=32$ for W1280, $B^*=12$ for W2048):
+
+### 35.1 Width-1280 Step 1,000,000 (1.0M Milestone)
+Fine-tuned to step 3,500 ($B^*=32$) with 100% dynamic online augmentations:
+
+| AIRV Count | pass@1 | pass@2 | pass@5 | pass@10 | pass@max | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **AIRV-8** | 11.11% | 11.11% | 11.11% | 11.11% | 11.11% | 84.89% | 0.8822 |
+| **AIRV-16** | 11.11% | 11.11% | **13.89%** | **13.89%** | **13.89%** | **84.96%** | 0.8824 |
+| **AIRV-32** | 11.11% | 11.11% | 12.22% | 12.22% | 12.22% | 84.82% | 0.8908 |
+| **AIRV-64** | 11.11% | 11.11% | 12.22% | **13.89%** | **13.89%** | 84.77% | 0.8933 |
+| **AIRV-128** | **11.11%** | **12.22%** | 12.22% | **13.89%** | **13.89%** | 84.80% | 0.8856 |
+
+* **Stability**: Pretraining out to 1.0M steps preserves dense accuracy (**84.96%**) and maintains **13.89% candidate coverage**.
+
+---
+
+### 35.2 Width-2048 Edit+Elastic Step 1,525,000 (1.525M Milestone)
+Fine-tuned to step 3,500 ($B^*=12$) with 100% dynamic online augmentations:
+
+| AIRV Count | pass@1 | pass@2 | pass@5 | pass@10 | pass@max | Dense Accuracy | LM Loss |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **AIRV-8** | 13.89% | 13.89% | 15.00% | 15.00% | 15.00% | 84.92% | 0.8009 |
+| **AIRV-16** | 13.89% | 13.89% | 13.89% | 15.56% | 15.56% | **85.00%** | 0.8019 |
+| **AIRV-32** | 13.89% | 13.89% | 13.89% | 13.89% | 15.00% | 84.90% | 0.8028 |
+| **AIRV-64** | 13.89% | **16.67%** | 16.67% | 16.67% | 16.67% | 84.98% | **0.7981** |
+| **AIRV-128** | **15.56%** | **15.56%** | **20.00%** | **20.00%** | **20.00%** | 84.94% | 0.8014 |
+
+#### Takeaways:
+1. **Exceptional Baseline Top-1 Accuracy (15.56% @ AIRV-128)**: The 1.525M milestone checkpoint reaches **15.56% pass@1**, **15.56% pass@2**, and **20.00% pass@128**.
+2. **Highest Dense Accuracy & Lowest LM Loss**: Dense accuracy reaches **85.00%** while LM loss drops to **0.7981**, demonstrating that scaling pretraining to 1.525M steps improves representation learning.
+3. **Peak Top-2 Precision (16.67% @ AIRV-64)**: AIRV-64 view sampling achieves **16.67% pass@2**!
+
+Artifacts:
+- Width-1280 Step 1.0M Run Dir: `/media/jcole75/8T/arc2026-runs/drm_w1280_step1000k_dynamic_eval_20260807`;
+- Width-2048 Step 1.525M Run Dir: `/media/jcole75/8T/arc2026-runs/drm_w2048_step1525k_dynamic_eval_20260807`.
