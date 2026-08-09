@@ -8,10 +8,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 from typing import Any, Mapping
 
 from hydra import compose, initialize_config_dir
 import torch
+
+# Direct script execution puts only scripts/ on sys.path.  Pin the staged
+# repository root before importing the training API used by the fork proof.
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 from pretrain import (
     _load_optimizer_state,
@@ -40,7 +47,7 @@ def _args() -> argparse.Namespace:
     parser.add_argument(
         "--config-dir",
         type=Path,
-        default=Path(__file__).resolve().parents[1] / "configs",
+        default=ROOT_DIR / "configs",
     )
     return parser.parse_args()
 
@@ -149,6 +156,7 @@ def main() -> int:
         split="train",
         rank=0,
         world_size=1,
+        test_set_mode=False,
         epochs_per_iter=1,
         global_batch_size=args.batch_size,
     )

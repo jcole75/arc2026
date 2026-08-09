@@ -120,7 +120,7 @@ def _dataset_exists(dataset_id: str) -> bool:
     )
 
 
-def _upload(payload: Path, *, dataset_id: str, version_note: str) -> None:
+def _upload(payload: Path, *, dataset_id: str, version_note: str, dir_mode: str = "tar") -> None:
     if _dataset_exists(dataset_id):
         command = [
             *KAGGLE_COMMAND,
@@ -131,7 +131,7 @@ def _upload(payload: Path, *, dataset_id: str, version_note: str) -> None:
             "-m",
             version_note,
             "--dir-mode",
-            "zip",
+            dir_mode,
         ]
     else:
         command = [
@@ -141,7 +141,7 @@ def _upload(payload: Path, *, dataset_id: str, version_note: str) -> None:
             "-p",
             str(payload),
             "--dir-mode",
-            "zip",
+            dir_mode,
         ]
     print("+", " ".join(command), flush=True)
     subprocess.run(command, check=True)
@@ -207,7 +207,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     checkpoint.add_argument("--dataset-id", default=DEFAULT_MODEL_DATASET)
     checkpoint.add_argument(
         "--config-name",
-        default="cfg_full_ttt_airv_support_w1280_c4_vicreg_eval",
+        default=(
+            "cfg_full_ttt_airv_support_w2048_c4_elastic_edit_attack_weight001_"
+            "adamatan2_kaggle_eval"
+        ),
         help="DRM evaluation config that is shape-compatible with this checkpoint.",
     )
     checkpoint.add_argument("--version-note", default="Update pretrained DRM checkpoint")

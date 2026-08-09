@@ -1,0 +1,17 @@
+# Kaggle deployment of the strongest short-adaptation treatment from the
+# local holdout30 factorial, transferred to width 2048 and Adam-atan2.
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_elastic_edit_attack_weight001_arc2_eval
+  - _self_
+
+optimizer: adam_atan2
+lr: 6e-5
+lr_min_ratio: 1.0
+weight_decay: 0.1
+ema: true
+ema_rate: 0.9994
+
+# The winning combined treatment did not use VICReg. The Kaggle runner also
+# forces these values when DRM_SUPPORT_AUX=none so the run is fail-explicit.
+support_aux_loss: none
+support_aux_weight: 0.0

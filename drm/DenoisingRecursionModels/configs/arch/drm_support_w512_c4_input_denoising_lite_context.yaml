@@ -1,0 +1,11 @@
+# CJ-DRM-lite + support-context consistency.
+# Reconstruction-only query branch plus mild support-demo corruption with a
+# stopped-gradient clean task-vector teacher.  No input feedback residual.
+defaults:
+  - drm_support_w512_c4_input_denoising_lite
+  - _self_
+
+input_denoising_context_consistency_weight: 0.02
+input_denoising_support_mask_rates: [0.10, 0.25]
+input_denoising_support_corrupt_inputs: true
+input_denoising_support_corrupt_labels: true

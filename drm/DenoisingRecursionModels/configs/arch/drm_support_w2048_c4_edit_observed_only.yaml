@@ -1,0 +1,11 @@
+defaults:
+  - drm_support_w2048_c4
+  - _self_
+
+# Observed-cell edit prior with fixed C=4 train and eval recurrence.
+# Use this for TTT/eval on an elastic-pretrained edit checkpoint when you want
+# matched fixed-depth adaptation instead of the train-time elastic schedule.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral
+elastic_recurrence_depths: []
+elastic_recurrence_schedule: []

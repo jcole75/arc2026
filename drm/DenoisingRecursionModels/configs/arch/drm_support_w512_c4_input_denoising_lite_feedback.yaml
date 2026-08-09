@@ -1,0 +1,7 @@
+# CJ-DRM-lite with zero-initialized input feedback residual (alpha learned).
+# Only run after reconstruction-only / context show clean-target value.
+defaults:
+  - drm_support_w512_c4_input_denoising_lite_context
+  - _self_
+
+input_denoising_feedback: true

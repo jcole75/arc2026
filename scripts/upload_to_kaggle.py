@@ -29,12 +29,17 @@ DRM_RUNTIME_PATHS: tuple[str, ...] = (
     "drm/DenoisingRecursionModels/evaluate_checkpoint.py",
     "drm/DenoisingRecursionModels/evaluate_checkpoint_ensemble.py",
     "drm/DenoisingRecursionModels/finetune_checkpoint.py",
+    "drm/DenoisingRecursionModels/drm_optimizers.py",
     "drm/DenoisingRecursionModels/kaggle_drm_runner.py",
     "drm/DenoisingRecursionModels/pretrain.py",
     "drm/DenoisingRecursionModels/puzzle_dataset.py",
     "drm/DenoisingRecursionModels/requirements-kaggle.txt",
     "drm/DenoisingRecursionModels/LICENSE",
     "drm/DenoisingRecursionModels/UPSTREAM_REVISION",
+)
+
+DRM_REQUIRED_RUNTIME_FILES: tuple[str, ...] = (
+    "drm/DenoisingRecursionModels/drm_optimizers.py",
 )
 
 INCLUDE_PATHS: tuple[str, ...] = (
@@ -167,6 +172,18 @@ def _copy_path(src: Path, dst: Path) -> int:
     return 0
 
 
+def _validate_drm_runtime_payload(payload: Path) -> None:
+    missing = [
+        relative_path
+        for relative_path in DRM_REQUIRED_RUNTIME_FILES
+        if not (payload / relative_path).is_file()
+    ]
+    if missing:
+        raise FileNotFoundError(
+            "Kaggle DRM runtime payload is incomplete; missing: " + ", ".join(missing)
+        )
+
+
 def create_dataset_archive(
     dataset_id: str,
     metadata: dict | None = None,
@@ -189,6 +206,7 @@ def create_dataset_archive(
 
     metadata_dest = temp_path / "dataset-metadata.json"
     metadata_dest.write_text(json.dumps(build_upload_metadata(dataset_id, metadata), indent=2) + "\n")
+    _validate_drm_runtime_payload(temp_path)
 
     print("\n📦 Dataset payload contents:")
     for item in copied:

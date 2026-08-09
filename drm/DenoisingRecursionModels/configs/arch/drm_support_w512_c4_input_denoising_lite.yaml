@@ -1,0 +1,16 @@
+# CJ-DRM-lite reconstruction-only arm.
+# Mild independent query-input masking + categorical masked-token recovery.
+# No residual feedback into the recurrent body (alpha = 0).
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+input_denoising: true
+input_denoising_aux_weight: 0.03
+input_denoising_feedback: false
+input_denoising_clean_probability: 0.50
+input_denoising_mask_rates: [0.10, 0.25]
+input_denoising_channels: 64
+input_denoising_blocks: 2
+input_denoising_feedback_rank: 64
+input_denoising_context_consistency_weight: 0.0

@@ -1,0 +1,11 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_halt_detached_arc2_eval
+  # Match the exact configuration used by the 25k-step head-to-head arm.
+  - override /arch: drm_support_w2048_c4_edit_observed_only_elastic_anchored
+  - _self_
+
+# Explicit no-op auxiliary schema for the cohort runner. This is equivalent to
+# the original local control, which did not enable VICReg or another support
+# auxiliary, while remaining compatible with Hydra struct-mode overrides.
+support_aux_loss: none
+support_aux_weight: 0.0

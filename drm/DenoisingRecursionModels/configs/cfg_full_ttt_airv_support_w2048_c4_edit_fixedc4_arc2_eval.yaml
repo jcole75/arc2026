@@ -1,0 +1,5 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_halt_detached_arc2_eval
+  # Fixed C=4 TTT/AIRV on the edit-prior architecture (no elastic schedule).
+  - override /arch: drm_support_w2048_c4_edit_observed_only
+  - _self_

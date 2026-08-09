@@ -60,7 +60,10 @@ def _rank_of_correct(candidates: list[dict[str, Any]]) -> int | None:
 def _pass_metrics(
     per_task: dict[str, list[dict[str, int | None]]],
     pass_ks: tuple[int, ...],
+    task_aggregation: str = "all",
 ) -> dict[str, dict[str, float]]:
+    if task_aggregation not in {"all", "fractional"}:
+        raise ValueError(f"unsupported task aggregation: {task_aggregation}")
     result: dict[str, dict[str, float]] = {}
     for policy in ("vote", "q", "oracle"):
         result[policy] = {}
@@ -68,13 +71,17 @@ def _pass_metrics(
             task_hits = []
             for rows in per_task.values():
                 if policy == "oracle":
-                    task_hits.append(float(all(row[policy] is not None for row in rows)))
+                    query_hits = [row[policy] is not None for row in rows]
+                else:
+                    query_hits = [
+                        row[policy] is not None and int(row[policy]) <= k
+                        for row in rows
+                    ]
+                if task_aggregation == "all":
+                    task_hits.append(float(all(query_hits)))
                 else:
                     task_hits.append(
-                        float(all(
-                            row[policy] is not None and int(row[policy]) <= k
-                            for row in rows
-                        ))
+                        sum(float(hit) for hit in query_hits) / max(len(query_hits), 1)
                     )
             result[policy][f"pass@{k}"] = sum(task_hits) / max(len(task_hits), 1)
     return result
@@ -83,6 +90,7 @@ def _pass_metrics(
 def summarize(
     inputs: list[tuple[str, dict[str, Any]]],
     pass_ks: tuple[int, ...] = DEFAULT_PASS_KS,
+    task_aggregation: str = "all",
 ) -> dict[str, Any]:
     if not inputs:
         raise ValueError("at least one trajectory input is required")
@@ -157,9 +165,10 @@ def summarize(
             }
         )
 
-    metrics = _pass_metrics(per_task, pass_ks)
+    metrics = _pass_metrics(per_task, pass_ks, task_aggregation)
     return {
         "format_version": 1,
+        "task_aggregation": task_aggregation,
         "ranking": {
             "vote": "sum vote_count, then vote-weighted mean Q",
             "q": "mean Q, then vote_count",
@@ -179,11 +188,24 @@ def main() -> int:
     parser.add_argument("--input", action="append", required=True, metavar="NAME=PATH")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--pass-k", action="append", type=int, default=None)
+    parser.add_argument(
+        "--task-aggregation",
+        choices=("all", "fractional"),
+        default="all",
+        help=(
+            "How to combine multiple query outputs within one ARC task. "
+            "Use fractional to match evaluators/arc.py pass metrics."
+        ),
+    )
     args = parser.parse_args()
     pass_ks = tuple(sorted(set(args.pass_k or DEFAULT_PASS_KS)))
     if any(value <= 0 for value in pass_ks):
         raise ValueError("pass cutoffs must be positive")
-    payload = summarize(_parse_inputs(args.input), pass_ks)
+    payload = summarize(
+        _parse_inputs(args.input),
+        pass_ks,
+        task_aggregation=args.task_aggregation,
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n",

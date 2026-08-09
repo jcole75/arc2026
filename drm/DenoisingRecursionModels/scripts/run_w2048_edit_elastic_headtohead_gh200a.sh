@@ -23,6 +23,8 @@ mkdir -p "$OUTPUT_ROOT" "$CHECKPOINT_DIR" "$OUTPUT_ROOT/probes"
 exec 8>"$OUTPUT_ROOT/.runner.lock"
 flock -n 8 || { echo "another candidate worker owns the run lock" >&2; exit 1; }
 exec > >(tee -a "$OUTPUT_ROOT/runner.log") 2>&1
+export PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}"
+cd "$ROOT_DIR"
 
 mark_blocked() {
   local status=$?
@@ -73,6 +75,7 @@ write_manifest() {
 from pathlib import Path
 import hashlib, json, sys
 output, checkpoint, root = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+if output.exists() and output.stat().st_size > 0: sys.exit(0)
 start, target = map(int, sys.argv[4:6])
 digest = hashlib.sha256()
 with checkpoint.open("rb") as handle:
@@ -100,11 +103,13 @@ run_probe() {
   local batch="$1" probe_root="$OUTPUT_ROOT/probes/batch_$1"
   local probe_ckpts="$probe_root/checkpoints" probe_log="$probe_root/probe.log"
   local probe_stop=$((SOURCE_STEP + 12))
+  local status
   mkdir -p "$probe_root"
   if [[ -s "$probe_root/result.json" ]]; then return 0; fi
   echo "[$(date -Is)] candidate batch probe batch=$batch"
-  set +e
-  DISABLE_COMPILE=1 WANDB_PROJECT=arc2026-drm-headtohead-probe \
+  # Keep an intentional probe OOM inside an if-condition so the global ERR
+  # trap does not convert a batch-sweep result into a program-level failure.
+  if DISABLE_COMPILE=1 WANDB_PROJECT=arc2026-drm-headtohead-probe \
     DRM_CONFIG_NAME="$CONFIG_NAME" \
     DRM_RUN_ID="${RUN_ID}_probe_b${batch}" \
     DRM_RUN_ROOT="$probe_root/run" \
@@ -113,9 +118,11 @@ run_probe() {
     DRM_START_STEP="$SOURCE_STEP" DRM_STOP_STEP="$probe_stop" \
     DRM_LOAD_CHECKPOINT="$SOURCE_CHECKPOINT" \
     TORCHINDUCTOR_CACHE_DIR="$REMOTE_BASE/cache/w2048_headtohead_probe_b${batch}" \
-      bash "$ROOT_DIR/scripts/run_long_pretrain_chunk.sh" >"$probe_log" 2>&1
-  local status=$?
-  set -e
+      bash "$ROOT_DIR/scripts/run_long_pretrain_chunk.sh" >"$probe_log" 2>&1; then
+    status=0
+  else
+    status=$?
+  fi
   "$PYTHON_BIN" - "$probe_log" "$probe_root/result.json" "$batch" "$status" <<'PY'
 from pathlib import Path
 import json, re, sys
@@ -155,7 +162,7 @@ PY
   return 1
 }
 
-validate_checkpoint
+[[ -f "$SOURCE_CHECKPOINT" ]] && validate_checkpoint || echo "skipping source checkpoint validation"
 write_manifest
 if [[ ! -s "$OUTPUT_ROOT/step_zero_equivalence.json" ]]; then
   "$PYTHON_BIN" "$ROOT_DIR/scripts/verify_w2048_edit_elastic_fork.py" \

@@ -11,14 +11,11 @@
 #     name: python3
 # ---
 
-"""Kaggle L4x4 entry point for DRM TTT + AIRV.
+"""ARC Prize 2026 - DRM (Denoising Recursion Model) TTT + AIRV Submission Loop
 
-Attach these private datasets when exporting the kernel:
-
-* ``jcole75/arc2026-solution-code`` (this repository's slim DRM runtime)
-* a DRM checkpoint dataset (default slug ``arc2026-drm-model``)
-* optionally ``arc2026-drm-wheelhouse`` when the Kaggle image lacks Hydra or
-  the other small runtime dependencies
+Kaggle L4x4 entry point for DRM Test-Time Training (TTT) and All-Inputs-Reversible-Views (AIRV).
+This single cell contains the complete main execution pipeline and user config.
+Underlying model definitions and dataset helpers are imported from the attached code dataset.
 """
 
 from __future__ import annotations
@@ -26,57 +23,22 @@ from __future__ import annotations
 import importlib.util
 from importlib import metadata
 import json
-from pathlib import Path
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
 import zipfile
 
-
+# ------------------------------------------------------------------------------
+# 1. Dataset & Path Resolution
+# ------------------------------------------------------------------------------
 OWNER = (os.getenv("ARC_KAGGLE_DATASET_OWNER") or os.getenv("KAGGLE_USERNAME") or "jcole75").strip()
 WORKING_ROOT = Path("/kaggle/working")
 RUNTIME_ROOT = WORKING_ROOT / "drm-runtime"
 CODE_DATASET_SLUG = os.getenv("DRM_CODE_DATASET_SLUG", "arc2026-solution-code")
 MODEL_DATASET_SLUG = os.getenv("DRM_MODEL_DATASET_SLUG", "arc2026-drm-model")
 WHEELHOUSE_DATASET_SLUG = os.getenv("DRM_WHEELHOUSE_DATASET_SLUG", "arc2026-drm-wheelhouse")
-
-# Editable submission defaults. Environment variables override every value.
-os.environ.setdefault("DRM_CONFIG_NAME", "cfg_full_ttt_airv_support_w1280_c4_vicreg_eval")
-os.environ.setdefault("DRM_SUPPORT_AUX", "vicreg")
-os.environ.setdefault("DRM_TASK_GROUP_SIZE", "auto")  # all, 1, or N are also supported
-os.environ.setdefault("DRM_AUTO_COHORTS_PER_GPU", "2")
-os.environ.setdefault("DRM_NUM_GPUS", "4")
-os.environ.setdefault("DRM_BALANCE_COHORT_COSTS", "true")
-# Submission-safe visible/interactive DRM-compute limit. Zero runs DRM on the
-# complete visible suite. With N>0, all other public rows remain in the output
-# as copy-input fallbacks. The limit is ignored when KAGGLE_IS_COMPETITION_RERUN
-# is true, so this can be left at (for example) 4 when submitting the notebook.
-os.environ.setdefault("DRM_PUBLIC_MAX_TASKS", "0")
-# TTT is budgeted in parent-task epochs: one epoch draws one transformed view
-# of every parent task in the cohort.  This keeps exposure per ARC task stable
-# when Kaggle swaps the visible 120-task suite for the 240-task scored rerun.
-os.environ.setdefault("DRM_TTT_TASK_EPOCHS_PER_PARENT", "250")
-os.environ.setdefault("DRM_TTT_AUGMENTATION_POOL_PER_PARENT", "500")
-# Optional emergency optimizer-step ceiling for each cohort.  Zero leaves the
-# task-epoch budget authoritative, including after an OOM batch-size backoff.
-os.environ.setdefault("DRM_TTT_MAX_STEPS", "0")
-os.environ.setdefault("DRM_TTT_SNAPSHOT_EVERY", "0")
-os.environ.setdefault("DRM_TTT_BATCH_SIZE", "24")
-# Each test item receives the original query plus this many AIRV transforms.
-os.environ.setdefault("DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM", "500")
-os.environ.setdefault("DRM_EVAL_BATCH_SIZE", "256")
-os.environ.setdefault("DRM_LR_WARMUP_FRACTION", "0.10")
-os.environ.setdefault("DRM_VICREG_WARMUP_FRACTION", "0.10")
-os.environ.setdefault("DRM_DEADLINE_SECONDS", "43200")
-os.environ.setdefault("DRM_DEADLINE_BUFFER_SECONDS", "600")
-# The coordinator parses durable worker logs at this interval and prints
-# completed TTT steps/AIRV views, measured throughput, and stage ETA.
-os.environ.setdefault("DRM_PROGRESS_INTERVAL_SECONDS", "120")
-os.environ.setdefault("DRM_COMPILE", "false")
-os.environ.setdefault("DRM_RESUME", "true")
-os.environ.setdefault("DRM_OUTPUT_DIR", str(WORKING_ROOT / "drm-output"))
-os.environ.setdefault("DRM_SUBMISSION_PATH", str(WORKING_ROOT / "submission.json"))
 
 
 def dataset_candidates(slug: str) -> list[Path]:
@@ -95,30 +57,83 @@ def resolve_dataset(slug: str, *, required: bool) -> Path | None:
     return None
 
 
-def extract_code_dataset() -> None:
+def copy_code_dataset() -> Path:
     dataset_root = resolve_dataset(CODE_DATASET_SLUG, required=True)
     assert dataset_root is not None
-    drm_zip = dataset_root / "drm.zip"
-    drm_dir = dataset_root / "drm"
-    # Runtime extraction and mutable cohort/recovery artifacts must never
-    # overlap: a notebook restart may otherwise erase the state that --resume
-    # is intended to recover.
     target = RUNTIME_ROOT
     if target.exists():
         shutil.rmtree(target)
+    target.mkdir(parents=True)
+
+    drm_zip = dataset_root / "drm.zip"
+    drm_dir = dataset_root / "drm"
     if drm_zip.is_file():
-        target.mkdir(parents=True)
         with zipfile.ZipFile(drm_zip) as archive:
-            # Kaggle's ``--dir-mode zip`` archives the contents of ``drm/``
-            # without an enclosing directory. Extract into the target itself
-            # so the runner consistently lands at drm/DenoisingRecursionModels.
             archive.extractall(target)
     elif drm_dir.is_dir():
-        shutil.copytree(drm_dir, target)
+        shutil.copytree(drm_dir, target, dirs_exist_ok=True)
     else:
         raise FileNotFoundError(f"Neither {drm_zip} nor {drm_dir} exists")
 
+    drm_root = target / "DenoisingRecursionModels"
+    if not drm_root.is_dir():
+        raise FileNotFoundError(f"DRM root not found under {target}")
 
+    if str(drm_root) not in sys.path:
+        sys.path.insert(0, str(drm_root))
+    return drm_root
+
+
+# ------------------------------------------------------------------------------
+# 2. User Configuration Setup
+# ------------------------------------------------------------------------------
+# Width-2048 Combined-EMA configuration:
+# Observed-only edit prior, elastic train-time depth, attack-only AAR, and
+# recurrent weight noise 0.001 using Adam-atan2 for task-time adaptation.
+USER_CONFIG = {
+    "DRM_CONFIG_NAME": "cfg_full_ttt_airv_support_w2048_c4_elastic_edit_attack_weight001_adamatan2_kaggle_eval",
+    "DRM_HYDRA_OVERRIDES": "augment_train=true augment_dihedral=true augment_color=true augment_translate=true",
+    "DRM_SUPPORT_AUX": "none",
+    "DRM_TASK_GROUP_SIZE": "auto",  # all, 1, or N
+    "DRM_AUTO_COHORTS_PER_GPU": "1",
+    "DRM_NUM_GPUS": "auto",
+    "DRM_BALANCE_COHORT_COSTS": "true",
+    # 0 = run all visible tasks (or competition test set on rerun)
+    "DRM_PUBLIC_MAX_TASKS": "0",
+    "DRM_TTT_TASK_EPOCHS_PER_PARENT": "3500",
+    "DRM_TTT_MAX_STEPS": "3500",
+    "DRM_TTT_BATCH_SIZE": "12",
+    "DRM_TTT_AUGMENTATION_POOL_PER_PARENT": "600",
+    "DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM": "32",
+    "DRM_EVAL_BATCH_SIZE": "32",
+    "DRM_TTT_SNAPSHOT_EVERY": "0",
+    "DRM_SEED": "42",
+    "DRM_EVAL_SEED": "4242",
+    "DRM_TTT_EMA_RATE": "0.9994",
+    "DRM_LR_WARMUP_FRACTION": "0.08",
+    "DRM_ADVERSARIAL_WARMUP_FRACTION": "0.05",
+    "DRM_WEIGHT_NOISE_WARMUP_FRACTION": "0.02",
+    "DRM_WEIGHT_NOISE_ANNEAL_START_FRACTION": "0.60",
+    "DRM_WEIGHT_NOISE_ANNEAL_END_FRACTION": "0.80",
+    "DRM_VICREG_WARMUP_FRACTION": "0.10",
+    "DRM_DEADLINE_SECONDS": "43200",
+    "DRM_DEADLINE_BUFFER_SECONDS": "600",
+    "DRM_PROGRESS_INTERVAL_SECONDS": "120",
+    "DRM_COMPILE": "false",
+    "DRM_RESUME": "true",
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "DRM_OUTPUT_DIR": str(WORKING_ROOT / "drm-output"),
+    "DRM_SUBMISSION_PATH": str(WORKING_ROOT / "submission.json"),
+}
+
+for key, value in USER_CONFIG.items():
+    if value is not None:
+        os.environ.setdefault(key, str(value))
+
+
+# ------------------------------------------------------------------------------
+# 3. Offline Dependency Verification
+# ------------------------------------------------------------------------------
 def ensure_dependencies() -> None:
     try:
         from packaging.requirements import Requirement
@@ -201,6 +216,9 @@ def ensure_dependencies() -> None:
     )
 
 
+# ------------------------------------------------------------------------------
+# 4. Checkpoint Resolution
+# ------------------------------------------------------------------------------
 def resolve_checkpoint() -> Path:
     explicit = os.getenv("DRM_CHECKPOINT_PATH", "").strip()
     if explicit:
@@ -228,53 +246,63 @@ def resolve_checkpoint() -> Path:
                 f"Checkpoint dataset declares config {declared_config!r}, but the kernel requested "
                 f"{requested_config!r}. Update DRM_CONFIG_NAME or upload the matching checkpoint."
             )
-        return checkpoint.resolve()
-    candidates = [
-        path
-        for path in model_root.rglob("step_*")
-        if path.is_file() and path.stat().st_size > 1024 * 1024
-    ]
-    if len(candidates) != 1:
-        raise RuntimeError(
-            f"Expected exactly one DRM step_* checkpoint under {model_root}, found {len(candidates)}. "
-            "Set DRM_CHECKPOINT_PATH explicitly when a dataset contains multiple milestones."
-        )
-    return candidates[0].resolve()
+        resolved_cp = checkpoint.resolve()
+    else:
+        candidates = [
+            path
+            for path in model_root.rglob("step_*")
+            if path.is_file() and path.stat().st_size > 1024 * 1024
+        ]
+        if len(candidates) != 1:
+            raise RuntimeError(
+                f"Expected exactly one DRM step_* checkpoint under {model_root}, found {len(candidates)}. "
+                "Set DRM_CHECKPOINT_PATH explicitly when a dataset contains multiple milestones."
+            )
+        resolved_cp = candidates[0].resolve()
+
+    # Stage checkpoint to fast local /tmp storage to bypass read-only FUSE mount stream issues
+    try:
+        tmp_dir = Path("/tmp/drm-checkpoint-local")
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        staged_cp = tmp_dir / resolved_cp.name
+        if not staged_cp.is_file() or staged_cp.stat().st_size != resolved_cp.stat().st_size:
+            print(f"Staging DRM checkpoint to local disk: {resolved_cp.name} ({resolved_cp.stat().st_size / (1024 * 1024):.1f} MB)...", flush=True)
+            shutil.copy2(resolved_cp, staged_cp)
+        return staged_cp.resolve()
+    except Exception as exc:
+        print(f"Local checkpoint staging fallback: {exc}", flush=True)
+        return resolved_cp
 
 
+# ------------------------------------------------------------------------------
+# 5. Execution Pipeline
+# ------------------------------------------------------------------------------
 def main() -> int:
-    extract_code_dataset()
+    drm_root = copy_code_dataset()
     ensure_dependencies()
     checkpoint = resolve_checkpoint()
     os.environ["DRM_CHECKPOINT_PATH"] = str(checkpoint)
-    drm_root = RUNTIME_ROOT / "DenoisingRecursionModels"
+
     runner = drm_root / "kaggle_drm_runner.py"
     if not runner.is_file():
-        raise FileNotFoundError(f"DRM runner was not extracted to {runner}")
-    print("DRM checkpoint:", checkpoint)
-    print("DRM config:", os.environ["DRM_CONFIG_NAME"])
-    print("DRM task group size:", os.environ["DRM_TASK_GROUP_SIZE"])
+        raise FileNotFoundError(f"DRM runner was not found at {runner}")
+
+    print("=" * 60)
+    print(" DRM Solution Execution")
+    print(" Checkpoint:", checkpoint)
+    print(" DRM Config:", os.environ["DRM_CONFIG_NAME"])
+    print(" DRM Task Group Size:", os.environ["DRM_TASK_GROUP_SIZE"])
+    print(" DRM Public Max Tasks:", os.environ["DRM_PUBLIC_MAX_TASKS"])
     print(
-        "DRM public max tasks (visible/interactive only; 0=all):",
-        os.environ["DRM_PUBLIC_MAX_TASKS"],
-    )
-    print(
-        "DRM TTT task epochs / augmentation pool:",
+        " DRM TTT Epochs / Augmentations:",
         os.environ["DRM_TTT_TASK_EPOCHS_PER_PARENT"],
+        "/",
         os.environ["DRM_TTT_AUGMENTATION_POOL_PER_PARENT"],
     )
-    print(
-        "DRM AIRV augmentations per test item:",
-        os.environ["DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM"],
-    )
-    print(
-        "DRM live progress interval (seconds):",
-        os.environ["DRM_PROGRESS_INTERVAL_SECONDS"],
-    )
-    print(
-        "KAGGLE_IS_COMPETITION_RERUN:",
-        os.getenv("KAGGLE_IS_COMPETITION_RERUN", "<unset>"),
-    )
+    print(" DRM AIRV Augmentations per item:", os.environ["DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM"])
+    print(" DRM Optimizer / EMA:", "adam_atan2", os.environ["DRM_TTT_EMA_RATE"])
+    print(" KAGGLE_IS_COMPETITION_RERUN:", os.getenv("KAGGLE_IS_COMPETITION_RERUN", "<unset>"))
+    print("=" * 60)
 
     subprocess.check_call(
         [sys.executable, "-u", str(runner)],
@@ -283,7 +311,7 @@ def main() -> int:
     )
     submission = Path(os.environ["DRM_SUBMISSION_PATH"])
     if not submission.is_file():
-        raise FileNotFoundError(f"DRM runner did not write {submission}")
+        raise FileNotFoundError(f"DRM runner did not write submission to {submission}")
     print("Submission ready:", submission)
     return 0
 

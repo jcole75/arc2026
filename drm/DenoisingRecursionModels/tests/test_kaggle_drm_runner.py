@@ -25,6 +25,7 @@ from kaggle_drm_runner import (
     _progress_message,
     _progress_snapshot,
     _resolve_warmup_steps,
+    _training_prior_overrides,
     fallback_submission,
     parse_args,
     parse_group_size,
@@ -62,7 +63,7 @@ def test_group_size_modes_and_parent_task_partitioning() -> None:
     task_ids = [f"task_{index}" for index in range(9)]
     assert parse_group_size("all", task_count=9, gpu_count=4) == 9
     assert parse_group_size("0", task_count=9, gpu_count=4) == 9
-    assert parse_group_size("auto", task_count=9, gpu_count=4) == 2
+    assert parse_group_size("auto", task_count=9, gpu_count=4) == 3
     assert (
         parse_group_size(
             "auto",
@@ -170,10 +171,10 @@ def test_default_kaggle_budget_is_per_parent_and_per_test_item(
     ):
         monkeypatch.delenv(name, raising=False)
     args = parse_args(["--checkpoint", str(tmp_path / "step_100000")])
-    assert args.ttt_task_epochs_per_parent == 250
-    assert args.ttt_num_aug == 500
-    assert args.airv_num_aug == 500
-    assert args.ttt_max_steps == 0
+    assert args.ttt_task_epochs_per_parent == 3500
+    assert args.ttt_num_aug == 600
+    assert args.airv_num_aug == 32
+    assert args.ttt_max_steps == 3500
     assert args.adapt_epochs is None
     assert args.progress_interval_seconds == 120
 
@@ -368,6 +369,31 @@ def test_fractional_warmups_follow_each_cohort_schedule() -> None:
     ) == 468
 
 
+def test_combined_adamatan2_schedule_scales_with_cohort_horizon(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DRM_TTT_EMA_RATE", "0.9994")
+    monkeypatch.setenv("DRM_EVAL_SEED", "4242")
+    monkeypatch.setenv("DRM_ADVERSARIAL_WARMUP_FRACTION", "0.05")
+    monkeypatch.setenv("DRM_WEIGHT_NOISE_WARMUP_FRACTION", "0.02")
+    monkeypatch.setenv("DRM_WEIGHT_NOISE_ANNEAL_START_FRACTION", "0.60")
+    monkeypatch.setenv("DRM_WEIGHT_NOISE_ANNEAL_END_FRACTION", "0.80")
+    args = parse_args(["--checkpoint", str(tmp_path / "step_900000")])
+
+    overrides, schedule = _training_prior_overrides(args, total_steps=8334)
+
+    assert args.ema_rate == pytest.approx(0.9994)
+    assert args.eval_seed == 4242
+    assert schedule == {
+        "adversarial_assistant_warmup_steps": 417,
+        "training_recurrent_weight_noise_warmup_steps": 167,
+        "training_recurrent_weight_noise_anneal_start_step": 5000,
+        "training_recurrent_weight_noise_anneal_end_step": 6667,
+    }
+    assert "arch.adversarial_assistant_warmup_steps=417" in overrides
+    assert "arch.training_recurrent_weight_noise_anneal_end_step=6667" in overrides
+
+
 def test_ttt_and_airv_datasets_share_storage_only_for_matching_view_counts(
     tmp_path: Path,
 ) -> None:
@@ -432,12 +458,29 @@ def test_kaggle_directory_archive_extracts_to_expected_drm_root(
     notebook_path = project_root / "notebooks" / "arc-2026-drm-kaggle.py"
     monkeypatch.delenv("DRM_PUBLIC_MAX_TASKS", raising=False)
     monkeypatch.delenv("DRM_MAX_TASKS", raising=False)
+    monkeypatch.delenv("DRM_CONFIG_NAME", raising=False)
+    monkeypatch.delenv("DRM_SUPPORT_AUX", raising=False)
+    monkeypatch.delenv("DRM_TTT_EMA_RATE", raising=False)
+    monkeypatch.delenv("DRM_TTT_TASK_EPOCHS_PER_PARENT", raising=False)
+    monkeypatch.delenv("DRM_TTT_AUGMENTATION_POOL_PER_PARENT", raising=False)
+    monkeypatch.delenv("DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM", raising=False)
+    monkeypatch.delenv("DRM_TTT_BATCH_SIZE", raising=False)
     spec = importlib.util.spec_from_file_location("arc_2026_drm_kaggle", notebook_path)
     assert spec is not None and spec.loader is not None
     notebook = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(notebook)
     assert os.environ["DRM_PUBLIC_MAX_TASKS"] == "0"
     assert "DRM_MAX_TASKS" not in os.environ
+    assert os.environ["DRM_CONFIG_NAME"] == (
+        "cfg_full_ttt_airv_support_w2048_c4_elastic_edit_attack_weight001_"
+        "adamatan2_kaggle_eval"
+    )
+    assert os.environ["DRM_SUPPORT_AUX"] == "none"
+    assert os.environ["DRM_TTT_EMA_RATE"] == "0.9994"
+    assert os.environ["DRM_TTT_TASK_EPOCHS_PER_PARENT"] == "3500"
+    assert os.environ["DRM_TTT_AUGMENTATION_POOL_PER_PARENT"] == "600"
+    assert os.environ["DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM"] == "32"
+    assert os.environ["DRM_TTT_BATCH_SIZE"] == "12"
 
     archive_source = tmp_path / "archive_source" / "drm"
     runner = archive_source / "DenoisingRecursionModels" / "kaggle_drm_runner.py"
@@ -461,7 +504,7 @@ def test_kaggle_directory_archive_extracts_to_expected_drm_root(
     monkeypatch.setattr(notebook, "RUNTIME_ROOT", runtime_root)
     monkeypatch.setenv("DRM_OUTPUT_DIR", str(output_root))
     monkeypatch.setattr(notebook, "resolve_dataset", lambda *_args, **_kwargs: dataset_root)
-    notebook.extract_code_dataset()
+    notebook.copy_code_dataset()
 
     assert (
         runtime_root / "DenoisingRecursionModels" / "kaggle_drm_runner.py"
@@ -580,7 +623,9 @@ def test_checkpoint_manifest_rejects_kernel_config_mismatch(
         "resolve_dataset",
         lambda *_args, **_kwargs: model_root,
     )
-    assert notebook.resolve_checkpoint() == checkpoint.resolve()
+    staged_checkpoint = Path("/tmp/drm-checkpoint-local") / checkpoint.name
+    assert notebook.resolve_checkpoint() == staged_checkpoint.resolve()
+    assert staged_checkpoint.read_bytes() == checkpoint.read_bytes()
 
     manifest_path.write_text(
         json.dumps(

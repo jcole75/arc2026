@@ -46,17 +46,24 @@ FALSEISH = {"0", "false", "f", "no", "n", "off"}
 OOM_MARKERS = (
     "cuda out of memory",
     "torch.outofmemoryerror",
+    "outofmemoryerror",
+    "out of memory",
     "cublas_status_alloc_failed",
     "hip out of memory",
+    "bad_alloc",
+    "std::bad_alloc",
 )
 DEFAULT_COMPETITION_SLUG = "arc-prize-2026-arc-agi-2"
-DEFAULT_AUTO_COHORTS_PER_GPU = 2
+# Auto mode should create one shared adaptation cohort per GPU.  This lets
+# each worker use its batch across the complete task group for both TTT and
+# AIRV, rather than serializing small per-task cohorts in two waves.
+DEFAULT_AUTO_COHORTS_PER_GPU = 1
 STAGE_ATTEMPT_STATE_FILENAME = "runner_stage_attempt.json"
-# Measured width-1280 L4 runs put one AIRV forward view at roughly nine times
+# Measured DRM L4 runs put one AIRV forward view at roughly nine times
 # the wall cost of one TTT support row (the latter is amortized over a batch).
 DEFAULT_AIRV_RELATIVE_COST = 9
-# Planning-only width-1280 L4 rates. Live heartbeats replace these assumptions
-# with observed per-stage throughput once worker logs contain progress records.
+# Conservative planning rates for the width-2048 submission. Live heartbeats
+# replace these assumptions once worker logs contain progress records.
 PLANNING_TTT_SECONDS_PER_STEP = 2.5
 PLANNING_AIRV_VIEWS_PER_SECOND = 1.1
 
@@ -258,11 +265,16 @@ def _cohort_run_spec(
             "max_steps_budget_mode": args.ttt_budget_mode,
             "effective_max_steps": effective_max_steps,
             "ema_snapshot_every": args.ema_snapshot_every,
+            "ema_rate": args.ema_rate,
             "initial_batch_size": args.ttt_batch_size,
             "support_aux": args.support_aux,
             "vicreg_weight": args.vicreg_weight,
             "lr_warmup_steps_override": args.lr_warmup_steps,
             "lr_warmup_fraction": args.lr_warmup_fraction,
+            "adversarial_warmup_fraction": args.adversarial_warmup_fraction,
+            "weight_noise_warmup_fraction": args.weight_noise_warmup_fraction,
+            "weight_noise_anneal_start_fraction": args.weight_noise_anneal_start_fraction,
+            "weight_noise_anneal_end_fraction": args.weight_noise_anneal_end_fraction,
             "vicreg_warmup_steps_override": args.vicreg_warmup_steps,
             "vicreg_warmup_fraction": args.vicreg_warmup_fraction,
             "vicreg_variance_weight": args.vicreg_variance_weight,
@@ -273,6 +285,7 @@ def _cohort_run_spec(
         },
         "evaluation": {
             "initial_batch_size": args.eval_batch_size,
+            "seed": args.eval_seed,
         },
     }
 
@@ -424,7 +437,7 @@ def _estimate_run_plan(
     cohort_max_steps: Mapping[str, int],
     ema_snapshot_every: int = 0,
 ) -> dict[str, Any]:
-    """Estimate the fixed-queue critical path from measured width-1280 L4 rates."""
+    """Estimate the fixed-queue critical path from conservative L4 rates."""
     if gpu_count <= 0 or ttt_task_epochs_per_parent <= 0 or ttt_batch_size <= 0:
         raise ValueError("run-plan GPU, epoch, and batch values must be positive")
     if airv_augmentations_per_test_item < 0:
@@ -495,7 +508,7 @@ def _estimate_run_plan(
     )
     critical = workers[critical_worker]
     return {
-        "model": "width1280_l4_planning_rates",
+        "model": "width2048_l4_conservative_planning_rates",
         "ttt_seconds_per_step": PLANNING_TTT_SECONDS_PER_STEP,
         "airv_views_per_second": PLANNING_AIRV_VIEWS_PER_SECOND,
         "cohort_count": len(cohorts),
@@ -955,14 +968,10 @@ def _base_worker_env(
         visible_tokens = [
             token.strip() for token in parent_visible.split(",") if token.strip()
         ]
-        if gpu_index >= len(visible_tokens):
-            raise ValueError(
-                f"GPU worker {gpu_index} is outside CUDA_VISIBLE_DEVICES={parent_visible!r}"
-            )
-        # CUDA_VISIBLE_DEVICES entries can be physical indices, MIG IDs, or GPU
-        # UUIDs. Preserve the parent's exact token instead of accidentally
-        # remapping a restricted set such as ``2,3`` back onto physical 0,1.
-        gpu_token = visible_tokens[gpu_index]
+        if visible_tokens:
+            gpu_token = visible_tokens[gpu_index % len(visible_tokens)]
+        else:
+            gpu_token = str(gpu_index)
     else:
         gpu_token = str(gpu_index)
     env.update(
@@ -971,6 +980,7 @@ def _base_worker_env(
             "PYTHONPATH": str(root),
             "WANDB_MODE": "disabled",
             "TOKENIZERS_PARALLELISM": "false",
+            "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
             "NUMBA_CACHE_DIR": str(cohort.root / "cache" / "numba"),
             "TORCHINDUCTOR_CACHE_DIR": str(cohort.root.parent.parent / "cache" / f"gpu_{gpu_index}"),
         }
@@ -996,6 +1006,52 @@ def _support_aux_overrides(
         f"support_aux_covariance_weight={args.vicreg_covariance_weight}",
         f"support_aux_max_examples={args.vicreg_max_examples}",
     ]
+
+
+def _training_prior_overrides(
+    args: argparse.Namespace, *, total_steps: int
+) -> tuple[list[str], dict[str, int]]:
+    """Scale optional short-TTT priors to the realized cohort horizon."""
+    fields = (
+        (
+            "adversarial_warmup_fraction",
+            "arch.adversarial_assistant_warmup_steps",
+            "adversarial_assistant_warmup_steps",
+        ),
+        (
+            "weight_noise_warmup_fraction",
+            "arch.training_recurrent_weight_noise_warmup_steps",
+            "training_recurrent_weight_noise_warmup_steps",
+        ),
+        (
+            "weight_noise_anneal_start_fraction",
+            "arch.training_recurrent_weight_noise_anneal_start_step",
+            "training_recurrent_weight_noise_anneal_start_step",
+        ),
+        (
+            "weight_noise_anneal_end_fraction",
+            "arch.training_recurrent_weight_noise_anneal_end_step",
+            "training_recurrent_weight_noise_anneal_end_step",
+        ),
+    )
+    overrides: list[str] = []
+    schedule: dict[str, int] = {}
+    for argument_name, hydra_name, report_name in fields:
+        fraction = getattr(args, argument_name)
+        if fraction is None:
+            continue
+        steps = _resolve_warmup_steps(
+            total_steps=total_steps,
+            absolute_steps=None,
+            fraction=fraction,
+        )
+        overrides.append(f"{hydra_name}={steps}")
+        schedule[report_name] = steps
+    start = schedule.get("training_recurrent_weight_noise_anneal_start_step")
+    end = schedule.get("training_recurrent_weight_noise_anneal_end_step")
+    if start is not None and end is not None and start > end:
+        raise ValueError("weight-noise anneal start must not exceed anneal end")
+    return overrides, schedule
 
 
 def _run_stage_with_oom_backoff(  # noqa: PLR0913
@@ -1126,7 +1182,9 @@ def run_cohort(
         gpu_index=gpu_index,
         compile_enabled=args.compile,
     )
-    python = Path(args.python).expanduser().resolve()
+    # Preserve virtual-environment launcher paths. Resolving a venv's `python`
+    # symlink to /usr/bin/python discards the venv site-packages for workers.
+    python = Path(args.python).expanduser().absolute()
     if not python.is_file():
         raise FileNotFoundError(python)
 
@@ -1149,6 +1207,7 @@ def run_cohort(
         else args.ttt_task_epochs_per_parent
     )
     base_overrides = [
+        f"seed={args.seed}",
         "eval_interval=null",
         "checkpoint_every_eval=false",
         "save_optimizer_state=false",
@@ -1162,6 +1221,10 @@ def run_cohort(
             batch_size=batch_size,
             max_steps=effective_max_steps,
         )
+        _prior_overrides, prior_schedule = _training_prior_overrides(
+            args,
+            total_steps=total_steps,
+        )
         return {
             "estimated_optimizer_steps": total_steps,
             "lr_warmup_steps": _resolve_warmup_steps(
@@ -1174,6 +1237,7 @@ def run_cohort(
                 absolute_steps=args.vicreg_warmup_steps,
                 fraction=args.vicreg_warmup_fraction,
             ),
+            **prior_schedule,
         }
 
     if adapted_checkpoint is None:
@@ -1182,6 +1246,10 @@ def run_cohort(
 
         def adapt_command(batch_size: int) -> list[str]:
             schedule = adaptation_schedule(batch_size)
+            prior_overrides, _prior_schedule = _training_prior_overrides(
+                args,
+                total_steps=schedule["estimated_optimizer_steps"],
+            )
             auxiliary_overrides = _support_aux_overrides(
                 args,
                 vicreg_warmup_steps=schedule["vicreg_warmup_steps"],
@@ -1208,6 +1276,8 @@ def run_cohort(
                 "1",
                 "--wandb-mode",
                 "disabled",
+                "--ema-rate",
+                str(args.ema_rate),
             ]
             if effective_max_steps > 0:
                 command.extend(["--max-steps", str(effective_max_steps)])
@@ -1223,6 +1293,7 @@ def run_cohort(
                     f"lr_warmup_steps={schedule['lr_warmup_steps']}",
                     *base_overrides,
                     *auxiliary_overrides,
+                    *prior_overrides,
                     *args.hydra_override,
                 ]
             )
@@ -1290,6 +1361,7 @@ def run_cohort(
                 f"global_batch_size={batch_size}",
                 f"data_paths=[{airv_data_dir}]",
                 f"data_paths_test=[{airv_data_dir}]",
+                f"eval_seed={args.eval_seed}",
                 "eval_trajectory_mode=off",
                 *evaluation_auxiliary_overrides,
                 *args.hydra_override,
@@ -1382,6 +1454,29 @@ def _optional_nonnegative_env(name: str) -> int | None:
     return parsed
 
 
+def _optional_unit_env(name: str) -> float | None:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return None
+    parsed = float(raw)
+    if not 0 <= parsed <= 1:
+        raise ValueError(f"{name} must be between zero and one")
+    return parsed
+
+
+def _ema_rate(value: str) -> float:
+    parsed = float(value)
+    if not 0 < parsed < 1:
+        raise argparse.ArgumentTypeError("EMA rate must be strictly between zero and one")
+    return parsed
+
+
+def _gpu_count_arg(value: str) -> int:
+    if str(value).strip().lower() == "auto":
+        return detect_gpu_count() or 1
+    return _positive_int(value)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     root = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1422,7 +1517,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Target number of independently recoverable cohort waves per GPU in auto mode.",
     )
     parser.add_argument(
-        "--num-gpus", type=_positive_int, default=int(_env("DRM_NUM_GPUS", "4"))
+        "--num-gpus", type=_gpu_count_arg, default=_env("DRM_NUM_GPUS", "auto")
     )
     parser.add_argument(
         "--balance-cohorts",
@@ -1437,27 +1532,33 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--ttt-num-aug",
         type=_nonnegative_int,
-        default=int(_env("DRM_TTT_AUGMENTATION_POOL_PER_PARENT", legacy_num_aug)),
+        default=int(_env("DRM_TTT_AUGMENTATION_POOL_PER_PARENT", "600")),
         help="Offline transformed-view reservoir generated for every parent task during TTT.",
     )
     parser.add_argument(
         "--airv-num-aug",
         type=_nonnegative_int,
-        default=int(_env("DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM", legacy_num_aug)),
+        default=int(_env("DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM", "32")),
         help="Reversible transformed predictions generated for every individual test item.",
     )
     parser.add_argument("--seed", type=int, default=int(_env("DRM_SEED", "42")))
     parser.add_argument(
+        "--eval-seed",
+        type=int,
+        default=int(_env("DRM_EVAL_SEED", "4242")),
+        help="Deterministic DRM remasking/AIRV inference seed.",
+    )
+    parser.add_argument(
         "--ttt-task-epochs-per-parent",
         type=_positive_int,
-        default=int(_env("DRM_TTT_TASK_EPOCHS_PER_PARENT", "250")),
+        default=int(_env("DRM_TTT_TASK_EPOCHS_PER_PARENT", "3500")),
         help=(
             "Task-view draws per parent ARC task. Every task is visited once per "
             "epoch regardless of cohort size, active-suite size, or OOM batch backoff."
         ),
     )
     parser.add_argument(
-        "--ttt-max-steps", type=_nonnegative_int, default=int(_env("DRM_TTT_MAX_STEPS", "0"))
+        "--ttt-max-steps", type=_nonnegative_int, default=int(_env("DRM_TTT_MAX_STEPS", "3500"))
     )
     parser.add_argument(
         "--ttt-budget-mode",
@@ -1484,10 +1585,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
-        "--ttt-batch-size", type=_positive_int, default=int(_env("DRM_TTT_BATCH_SIZE", "24"))
+        "--ema-rate",
+        type=_ema_rate,
+        default=_ema_rate(_env("DRM_TTT_EMA_RATE", "0.9994")),
+        help="EMA decay used for the final adapted inference checkpoint.",
     )
     parser.add_argument(
-        "--eval-batch-size", type=_positive_int, default=int(_env("DRM_EVAL_BATCH_SIZE", "256"))
+        "--ttt-batch-size", type=_positive_int, default=int(_env("DRM_TTT_BATCH_SIZE", "12"))
+    )
+    parser.add_argument(
+        "--eval-batch-size", type=_positive_int, default=int(_env("DRM_EVAL_BATCH_SIZE", "32"))
     )
     parser.add_argument(
         "--support-aux",
@@ -1505,6 +1612,30 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--lr-warmup-fraction",
         type=_unit_float,
         default=_unit_float(_env("DRM_LR_WARMUP_FRACTION", "0.10")),
+    )
+    parser.add_argument(
+        "--adversarial-warmup-fraction",
+        type=_unit_float,
+        default=_optional_unit_env("DRM_ADVERSARIAL_WARMUP_FRACTION"),
+        help="Optional cohort-relative override for attack-only AAR warmup.",
+    )
+    parser.add_argument(
+        "--weight-noise-warmup-fraction",
+        type=_unit_float,
+        default=_optional_unit_env("DRM_WEIGHT_NOISE_WARMUP_FRACTION"),
+        help="Optional cohort-relative recurrent-weight-noise warmup.",
+    )
+    parser.add_argument(
+        "--weight-noise-anneal-start-fraction",
+        type=_unit_float,
+        default=_optional_unit_env("DRM_WEIGHT_NOISE_ANNEAL_START_FRACTION"),
+        help="Optional cohort-relative recurrent-weight-noise anneal start.",
+    )
+    parser.add_argument(
+        "--weight-noise-anneal-end-fraction",
+        type=_unit_float,
+        default=_optional_unit_env("DRM_WEIGHT_NOISE_ANNEAL_END_FRACTION"),
+        help="Optional cohort-relative recurrent-weight-noise anneal end.",
     )
     parser.add_argument(
         "--vicreg-warmup-steps",
@@ -1585,6 +1716,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=[],
     )
     parsed = parser.parse_args(argv)
+    env_overrides = os.getenv(
+        "DRM_HYDRA_OVERRIDES",
+        "augment_train=true augment_dihedral=true augment_color=true augment_translate=true",
+    ).strip()
+    if env_overrides:
+        for item in env_overrides.split():
+            if "=" in item and item not in parsed.hydra_override:
+                parsed.hydra_override.append(item)
+    if (
+        parsed.weight_noise_anneal_start_fraction is not None
+        and parsed.weight_noise_anneal_end_fraction is not None
+        and parsed.weight_noise_anneal_start_fraction
+        > parsed.weight_noise_anneal_end_fraction
+    ):
+        parser.error(
+            "--weight-noise-anneal-start-fraction must not exceed "
+            "--weight-noise-anneal-end-fraction"
+        )
     parsed.root = root
     return parsed
 
@@ -1850,6 +1999,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         "config_name": args.config_name,
         "support_aux": args.support_aux,
         "vicreg_is_drm_extension": args.support_aux == "vicreg",
+        "ttt_ema_rate": args.ema_rate,
+        "training_seed": args.seed,
+        "eval_seed": args.eval_seed,
+        "training_prior_schedule_fractions": {
+            "adversarial_warmup": args.adversarial_warmup_fraction,
+            "weight_noise_warmup": args.weight_noise_warmup_fraction,
+            "weight_noise_anneal_start": args.weight_noise_anneal_start_fraction,
+            "weight_noise_anneal_end": args.weight_noise_anneal_end_fraction,
+        },
         "source_task_count": source_task_count,
         "submission_task_count": source_task_count,
         "task_count": len(challenges),

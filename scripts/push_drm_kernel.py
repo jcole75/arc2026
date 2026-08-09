@@ -11,9 +11,11 @@ import push_kaggle_kernel
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kernel-id", default="jcole75/arc-2026-drm-vicreg")
-    parser.add_argument("--title", default="ARC 2026 DRM VICReg")
-    parser.add_argument("--code-dataset", default="jcole75/arc2026-solution-code")
+    parser.add_argument(
+        "--kernel-id", default="jcole75/arc-2026-drm-2048-adamatan2"
+    )
+    parser.add_argument("--title", default="ARC 2026 DRM 2048 AdamATan2")
+    parser.add_argument("--code-dataset", default="jcole75/arc2026-solution-code", help="Code dataset.")
     parser.add_argument("--model-dataset", default="jcole75/arc2026-drm-model")
     parser.add_argument("--wheelhouse-dataset", default="jcole75/arc2026-drm-wheelhouse")
     parser.add_argument(
@@ -21,6 +23,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Do not attach the optional DRM dependency wheelhouse.",
     )
+    parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
+    parser.add_argument("--accelerator", default="NvidiaL4", help="Accelerator type (default: NvidiaL4).")
     parser.add_argument(
         "--timeout",
         type=int,
@@ -32,14 +36,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    dataset_args = [
-        "--dataset-source",
-        args.code_dataset,
-        "--dataset-source",
-        args.model_dataset,
-    ]
+    dataset_args = []
+    if args.code_dataset.strip():
+        dataset_args.extend(["--dataset-source", args.code_dataset.strip()])
+    if args.model_dataset.strip():
+        dataset_args.extend(["--dataset-source", args.model_dataset.strip()])
     if not args.no_wheelhouse and args.wheelhouse_dataset.strip():
-        dataset_args.extend(["--dataset-source", args.wheelhouse_dataset])
+        dataset_args.extend(["--dataset-source", args.wheelhouse_dataset.strip()])
+    extra_flags = []
+    if args.cpu:
+        extra_flags.append("--cpu")
+    else:
+        extra_flags.extend(["--machine-shape", args.accelerator, "--accelerator", args.accelerator])
     sys.argv = [
         "push_kaggle_kernel.py",
         "--source",
@@ -51,10 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         "--competition-source",
         "arc-prize-2026-arc-agi-2",
         *dataset_args,
-        "--machine-shape",
-        "NvidiaL4",
-        "--accelerator",
-        "NvidiaL4",
+        *extra_flags,
         "--no-default-datasets",
         "--no-default-models",
         "--offline",
