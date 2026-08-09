@@ -19,7 +19,7 @@ import wandb
 import coolname
 import hydra
 import pydantic
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 try:
     from adam_atan2 import AdamATan2
 except (ImportError, OSError):
@@ -1293,6 +1293,7 @@ def _upgrade_checkpoint_to_recurrence_assistants(
     families = (
         ("adversarial_assistant.", "adversarial-assistant recurrence"),
         ("observed_innovation_assistant.", "observed innovation assistant"),
+        ("input_denoiser.", "CJ-DRM-lite input denoising adapter"),
     )
     for marker, label in families:
         target_keys = [key for key in model_state if marker in key]
@@ -2193,6 +2194,174 @@ def _attach_routed_loop_policy_uniforms(
     )
 
 
+def _attach_input_denoising_controls(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+    *,
+    rank: int,
+) -> None:
+    """Corrupt query inputs with a dedicated deterministic generator.
+
+    Corruption is applied only during training.  Evaluation never calls this
+    helper, so inputs remain clean and permanently clamped at inference.
+    The generator is seeded from the config seed, optimizer step, and rank so
+    ``rm.py`` never consumes uncontrolled RNG for input masks.
+    """
+
+    if not bool(getattr(config.arch, "input_denoising", False)):
+        return
+    if "inputs" not in batch:
+        raise KeyError("input denoising requires batch['inputs']")
+
+    mask_token_id = None
+    model = getattr(train_state, "model", None)
+    base = model
+    while base is not None and hasattr(base, "model"):
+        nested = getattr(base, "model", None)
+        if nested is None or nested is base:
+            break
+        base = nested
+    core = getattr(base, "core", None) if base is not None else None
+    if core is not None and hasattr(core, "config"):
+        mask_token_id = int(core.config.mask_token_id)
+    elif hasattr(config.arch, "mask_token_id") and config.arch.mask_token_id is not None:
+        mask_token_id = int(config.arch.mask_token_id)  # type: ignore[arg-type]
+    elif "mask_token_id" in batch:
+        mask_token_id = int(batch["mask_token_id"].reshape(-1)[0].item())
+    else:
+        # Unit tests may stub train_state without a full model.  ARC DRM uses
+        # mask id 12 when colors occupy [2, 12).
+        mask_token_id = 12
+
+    from models.input_denoising_adapter import sample_input_corruption
+
+    clean_probability = float(
+        getattr(config.arch, "input_denoising_clean_probability", 0.50)
+    )
+    mask_rates = tuple(
+        float(rate)
+        for rate in getattr(
+            config.arch,
+            "input_denoising_mask_rates",
+            (0.10, 0.25),
+        )
+    )
+    modulus = (1 << 63) - 1
+    seed = (
+        int(config.seed)
+        + 0xC0FFEE * int(train_state.step)
+        + 0xDEADBEEF * int(rank)
+        + 0xA5A5A5A5
+    ) % modulus
+    generator = torch.Generator(device=batch["inputs"].device)
+    generator.manual_seed(seed)
+    clean_inputs = batch["inputs"].clone()
+    corrupted_inputs, corruption_mask, input_timesteps = sample_input_corruption(
+        clean_inputs,
+        mask_token_id=mask_token_id,
+        clean_probability=clean_probability,
+        mask_rates=mask_rates,
+        generator=generator,
+    )
+    batch["clean_inputs"] = clean_inputs
+    batch["input_corruption_mask"] = corruption_mask
+    batch["input_timesteps"] = input_timesteps
+    batch["inputs"] = corrupted_inputs
+
+
+def _attach_support_context_consistency_controls(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+    *,
+    rank: int,
+) -> None:
+    """Corrupt support demonstrations for context-consistency training.
+
+    Stores clean support tensors and replaces ``support_inputs`` /
+    ``support_labels`` with a mildly masked view.  At least one valid pair
+    stays fully clean.  Evaluation never calls this helper.
+    """
+
+    weight = float(
+        getattr(config.arch, "input_denoising_context_consistency_weight", 0.0)
+    )
+    if weight <= 0:
+        return
+    if not bool(getattr(config.arch, "input_denoising", False)):
+        raise ValueError(
+            "support context consistency requires input_denoising=true "
+            "(CJ-DRM-lite stack)"
+        )
+    for key in ("support_inputs", "support_labels", "support_mask"):
+        if key not in batch:
+            raise KeyError(
+                f"support context consistency requires batch['{key}']"
+            )
+
+    mask_token_id = None
+    model = getattr(train_state, "model", None)
+    base = model
+    while base is not None and hasattr(base, "model"):
+        nested = getattr(base, "model", None)
+        if nested is None or nested is base:
+            break
+        base = nested
+    core = getattr(base, "core", None) if base is not None else None
+    if core is not None and hasattr(core, "config"):
+        mask_token_id = int(core.config.mask_token_id)
+    elif "mask_token_id" in batch:
+        mask_token_id = int(batch["mask_token_id"].reshape(-1)[0].item())
+    else:
+        mask_token_id = 12
+
+    from models.input_denoising_adapter import sample_support_corruption
+
+    mask_rates = tuple(
+        float(rate)
+        for rate in getattr(
+            config.arch,
+            "input_denoising_support_mask_rates",
+            (0.10, 0.25),
+        )
+    )
+    corrupt_inputs = bool(
+        getattr(config.arch, "input_denoising_support_corrupt_inputs", True)
+    )
+    corrupt_labels = bool(
+        getattr(config.arch, "input_denoising_support_corrupt_labels", True)
+    )
+    modulus = (1 << 63) - 1
+    seed = (
+        int(config.seed)
+        + 0xBEEFCAFE * int(train_state.step)
+        + 0x1234567 * int(rank)
+        + 0xC0C0A
+    ) % modulus
+    generator = torch.Generator(device=batch["support_inputs"].device)
+    generator.manual_seed(seed)
+
+    clean_inputs = batch["support_inputs"].clone()
+    clean_labels = batch["support_labels"].clone()
+    clean_mask = batch["support_mask"].clone()
+    corrupted_inputs, corrupted_labels, _, _ = sample_support_corruption(
+        clean_inputs,
+        clean_labels,
+        clean_mask,
+        mask_token_id=mask_token_id,
+        mask_rates=mask_rates,
+        generator=generator,
+        corrupt_inputs=corrupt_inputs,
+        corrupt_labels=corrupt_labels,
+    )
+    batch["clean_support_inputs"] = clean_inputs
+    batch["clean_support_labels"] = clean_labels
+    batch["clean_support_mask"] = clean_mask
+    batch["support_inputs"] = corrupted_inputs
+    batch["support_labels"] = corrupted_labels
+
+
 def _attach_adversarial_assistant_controls(
     config: PretrainConfig,
     train_state: TrainState,
@@ -2336,6 +2505,24 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
         config,
         train_state,
         batch,
+    )
+    # Input corruption must run after the batch is on device and before the
+    # model sees ``inputs``.  Evaluation never enters train_batch, so inference
+    # always receives clean, permanently clamped query inputs.
+    _attach_input_denoising_controls(
+        config,
+        train_state,
+        batch,
+        rank=rank,
+    )
+    # Support corruption for context consistency also training-only.  It
+    # stores clean_support_* teachers and replaces support_* with the noisy
+    # view used by encode_task.
+    _attach_support_context_consistency_controls(
+        config,
+        train_state,
+        batch,
+        rank=rank,
     )
 
     # A leave-one-out loop ensemble uses a deterministic balanced mask cycle.
@@ -3287,7 +3474,14 @@ def save_code_and_config(config: PretrainConfig):
     # Dump config as yaml
     config_file = os.path.join(config.checkpoint_path, "all_config.yaml")
     with open(config_file, "wt") as f:
-        yaml.dump(config.model_dump(), f)
+        # Pydantic's Python-mode dump can retain typed tuples and OmegaConf
+        # containers which PyYAML attempts to pickle.  Normalize the complete
+        # payload into plain containers before writing the source snapshot.
+        plain_config = OmegaConf.to_container(
+            OmegaConf.create(config.model_dump()),
+            resolve=True,
+        )
+        yaml.safe_dump(plain_config, f, sort_keys=False)
 
     # Log code
     wandb.run.log_code(config.checkpoint_path)

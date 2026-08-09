@@ -118,6 +118,7 @@ _MUON_EXCLUDED_NAME_PARTS = (
     "q_head",
     "adversarial_assistant",
     "observed_innovation_assistant",
+    "input_denoiser",
 )
 
 

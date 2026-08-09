@@ -41,6 +41,10 @@ from models.adversarial_assistant import (
 from models.observed_innovation_assistant import (
     ObservedCellInnovationAssistant,
 )
+from models.input_denoising_adapter import (
+    InputDenoisingAdapter,
+    support_context_consistency_loss,
+)
 from models.grid_features.basic_structure_auxiliary import (
     TargetIndependentBasicStructure,
 )
@@ -281,6 +285,24 @@ class RecursiveReasoningConfig(BaseModel):
     observed_innovation_rank: int = 64
     observed_innovation_aux_weight: float = 0.01
     observed_innovation_feedback: bool = True
+    # CJ-DRM-lite: independent mild query-input masking with a small
+    # target-independent reconstruction branch.  Feedback residual is off for
+    # the first experiment (reconstruction-only control).
+    input_denoising: bool = False
+    input_denoising_aux_weight: float = 0.03
+    input_denoising_feedback: bool = False
+    input_denoising_clean_probability: float = 0.50
+    input_denoising_mask_rates: tuple[float, ...] = (0.10, 0.25)
+    input_denoising_channels: int = 64
+    input_denoising_blocks: int = 2
+    input_denoising_feedback_rank: int = 64
+    # Support-context consistency: corrupt demonstration cells, keep at least
+    # one clean pair, and pull the noisy task vector toward a stopped-gradient
+    # clean encoding.  Weight 0 disables support corruption entirely.
+    input_denoising_context_consistency_weight: float = 0.0
+    input_denoising_support_mask_rates: tuple[float, ...] = (0.10, 0.25)
+    input_denoising_support_corrupt_inputs: bool = True
+    input_denoising_support_corrupt_labels: bool = True
     # Mixture of Looped Experts (MoLE-DRM / RouteLoop-DRM).  This is distinct
     # from whole-block R²LM: grid cells route through sparse FFN deltas while
     # attention and the pretrained dense FFN remain shared.
@@ -1000,6 +1022,9 @@ class SupportSetEncoder(nn.Module):
         self.vocab_size = vocab_size
         self.diffmap = diffmap
         self.pooling = pooling
+        # Optional; filled by RecursiveReasoningCore after construction so the
+        # encoder can suppress MASK×color transition features under corruption.
+        self.mask_token_id: int | None = None
         token_dim = max(channels // 2, 16)
         self.token_embedding = nn.Embedding(vocab_size, token_dim, padding_idx=0)
         self.transition_dim = max(channels // 4, 8) if diffmap else 0
@@ -1047,17 +1072,28 @@ class SupportSetEncoder(nn.Module):
         labels: torch.Tensor,
         *,
         include_diffmap: bool,
+        mask_token_id: int | None = None,
     ) -> torch.Tensor:
         input_tokens = self.token_embedding(inputs.to(torch.long))
         label_tokens = self.token_embedding(labels.to(torch.long))
         features = [input_tokens, label_tokens]
         if self.transition_embedding is not None:
             if include_diffmap:
+                # MASK on either side is not a genuine color transition: zero
+                # the transition embedding and the changed channel so partial
+                # support corruption cannot invent edit evidence.
                 transition_ids = (
                     inputs.to(torch.long) * self.vocab_size + labels.to(torch.long)
                 )
                 transition = self.transition_embedding(transition_ids)
                 changed = (inputs != labels).to(transition.dtype).unsqueeze(-1)
+                if mask_token_id is not None:
+                    both_known = (
+                        inputs.ne(mask_token_id) & labels.ne(mask_token_id)
+                    )
+                    known = both_known.to(transition.dtype).unsqueeze(-1)
+                    transition = transition * known
+                    changed = changed * known
             else:
                 transition = torch.zeros(
                     *inputs.shape,
@@ -1091,6 +1127,7 @@ class SupportSetEncoder(nn.Module):
             support_inputs,
             support_labels,
             include_diffmap=self.diffmap,
+            mask_token_id=self.mask_token_id,
         )
         pair_grid = pair_grid.view(
             batch_size * support_count, grid_size, grid_size, -1
@@ -1123,6 +1160,7 @@ class SupportSetEncoder(nn.Module):
                 query_inputs,
                 query_labels,
                 include_diffmap=False,
+                mask_token_id=self.mask_token_id,
             )
             query_grid = query_grid.view(
                 batch_size, grid_size, grid_size, -1
@@ -1431,6 +1469,68 @@ class RecursiveReasoningCore(nn.Module):
             raise ValueError(
                 "observed_innovation_aux_weight must be finite and nonnegative"
             )
+        if self.config.input_denoising:
+            if self.config.input_denoising_channels <= 0:
+                raise ValueError("input_denoising_channels must be positive")
+            if self.config.input_denoising_blocks <= 0:
+                raise ValueError("input_denoising_blocks must be positive")
+            if self.config.input_denoising_feedback_rank <= 0:
+                raise ValueError("input_denoising_feedback_rank must be positive")
+            if (
+                not math.isfinite(self.config.input_denoising_aux_weight)
+                or self.config.input_denoising_aux_weight < 0
+            ):
+                raise ValueError(
+                    "input_denoising_aux_weight must be finite and nonnegative"
+                )
+            if not 0.0 <= self.config.input_denoising_clean_probability <= 1.0:
+                raise ValueError(
+                    "input_denoising_clean_probability must be in [0, 1]"
+                )
+            if not self.config.input_denoising_mask_rates:
+                raise ValueError(
+                    "input_denoising_mask_rates must be non-empty when "
+                    "input_denoising is enabled"
+                )
+            if any(
+                (not math.isfinite(rate)) or rate < 0.0 or rate > 1.0
+                for rate in self.config.input_denoising_mask_rates
+            ):
+                raise ValueError(
+                    "input_denoising_mask_rates entries must be finite in [0, 1]"
+                )
+            if (
+                not math.isfinite(
+                    self.config.input_denoising_context_consistency_weight
+                )
+                or self.config.input_denoising_context_consistency_weight < 0
+            ):
+                raise ValueError(
+                    "input_denoising_context_consistency_weight must be "
+                    "finite and nonnegative"
+                )
+            if self.config.input_denoising_context_consistency_weight > 0:
+                if not self.config.input_denoising_support_mask_rates:
+                    raise ValueError(
+                        "input_denoising_support_mask_rates must be non-empty "
+                        "when context consistency is enabled"
+                    )
+                if any(
+                    (not math.isfinite(rate)) or rate < 0.0 or rate > 1.0
+                    for rate in self.config.input_denoising_support_mask_rates
+                ):
+                    raise ValueError(
+                        "input_denoising_support_mask_rates entries must be "
+                        "finite in [0, 1]"
+                    )
+                if not (
+                    self.config.input_denoising_support_corrupt_inputs
+                    or self.config.input_denoising_support_corrupt_labels
+                ):
+                    raise ValueError(
+                        "context consistency requires corrupting support "
+                        "inputs and/or labels"
+                    )
         if (
             self.config.adversarial_assistant_mode != "none"
             and (
@@ -1789,6 +1889,7 @@ class RecursiveReasoningCore(nn.Module):
                 diffmap=self.config.support_diffmap,
                 pooling=self.config.support_pooling,
             )
+            self.support_encoder.mask_token_id = self.config.mask_token_id
             if self.config.support_prefix_memory:
                 self.support_prefix_memory = SupportPrefixMemory(
                     hidden_size=self.config.hidden_size,
@@ -1949,6 +2050,7 @@ class RecursiveReasoningCore(nn.Module):
             or self.config.dense_input_shape_prior_mode != "none"
             or self.config.adversarial_assistant_mode != "none"
             or self.config.observed_innovation_assistant
+            or self.config.input_denoising
         ):
             module_device = self.decode_init.device
             rng_devices: list[int] = []
@@ -2030,6 +2132,25 @@ class RecursiveReasoningCore(nn.Module):
                             ),
                             norm_eps=self.config.rms_norm_eps,
                         )
+                    )
+                if self.config.input_denoising:
+                    self.input_denoiser = InputDenoisingAdapter(
+                        vocab_size=self.config.vocab_size,
+                        task_dim=self.config.hidden_size,
+                        hidden_size=self.config.hidden_size,
+                        mask_token_id=self.config.mask_token_id,
+                        channels=self.config.input_denoising_channels,
+                        num_blocks=self.config.input_denoising_blocks,
+                        reconstruction_weight=(
+                            self.config.input_denoising_aux_weight
+                        ),
+                        feedback_enabled=(
+                            self.config.input_denoising_feedback
+                        ),
+                        feedback_rank=(
+                            self.config.input_denoising_feedback_rank
+                        ),
+                        norm_eps=self.config.rms_norm_eps,
                     )
 
     def _token_weights_to_share(self) -> list[nn.Parameter]:
@@ -2623,6 +2744,8 @@ class RecursiveReasoningCore(nn.Module):
 
     def encode_task(self, batch: Dict[str, torch.Tensor]) -> torch.Tensor | None:
         if self.config.support_context:
+            # Training may replace support_* with mildly corrupted demos while
+            # clean_support_* holds the teacher view for context consistency.
             task_vector = self.support_encoder(
                 batch["support_inputs"],
                 batch["support_labels"],
@@ -2940,14 +3063,93 @@ class RecursiveReasoningCore(nn.Module):
         aar_assistant_diagnostics: list[dict[str, torch.Tensor]] = []
         observed_innovation_diagnostics: list[dict[str, torch.Tensor]] = []
         observed_innovation_optimization: list[torch.Tensor] = []
+        input_denoising_bundle: dict[str, torch.Tensor] | None = None
         effective_prefix_tokens = (
             input_embeddings.shape[1] - batch["inputs"].shape[1]
         )
         if effective_prefix_tokens not in {0, self.puzzle_emb_len}:
             raise RuntimeError("input embeddings have an unexpected prefix length")
+        # CJ-DRM-lite: reconstruct masked query inputs before the target
+        # recurrence so any optional feedback residual can be clamped into the
+        # input injection.  The adapter never reads labels or decode_latent.
+        if hasattr(self, "input_denoiser") and self.training:
+            required = (
+                "clean_inputs",
+                "input_corruption_mask",
+                "input_timesteps",
+            )
+            missing = [key for key in required if key not in batch]
+            if missing:
+                raise KeyError(
+                    "input denoising requires training controls: "
+                    + ", ".join(missing)
+                )
+            if task_prefix is None:
+                denoise_task_vector = torch.zeros(
+                    batch["inputs"].shape[0],
+                    self.config.hidden_size,
+                    device=batch["inputs"].device,
+                    dtype=self.forward_dtype,
+                )
+            else:
+                denoise_task_vector = task_prefix[:, 0]
+            denoise_output = self.input_denoiser(
+                batch["inputs"],
+                clean_targets=batch["clean_inputs"],
+                corruption_mask=batch["input_corruption_mask"],
+                task_vector=denoise_task_vector,
+                timesteps=batch["input_timesteps"],
+            )
+            input_denoising_bundle = {
+                "input_denoising_logits": denoise_output.logits,
+                "input_denoising_auxiliary_loss_per_example": (
+                    denoise_output.auxiliary_loss_per_example
+                ),
+                "input_denoising_reconstruction_loss_per_example": (
+                    denoise_output.reconstruction_loss_per_example
+                ),
+                **{
+                    f"input_denoising_{name}": value
+                    for name, value in denoise_output.diagnostics.items()
+                },
+            }
+            if (
+                self.config.input_denoising_feedback
+                and denoise_output.feedback is not None
+            ):
+                grid = input_embeddings[:, effective_prefix_tokens:]
+                grid = grid + denoise_output.feedback.to(grid.dtype)
+                if effective_prefix_tokens > 0:
+                    input_embeddings = torch.cat(
+                        (
+                            input_embeddings[:, :effective_prefix_tokens],
+                            grid,
+                        ),
+                        dim=1,
+                    )
+                else:
+                    input_embeddings = grid
+        elif (
+            hasattr(self, "input_denoiser")
+            and not self.training
+            and any(
+                key in batch
+                for key in (
+                    "clean_inputs",
+                    "input_corruption_mask",
+                    "input_timesteps",
+                )
+            )
+        ):
+            raise ValueError(
+                "input-denoising training controls are training-only; "
+                "evaluation must use clean clamped inputs"
+            )
         observed_query_embeddings = input_embeddings[:, effective_prefix_tokens:]
         # ARC colors occupy [2, mask_token_id): never reconstruct padding,
         # EOS, or the deliberately hidden mask token as an observed cell.
+        # When CJ-DRM-lite corrupts inputs, observed cells are the surviving
+        # clean colors; masked tokens are not treated as observed.
         observed_query_mask = batch["inputs"].ge(2) & batch["inputs"].lt(
             self.config.mask_token_id
         )
@@ -3869,6 +4071,10 @@ class RecursiveReasoningCore(nn.Module):
                     observed_innovation_optimization,
                     dim=1,
                 ).mean(dim=1)
+        if input_denoising_bundle is not None:
+            if routing_outputs is None:
+                routing_outputs = {}
+            routing_outputs.update(input_denoising_bundle)
         if self.config.dense_grid_rope_residual:
             grid_rope_gates = [
                 module.grid_rope_gate
@@ -4367,6 +4573,63 @@ class RecursiveReasoningModel(nn.Module):
                     new_active_batch["inputs"],
                     feature_task_vector,
                 )
+            )
+        if (
+            self.training
+            and self.config.input_denoising_context_consistency_weight > 0
+        ):
+            if not hasattr(self.core, "support_encoder"):
+                raise ValueError(
+                    "support context consistency requires the support encoder"
+                )
+            required_clean = (
+                "clean_support_inputs",
+                "clean_support_labels",
+                "clean_support_mask",
+            )
+            missing_clean = [
+                key for key in required_clean if key not in new_active_batch
+            ]
+            if missing_clean:
+                raise KeyError(
+                    "support context consistency requires "
+                    + ", ".join(missing_clean)
+                )
+            if new_task_prefix is None:
+                raise RuntimeError(
+                    "support context consistency requires a task prefix"
+                )
+            # Noisy context is the live task vector used by the recurrence.
+            noisy_context = new_task_prefix[:, 0]
+            clean_query = new_active_batch.get(
+                "clean_inputs", new_active_batch["inputs"]
+            )
+            clean_context = self.core.support_encoder(
+                new_active_batch["clean_support_inputs"],
+                new_active_batch["clean_support_labels"],
+                new_active_batch["clean_support_mask"],
+                query_inputs=clean_query,
+            )
+            active = new_active_batch["clean_support_mask"].to(torch.bool).any(
+                dim=1
+            )
+            per_example, diagnostics = support_context_consistency_loss(
+                clean_context,
+                noisy_context,
+                example_mask=active,
+            )
+            weight = float(
+                self.config.input_denoising_context_consistency_weight
+            )
+            outputs[
+                "support_context_consistency_loss_per_example"
+            ] = per_example * weight
+            for name, value in diagnostics.items():
+                outputs[f"support_{name}"] = value
+            outputs["support_context_consistency_weight"] = torch.tensor(
+                weight,
+                device=noisy_context.device,
+                dtype=torch.float32,
             )
 
         with torch.no_grad():

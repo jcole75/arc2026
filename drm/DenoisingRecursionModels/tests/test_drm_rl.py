@@ -96,3 +96,24 @@ def test_generalized_view_advantages_reject_bad_layout() -> None:
         generalized_view_advantages(
             torch.ones(3), prompt_count=1, augmentation_views=2, group_size=2
         )
+
+
+def test_generalized_view_advantages_local_and_bundle_coefficients() -> None:
+    rewards = torch.tensor([3.0, 0.0, 2.0, 0.0])
+
+    # Local advantage only (generalization_coef = 0.0)
+    adv_local, _, _ = generalized_view_advantages(
+        rewards, prompt_count=1, augmentation_views=2, group_size=2,
+        local_advantage_coef=1.0, generalization_coef=0.0
+    )
+    # Bundle advantage only (local_advantage_coef = 0.0)
+    adv_bundle, _, _ = generalized_view_advantages(
+        rewards, prompt_count=1, augmentation_views=2, group_size=2,
+        local_advantage_coef=0.0, generalization_coef=1.0
+    )
+    # Combined advantage
+    adv_combined, _, _ = generalized_view_advantages(
+        rewards, prompt_count=1, augmentation_views=2, group_size=2,
+        local_advantage_coef=1.0, generalization_coef=1.0
+    )
+    assert torch.allclose(adv_combined, adv_local + adv_bundle, atol=1e-5)

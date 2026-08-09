@@ -11,6 +11,100 @@ from models.grid_features.change_map_auxiliary import change_map_loss
 IGNORE_LABEL_ID = -100
 
 
+def input_denoising_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+    active_batch: Dict[str, torch.Tensor],
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Return the already-weighted CJ-DRM-lite input reconstruction loss.
+
+    The adapter reports a per-example term scaled by
+    ``input_denoising_aux_weight`` and normalized over masked cells only.
+    """
+
+    per_example = outputs.get("input_denoising_auxiliary_loss_per_example")
+    if per_example is None:
+        return 0, {}
+    labels = active_batch.get("labels")
+    if labels is None:
+        raise ValueError("input denoising auxiliary requires labels")
+    batch_size = labels.shape[0]
+    if per_example.shape != (batch_size,):
+        raise ValueError(
+            "input denoising auxiliary loss must have shape [batch]"
+        )
+    valid_examples = (labels != IGNORE_LABEL_ID).reshape(batch_size, -1).any(
+        dim=-1
+    )
+    metric_count = valid_examples.sum().to(
+        device=per_example.device,
+        dtype=torch.float32,
+    )
+    auxiliary_loss = per_example.to(torch.float32)[valid_examples].sum()
+    metric_names = (
+        "masked_cell_fraction",
+        "masked_cells_per_example",
+        "valid_cell_fraction",
+        "reconstruction_accuracy",
+        "mean_timestep",
+        "feedback_enabled",
+        "reconstruction_weight",
+        "feedback_rms",
+    )
+    metrics: Dict[str, torch.Tensor] = {}
+    for name in metric_names:
+        key = f"input_denoising_{name}"
+        if key in outputs:
+            metrics[key] = outputs[key].detach() * metric_count
+    recon = outputs.get("input_denoising_reconstruction_loss_per_example")
+    if recon is not None:
+        metrics["input_denoising_reconstruction_loss"] = (
+            recon.to(torch.float32)[valid_examples].sum().detach()
+        )
+    metrics["input_denoising_aux_loss"] = auxiliary_loss.detach()
+    return auxiliary_loss, metrics
+
+
+def support_context_consistency_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+    active_batch: Dict[str, torch.Tensor],
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Sum the already-weighted support context-consistency loss."""
+
+    per_example = outputs.get(
+        "support_context_consistency_loss_per_example"
+    )
+    if per_example is None:
+        return 0, {}
+    labels = active_batch.get("labels")
+    if labels is None:
+        raise ValueError("support context consistency requires labels")
+    batch_size = labels.shape[0]
+    if per_example.shape != (batch_size,):
+        raise ValueError(
+            "support context consistency loss must have shape [batch]"
+        )
+    valid_examples = (labels != IGNORE_LABEL_ID).reshape(batch_size, -1).any(
+        dim=-1
+    )
+    metric_count = valid_examples.sum().to(
+        device=per_example.device,
+        dtype=torch.float32,
+    )
+    auxiliary_loss = per_example.to(torch.float32)[valid_examples].sum()
+    metrics: Dict[str, torch.Tensor] = {
+        "support_context_consistency_aux_loss": auxiliary_loss.detach(),
+    }
+    for name in (
+        "support_context_consistency_loss",
+        "support_context_consistency_cosine",
+        "support_context_consistency_active_fraction",
+        "support_context_consistency_weight",
+    ):
+        if name in outputs:
+            metrics[name] = outputs[name].detach() * metric_count
+    return auxiliary_loss, metrics
+
+
 def s(x, epsilon=1e-30):
     return torch.where(
         x<0,
@@ -1077,6 +1171,20 @@ class ACTLossHead(nn.Module):
             )
         )
         metrics.update(observed_innovation_metrics)
+        input_denoising_loss_sum, input_denoising_metrics = (
+            input_denoising_auxiliary(
+                outputs,
+                new_carry.current_data,
+            )
+        )
+        metrics.update(input_denoising_metrics)
+        support_context_loss_sum, support_context_metrics = (
+            support_context_consistency_auxiliary(
+                outputs,
+                new_carry.current_data,
+            )
+        )
+        metrics.update(support_context_metrics)
         metrics.update(
             dense_prior_diagnostics(
                 outputs,
@@ -1087,7 +1195,7 @@ class ACTLossHead(nn.Module):
         # Filter outputs for return
         detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
 
-        return new_carry, lm_loss + pad_lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + elastic_aux_loss_sum + router_aux_loss_sum + route_loop_aux_loss_sum + controller_loss_sum + loop_residual_loss_sum + observed_innovation_loss_sum, metrics, detached_outputs, new_carry.halted.all()
+        return new_carry, lm_loss + pad_lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + elastic_aux_loss_sum + router_aux_loss_sum + route_loop_aux_loss_sum + controller_loss_sum + loop_residual_loss_sum + observed_innovation_loss_sum + input_denoising_loss_sum + support_context_loss_sum, metrics, detached_outputs, new_carry.halted.all()
 
 
 class ACTLossHeadV2(nn.Module):
@@ -1316,6 +1424,20 @@ class ACTLossHeadV2(nn.Module):
             )
         )
         metrics.update(observed_innovation_metrics)
+        input_denoising_loss_sum, input_denoising_metrics = (
+            input_denoising_auxiliary(
+                outputs,
+                new_carry.active_batch,
+            )
+        )
+        metrics.update(input_denoising_metrics)
+        support_context_loss_sum, support_context_metrics = (
+            support_context_consistency_auxiliary(
+                outputs,
+                new_carry.active_batch,
+            )
+        )
+        metrics.update(support_context_metrics)
         metrics.update(
             dense_prior_diagnostics(
                 outputs,
@@ -1339,7 +1461,9 @@ class ACTLossHeadV2(nn.Module):
             + route_loop_aux_loss_sum
             + controller_loss_sum
             + loop_residual_loss_sum
-            + observed_innovation_loss_sum,
+            + observed_innovation_loss_sum
+            + input_denoising_loss_sum
+            + support_context_loss_sum,
             metrics,
             detached_outputs,
             new_carry.is_halted.all(),

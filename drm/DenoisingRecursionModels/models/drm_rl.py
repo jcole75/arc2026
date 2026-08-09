@@ -338,6 +338,7 @@ def generalized_view_advantages(
     minimum_weight: float = 0.5,
     consistency_weight: float = 0.25,
     generalization_coef: float = 1.0,
+    local_advantage_coef: float = 1.0,
 ) -> tuple[torch.Tensor, torch.Tensor, Dict[str, torch.Tensor]]:
     """Combine view-local GRPO credit with a coupled worst-view bundle.
 
@@ -376,7 +377,10 @@ def generalized_view_advantages(
         bundle_centered / bundle_std.clamp_min(1e-6),
         torch.zeros_like(bundle_centered),
     )
-    combined = local_advantages + generalization_coef * bundle_advantage[:, None, :]
+    combined = (
+        local_advantage_coef * local_advantages
+        + generalization_coef * bundle_advantage[:, None, :]
+    )
     active = (local_std.squeeze(2) > 1e-6) | (bundle_std > 1e-6)
     return combined.reshape_as(rewards), active, {
         "bundle_reward": bundle_reward,

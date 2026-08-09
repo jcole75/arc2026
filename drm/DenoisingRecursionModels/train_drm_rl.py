@@ -33,6 +33,7 @@ from puzzle_dataset import augment_arc_batch
 from models.recursive_reasoning.rm import ACTLoopState, RecurrentState
 from pretrain import (
     PretrainConfig,
+    _attach_elastic_recurrence_controls,
     create_dataloader,
     init_train_state,
     save_train_state,
@@ -86,6 +87,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--generalization-minimum-weight", type=float, default=0.5)
     parser.add_argument("--generalization-consistency-weight", type=float, default=0.25)
     parser.add_argument("--generalization-advantage-coef", type=float, default=1.0)
+    parser.add_argument("--local-advantage-coef", type=float, default=1.0)
     parser.add_argument("--learning-rate", type=float, default=1e-6)
     parser.add_argument("--sft-coef", type=float, default=0.25)
     parser.add_argument("--position-coef", type=float, default=1.0)
@@ -450,6 +452,7 @@ def collect_rollout_result(
     generalization_minimum_weight: float,
     generalization_consistency_weight: float,
     generalization_advantage_coef: float,
+    local_advantage_coef: float = 1.0,
 ) -> tuple[Dict[str, torch.Tensor], RolloutResult]:
     (
         rollout_batch,
@@ -480,6 +483,7 @@ def collect_rollout_result(
             minimum_weight=generalization_minimum_weight,
             consistency_weight=generalization_consistency_weight,
             generalization_coef=generalization_advantage_coef,
+            local_advantage_coef=local_advantage_coef,
         )
         reward_metrics.update(generalization_metrics)
     else:
@@ -629,6 +633,8 @@ def _write_run_metadata(
         "source_config": args.source_config,
         "load_checkpoint": args.load_checkpoint,
         "data_path": args.data_path,
+        "steps": args.steps,
+        "learning_rate": args.learning_rate,
         "group_size": args.group_size,
         "augmentation_views": args.augmentation_views,
         "generalization_minimum_weight": args.generalization_minimum_weight,
@@ -641,6 +647,11 @@ def _write_run_metadata(
         "position_coef": args.position_coef,
         "entropy_coef": args.entropy_coef,
         "sft_coef": args.sft_coef,
+        "max_grad_norm": args.max_grad_norm,
+        "checkpoint_interval": args.checkpoint_interval,
+        "checkpoint_keep": args.checkpoint_keep,
+        "wandb_project": args.wandb_project,
+        "wandb_mode": args.wandb_mode,
         "seed": args.seed,
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
@@ -715,6 +726,11 @@ def main() -> int:
             rng=view_rng,
         )
         prompt_batch = _to_device(cpu_batch)
+        # Elastic-recurrence checkpoints require the same depth/optimizer-step
+        # controls as pretraining.  RL uses a fresh stage clock, so attach the
+        # controls before rollout and supervised passes.
+        train_state.step = step
+        _attach_elastic_recurrence_controls(config, train_state, prompt_batch)
         for optimizer in train_state.optimizers:
             optimizer.zero_grad(set_to_none=True)
 
@@ -731,6 +747,7 @@ def main() -> int:
             generalization_minimum_weight=args.generalization_minimum_weight,
             generalization_consistency_weight=args.generalization_consistency_weight,
             generalization_advantage_coef=args.generalization_advantage_coef,
+            local_advantage_coef=args.local_advantage_coef,
         )
         policy_metrics = _policy_backward(
             train_state.model,
