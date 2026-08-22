@@ -11,16 +11,16 @@ import numpy as np
 import torch
 import torch.distributed as dist
 from hydra import compose, initialize
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig
 
 from pretrain import (
-    PretrainConfig,
     TrainState,
     create_dataloader,
     create_evaluators,
     create_model,
     evaluate,
     load_synced_config,
+    query_labels_available_for_data_paths,
 )
 
 
@@ -142,6 +142,47 @@ def _infer_step(checkpoint_path: str) -> Optional[int]:
             return None
     return None
 
+
+def _resolve_checkpoint_step(
+    checkpoint_path: str,
+    *,
+    override: Optional[int],
+    checkpoint_count: int,
+) -> int:
+    if override is not None:
+        if checkpoint_count != 1:
+            raise ValueError("--step is only supported for a single checkpoint")
+        return override
+    inferred = _infer_step(checkpoint_path)
+    if inferred is None:
+        raise ValueError(
+            f"Could not infer step from checkpoint path: {checkpoint_path}. "
+            "Provide --step for a single checkpoint."
+        )
+    return inferred
+
+
+def _create_evaluators_or_raise(config, eval_metadata) -> List[object]:
+    try:
+        return create_evaluators(config, eval_metadata)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to instantiate evaluators: {exc}"
+        ) from exc
+
+
+def _rebind_evaluators(
+    evaluators: List[object], data_path: str, eval_metadata
+) -> None:
+    for evaluator in evaluators:
+        rebind = getattr(evaluator, "rebind_data_path", None)
+        if not callable(rebind):
+            raise TypeError(
+                f"evaluator {type(evaluator).__name__} cannot rebind a data path"
+            )
+        rebind(data_path, eval_metadata)
+
+
 def _print_metrics(title: str, metrics: Optional[dict]) -> None:
     print(f"\n{title}", flush=True)
 
@@ -256,13 +297,18 @@ def main() -> int:
 
     evaluators: List[object] = []
     if not args.skip_evaluators:
-        try:
-            evaluators = create_evaluators(config, eval_metadata)
-        except Exception as exc:
-            if rank == 0:
-                print(f"Warning: failed to instantiate evaluators ({exc}); continuing without them.")
+        evaluators = _create_evaluators_or_raise(config, eval_metadata)
+
+    query_labels_available = (
+        query_labels_available_for_data_paths(
+            config.data_paths_test or config.data_paths
+        )
+        if args.split == "test"
+        else True
+    )
 
     metrics = None
+    last_step = 0
 
     for ensemble_idx, checkpoint_path in enumerate(checkpoint_list):
         if data_path_list is not None and ensemble_idx > 0:
@@ -284,17 +330,52 @@ def main() -> int:
                 raise ValueError(
                     "per-checkpoint datasets have incompatible identifier metadata"
                 )
-            eval_metadata = current_eval_metadata
-
-        step = _infer_step(checkpoint_path)
-        if step is None:
-            if args.step is not None and len(checkpoint_list) == 1:
-                step = args.step
-            else:
-                raise ValueError(
-                    f"Could not infer step from checkpoint path: {checkpoint_path}. "
-                    "--step is only supported for a single checkpoint."
+            current_query_labels_available = (
+                query_labels_available_for_data_paths(
+                    [data_path_list[ensemble_idx]]
                 )
+                if args.split == "test"
+                else True
+            )
+            if current_query_labels_available != query_labels_available:
+                raise ValueError(
+                    "per-checkpoint datasets change query-label availability"
+                )
+            if evaluators:
+                _rebind_evaluators(
+                    evaluators,
+                    data_path_list[ensemble_idx],
+                    current_eval_metadata,
+                )
+            eval_metadata = current_eval_metadata
+            current_model_metadata = current_eval_metadata
+            try:
+                _train_loader, current_train_metadata = create_dataloader(
+                    config,
+                    split="train",
+                    rank=rank,
+                    world_size=world_size,
+                    test_set_mode=False,
+                    epochs_per_iter=1,
+                    global_batch_size=config.global_batch_size,
+                )
+                current_model_metadata = current_train_metadata
+                del _train_loader
+            except Exception as exc:
+                if rank == 0:
+                    print(
+                        "Warning: could not load train metadata for rebound "
+                        "model construction; falling back to eval metadata "
+                        f"({exc})."
+                    )
+            model_metadata = current_model_metadata
+
+        step = _resolve_checkpoint_step(
+            checkpoint_path,
+            override=args.step,
+            checkpoint_count=len(checkpoint_list),
+        )
+        last_step = step
 
         if rank == 0:
             print(
@@ -331,6 +412,7 @@ def main() -> int:
             rank=rank,
             world_size=world_size,
             cpu_group=cpu_group,
+            query_labels_available=query_labels_available,
         )
 
         if rank == 0:
@@ -351,8 +433,7 @@ def main() -> int:
             _print_metrics("Final ensemble metrics:", metrics)
         else:
             print("Evaluation completed but no final metrics were produced.")
-        report_step = _infer_step(checkpoint_list[-1]) or 0
-        report_dir = os.path.join(config.checkpoint_path, f"step_{report_step}")
+        report_dir = os.path.join(config.checkpoint_path, f"step_{last_step}")
         os.makedirs(report_dir, exist_ok=True)
         with open(os.path.join(report_dir, "ensemble_metrics.json"), "w", encoding="utf-8") as handle:
             json.dump(
@@ -362,6 +443,7 @@ def main() -> int:
                         "checkpoint_count": len(checkpoint_list),
                         "data_paths": data_path_list,
                         "split": args.split,
+                        "query_labels_available": query_labels_available,
                         "metrics": metrics,
                     }
                 ),

@@ -44,7 +44,41 @@ import yaml
 REPORT_FORMAT_VERSION = 1
 ADAPTED_CHECKPOINT_FORMAT_VERSION = 2
 PAPER_EMA_RATE = 0.999
-TRAINING_STATE_FORMAT_VERSION = 2
+TRAINING_STATE_FORMAT_VERSION = 3
+
+
+def _enable_deterministic_cuda(*, sdpa_backend: str = "math") -> dict[str, Any]:
+    """Select deterministic CUDA kernels for reproducible TTT updates.
+
+    The default SDPA backend may use nondeterministic fused backward kernels.
+    Tiny gradient differences are enough to send full-weight ARC adaptation
+    down a different trajectory, even when the seed, checkpoint, and batches
+    are identical.  Deterministic TTT therefore uses the math SDPA backend and
+    PyTorch's strict deterministic-algorithm checks.
+    """
+
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    torch.use_deterministic_algorithms(True)
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
+    if sdpa_backend not in {"math", "flash"}:
+        raise ValueError("deterministic SDPA backend must be 'math' or 'flash'")
+    torch.backends.cuda.enable_flash_sdp(sdpa_backend == "flash")
+    torch.backends.cuda.enable_mem_efficient_sdp(False)
+    torch.backends.cuda.enable_math_sdp(sdpa_backend == "math")
+    return {
+        "enabled": True,
+        "sdpa_backend": sdpa_backend,
+        "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
+        "cudnn_benchmark": bool(torch.backends.cudnn.benchmark),
+        "cudnn_deterministic": bool(torch.backends.cudnn.deterministic),
+        "flash_sdp": bool(torch.backends.cuda.flash_sdp_enabled()),
+        "mem_efficient_sdp": bool(
+            torch.backends.cuda.mem_efficient_sdp_enabled()
+        ),
+        "math_sdp": bool(torch.backends.cuda.math_sdp_enabled()),
+        "strict_algorithms": bool(torch.are_deterministic_algorithms_enabled()),
+    }
 
 
 @dataclass
@@ -54,6 +88,80 @@ class DataloaderResumeProgress:
     requested_batches: int
     skipped_batches: int = 0
     completed_chunks: int = 0
+
+
+class _LogicalBatchMicrobatchLoader:
+    """Slice fully materialized logical batches into optimizer microbatches.
+
+    ARC batch construction is semantic: the configured batch size controls
+    task-family packing, online augmentation, and leave-one-out support
+    context.  Building several small dataloader batches and accumulating their
+    gradients therefore does *not* reproduce one larger optimizer batch.  This
+    adapter keeps the underlying loader at the logical optimizer batch size
+    and slices only after those dataset-side operations are complete.
+    """
+
+    def __init__(
+        self,
+        dataloader: Any,
+        *,
+        microbatch_size: int,
+        accumulation_steps: int,
+    ) -> None:
+        self._dataloader = dataloader
+        self._microbatch_size = int(microbatch_size)
+        self._accumulation_steps = int(accumulation_steps)
+        self.logical_batch_size = self._microbatch_size * self._accumulation_steps
+        if self._microbatch_size <= 0 or self._accumulation_steps <= 0:
+            raise ValueError("microbatch size and accumulation steps must be positive")
+
+    def __iter__(self) -> Iterator[tuple[str, dict[str, Any], int]]:
+        for set_name, logical_batch, effective_batch_size in self._dataloader:
+            if int(effective_batch_size) != self.logical_batch_size:
+                raise ValueError(
+                    "logical training batch is not full: "
+                    f"expected={self.logical_batch_size} "
+                    f"actual={effective_batch_size}"
+                )
+            leading_sizes = {
+                int(value.shape[0])
+                for value in logical_batch.values()
+                if hasattr(value, "shape") and len(value.shape) > 0
+            }
+            if leading_sizes != {self.logical_batch_size}:
+                raise ValueError(
+                    "logical training tensors do not share the optimizer batch "
+                    f"dimension: expected={self.logical_batch_size} "
+                    f"actual={sorted(leading_sizes)}"
+                )
+            for accumulation_index in range(self._accumulation_steps):
+                start = accumulation_index * self._microbatch_size
+                end = start + self._microbatch_size
+                yield (
+                    set_name,
+                    {key: value[start:end] for key, value in logical_batch.items()},
+                    self._microbatch_size,
+                )
+
+
+class _DeferredOptimizer:
+    """Expose an optimizer while deferring its step and gradient reset."""
+
+    def __init__(self, optimizer: Any):
+        self._optimizer = optimizer
+
+    @property
+    def param_groups(self):
+        return self._optimizer.param_groups
+
+    def step(self, *args, **kwargs):
+        return None
+
+    def zero_grad(self, *args, **kwargs):
+        return None
+
+    def __getattr__(self, name: str):
+        return getattr(self._optimizer, name)
 
 
 def _positive_int(value: str) -> int:
@@ -75,6 +183,12 @@ def _ema_rate(value: str) -> float:
     if not 0.0 <= parsed < 1.0:
         raise argparse.ArgumentTypeError("must be in [0, 1)")
     return parsed
+
+
+def _is_measured_update(*, current_step: int, timing_start_step: int) -> bool:
+    """Return whether the next optimizer update belongs to the timing window."""
+
+    return current_step >= timing_start_step
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -107,6 +221,16 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Stop after this many fresh-stage optimizer steps.",
     )
     parser.add_argument(
+        "--online-steps",
+        type=_positive_int,
+        default=None,
+        help=(
+            "Run this many dynamic-online TTT updates with complete task groups "
+            "and leave-one-support-pair-out context. This is a step budget, not "
+            "multiple epochs over materialized augmented records."
+        ),
+    )
+    parser.add_argument(
         "--timing-warmup-steps",
         type=_nonnegative_int,
         default=0,
@@ -116,11 +240,39 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--gradient-accumulation-steps",
+        type=_positive_int,
+        default=1,
+        help=(
+            "Accumulate this many dataloader microbatches before each optimizer "
+            "update. LR, EMA, checkpoint, and max-step schedules remain indexed "
+            "by optimizer update."
+        ),
+    )
+    parser.add_argument(
         "--record-step-timings",
         action="store_true",
         help=(
             "Record asynchronous CUDA-event durations for every measured "
             "optimizer update; intended for short throughput screens."
+        ),
+    )
+    parser.add_argument(
+        "--deterministic",
+        action="store_true",
+        help=(
+            "Require deterministic CUDA training kernels and disable fused "
+            "SDPA backends. Intended for reproducible full-weight TTT."
+        ),
+    )
+    parser.add_argument(
+        "--deterministic-sdpa-backend",
+        choices=("math", "flash"),
+        default="math",
+        help=(
+            "Attention backend used with --deterministic. Math is the strict "
+            "fallback; flash retains the historical forward path when its "
+            "backward is accepted by PyTorch's deterministic checks."
         ),
     )
     parser.add_argument("--log-every", type=_positive_int, default=25)
@@ -259,6 +411,20 @@ def _apply_stage_overrides(config: Any, args: argparse.Namespace) -> None:
         config.epochs = args.adapt_epochs
     if args.max_steps is not None:
         config.max_steps = args.max_steps
+    online_steps = getattr(args, "online_steps", None)
+    if online_steps is not None:
+        if args.adapt_epochs is not None:
+            raise ValueError("--online-steps and --adapt-epochs are mutually exclusive")
+        if args.max_steps is not None and args.max_steps != online_steps:
+            raise ValueError("--max-steps must equal --online-steps when both are set")
+        config.epochs = 1
+        config.max_steps = online_steps
+        config.online_train_steps = online_steps
+        config.support_complete_puzzles = True
+        if not config.augment_train:
+            raise ValueError("--online-steps requires augment_train=true")
+        if not config.support_context:
+            raise ValueError("--online-steps requires support_context=true")
 
     # These are semantic invariants of the full paper-style adaptation stage,
     # not optional tuning knobs for this runner.
@@ -270,16 +436,103 @@ def _apply_stage_overrides(config: Any, args: argparse.Namespace) -> None:
     config.save_optimizer_state = False
 
 
-def _estimated_total_steps(config: Any, train_metadata: Any) -> int:
+def _estimated_total_steps(
+    config: Any,
+    train_metadata: Any,
+    *,
+    gradient_accumulation_steps: int = 1,
+) -> int:
+    online_train_steps = getattr(config, "online_train_steps", None)
+    if online_train_steps is not None:
+        return int(online_train_steps)
     steps = int(
         config.epochs
         * train_metadata.total_groups
         * train_metadata.mean_puzzle_examples
-        / config.global_batch_size
+        / (config.global_batch_size * gradient_accumulation_steps)
     )
     if config.max_steps is not None:
         steps = min(steps, int(config.max_steps))
     return steps
+
+
+def _run_accumulation_microbatch(
+    config: Any,
+    train_state: TrainState,
+    batch: Any,
+    *,
+    optimizer_batch_size: int,
+    apply_optimizer_update: bool,
+) -> Mapping[str, Any] | None:
+    """Run one microbatch while indexing schedules by optimizer update.
+
+    ``train_batch`` owns the model-specific forward/backward path and advances
+    ``TrainState.step`` internally. For non-final microbatches we expose proxy
+    optimizers whose step/zero_grad calls are no-ops, then restore the update
+    counter. The final microbatch sees the real optimizers and commits the one
+    effective-batch update. This preserves the exact batch-mean gradient while
+    avoiding a second model implementation in this entrypoint.
+    """
+
+    if apply_optimizer_update:
+        return train_batch(
+            config,
+            train_state,
+            batch,
+            optimizer_batch_size,
+            rank=0,
+            world_size=1,
+        )
+
+    previous_step = train_state.step
+    real_optimizers = train_state.optimizers
+    train_state.optimizers = [
+        _DeferredOptimizer(optimizer) for optimizer in real_optimizers
+    ]
+    try:
+        metrics = train_batch(
+            config,
+            train_state,
+            batch,
+            optimizer_batch_size,
+            rank=0,
+            world_size=1,
+        )
+    finally:
+        train_state.optimizers = real_optimizers
+    if train_state.step != previous_step + 1:
+        raise RuntimeError("deferred microbatch did not advance exactly one temporary step")
+    train_state.step = previous_step
+    return metrics
+
+
+def _merge_accumulation_metrics(
+    rows: Sequence[Mapping[str, Any]],
+    microbatch_examples: Sequence[int],
+) -> dict[str, Any]:
+    """Combine microbatch diagnostics into one optimizer-update record."""
+
+    if not rows:
+        return {}
+    if len(rows) != len(microbatch_examples):
+        raise ValueError("metric rows and microbatch example counts differ")
+    total_examples = sum(microbatch_examples)
+    if total_examples <= 0:
+        raise ValueError("accumulated example count must be positive")
+    keys = set.intersection(*(set(row) for row in rows))
+    merged: dict[str, Any] = {}
+    for key in sorted(keys):
+        values = [row[key] for row in rows]
+        if key == "train/lr":
+            merged[key] = values[-1]
+        elif key.endswith("loss"):
+            merged[key] = sum(values)
+        else:
+            merged[key] = sum(
+                value * count / total_examples
+                for value, count in zip(values, microbatch_examples, strict=True)
+            )
+    return merged
 
 
 def _epoch_chunk_size(epochs: int, eval_interval: int | None) -> int:
@@ -359,9 +612,13 @@ def _resume_dataloader_position(
             checkpoint_step = int(payload.get("step", 0))
         except (TypeError, ValueError) as error:
             raise ValueError("resume checkpoint has an invalid optimizer step") from error
-        if offset != checkpoint_step:
+        accumulation_steps = int(payload.get("gradient_accumulation_steps", 1))
+        if accumulation_steps <= 0:
+            raise ValueError("resume checkpoint has invalid gradient accumulation")
+        if offset != checkpoint_step * accumulation_steps:
             raise ValueError(
-                "resume checkpoint dataloader offset does not match optimizer step"
+                "resume checkpoint dataloader offset does not match optimizer "
+                "step and gradient accumulation"
             )
     return offset, source
 
@@ -417,6 +674,7 @@ def _save_training_state_atomic(
     effective_config: Mapping[str, Any],
     recent_metrics: Mapping[str, Any],
     keep: int,
+    gradient_accumulation_steps: int = 1,
 ) -> Path:
     """Save all state required to continue the optimizer step schedule."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -428,10 +686,10 @@ def _save_training_state_atomic(
         "stage": "full_weight_ttt_training_state",
         "step": train_state.step,
         "total_steps": train_state.total_steps,
-        # train_batch advances the optimizer step exactly once per consumed
-        # batch. Persist the data position explicitly so future formats need
-        # not infer that invariant.
-        "dataloader_batches_consumed": train_state.step,
+        "gradient_accumulation_steps": gradient_accumulation_steps,
+        "dataloader_batches_consumed": (
+            train_state.step * gradient_accumulation_steps
+        ),
         "source_checkpoint": str(source_checkpoint),
         "model_state_dict": dict(train_state.model.state_dict()),
         "optimizer_state_dicts": [
@@ -452,7 +710,10 @@ def _save_training_state_atomic(
                 "checkpoint": checkpoint_name,
                 "step": train_state.step,
                 "total_steps": train_state.total_steps,
-                "dataloader_batches_consumed": train_state.step,
+                "gradient_accumulation_steps": gradient_accumulation_steps,
+                "dataloader_batches_consumed": (
+                    train_state.step * gradient_accumulation_steps
+                ),
                 "source_checkpoint": str(source_checkpoint),
             },
             indent=2,
@@ -591,7 +852,9 @@ def _ema_model_state_dict(
         if ema_value is not None:
             ema_aliases.update({name: ema_value for name in names})
     missing_parameters = [
-        name for name, _parameter in model.named_parameters() if name not in ema_helper.shadow
+        name
+        for name, parameter in model.named_parameters()
+        if parameter.requires_grad and name not in ema_helper.shadow
     ]
     if missing_parameters:
         raise RuntimeError(
@@ -660,6 +923,18 @@ def _metric_float(metrics: Mapping[str, Any], key: str) -> float:
 
 def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     args = _parse_args(argv)
+    deterministic_cuda = (
+        _enable_deterministic_cuda(
+            sdpa_backend=args.deterministic_sdpa_backend
+        )
+        if args.deterministic
+        else {
+            "enabled": False,
+            "strict_algorithms": bool(
+                torch.are_deterministic_algorithms_enabled()
+            ),
+        }
+    )
     source_checkpoint = args.checkpoint.resolve()
     output_dir = args.output_dir.resolve()
     if not source_checkpoint.is_file():
@@ -693,17 +968,28 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     torch.cuda.manual_seed_all(config.seed)
     torch.cuda.reset_peak_memory_stats()
 
+    gradient_accumulation_steps = args.gradient_accumulation_steps
+    optimizer_batch_size = config.global_batch_size * gradient_accumulation_steps
     chunk_epochs = _epoch_chunk_size(config.epochs, config.eval_interval)
-    train_loader, train_metadata = create_dataloader(
+    logical_train_loader, train_metadata = create_dataloader(
         config,
         split="train",
         rank=0,
         world_size=1,
         test_set_mode=False,
         epochs_per_iter=chunk_epochs,
-        global_batch_size=config.global_batch_size,
+        global_batch_size=optimizer_batch_size,
     )
-    total_steps = _estimated_total_steps(config, train_metadata)
+    train_loader = _LogicalBatchMicrobatchLoader(
+        logical_train_loader,
+        microbatch_size=config.global_batch_size,
+        accumulation_steps=gradient_accumulation_steps,
+    )
+    total_steps = _estimated_total_steps(
+        config,
+        train_metadata,
+        gradient_accumulation_steps=args.gradient_accumulation_steps,
+    )
     if total_steps <= 0:
         raise ValueError(
             "The requested adaptation produces zero full optimizer batches; "
@@ -764,8 +1050,22 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
 
     if config.freeze_weights:
         raise AssertionError("full-weight adaptation cannot run with freeze_weights=true")
-    frozen_parameter_names = [name for name, parameter in model.named_parameters() if not parameter.requires_grad]
-    if frozen_parameter_names:
+    frozen_parameter_names = [
+        name for name, parameter in model.named_parameters() if not parameter.requires_grad
+    ]
+    allowed_frozen_codet5 = (
+        str(getattr(config.arch, "support_encoder_type", "conv"))
+        in {"codet5", "conv_codet5"}
+        and bool(getattr(config.arch, "support_codet5_freeze", False))
+        and all(
+            (
+                ".support_encoder.encoder." in name
+                or ".support_codet5_encoder.encoder." in name
+            )
+            for name in frozen_parameter_names
+        )
+    )
+    if frozen_parameter_names and not allowed_frozen_codet5:
         raise RuntimeError(
             "Full-weight adaptation found frozen model parameters: "
             + ", ".join(frozen_parameter_names[:5])
@@ -801,6 +1101,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             resume_dataloader_batches,
             resume_dataloader_position_source,
         ) = _resume_dataloader_position(resume_payload)
+        saved_accumulation = int(
+            resume_payload.get("gradient_accumulation_steps", 1)
+        )
+        if saved_accumulation != args.gradient_accumulation_steps:
+            raise ValueError(
+                "resume gradient accumulation differs from the checkpoint: "
+                f"saved={saved_accumulation} "
+                f"requested={args.gradient_accumulation_steps}"
+            )
         _restore_training_state(
             resume_payload,
             train_state,
@@ -834,7 +1143,12 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         f"{'resumed' if resume_checkpoint is not None else 'fresh'} full-weight stage "
         f"source_step={source_step} fresh_step={train_state.step} target_steps={total_steps} "
         f"dataloader_skip={resume_dataloader_batches} "
-        f"epochs={config.epochs} batch={config.global_batch_size} ema={config.ema_rate} "
+        f"epochs={config.epochs} online_steps={config.online_train_steps} "
+        f"complete_puzzles={config.support_complete_puzzles} "
+        f"microbatch={config.global_batch_size} "
+        f"gradient_accumulation={args.gradient_accumulation_steps} "
+        f"optimizer_batch={config.global_batch_size * args.gradient_accumulation_steps} "
+        f"ema={config.ema_rate} "
         f"optimizer={config.optimizer} backend="
         f"{','.join(str(item['backend']) for item in optimizer_description)}",
         flush=True,
@@ -879,6 +1193,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     )
     timing_finished: float | None = None
     timing_events: list[tuple[torch.cuda.Event, torch.cuda.Event]] = []
+    invocation_effective_examples = 0
+    measured_effective_examples = 0
     recent_metrics: dict[str, Any] = {}
     started_chunks = 0
     completed_chunks = 0
@@ -891,6 +1207,11 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     dataloader_resume_progress = DataloaderResumeProgress(
         requested_batches=resume_dataloader_batches
     )
+    accumulation_index = 0
+    accumulation_metric_rows: list[Mapping[str, Any]] = []
+    accumulation_example_counts: list[int] = []
+    step_timing_events: tuple[torch.cuda.Event, torch.cuda.Event] | None = None
+    measure_this_update = False
     resume_rng_restored = resume_checkpoint is None
     train_state.model.train()
     for chunk_index, chunk_iterator in _iter_dataloader_chunks_from_offset(
@@ -925,31 +1246,54 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         )
         chunk_exhausted = True
         for set_name, batch, effective_global_batch_size in chunk_iterator:
-            if train_state.step >= train_state.total_steps:
+            if train_state.step >= train_state.total_steps and accumulation_index == 0:
                 chunk_exhausted = False
                 break
-            step_timing_events = None
-            if (
-                args.record_step_timings
-                and train_state.step >= timing_start_step
-            ):
-                step_timing_events = (
-                    torch.cuda.Event(enable_timing=True),
-                    torch.cuda.Event(enable_timing=True),
+            if accumulation_index == 0:
+                measure_this_update = _is_measured_update(
+                    current_step=train_state.step,
+                    timing_start_step=timing_start_step,
                 )
-                step_timing_events[0].record()
-            metrics = train_batch(
+                step_timing_events = None
+                if args.record_step_timings and measure_this_update:
+                    step_timing_events = (
+                        torch.cuda.Event(enable_timing=True),
+                        torch.cuda.Event(enable_timing=True),
+                    )
+                    step_timing_events[0].record()
+            apply_optimizer_update = (
+                accumulation_index + 1 == gradient_accumulation_steps
+            )
+            microbatch_metrics = _run_accumulation_microbatch(
                 config,
                 train_state,
                 batch,
-                effective_global_batch_size,
-                rank=0,
-                world_size=1,
+                optimizer_batch_size=optimizer_batch_size,
+                apply_optimizer_update=apply_optimizer_update,
             )
+            invocation_effective_examples += int(effective_global_batch_size)
+            if measure_this_update:
+                measured_effective_examples += int(effective_global_batch_size)
+            if microbatch_metrics is not None:
+                accumulation_metric_rows.append(microbatch_metrics)
+                accumulation_example_counts.append(int(effective_global_batch_size))
+            accumulation_index += 1
+            if not apply_optimizer_update:
+                continue
+            if accumulation_index != gradient_accumulation_steps:
+                raise AssertionError("optimizer update ended at a partial accumulation")
+            accumulation_index = 0
+            metrics = _merge_accumulation_metrics(
+                accumulation_metric_rows,
+                accumulation_example_counts,
+            )
+            accumulation_metric_rows = []
+            accumulation_example_counts = []
             ema_helper.update(train_state.model)
             if step_timing_events is not None:
                 step_timing_events[1].record()
                 timing_events.append(step_timing_events)
+                step_timing_events = None
             if train_state.step == train_state.total_steps:
                 # End at the exact final measured update, before final metric
                 # logging or a for-loop fetch of one unused dataloader batch.
@@ -1009,6 +1353,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     effective_config=effective_config,
                     recent_metrics=recent_metrics,
                     keep=args.recovery_keep,
+                    gradient_accumulation_steps=gradient_accumulation_steps,
                 )
                 _cuda_sync()
                 recovery_seconds = time.monotonic() - recovery_started
@@ -1061,6 +1406,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     {
                         "checkpoint": str(interval_checkpoint),
                         "optimizer_step": train_state.step,
+                        "invocation_effective_examples": invocation_effective_examples,
                         "adapt_epoch_boundary": None,
                         "is_eval_interval_boundary": False,
                         "is_final": False,
@@ -1087,7 +1433,10 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
 
         completed_chunks = chunk_index + 1
         completed_epochs = completed_chunks * chunk_epochs
-        if _is_interval_boundary(completed_epochs, config.eval_interval):
+        if (
+            accumulation_index == 0
+            and _is_interval_boundary(completed_epochs, config.eval_interval)
+        ):
             interval_save_started = time.monotonic()
             ema_state_dict = _ema_model_state_dict(train_state.model, ema_helper)
             interval_checkpoint = _save_ema_checkpoint_atomic(
@@ -1109,6 +1458,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 {
                     "checkpoint": str(interval_checkpoint),
                     "optimizer_step": train_state.step,
+                    "invocation_effective_examples": invocation_effective_examples,
                     "adapt_epoch_boundary": completed_epochs,
                     "is_eval_interval_boundary": True,
                     "is_final": False,
@@ -1127,6 +1477,11 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     )
     started_chunks = max(started_chunks, completed_chunks)
     completed_epochs = completed_chunks * chunk_epochs
+    if accumulation_index != 0:
+        raise RuntimeError(
+            "training stream ended with a partial gradient accumulation: "
+            f"microbatches={accumulation_index}/{gradient_accumulation_steps}"
+        )
     _cuda_sync()
     training_finished = time.monotonic()
     training_seconds = training_finished - train_started
@@ -1207,6 +1562,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     final_snapshot = {
         "checkpoint": str(adapted_checkpoint),
         "optimizer_step": train_state.step,
+        "invocation_effective_examples": invocation_effective_examples,
         "adapt_epoch_boundary": final_epoch_boundary,
         "is_eval_interval_boundary": (
             final_epoch_boundary is not None
@@ -1230,6 +1586,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     report = {
         "format_version": REPORT_FORMAT_VERSION,
         "stage": "full_weight_ttt",
+        "deterministic_cuda": deterministic_cuda,
         "source": {
             "checkpoint": str(source_checkpoint),
             "checkpoint_bytes": source_checkpoint.stat().st_size,
@@ -1242,13 +1599,20 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             "checkpoint": str(adapted_checkpoint),
             "fresh_stage_initial_step": resumed_from_step,
             "optimizer_steps": train_state.step,
+            "invocation_optimizer_steps": train_state.step - resumed_from_step,
             "estimated_target_steps": total_steps,
             "adapt_epochs": config.epochs,
+            "online_train_steps": config.online_train_steps,
+            "support_complete_puzzles": config.support_complete_puzzles,
             "started_epoch_chunks": started_chunks,
             "completed_epoch_chunks": completed_chunks,
             "completed_epoch_boundary": completed_epochs,
             "epochs_per_chunk": chunk_epochs,
             "global_batch_size": config.global_batch_size,
+            "microbatch_size": config.global_batch_size,
+            "gradient_accumulation_steps": gradient_accumulation_steps,
+            "optimizer_batch_size": optimizer_batch_size,
+            "logical_dataloader_batch_size": optimizer_batch_size,
             "optimizer_count": len(train_state.optimizers),
             "optimizers": optimizer_description,
             "trainable_parameter_count": sum(
@@ -1263,7 +1627,11 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             },
             "snapshots": snapshots,
             "recovery_snapshots": recovery_snapshots,
-            "dataloader_batches_consumed": train_state.step,
+            "dataloader_batches_consumed": (
+                train_state.step * gradient_accumulation_steps
+            ),
+            "logical_dataloader_batches_consumed": train_state.step,
+            "invocation_effective_examples": invocation_effective_examples,
             "last_train_metrics": recent_metrics,
             "config": effective_config,
         },
@@ -1271,14 +1639,13 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             "warmup_optimizer_steps": args.timing_warmup_steps,
             "start_optimizer_step": timing_start_step,
             "measured_optimizer_steps": measured_optimizer_steps,
+            "measured_effective_examples": measured_effective_examples,
             "seconds": measured_training_seconds,
             "steps_per_second": (
                 measured_optimizer_steps / measured_training_seconds
             ),
             "examples_per_second": (
-                config.global_batch_size
-                * measured_optimizer_steps
-                / measured_training_seconds
+                measured_effective_examples / measured_training_seconds
             ),
             "includes_dataloader_wait": True,
             "includes_interval_saves": True,
@@ -1298,6 +1665,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 str(resume_checkpoint) if resume_checkpoint is not None else None
             ),
             "resumed_from_step": resumed_from_step,
+            "gradient_accumulation_steps": gradient_accumulation_steps,
             "dataloader_position_source": resume_dataloader_position_source,
             "dataloader_batches_requested": resume_dataloader_batches,
             "dataloader_batches_skipped": (
@@ -1348,8 +1716,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     measured_optimizer_steps / measured_training_seconds
                 ),
                 "run/measured_examples_per_second": (
-                    config.global_batch_size
-                    * measured_optimizer_steps
+                    measured_effective_examples
                     / measured_training_seconds
                 ),
                 "run/cuda_peak_allocated_gib": report["memory"].get(

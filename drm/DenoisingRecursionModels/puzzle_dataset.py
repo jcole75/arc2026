@@ -1,7 +1,7 @@
 import os
 import json
 import math
-from typing import Tuple, List, Dict, Optional, Sequence
+from typing import Tuple, List, Dict, Literal, Optional, Sequence
 import numpy as np
 import pydantic
 
@@ -131,13 +131,28 @@ class PuzzleDatasetConfig(pydantic.BaseModel):
     augment_train: bool = False
     augment_dihedral: bool = True
     augment_color: bool = True
+    augment_color_include_black: bool = False
+    augment_color_balanced: bool = False
     augment_translate: bool = True
     support_context: bool = False
     support_max_examples: int = 8
+    support_text_context: bool = False
+    support_text_model_path: Optional[str] = None
+    support_text_max_length: int = 3200
+    support_text_prompt_format: str = "legacy"
+    support_text_truncation_side: Literal["left", "right"] = "right"
     support_aux_views: bool = False
     support_aux_max_examples: int = 4
     data_sampling_weights: Optional[List[float]] = None
+    data_sampling_weight_unit: Literal["family", "example"] = "family"
     data_seed_offset: int = 0
+    # Optional step-budgeted online stream used by ARC TTT. Every visit draws
+    # fresh augmentation parameters; it is not an epoch count over stored
+    # augmented records.
+    online_train_steps: Optional[int] = None
+    # Keep every selected puzzle's support pairs in one optimizer batch so
+    # each target row receives the complete leave-one-pair-out context.
+    support_complete_puzzles: bool = False
 
 
 ARC_GRID_SIZE = 30
@@ -182,20 +197,63 @@ def augment_arc_batch(
     dihedral: bool = True,
     color: bool = True,
     translate: bool = True,
+    dihedral_ids: Sequence[int] | None = None,
+    color_include_black: bool = False,
+    balanced_color_state: Optional[dict[int, dict[str, object]]] = None,
+    color_balance_keys: Optional[np.ndarray] = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Apply one consistent symbol/spatial view per family in a batch.
 
     D4 and color mappings are shared by examples from the same family. The
     translation offset may vary by pair, matching the upstream ARC builder.
     """
+    if dihedral_ids is not None:
+        if not dihedral or not dihedral_ids:
+            raise ValueError("dihedral_ids requires a nonempty dihedral transform set")
+        if any(transform_id not in range(8) for transform_id in dihedral_ids):
+            raise ValueError("dihedral transform ids must be in [0, 7]")
     output_inputs = np.asarray(inputs).copy()
     output_labels = np.asarray(labels).copy()
+    if color_balance_keys is not None and len(color_balance_keys) != len(inputs):
+        raise ValueError("color_balance_keys must have one key per batch row")
     for puzzle_index in np.unique(puzzle_indices):
-        transform_id = int(rng.integers(0, 8)) if dihedral else 0
+        item_indices = np.flatnonzero(puzzle_indices == puzzle_index)
+        balance_key = int(puzzle_index)
+        if color_balance_keys is not None:
+            keys = np.unique(np.asarray(color_balance_keys)[item_indices])
+            if keys.size != 1:
+                raise ValueError("one puzzle cannot have multiple color-balance keys")
+            balance_key = int(keys[0])
+        if dihedral_ids is not None:
+            transform_id = int(rng.choice(dihedral_ids))
+        else:
+            transform_id = int(rng.integers(0, 8)) if dihedral else 0
         mapping = np.arange(10, dtype=np.uint8)
         if color:
-            mapping[1:] = rng.permutation(np.arange(1, 10, dtype=np.uint8))
-        for item_index in np.flatnonzero(puzzle_indices == puzzle_index):
+            if balanced_color_state is not None:
+                if not color_include_black:
+                    raise ValueError(
+                        "balanced full-palette colors require color_include_black"
+                    )
+                state = balanced_color_state.get(balance_key)
+                if state is None or int(state["position"]) >= 10:
+                    state = {
+                        "base": rng.permutation(np.arange(10, dtype=np.uint8)),
+                        "shifts": rng.permutation(np.arange(10, dtype=np.uint8)),
+                        "position": 0,
+                    }
+                    balanced_color_state[balance_key] = state
+                position = int(state["position"])
+                shift = int(np.asarray(state["shifts"])[position])
+                mapping = (
+                    np.asarray(state["base"], dtype=np.uint8) + shift
+                ) % 10
+                state["position"] = position + 1
+            elif color_include_black:
+                mapping = rng.permutation(np.arange(10, dtype=np.uint8))
+            else:
+                mapping[1:] = rng.permutation(np.arange(1, 10, dtype=np.uint8))
+        for item_index in item_indices:
             input_grid = _decode_arc_sequence(output_inputs[item_index])
             label_grid = _decode_arc_sequence(output_labels[item_index])
             input_grid = dihedral_transform(mapping[input_grid], transform_id)
@@ -216,6 +274,15 @@ class PuzzleDataset(IterableDataset):
         super().__init__()
         self.config = config
         self.split = split
+        if config.augment_color_balanced and not (
+            config.augment_train and config.augment_color and config.augment_color_include_black
+        ):
+            raise ValueError(
+                "augment_color_balanced requires train augmentation, color, and black"
+            )
+        self._balanced_color_state: Optional[dict[int, dict[str, object]]] = (
+            {} if config.augment_color_balanced else None
+        )
 
         # Merge multiple metadata
         prev_seq_len = None
@@ -314,6 +381,19 @@ class PuzzleDataset(IterableDataset):
         self._data_mean_examples: Dict[str, float] = {}
         self._puzzle_offsets: Dict[str, int] = {}
         self._iters = 0
+        self._support_text_tokenizer = None
+        self._support_text_pad_id = 0
+        if config.support_text_context:
+            if not config.support_context:
+                raise ValueError("support_text_context requires support_context")
+            if not config.support_text_model_path:
+                raise ValueError("support_text_context requires a model path")
+            if config.support_text_max_length <= 0:
+                raise ValueError("support_text_max_length must be positive")
+            if config.support_text_truncation_side not in {"left", "right"}:
+                raise ValueError(
+                    "support_text_truncation_side must be 'left' or 'right'"
+                )
         if config.data_sampling_weights is not None and len(self.metadata.sets) != 1:
             raise ValueError(
                 "weighted multi-pool sampling currently requires one set per dataset"
@@ -502,6 +582,45 @@ class PuzzleDataset(IterableDataset):
             "support_mask": support_mask,
         }
 
+    def _attach_support_text_context(
+        self,
+        raw_batch: Dict[str, np.ndarray],
+    ) -> None:
+        """Serialize and tokenize support demonstrations after augmentation."""
+
+        if not self.config.support_text_context:
+            return
+        from models.codet5_support import (
+            build_original_encoder_support_prompt,
+            load_original_support_tokenizer,
+            tokenize_codet5_support_prompts,
+        )
+
+        prompts = [
+            build_original_encoder_support_prompt(
+                raw_batch["support_inputs"][row],
+                raw_batch["support_labels"][row],
+                raw_batch["support_mask"][row],
+                raw_batch["inputs"][row],
+                prompt_format=self.config.support_text_prompt_format,
+            )
+            for row in range(raw_batch["inputs"].shape[0])
+        ]
+        if self._support_text_tokenizer is None:
+            self._support_text_tokenizer = load_original_support_tokenizer(
+                str(self.config.support_text_model_path)
+            )
+        input_ids, attention_mask, pad_token_id = tokenize_codet5_support_prompts(
+            prompts,
+            model_path=str(self.config.support_text_model_path),
+            max_length=self.config.support_text_max_length,
+            prompt_format=self.config.support_text_prompt_format,
+            truncation_side=self.config.support_text_truncation_side,
+            tokenizer=self._support_text_tokenizer,
+        )
+        self._support_text_pad_id = pad_token_id
+        raw_batch["support_text_input_ids"] = input_ids
+        raw_batch["support_text_attention_mask"] = attention_mask
 
     def _collate_batch(self, batch):
         # Convert dtype
@@ -532,6 +651,8 @@ class PuzzleDataset(IterableDataset):
                 "support_aux_b_inputs": self.metadata.pad_id,
                 "support_aux_b_labels": self.metadata.pad_id,
                 "support_aux_b_mask": False,
+                "support_text_input_ids": self._support_text_pad_id,
+                "support_text_attention_mask": 0,
             }
             batch = {k: np.pad(v, ((0, pad_size), ) + ((0, 0), ) * (v.ndim - 1), constant_values=pad_values[k]) for k, v in batch.items()}
 
@@ -600,6 +721,7 @@ class PuzzleDataset(IterableDataset):
                             set_name, identifiers, dataset["inputs"].shape[1]
                         )
                     )
+                    self._attach_support_text_context(raw_batch)
                 batch = self._collate_batch(raw_batch)
 
                 yield set_name, batch, end_index - start_index
@@ -622,12 +744,15 @@ class PuzzleDataset(IterableDataset):
             batch_inputs, batch_labels = augment_arc_batch(
                 base_inputs,
                 base_labels,
-                batch_puzzle_indices,
-                rng,
+            batch_puzzle_indices,
+            rng,
                 dihedral=self.config.augment_dihedral,
-                color=self.config.augment_color,
-                translate=self.config.augment_translate,
-            )
+            color=self.config.augment_color,
+            translate=self.config.augment_translate,
+            color_include_black=self.config.augment_color_include_black,
+            balanced_color_state=self._balanced_color_state,
+            color_balance_keys=puzzle_identifiers,
+        )
         raw_batch = {
             "inputs": batch_inputs,
             "labels": batch_labels,
@@ -639,6 +764,7 @@ class PuzzleDataset(IterableDataset):
                     batch_inputs, batch_labels, batch_puzzle_indices
                 )
             )
+            self._attach_support_text_context(raw_batch)
         if self.config.support_aux_views:
             # Preserve the task's D4/color frame in both positives.
             # Independent translations and independently sampled
@@ -685,7 +811,7 @@ class PuzzleDataset(IterableDataset):
         return self._collate_batch(raw_batch)
 
     def _iter_weighted_train(self):
-        """Mix independent source pools at exact expected family weights."""
+        """Mix source pools using family-draw or direct example-slot weights."""
         self._iters += 1
         seed = self.config.seed + self.config.data_seed_offset + self._iters
         rng = np.random.Generator(np.random.Philox(seed=seed))
@@ -695,10 +821,15 @@ class PuzzleDataset(IterableDataset):
         entries = list(self._data.items())  # type: ignore[union-attr]
         family_weights = [self._data_sampling_weights[name] for name, _ in entries]
         mean_examples = [self._data_mean_examples[name] for name, _ in entries]
+        allocation_means = (
+            mean_examples
+            if self.config.data_sampling_weight_unit == "family"
+            else [1.0] * len(mean_examples)
+        )
         example_quotas = allocate_weighted_batch_sizes(
             self.config.global_batch_size,
             family_weights,
-            mean_examples,
+            allocation_means,
         )
         normalized_weight_sum = sum(max(0.0, value) for value in family_weights)
         weighted_mean_examples = sum(
@@ -805,6 +936,93 @@ class PuzzleDataset(IterableDataset):
 
                 yield set_name, batch, global_effective_batch_size
 
+    def _iter_online_complete_puzzles(self):
+        """Yield a fixed number of fresh, complete-puzzle TTT batches.
+
+        A puzzle is never split at a batch boundary. Consequently every row
+        produced by ``_support_context_from_batch`` sees all other support
+        pairs for its task. Groups are reshuffled after complete coverage and
+        augmentation is sampled only after packing, so every revisit is a
+        newly generated online view rather than another epoch over stored
+        augmented examples.
+        """
+        if self.config.online_train_steps is None:
+            raise AssertionError("online_train_steps is required")
+        if self.config.online_train_steps <= 0:
+            raise ValueError("online_train_steps must be positive")
+        if not self.config.support_context:
+            raise ValueError("complete-puzzle online TTT requires support_context")
+        if self.config.num_replicas != 1 or self.config.rank != 0:
+            raise ValueError("complete-puzzle online TTT currently requires one rank")
+        if len(self._data) != 1:  # type: ignore[arg-type]
+            raise ValueError("complete-puzzle online TTT requires one merged dataset set")
+
+        self._iters += 1
+        seed = self.config.seed + self.config.data_seed_offset + self._iters
+        rng = np.random.Generator(np.random.Philox(seed=seed))
+        aux_rng = np.random.Generator(np.random.Philox(seed=seed + 10_000_019))
+        set_name, dataset = next(iter(self._data.items()))  # type: ignore[union-attr]
+        group_count = int(dataset["group_indices"].size - 1)
+        group_order = np.empty(0, dtype=np.int32)
+        group_position = 0
+        pending: tuple[int, np.ndarray] | None = None
+
+        def next_complete_puzzle() -> tuple[int, np.ndarray]:
+            nonlocal group_order, group_position
+            if group_position >= group_order.size:
+                group_order = rng.permutation(group_count).astype(np.int32, copy=False)
+                group_position = 0
+            group_id = int(group_order[group_position])
+            group_position += 1
+            puzzle_id = int(rng.integers(
+                dataset["group_indices"][group_id],
+                dataset["group_indices"][group_id + 1],
+            ))
+            start = int(dataset["puzzle_indices"][puzzle_id])
+            end = int(dataset["puzzle_indices"][puzzle_id + 1])
+            indices = np.arange(start, end, dtype=np.int64)
+            if indices.size > self.config.global_batch_size:
+                raise ValueError(
+                    "one ARC support group exceeds global_batch_size: "
+                    f"puzzle={puzzle_id} examples={indices.size} "
+                    f"batch={self.config.global_batch_size}"
+                )
+            return puzzle_id, indices
+
+        for _ in range(self.config.online_train_steps):
+            batch_indices: list[np.ndarray] = []
+            batch_puzzles: list[np.ndarray] = []
+            current_size = 0
+            while current_size < self.config.global_batch_size:
+                candidate = pending if pending is not None else next_complete_puzzle()
+                pending = None
+                puzzle_id, indices = candidate
+                if current_size and current_size + indices.size > self.config.global_batch_size:
+                    pending = candidate
+                    break
+                batch_indices.append(indices)
+                batch_puzzles.append(
+                    np.full(indices.size, puzzle_id, dtype=np.int32)
+                )
+                current_size += int(indices.size)
+                if current_size == self.config.global_batch_size:
+                    break
+
+            selected = np.concatenate(batch_indices)
+            puzzle_ids = np.concatenate(batch_puzzles)
+            order = rng.permutation(current_size)
+            selected = selected[order]
+            puzzle_ids = puzzle_ids[order]
+            batch = self._prepare_train_batch(
+                np.asarray(dataset["inputs"][selected]),
+                np.asarray(dataset["labels"][selected]),
+                puzzle_ids,
+                dataset["puzzle_identifiers"][puzzle_ids],
+                rng,
+                aux_rng,
+            )
+            yield set_name, batch, current_size
+
     def __iter__(self):
         worker_info = get_worker_info()
         assert worker_info is None or worker_info.num_workers == 1, "Multithreaded data loading is not currently supported."
@@ -814,6 +1032,12 @@ class PuzzleDataset(IterableDataset):
         # Iterate using specified mode
         if self.config.test_set_mode:
             yield from self._iter_test()
+        elif self.config.online_train_steps is not None:
+            if not self.config.support_complete_puzzles:
+                raise ValueError(
+                    "online_train_steps requires support_complete_puzzles=true"
+                )
+            yield from self._iter_online_complete_puzzles()
         elif self.config.data_sampling_weights is not None:
             yield from self._iter_weighted_train()
         else:

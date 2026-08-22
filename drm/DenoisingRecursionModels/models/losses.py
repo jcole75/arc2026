@@ -48,6 +48,8 @@ def input_denoising_auxiliary(
         "mean_timestep",
         "feedback_enabled",
         "reconstruction_weight",
+        "anneal_scale",
+        "effective_clean_probability",
         "feedback_rms",
     )
     metrics: Dict[str, torch.Tensor] = {}
@@ -144,10 +146,150 @@ def stablemax_cross_entropy(logits, labels, ignore_index: int = -100, valid_mask
     return -torch.where(valid_mask, prediction_logprobs, 0)
 
 
-def softmax_cross_entropy(logits, labels, ignore_index: int = -100):
+def softmax_cross_entropy(
+    logits,
+    labels,
+    ignore_index: int = -100,
+    valid_mask=None,
+):
     # Cast logits to f32
     # Flatten logits
+    if valid_mask is not None:
+        labels = torch.where(valid_mask, labels, ignore_index)
     return F.cross_entropy(logits.to(torch.float32).view(-1, logits.shape[-1]), labels.to(torch.long).view(-1), ignore_index=ignore_index, reduction="none").view(labels.shape)
+
+
+def learnability_informed_valid_mask(
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    valid_mask: torch.Tensor,
+    outer_timestep: torch.Tensor,
+    random_scores: torch.Tensor,
+    *,
+    mode: str,
+    vanilla_coefficient: float = 3.0,
+) -> tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+    """Select a timestep-matched subset of supervised target cells.
+
+    This is a deliberately named LIFT-inspired *approximation*.  Unlike the
+    published two-pass LIFT objective, it does not first build a more heavily
+    masked ``t + rho`` view and then reveal rejected targets.  Instead it
+    keeps DRM's sampled state fixed and changes only which valid target cells
+    contribute to the primary language-model loss.  ``random_matched`` is the
+    indispensable equal-sparsity control; ``lift2`` chooses hard cells below
+    t=0.5 and easy cells above it; ``lift3`` adds the paper's random middle
+    regime with weights ``(3t(1-t), t, 1-t)``.
+
+    Selection is stopped-gradient.  The number selected in every example is
+    ``round(t * valid_cells)``, clamped to one for nonempty examples, matching
+    the lower-noise target cardinality in LIFT while holding forward compute
+    constant across treatment and control.
+    """
+
+    normalized_mode = str(mode).strip().lower()
+    allowed = {"random_matched", "lift2", "lift3"}
+    if normalized_mode not in allowed:
+        raise ValueError(
+            "learnability loss mode must be one of "
+            f"{sorted(allowed)}, got {mode!r}"
+        )
+    if logits.shape[:-1] != labels.shape:
+        raise ValueError("learnability logits and labels have incompatible shapes")
+    if valid_mask.shape != labels.shape or random_scores.shape != labels.shape:
+        raise ValueError(
+            "learnability valid mask and random scores must match labels"
+        )
+    if outer_timestep.shape != (labels.shape[0],):
+        raise ValueError("learnability outer timestep must have shape [batch]")
+    if not math.isfinite(vanilla_coefficient) or vanilla_coefficient <= 0:
+        raise ValueError("learnability vanilla coefficient must be positive")
+
+    with torch.no_grad():
+        valid_mask = valid_mask.to(torch.bool)
+        valid_counts = valid_mask.sum(dim=-1)
+        valid_examples = valid_counts > 0
+        timestep = outer_timestep.detach().to(torch.float32).clamp(0.0, 1.0)
+        selected_counts = torch.round(
+            timestep * valid_counts.to(torch.float32)
+        ).to(torch.long)
+        selected_counts = torch.where(
+            valid_examples,
+            selected_counts.clamp_min(1),
+            torch.zeros_like(selected_counts),
+        )
+        selected_counts = torch.minimum(selected_counts, valid_counts)
+
+        safe_labels = torch.where(valid_mask, labels, 0).to(torch.long)
+        gold_log_probability = F.log_softmax(
+            logits.detach().to(torch.float32), dim=-1
+        ).gather(-1, safe_labels.unsqueeze(-1)).squeeze(-1)
+
+        # Policy ids: 0=random, 1=easy/high-confidence, 2=hard/low-confidence.
+        if normalized_mode == "random_matched":
+            policy = torch.zeros_like(valid_counts)
+        elif normalized_mode == "lift2":
+            policy = torch.where(
+                timestep >= 0.5,
+                torch.ones_like(valid_counts),
+                torch.full_like(valid_counts, 2),
+            )
+        else:
+            policy_weights = torch.stack(
+                (
+                    vanilla_coefficient * timestep * (1.0 - timestep),
+                    timestep,
+                    1.0 - timestep,
+                ),
+                dim=-1,
+            )
+            policy = policy_weights.argmax(dim=-1)
+
+        ranking_scores = torch.where(
+            policy.unsqueeze(-1) == 1,
+            gold_log_probability,
+            torch.where(
+                policy.unsqueeze(-1) == 2,
+                -gold_log_probability,
+                random_scores.detach().to(torch.float32),
+            ),
+        ).masked_fill(~valid_mask, float("-inf"))
+
+        # Full-length sorting avoids data-dependent top-k shapes and keeps the
+        # optional objective friendly to torch.compile.
+        order = ranking_scores.argsort(dim=-1, descending=True, stable=True)
+        take_by_rank = (
+            torch.arange(labels.shape[1], device=labels.device).unsqueeze(0)
+            < selected_counts.unsqueeze(-1)
+        )
+        selected_mask = torch.zeros_like(valid_mask)
+        selected_mask.scatter_(dim=-1, index=order, src=take_by_rank)
+        selected_mask &= valid_mask
+
+        divisor = valid_counts.clamp_min(1).to(torch.float32)
+        selected_divisor = selected_counts.clamp_min(1).to(torch.float32)
+        gold_probability = gold_log_probability.exp()
+        per_example_selected_probability = (
+            gold_probability * selected_mask.to(torch.float32)
+        ).sum(dim=-1) / selected_divisor
+        metric_dtype = torch.float32
+        metrics = {
+            "learnability_selected_fraction": (
+                selected_counts.to(metric_dtype) / divisor
+            )[valid_examples].sum(),
+            "learnability_random_mode_fraction": (
+                (policy == 0) & valid_examples
+            ).to(metric_dtype).sum(),
+            "learnability_easy_mode_fraction": (
+                (policy == 1) & valid_examples
+            ).to(metric_dtype).sum(),
+            "learnability_hard_mode_fraction": (
+                (policy == 2) & valid_examples
+            ).to(metric_dtype).sum(),
+            "learnability_selected_gold_probability": (
+                per_example_selected_probability[valid_examples].sum()
+            ),
+        }
+    return selected_mask, metrics
 
 
 def weighted_token_loss(
@@ -157,6 +299,7 @@ def weighted_token_loss(
     valid_mask: torch.Tensor,
     *,
     eos_loss_weight: float,
+    focal_gamma: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Return per-example valid-token loss and its effective divisor."""
     if eos_loss_weight <= 0:
@@ -175,10 +318,103 @@ def weighted_token_loss(
         ignore_index=IGNORE_LABEL_ID,
         valid_mask=valid_mask,
     )
+    if focal_gamma < 0 or not math.isfinite(focal_gamma):
+        raise ValueError("focal_gamma must be finite and nonnegative")
+    if focal_gamma > 0:
+        # For both softmax CE and StableMax CE, exp(-CE) is the gold-class
+        # probability under the corresponding normalization.  Keep this path
+        # live so the gradient is the actual focal objective rather than only
+        # a detached hard-example reweighting heuristic.
+        gold_probability = torch.exp(-token_loss).clamp(0.0, 1.0)
+        focal_weights = (
+            (1.0 - gold_probability).pow(focal_gamma)
+            * valid_mask.to(torch.float32)
+        )
+        # Preserve the ordinary objective's per-example loss scale.  Without
+        # this normalization, focal loss silently acts like a much smaller LR
+        # once most cells become easy, confounding the intended comparison.
+        focal_mean = focal_weights.detach().sum(dim=-1) / valid_mask.sum(
+            dim=-1
+        ).clamp_min(1).to(torch.float32)
+        focal_weights = focal_weights / focal_mean.clamp_min(1e-8).unsqueeze(-1)
+        token_loss = token_loss * focal_weights
     return (
         (token_loss * token_weights / divisor.unsqueeze(-1)).sum(dim=-1),
         divisor,
     )
+
+
+def focal_gamma_for_batch(
+    config: Any,
+    batch: Dict[str, torch.Tensor],
+    *,
+    training: bool,
+) -> float:
+    """Resolve an exact-resume focal schedule for the current optimizer step."""
+    target = float(getattr(config, "focal_loss_gamma", 0.0))
+    if not training or target == 0:
+        return 0.0
+    steps = batch.get("focal_loss_train_step")
+    if steps is None:
+        raise KeyError("scheduled focal loss requires focal_loss_train_step")
+    if steps.ndim != 1 or steps.shape[0] == 0:
+        raise ValueError("focal_loss_train_step must be a nonempty vector")
+    step = int(steps[0].item())
+    if bool((steps != step).any().item()):
+        raise ValueError("focal_loss_train_step must be batch coherent")
+    start = int(getattr(config, "focal_loss_start_step", 0))
+    ramp = int(getattr(config, "focal_loss_ramp_steps", 0))
+    if step < start:
+        return 0.0
+    if ramp <= 0:
+        return target
+    return target * min(1.0, max(0.0, (step - start) / ramp))
+
+
+@torch.no_grad()
+def focal_loss_diagnostics(
+    loss_fn,
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    valid_mask: torch.Tensor,
+    *,
+    focal_gamma: float,
+) -> Dict[str, torch.Tensor]:
+    """Summarize focal concentration as per-example metric sums."""
+    valid_mask = valid_mask.to(torch.bool)
+    valid_counts = valid_mask.sum(dim=-1)
+    valid_examples = valid_counts > 0
+    divisor = valid_counts.clamp_min(1).to(torch.float32)
+    token_loss = loss_fn(
+        logits,
+        labels,
+        ignore_index=IGNORE_LABEL_ID,
+        valid_mask=valid_mask,
+    )
+    probability = torch.exp(-token_loss).clamp(0.0, 1.0)
+    raw_weights = (
+        (1.0 - probability).pow(float(focal_gamma))
+        if focal_gamma > 0
+        else torch.ones_like(probability)
+    ) * valid_mask.to(torch.float32)
+    mean_weight = raw_weights.sum(dim=-1) / divisor
+    normalized_weights = raw_weights / mean_weight.clamp_min(1e-8).unsqueeze(-1)
+    masked_max = normalized_weights.masked_fill(~valid_mask, float("-inf")).max(
+        dim=-1
+    ).values
+    masked_max = torch.where(valid_examples, masked_max, torch.zeros_like(masked_max))
+    hard_fraction = (
+        ((normalized_weights > 1.0) & valid_mask).sum(dim=-1).to(torch.float32)
+        / divisor
+    )
+    mean_probability = (
+        (probability * valid_mask.to(torch.float32)).sum(dim=-1) / divisor
+    )
+    return {
+        "focal_target_probability": mean_probability[valid_examples].sum(),
+        "focal_weight_max": masked_max[valid_examples].sum(),
+        "focal_weight_above_one_fraction": hard_fraction[valid_examples].sum(),
+    }
 
 
 def padding_reconstruction_loss(
@@ -704,6 +940,23 @@ def dense_prior_diagnostics(
     return metrics
 
 
+def diffusion_corruption_diagnostics(
+    active_batch: dict[str, torch.Tensor],
+) -> dict[str, torch.Tensor]:
+    """Return batch sums for optional training-only diffusion corruptions."""
+    metrics = {}
+    for name in (
+        "diffusion_training_timestep_fraction",
+        "diffusion_training_mask_ratio",
+        "diffusion_uniform_transition_fraction",
+        "diffusion_uniform_transition_changed_fraction",
+    ):
+        value = active_batch.get(name)
+        if value is not None:
+            metrics[name] = value.detach().sum()
+    return metrics
+
+
 def _standardized_returns(values: torch.Tensor) -> torch.Tensor:
     centered = values - values.mean()
     scale = centered.square().mean().sqrt().clamp_min(1e-6)
@@ -1070,12 +1323,52 @@ class ACTLossHead(nn.Module):
 
         # Losses
 
+        lm_valid_mask = mask
+        learnability_mode = str(
+            getattr(self.model.config, "learnability_loss_mode", "none")
+        ).strip().lower()
+        if self.training and learnability_mode != "none":
+            random_scores = new_carry.current_data.get(
+                "learnability_random_scores"
+            )
+            if random_scores is None:
+                raise KeyError(
+                    "learnability loss requires learnability_random_scores"
+                )
+            outer_timestep = new_carry.recurrent_state.outer_timestep
+            if outer_timestep is None:
+                raise ValueError("learnability loss requires outer timestep")
+            lm_valid_mask, learnability_metrics = (
+                learnability_informed_valid_mask(
+                    outputs["logits"],
+                    labels,
+                    mask,
+                    outer_timestep,
+                    random_scores,
+                    mode=learnability_mode,
+                    vanilla_coefficient=float(
+                        getattr(
+                            self.model.config,
+                            "learnability_vanilla_coefficient",
+                            3.0,
+                        )
+                    ),
+                )
+            )
+            metrics.update(learnability_metrics)
+
+        focal_gamma = focal_gamma_for_batch(
+            self.model.config,
+            new_carry.current_data,
+            training=self.training,
+        )
         per_example_lm_loss, _weighted_divisor = weighted_token_loss(
             self.loss_fn,
             outputs["logits"],
             labels,
-            mask,
+            lm_valid_mask,
             eos_loss_weight=float(self.model.config.eos_loss_weight),  # type: ignore[attr-defined]
+            focal_gamma=focal_gamma,
         )
         per_example_pad_loss = padding_reconstruction_loss(
             self.loss_fn,
@@ -1093,7 +1386,21 @@ class ACTLossHead(nn.Module):
             "lm_loss": lm_loss.detach(),
             "pad_lm_loss": pad_lm_loss.detach(),
             "q_halt_loss": q_halt_loss.detach(),
+            "focal_gamma": torch.as_tensor(
+                focal_gamma,
+                device=lm_loss.device,
+                dtype=torch.float32,
+            ) * valid_metrics.sum(),
         })
+        metrics.update(
+            focal_loss_diagnostics(
+                self.loss_fn,
+                outputs["logits"],
+                labels,
+                lm_valid_mask,
+                focal_gamma=focal_gamma,
+            )
+        )
 
         intermediate_lm_loss_sum = 0
         if "intermediate_logits" in outputs:
@@ -1191,9 +1498,20 @@ class ACTLossHead(nn.Module):
                 new_carry.current_data,
             )
         )
+        metrics.update(
+            diffusion_corruption_diagnostics(new_carry.current_data)
+        )
 
         # Filter outputs for return
-        detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
+        detached_outputs = {
+            k: outputs[k].detach()
+            for k in return_keys
+            if k in outputs
+        }
+        if "_training_logits" in return_keys:
+            if not self.training:
+                raise ValueError("_training_logits is an internal training-only output")
+            detached_outputs["_training_logits"] = outputs["logits"]
 
         return new_carry, lm_loss + pad_lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + elastic_aux_loss_sum + router_aux_loss_sum + route_loop_aux_loss_sum + controller_loss_sum + loop_residual_loss_sum + observed_innovation_loss_sum + input_denoising_loss_sum + support_context_loss_sum, metrics, detached_outputs, new_carry.halted.all()
 
@@ -1238,12 +1556,52 @@ class ACTLossHeadV2(nn.Module):
                 "steps":          torch.where(valid_metrics, new_carry.step_count, 0).sum(),
             }
 
+        lm_valid_mask = mask
+        learnability_mode = str(
+            getattr(self.model.config, "learnability_loss_mode", "none")
+        ).strip().lower()
+        if self.training and learnability_mode != "none":
+            random_scores = new_carry.active_batch.get(
+                "learnability_random_scores"
+            )
+            if random_scores is None:
+                raise KeyError(
+                    "learnability loss requires learnability_random_scores"
+                )
+            outer_timestep = new_carry.recurrent_state.outer_timestep
+            if outer_timestep is None:
+                raise ValueError("learnability loss requires outer timestep")
+            lm_valid_mask, learnability_metrics = (
+                learnability_informed_valid_mask(
+                    outputs["logits"],
+                    labels,
+                    mask,
+                    outer_timestep,
+                    random_scores,
+                    mode=learnability_mode,
+                    vanilla_coefficient=float(
+                        getattr(
+                            self.model.config,
+                            "learnability_vanilla_coefficient",
+                            3.0,
+                        )
+                    ),
+                )
+            )
+            metrics.update(learnability_metrics)
+
+        focal_gamma = focal_gamma_for_batch(
+            self.model.config,
+            new_carry.active_batch,
+            training=self.training,
+        )
         per_example_lm_loss, _weighted_divisor = weighted_token_loss(
             self.loss_fn,
             outputs["logits"],
             labels,
-            mask,
+            lm_valid_mask,
             eos_loss_weight=float(self.model.config.eos_loss_weight),  # type: ignore[attr-defined]
+            focal_gamma=focal_gamma,
         )
         per_example_pad_loss = padding_reconstruction_loss(
             self.loss_fn,
@@ -1261,7 +1619,21 @@ class ACTLossHeadV2(nn.Module):
             "lm_loss": lm_loss.detach(),
             "pad_lm_loss": pad_lm_loss.detach(),
             "q_halt_loss": q_halt_loss.detach(),
+            "focal_gamma": torch.as_tensor(
+                focal_gamma,
+                device=lm_loss.device,
+                dtype=torch.float32,
+            ) * valid_metrics.sum(),
         })
+        metrics.update(
+            focal_loss_diagnostics(
+                self.loss_fn,
+                outputs["logits"],
+                labels,
+                lm_valid_mask,
+                focal_gamma=focal_gamma,
+            )
+        )
 
         intermediate_lm_loss_sum = 0
         if "intermediate_logits" in outputs:
@@ -1444,8 +1816,19 @@ class ACTLossHeadV2(nn.Module):
                 new_carry.active_batch,
             )
         )
+        metrics.update(
+            diffusion_corruption_diagnostics(new_carry.active_batch)
+        )
 
-        detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
+        detached_outputs = {
+            k: outputs[k].detach()
+            for k in return_keys
+            if k in outputs
+        }
+        if "_training_logits" in return_keys:
+            if not self.training:
+                raise ValueError("_training_logits is an internal training-only output")
+            detached_outputs["_training_logits"] = outputs["logits"]
 
         return (
             new_carry,

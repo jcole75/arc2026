@@ -251,9 +251,14 @@ def make_dense_optimizer(
     muon_momentum: float,
 ) -> torch.optim.Optimizer:
     normalized = optimizer_name.strip().lower().replace("-", "_")
+    trainable_parameters = [
+        parameter for parameter in model.parameters() if parameter.requires_grad
+    ]
+    if not trainable_parameters:
+        raise ValueError("DRM has no trainable dense parameters")
     if normalized == "adamw":
         optimizer = torch.optim.AdamW(
-            model.parameters(),
+            trainable_parameters,
             lr=lr,
             betas=betas,
             weight_decay=weight_decay,
@@ -262,7 +267,7 @@ def make_dense_optimizer(
         return optimizer
     if normalized in {"adam_atan2", "adamatan2"}:
         return make_adam_atan2(
-            model.parameters(),
+            trainable_parameters,
             lr=lr,
             betas=betas,
             weight_decay=weight_decay,

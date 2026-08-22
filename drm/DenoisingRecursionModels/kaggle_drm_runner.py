@@ -6,11 +6,11 @@ and owns complete parent ARC tasks.  Cohort submissions are merged atomically;
 unfinished tasks retain a valid copy-input fallback so Kaggle always receives
 all challenge IDs and query rows.
 
-TTT compute is expressed as task epochs per parent ARC task.  AIRV compute is
-expressed as reversible augmentations per individual test item.  Consequently
-the 240-task scored rerun receives twice as many parent-task TTT draws as the
-120-task visible run, while tasks with multiple test items receive a complete
-AIRV vote pool for every item.
+TTT supports two explicit sampling contracts. ``materialized_epochs`` replays
+an offline transformed-view reservoir by parent-task epochs. The optional
+``online_complete_puzzles`` mode instead consumes an exact optimizer-step
+budget while drawing fresh augmentations and packing complete support groups.
+AIRV compute is always expressed as reversible augmentations per query item.
 
 ``group-size=all`` preserves the DRM paper's whole-suite grouping semantics.
 Smaller groups are an explicit task-parallel approximation that trades shared
@@ -73,10 +73,18 @@ class Cohort:
     index: int
     task_ids: tuple[str, ...]
     root: Path
+    airv_task_ids: tuple[str, ...] | None = None
 
     @property
     def label(self) -> str:
         return f"cohort_{self.index:04d}"
+
+    @property
+    def eval_task_ids(self) -> tuple[str, ...]:
+        """Parent tasks that need AIRV answers. Defaults to the TTT group."""
+        if self.airv_task_ids is None:
+            return self.task_ids
+        return self.airv_task_ids
 
 
 @dataclass(frozen=True)
@@ -175,6 +183,31 @@ def resolve_challenges_path(explicit: Path | None) -> Path:
     )
 
 
+def resolve_solutions_path(
+    challenges_path: Path,
+    explicit: Path | None,
+    *,
+    competition_rerun: bool,
+) -> Path | None:
+    """Resolve visible ground truth without ever consulting it in a hidden rerun."""
+    if competition_rerun:
+        return None
+    if explicit is not None:
+        resolved = explicit.expanduser().resolve()
+        if not resolved.is_file():
+            raise FileNotFoundError(resolved)
+        return resolved
+
+    challenge_name = challenges_path.name
+    suffix = "_challenges.json"
+    if not challenge_name.endswith(suffix):
+        return None
+    inferred = challenges_path.with_name(
+        challenge_name.removesuffix(suffix) + "_solutions.json"
+    )
+    return inferred.resolve() if inferred.is_file() else None
+
+
 def _read_json(path: Path) -> Any:
     with path.open("r", encoding="utf-8") as handle:
         return json.load(handle)
@@ -253,6 +286,7 @@ def _cohort_run_spec(
         "checkpoint_sha256": checkpoint_sha256,
         "runtime_sha256": runtime_sha256,
         "task_ids": list(cohort.task_ids),
+        "airv_task_ids": list(cohort.eval_task_ids),
         "dataset": {
             "ttt_augmentation_pool_per_parent": args.ttt_num_aug,
             "airv_augmentations_per_test_item": args.airv_num_aug,
@@ -260,7 +294,18 @@ def _cohort_run_spec(
         },
         "adaptation": {
             "config_name": args.config_name,
-            "task_epochs_per_parent": args.ttt_task_epochs_per_parent,
+            "deterministic_cuda": bool(
+                getattr(args, "deterministic_ttt", False)
+            ),
+            "deterministic_sdpa_backend": getattr(
+                args, "deterministic_sdpa_backend", "flash"
+            ),
+            "sampling_mode": args.ttt_sampling_mode,
+            "task_epochs_per_parent": (
+                args.ttt_task_epochs_per_parent
+                if args.ttt_sampling_mode == "materialized_epochs"
+                else None
+            ),
             "legacy_adapt_epochs_override": args.adapt_epochs,
             "max_steps_budget_mode": args.ttt_budget_mode,
             "effective_max_steps": effective_max_steps,
@@ -353,29 +398,189 @@ def validate_submission(
                 _validate_grid(row[attempt], label=f"{task_id}[{row_index}].{attempt}")
 
 
+def score_submission(
+    submission: Mapping[str, Any],
+    solutions: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Score exact ARC grids at both query and whole-parent-task levels."""
+    if set(submission) != set(solutions):
+        missing = sorted(set(submission) - set(solutions))
+        extra = sorted(set(solutions) - set(submission))
+        raise ValueError(
+            f"submission/solution task mismatch: missing_solutions={missing[:5]} "
+            f"extra_solutions={extra[:5]}"
+        )
+
+    attempt_1_query_hits = 0
+    top_2_query_hits = 0
+    attempt_1_task_hits = 0
+    top_2_task_hits = 0
+    query_count = 0
+    task_results: dict[str, Any] = {}
+    for task_id, predicted_rows in submission.items():
+        expected_rows = solutions[task_id]
+        if not isinstance(expected_rows, list) or len(predicted_rows) != len(expected_rows):
+            raise ValueError(
+                f"{task_id} solution rows must match the {len(predicted_rows)} submission rows"
+            )
+        attempt_1_hits: list[bool] = []
+        top_2_hits: list[bool] = []
+        for row_index, (predicted, expected) in enumerate(
+            zip(predicted_rows, expected_rows, strict=True)
+        ):
+            _validate_grid(expected, label=f"{task_id}.solution[{row_index}]")
+            attempt_1_hit = predicted["attempt_1"] == expected
+            top_2_hit = attempt_1_hit or predicted["attempt_2"] == expected
+            attempt_1_hits.append(attempt_1_hit)
+            top_2_hits.append(top_2_hit)
+            attempt_1_query_hits += int(attempt_1_hit)
+            top_2_query_hits += int(top_2_hit)
+            query_count += 1
+
+        attempt_1_task_solved = all(attempt_1_hits)
+        top_2_task_solved = all(top_2_hits)
+        attempt_1_task_hits += int(attempt_1_task_solved)
+        top_2_task_hits += int(top_2_task_solved)
+        task_results[task_id] = {
+            "query_count": len(expected_rows),
+            "attempt_1_query_hits": attempt_1_hits,
+            "top_2_query_hits": top_2_hits,
+            "attempt_1_task_solved": attempt_1_task_solved,
+            "top_2_task_solved": top_2_task_solved,
+        }
+
+    task_count = len(task_results)
+    if not task_count or not query_count:
+        raise ValueError("solutions must contain at least one task and query row")
+    return {
+        "status": "scored",
+        "task_count": task_count,
+        "query_count": query_count,
+        "attempt_1_query_hits": attempt_1_query_hits,
+        "attempt_1_query_accuracy": attempt_1_query_hits / query_count,
+        "top_2_query_hits": top_2_query_hits,
+        "top_2_query_accuracy": top_2_query_hits / query_count,
+        "attempt_1_task_hits": attempt_1_task_hits,
+        "attempt_1_task_accuracy": attempt_1_task_hits / task_count,
+        "top_2_task_hits": top_2_task_hits,
+        "top_2_task_accuracy": top_2_task_hits / task_count,
+        "task_results": task_results,
+    }
+
+
+def repair_submission(
+    submission: Any,
+    challenges: Mapping[str, Any],
+    *,
+    expected_task_ids: Sequence[str] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Repair malformed evaluator rows without discarding a whole cohort.
+
+    AIRV can occasionally rank an empty or otherwise invalid decoded grid in
+    one of the two submission slots.  The competition artifact must remain
+    valid, but replacing every task in that GPU cohort with the input-copy
+    baseline loses all of the other completed predictions.  Promote the valid
+    sibling attempt when possible and fall back to the query input only when
+    neither decoded attempt is usable.
+    """
+
+    expected = list(expected_task_ids) if expected_task_ids is not None else list(challenges)
+    source = submission if isinstance(submission, Mapping) else {}
+    repaired: dict[str, Any] = {}
+    repaired_tasks: set[str] = set()
+    repaired_query_count = 0
+    repaired_attempt_count = 0
+    copied_sibling_attempt_count = 0
+    fallback_attempt_count = 0
+    missing_task_count = 0
+    extra_task_count = len(set(source) - set(expected))
+
+    for task_id in expected:
+        task_rows = source.get(task_id)
+        if not isinstance(task_rows, list):
+            task_rows = []
+            missing_task_count += 1
+        output_rows: list[dict[str, Any]] = []
+        for row_index, query in enumerate(challenges[task_id]["test"]):
+            fallback_grid = query["input"]
+            candidate_row = task_rows[row_index] if row_index < len(task_rows) else None
+            attempts = candidate_row if isinstance(candidate_row, Mapping) else {}
+            valid: dict[str, Any] = {}
+            invalid_attempts: list[str] = []
+            for attempt in ("attempt_1", "attempt_2"):
+                grid = attempts.get(attempt)
+                try:
+                    _validate_grid(grid, label=f"{task_id}[{row_index}].{attempt}")
+                except ValueError:
+                    invalid_attempts.append(attempt)
+                else:
+                    valid[attempt] = grid
+
+            if invalid_attempts:
+                repaired_tasks.add(task_id)
+                repaired_query_count += 1
+                repaired_attempt_count += len(invalid_attempts)
+                originally_valid = dict(valid)
+                for attempt in invalid_attempts:
+                    sibling = "attempt_2" if attempt == "attempt_1" else "attempt_1"
+                    if sibling in originally_valid:
+                        valid[attempt] = originally_valid[sibling]
+                        copied_sibling_attempt_count += 1
+                    else:
+                        valid[attempt] = fallback_grid
+                        fallback_attempt_count += 1
+            output_rows.append(
+                {
+                    "attempt_1": valid["attempt_1"],
+                    "attempt_2": valid["attempt_2"],
+                }
+            )
+        if len(task_rows) != len(output_rows):
+            repaired_tasks.add(task_id)
+        repaired[task_id] = output_rows
+
+    validate_submission(repaired, challenges, expected_task_ids=expected)
+    report = {
+        "status": "repaired" if repaired_tasks or extra_task_count else "clean",
+        "repaired_task_count": len(repaired_tasks),
+        "repaired_query_count": repaired_query_count,
+        "repaired_attempt_count": repaired_attempt_count,
+        "copied_sibling_attempt_count": copied_sibling_attempt_count,
+        "fallback_attempt_count": fallback_attempt_count,
+        "missing_task_count": missing_task_count,
+        "extra_task_count": extra_task_count,
+    }
+    return repaired, report
+
+
 def parse_group_size(
     value: str,
     *,
     task_count: int,
     gpu_count: int,
     auto_cohorts_per_gpu: int = DEFAULT_AUTO_COHORTS_PER_GPU,
+    max_group_size: int = 0,
 ) -> int:
     normalized = value.strip().lower()
     if normalized in {"all", "0"}:
-        return task_count
-    if normalized == "auto":
+        size = task_count
+    elif normalized == "auto":
         target_cohorts = max(
             1,
             min(gpu_count, task_count) * max(1, auto_cohorts_per_gpu),
         )
-        return max(1, math.ceil(task_count / target_cohorts))
-    try:
-        parsed = int(normalized)
-    except ValueError as exc:
-        raise ValueError("group size must be 'auto', 'all', 0, or a positive integer") from exc
-    if parsed <= 0:
-        raise ValueError("group size must be positive (or use 0/all)")
-    return min(parsed, task_count)
+        size = max(1, math.ceil(task_count / target_cohorts))
+    else:
+        try:
+            parsed = int(normalized)
+        except ValueError as exc:
+            raise ValueError("group size must be 'auto', 'all', 0, or a positive integer") from exc
+        if parsed <= 0:
+            raise ValueError("group size must be positive (or use 0/all)")
+        size = min(parsed, task_count)
+    if max_group_size > 0:
+        size = min(size, max_group_size, task_count)
+    return max(1, size)
 
 
 def partition_task_ids(task_ids: Sequence[str], group_size: int) -> list[tuple[str, ...]]:
@@ -385,6 +590,31 @@ def partition_task_ids(task_ids: Sequence[str], group_size: int) -> list[tuple[s
         tuple(task_ids[start : start + group_size])
         for start in range(0, len(task_ids), group_size)
     ]
+
+
+def parse_task_id_list(raw: str | None) -> tuple[str, ...] | None:
+    """Parse a comma/whitespace task-id list. Empty input means no restriction."""
+    if raw is None:
+        return None
+    parts = tuple(part for part in str(raw).replace(",", " ").split() if part)
+    return parts or None
+
+
+def resolve_cohort_airv_task_ids(
+    cohort_task_ids: Sequence[str],
+    requested: Sequence[str] | None,
+    *,
+    available: Sequence[str] | None = None,
+) -> tuple[str, ...]:
+    """Restrict AIRV to requested parents that belong to this TTT cohort."""
+    if requested is None:
+        return tuple(cohort_task_ids)
+    known = set(available) if available is not None else set(cohort_task_ids)
+    unknown = [task_id for task_id in requested if task_id not in known]
+    if unknown:
+        raise ValueError(f"AIRV task ids not in the challenge file: {unknown[:5]}")
+    wanted = set(requested)
+    return tuple(task_id for task_id in cohort_task_ids if task_id in wanted)
 
 
 def partition_balanced_task_ids(
@@ -436,6 +666,7 @@ def _estimate_run_plan(
     airv_augmentations_per_test_item: int,
     cohort_max_steps: Mapping[str, int],
     ema_snapshot_every: int = 0,
+    ttt_sampling_mode: str = "materialized_epochs",
 ) -> dict[str, Any]:
     """Estimate the fixed-queue critical path from conservative L4 rates."""
     if gpu_count <= 0 or ttt_task_epochs_per_parent <= 0 or ttt_batch_size <= 0:
@@ -444,6 +675,11 @@ def _estimate_run_plan(
         raise ValueError("AIRV augmentations must be non-negative")
     if ema_snapshot_every < 0:
         raise ValueError("EMA snapshot interval must be non-negative")
+    if ttt_sampling_mode not in {
+        "materialized_epochs",
+        "online_complete_puzzles",
+    }:
+        raise ValueError(f"unsupported TTT sampling mode: {ttt_sampling_mode}")
 
     workers = [
         {"seconds": 0.0, "ttt_seconds": 0.0, "airv_seconds": 0.0}
@@ -455,19 +691,26 @@ def _estimate_run_plan(
             len(challenges[task_id]["train"]) for task_id in cohort.task_ids
         )
         test_items = sum(
-            len(challenges[task_id]["test"]) for task_id in cohort.task_ids
-        )
-        ttt_steps = max(
-            1,
-            int(
-                ttt_task_epochs_per_parent
-                * support_pairs
-                / ttt_batch_size
-            ),
+            len(challenges[task_id]["test"]) for task_id in cohort.eval_task_ids
         )
         max_steps = int(cohort_max_steps.get(cohort.label, 0))
-        if max_steps > 0:
-            ttt_steps = min(ttt_steps, max_steps)
+        if ttt_sampling_mode == "online_complete_puzzles":
+            if max_steps <= 0:
+                raise ValueError(
+                    "online complete-puzzle TTT requires a positive step budget"
+                )
+            ttt_steps = max_steps
+        else:
+            ttt_steps = max(
+                1,
+                int(
+                    ttt_task_epochs_per_parent
+                    * support_pairs
+                    / ttt_batch_size
+                ),
+            )
+            if max_steps > 0:
+                ttt_steps = min(ttt_steps, max_steps)
         airv_checkpoint_count = (
             math.ceil(ttt_steps / ema_snapshot_every)
             if ema_snapshot_every > 0
@@ -509,6 +752,7 @@ def _estimate_run_plan(
     critical = workers[critical_worker]
     return {
         "model": "width2048_l4_conservative_planning_rates",
+        "ttt_sampling_mode": ttt_sampling_mode,
         "ttt_seconds_per_step": PLANNING_TTT_SECONDS_PER_STEP,
         "airv_views_per_second": PLANNING_AIRV_VIEWS_PER_SECOND,
         "cohort_count": len(cohorts),
@@ -863,6 +1107,45 @@ def _estimated_optimizer_steps(
     return max(1, estimated)
 
 
+def _adaptation_budget_arguments(
+    args: argparse.Namespace,
+    *,
+    effective_max_steps: int,
+    adapt_epochs: int | None,
+) -> list[str]:
+    if args.ttt_sampling_mode == "online_complete_puzzles":
+        if adapt_epochs is not None or args.adapt_epochs is not None:
+            raise ValueError(
+                "online complete-puzzle TTT is incompatible with adapt-epochs"
+            )
+        if args.ttt_num_aug != 0:
+            raise ValueError(
+                "online complete-puzzle TTT requires --ttt-num-aug=0"
+            )
+        if effective_max_steps <= 0:
+            raise ValueError(
+                "online complete-puzzle TTT requires a positive max-step budget"
+            )
+        return ["--online-steps", str(effective_max_steps)]
+    if args.ttt_sampling_mode != "materialized_epochs":
+        raise ValueError(f"unsupported TTT sampling mode: {args.ttt_sampling_mode}")
+    if adapt_epochs is None:
+        raise ValueError("materialized-epoch TTT requires adapt epochs")
+    arguments = ["--adapt-epochs", str(adapt_epochs)]
+    if effective_max_steps > 0:
+        arguments.extend(["--max-steps", str(effective_max_steps)])
+    return arguments
+
+
+def _adapt_resume_arguments(resume_enabled: bool, adapt_dir: Path) -> list[str]:
+    return (
+        ["--resume"]
+        if resume_enabled
+        and (adapt_dir / "latest_training_state.json").is_file()
+        else []
+    )
+
+
 def _resolve_warmup_steps(
     *,
     total_steps: int,
@@ -943,6 +1226,41 @@ def _adapted_checkpoint_sequence(
             seen.add(checkpoint)
             deduplicated.append(checkpoint)
     return deduplicated
+
+
+def _salvage_airv_submission(
+    eval_dir: Path,
+    challenges: Mapping[str, Any],
+    expected_task_ids: Sequence[str],
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """Keep finished AIRV queries when the evaluator is killed mid-run."""
+    try:
+        nested = _find_nested_submission(eval_dir)
+    except FileNotFoundError:
+        return None
+    try:
+        raw = _read_json(nested)
+    except Exception:
+        return None
+    if not isinstance(raw, Mapping) or not raw:
+        return None
+    repaired, report = repair_submission(
+        raw,
+        challenges,
+        expected_task_ids=expected_task_ids,
+    )
+    real_queries = 0
+    for task_id in expected_task_ids:
+        for query_index, query in enumerate(challenges[task_id]["test"]):
+            row = repaired[task_id][query_index]
+            if row["attempt_1"] != query["input"] or row["attempt_2"] != query["input"]:
+                real_queries += 1
+    if real_queries <= 0:
+        return None
+    report = dict(report)
+    report["salvaged_query_count"] = real_queries
+    report["nested_submission"] = str(nested)
+    return repaired, report
 
 
 def _find_nested_submission(eval_dir: Path) -> Path:
@@ -1128,7 +1446,7 @@ def _load_cached_cohort_submission(
     try:
         submission = _read_json(cached_submission)
         validate_submission(
-            submission, challenges, expected_task_ids=cohort.task_ids
+            submission, challenges, expected_task_ids=cohort.eval_task_ids
         )
     except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
         print(
@@ -1182,6 +1500,12 @@ def run_cohort(
         gpu_index=gpu_index,
         compile_enabled=args.compile,
     )
+    deterministic_ttt = bool(getattr(args, "deterministic_ttt", False))
+    deterministic_sdpa_backend = str(
+        getattr(args, "deterministic_sdpa_backend", "flash")
+    )
+    if deterministic_ttt:
+        env["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
     # Preserve virtual-environment launcher paths. Resolving a venv's `python`
     # symlink to /usr/bin/python discards the venv site-packages for workers.
     python = Path(args.python).expanduser().absolute()
@@ -1196,15 +1520,22 @@ def run_cohort(
     effective_ttt_batch = args.ttt_batch_size
     if adapted_checkpoint is None and args.resume:
         effective_ttt_batch = _resume_ttt_batch_size(adapt_dir, effective_ttt_batch)
-    adapt_epochs = (
-        _resolve_adapt_epochs(
-            args.adapt_epochs,
-            data_path=ttt_data_dir,
-            batch_size=effective_ttt_batch,
-            max_steps=effective_max_steps,
+    adapt_epochs = None
+    if args.ttt_sampling_mode == "materialized_epochs":
+        adapt_epochs = (
+            _resolve_adapt_epochs(
+                args.adapt_epochs,
+                data_path=ttt_data_dir,
+                batch_size=effective_ttt_batch,
+                max_steps=effective_max_steps,
+            )
+            if args.adapt_epochs is not None
+            else args.ttt_task_epochs_per_parent
         )
-        if args.adapt_epochs is not None
-        else args.ttt_task_epochs_per_parent
+    adaptation_budget_arguments = _adaptation_budget_arguments(
+        args,
+        effective_max_steps=effective_max_steps,
+        adapt_epochs=adapt_epochs,
     )
     base_overrides = [
         f"seed={args.seed}",
@@ -1215,11 +1546,15 @@ def run_cohort(
     ]
 
     def adaptation_schedule(batch_size: int) -> dict[str, int]:
-        total_steps = _estimated_optimizer_steps(
-            data_path=ttt_data_dir,
-            adapt_epochs=adapt_epochs,
-            batch_size=batch_size,
-            max_steps=effective_max_steps,
+        total_steps = (
+            effective_max_steps
+            if args.ttt_sampling_mode == "online_complete_puzzles"
+            else _estimated_optimizer_steps(
+                data_path=ttt_data_dir,
+                adapt_epochs=adapt_epochs,  # type: ignore[arg-type]
+                batch_size=batch_size,
+                max_steps=effective_max_steps,
+            )
         )
         _prior_overrides, prior_schedule = _training_prior_overrides(
             args,
@@ -1242,7 +1577,6 @@ def run_cohort(
 
     if adapted_checkpoint is None:
         adapt_dir.mkdir(parents=True, exist_ok=True)
-        resume_training = args.resume and (adapt_dir / "latest_training_state.json").is_file()
 
         def adapt_command(batch_size: int) -> list[str]:
             schedule = adaptation_schedule(batch_size)
@@ -1266,8 +1600,7 @@ def run_cohort(
                 str(ttt_data_dir),
                 "--output-dir",
                 str(adapt_dir),
-                "--adapt-epochs",
-                str(adapt_epochs),
+                *adaptation_budget_arguments,
                 "--log-every",
                 str(args.log_every),
                 "--checkpoint-every",
@@ -1279,14 +1612,19 @@ def run_cohort(
                 "--ema-rate",
                 str(args.ema_rate),
             ]
-            if effective_max_steps > 0:
-                command.extend(["--max-steps", str(effective_max_steps)])
+            if deterministic_ttt:
+                command.extend(
+                    [
+                        "--deterministic",
+                        "--deterministic-sdpa-backend",
+                        deterministic_sdpa_backend,
+                    ]
+                )
             if args.ema_snapshot_every > 0:
                 command.extend(
                     ["--ema-snapshot-every", str(args.ema_snapshot_every)]
                 )
-            if resume_training:
-                command.append("--resume")
+            command.extend(_adapt_resume_arguments(args.resume, adapt_dir))
             command.extend(
                 [
                     f"global_batch_size={batch_size}",
@@ -1329,6 +1667,18 @@ def run_cohort(
     )
     if args.ema_snapshot_every <= 0:
         adapted_checkpoints = [adapted_checkpoint]
+    if not cohort.eval_task_ids:
+        return {}, {
+            "status": "skipped_airv",
+            "gpu": gpu_index,
+            "run_fingerprint": run_fingerprint,
+            "seconds": time.monotonic() - started,
+            "task_count": len(cohort.task_ids),
+            "ttt_batch_size": effective_ttt_batch,
+            "eval_batch_size": None,
+            "adapted_checkpoint": str(adapted_checkpoint),
+            "airv_checkpoint_count": 0,
+        }
     eval_dir.mkdir(parents=True, exist_ok=True)
     final_schedule = adaptation_schedule(effective_ttt_batch)
     evaluation_auxiliary_overrides = _support_aux_overrides(
@@ -1369,34 +1719,73 @@ def run_cohort(
         )
         return command
 
-    effective_eval_batch = _run_stage_with_oom_backoff(
-        stage="airv",
-        initial_batch_size=args.eval_batch_size,
-        retries=args.oom_retries,
-        build_command=eval_command,
-        reset_dir=eval_dir,
-        cohort=cohort,
-        cwd=root,
-        env=env,
-        deadline=deadline,
-        deadline_buffer_seconds=args.deadline_buffer_seconds,
-        progress_factory=lambda batch_size: CommandProgress(
-            kind="airv",
-            total_units=_estimated_eval_batches(
-                data_path=airv_data_dir,
-                batch_size=batch_size,
-                checkpoint_count=len(adapted_checkpoints),
+    try:
+        effective_eval_batch = _run_stage_with_oom_backoff(
+            stage="airv",
+            initial_batch_size=args.eval_batch_size,
+            retries=args.oom_retries,
+            build_command=eval_command,
+            reset_dir=eval_dir,
+            cohort=cohort,
+            cwd=root,
+            env=env,
+            deadline=deadline,
+            deadline_buffer_seconds=args.deadline_buffer_seconds,
+            progress_factory=lambda batch_size: CommandProgress(
+                kind="airv",
+                total_units=_estimated_eval_batches(
+                    data_path=airv_data_dir,
+                    batch_size=batch_size,
+                    checkpoint_count=len(adapted_checkpoints),
+                ),
+                unit_name="batches",
+                total_views=(
+                    _eval_example_count(airv_data_dir) * len(adapted_checkpoints)
+                ),
             ),
-            unit_name="batches",
-            total_views=(
-                _eval_example_count(airv_data_dir) * len(adapted_checkpoints)
-            ),
-        ),
-        progress_interval_seconds=args.progress_interval_seconds,
-    )
+            progress_interval_seconds=args.progress_interval_seconds,
+        )
+    except DeadlineReached:
+        salvaged = _salvage_airv_submission(eval_dir, challenges, cohort.eval_task_ids)
+        if salvaged is None:
+            raise
+        submission, submission_repair = salvaged
+        print(
+            f"[{cohort.label}] salvaged "
+            f"{submission_repair.get('salvaged_query_count', 0)} AIRV "
+            "queries after deadline",
+            flush=True,
+        )
+        _atomic_write_json(run_root / "submission_repair.json", submission_repair)
+        _atomic_write_json(cached_submission, submission)
+        return submission, {
+            "status": "deadline_partial",
+            "gpu": gpu_index,
+            "run_fingerprint": run_fingerprint,
+            "seconds": time.monotonic() - started,
+            "task_count": len(cohort.task_ids),
+            "ttt_batch_size": effective_ttt_batch,
+            "eval_batch_size": None,
+            "adapted_checkpoint": str(adapted_checkpoint),
+            "airv_checkpoint_count": len(adapted_checkpoints),
+            "nested_submission": submission_repair.get("nested_submission"),
+            "submission_repair": submission_repair,
+        }
     nested_submission = _find_nested_submission(eval_dir)
-    submission = _read_json(nested_submission)
-    validate_submission(submission, challenges, expected_task_ids=cohort.task_ids)
+    submission, submission_repair = repair_submission(
+        _read_json(nested_submission),
+        challenges,
+        expected_task_ids=cohort.eval_task_ids,
+    )
+    _atomic_write_json(run_root / "submission_repair.json", submission_repair)
+    if submission_repair["status"] == "repaired":
+        print(
+            f"[{cohort.label}] repaired "
+            f"{submission_repair['repaired_attempt_count']} malformed attempt(s) "
+            f"across {submission_repair['repaired_query_count']} query row(s); "
+            f"cohort predictions preserved",
+            flush=True,
+        )
     _atomic_write_json(cached_submission, submission)
     return submission, {
         "status": "complete",
@@ -1406,14 +1795,21 @@ def run_cohort(
         "task_count": len(cohort.task_ids),
         "ttt_batch_size": effective_ttt_batch,
         "eval_batch_size": effective_eval_batch,
+        "ttt_sampling_mode": args.ttt_sampling_mode,
         "adapt_epochs": adapt_epochs,
         "task_epochs_per_parent_requested": adapt_epochs,
+        "optimizer_steps_requested": (
+            effective_max_steps
+            if args.ttt_sampling_mode == "online_complete_puzzles"
+            else None
+        ),
         "effective_max_steps": effective_max_steps,
         **final_schedule,
         "adapted_checkpoint": str(adapted_checkpoint),
         "airv_checkpoint_count": len(adapted_checkpoints),
         "airv_checkpoints": [str(path) for path in adapted_checkpoints],
         "nested_submission": str(nested_submission),
+        "submission_repair": submission_repair,
     }
 
 
@@ -1482,6 +1878,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--challenges", type=Path, default=None)
     parser.add_argument(
+        "--solutions",
+        type=Path,
+        default=(
+            Path(os.environ["DRM_SOLUTIONS_PATH"])
+            if os.getenv("DRM_SOLUTIONS_PATH", "").strip()
+            else None
+        ),
+        help=(
+            "Optional visible/local ground-truth JSON. When omitted, infer the "
+            "matching *_solutions.json beside the challenge file. Always ignored "
+            "during KAGGLE_IS_COMPETITION_RERUN=true."
+        ),
+    )
+    parser.add_argument(
         "--checkpoint",
         type=Path,
         default=Path(os.getenv("DRM_CHECKPOINT_PATH", "")) if os.getenv("DRM_CHECKPOINT_PATH") else None,
@@ -1497,14 +1907,30 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=Path(_env("DRM_SUBMISSION_PATH", "/kaggle/working/submission.json")),
     )
+    parser.add_argument(
+        "--score-report-path",
+        type=Path,
+        default=(
+            Path(os.environ["DRM_SCORE_REPORT_PATH"])
+            if os.getenv("DRM_SCORE_REPORT_PATH", "").strip()
+            else None
+        ),
+        help="Visible/local exact-match score report path (default: beside submission.json).",
+    )
     parser.add_argument("--python", default=_env("DRM_PYTHON", sys.executable))
     parser.add_argument(
         "--config-name",
         default=_env(
-            "DRM_CONFIG_NAME", "cfg_full_ttt_airv_support_w1280_c4_vicreg_eval"
+            "DRM_CONFIG_NAME", "cfg_full_ttt_airv_support_w2048_c4_elastic_edit_arc2_eval"
         ),
     )
     parser.add_argument("--group-size", default=_env("DRM_TASK_GROUP_SIZE", "auto"))
+    parser.add_argument(
+        "--max-group-size",
+        type=_nonnegative_int,
+        default=int(_env("DRM_MAX_GROUP_SIZE", "0")),
+        help="Cap parent-task cohort size. 0 leaves auto/all uncapped.",
+    )
     parser.add_argument(
         "--auto-cohorts-per-gpu",
         type=_positive_int,
@@ -1528,24 +1954,40 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "test-item counts; disable to preserve challenge-file order."
         ),
     )
-    legacy_num_aug = _env("DRM_AIRV_AUGMENTATIONS", "500")
     parser.add_argument(
         "--ttt-num-aug",
         type=_nonnegative_int,
-        default=int(_env("DRM_TTT_AUGMENTATION_POOL_PER_PARENT", "600")),
+        default=int(_env("DRM_TTT_AUGMENTATION_POOL_PER_PARENT", "300")),
         help="Offline transformed-view reservoir generated for every parent task during TTT.",
+    )
+    parser.add_argument(
+        "--ttt-sampling-mode",
+        choices=("materialized_epochs", "online_complete_puzzles"),
+        default=_env("DRM_TTT_SAMPLING_MODE", "materialized_epochs").lower(),
+        help=(
+            "Replay materialized task epochs, or use an exact dynamic-online "
+            "optimizer-step stream that keeps complete support puzzles together."
+        ),
     )
     parser.add_argument(
         "--airv-num-aug",
         type=_nonnegative_int,
-        default=int(_env("DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM", "32")),
+        default=int(_env("DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM", "64")),
         help="Reversible transformed predictions generated for every individual test item.",
+    )
+    parser.add_argument(
+        "--airv-task-ids",
+        default=_env("DRM_AIRV_TASK_IDS", ""),
+        help=(
+            "Optional comma-separated parent task IDs to AIRV. TTT still uses "
+            "the full cohort; omitted IDs keep the copy-input fallback."
+        ),
     )
     parser.add_argument("--seed", type=int, default=int(_env("DRM_SEED", "42")))
     parser.add_argument(
         "--eval-seed",
         type=int,
-        default=int(_env("DRM_EVAL_SEED", "4242")),
+        default=int(_env("DRM_EVAL_SEED", "20260803")),
         help="Deterministic DRM remasking/AIRV inference seed.",
     )
     parser.add_argument(
@@ -1587,7 +2029,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--ema-rate",
         type=_ema_rate,
-        default=_ema_rate(_env("DRM_TTT_EMA_RATE", "0.9994")),
+        default=_ema_rate(_env("DRM_TTT_EMA_RATE", "0.999")),
         help="EMA decay used for the final adapted inference checkpoint.",
     )
     parser.add_argument(
@@ -1599,7 +2041,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--support-aux",
         choices=("none", "vicreg"),
-        default=_env("DRM_SUPPORT_AUX", "vicreg").lower(),
+        default=_env("DRM_SUPPORT_AUX", "none").lower(),
     )
     parser.add_argument("--vicreg-weight", type=float, default=float(_env("DRM_VICREG_WEIGHT", "0.02")))
     parser.add_argument(
@@ -1611,7 +2053,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--lr-warmup-fraction",
         type=_unit_float,
-        default=_unit_float(_env("DRM_LR_WARMUP_FRACTION", "0.10")),
+        default=_unit_float(_env("DRM_LR_WARMUP_FRACTION", "0.14285714285714285")),
     )
     parser.add_argument(
         "--adversarial-warmup-fraction",
@@ -1697,6 +2139,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument("--compile", action=argparse.BooleanOptionalAction, default=_env_flag("DRM_COMPILE", False))
+    parser.add_argument(
+        "--deterministic-ttt",
+        action=argparse.BooleanOptionalAction,
+        default=_env_flag("DRM_TTT_DETERMINISTIC", False),
+        help=(
+            "Require repeatable CUDA kernels for full-weight TTT and include "
+            "the policy in cohort cache fingerprints."
+        ),
+    )
+    parser.add_argument(
+        "--deterministic-sdpa-backend",
+        choices=("math", "flash"),
+        default=_env("DRM_TTT_DETERMINISTIC_SDPA_BACKEND", "flash").lower(),
+        help=(
+            "SDPA backend for deterministic TTT. Flash preserves the "
+            "historical forward path and is repeatable under strict mode on "
+            "the validated RTX 3090 runtime."
+        ),
+    )
     parser.add_argument("--resume", action=argparse.BooleanOptionalAction, default=_env_flag("DRM_RESUME", True))
     parser.add_argument("--rebuild-data", action="store_true")
     parser.add_argument("--fail-on-partial", action="store_true")
@@ -1742,7 +2203,8 @@ def _cohort_data_paths(
     cohort: Cohort, *, args: argparse.Namespace
 ) -> CohortDataPaths:
     data_root = cohort.root / "data"
-    if args.ttt_num_aug == args.airv_num_aug:
+    same_ids = tuple(cohort.eval_task_ids) == tuple(cohort.task_ids)
+    if args.ttt_num_aug == args.airv_num_aug and same_ids:
         shared = data_root / "shared"
         return CohortDataPaths(ttt=shared, airv=shared)
     return CohortDataPaths(ttt=data_root / "ttt", airv=data_root / "airv")
@@ -1756,13 +2218,15 @@ def _prepare_dataset(
     source_sha256: str,
     num_aug: int,
     seed: int,
+    task_ids: Sequence[str] | None = None,
 ) -> dict[str, Any]:
+    selected_ids = list(cohort.task_ids if task_ids is None else task_ids)
     manifest_path = data_dir / "submission_dataset_manifest.json"
     if manifest_path.is_file():
         manifest = _read_json(manifest_path)
         expected = {
             "source_sha256": source_sha256,
-            "task_ids": list(cohort.task_ids),
+            "task_ids": selected_ids,
             "num_aug": num_aug,
             "seed": seed,
         }
@@ -1781,7 +2245,7 @@ def _prepare_dataset(
     return build_submission_dataset(
         challenges_path=challenges_path,
         output_dir=data_dir,
-        task_ids=cohort.task_ids,
+        task_ids=selected_ids,
         num_aug=num_aug,
         seed=seed,
     )
@@ -1806,6 +2270,7 @@ def _prepare_cohort_data(
         source_sha256=source_sha256,
         num_aug=args.ttt_num_aug,
         seed=seed,
+        task_ids=cohort.task_ids,
     )
     airv_manifest = (
         ttt_manifest
@@ -1817,6 +2282,7 @@ def _prepare_cohort_data(
             source_sha256=source_sha256,
             num_aug=args.airv_num_aug,
             seed=seed,
+            task_ids=cohort.eval_task_ids,
         )
     )
     return {
@@ -1844,6 +2310,11 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     challenges_path = resolve_challenges_path(args.challenges)
     output_dir = args.output_dir.expanduser().resolve()
     submission_path = args.submission_path.expanduser().resolve()
+    score_report_path = (
+        args.score_report_path.expanduser().resolve()
+        if args.score_report_path is not None
+        else submission_path.with_name("score_report.json")
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
 
     all_challenges = _read_json(challenges_path)
@@ -1852,6 +2323,11 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     source_task_count = len(all_challenges)
     challenges = all_challenges
     rerun = is_competition_rerun()
+    solutions_path = resolve_solutions_path(
+        challenges_path,
+        args.solutions,
+        competition_rerun=rerun,
+    )
     if args.max_tasks and rerun:
         raise ValueError("--max-tasks is forbidden during a hidden competition rerun")
     if not rerun:
@@ -1893,6 +2369,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         task_count=len(challenges),
         gpu_count=gpu_count,
         auto_cohorts_per_gpu=args.auto_cohorts_per_gpu,
+        max_group_size=args.max_group_size,
     )
     grouped_ids = (
         partition_balanced_task_ids(
@@ -1904,10 +2381,36 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         if args.balance_cohorts
         else partition_task_ids(list(challenges), group_size)
     )
+    requested_airv = parse_task_id_list(args.airv_task_ids)
+    if requested_airv is not None:
+        unknown_airv = [task_id for task_id in requested_airv if task_id not in challenges]
+        if unknown_airv:
+            raise ValueError(
+                f"AIRV task ids not in the challenge file: {unknown_airv[:5]}"
+            )
+    built_cohorts: list[tuple[tuple[str, ...], tuple[str, ...] | None]] = []
+    for task_ids in grouped_ids:
+        airv_ids = resolve_cohort_airv_task_ids(
+            task_ids,
+            requested_airv,
+            available=list(challenges),
+        )
+        if requested_airv is not None and not airv_ids:
+            continue
+        built_cohorts.append(
+            (task_ids, None if requested_airv is None else airv_ids)
+        )
     cohorts = [
-        Cohort(index=index, task_ids=task_ids, root=output_dir / "cohorts" / f"cohort_{index:04d}")
-        for index, task_ids in enumerate(grouped_ids)
+        Cohort(
+            index=index,
+            task_ids=task_ids,
+            root=output_dir / "cohorts" / f"cohort_{index:04d}",
+            airv_task_ids=airv_ids,
+        )
+        for index, (task_ids, airv_ids) in enumerate(built_cohorts)
     ]
+    if not cohorts:
+        raise ValueError("no TTT cohorts remain after applying AIRV task-id filter")
     reference_group_size = max(1, math.ceil(len(challenges) / gpu_count))
     cohort_max_steps = {
         cohort.label: resolve_cohort_max_steps(
@@ -1928,6 +2431,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         airv_augmentations_per_test_item=args.airv_num_aug,
         cohort_max_steps=cohort_max_steps,
         ema_snapshot_every=args.ema_snapshot_every,
+        ttt_sampling_mode=args.ttt_sampling_mode,
     )
     support_pair_count = sum(len(task["train"]) for task in challenges.values())
     query_count = sum(len(task["test"]) for task in challenges.values())
@@ -2000,6 +2504,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         "support_aux": args.support_aux,
         "vicreg_is_drm_extension": args.support_aux == "vicreg",
         "ttt_ema_rate": args.ema_rate,
+        "ttt_deterministic_cuda": args.deterministic_ttt,
+        "ttt_deterministic_sdpa_backend": args.deterministic_sdpa_backend,
         "training_seed": args.seed,
         "eval_seed": args.eval_seed,
         "training_prior_schedule_fractions": {
@@ -2025,8 +2531,17 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         "cohort_balance": (
             "lpt_support_and_query_cost" if args.balance_cohorts else "input_order"
         ),
-        "ttt_budget_unit": "task_epochs_per_parent",
-        "ttt_task_epochs_per_parent": args.ttt_task_epochs_per_parent,
+        "ttt_sampling_mode": args.ttt_sampling_mode,
+        "ttt_budget_unit": (
+            "optimizer_steps_per_cohort"
+            if args.ttt_sampling_mode == "online_complete_puzzles"
+            else "task_epochs_per_parent"
+        ),
+        "ttt_task_epochs_per_parent": (
+            args.ttt_task_epochs_per_parent
+            if args.ttt_sampling_mode == "materialized_epochs"
+            else None
+        ),
         "ttt_augmentation_pool_per_parent": args.ttt_num_aug,
         "ttt_max_steps_per_cohort_cap": args.ttt_max_steps,
         "ttt_max_steps_cap_mode": args.ttt_budget_mode,
@@ -2041,6 +2556,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             "Independent cohorts reset from the same pretrained checkpoint and merge predictions, not weights."
         ),
         "submission_path": str(submission_path),
+        "score_report_path": str(score_report_path),
+        "solutions_path": str(solutions_path) if solutions_path is not None else None,
         "started_unix": started_wall,
         "cohorts": {},
     }
@@ -2053,16 +2570,24 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             len(challenges[task_id]["train"]) for task_id in cohort.task_ids
         )
         cohort_query_items = sum(
-            len(challenges[task_id]["test"]) for task_id in cohort.task_ids
+            len(challenges[task_id]["test"]) for task_id in cohort.eval_task_ids
         )
         run_report["cohorts"][cohort.label] = {
             "status": "queued",
             "task_ids": list(cohort.task_ids),
+            "airv_task_ids": list(cohort.eval_task_ids),
             "task_count": len(cohort.task_ids),
             "support_pair_count": cohort_support_pairs,
             "query_count": cohort_query_items,
             "requested_ttt_task_view_draws": (
                 args.ttt_task_epochs_per_parent * len(cohort.task_ids)
+                if args.ttt_sampling_mode == "materialized_epochs"
+                else None
+            ),
+            "requested_ttt_optimizer_steps": (
+                cohort_max_steps[cohort.label]
+                if args.ttt_sampling_mode == "online_complete_puzzles"
+                else None
             ),
             "requested_airv_query_views_upper_bound": (
                 (args.airv_num_aug + 1) * cohort_query_items
@@ -2077,7 +2602,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 challenges=challenges,
             )
             if cached_submission is not None:
-                for task_id in cohort.task_ids:
+                for task_id in cohort.eval_task_ids:
                     merged_submission[task_id] = cached_submission[task_id]
                 prehydrated_cohorts.add(cohort.label)
                 run_report["cohorts"][cohort.label].update(
@@ -2100,6 +2625,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             airv_augmentations_per_test_item=args.airv_num_aug,
             cohort_max_steps=cohort_max_steps,
             ema_snapshot_every=args.ema_snapshot_every,
+            ttt_sampling_mode=args.ttt_sampling_mode,
         )
         reused_task_count = sum(
             len(cohort.task_ids)
@@ -2181,7 +2707,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     deadline=deadline,
                 )
                 with state_lock:
-                    for task_id in cohort.task_ids:
+                    for task_id in cohort.eval_task_ids:
                         merged_submission[task_id] = submission[task_id]
                     validate_submission(merged_submission, all_challenges)
                     _atomic_write_json(submission_path, merged_submission)
@@ -2237,7 +2763,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
 
     validate_submission(merged_submission, all_challenges)
     _atomic_write_json(submission_path, merged_submission)
-    complete_statuses = {"complete", "reused_submission"}
+    complete_statuses = {"complete", "reused_submission", "deadline_partial"}
     completed = [
         label
         for label, details in run_report["cohorts"].items()
@@ -2268,6 +2794,72 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             "finished_unix": time.time(),
         }
     )
+    if rerun:
+        score_report: dict[str, Any] = {
+            "status": "skipped_competition_rerun",
+            "competition_rerun": True,
+            "challenge_path": str(challenges_path),
+            "solutions_path": None,
+            "reason": "Hidden competition reruns must not access ground-truth labels.",
+        }
+        print("[drm-kaggle] scoring skipped for hidden competition rerun", flush=True)
+    elif solutions_path is None:
+        score_report = {
+            "status": "ground_truth_unavailable",
+            "competition_rerun": False,
+            "challenge_path": str(challenges_path),
+            "solutions_path": None,
+            "reason": "No matching visible/local solutions JSON was found.",
+        }
+        print(
+            "[drm-kaggle] ground truth unavailable; submission was not scored",
+            flush=True,
+        )
+    else:
+        try:
+            solutions = _read_json(solutions_path)
+            if not isinstance(solutions, Mapping):
+                raise ValueError("solution file must be a JSON object")
+            score_report = score_submission(merged_submission, solutions)
+            score_report.update(
+                {
+                    "competition_rerun": False,
+                    "challenge_path": str(challenges_path),
+                    "solutions_path": str(solutions_path),
+                    "submission_path": str(submission_path),
+                }
+            )
+            print(
+                "[drm-kaggle] exact-match score: "
+                f"attempt1_queries={score_report['attempt_1_query_hits']}/"
+                f"{score_report['query_count']} "
+                f"({score_report['attempt_1_query_accuracy']:.2%}); "
+                f"top2_queries={score_report['top_2_query_hits']}/"
+                f"{score_report['query_count']} "
+                f"({score_report['top_2_query_accuracy']:.2%}); "
+                f"attempt1_tasks={score_report['attempt_1_task_hits']}/"
+                f"{score_report['task_count']} "
+                f"({score_report['attempt_1_task_accuracy']:.2%}); "
+                f"top2_tasks={score_report['top_2_task_hits']}/"
+                f"{score_report['task_count']} "
+                f"({score_report['top_2_task_accuracy']:.2%})",
+                flush=True,
+            )
+        except Exception as exc:
+            score_report = {
+                "status": "scoring_failed",
+                "competition_rerun": False,
+                "challenge_path": str(challenges_path),
+                "solutions_path": str(solutions_path),
+                "submission_path": str(submission_path),
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+            print(
+                f"[drm-kaggle] scoring failed without invalidating submission: {exc}",
+                flush=True,
+            )
+    _atomic_write_json(score_report_path, score_report)
+    run_report["scoring"] = score_report
     _atomic_write_json(report_path, run_report)
     print(
         f"[drm-kaggle] status={run_report['status']} "

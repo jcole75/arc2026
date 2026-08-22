@@ -1,4 +1,4 @@
-from typing import Optional, Any, Sequence, List, Dict
+from typing import Optional, Any, Sequence, List, Dict, Literal
 from dataclasses import dataclass
 import os
 import math
@@ -6,6 +6,8 @@ import yaml
 import shutil
 import copy
 import types
+import contextlib
+import inspect
 import json
 import re
 
@@ -47,7 +49,32 @@ from models.losses import (
     routed_layer_supervision,
     weighted_token_loss,
 )
-from models.recursive_reasoning.rm import elastic_recurrence_depth_for_step
+try:
+    from models.recursive_reasoning.rm import elastic_recurrence_depth_for_step
+except ImportError:
+    # Checkpoints created before elastic recurrence was introduced snapshot an
+    # older rm.py.  Full-weight TTT for those non-elastic architectures still
+    # imports this orchestration module, although the helper is never reached.
+    # Keep the checkpointed model byte-identical and provide the tiny scheduler
+    # here so current evaluators can load that historical source contract.
+    def elastic_recurrence_depth_for_step(
+        depths: tuple[int, ...] | list[int],
+        optimizer_step: int,
+    ) -> int:
+        if optimizer_step <= 0:
+            raise ValueError("elastic recurrence optimizer step must be positive")
+        if not depths:
+            raise ValueError("elastic recurrence schedule requires at least one depth")
+        return int(depths[(optimizer_step - 1) % len(depths)])
+from models.drm_rl import (
+    categorical_temporal_consistency_loss,
+    x_prediction_alignment_loss,
+)
+from models.puma_curriculum import ProgressiveUnmaskingBuffer
+from models.inference_weight_noise_schedule import (
+    CleanTailWeightNoiseSchedule,
+    scheduled_inference_model_call,
+)
 
 
 class _FallbackDDPMScheduler:
@@ -115,6 +142,7 @@ class PretrainConfig(pydantic.BaseModel):
     data_paths: List[str]
     data_paths_test: List[str] = []
     data_sampling_weights: Optional[List[float]] = None
+    data_sampling_weight_unit: Literal["family", "example"] = "family"
     data_seed_offset: int = 0
     # Evaluators
     evaluators: List[EvaluatorConfig] = []
@@ -126,6 +154,11 @@ class PretrainConfig(pydantic.BaseModel):
     lr: float
     lr_min_ratio: float
     lr_warmup_steps: int
+    lr_schedule: Literal["cosine", "linear", "constant"] = "cosine"
+    # Optional continuation-local schedule. Defaults preserve the historical
+    # global-step schedule exactly.
+    lr_schedule_offset_step: int = 0
+    lr_warmup_start_ratio: float = 0.0
 
     weight_decay: float
     beta1: float
@@ -154,6 +187,11 @@ class PretrainConfig(pydantic.BaseModel):
     resume_optimizer_allow_appended_params: bool = False
     checkpoint_path: Optional[str] = None
     max_steps: Optional[int] = None
+    # Step-budgeted dynamic-online TTT stream. Unlike ``epochs``, this does
+    # not materialize or replay a fixed augmented dataset: the iterable draws
+    # a new augmentation every time a complete ARC support group is visited.
+    online_train_steps: Optional[int] = None
+    support_complete_puzzles: bool = False
     # End this invocation at an intermediate resumable milestone while keeping
     # the optimizer/LR schedule defined by max_steps.
     stop_after_steps: Optional[int] = None
@@ -189,6 +227,39 @@ class PretrainConfig(pydantic.BaseModel):
     # Zero is exactly the historical discrete-remasking path.
     eval_drm_self_conditioning_weight: float = 0.0
     eval_drm_self_conditioning_temperature: float = 1.0
+    # Persistent mask-anchored x-prediction flow.  The initial fixed
+    # confidence policy is a mechanism control for a later learned GRPO
+    # step-size head; it is disabled for historical checkpoints by default.
+    eval_drm_xflow: bool = False
+    eval_drm_xflow_minimum_step_fraction: float = 1.0 / 256.0
+    eval_drm_xflow_reedit_margin: float = 0.1
+    eval_drm_xflow_interpolation: str = "linear"
+    # Optional same-model draft/refine pass.  Each refinement pass starts from
+    # the completed draft at a lower noise level instead of discarding it and
+    # restarting from the fully masked prior.  Set arch inference steps to N
+    # and passes=1 for an N-draft + N-refine compute-matched experiment.
+    eval_drm_refinement_passes: int = 0
+    eval_drm_refinement_initial_mask_fraction: float = 0.25
+    eval_drm_refinement_mask_mode: str = "random"
+    # Run a separate frozen-model quality pass on the completed draft before
+    # selecting refinement cells. This is the key NAVIRA decoupling step: the
+    # logits that choose corrections see the complete draft, while replacement
+    # logits are recomputed only after those cells have been removed.
+    eval_drm_refinement_score_pass: bool = False
+    # Temperature for NAVIRA-inspired sampling without replacement from the
+    # low-confidence tail.  It is used only by ``stochastic_confidence``;
+    # deterministic random/confidence refinement remains bit-for-bit unchanged.
+    eval_drm_refinement_sampling_temperature: float = 0.1
+    # Coherent recurrent-matrix perturbation over DRM diffusion/refinement
+    # calls. A positive relative std requires an explicit full-noise hold and/or
+    # cosine-anneal window; all later calls are exactly clean. The seed defaults
+    # to the matched evaluation seed, and one direction is reused at every
+    # nonzero scale.
+    eval_drm_recurrent_weight_noise_relative_std: float = 0.0
+    eval_drm_recurrent_weight_noise_seed: Optional[int] = None
+    eval_drm_recurrent_weight_noise_scope: str = "all"
+    eval_drm_recurrent_weight_noise_hold_calls: int = 0
+    eval_drm_recurrent_weight_noise_anneal_calls: int = 0
     max_tasks_per_set: Optional[int] = None
     # Benchmark/debug cap that leaves the complete dataset metadata (and thus
     # the production puzzle-embedding table shape) intact.
@@ -196,6 +267,8 @@ class PretrainConfig(pydantic.BaseModel):
     augment_train: bool = False
     augment_dihedral: bool = True
     augment_color: bool = True
+    augment_color_include_black: bool = False
+    augment_color_balanced: bool = False
     augment_translate: bool = True
     support_context: bool = False
     support_max_examples: int = 8
@@ -207,6 +280,30 @@ class PretrainConfig(pydantic.BaseModel):
     support_aux_variance_weight: float = 1.0
     support_aux_covariance_weight: float = 0.01
     support_aux_max_examples: int = 4
+    # Optional categorical cross-timestep consistency regularizer. This uses
+    # nested forward masks and a same-step stop-gradient teacher. Zero retains
+    # the historical one-forward denoising objective exactly.
+    temporal_consistency_weight: float = 0.0
+    temporal_consistency_stride_steps: int = 1
+    temporal_consistency_temperature: float = 1.0
+    # Expected-embedding clean-state alignment used before x-flow decoding.
+    # Zero preserves the ordinary masked-token training objective exactly.
+    x_prediction_alignment_weight: float = 0.0
+    # Optional PUMA-inspired streaming output-state curriculum.  This remains
+    # disabled unless explicitly selected and currently supports only the
+    # isolated output-denoising objective; conjoint and auxiliary crossings
+    # require separate, named follow-ups.
+    progressive_unmasking: bool = False
+    # Fraction of optimizer updates that consume progressive-chain states.
+    # Remaining updates retain the ordinary independent random-mask path.
+    # A deterministic accumulator gives exact long-run dose without RNG drift.
+    progressive_unmasking_fraction: float = 1.0
+    progressive_unmasking_reveals_per_step: int = 0
+    progressive_unmasking_confidence_threshold: Optional[float] = None
+    # Explicitly permit an optimizer-bearing ordinary DRM checkpoint to seed
+    # the first progressive stage.  Interrupted progressive checkpoints still
+    # carry and restore their buffer state.
+    progressive_unmasking_initialize_from_ordinary_step: Optional[int] = None
     routed_tournament_interval: int = 0
     routed_tournament_warmup_steps: int = 0
     routed_tournament_batch_size: int = 8
@@ -242,9 +339,20 @@ class TrainState:
 
     step: int
     total_steps: int
+    progressive_unmasking_buffer: Optional[ProgressiveUnmaskingBuffer] = None
 
 
 def create_dataloader(config: PretrainConfig, split: str, rank: int, world_size: int, **kwargs):
+    support_encoder_type = str(
+        getattr(config.arch, "support_encoder_type", "conv")
+    )
+    if (
+        support_encoder_type in {"codet5", "conv_codet5"}
+        and config.support_aux_loss != "none"
+    ):
+        raise ValueError(
+            "CodeT5 support encoder does not yet support support_aux_loss"
+        )
     dataset = PuzzleDataset(PuzzleDatasetConfig(
         seed=config.seed,
         dataset_paths=config.data_paths_test if len(config.data_paths_test)>0 and split=="test" else config.data_paths,
@@ -252,13 +360,33 @@ def create_dataloader(config: PretrainConfig, split: str, rank: int, world_size:
         augment_train=config.augment_train and split == "train",
         augment_dihedral=config.augment_dihedral,
         augment_color=config.augment_color,
+        augment_color_include_black=config.augment_color_include_black,
+        augment_color_balanced=config.augment_color_balanced,
         augment_translate=config.augment_translate,
         support_context=config.support_context,
         support_max_examples=config.support_max_examples,
+        support_text_context=(
+            support_encoder_type in {"codet5", "conv_codet5"}
+        ),
+        support_text_model_path=getattr(
+            config.arch, "support_codet5_model_path", None
+        ),
+        support_text_max_length=int(
+            getattr(config.arch, "support_codet5_max_length", 3200)
+        ),
+        support_text_prompt_format=str(
+            getattr(config.arch, "support_codet5_prompt_format", "legacy")
+        ),
+        support_text_truncation_side=str(
+            getattr(config.arch, "support_codet5_truncation_side", "right")
+        ),
         support_aux_views=(config.support_aux_loss != "none" and split == "train"),
         support_aux_max_examples=config.support_aux_max_examples,
         data_sampling_weights=config.data_sampling_weights,
+        data_sampling_weight_unit=config.data_sampling_weight_unit,
         data_seed_offset=config.data_seed_offset,
+        online_train_steps=config.online_train_steps,
+        support_complete_puzzles=config.support_complete_puzzles,
         rank=rank,
         num_replicas=world_size,
         **kwargs
@@ -272,6 +400,44 @@ def create_dataloader(config: PretrainConfig, split: str, rank: int, world_size:
         persistent_workers=True
     )
     return dataloader, dataset.metadata
+
+
+def query_labels_available_for_data_paths(data_paths: Sequence[str]) -> bool:
+    """Read the query-label contract for one homogeneous evaluation suite."""
+
+    availability: List[bool] = []
+    for data_path in data_paths:
+        manifest_path = os.path.join(
+            os.fspath(data_path), "submission_dataset_manifest.json"
+        )
+        if not os.path.isfile(manifest_path):
+            availability.append(True)
+            continue
+        with open(manifest_path, "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        if not isinstance(manifest, dict):
+            raise ValueError(f"dataset manifest must be an object: {manifest_path}")
+        if (
+            manifest.get("kind") == "drm-arc-challenge-only"
+            and "query_labels_available" not in manifest
+        ):
+            raise ValueError(
+                "challenge-only dataset manifest omits query_labels_available: "
+                f"{manifest_path}"
+            )
+        flag = manifest.get("query_labels_available", True)
+        if not isinstance(flag, bool):
+            raise ValueError(
+                "query_labels_available must be boolean in "
+                f"{manifest_path}"
+            )
+        availability.append(flag)
+
+    if len(set(availability)) > 1:
+        raise ValueError(
+            "evaluation data paths mix labeled and challenge-only query contracts"
+        )
+    return availability[0] if availability else True
 
 
 def _format_set_list(set_names: Sequence[str], max_items: int = 4) -> str:
@@ -437,13 +603,39 @@ def mix_weights_direct(device, alpha, net, nets):
     return net
 
 def cosine_schedule_with_warmup_lr_lambda(
-    current_step: int, *, base_lr: float, num_warmup_steps: int, num_training_steps: int, min_ratio: float = 0.0, num_cycles: float = 0.5
+    current_step: int, *, base_lr: float, num_warmup_steps: int,
+    num_training_steps: int, min_ratio: float = 0.0,
+    warmup_start_ratio: float = 0.0, num_cycles: float = 0.5
 ):
     if current_step < num_warmup_steps:
-        return base_lr * float(current_step) / float(max(1, num_warmup_steps))
+        progress = float(current_step) / float(max(1, num_warmup_steps))
+        return base_lr * (
+            warmup_start_ratio + (1.0 - warmup_start_ratio) * progress
+        )
 
     progress = float(current_step - num_warmup_steps) / float(max(1, num_training_steps - num_warmup_steps))
     return base_lr * (min_ratio + max(0.0, (1 - min_ratio) * 0.5 * (1.0 + math.cos(math.pi * float(num_cycles) * 2.0 * progress))))
+
+
+def linear_schedule_with_warmup_lr_lambda(
+    current_step: int,
+    *,
+    base_lr: float,
+    num_warmup_steps: int,
+    num_training_steps: int,
+    min_ratio: float = 0.0,
+    warmup_start_ratio: float = 0.0,
+):
+    if current_step < num_warmup_steps:
+        progress = float(current_step) / float(max(1, num_warmup_steps))
+        return base_lr * (
+            warmup_start_ratio + (1.0 - warmup_start_ratio) * progress
+        )
+    progress = float(current_step - num_warmup_steps) / float(
+        max(1, num_training_steps - num_warmup_steps)
+    )
+    progress = min(max(progress, 0.0), 1.0)
+    return base_lr * (1.0 - (1.0 - min_ratio) * progress)
 
 
 def init_train_state(config: PretrainConfig, train_metadata: PuzzleDatasetMetadata, rank: int, world_size: int):
@@ -478,6 +670,86 @@ def init_train_state(config: PretrainConfig, train_metadata: PuzzleDatasetMetada
             "source step and optimizer state were intentionally ignored."
         )
 
+    progressive_buffer = None
+    progressive_state = (
+        checkpoint_payload.get("progressive_unmasking_buffer")
+        if checkpoint_payload is not None
+        else None
+    )
+    progressive_enabled = bool(getattr(config, "progressive_unmasking", False))
+    if progressive_enabled:
+        if world_size != 1:
+            raise ValueError(
+                "progressive-unmasking buffer resume currently requires one rank"
+            )
+        if not bool(getattr(config.arch, "discrete_diffusion_init", False)):
+            raise ValueError("progressive unmasking requires DRM diffusion training")
+        if config.progressive_unmasking_reveals_per_step <= 0:
+            raise ValueError(
+                "progressive unmasking reveals per step must be positive"
+            )
+        if (
+            not math.isfinite(config.progressive_unmasking_fraction)
+            or not 0.0 < config.progressive_unmasking_fraction <= 1.0
+        ):
+            raise ValueError(
+                "progressive unmasking fraction must be in (0, 1]"
+            )
+        if config.temporal_consistency_weight != 0:
+            raise ValueError(
+                "progressive unmasking and temporal consistency must be isolated"
+            )
+        if config.x_prediction_alignment_weight != 0:
+            raise ValueError(
+                "progressive unmasking and x-prediction alignment must be isolated"
+            )
+        if bool(getattr(config.arch, "self_generated_error_training", False)):
+            raise ValueError(
+                "progressive unmasking and self-generated-error training must be isolated"
+            )
+        if bool(getattr(config.arch, "input_denoising", False)):
+            raise ValueError(
+                "first progressive-unmasking control requires output-only training"
+            )
+        base_model = _get_base_model(model)
+        core = getattr(base_model, "core", None)
+        if core is None or not hasattr(core, "config"):
+            raise ValueError("progressive unmasking requires the DRM core")
+        progressive_buffer = ProgressiveUnmaskingBuffer(
+            mask_token_id=int(core.config.mask_token_id),
+            reveals_per_step=config.progressive_unmasking_reveals_per_step,
+            confidence_threshold=(
+                config.progressive_unmasking_confidence_threshold
+            ),
+        )
+        if checkpoint_payload is not None and config.resume_checkpoint_state:
+            if progressive_state is None:
+                allowed_source_step = (
+                    config.progressive_unmasking_initialize_from_ordinary_step
+                )
+                payload_step = int(checkpoint_payload.get("step", -1))
+                if allowed_source_step is None or payload_step != int(
+                    allowed_source_step
+                ):
+                    raise ValueError(
+                        "resumed progressive-unmasking checkpoint has no buffer "
+                        f"state at step {payload_step}; only the declared ordinary "
+                        f"source step {allowed_source_step} may initialize one"
+                    )
+            if progressive_state is not None:
+                progressive_buffer.load_state_dict(
+                    progressive_state,
+                    device=next(model.parameters()).device,
+                )
+    elif (
+        progressive_state is not None
+        and checkpoint_payload is not None
+        and config.resume_checkpoint_state
+    ):
+        raise ValueError(
+            "checkpoint contains progressive-unmasking state but the feature is disabled"
+        )
+
     return TrainState(
         step=initial_step,
         total_steps=total_steps,
@@ -485,7 +757,8 @@ def init_train_state(config: PretrainConfig, train_metadata: PuzzleDatasetMetada
         model=model,
         optimizers=optimizers,
         optimizer_lrs=optimizer_lrs,
-        carry=None
+        carry=None,
+        progressive_unmasking_buffer=progressive_buffer,
     )
 
 
@@ -577,6 +850,10 @@ def save_train_state(config: PretrainConfig, train_state: TrainState):
         "total_steps": train_state.total_steps,
         "model_state_dict": train_state.model.state_dict(),
     }
+    if train_state.progressive_unmasking_buffer is not None:
+        payload["progressive_unmasking_buffer"] = (
+            train_state.progressive_unmasking_buffer.state_dict()
+        )
     if config.save_optimizer_state:
         payload["optimizer_state_dicts"] = [
             optimizer.state_dict() for optimizer in train_state.optimizers
@@ -690,6 +967,13 @@ def _init_eval_trajectory_items(batch: Dict[str, torch.Tensor]) -> List[Dict[str
             "predictions": [],
             "q_halt_probs": [],
             "q_halt_logits": [],
+            # Step-GRPO's dynamic truncation criterion is the mean log
+            # probability of the induced answer.  Preserve its categorical
+            # DRM analogue alongside the historical q_halt correctness head.
+            # The model's own emitted ARC-color cells determine answer extent;
+            # no target token or target-shape value enters either statistic.
+            "mean_selected_token_log_probs": [],
+            "geometric_mean_selected_token_probs": [],
             "timesteps": [],
         }
         if "puzzle_indices" in batch:
@@ -725,6 +1009,25 @@ def _record_eval_trajectory_step(
         q_probs = q_logits.detach().to(torch.float32).sigmoid().cpu()
         q_logits = q_logits.detach().to(torch.float32).cpu()
 
+    selected_log_probabilities = None
+    geometric_mean_probabilities = None
+    logits = preds.get("logits")
+    if logits is not None:
+        logits_float = logits.detach().to(torch.float32)
+        selected = torch.log_softmax(logits_float, dim=-1).gather(
+            -1, preds["preds"].detach().unsqueeze(-1)
+        ).squeeze(-1)
+        means = []
+        for batch_idx, _item in enumerate(trajectory_items):
+            predicted_tokens = preds["preds"][batch_idx].detach()
+            emitted_content = (predicted_tokens >= 2) & (predicted_tokens <= 11)
+            if bool(emitted_content.any()):
+                means.append(selected[batch_idx][emitted_content].mean())
+            else:
+                means.append(torch.tensor(float("nan"), device=selected.device))
+        selected_log_probabilities = torch.stack(means).cpu()
+        geometric_mean_probabilities = selected_log_probabilities.exp()
+
     for batch_idx, item in enumerate(trajectory_items):
         pred_cpu = preds["preds"][batch_idx].detach().to(torch.uint8).cpu()
         item["predictions"].append(pred_cpu)
@@ -734,6 +1037,17 @@ def _record_eval_trajectory_step(
             q_logit_cpu = float(q_logits[batch_idx].item())
             item["q_halt_probs"].append(q_prob_cpu)
             item["q_halt_logits"].append(q_logit_cpu)
+
+        if (
+            selected_log_probabilities is not None
+            and geometric_mean_probabilities is not None
+        ):
+            item["mean_selected_token_log_probs"].append(
+                float(selected_log_probabilities[batch_idx].item())
+            )
+            item["geometric_mean_selected_token_probs"].append(
+                float(geometric_mean_probabilities[batch_idx].item())
+            )
 
         item["timesteps"].append(timestep)
 
@@ -773,6 +1087,24 @@ def _finalize_eval_trajectory_item(
     if len(item["predictions"]):
         item["predictions"] = torch.stack(item["predictions"], dim=0)
     return item
+
+
+def _scrub_query_label_trajectory_fields(
+    trajectory: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Remove correctness fields derived from challenge-only dummy targets."""
+
+    scrubbed = dict(trajectory)
+    for key in (
+        "labels",
+        "is_final_correct",
+        "is_any_step_correct",
+        "correct_steps",
+        "first_correct_step",
+    ):
+        scrubbed.pop(key, None)
+    scrubbed["query_labels_available"] = False
+    return scrubbed
 
 
 def _save_eval_trajectories(
@@ -1570,12 +1902,24 @@ def load_structure_critic_predictors(
 
 
 def compute_lr(base_lr: float, config: PretrainConfig, train_state: TrainState):
-    return cosine_schedule_with_warmup_lr_lambda(
-        current_step=train_state.step,
+    schedule_offset = int(config.lr_schedule_offset_step)
+    # Keep lightweight legacy test/config namespaces compatible with the
+    # historical cosine default introduced before ``lr_schedule`` existed.
+    schedule = getattr(config, "lr_schedule", "cosine")
+    if schedule == "constant":
+        return base_lr
+    schedule_fn = (
+        cosine_schedule_with_warmup_lr_lambda
+        if schedule == "cosine"
+        else linear_schedule_with_warmup_lr_lambda
+    )
+    return schedule_fn(
+        current_step=max(0, train_state.step - schedule_offset),
         base_lr=base_lr,
         num_warmup_steps=round(config.lr_warmup_steps),
-        num_training_steps=train_state.total_steps,
-        min_ratio=config.lr_min_ratio
+        num_training_steps=max(1, train_state.total_steps - schedule_offset),
+        min_ratio=config.lr_min_ratio,
+        warmup_start_ratio=config.lr_warmup_start_ratio,
     )
 
 
@@ -2194,6 +2538,45 @@ def _attach_routed_loop_policy_uniforms(
     )
 
 
+def _input_denoising_anneal_scale(
+    *,
+    step: int,
+    total_steps: int,
+    start_fraction: float,
+    end_fraction: float = 1.0,
+) -> float:
+    """Return a stage-local scale with an optional exact-clean tail."""
+
+    if not math.isfinite(start_fraction) or not 0.0 <= start_fraction <= 1.0:
+        raise ValueError(
+            "input_denoising_anneal_start_fraction must be finite and in [0, 1]"
+        )
+    if not math.isfinite(end_fraction) or not 0.0 <= end_fraction <= 1.0:
+        raise ValueError(
+            "input_denoising_anneal_end_fraction must be finite and in [0, 1]"
+        )
+    if start_fraction > end_fraction:
+        raise ValueError(
+            "input_denoising_anneal_start_fraction must not exceed "
+            "input_denoising_anneal_end_fraction"
+        )
+    if start_fraction == end_fraction == 1.0:
+        return 1.0
+    if total_steps <= 0:
+        raise ValueError("input-denoising annealing requires positive total_steps")
+    clamped_step = min(max(int(step), 0), int(total_steps))
+    start_step = float(total_steps) * start_fraction
+    end_step = float(total_steps) * end_fraction
+    if clamped_step <= start_step:
+        return 1.0
+    if clamped_step >= end_step:
+        return 0.0
+    return max(
+        0.0,
+        (end_step - clamped_step) / (end_step - start_step),
+    )
+
+
 def _attach_input_denoising_controls(
     config: PretrainConfig,
     train_state: TrainState,
@@ -2236,8 +2619,31 @@ def _attach_input_denoising_controls(
 
     from models.input_denoising_adapter import sample_input_corruption
 
-    clean_probability = float(
+    base_clean_probability = float(
         getattr(config.arch, "input_denoising_clean_probability", 0.50)
+    )
+    anneal_start_fraction = float(
+        getattr(
+            config.arch,
+            "input_denoising_anneal_start_fraction",
+            1.0,
+        )
+    )
+    anneal_end_fraction = float(
+        getattr(
+            config.arch,
+            "input_denoising_anneal_end_fraction",
+            1.0,
+        )
+    )
+    anneal_scale = _input_denoising_anneal_scale(
+        step=int(train_state.step),
+        total_steps=int(getattr(train_state, "total_steps", train_state.step)),
+        start_fraction=anneal_start_fraction,
+        end_fraction=anneal_end_fraction,
+    )
+    clean_probability = 1.0 - (
+        (1.0 - base_clean_probability) * anneal_scale
     )
     mask_rates = tuple(
         float(rate)
@@ -2267,6 +2673,18 @@ def _attach_input_denoising_controls(
     batch["clean_inputs"] = clean_inputs
     batch["input_corruption_mask"] = corruption_mask
     batch["input_timesteps"] = input_timesteps
+    batch["input_denoising_aux_scale"] = torch.full(
+        (clean_inputs.shape[0],),
+        anneal_scale,
+        device=clean_inputs.device,
+        dtype=torch.float32,
+    )
+    batch["input_denoising_effective_clean_probability"] = torch.full(
+        (clean_inputs.shape[0],),
+        clean_probability,
+        device=clean_inputs.device,
+        dtype=torch.float32,
+    )
     batch["inputs"] = corrupted_inputs
 
 
@@ -2430,6 +2848,299 @@ def _attach_training_weight_noise_controls(
     )
 
 
+def _attach_focal_loss_controls(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+) -> None:
+    """Attach an exact-resume optimizer clock for scheduled focal loss."""
+    if float(getattr(config.arch, "focal_loss_gamma", 0.0)) == 0:
+        return
+    batch["focal_loss_train_step"] = torch.full(
+        (batch["inputs"].shape[0],),
+        int(train_state.step),
+        device=batch["inputs"].device,
+        dtype=torch.long,
+    )
+
+
+def _attach_learnability_controls(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+    *,
+    rank: int,
+) -> None:
+    """Attach exact-resume random ranks for matched sparse cell selection."""
+
+    mode = str(
+        getattr(config.arch, "learnability_loss_mode", "none")
+    ).strip().lower()
+    if mode == "none":
+        return
+    allowed = {"random_matched", "lift2", "lift3"}
+    if mode not in allowed:
+        raise ValueError(
+            "learnability_loss_mode must be one of "
+            f"{sorted(allowed)} or 'none', got {mode!r}"
+        )
+    coefficient = float(
+        getattr(config.arch, "learnability_vanilla_coefficient", 3.0)
+    )
+    if not math.isfinite(coefficient) or coefficient <= 0:
+        raise ValueError("learnability_vanilla_coefficient must be positive")
+    if "labels" not in batch:
+        raise KeyError("learnability loss requires batch['labels']")
+
+    modulus = (1 << 63) - 1
+    seed = (
+        int(config.seed)
+        + 0x4C494654 * int(train_state.step)
+        + 0x9E3779B1 * int(rank)
+    ) % modulus
+    generator = torch.Generator(device=batch["labels"].device)
+    generator.manual_seed(seed)
+    batch["learnability_random_scores"] = torch.rand(
+        batch["labels"].shape,
+        device=batch["labels"].device,
+        dtype=torch.float32,
+        generator=generator,
+    )
+
+
+def _attach_self_generated_error_controls(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+    *,
+    rank: int,
+) -> tuple[Dict[str, torch.Tensor], torch.Tensor | None]:
+    """Replace a random MASK corruption with the model's own draft tokens.
+
+    ``draft`` keeps the historical no-gradient partial-draft experiment.
+    ``proseco`` is the stronger self-correction analogue: the first masked
+    denoising pass retains its ordinary supervised loss, its stop-gradient
+    argmax over *all* valid cells becomes a fully visible second-pass input,
+    and that correction pass is supervised against the same support target.
+    ``dual_denoise_control`` retains the same two loss-bearing forwards but
+    gives the second pass the original masked state.  Query labels never enter
+    the TTT training loader.
+    """
+    enabled = bool(
+        getattr(config.arch, "self_generated_error_training", False)
+    )
+    if not enabled:
+        return {}, None
+    if not bool(getattr(config.arch, "discrete_diffusion_init", False)):
+        raise ValueError("self-generated error training requires DRM")
+    probability = float(
+        getattr(config.arch, "self_generated_error_probability", 1.0)
+    )
+    minimum_ratio = float(
+        getattr(config.arch, "self_generated_error_min_mask_ratio", 0.15)
+    )
+    maximum_ratio = float(
+        getattr(config.arch, "self_generated_error_max_mask_ratio", 0.75)
+    )
+    mode = str(
+        getattr(config.arch, "self_generated_error_mode", "draft")
+    ).strip().lower()
+    if not 0.0 <= probability <= 1.0:
+        raise ValueError("self-generated error probability must be in [0, 1]")
+    if not 0.0 < minimum_ratio <= maximum_ratio < 1.0:
+        raise ValueError(
+            "self-generated error mask ratios must satisfy 0 < min <= max < 1"
+        )
+    allowed_modes = {
+        "draft",
+        "compute_control",
+        "proseco",
+        "dual_denoise_control",
+    }
+    if mode not in allowed_modes:
+        raise ValueError(
+            "self-generated error mode must be one of "
+            f"{sorted(allowed_modes)}"
+        )
+    if "labels" not in batch:
+        raise KeyError("self-generated error training requires batch labels")
+
+    base_model = _get_base_model(train_state.model)
+    core = getattr(base_model, "core", None)
+    if core is None or not hasattr(core, "masking_scheduler"):
+        raise ValueError("self-generated error training requires a DRM core")
+    scheduler = core.masking_scheduler
+    if scheduler.noise_type != "uniform":
+        raise ValueError(
+            "self-generated error training currently requires uniform noise"
+        )
+    mask_token_id = int(base_model.config.mask_token_id)
+    labels = batch["labels"]
+    batch_size = labels.shape[0]
+    modulus = (1 << 63) - 1
+    activity_generator = torch.Generator(device=labels.device)
+    activity_generator.manual_seed(
+        (
+            int(config.seed)
+            + 0xA5A5A5A5 * int(train_state.step)
+        )
+        % modulus
+    )
+    active = bool(
+        torch.rand(
+            (),
+            device=labels.device,
+            generator=activity_generator,
+        ).item()
+        < probability
+    )
+    zero = torch.zeros((), device=labels.device, dtype=torch.float32)
+    if not active:
+        return {
+            "self_generated_error_active": zero,
+            "self_generated_error_applied": zero,
+            "self_generated_error_mask_fraction": zero,
+            "self_generated_error_rate": zero,
+            "self_generated_error_draft_masked_accuracy": zero,
+            "self_generated_error_draft_valid_accuracy": zero,
+            "self_generated_error_visible_error_rate": zero,
+            "self_generated_error_full_draft_fraction": zero,
+            "self_generated_error_denoising_loss": zero,
+        }, None
+
+    seed = (
+        int(config.seed)
+        + 0x53474554 * int(train_state.step)
+        + 0x9E3779B1 * int(rank)
+    ) % modulus
+    generator = torch.Generator(device=labels.device)
+    generator.manual_seed(seed)
+
+    safe_labels = labels.clone()
+    safe_labels[safe_labels == IGNORE_LABEL_ID] = 0
+    minimum_timestep = max(
+        1,
+        math.ceil(minimum_ratio * scheduler.num_train_timesteps),
+    )
+    maximum_timestep = min(
+        scheduler.num_train_timesteps - 1,
+        math.floor(maximum_ratio * scheduler.num_train_timesteps),
+    )
+    timesteps = torch.randint(
+        minimum_timestep,
+        maximum_timestep + 1,
+        (batch_size,),
+        device=labels.device,
+        generator=generator,
+    )
+    mask_ratios = scheduler.get_mask_ratios(timesteps).unsqueeze(-1)
+    initial_mask = torch.rand(
+        safe_labels.shape,
+        device=labels.device,
+        dtype=torch.float32,
+        generator=generator,
+    ) < mask_ratios
+    # Ignored cells are padding, not supervised editable content.
+    initial_mask &= labels != IGNORE_LABEL_ID
+    masked_tokens = torch.where(
+        initial_mask,
+        torch.full_like(safe_labels, mask_token_id),
+        safe_labels,
+    )
+    batch["drm_training_initial_tokens"] = masked_tokens
+    batch["drm_training_initial_timesteps"] = timesteps
+    batch["drm_training_initial_mask"] = initial_mask
+
+    draft_carry = train_state.model.initial_carry(batch)
+    loss_bearing_draft = mode in {"proseco", "dual_denoise_control"}
+    context = contextlib.nullcontext() if loss_bearing_draft else torch.no_grad()
+    with context:
+        _carry, draft_loss, _metrics, draft_outputs, _done = train_state.model(
+            carry=draft_carry,
+            batch=batch,
+            return_keys=["logits"],
+        )
+    if draft_outputs is None or "logits" not in draft_outputs:
+        raise RuntimeError("self-generated draft pass did not return logits")
+    draft_logits = draft_outputs["logits"].detach().to(torch.float32).clone()
+    if draft_logits.shape[:2] != safe_labels.shape:
+        raise RuntimeError("self-generated draft logit shape changed")
+    draft_logits[..., mask_token_id] = -torch.inf
+    draft_predictions = draft_logits.argmax(dim=-1)
+    if draft_predictions.shape != safe_labels.shape:
+        raise RuntimeError("self-generated draft shape changed")
+    partial_draft_tokens = torch.where(
+        initial_mask,
+        draft_predictions,
+        safe_labels,
+    )
+    valid_mask = labels != IGNORE_LABEL_ID
+    full_draft_tokens = torch.where(
+        valid_mask,
+        draft_predictions,
+        safe_labels,
+    )
+    if mode == "draft":
+        batch["drm_training_initial_tokens"] = partial_draft_tokens
+    elif mode == "proseco":
+        batch["drm_training_initial_tokens"] = full_draft_tokens
+        # ProSeCo's corrector consumes a fully decoded y_t while retaining the
+        # original timestep conditioning.  No MASK remains in the valid grid.
+        batch["drm_training_initial_mask"] = torch.zeros_like(initial_mask)
+    else:
+        batch["drm_training_initial_tokens"] = masked_tokens
+    batch["self_generated_error_mask"] = initial_mask
+    batch["self_generated_error_draft_tokens"] = draft_predictions
+
+    masked_count = initial_mask.sum().clamp_min(1)
+    valid_count = valid_mask.sum().clamp_min(1)
+    visible_mask = valid_mask & ~initial_mask
+    visible_count = visible_mask.sum().clamp_min(1)
+    draft_correct = draft_predictions == safe_labels
+    true_error = initial_mask & ~draft_correct
+    visible_error = visible_mask & ~draft_correct
+    auxiliary_loss = draft_loss if loss_bearing_draft else None
+    return {
+        "self_generated_error_active": torch.as_tensor(
+            float(batch_size), device=labels.device
+        ),
+        "self_generated_error_applied": torch.as_tensor(
+            float(batch_size if mode in {"draft", "proseco"} else 0),
+            device=labels.device,
+        ),
+        "self_generated_error_mask_fraction": (
+            initial_mask.to(torch.float32).mean(dim=-1).sum()
+        ),
+        "self_generated_error_rate": (
+            true_error.sum().to(torch.float32)
+            / masked_count.to(torch.float32)
+            * batch_size
+        ),
+        "self_generated_error_draft_masked_accuracy": (
+            (initial_mask & draft_correct).sum().to(torch.float32)
+            / masked_count.to(torch.float32)
+            * batch_size
+        ),
+        "self_generated_error_draft_valid_accuracy": (
+            (valid_mask & draft_correct).sum().to(torch.float32)
+            / valid_count.to(torch.float32)
+            * batch_size
+        ),
+        "self_generated_error_visible_error_rate": (
+            visible_error.sum().to(torch.float32)
+            / visible_count.to(torch.float32)
+            * batch_size
+        ),
+        "self_generated_error_full_draft_fraction": torch.as_tensor(
+            float(batch_size if mode == "proseco" else 0),
+            device=labels.device,
+        ),
+        "self_generated_error_denoising_loss": (
+            draft_loss.detach() if loss_bearing_draft else zero
+        ),
+    }, auxiliary_loss
+
+
 def _attach_elastic_recurrence_controls(
     config: PretrainConfig,
     train_state: TrainState,
@@ -2474,6 +3185,71 @@ def _attach_elastic_recurrence_controls(
     )
 
 
+def _build_temporal_consistency_states(
+    labels: torch.Tensor,
+    scheduler: Any,
+    *,
+    mask_token_id: int,
+    stride_steps: int,
+) -> Dict[str, torch.Tensor]:
+    """Construct nested noisier/cleaner categorical states from shared noise."""
+
+    if labels.ndim != 2:
+        raise ValueError("temporal consistency labels must be [batch, cells]")
+    total_steps = int(scheduler.num_train_timesteps)
+    if stride_steps <= 0 or stride_steps >= total_steps:
+        raise ValueError(
+            "temporal consistency stride must be in [1, num_train_timesteps)"
+        )
+    safe_labels = labels.clone()
+    valid = safe_labels != IGNORE_LABEL_ID
+    safe_labels[~valid] = 0
+    noise = scheduler.get_noise(safe_labels, safe_labels.device)
+    timesteps = torch.randint(
+        stride_steps,
+        total_steps,
+        (labels.shape[0],),
+        device=labels.device,
+    ).long()
+    cleaner_timesteps = timesteps - stride_steps
+    noisier_mask = noise < scheduler.get_mask_ratios(timesteps).unsqueeze(-1)
+    cleaner_mask = noise < scheduler.get_mask_ratios(
+        cleaner_timesteps
+    ).unsqueeze(-1)
+    noisier_mask &= valid
+    cleaner_mask &= valid
+    if bool((cleaner_mask & ~noisier_mask).any()):
+        raise RuntimeError("shared-noise temporal masks are not nested")
+    return {
+        "noisier_tokens": torch.where(
+            noisier_mask, mask_token_id, safe_labels
+        ),
+        "cleaner_tokens": torch.where(
+            cleaner_mask, mask_token_id, safe_labels
+        ),
+        "noisier_mask": noisier_mask,
+        "cleaner_mask": cleaner_mask,
+        "noisier_timesteps": timesteps,
+        "cleaner_timesteps": cleaner_timesteps,
+        "valid_cell_mask": valid,
+    }
+
+
+def progressive_unmasking_active_for_step(step: int, fraction: float) -> bool:
+    """Return a deterministic exact-dose progressive-update schedule."""
+
+    if step <= 0:
+        raise ValueError("progressive-unmasking step must be positive")
+    if not math.isfinite(fraction) or not 0.0 < fraction <= 1.0:
+        raise ValueError("progressive-unmasking fraction must be in (0, 1]")
+    # The small epsilon avoids a binary representation such as 0.3 producing
+    # an off-by-one at an integer boundary.  It does not alter non-boundaries.
+    epsilon = 1e-12
+    completed_now = math.floor(step * fraction + epsilon)
+    completed_before = math.floor((step - 1) * fraction + epsilon)
+    return completed_now > completed_before
+
+
 def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, global_batch_size: int, rank: int, world_size: int):
     train_state.step += 1
     if train_state.step > train_state.total_steps:  # At most train_total_steps
@@ -2481,6 +3257,36 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
 
     # To device
     batch = {k: v.cuda() for k, v in batch.items()}
+    progressive_buffer = train_state.progressive_unmasking_buffer
+    progressive_active = False
+    if config.progressive_unmasking:
+        if progressive_buffer is None:
+            raise RuntimeError("progressive unmasking has no streaming buffer")
+        progressive_active = progressive_unmasking_active_for_step(
+            train_state.step,
+            config.progressive_unmasking_fraction,
+        )
+        if progressive_active:
+            base_model = _get_base_model(train_state.model)
+            core = getattr(base_model, "core", None)
+            if core is None or not hasattr(core, "masking_scheduler"):
+                raise ValueError("progressive unmasking requires a masking scheduler")
+            scheduler = core.masking_scheduler
+            scheduler_timesteps = torch.arange(
+                scheduler.num_train_timesteps,
+                device=batch["labels"].device,
+                dtype=torch.long,
+            )
+            batch = progressive_buffer.prepare_batch(
+                batch,
+                schedule_mask_ratios=scheduler.get_mask_ratios(
+                    scheduler_timesteps
+                ),
+            )
+    elif progressive_buffer is not None:
+        raise RuntimeError(
+            "progressive-unmasking buffer exists while the feature is disabled"
+        )
     _attach_routed_loop_policy_uniforms(
         config,
         train_state,
@@ -2505,6 +3311,17 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
         config,
         train_state,
         batch,
+    )
+    _attach_focal_loss_controls(
+        config,
+        train_state,
+        batch,
+    )
+    _attach_learnability_controls(
+        config,
+        train_state,
+        batch,
+        rank=rank,
     )
     # Input corruption must run after the batch is on device and before the
     # model sees ``inputs``.  Evaluation never enters train_batch, so inference
@@ -2577,6 +3394,64 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
             device=batch["inputs"].device,
             dtype=torch.float32,
         )
+
+    x_prediction_alignment_enabled = config.x_prediction_alignment_weight != 0
+    if x_prediction_alignment_enabled:
+        if (
+            not math.isfinite(config.x_prediction_alignment_weight)
+            or config.x_prediction_alignment_weight < 0
+        ):
+            raise ValueError(
+                "x_prediction_alignment_weight must be finite and nonnegative"
+            )
+        if not bool(getattr(config.arch, "discrete_diffusion_init", False)):
+            raise ValueError("x-prediction alignment requires DRM diffusion training")
+
+    temporal_states = None
+    temporal_teacher_batch = None
+    if config.temporal_consistency_weight != 0:
+        if not math.isfinite(config.temporal_consistency_weight) or (
+            config.temporal_consistency_weight < 0
+        ):
+            raise ValueError(
+                "temporal_consistency_weight must be finite and nonnegative"
+            )
+        if not bool(getattr(config.arch, "discrete_diffusion_init", False)):
+            raise ValueError("temporal consistency requires DRM diffusion training")
+        if not math.isfinite(config.temporal_consistency_temperature) or (
+            config.temporal_consistency_temperature <= 0
+        ):
+            raise ValueError(
+                "temporal_consistency_temperature must be finite and positive"
+            )
+        base_model = _get_base_model(train_state.model)
+        core = getattr(base_model, "core", None)
+        if core is None or not hasattr(core, "masking_scheduler"):
+            raise ValueError("temporal consistency requires a masking scheduler")
+        temporal_states = _build_temporal_consistency_states(
+            batch["labels"],
+            core.masking_scheduler,
+            mask_token_id=int(core.config.mask_token_id),
+            stride_steps=config.temporal_consistency_stride_steps,
+        )
+        # Make the normal supervised forward the noisier student rather than
+        # adding a third model call. The cleaner copy is used only by the
+        # stop-gradient teacher below.
+        batch["drm_training_initial_tokens"] = temporal_states["noisier_tokens"]
+        batch["drm_training_initial_mask"] = temporal_states["noisier_mask"]
+        batch["drm_training_initial_timesteps"] = temporal_states[
+            "noisier_timesteps"
+        ]
+        temporal_teacher_batch = dict(batch)
+        temporal_teacher_batch["drm_training_initial_tokens"] = temporal_states[
+            "cleaner_tokens"
+        ]
+        temporal_teacher_batch["drm_training_initial_mask"] = temporal_states[
+            "cleaner_mask"
+        ]
+        temporal_teacher_batch["drm_training_initial_timesteps"] = temporal_states[
+            "cleaner_timesteps"
+        ]
 
     if train_state.carry is None:
         with torch.device("cuda"):
@@ -2682,6 +3557,15 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
         train_state,
         batch,
     )
+    (
+        self_generated_error_metrics,
+        self_generated_error_auxiliary_loss,
+    ) = _attach_self_generated_error_controls(
+        config,
+        train_state,
+        batch,
+        rank=rank,
+    )
 
     # Forward
     replay_steps = int(getattr(config, "routed_router_replay_steps", 0))
@@ -2708,20 +3592,185 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
         router_hook = replay_router.register_forward_pre_hook(
             capture_router_input
         )
+    rng_state = None
+    cuda_rng_state = None
+    if temporal_teacher_batch is not None:
+        rng_state = torch.get_rng_state()
+        if torch.cuda.is_available():
+            cuda_rng_state = torch.cuda.get_rng_state()
     try:
-        train_state.carry, loss, metrics, _, _ = train_state.model(
+        train_state.carry, loss, metrics, model_outputs, _ = train_state.model(
             carry=train_state.carry,
             batch=batch,
-            return_keys=[],
+            return_keys=["_training_logits"]
+            if (
+                temporal_teacher_batch is not None
+                or x_prediction_alignment_enabled
+                or progressive_active
+            )
+            else [],
         )
     finally:
         if router_hook is not None:
             router_hook.remove()
     metrics.update(tournament_metrics)
+    metrics.update(self_generated_error_metrics)
+
+    if progressive_buffer is not None:
+        local_batch_size = batch["inputs"].shape[0]
+        metrics.update(
+            {
+                "progressive_unmasking_active": torch.as_tensor(
+                    float(progressive_active) * local_batch_size,
+                    device=batch["inputs"].device,
+                ),
+                "progressive_unmasking_configured_fraction": torch.as_tensor(
+                    config.progressive_unmasking_fraction * local_batch_size,
+                    device=batch["inputs"].device,
+                ),
+            }
+        )
+    if progressive_active:
+        assert progressive_buffer is not None
+        if model_outputs is None or "_training_logits" not in model_outputs:
+            raise RuntimeError("progressive unmasking requires training logits")
+        transition = progressive_buffer.advance(
+            model_outputs["_training_logits"].detach()
+        )
+        metrics.update(
+            {
+                "progressive_unmasking_revealed_cells": (
+                    transition.revealed.sum()
+                ),
+                "progressive_unmasking_remaining_mask_fraction": (
+                    transition.remaining_mask_fraction.sum()
+                ),
+                "progressive_unmasking_chain_stage": (
+                    progressive_buffer.stage.to(torch.float32).sum()
+                ),
+                "progressive_unmasking_refreshed_fraction": (
+                    progressive_buffer.last_refreshed.to(torch.float32).sum()
+                ),
+            }
+        )
+
+    if self_generated_error_auxiliary_loss is not None:
+        loss = loss + self_generated_error_auxiliary_loss
 
     if auxiliary_loss_sum is not None:
         loss = loss + auxiliary_loss_sum
         metrics.update(auxiliary_metrics)
+
+    if x_prediction_alignment_enabled:
+        if model_outputs is None or "_training_logits" not in model_outputs:
+            raise RuntimeError("x-prediction alignment requires training logits")
+        base_model = _get_base_model(train_state.model)
+        core = getattr(base_model, "core", None)
+        if core is None or not hasattr(core, "embed_tokens_labels"):
+            raise ValueError("x-prediction alignment requires DRM label embeddings")
+        alignment_loss, alignment_metrics = x_prediction_alignment_loss(
+            model_outputs["_training_logits"],
+            batch["labels"],
+            core.embed_tokens_labels.embedding_weight,
+            ignore_label_id=IGNORE_LABEL_ID,
+            excluded_token_ids=(0, int(core.config.mask_token_id)),
+        )
+        active_rows = (batch["labels"] != IGNORE_LABEL_ID).any(dim=1).sum()
+        loss = loss + (
+            config.x_prediction_alignment_weight
+            * alignment_loss
+            * active_rows
+        )
+        local_batch_size = batch["inputs"].shape[0]
+        metrics.update(
+            {
+                "x_prediction_alignment_mse": (
+                    alignment_metrics["x_prediction_alignment_mse"]
+                    * active_rows
+                ),
+                "x_prediction_alignment_valid_fraction": (
+                    alignment_metrics["x_prediction_alignment_valid_fraction"]
+                    * local_batch_size
+                ),
+                "x_prediction_alignment_weight": torch.as_tensor(
+                    config.x_prediction_alignment_weight * local_batch_size,
+                    device=batch["inputs"].device,
+                ),
+            }
+        )
+
+    if temporal_teacher_batch is not None and temporal_states is not None:
+        teacher_devices = (
+            [torch.cuda.current_device()] if torch.cuda.is_available() else []
+        )
+        with torch.random.fork_rng(devices=teacher_devices):
+            assert rng_state is not None
+            torch.set_rng_state(rng_state)
+            if cuda_rng_state is not None:
+                torch.cuda.set_rng_state(cuda_rng_state)
+            with torch.no_grad(), torch.device(batch["inputs"].device):
+                teacher_carry = train_state.model.initial_carry(  # type: ignore
+                    temporal_teacher_batch
+                )
+                _, _, _, teacher_outputs, _ = train_state.model(
+                    carry=teacher_carry,
+                    batch=temporal_teacher_batch,
+                    return_keys=["logits"],
+                )
+        student_logits = model_outputs["_training_logits"]
+        teacher_logits = teacher_outputs["logits"]
+        valid_token_mask = torch.ones(
+            student_logits.shape[-1],
+            device=student_logits.device,
+            dtype=torch.bool,
+        )
+        valid_token_mask[0] = False
+        mask_token_id = int(_get_base_model(train_state.model).core.config.mask_token_id)
+        valid_token_mask[mask_token_id] = False
+        temporal_loss, temporal_metrics = categorical_temporal_consistency_loss(
+            student_logits,
+            teacher_logits,
+            temporal_states["noisier_mask"],
+            temporal_states["cleaner_mask"],
+            temporal_states["valid_cell_mask"],
+            valid_token_mask,
+            temperature=config.temporal_consistency_temperature,
+        )
+        active_rows = (
+            temporal_states["cleaner_mask"]
+            & temporal_states["valid_cell_mask"]
+        ).any(dim=1).sum()
+        loss = loss + (
+            config.temporal_consistency_weight * temporal_loss * active_rows
+        )
+        local_batch_size = batch["inputs"].shape[0]
+        metrics.update(
+            {
+                "temporal_consistency_kl": (
+                    temporal_metrics["temporal_consistency_kl"] * active_rows
+                ),
+                "temporal_consistency_active_cell_fraction": (
+                    temporal_metrics[
+                        "temporal_consistency_active_cell_fraction"
+                    ]
+                    * local_batch_size
+                ),
+                "temporal_consistency_active_row_fraction": (
+                    temporal_metrics[
+                        "temporal_consistency_active_row_fraction"
+                    ]
+                    * local_batch_size
+                ),
+                "temporal_consistency_teacher_entropy": (
+                    temporal_metrics["temporal_consistency_teacher_entropy"]
+                    * active_rows
+                ),
+                "temporal_consistency_weight": torch.as_tensor(
+                    config.temporal_consistency_weight * local_batch_size,
+                    device=batch["inputs"].device,
+                ),
+            }
+        )
 
     ((1 / global_batch_size) * loss).backward()
 
@@ -2874,6 +3923,123 @@ def _update_drm_logit_evidence(
     return combined.to(logits.dtype), updated_sum, updated_mass
 
 
+def _select_drm_refinement_mask(
+    draft_tokens: torch.Tensor,
+    draft_logits: torch.Tensor,
+    *,
+    mask_token_id: int,
+    fraction: float,
+    mode: str,
+    sampling_temperature: float = 0.1,
+    quality_scores: torch.Tensor | None = None,
+) -> torch.Tensor:
+    """Select a label-free subset of a completed draft to make editable.
+
+    The complete 30x30 prediction canvas is eligible, including token zero.
+    That remains label-free and is essential: freezing predicted padding would
+    make an undersized draft shape impossible to repair. ``random`` exposes
+    every cell symmetrically; ``confidence`` exposes the least confident cells.
+    ``stochastic_confidence`` is a single-correction-pass adaptation of NAVIRA:
+    it samples without replacement with probability proportional to
+    ``exp(-confidence / temperature)``.  The second refinement forward then
+    regenerates from the cleaned, remasked context rather than the logits that
+    selected those positions.
+    """
+    if draft_tokens.ndim != 2:
+        raise ValueError("draft tokens must have shape [batch, sequence]")
+    if draft_logits.shape[:2] != draft_tokens.shape:
+        raise ValueError("draft logits must match draft token batch and sequence")
+    if not 0.0 < fraction <= 1.0:
+        raise ValueError("refinement mask fraction must be in (0, 1]")
+    normalized_mode = mode.strip().lower()
+    allowed_modes = {
+        "random",
+        "confidence",
+        "stochastic_confidence",
+        "prism_quality",
+        "stochastic_prism_quality",
+    }
+    if normalized_mode not in allowed_modes:
+        raise ValueError(
+            f"refinement mask mode must be one of {sorted(allowed_modes)}"
+        )
+    if not math.isfinite(sampling_temperature) or sampling_temperature <= 0:
+        raise ValueError("refinement sampling temperature must be finite and positive")
+
+    eligible = draft_tokens != mask_token_id
+    selected = torch.zeros_like(eligible)
+    confidence = None
+    if normalized_mode in {"confidence", "stochastic_confidence"}:
+        clean_logits = draft_logits.to(torch.float32).clone()
+        clean_logits[..., mask_token_id] = -torch.inf
+        confidence = torch.softmax(clean_logits, dim=-1).amax(dim=-1)
+    learned_quality = normalized_mode in {
+        "prism_quality",
+        "stochastic_prism_quality",
+    }
+    if learned_quality:
+        if quality_scores is None or quality_scores.shape != draft_tokens.shape:
+            raise ValueError(
+                "PRISM refinement requires quality scores matching draft tokens"
+            )
+        if not bool(torch.isfinite(quality_scores).all()):
+            raise ValueError("PRISM refinement quality scores must be finite")
+        quality_scores = torch.sigmoid(quality_scores.to(torch.float32))
+
+    for row in range(draft_tokens.shape[0]):
+        positions = torch.where(eligible[row])[0]
+        if positions.numel() == 0:
+            continue
+        count = max(1, math.ceil(float(fraction) * positions.numel()))
+        count = min(count, positions.numel())
+        if normalized_mode == "random":
+            chosen = positions[
+                torch.randperm(positions.numel(), device=positions.device)[:count]
+            ]
+        elif normalized_mode in {"confidence", "prism_quality"}:
+            selection_quality = quality_scores if learned_quality else confidence
+            assert selection_quality is not None
+            chosen = positions[
+                torch.topk(
+                    selection_quality[row, positions],
+                    k=count,
+                    largest=False,
+                    sorted=False,
+                ).indices
+            ]
+        else:
+            selection_quality = quality_scores if learned_quality else confidence
+            assert selection_quality is not None
+            selection_logits = (
+                -selection_quality[row, positions] / float(sampling_temperature)
+            )
+            probabilities = torch.softmax(selection_logits, dim=0)
+            chosen = positions[
+                torch.multinomial(probabilities, count, replacement=False)
+            ]
+        selected[row, chosen] = True
+    return selected
+
+
+def _scale_drm_refinement_timesteps(
+    timesteps: Sequence[int],
+    *,
+    fraction: float,
+    num_train_timesteps: int,
+) -> List[int]:
+    """Start refinement at the draft's partial-noise level, not full noise."""
+    if not timesteps:
+        raise ValueError("refinement requires at least one DRM timestep")
+    if not 0.0 < fraction <= 1.0:
+        raise ValueError("refinement mask fraction must be in (0, 1]")
+    if num_train_timesteps <= 0:
+        raise ValueError("number of training timesteps must be positive")
+    return [
+        max(1, min(num_train_timesteps, round(int(step) * float(fraction))))
+        for step in timesteps
+    ]
+
+
 @torch.no_grad()
 def _recompute_drm_readout_metrics(
     metrics: Dict[str, torch.Tensor],
@@ -2970,6 +4136,117 @@ def _recompute_drm_readout_metrics(
     return updated_metrics, updated_predictions
 
 
+def _replace_drm_discrete_readout_metrics(
+    metrics: Dict[str, torch.Tensor],
+    predictions: Dict[str, torch.Tensor],
+    batch: Dict[str, torch.Tensor],
+    discrete_predictions: torch.Tensor,
+) -> tuple[Dict[str, torch.Tensor], Dict[str, torch.Tensor]]:
+    """Make prediction metrics describe a stateful decoder's deployed grid.
+
+    Stateful reverse policies can retain tokens emitted by earlier model calls,
+    so the final call's argmax need not equal the actual boundary grid. Dense
+    logit losses remain useful model diagnostics and are intentionally left
+    unchanged; discrete cell, exact, shape, and halt-accuracy metrics are
+    recomputed against the grid delivered to evaluators.
+    """
+    labels = batch["labels"]
+    if discrete_predictions.shape != labels.shape:
+        raise ValueError("deployed DRM grid and labels have incompatible shapes")
+
+    updated_predictions = dict(predictions)
+    updated_predictions["preds"] = discrete_predictions
+    valid = labels != IGNORE_LABEL_ID
+    loss_counts = valid.sum(dim=-1)
+    loss_divisor = loss_counts.clamp_min(1)
+    valid_examples = loss_counts > 0
+    is_correct = valid & (discrete_predictions == labels)
+    sequence_correct = is_correct.sum(dim=-1) == loss_counts
+    shape_correct = arc_grid_shape_match(discrete_predictions, labels)
+
+    updated_metrics = dict(metrics)
+    for name in ("accuracy", "exact_accuracy", "shape_accuracy", "q_halt_accuracy"):
+        if name in updated_metrics:
+            updated_metrics[f"pre_boundary_{name}"] = updated_metrics[name]
+    updated_metrics["count"] = valid_examples.sum()
+    updated_metrics["accuracy"] = torch.where(
+        valid_examples,
+        is_correct.to(torch.float32).sum(dim=-1) / loss_divisor,
+        0,
+    ).sum()
+    updated_metrics["exact_accuracy"] = (valid_examples & sequence_correct).sum()
+    updated_metrics["shape_accuracy"] = (valid_examples & shape_correct).sum()
+    if "q_halt_accuracy" in updated_metrics and "q_halt_logits" in predictions:
+        updated_metrics["q_halt_accuracy"] = (
+            valid_examples
+            & ((predictions["q_halt_logits"] >= 0) == sequence_correct)
+        ).sum()
+    return updated_metrics, updated_predictions
+
+
+def _update_drm_eval_carry_compat(
+    updater: Any,
+    kwargs: Dict[str, Any],
+    current_grid_tokens: torch.Tensor,
+) -> tuple[Any, torch.Tensor]:
+    """Call checkpoint-era or current DRM boundary-update APIs safely."""
+    parameters = inspect.signature(updater).parameters
+    supported_kwargs = {
+        key: value for key, value in kwargs.items() if key in parameters
+    }
+    updated = updater(**supported_kwargs)
+    if "return_grid_tokens" not in parameters:
+        return updated, current_grid_tokens
+    if not isinstance(updated, tuple) or len(updated) != 2:
+        raise TypeError(
+            "DRM update advertising return_grid_tokens must return "
+            "(carry, grid_tokens)"
+        )
+    return updated
+
+
+def _build_eval_weight_noise_schedule(
+    config: PretrainConfig,
+    *,
+    use_drm_eval: bool,
+    total_calls: int,
+    default_seed: int,
+) -> Optional[CleanTailWeightNoiseSchedule]:
+    relative_std = float(config.eval_drm_recurrent_weight_noise_relative_std)
+    hold_calls = int(config.eval_drm_recurrent_weight_noise_hold_calls)
+    anneal_calls = int(config.eval_drm_recurrent_weight_noise_anneal_calls)
+    scope = str(config.eval_drm_recurrent_weight_noise_scope)
+    configured_seed = config.eval_drm_recurrent_weight_noise_seed
+
+    if not math.isfinite(relative_std) or relative_std < 0:
+        raise ValueError(
+            "eval_drm_recurrent_weight_noise_relative_std must be finite and nonnegative"
+        )
+    if relative_std == 0:
+        if hold_calls != 0 or anneal_calls != 0 or configured_seed is not None:
+            raise ValueError(
+                "disabled inference weight noise cannot specify schedule calls or a seed"
+            )
+        if scope != "all":
+            raise ValueError("disabled inference weight noise must retain scope='all'")
+        return None
+    if not use_drm_eval:
+        raise ValueError("inference weight-noise scheduling requires DRM evaluation")
+    if hold_calls + anneal_calls == 0:
+        raise ValueError(
+            "positive inference weight noise requires hold_calls or anneal_calls"
+        )
+    seed = default_seed if configured_seed is None else int(configured_seed)
+    return CleanTailWeightNoiseSchedule(
+        relative_std=relative_std,
+        seed=seed,
+        hold_calls=hold_calls,
+        anneal_calls=anneal_calls,
+        total_calls=total_calls,
+        scope=scope,
+    )
+
+
 def evaluate(
     config: PretrainConfig,
     train_state: TrainState,
@@ -2979,7 +4256,14 @@ def evaluate(
     rank: int,
     world_size: int,
     cpu_group: Optional[dist.ProcessGroup],
+    query_labels_available: bool = True,
 ):
+    if not isinstance(query_labels_available, bool):
+        raise TypeError("query_labels_available must be boolean")
+    if not query_labels_available and "labels" in config.eval_save_outputs:
+        raise ValueError(
+            "challenge-only evaluation cannot persist placeholder query labels"
+        )
     reduced_metrics = None
     trajectory_mode = _normalize_eval_trajectory_mode(config.eval_trajectory_mode)
     supports_curated_trajectories = any(hasattr(evaluator, "update_trajectory_batch") for evaluator in evaluators)
@@ -3007,6 +4291,11 @@ def evaluate(
     base_model = _get_base_model(train_state.model)
     use_drm_eval = hasattr(base_model, "uses_drm_inference") and base_model.uses_drm_inference()
     drm_timesteps = base_model.get_drm_inference_timesteps() if use_drm_eval else []
+    drm_update_supports_boundary_state = bool(
+        use_drm_eval
+        and "return_grid_tokens"
+        in inspect.signature(base_model.update_drm_eval_carry).parameters
+    )
     _eval_vocab_size, drm_mask_token_id = _resolve_model_vocab_and_mask_token_id(
         config,
         eval_metadata,
@@ -3035,6 +4324,11 @@ def evaluate(
         raise ValueError(
             "DRM evidence feedback requires an enabled evidence accumulator"
         )
+    evidence_enabled = (
+        use_drm_eval
+        and config.eval_drm_evidence_weight > 0
+        and config.eval_drm_evidence_last_steps > 0
+    )
     if not 0 <= config.eval_drm_self_conditioning_weight <= 1:
         raise ValueError(
             "eval_drm_self_conditioning_weight must be between zero and one"
@@ -3043,11 +4337,183 @@ def evaluate(
         raise ValueError(
             "eval_drm_self_conditioning_temperature must be positive"
         )
-    evidence_enabled = (
-        use_drm_eval
-        and config.eval_drm_evidence_weight > 0
-        and config.eval_drm_evidence_last_steps > 0
+    if not 0 < config.eval_drm_xflow_minimum_step_fraction <= 1:
+        raise ValueError(
+            "eval_drm_xflow_minimum_step_fraction must be in (0, 1]"
+        )
+    if (
+        not math.isfinite(config.eval_drm_xflow_reedit_margin)
+        or config.eval_drm_xflow_reedit_margin < 0
+    ):
+        raise ValueError(
+            "eval_drm_xflow_reedit_margin must be finite and nonnegative"
+        )
+    if config.eval_drm_xflow_interpolation not in {"linear", "spherical"}:
+        raise ValueError(
+            "eval_drm_xflow_interpolation must be linear or spherical"
+        )
+    if config.eval_drm_xflow:
+        if config.eval_drm_self_conditioning_weight > 0:
+            raise ValueError("x-flow and historical self-conditioning are exclusive")
+        if evidence_enabled:
+            raise ValueError("x-flow must first be screened without evidence feedback")
+        if any(
+            (
+                getattr(base_model.config, "diffusion_inference_entropy_budget", False),
+                getattr(base_model.config, "diffusion_inference_bacd", False),
+                getattr(base_model.config, "diffusion_inference_tau_budget", False),
+                getattr(base_model.config, "diffusion_inference_confidence_masking", False),
+                getattr(
+                    base_model.config,
+                    "diffusion_inference_running_confidence_remasking",
+                    False,
+                ),
+                getattr(base_model.config, "diffusion_inference_spatial_frontier", False),
+                getattr(
+                    base_model.config,
+                    "diffusion_inference_stability_weighted_decoding",
+                    False,
+                ),
+                getattr(base_model.config, "diffusion_inference_iddm", False),
+            )
+        ):
+            raise ValueError("x-flow must be isolated from other remasking policies")
+    if config.eval_drm_refinement_passes not in {0, 1}:
+        raise ValueError("eval_drm_refinement_passes currently supports only 0 or 1")
+    if not 0.0 < config.eval_drm_refinement_initial_mask_fraction <= 1.0:
+        raise ValueError(
+            "eval_drm_refinement_initial_mask_fraction must be in (0, 1]"
+        )
+    refinement_mode = config.eval_drm_refinement_mask_mode.strip().lower()
+    allowed_refinement_modes = {
+        "random",
+        "confidence",
+        "stochastic_confidence",
+        "prism_quality",
+        "stochastic_prism_quality",
+    }
+    if refinement_mode not in allowed_refinement_modes:
+        raise ValueError(
+            "eval_drm_refinement_mask_mode must be one of "
+            f"{sorted(allowed_refinement_modes)}"
+        )
+    if (
+        not math.isfinite(config.eval_drm_refinement_sampling_temperature)
+        or config.eval_drm_refinement_sampling_temperature <= 0
+    ):
+        raise ValueError(
+            "eval_drm_refinement_sampling_temperature must be finite and positive"
+        )
+    refinement_enabled = config.eval_drm_refinement_passes == 1
+    scheduled_noise_total_calls = (
+        len(drm_timesteps) * (1 + int(config.eval_drm_refinement_passes))
+        + int(config.eval_drm_refinement_score_pass)
+        if use_drm_eval
+        else 0
     )
+    scheduled_noise_default_seed = int(
+        config.eval_seed
+        if config.eval_seed is not None
+        else config.seed + train_state.step
+    )
+    inference_weight_noise_schedule = _build_eval_weight_noise_schedule(
+        config,
+        use_drm_eval=use_drm_eval,
+        total_calls=scheduled_noise_total_calls,
+        default_seed=scheduled_noise_default_seed,
+    )
+    # Older checkpoints predate the optional IDDM inference flag.  Treat its
+    # absence as the historical behavior (disabled) so evaluation remains
+    # backward compatible without weakening any enabled-IDDM checks.
+    iddm_enabled = bool(
+        getattr(base_model.config, "diffusion_inference_iddm", False)
+    )
+    if iddm_enabled and (
+        evidence_enabled
+        or config.eval_drm_self_conditioning_weight > 0
+        or config.eval_drm_xflow
+        or refinement_enabled
+    ):
+        raise ValueError(
+            "IDDM must first be screened without evidence, self-conditioning, "
+            "x-flow, or draft/refine"
+        )
+    rcr_enabled = bool(
+        getattr(
+            base_model.config,
+            "diffusion_inference_running_confidence_remasking",
+            False,
+        )
+    )
+    if rcr_enabled and (
+        evidence_enabled
+        or config.eval_drm_self_conditioning_weight > 0
+        or config.eval_drm_xflow
+        or refinement_enabled
+    ):
+        raise ValueError(
+            "running-confidence remasking must first be screened without evidence, "
+            "self-conditioning, x-flow, or draft/refine"
+        )
+    spatial_frontier_enabled = bool(
+        getattr(base_model.config, "diffusion_inference_spatial_frontier", False)
+    )
+    if spatial_frontier_enabled and (
+        evidence_enabled
+        or config.eval_drm_self_conditioning_weight > 0
+        or config.eval_drm_xflow
+        or refinement_enabled
+    ):
+        raise ValueError(
+            "spatial-frontier decoding must first be screened without evidence, "
+            "self-conditioning, x-flow, or draft/refine"
+        )
+    swd_enabled = bool(
+        getattr(
+            base_model.config,
+            "diffusion_inference_stability_weighted_decoding",
+            False,
+        )
+    )
+    if swd_enabled and (
+        evidence_enabled
+        or config.eval_drm_self_conditioning_weight > 0
+        or config.eval_drm_xflow
+        or refinement_enabled
+    ):
+        raise ValueError(
+            "SWD must first be screened without evidence, self-conditioning, "
+            "x-flow, or draft/refine"
+        )
+    stateful_boundary_readout = rcr_enabled or swd_enabled
+    if use_drm_eval and not drm_update_supports_boundary_state and (
+        config.eval_drm_self_conditioning_weight > 0
+        or config.eval_drm_xflow
+        or stateful_boundary_readout
+        or spatial_frontier_enabled
+        or iddm_enabled
+        or refinement_enabled
+    ):
+        raise ValueError(
+            "checkpoint-era DRM boundary update supports only historical "
+            "random/confidence remasking"
+        )
+    if config.eval_drm_refinement_score_pass and not refinement_enabled:
+        raise ValueError(
+            "a refinement score pass requires eval_drm_refinement_passes=1"
+        )
+    if refinement_mode in {"prism_quality", "stochastic_prism_quality"} and not (
+        refinement_enabled and config.eval_drm_refinement_score_pass
+    ):
+        raise ValueError(
+            "PRISM quality refinement requires an explicit completed-draft score pass"
+        )
+    if refinement_enabled and not use_drm_eval:
+        raise ValueError("draft/refine inference requires DRM evaluation")
+    if refinement_enabled and evidence_enabled:
+        raise ValueError(
+            "draft/refine must first be screened without cross-step evidence"
+        )
     requires_basic_structure = any(
         "basic_structure_predictions" in evaluator.required_outputs
         for evaluator in evaluators
@@ -3082,6 +4548,11 @@ def evaluate(
                 # keep both tensors even when custom evaluators are disabled
                 # for an inference-capacity benchmark.
                 return_keys.update({"logits", "preds"})
+                if refinement_mode in {
+                    "prism_quality",
+                    "stochastic_prism_quality",
+                }:
+                    return_keys.add("prism_quality_logits")
             if collect_trajectories:
                 return_keys.update({"preds", "q_halt_logits"})
             for evaluator in evaluators:
@@ -3176,7 +4647,37 @@ def evaluate(
                     trajectory_items = _init_eval_trajectory_items(batch)
 
                 if use_drm_eval:
+                    scheduled_noise_call_index = 0
+
+                    def drm_model_call(current_carry: Any):
+                        nonlocal scheduled_noise_call_index
+                        result = scheduled_inference_model_call(
+                            train_state.model,
+                            carry=current_carry,
+                            batch=batch,
+                            return_keys=return_keys,
+                            schedule=inference_weight_noise_schedule,
+                            call_index=scheduled_noise_call_index,
+                        )
+                        scheduled_noise_call_index += 1
+                        return result
+
                     drm_puzzle_prefix = base_model.get_drm_eval_puzzle_prefix(carry)
+                    # Retain the exact discrete boundary state so an optional
+                    # external remasking policy sees mask state without
+                    # reverse-engineering token embeddings. Historical random
+                    # and confidence schedulers ignore this extra state.
+                    drm_grid_tokens = torch.full_like(
+                        batch["inputs"],
+                        drm_mask_token_id,
+                    )
+                    # Stateful inference policies such as BACD retain only
+                    # label-free statistics collected at earlier boundaries.
+                    drm_decoder_state: Dict[str, torch.Tensor] = {}
+                    swd_correct_kl_sum = torch.zeros((), device=batch["labels"].device)
+                    swd_correct_cell_count = torch.zeros((), device=batch["labels"].device)
+                    swd_incorrect_kl_sum = torch.zeros((), device=batch["labels"].device)
+                    swd_incorrect_cell_count = torch.zeros((), device=batch["labels"].device)
                     evidence_sum = None
                     evidence_mass = 0.0
                     evidence_start = max(
@@ -3185,9 +4686,7 @@ def evaluate(
                         0,
                     )
                     for drm_step_index, timestep in enumerate(drm_timesteps):
-                        carry, loss, metrics, preds, all_finish = train_state.model(
-                            carry=carry, batch=batch, return_keys=return_keys
-                        )
+                        carry, loss, metrics, preds, all_finish = drm_model_call(carry)
                         carry_predictions = preds
                         if evidence_enabled and drm_step_index >= evidence_start:
                             (
@@ -3209,19 +4708,60 @@ def evaluate(
                             if config.eval_drm_evidence_feedback:
                                 carry_predictions = evidence_predictions
                             preds = evidence_predictions
-                        carry = base_model.update_drm_eval_carry(
-                            carry=carry,
-                            preds=carry_predictions,
-                            timestep=timestep,
-                            mask_token_id=drm_mask_token_id,
-                            puzzle_prefix=drm_puzzle_prefix,
-                            self_conditioning_weight=(
-                                config.eval_drm_self_conditioning_weight
-                            ),
-                            self_conditioning_temperature=(
-                                config.eval_drm_self_conditioning_temperature
-                            ),
+                        carry, drm_grid_tokens = _update_drm_eval_carry_compat(
+                            base_model.update_drm_eval_carry,
+                            {
+                                "carry": carry,
+                                "preds": carry_predictions,
+                                "timestep": timestep,
+                                "mask_token_id": drm_mask_token_id,
+                                "puzzle_prefix": drm_puzzle_prefix,
+                                "self_conditioning_weight": (
+                                    config.eval_drm_self_conditioning_weight
+                                ),
+                                "self_conditioning_temperature": (
+                                    config.eval_drm_self_conditioning_temperature
+                                ),
+                                "xflow_enabled": config.eval_drm_xflow,
+                                "xflow_minimum_step_fraction": (
+                                    config.eval_drm_xflow_minimum_step_fraction
+                                ),
+                                "xflow_reedit_margin": (
+                                    config.eval_drm_xflow_reedit_margin
+                                ),
+                                "xflow_interpolation": (
+                                    config.eval_drm_xflow_interpolation
+                                ),
+                                "current_grid_tokens": drm_grid_tokens,
+                                "decoder_state": drm_decoder_state,
+                                "return_grid_tokens": True,
+                            },
+                            drm_grid_tokens,
                         )
+                        if swd_enabled:
+                            committed = drm_decoder_state[
+                                "swd_last_newly_committed"
+                            ]
+                            valid = batch["labels"] != IGNORE_LABEL_ID
+                            predicted = drm_decoder_state["swd_last_predictions"]
+                            instability = drm_decoder_state[
+                                "swd_last_instability"
+                            ]
+                            correct = committed & valid & (
+                                predicted == batch["labels"]
+                            )
+                            incorrect = committed & valid & ~correct
+                            swd_correct_kl_sum += instability[correct].sum()
+                            swd_correct_cell_count += correct.sum()
+                            swd_incorrect_kl_sum += instability[incorrect].sum()
+                            swd_incorrect_cell_count += incorrect.sum()
+                        if stateful_boundary_readout:
+                            # Stateful policies may deploy a masked/retained
+                            # boundary grid that differs from this call's raw
+                            # argmax. Metrics and trajectory recording must
+                            # consume the actual deployed grid.
+                            preds = dict(preds)
+                            preds["preds"] = drm_grid_tokens
                         inference_steps += 1
                         if trajectory_items is not None:
                             _record_eval_trajectory_step(
@@ -3230,6 +4770,143 @@ def evaluate(
                                 inference_step=inference_steps,
                                 timestep=int(timestep),
                             )
+                    if stateful_boundary_readout:
+                        metrics, preds = _replace_drm_discrete_readout_metrics(
+                            metrics,
+                            preds,
+                            batch,
+                            drm_grid_tokens,
+                        )
+                    if swd_enabled:
+                        metrics["swd_correct_commit_kl_sum"] = swd_correct_kl_sum
+                        metrics["swd_correct_commit_cell_count"] = (
+                            swd_correct_cell_count
+                        )
+                        metrics["swd_incorrect_commit_kl_sum"] = (
+                            swd_incorrect_kl_sum
+                        )
+                        metrics["swd_incorrect_commit_cell_count"] = (
+                            swd_incorrect_cell_count
+                        )
+                    if refinement_enabled:
+                        draft_predictions = preds["preds"].clone()
+                        refinement_score_logits = preds["logits"]
+                        refinement_quality_scores = preds.get(
+                            "prism_quality_logits"
+                        )
+                        if config.eval_drm_refinement_score_pass:
+                            score_carry = base_model.initialize_drm_refinement_carry(
+                                carry,
+                                draft_predictions,
+                                initial_timestep=1,
+                                mask_token_id=drm_mask_token_id,
+                            )
+                            (
+                                _score_carry,
+                                _score_loss,
+                                _score_metrics,
+                                score_predictions,
+                                _score_finish,
+                            ) = drm_model_call(score_carry)
+                            refinement_score_logits = score_predictions["logits"]
+                            refinement_quality_scores = score_predictions.get(
+                                "prism_quality_logits"
+                            )
+                            inference_steps += 1
+                        refinement_mask = _select_drm_refinement_mask(
+                            draft_predictions,
+                            refinement_score_logits,
+                            mask_token_id=drm_mask_token_id,
+                            fraction=(
+                                config.eval_drm_refinement_initial_mask_fraction
+                            ),
+                            mode=refinement_mode,
+                            sampling_temperature=(
+                                config.eval_drm_refinement_sampling_temperature
+                            ),
+                            quality_scores=refinement_quality_scores,
+                        )
+                        drm_grid_tokens = torch.where(
+                            refinement_mask,
+                            torch.full_like(
+                                draft_predictions,
+                                drm_mask_token_id,
+                            ),
+                            draft_predictions,
+                        )
+                        refinement_timesteps = _scale_drm_refinement_timesteps(
+                            drm_timesteps,
+                            fraction=(
+                                config.eval_drm_refinement_initial_mask_fraction
+                            ),
+                            num_train_timesteps=(
+                                base_model.core.masking_scheduler.num_train_timesteps
+                            ),
+                        )
+                        carry = base_model.initialize_drm_refinement_carry(
+                            carry,
+                            drm_grid_tokens,
+                            initial_timestep=refinement_timesteps[0],
+                            mask_token_id=drm_mask_token_id,
+                        )
+                        drm_decoder_state = {}
+                        for timestep in refinement_timesteps:
+                            carry, loss, metrics, preds, all_finish = drm_model_call(carry)
+                            carry, drm_grid_tokens = base_model.update_drm_eval_carry(
+                                carry=carry,
+                                preds=preds,
+                                timestep=timestep,
+                                mask_token_id=drm_mask_token_id,
+                                puzzle_prefix=drm_puzzle_prefix,
+                                self_conditioning_weight=(
+                                    config.eval_drm_self_conditioning_weight
+                                ),
+                                self_conditioning_temperature=(
+                                    config.eval_drm_self_conditioning_temperature
+                                ),
+                                xflow_enabled=config.eval_drm_xflow,
+                                xflow_minimum_step_fraction=(
+                                    config.eval_drm_xflow_minimum_step_fraction
+                                ),
+                                xflow_reedit_margin=(
+                                    config.eval_drm_xflow_reedit_margin
+                                ),
+                                xflow_interpolation=(
+                                    config.eval_drm_xflow_interpolation
+                                ),
+                                current_grid_tokens=drm_grid_tokens,
+                                decoder_state=drm_decoder_state,
+                                return_grid_tokens=True,
+                            )
+                            inference_steps += 1
+                            if trajectory_items is not None:
+                                _record_eval_trajectory_step(
+                                    trajectory_items,
+                                    preds,
+                                    inference_step=inference_steps,
+                                    timestep=int(timestep),
+                                )
+
+                        valid_cells = batch["labels"] != IGNORE_LABEL_ID
+                        final_predictions = preds["preds"]
+                        edited = valid_cells & (
+                            final_predictions != draft_predictions
+                        )
+                        draft_correct = draft_predictions == batch["labels"]
+                        final_correct = final_predictions == batch["labels"]
+                        metrics["refinement_edited_cells"] = edited.sum()
+                        metrics["refinement_corrected_cells"] = (
+                            edited & ~draft_correct & final_correct
+                        ).sum()
+                        metrics["refinement_damaged_cells"] = (
+                            edited & draft_correct & ~final_correct
+                        ).sum()
+                    if scheduled_noise_call_index != scheduled_noise_total_calls:
+                        raise RuntimeError(
+                            "inference weight-noise schedule call count drifted: "
+                            f"expected {scheduled_noise_total_calls}, observed "
+                            f"{scheduled_noise_call_index}"
+                        )
                     if evidence_enabled:
                         loss_head = getattr(
                             train_state.model,
@@ -3294,6 +4971,10 @@ def evaluate(
                             batch_index=processed_batches,
                             batch_item_index=batch_item_index,
                         )
+                        if not query_labels_available:
+                            finalized = _scrub_query_label_trajectory_fields(
+                                finalized
+                            )
                         finalized_trajectories.append(finalized)
 
                     for evaluator in evaluators:
@@ -3329,6 +5010,24 @@ def evaluate(
                         f"views={processed_examples}/{planned_examples}",
                         flush=True,
                     )
+                    if world_size == 1 and config.checkpoint_path is not None:
+                        evaluators_dir = _get_step_evaluators_dir(config, train_state.step)
+                        for evaluator in evaluators:
+                            writer = getattr(evaluator, "write_partial_submission", None)
+                            if writer is None:
+                                continue
+                            snapshot_dir = os.path.join(
+                                evaluators_dir,
+                                evaluator.__class__.__name__,
+                            )
+                            os.makedirs(snapshot_dir, exist_ok=True)
+                            written = writer(snapshot_dir)
+                            if written:
+                                print(
+                                    f"[eval] snapshot {evaluator.__class__.__name__} "
+                                    f"queries={written}",
+                                    flush=True,
+                                )
 
             # concatenate save preds
             save_preds = {k: torch.cat(v, dim=0) for k, v in save_preds.items()}
@@ -3404,6 +5103,15 @@ def evaluate(
                         count = m.pop("count")
                         reduced_metrics[set_name] = {k: v / count for k, v in m.items()}
 
+            if rank == 0 and not query_labels_available:
+                if reduced_metrics:
+                    print(
+                        "[eval] suppressing label-derived metrics for "
+                        "challenge-only query rows",
+                        flush=True,
+                    )
+                reduced_metrics = {}
+
             # Run evaluators
             if rank == 0:
                 print(f"\n[eval] Running {len(evaluators)} evaluator(s) on aggregated outputs...")
@@ -3436,6 +5144,11 @@ def evaluate(
 
                     reduced_metrics.update(metrics)
                     print(f"[eval]   completed {evaluator.__class__.__name__}")
+
+            if rank == 0 and not query_labels_available:
+                # Fail closed even if an evaluator that predates the explicit
+                # query-label contract emits target-derived metrics.
+                reduced_metrics = {}
 
             if rank == 0:
                 print("[eval] All evaluators completed.")

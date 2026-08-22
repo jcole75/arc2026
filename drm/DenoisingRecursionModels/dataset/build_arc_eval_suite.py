@@ -54,8 +54,33 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arc2-challenges", type=Path, required=True)
     parser.add_argument("--arc2-solutions", type=Path, required=True)
+    parser.add_argument(
+        "--arc2-group-name",
+        default="arc2_holdout30",
+        choices=("arc2_holdout30", "arc2_full120"),
+        help=(
+            "Stable task-group prefix used in evaluator metrics. Use "
+            "arc2_full120 for the complete official ARC-AGI-2 evaluation set."
+        ),
+    )
     parser.add_argument("--arc15-challenges", type=Path)
     parser.add_argument("--arc15-solutions", type=Path)
+    parser.add_argument(
+        "--arc15-group-name",
+        default="arc15_hard100",
+        choices=("arc15_hard20", "arc15_hard100"),
+        help="Stable ARC-1.5 task-group prefix used in evaluator metrics.",
+    )
+    parser.add_argument(
+        "--arc15-task-limit",
+        type=_nonnegative_int,
+        default=0,
+        help=(
+            "Deterministically retain the first N ARC-1.5 task IDs in the "
+            "checksummed source order; zero retains the complete supplied source. This is a "
+            "label-independent way to construct a fixed inexpensive dev set."
+        ),
+    )
     parser.add_argument(
         "--arc2-only",
         action="store_true",
@@ -73,11 +98,29 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "online-support-only checkpoint evaluation."
         ),
     )
+    parser.add_argument(
+        "--color-permutation-mode",
+        choices=("black_fixed_random", "full_palette_balanced"),
+        default="black_fixed_random",
+        help=(
+            "Color-view schedule. full_palette_balanced permutes black and "
+            "cycles all ten colors so complete ten-view blocks have exactly "
+            "10%% destination-token exposure per source color."
+        ),
+    )
     return parser.parse_args(argv)
 
 
 def main() -> int:
     args = _parse_args()
+    if not args.arc2_only and (
+        (args.arc15_group_name == "arc15_hard20" and args.arc15_task_limit != 20)
+        or (args.arc15_group_name == "arc15_hard100" and args.arc15_task_limit != 0)
+    ):
+        raise ValueError(
+            "ARC-1.5 metric group and deterministic task limit must agree: "
+            "hard20 requires 20 and hard100 requires the complete source"
+        )
     if not args.arc2_only and (
         args.arc15_challenges is None or args.arc15_solutions is None
     ):
@@ -98,21 +141,34 @@ def main() -> int:
         )
     arc2_challenges = _read_json(source_paths["arc2_challenges"])
     arc2_solutions = _read_json(source_paths["arc2_solutions"])
-    _validate_pair(arc2_challenges, arc2_solutions, "arc2_holdout30")
+    arc2_group_name = args.arc2_group_name
+    _validate_pair(arc2_challenges, arc2_solutions, arc2_group_name)
     arc15_challenges: dict[str, Any] = {}
     arc15_solutions: dict[str, Any] = {}
     if not args.arc2_only:
         arc15_challenges = _read_json(source_paths["arc15_challenges"])
         arc15_solutions = _read_json(source_paths["arc15_solutions"])
-        _validate_pair(arc15_challenges, arc15_solutions, "arc15_hard100")
+        _validate_pair(arc15_challenges, arc15_solutions, args.arc15_group_name)
+        if args.arc15_task_limit:
+            selected_ids = list(arc15_challenges)[: args.arc15_task_limit]
+            if len(selected_ids) != args.arc15_task_limit:
+                raise ValueError(
+                    "ARC-1.5 task limit exceeds the number of supplied tasks"
+                )
+            arc15_challenges = {
+                task_id: arc15_challenges[task_id] for task_id in selected_ids
+            }
+            arc15_solutions = {
+                task_id: arc15_solutions[task_id] for task_id in selected_ids
+            }
 
     combined_challenges = {
-        **_prefix_tasks(arc2_challenges, "arc2_holdout30"),
-        **_prefix_tasks(arc15_challenges, "arc15_hard100"),
+        **_prefix_tasks(arc2_challenges, arc2_group_name),
+        **_prefix_tasks(arc15_challenges, args.arc15_group_name),
     }
     combined_solutions = {
-        **_prefix_tasks(arc2_solutions, "arc2_holdout30"),
-        **_prefix_tasks(arc15_solutions, "arc15_hard100"),
+        **_prefix_tasks(arc2_solutions, arc2_group_name),
+        **_prefix_tasks(arc15_solutions, args.arc15_group_name),
     }
 
     output_dir = args.output_dir.resolve()
@@ -132,18 +188,20 @@ def main() -> int:
             test_set_name="evaluation",
             seed=args.seed,
             num_aug=args.num_aug,
+            augmentation_rng_mode="per_puzzle_v1",
+            color_permutation_mode=args.color_permutation_mode,
         )
     )
 
     task_groups = {
-        "arc2_holdout30": {
+        arc2_group_name: {
             "tasks": len(arc2_challenges),
             "support_pairs": sum(len(task["train"]) for task in arc2_challenges.values()),
             "query_outputs": sum(len(task["test"]) for task in arc2_challenges.values()),
         },
     }
     if not args.arc2_only:
-        task_groups["arc15_hard100"] = {
+        task_groups[args.arc15_group_name] = {
             "tasks": len(arc15_challenges),
             "support_pairs": sum(len(task["train"]) for task in arc15_challenges.values()),
             "query_outputs": sum(len(task["test"]) for task in arc15_challenges.values()),
@@ -157,6 +215,19 @@ def main() -> int:
         ),
         "seed": args.seed,
         "num_aug": args.num_aug,
+        "augmentation_rng_mode": "per_puzzle_v1",
+        "color_permutation_mode": args.color_permutation_mode,
+        "arc2_group_name": arc2_group_name,
+        "arc15_group_name": None if args.arc2_only else args.arc15_group_name,
+        "arc15_selection": (
+            None
+            if args.arc2_only
+            else {
+                "rule": "checksummed_source_order_prefix",
+                "task_limit": args.arc15_task_limit,
+                "selected_task_ids": list(arc15_challenges),
+            }
+        ),
         "task_groups": task_groups,
         "sources": {
             name: {"path": str(path), "sha256": _sha256(path)}

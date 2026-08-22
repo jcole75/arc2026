@@ -109,16 +109,94 @@ class RecursiveReasoningConfig(BaseModel):
     no_ACT_continue: bool = True
     diffusion_num_training_steps: int = 1000
     diffusion_num_inference_steps: int = 20
+    # Reverse-process timestep allocation.  Two preserves the historical
+    # quadratic schedule exactly; support-only frontiers may screen alternatives.
+    diffusion_inference_timestep_skew_exponent: float = 2.0
     diffusion_schedule: str = 'linear'
     diffusion_noise_type: str = 'uniform'
+    # Training-only distribution over the forward diffusion clock.  The
+    # historical objective is exactly [0, 1].  Restricting this interval lets
+    # TTT/pretraining test signal-rich mask-time sampling without changing the
+    # reverse process used at inference.
+    diffusion_training_timestep_min_fraction: float = 0.0
+    diffusion_training_timestep_max_fraction: float = 1.0
+    # SCDD-inspired training-only visible-token corruption.  Zero preserves
+    # the historical absorbing-MASK objective exactly.  Positive values add a
+    # symmetric mid-timestep uniform non-MASK transition; the deployed reverse
+    # process remains DRM and is therefore not a faithful SCDD sampler.
+    diffusion_uniform_transition_peak: float = 0.0
     diffusion_inference_confidence_masking: bool = False
+    # MDPO-style Running Confidence Remasking (RCR). Unlike the historical
+    # confidence scheduler, this keeps the token and confidence recorded when
+    # a cell was last filled, then globally revokes the lowest-confidence
+    # committed cells as the mask budget shrinks.
+    diffusion_inference_running_confidence_remasking: bool = False
+    # DUEL-compatible deterministic monotonic control. Unlike historical
+    # confidence remasking, committed tokens are immutable. ``none`` preserves
+    # the deployed decoder; alternatives rank still-masked cells only.
+    diffusion_inference_monotonic_rule: str = "none"
+    # Training-free D4-equivariant spatial-frontier control. Confidence seeds
+    # predicted connected components, then commits only through expanding
+    # Chebyshev neighbourhoods at the historical fixed cardinality.
+    diffusion_inference_spatial_frontier: bool = False
+    # Stability-Weighted Decoding (SWD): rank current clean-token predictions
+    # by confidence times exp(-lambda * KL(previous || current)). This is a
+    # separate, stateful, training-free policy rather than an RCR modifier.
+    diffusion_inference_stability_weighted_decoding: bool = False
+    diffusion_inference_stability_penalty: float = 5.0
+    # Experimental SLIM-RL-style monotonic decoder. It is intentionally
+    # separate from the historical fixed-cardinality confidence remasking.
+    diffusion_inference_tau_budget: bool = False
+    diffusion_inference_tau_threshold: float = 0.9
+    diffusion_inference_tau_budget_multiplier: float = 1.0
+    diffusion_inference_tau_progress_floor: bool = False
+    # BACD adapts its confidence threshold from the confidence recorded at
+    # earlier monotonic commits, bounded by the published 0.6/0.9 defaults.
+    diffusion_inference_bacd: bool = False
+    diffusion_inference_bacd_lower_threshold: float = 0.6
+    diffusion_inference_bacd_upper_threshold: float = 0.9
+    # DiffusionGemma-style categorical sampler: sample clean tokens under a
+    # linear temperature schedule and retain the lowest-entropy prefix whose
+    # cumulative entropy fits this budget, renoising the other positions.
+    diffusion_inference_entropy_budget: bool = False
+    diffusion_inference_entropy_budget_value: float = 0.1
+    diffusion_inference_entropy_temperature_start: float = 0.8
+    diffusion_inference_entropy_temperature_end: float = 0.4
+    # IDDM-inspired stay/prior/flip transition. Lambda=1 is the fully
+    # forgetting random-remasking endpoint for a linear absorbing-MASK
+    # schedule; lower values retain more of the current discrete state.
+    diffusion_inference_iddm: bool = False
+    diffusion_inference_iddm_lambda: float = 1.0
+    # TAPS perturbs the encoded task prefix only during the early reverse
+    # process, then restores the exact clean prefix for final refinement.
+    diffusion_inference_time_annealed_perturbation: bool = False
+    diffusion_inference_taps_maximum_scale: float = 0.2
+    diffusion_inference_taps_mixing_coefficient: float = 0.9
+    diffusion_inference_taps_start_remaining_fraction: float = 0.9
+    diffusion_inference_taps_end_remaining_fraction: float = 0.3
+    diffusion_inference_taps_schedule: str = "cosine"
 
     state_perturbation: bool = False
     # DRM-style: reinitialize recurrence state from diffusion/inference every step.
     discrete_diffusion_init: bool = False
     noise_scaling: str = 'latents'
     support_context: bool = False
+    support_encoder_type: str = "conv"
     support_encoder_channels: int = 64
+    support_codet5_model_path: str = "/kaggle/input/codet5_small"
+    support_codet5_source: str = "jcole75/codet5-small"
+    support_codet5_max_length: int = 3200
+    support_codet5_prompt_format: str = "legacy"
+    support_codet5_freeze: bool = True
+    support_codet5_dtype: str = "bfloat16"
+    support_codet5_zero_init_output: bool = False
+    support_codet5_pooling: str = "auto"
+    support_codet5_encoder_microbatch_size: int = 0
+    support_codet5_sort_by_length: bool = False
+    support_codet5_encoder_layer_limit: int = 0
+    support_codet5_encoder_layer_indices: tuple[int, ...] = ()
+    support_codet5_attention_backend: str = "eager"
+    support_codet5_projection_autocast: bool = False
     # The historical ARC objective ignores padded canvas cells and gives EOS
     # the same weight as colors. These knobs allow checkpoint-compatible
     # continuation experiments that explicitly stabilize output boundaries.
@@ -265,9 +343,26 @@ class RecursiveReasoningConfig(BaseModel):
     # across every tied recurrence. Evaluation always clears the perturbation.
     training_recurrent_weight_noise_relative_std: float = 0.0
     training_recurrent_weight_noise_seed: int = 0
+    # Subtract this checkpoint/global-step offset before applying the warmup
+    # and annealing schedule. This lets a resumed continuation receive the
+    # same local perturbation schedule as a fresh run without changing the
+    # historical zero-offset behavior.
+    training_recurrent_weight_noise_schedule_offset_step: int = 0
     training_recurrent_weight_noise_warmup_steps: int = 0
     training_recurrent_weight_noise_anneal_start_step: int = 0
     training_recurrent_weight_noise_anneal_end_step: int = 0
+    # A positive value restricts coherent weight noise to the first N THINK
+    # calls of each refinement window.  The remaining THINK calls and the
+    # terminal WRITE call are clean.  Zero preserves the historical behavior
+    # (the same coherent draw is active for every recurrent call).
+    training_recurrent_weight_noise_noisy_think_cycles: int = 0
+    # Optional focal modulation of the primary token objective.  The clock is
+    # optimizer-step based and therefore exact-resume safe.  A zero gamma
+    # preserves the historical loss bit-for-bit; start_step=0 enables focal
+    # loss from the first optimizer update.
+    focal_loss_gamma: float = 0.0
+    focal_loss_start_step: int = 0
+    focal_loss_ramp_steps: int = 0
     # Adversarial--Assistant Recurrence (AAR): a bounded, train-only
     # gradient-reversed scratchpad perturbation and/or an inference-retained
     # zero-start low-rank repair residual. The shared dense transformer keeps
@@ -293,9 +388,22 @@ class RecursiveReasoningConfig(BaseModel):
     input_denoising_feedback: bool = False
     input_denoising_clean_probability: float = 0.50
     input_denoising_mask_rates: tuple[float, ...] = (0.10, 0.25)
+    # Keep the auxiliary/corruption fixed through ``start_fraction``, linearly
+    # anneal both to zero by ``end_fraction``, then consolidate on the exact
+    # clean-input ordinary objective.  Start=end=1 preserves fixed behavior.
+    input_denoising_anneal_start_fraction: float = 1.0
+    input_denoising_anneal_end_fraction: float = 1.0
     input_denoising_channels: int = 64
     input_denoising_blocks: int = 2
     input_denoising_feedback_rank: int = 64
+    # LIFT-inspired cell selection for diffusion fine-tuning. ``none`` is the
+    # historical dense target loss. ``random_matched`` provides an equal-
+    # sparsity control; ``lift2`` and ``lift3`` rank target cells by stopped-
+    # gradient gold confidence as a function of the sampled diffusion clock.
+    # This is intentionally not called exact LIFT because DRM does not create
+    # the paper's separate t+rho confidence view before its gradient pass.
+    learnability_loss_mode: str = "none"
+    learnability_vanilla_coefficient: float = 3.0
     # Support-context consistency: corrupt demonstration cells, keep at least
     # one clean pair, and pull the noisy task vector toward a stopped-gradient
     # clean encoding.  Weight 0 disables support corruption entirely.
@@ -514,6 +622,11 @@ def _training_weight_noise_scale(
     base = float(config.training_recurrent_weight_noise_relative_std)
     if base == 0:
         return 0.0
+    train_step -= int(
+        getattr(config, "training_recurrent_weight_noise_schedule_offset_step", 0)
+    )
+    if train_step < 0:
+        return 0.0
     warmup = int(config.training_recurrent_weight_noise_warmup_steps)
     if warmup > 0 and train_step < warmup:
         return base * max(train_step, 0) / warmup
@@ -525,6 +638,79 @@ def _training_weight_noise_scale(
         progress = (train_step - start) / (end - start)
         return base * 0.5 * (1.0 + math.cos(math.pi * progress))
     return base
+
+
+def _cycle_weight_noise_scale(
+    base_scale: float,
+    *,
+    think_step: int,
+    write_mode: bool,
+    noisy_think_cycles: int,
+) -> float:
+    """Restrict a coherent draw to early THINK calls when requested."""
+    if noisy_think_cycles <= 0:
+        return base_scale
+    if write_mode or think_step >= noisy_think_cycles:
+        return 0.0
+    return base_scale
+
+
+def _explicit_recurrent_weight_noise_controls(
+    batch: Dict[str, torch.Tensor],
+    *,
+    batch_size: int,
+) -> tuple[float, int, str] | None:
+    """Read one coherent, caller-owned parameter-noise draw from a batch.
+
+    Unlike the pretraining schedule, these controls are valid in evaluation
+    mode as well as training mode.  This lets a rollout collector enable one
+    episode-consistent noisy policy and then omit the controls during clean
+    learner replay.  All controls are deliberately batch-coherent: allowing
+    row-wise seeds here would silently mix weights inside one matrix multiply.
+    """
+
+    relative_key = "coherent_recurrent_weight_noise_relative_std"
+    seed_key = "coherent_recurrent_weight_noise_seed"
+    scope_key = "coherent_recurrent_weight_noise_scope"
+    relative_values = batch.get(relative_key)
+    seed_values = batch.get(seed_key)
+    if (relative_values is None) != (seed_values is None):
+        raise ValueError(
+            "coherent recurrent-weight noise requires both relative-std and seed controls"
+        )
+    if relative_values is None or seed_values is None:
+        return None
+    if relative_values.shape != (batch_size,) or seed_values.shape != (batch_size,):
+        raise ValueError(
+            "coherent recurrent-weight noise controls must have shape (batch_size,)"
+        )
+    relative_std = float(relative_values[0].item())
+    seed = int(seed_values[0].item())
+    if bool((relative_values != relative_std).any().item()) or bool(
+        (seed_values != seed).any().item()
+    ):
+        raise ValueError("coherent recurrent-weight noise controls must be batch coherent")
+    if not math.isfinite(relative_std) or relative_std < 0:
+        raise ValueError(
+            "coherent recurrent-weight noise relative std must be finite and nonnegative"
+        )
+    if seed < 0:
+        raise ValueError("coherent recurrent-weight noise seed must be nonnegative")
+    scope_values = batch.get(scope_key)
+    scope_code = 0
+    if scope_values is not None:
+        if scope_values.shape != (batch_size,):
+            raise ValueError(
+                "coherent recurrent-weight noise scope must have shape (batch_size,)"
+            )
+        scope_code = int(scope_values[0].item())
+        if bool((scope_values != scope_code).any().item()):
+            raise ValueError(
+                "coherent recurrent-weight noise scope must be batch coherent"
+            )
+    if scope_code not in {0, 1}:
+        raise ValueError("coherent recurrent-weight noise scope must be 0 (all) or 1 (mlp)")
+    return relative_std, seed, "all" if scope_code == 0 else "mlp"
 
 
 class RecurrentBlock(nn.Module):
@@ -615,15 +801,19 @@ class RecurrentBlock(nn.Module):
         *,
         relative_std: float,
         seed: int,
+        scope: str = "all",
     ) -> None:
         """Configure coherent noise on recurrent attention/MLP matrices."""
+        if scope not in {"all", "mlp"}:
+            raise ValueError("training weight-noise scope must be 'all' or 'mlp'")
         modulus = (1 << 63) - 1
         linear_index = 0
-        for module in self.modules():
+        for name, module in self.named_modules():
             if not isinstance(module, CastedLinear):
                 continue
+            selected = scope == "all" or ".mlp." in f".{name}."
             module.set_training_weight_noise(
-                relative_std=relative_std,
+                relative_std=relative_std if selected else 0.0,
                 seed=(seed + 0x9E3779B1 * linear_index) % modulus,
             )
             linear_index += 1
@@ -1419,9 +1609,13 @@ class RecursiveReasoningCore(nn.Module):
                 "training_recurrent_weight_noise_seed must be nonnegative"
             )
         for name in (
+            "training_recurrent_weight_noise_schedule_offset_step",
             "training_recurrent_weight_noise_warmup_steps",
             "training_recurrent_weight_noise_anneal_start_step",
             "training_recurrent_weight_noise_anneal_end_step",
+            "training_recurrent_weight_noise_noisy_think_cycles",
+            "focal_loss_start_step",
+            "focal_loss_ramp_steps",
         ):
             if getattr(self.config, name) < 0:
                 raise ValueError(f"{name} must be nonnegative")
@@ -1433,6 +1627,8 @@ class RecursiveReasoningCore(nn.Module):
             raise ValueError(
                 "weight-noise anneal end must exceed its start"
             )
+        if not math.isfinite(self.config.focal_loss_gamma) or self.config.focal_loss_gamma < 0:
+            raise ValueError("focal_loss_gamma must be finite and nonnegative")
         if self.config.adversarial_assistant_mode not in {
             "none",
             "assistant_only",
@@ -1486,6 +1682,36 @@ class RecursiveReasoningCore(nn.Module):
             if not 0.0 <= self.config.input_denoising_clean_probability <= 1.0:
                 raise ValueError(
                     "input_denoising_clean_probability must be in [0, 1]"
+                )
+            if not (
+                math.isfinite(
+                    self.config.input_denoising_anneal_start_fraction
+                )
+                and 0.0
+                <= self.config.input_denoising_anneal_start_fraction
+                <= 1.0
+            ):
+                raise ValueError(
+                    "input_denoising_anneal_start_fraction must be finite "
+                    "and in [0, 1]"
+                )
+            if not (
+                math.isfinite(self.config.input_denoising_anneal_end_fraction)
+                and 0.0
+                <= self.config.input_denoising_anneal_end_fraction
+                <= 1.0
+            ):
+                raise ValueError(
+                    "input_denoising_anneal_end_fraction must be finite "
+                    "and in [0, 1]"
+                )
+            if (
+                self.config.input_denoising_anneal_start_fraction
+                > self.config.input_denoising_anneal_end_fraction
+            ):
+                raise ValueError(
+                    "input_denoising_anneal_start_fraction must not exceed "
+                    "input_denoising_anneal_end_fraction"
                 )
             if not self.config.input_denoising_mask_rates:
                 raise ValueError(
@@ -1837,8 +2063,145 @@ class RecursiveReasoningCore(nn.Module):
             num_inference_timesteps=self.config.diffusion_num_inference_steps,
             schedule=config.diffusion_schedule,
             noise_type=config.diffusion_noise_type,
-            confidence_masking=self.config.diffusion_inference_confidence_masking
+            confidence_masking=self.config.diffusion_inference_confidence_masking,
+            inference_skew_exponent=(
+                self.config.diffusion_inference_timestep_skew_exponent
+            ),
         )
+        training_timestep_min = (
+            self.config.diffusion_training_timestep_min_fraction
+        )
+        training_timestep_max = (
+            self.config.diffusion_training_timestep_max_fraction
+        )
+        if not (
+            math.isfinite(training_timestep_min)
+            and math.isfinite(training_timestep_max)
+            and 0.0 <= training_timestep_min < training_timestep_max <= 1.0
+        ):
+            raise ValueError(
+                "diffusion training timestep fractions must satisfy "
+                "0 <= min < max <= 1"
+            )
+        if (
+            not math.isfinite(self.config.diffusion_uniform_transition_peak)
+            or not 0.0 <= self.config.diffusion_uniform_transition_peak <= 0.2
+        ):
+            raise ValueError(
+                "diffusion_uniform_transition_peak must be in [0, 0.2]"
+            )
+        if not 0.0 < self.config.diffusion_inference_tau_threshold < 1.0:
+            raise ValueError(
+                "diffusion_inference_tau_threshold must be strictly between zero and one"
+            )
+        if self.config.diffusion_inference_tau_budget_multiplier < 1.0:
+            raise ValueError(
+                "diffusion_inference_tau_budget_multiplier must be at least one"
+            )
+        if not (
+            0.0
+            < self.config.diffusion_inference_bacd_lower_threshold
+            <= self.config.diffusion_inference_bacd_upper_threshold
+            < 1.0
+        ):
+            raise ValueError(
+                "BACD thresholds must satisfy 0 < lower <= upper < 1"
+            )
+        if (
+            not math.isfinite(self.config.diffusion_inference_entropy_budget_value)
+            or self.config.diffusion_inference_entropy_budget_value <= 0
+        ):
+            raise ValueError(
+                "diffusion_inference_entropy_budget_value must be positive"
+            )
+        if (
+            not math.isfinite(
+                self.config.diffusion_inference_entropy_temperature_start
+            )
+            or self.config.diffusion_inference_entropy_temperature_start <= 0
+        ):
+            raise ValueError(
+                "diffusion_inference_entropy_temperature_start must be positive"
+            )
+        if (
+            not math.isfinite(
+                self.config.diffusion_inference_entropy_temperature_end
+            )
+            or self.config.diffusion_inference_entropy_temperature_end <= 0
+        ):
+            raise ValueError(
+                "diffusion_inference_entropy_temperature_end must be positive"
+            )
+        if (
+            not math.isfinite(self.config.diffusion_inference_iddm_lambda)
+            or not 0.0 <= self.config.diffusion_inference_iddm_lambda <= 1.0
+        ):
+            raise ValueError("diffusion_inference_iddm_lambda must be in [0, 1]")
+        if (
+            not math.isfinite(self.config.diffusion_inference_taps_maximum_scale)
+            or self.config.diffusion_inference_taps_maximum_scale < 0
+        ):
+            raise ValueError("diffusion_inference_taps_maximum_scale must be nonnegative")
+        if (
+            not math.isfinite(
+                self.config.diffusion_inference_taps_mixing_coefficient
+            )
+            or not 0
+            <= self.config.diffusion_inference_taps_mixing_coefficient
+            <= 1
+        ):
+            raise ValueError(
+                "diffusion_inference_taps_mixing_coefficient must be in [0, 1]"
+            )
+        if not (
+            0
+            <= self.config.diffusion_inference_taps_end_remaining_fraction
+            < self.config.diffusion_inference_taps_start_remaining_fraction
+            <= 1
+        ):
+            raise ValueError(
+                "TAPS remaining-fraction window must satisfy 0 <= end < start <= 1"
+            )
+        if self.config.diffusion_inference_taps_schedule not in {
+            "linear",
+            "cosine",
+        }:
+            raise ValueError("diffusion_inference_taps_schedule must be linear or cosine")
+        if (
+            not math.isfinite(self.config.diffusion_inference_stability_penalty)
+            or self.config.diffusion_inference_stability_penalty < 0
+        ):
+            raise ValueError(
+                "diffusion_inference_stability_penalty must be finite and nonnegative"
+            )
+        if self.config.diffusion_inference_monotonic_rule not in {
+            "none",
+            "confidence",
+            "margin",
+        }:
+            raise ValueError(
+                "diffusion_inference_monotonic_rule must be none, confidence, or margin"
+            )
+        enabled_schedulers = sum(
+            bool(enabled)
+            for enabled in (
+                self.config.diffusion_inference_tau_budget,
+                self.config.diffusion_inference_bacd,
+                self.config.diffusion_inference_entropy_budget,
+                self.config.diffusion_inference_confidence_masking,
+                self.config.diffusion_inference_running_confidence_remasking,
+                self.config.diffusion_inference_monotonic_rule != "none",
+                self.config.diffusion_inference_spatial_frontier,
+                self.config.diffusion_inference_stability_weighted_decoding,
+                self.config.diffusion_inference_iddm,
+            )
+        )
+        if enabled_schedulers > 1:
+            raise ValueError(
+                "tau-budget, BACD, entropy-budget, IDDM, historical confidence "
+                "remasking, running-confidence remasking, monotonic unmasking, "
+                "spatial-frontier, and SWD are mutually exclusive"
+            )
 
         self.forward_dtype = getattr(torch, self.config.forward_dtype)
         self.embed_scale = math.sqrt(self.config.hidden_size)
@@ -1882,14 +2245,82 @@ class RecursiveReasoningCore(nn.Module):
         if self.config.support_context:
             if self.config.puzzle_emb_ndim != 0:
                 raise ValueError("support_context requires puzzle_emb_ndim=0")
-            self.support_encoder = SupportSetEncoder(
-                vocab_size=self.config.vocab_size,
-                hidden_size=self.config.hidden_size,
-                channels=self.config.support_encoder_channels,
-                diffmap=self.config.support_diffmap,
-                pooling=self.config.support_pooling,
-            )
-            self.support_encoder.mask_token_id = self.config.mask_token_id
+            if self.config.support_encoder_type in {"conv", "conv_codet5"}:
+                self.support_encoder = SupportSetEncoder(
+                    vocab_size=self.config.vocab_size,
+                    hidden_size=self.config.hidden_size,
+                    channels=self.config.support_encoder_channels,
+                    diffmap=self.config.support_diffmap,
+                    pooling=self.config.support_pooling,
+                )
+                self.support_encoder.mask_token_id = self.config.mask_token_id
+            elif self.config.support_encoder_type == "codet5":
+                from models.codet5_support import CodeT5SupportEncoder
+
+                if self.config.support_diffmap:
+                    raise ValueError("CodeT5 support encoder does not use support_diffmap")
+                if self.config.input_denoising_context_consistency_weight > 0:
+                    raise ValueError(
+                        "CodeT5 support encoder does not yet support the "
+                        "grid-context consistency auxiliary"
+                    )
+                self.support_encoder = CodeT5SupportEncoder(
+                    model_path=self.config.support_codet5_model_path,
+                    hidden_size=self.config.hidden_size,
+                    freeze=self.config.support_codet5_freeze,
+                    encoder_dtype=self.config.support_codet5_dtype,
+                    zero_init_output=self.config.support_codet5_zero_init_output,
+                    pooling=self.config.support_codet5_pooling,
+                    encoder_microbatch_size=(
+                        self.config.support_codet5_encoder_microbatch_size
+                    ),
+                    sort_by_length=self.config.support_codet5_sort_by_length,
+                    encoder_layer_limit=(
+                        self.config.support_codet5_encoder_layer_limit
+                    ),
+                    encoder_layer_indices=(
+                        self.config.support_codet5_encoder_layer_indices
+                    ),
+                    attention_backend=self.config.support_codet5_attention_backend,
+                    projection_autocast=(
+                        self.config.support_codet5_projection_autocast
+                    ),
+                )
+            else:
+                raise ValueError(
+                    "support_encoder_type must be 'conv', 'codet5', or "
+                    "'conv_codet5'"
+                )
+            if self.config.support_encoder_type == "conv_codet5":
+                from models.codet5_support import CodeT5SupportEncoder
+
+                if self.config.input_denoising_context_consistency_weight > 0:
+                    raise ValueError(
+                        "CodeT5 residual conditioning does not yet support the "
+                        "grid-context consistency auxiliary"
+                    )
+                self.support_codet5_encoder = CodeT5SupportEncoder(
+                    model_path=self.config.support_codet5_model_path,
+                    hidden_size=self.config.hidden_size,
+                    freeze=self.config.support_codet5_freeze,
+                    encoder_dtype=self.config.support_codet5_dtype,
+                    zero_init_output=self.config.support_codet5_zero_init_output,
+                    pooling=self.config.support_codet5_pooling,
+                    encoder_microbatch_size=(
+                        self.config.support_codet5_encoder_microbatch_size
+                    ),
+                    sort_by_length=self.config.support_codet5_sort_by_length,
+                    encoder_layer_limit=(
+                        self.config.support_codet5_encoder_layer_limit
+                    ),
+                    encoder_layer_indices=(
+                        self.config.support_codet5_encoder_layer_indices
+                    ),
+                    attention_backend=self.config.support_codet5_attention_backend,
+                    projection_autocast=(
+                        self.config.support_codet5_projection_autocast
+                    ),
+                )
             if self.config.support_prefix_memory:
                 self.support_prefix_memory = SupportPrefixMemory(
                     hidden_size=self.config.hidden_size,
@@ -2746,12 +3177,26 @@ class RecursiveReasoningCore(nn.Module):
         if self.config.support_context:
             # Training may replace support_* with mildly corrupted demos while
             # clean_support_* holds the teacher view for context consistency.
-            task_vector = self.support_encoder(
-                batch["support_inputs"],
-                batch["support_labels"],
-                batch["support_mask"],
-                query_inputs=batch["inputs"],
-            ).to(self.forward_dtype)
+            if self.config.support_encoder_type == "codet5":
+                task_vector = self.support_encoder(
+                    batch["support_text_input_ids"],
+                    batch["support_text_attention_mask"],
+                    batch["support_mask"].to(torch.bool).any(dim=1),
+                ).to(self.forward_dtype)
+            else:
+                task_vector = self.support_encoder(
+                    batch["support_inputs"],
+                    batch["support_labels"],
+                    batch["support_mask"],
+                    query_inputs=batch["inputs"],
+                ).to(self.forward_dtype)
+                if self.config.support_encoder_type == "conv_codet5":
+                    codet5_vector = self.support_codet5_encoder(
+                        batch["support_text_input_ids"],
+                        batch["support_text_attention_mask"],
+                        batch["support_mask"].to(torch.bool).any(dim=1),
+                    ).to(self.forward_dtype)
+                    task_vector = task_vector + codet5_vector
         elif self.config.puzzle_emb_ndim > 0:
             task_vector = self.puzzle_emb(batch["puzzle_identifiers"])
             pad_count = self.puzzle_emb_len * self.config.hidden_size - task_vector.shape[-1]
@@ -2877,15 +3322,109 @@ class RecursiveReasoningCore(nn.Module):
         safe_labels = batch["labels"].clone()
 
         safe_labels[safe_labels == IGNORE_LABEL_ID] = 0
-        noise = self.masking_scheduler.get_noise(safe_labels, device)
+        if "drm_training_initial_tokens" in batch:
+            initial_tokens = batch["drm_training_initial_tokens"]
+            timesteps = batch.get("drm_training_initial_timesteps")
+            mask = batch.get("drm_training_initial_mask")
+            if initial_tokens.shape != safe_labels.shape:
+                raise ValueError(
+                    "DRM training initial tokens must match label shape"
+                )
+            if timesteps is None or timesteps.shape != (batch_size,):
+                raise ValueError(
+                    "DRM training initial timesteps must match batch size"
+                )
+            if mask is None or mask.shape != safe_labels.shape:
+                raise ValueError("DRM training initial mask must match labels")
+            if mask.dtype != torch.bool:
+                raise ValueError("DRM training initial mask must be boolean")
+            if (timesteps < 0).any() or (
+                timesteps >= self.masking_scheduler.num_train_timesteps
+            ).any():
+                raise ValueError("DRM training initial timestep is out of range")
+            safe_labels = initial_tokens.to(device=device, dtype=torch.long)
+            if (safe_labels < 0).any() or (
+                safe_labels >= self.config.vocab_size
+            ).any():
+                raise ValueError("DRM training initial token is out of vocabulary")
+        else:
+            noise = self.masking_scheduler.get_noise(safe_labels, device)
 
-        timesteps = torch.randint(
-            0, self.masking_scheduler.num_train_timesteps, (batch_size,), device=device
-        ).long()
-        mask_ratios = self.masking_scheduler.get_mask_ratios(timesteps).unsqueeze(-1)
-        mask = noise < mask_ratios
+            timestep_count = self.masking_scheduler.num_train_timesteps
+            timestep_low = math.ceil(
+                self.config.diffusion_training_timestep_min_fraction
+                * timestep_count
+            )
+            timestep_high = math.ceil(
+                self.config.diffusion_training_timestep_max_fraction
+                * timestep_count
+            )
+            timesteps = torch.randint(
+                timestep_low,
+                timestep_high,
+                (batch_size,),
+                device=device,
+            ).long()
+            mask_ratios = self.masking_scheduler.get_mask_ratios(
+                timesteps
+            ).unsqueeze(-1)
+            mask = noise < mask_ratios
+            uniform_peak = self.config.diffusion_uniform_transition_peak
+            if uniform_peak > 0:
+                time_fraction = timesteps.to(torch.float32) / max(
+                    self.masking_scheduler.num_train_timesteps - 1,
+                    1,
+                )
+                uniform_ratios = (
+                    uniform_peak
+                    * 4.0
+                    * time_fraction
+                    * (1.0 - time_fraction)
+                ).unsqueeze(-1)
+                if bool((mask_ratios + uniform_ratios > 1.0 + 1e-6).any()):
+                    raise ValueError(
+                        "MASK plus uniform transition probability exceeds one"
+                    )
+                uniform_transition = (~mask) & (
+                    noise < mask_ratios + uniform_ratios
+                )
+                random_tokens = torch.randint(
+                    0,
+                    self.config.vocab_size - 1,
+                    safe_labels.shape,
+                    device=device,
+                    dtype=torch.long,
+                )
+                clean_before_noise = safe_labels
+                safe_labels = torch.where(
+                    uniform_transition,
+                    random_tokens,
+                    safe_labels,
+                )
+                valid = batch["labels"] != IGNORE_LABEL_ID
+                batch["diffusion_uniform_transition_fraction"] = (
+                    uniform_transition & valid
+                ).to(torch.float32).mean(dim=-1)
+                batch["diffusion_uniform_transition_changed_fraction"] = (
+                    uniform_transition
+                    & valid
+                    & (safe_labels != clean_before_noise)
+                ).to(torch.float32).mean(dim=-1)
+            safe_labels = torch.where(
+                mask,
+                self.config.mask_token_id,
+                safe_labels,
+            )
 
-        safe_labels = torch.where(mask, self.config.mask_token_id, safe_labels)
+        timestep_count = self.masking_scheduler.num_train_timesteps
+        batch["diffusion_training_timestep_fraction"] = (
+            timesteps.detach().to(torch.float32) / timestep_count
+        )
+        batch["diffusion_training_mask_ratio"] = (
+            self.masking_scheduler.get_mask_ratios(timesteps)
+            .detach()
+            .to(torch.float32)
+        )
 
         total_embedding = self._embed_labels(safe_labels, task_prefix)
 
@@ -3018,6 +3557,7 @@ class RecursiveReasoningCore(nn.Module):
         batch: Dict[str, torch.Tensor],
         task_prefix: torch.Tensor | None,
         state_noise_scheduler=None,
+        bypass_training_only_input_denoising: bool = False,
     ) -> tuple[
         RecurrentState,
         torch.Tensor,
@@ -3064,6 +3604,8 @@ class RecursiveReasoningCore(nn.Module):
         observed_innovation_diagnostics: list[dict[str, torch.Tensor]] = []
         observed_innovation_optimization: list[torch.Tensor] = []
         input_denoising_bundle: dict[str, torch.Tensor] | None = None
+        if not isinstance(bypass_training_only_input_denoising, bool):
+            raise TypeError("input-denoising replay bypass must be boolean")
         effective_prefix_tokens = (
             input_embeddings.shape[1] - batch["inputs"].shape[1]
         )
@@ -3072,7 +3614,11 @@ class RecursiveReasoningCore(nn.Module):
         # CJ-DRM-lite: reconstruct masked query inputs before the target
         # recurrence so any optional feedback residual can be clamped into the
         # input injection.  The adapter never reads labels or decode_latent.
-        if hasattr(self, "input_denoiser") and self.training:
+        if (
+            hasattr(self, "input_denoiser")
+            and self.training
+            and not bypass_training_only_input_denoising
+        ):
             required = (
                 "clean_inputs",
                 "input_corruption_mask",
@@ -3100,25 +3646,60 @@ class RecursiveReasoningCore(nn.Module):
                 task_vector=denoise_task_vector,
                 timesteps=batch["input_timesteps"],
             )
+            input_denoising_scale = batch.get("input_denoising_aux_scale")
+            if input_denoising_scale is None:
+                input_denoising_scale = torch.ones(
+                    batch["inputs"].shape[0],
+                    device=batch["inputs"].device,
+                    dtype=torch.float32,
+                )
+            if input_denoising_scale.shape != (batch["inputs"].shape[0],):
+                raise ValueError(
+                    "input_denoising_aux_scale must have shape [batch]"
+                )
+            scale_mean = input_denoising_scale.to(torch.float32).mean()
+            input_denoising_diagnostics = {
+                f"input_denoising_{name}": value
+                for name, value in denoise_output.diagnostics.items()
+            }
+            input_denoising_diagnostics[
+                "input_denoising_reconstruction_weight"
+            ] = (
+                denoise_output.diagnostics["reconstruction_weight"]
+                * scale_mean
+            )
+            input_denoising_diagnostics[
+                "input_denoising_anneal_scale"
+            ] = scale_mean
+            effective_clean_probability = batch.get(
+                "input_denoising_effective_clean_probability"
+            )
+            if effective_clean_probability is not None:
+                input_denoising_diagnostics[
+                    "input_denoising_effective_clean_probability"
+                ] = effective_clean_probability.to(torch.float32).mean()
             input_denoising_bundle = {
                 "input_denoising_logits": denoise_output.logits,
                 "input_denoising_auxiliary_loss_per_example": (
                     denoise_output.auxiliary_loss_per_example
+                    * input_denoising_scale.to(
+                        denoise_output.auxiliary_loss_per_example.dtype
+                    )
                 ),
                 "input_denoising_reconstruction_loss_per_example": (
                     denoise_output.reconstruction_loss_per_example
                 ),
-                **{
-                    f"input_denoising_{name}": value
-                    for name, value in denoise_output.diagnostics.items()
-                },
+                **input_denoising_diagnostics,
             }
             if (
                 self.config.input_denoising_feedback
                 and denoise_output.feedback is not None
             ):
                 grid = input_embeddings[:, effective_prefix_tokens:]
-                grid = grid + denoise_output.feedback.to(grid.dtype)
+                feedback_scale = input_denoising_scale.to(grid.dtype).view(
+                    -1, 1, 1
+                )
+                grid = grid + denoise_output.feedback.to(grid.dtype) * feedback_scale
                 if effective_prefix_tokens > 0:
                     input_embeddings = torch.cat(
                         (
@@ -3187,7 +3768,22 @@ class RecursiveReasoningCore(nn.Module):
         configured_weight_noise = float(
             self.config.training_recurrent_weight_noise_relative_std
         )
-        if self.training and configured_weight_noise > 0:
+        explicit_weight_noise = _explicit_recurrent_weight_noise_controls(
+            batch,
+            batch_size=input_embeddings.shape[0],
+        )
+        if explicit_weight_noise is not None:
+            if self.training and configured_weight_noise > 0:
+                raise ValueError(
+                    "explicit coherent recurrent-weight noise cannot be combined "
+                    "with configured training recurrent-weight noise"
+                )
+            (
+                effective_weight_noise,
+                weight_noise_seed,
+                weight_noise_scope,
+            ) = explicit_weight_noise
+        elif self.training and configured_weight_noise > 0:
             if weight_noise_steps is None:
                 raise ValueError(
                     "training recurrent-weight noise requires train-step controls"
@@ -3210,6 +3806,7 @@ class RecursiveReasoningCore(nn.Module):
                 int(self.config.training_recurrent_weight_noise_seed)
                 + 0x6A09E667 * train_step
             ) % ((1 << 63) - 1)
+            weight_noise_scope = "all"
         else:
             if not self.training and weight_noise_steps is not None:
                 raise ValueError(
@@ -3217,6 +3814,7 @@ class RecursiveReasoningCore(nn.Module):
                 )
             effective_weight_noise = 0.0
             weight_noise_seed = 0
+            weight_noise_scope = "all"
         if not hasattr(self.recurrent_block, "set_training_weight_noise"):
             if effective_weight_noise > 0:
                 raise ValueError(
@@ -3226,6 +3824,7 @@ class RecursiveReasoningCore(nn.Module):
             self.recurrent_block.set_training_weight_noise(
                 relative_std=effective_weight_noise,
                 seed=weight_noise_seed,
+                scope=weight_noise_scope,
             )
         if (
             hasattr(self, "adversarial_assistant")
@@ -3324,6 +3923,23 @@ class RecursiveReasoningCore(nn.Module):
             local_route_gains = route_gains
             local_route_weights = route_weights
             local_route_partitions = route_partitions
+            noisy_think_cycles = int(
+                self.config.training_recurrent_weight_noise_noisy_think_cycles
+            )
+            if noisy_think_cycles > 0 and hasattr(
+                self.recurrent_block, "set_training_weight_noise"
+            ):
+                cycle_noise = _cycle_weight_noise_scale(
+                    effective_weight_noise,
+                    think_step=step,
+                    write_mode=mode == RecurrentConditioning.WRITE_MODE,
+                    noisy_think_cycles=noisy_think_cycles,
+                )
+                self.recurrent_block.set_training_weight_noise(
+                    relative_std=cycle_noise,
+                    seed=weight_noise_seed,
+                    scope=weight_noise_scope,
+                )
             if (
                 self.config.routed_num_experts > 0
                 and self.config.routed_step_routing
@@ -3697,7 +4313,10 @@ class RecursiveReasoningCore(nn.Module):
             )
             if elastic_student_cycle == _grad_step + 1:
                 elastic_student_latent = scratchpad_latent
-            if self.config.routed_intermediate_loss_weight > 0:
+            if (
+                self.config.routed_intermediate_loss_weight > 0
+                or bool(getattr(self, "rl_retain_intermediate_logits", False))
+            ):
                 intermediate_logits.append(
                     self.lm_head(scratchpad_latent)[:, self.puzzle_emb_len :]
                 )
@@ -4237,6 +4856,11 @@ class RecursiveReasoningModel(nn.Module):
         self.config = RecursiveReasoningConfig(**config_dict)
         self.core = RecursiveReasoningCore(self.config)
         self.state_noise_scheduler = None
+        # Loaded only after the base checkpoint so external scheduler weights
+        # never become an accidental requirement of pretrained DRM state dicts.
+        self.revocable_scheduler = None
+        self.xflow_step_policy = None
+        self.prism_quality_head = None
 
     @property
     def puzzle_emb(self):
@@ -4245,6 +4869,41 @@ class RecursiveReasoningModel(nn.Module):
     def set_state_noise_scheduler(self, scheduler):
         """Set the scheduler used for state perturbation noise."""
         self.state_noise_scheduler = scheduler
+
+    def set_revocable_scheduler(self, scheduler: nn.Module | None) -> None:
+        """Attach a frozen inference-only remasking policy after DRM loading."""
+
+        if scheduler is None:
+            self.revocable_scheduler = None
+            return
+        if not isinstance(scheduler, nn.Module):
+            raise TypeError("revocable scheduler must be a torch module")
+        scheduler.eval()
+        for parameter in scheduler.parameters():
+            parameter.requires_grad_(False)
+        self.revocable_scheduler = scheduler
+
+    def set_xflow_step_policy(self, policy: nn.Module | None) -> None:
+        """Attach a frozen inference-only x-flow step-size policy."""
+
+        if policy is None:
+            self.xflow_step_policy = None
+            return
+        if not isinstance(policy, nn.Module):
+            raise TypeError("x-flow step policy must be a torch module")
+        policy.eval()
+        for parameter in policy.parameters():
+            parameter.requires_grad_(False)
+        self.xflow_step_policy = policy
+
+    def set_prism_quality_head(self, head: nn.Module | None) -> None:
+        """Attach a frozen inference-only PRISM cell-quality adapter."""
+
+        if head is None:
+            self.prism_quality_head = None
+            return
+        head.eval().requires_grad_(False)
+        self.prism_quality_head = head
 
     def uses_drm_inference(self) -> bool:
         """Whether evaluation should run the DRM timestep loop."""
@@ -4261,6 +4920,66 @@ class RecursiveReasoningModel(nn.Module):
     def get_drm_eval_puzzle_prefix(self, carry: ACTLoopState) -> torch.Tensor:
         """Freeze the puzzle prefix once per eval batch (pretrain_drm behavior)."""
         return carry.recurrent_state.decode_latent[:, :self.core.puzzle_emb_len, :].clone()
+
+    @torch.no_grad()
+    def initialize_drm_refinement_carry(
+        self,
+        carry: ACTLoopState,
+        draft_grid_tokens: torch.Tensor,
+        *,
+        initial_timestep: int,
+        mask_token_id: int,
+    ) -> ACTLoopState:
+        """Reset recurrence around an editable completed draft.
+
+        The task prefix is preserved, while scratchpad/ACT state is reset so a
+        refinement pass is a genuine second denoising pass rather than extra
+        hidden-state recurrence.  ``draft_grid_tokens`` already contains MASK
+        at the label-free subset selected for revision.
+        """
+        if draft_grid_tokens.ndim != 2:
+            raise ValueError("refinement draft must have shape [batch, sequence]")
+        if draft_grid_tokens.shape[0] != carry.recurrent_state.decode_latent.shape[0]:
+            raise ValueError("refinement draft batch size changed")
+        if draft_grid_tokens.shape[1] != self.config.seq_len:
+            raise ValueError("refinement draft sequence length changed")
+        scheduler = self.core.masking_scheduler
+        if not 0 < int(initial_timestep) <= scheduler.num_train_timesteps:
+            raise ValueError("refinement initial timestep is out of range")
+        if int(mask_token_id) != int(self.config.mask_token_id):
+            raise ValueError("refinement MASK token does not match the model")
+
+        decode_latent = self.core._embed_labels(
+            draft_grid_tokens,
+            carry.task_prefix,
+        )
+        batch_size = draft_grid_tokens.shape[0]
+        scratchpad_latent = (
+            self.core.scratchpad_init.to(draft_grid_tokens.device)
+            .expand(batch_size, decode_latent.shape[1], -1)
+            .clone()
+        )
+        recurrent_state = RecurrentState(
+            decode_latent=decode_latent,
+            scratchpad_latent=scratchpad_latent,
+            outer_timestep=torch.full(
+                (batch_size,),
+                float(initial_timestep)
+                / max(scheduler.num_train_timesteps - 1, 1),
+                device=draft_grid_tokens.device,
+                dtype=torch.float32,
+            ),
+            mask_fraction=(draft_grid_tokens == mask_token_id)
+            .to(torch.float32)
+            .mean(dim=-1),
+        )
+        return ACTLoopState(
+            recurrent_state=recurrent_state,
+            step_count=torch.zeros_like(carry.step_count),
+            is_halted=torch.zeros_like(carry.is_halted),
+            active_batch=carry.active_batch,
+            task_prefix=carry.task_prefix,
+        )
 
     def predict_basic_structure(
         self,
@@ -4296,7 +5015,15 @@ class RecursiveReasoningModel(nn.Module):
         puzzle_prefix: torch.Tensor,
         self_conditioning_weight: float = 0.0,
         self_conditioning_temperature: float = 1.0,
-    ) -> ACTLoopState:
+        xflow_enabled: bool = False,
+        xflow_minimum_step_fraction: float = 1.0 / 256.0,
+        xflow_reedit_margin: float = 0.1,
+        xflow_interpolation: str = "linear",
+        xflow_step_fraction_override: torch.Tensor | None = None,
+        current_grid_tokens: torch.Tensor | None = None,
+        decoder_state: Dict[str, torch.Tensor] | None = None,
+        return_grid_tokens: bool = False,
+    ) -> ACTLoopState | tuple[ACTLoopState, torch.Tensor]:
         """
         Apply one DRM remasking step and inject it back into ``decode_latent``.
 
@@ -4311,11 +5038,687 @@ class RecursiveReasoningModel(nn.Module):
             raise ValueError("self_conditioning_weight must be between zero and one")
         if self_conditioning_temperature <= 0:
             raise ValueError("self_conditioning_temperature must be positive")
+        if xflow_enabled and self_conditioning_weight > 0:
+            raise ValueError("x-flow and historical self-conditioning are exclusive")
         scheduler = self.core.masking_scheduler
         grid_predictions = preds["preds"].clone()
         device = grid_predictions.device
+        xflow_state = None
 
-        if scheduler.confidence_masking:
+        if xflow_enabled:
+            if current_grid_tokens is None:
+                raise ValueError("x-flow requires the current discrete grid")
+            if decoder_state is None:
+                raise ValueError("x-flow requires persistent decoder state")
+            if self.revocable_scheduler is not None or any(
+                (
+                    self.config.diffusion_inference_entropy_budget,
+                    self.config.diffusion_inference_bacd,
+                    self.config.diffusion_inference_tau_budget,
+                    scheduler.confidence_masking,
+                    self.config.diffusion_inference_running_confidence_remasking,
+                    self.config.diffusion_inference_monotonic_rule != "none",
+                    self.config.diffusion_inference_spatial_frontier,
+                    self.config.diffusion_inference_iddm,
+                )
+            ):
+                raise ValueError("x-flow must be isolated from other remasking policies")
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError("x-flow logits must match DRM predictions")
+            clean_logits = logits.to(torch.float32).clone()
+            clean_logits[..., mask_token_id] = -torch.inf
+            probabilities = torch.softmax(clean_logits, dim=-1)
+            confidences, clean_predictions = probabilities.max(dim=-1)
+            predicted_state = self.core._embed_labels(
+                clean_predictions,
+                carry.task_prefix,
+            )[:, self.core.puzzle_emb_len :]
+            mask_tokens = torch.full_like(clean_predictions, mask_token_id)
+            mask_state = self.core._embed_labels(
+                mask_tokens,
+                carry.task_prefix,
+            )[:, self.core.puzzle_emb_len :]
+            current_state = decoder_state.setdefault(
+                "xflow_state",
+                carry.recurrent_state.decode_latent[
+                    :, self.core.puzzle_emb_len :
+                ].clone(),
+            )
+            progress = decoder_state.setdefault(
+                "xflow_progress",
+                torch.zeros_like(confidences, dtype=torch.float32),
+            )
+            if current_state.shape != predicted_state.shape:
+                raise ValueError("x-flow state shape changed")
+            if progress.shape != confidences.shape:
+                raise ValueError("x-flow progress shape changed")
+            from models.drm_rl import (
+                x_prediction_flow_step,
+                xflow_logscale_step_fraction,
+                xflow_policy_features,
+            )
+
+            if xflow_step_fraction_override is None and self.xflow_step_policy is not None:
+                global_progress = 1.0 - float(timestep) / max(
+                    scheduler.num_train_timesteps - 1,
+                    1,
+                )
+                policy_features = xflow_policy_features(
+                    logits,
+                    progress,
+                    global_progress,
+                    mask_token_id=mask_token_id,
+                )
+                _alpha, _beta, policy_mean, _concentration = (
+                    self.xflow_step_policy(policy_features)
+                )
+                xflow_step_fraction_override = xflow_logscale_step_fraction(
+                    policy_mean
+                )
+
+            xflow_state, progress, flow_metrics = x_prediction_flow_step(
+                current_state,
+                predicted_state,
+                mask_state,
+                progress,
+                confidences,
+                minimum_step_fraction=xflow_minimum_step_fraction,
+                reedit_margin=xflow_reedit_margin,
+                interpolation=xflow_interpolation,
+                hard_commit=True,
+                terminal=timestep == 0,
+                step_fraction_override=xflow_step_fraction_override,
+            )
+            decoder_state["xflow_state"] = xflow_state
+            decoder_state["xflow_progress"] = progress
+            decoder_state["xflow_last_step_fraction"] = flow_metrics[
+                "step_fraction"
+            ]
+            decoder_state["xflow_last_reedited"] = flow_metrics["reedited"]
+            decoder_state["xflow_last_hard_committed"] = flow_metrics[
+                "hard_committed"
+            ]
+            grid_predictions = torch.full_like(clean_predictions, mask_token_id)
+            committed = progress >= 0.99
+            grid_predictions[committed] = clean_predictions[committed]
+        elif self.revocable_scheduler is not None:
+            if current_grid_tokens is None:
+                raise ValueError(
+                    "revocable scheduling requires the current discrete grid"
+                )
+            if current_grid_tokens.shape != grid_predictions.shape:
+                raise ValueError(
+                    "current scheduler grid must match DRM predictions"
+                )
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError(
+                    "scheduler logits must match DRM predictions"
+                )
+            grid_size = math.isqrt(grid_predictions.shape[1])
+            if grid_size * grid_size != grid_predictions.shape[1]:
+                raise ValueError("revocable scheduler requires a square grid")
+            from models.drm_rl import revocable_scheduler_features
+
+            scheduler_input_dim = int(getattr(self.revocable_scheduler, "input_dim", 6))
+            scheduler_feature_mode = str(
+                getattr(self.revocable_scheduler, "feature_mode", "summary")
+            )
+            quality_probabilities = None
+            hidden_states = None
+            if scheduler_feature_mode == "remedi_prior" or scheduler_input_dim == 7:
+                quality_logits = preds.get("prism_quality_logits")
+                if quality_logits is None:
+                    raise RuntimeError(
+                        "RemeDi-prior scheduler requires its source-matched "
+                        "confidence head"
+                    )
+                quality_probabilities = torch.sigmoid(quality_logits)
+            elif scheduler_feature_mode == "latent_upm":
+                hidden_states = preds.get("revocable_scheduler_hidden_states")
+                if hidden_states is None:
+                    raise RuntimeError(
+                        "latent UPM scheduler requires frozen final cell states"
+                    )
+                if hidden_states.shape[-1] + 4 != scheduler_input_dim:
+                    raise RuntimeError(
+                        "latent UPM scheduler hidden width changed"
+                    )
+            elif scheduler_input_dim != 6:
+                raise RuntimeError(
+                    "revocable scheduler has an unsupported feature width"
+                )
+            features = revocable_scheduler_features(
+                logits,
+                current_grid_tokens,
+                mask_token_id=mask_token_id,
+                step_fraction=float(timestep) / scheduler.num_train_timesteps,
+                grid_size=grid_size,
+                quality_probabilities=quality_probabilities,
+                hidden_states=hidden_states,
+            )
+            eligible = grid_predictions != 0
+            # A row with no predicted valid cells has no scheduling action.
+            policy_eligible = eligible.clone()
+            empty_rows = ~policy_eligible.any(dim=1)
+            if bool(empty_rows.any()):
+                policy_eligible[empty_rows, 0] = True
+            scores = self.revocable_scheduler(features, policy_eligible)
+            num_non_zero = eligible.sum(dim=1)
+            proportion = float(timestep) / scheduler.num_train_timesteps
+            num_to_mask = torch.minimum(
+                (proportion * num_non_zero.to(torch.float32))
+                .to(torch.long)
+                .clamp_min(0),
+                num_non_zero,
+            )
+            keep_counts = num_non_zero - num_to_mask
+            for batch_idx in range(grid_predictions.shape[0]):
+                eligible_positions = torch.where(eligible[batch_idx])[0]
+                keep_count = int(keep_counts[batch_idx])
+                if keep_count == eligible_positions.numel():
+                    continue
+                keep_mask = torch.zeros_like(eligible[batch_idx])
+                if keep_count:
+                    eligible_scores = scores[batch_idx, eligible_positions]
+                    retained = eligible_positions[
+                        torch.topk(
+                            eligible_scores,
+                            k=keep_count,
+                            largest=True,
+                            sorted=False,
+                        ).indices
+                    ]
+                    keep_mask[retained] = True
+                grid_predictions[batch_idx, eligible[batch_idx] & ~keep_mask] = (
+                    mask_token_id
+                )
+        elif self.config.diffusion_inference_stability_weighted_decoding:
+            if current_grid_tokens is None:
+                raise ValueError("SWD requires the current discrete grid")
+            if decoder_state is None:
+                raise ValueError("SWD requires persistent decoder state")
+            if current_grid_tokens.shape != grid_predictions.shape:
+                raise ValueError("current SWD grid must match DRM predictions")
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError("SWD logits must match DRM predictions")
+
+            from models.drm_rl import stability_weighted_scores
+
+            clean_logits = logits.to(torch.float32).clone()
+            clean_logits[..., mask_token_id] = -torch.inf
+            clean_probabilities = torch.softmax(clean_logits, dim=-1)
+            confidences, clean_predictions = clean_probabilities.max(dim=-1)
+            previous_probabilities = decoder_state.get("swd_previous_probabilities")
+            if previous_probabilities is None:
+                previous_probabilities = torch.ones_like(clean_probabilities)
+                previous_probabilities[..., mask_token_id] = 0.0
+                previous_probabilities /= previous_probabilities.sum(
+                    dim=-1, keepdim=True
+                )
+            elif previous_probabilities.shape != clean_probabilities.shape:
+                raise ValueError("SWD decoder probability state shape changed")
+            scores, instability = stability_weighted_scores(
+                clean_probabilities,
+                previous_probabilities,
+                penalty=self.config.diffusion_inference_stability_penalty,
+                base_scores=confidences,
+            )
+
+            grid_predictions = clean_predictions.clone()
+            eligible = grid_predictions != 0
+            num_non_zero = eligible.sum(dim=1)
+            proportion = float(timestep) / scheduler.num_train_timesteps
+            num_to_mask = torch.minimum(
+                (proportion * num_non_zero.to(torch.float32))
+                .to(torch.long)
+                .clamp_min(0),
+                num_non_zero,
+            )
+            for batch_idx in range(grid_predictions.shape[0]):
+                total_to_mask = int(num_to_mask[batch_idx])
+                if total_to_mask == 0:
+                    continue
+                eligible_positions = torch.where(eligible[batch_idx])[0]
+                positions_to_mask = eligible_positions[
+                    torch.argsort(
+                        scores[batch_idx, eligible_positions],
+                        stable=True,
+                    )[:total_to_mask]
+                ]
+                grid_predictions[batch_idx, positions_to_mask] = mask_token_id
+
+            newly_committed = (
+                (current_grid_tokens == mask_token_id)
+                & (grid_predictions != mask_token_id)
+            )
+            decoder_state["swd_previous_probabilities"] = (
+                clean_probabilities.detach().clone()
+            )
+            decoder_state["swd_last_instability"] = instability
+            decoder_state["swd_last_scores"] = scores
+            decoder_state["swd_last_predictions"] = clean_predictions
+            decoder_state["swd_last_newly_committed"] = newly_committed
+            decoder_state["swd_last_mask_count"] = num_to_mask
+        elif self.config.diffusion_inference_spatial_frontier:
+            if current_grid_tokens is None:
+                raise ValueError("spatial-frontier decoding requires the current grid")
+            if decoder_state is None:
+                raise ValueError(
+                    "spatial-frontier decoding requires persistent decoder state"
+                )
+            if current_grid_tokens.shape != grid_predictions.shape:
+                raise ValueError("current frontier grid must match DRM predictions")
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError("frontier logits must match DRM predictions")
+            grid_size = math.isqrt(grid_predictions.shape[1])
+            if grid_size * grid_size != grid_predictions.shape[1]:
+                raise ValueError("spatial-frontier decoding requires a square grid")
+
+            clean_logits = logits.to(torch.float32).clone()
+            clean_logits[..., mask_token_id] = -torch.inf
+            clean_probabilities = torch.softmax(clean_logits, dim=-1)
+            confidences, clean_predictions = clean_probabilities.max(dim=-1)
+            eligible = clean_predictions != 0
+            num_non_zero = eligible.sum(dim=1)
+            proportion = float(timestep) / scheduler.num_train_timesteps
+            num_to_mask = torch.minimum(
+                (proportion * num_non_zero.to(torch.float32))
+                .to(torch.long)
+                .clamp_min(0),
+                num_non_zero,
+            )
+            keep_counts = num_non_zero - num_to_mask
+
+            from models.drm_rl import (
+                connected_component_confidence_seeds,
+                spatial_frontier_keep_mask,
+            )
+
+            seed_mask = decoder_state.get("spatial_frontier_seed_mask")
+            if seed_mask is None:
+                seed_mask = connected_component_confidence_seeds(
+                    confidences,
+                    eligible,
+                    grid_size=grid_size,
+                )
+                decoder_state["spatial_frontier_seed_mask"] = seed_mask
+            elif seed_mask.shape != eligible.shape:
+                raise ValueError("spatial-frontier seed state shape changed")
+            committed = (
+                (current_grid_tokens != mask_token_id)
+                & (current_grid_tokens != 0)
+                & eligible
+            )
+            keep_mask, radii = spatial_frontier_keep_mask(
+                confidences,
+                eligible,
+                committed,
+                seed_mask,
+                keep_counts,
+                grid_size=grid_size,
+            )
+            grid_predictions = clean_predictions.to(current_grid_tokens.dtype)
+            grid_predictions[eligible & ~keep_mask] = mask_token_id
+            decoder_state["spatial_frontier_last_radius"] = radii
+            decoder_state["spatial_frontier_last_keep_count"] = keep_counts
+            decoder_state["spatial_frontier_last_seed_count"] = (
+                seed_mask & eligible
+            ).sum(dim=1)
+        elif self.config.diffusion_inference_running_confidence_remasking:
+            if current_grid_tokens is None:
+                raise ValueError(
+                    "running-confidence remasking requires the current discrete grid"
+                )
+            if decoder_state is None:
+                raise ValueError(
+                    "running-confidence remasking requires persistent decoder state"
+                )
+            if current_grid_tokens.shape != grid_predictions.shape:
+                raise ValueError(
+                    "current running-confidence grid must match DRM predictions"
+                )
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError(
+                    "running-confidence logits must match DRM predictions"
+                )
+
+            # RCR updates only the positions that are currently masked. Tokens
+            # already committed keep both their value and the confidence from
+            # the call that filled them; a later global ranking may revoke them.
+            clean_logits = logits.to(torch.float32).clone()
+            clean_logits[..., mask_token_id] = -torch.inf
+            clean_probabilities = torch.softmax(clean_logits, dim=-1)
+            confidences, clean_predictions = clean_probabilities.max(dim=-1)
+            still_masked = current_grid_tokens == mask_token_id
+            running_confidence = decoder_state.setdefault(
+                "rcr_running_confidence",
+                torch.full_like(confidences, torch.inf, dtype=torch.float32),
+            )
+            if running_confidence.shape != confidences.shape:
+                raise ValueError(
+                    "running-confidence decoder state shape changed"
+                )
+
+            candidate_grid = current_grid_tokens.clone()
+            candidate_grid[still_masked] = clean_predictions[still_masked]
+            running_confidence[still_masked] = confidences[still_masked]
+
+            eligible = candidate_grid != 0
+            num_non_zero = eligible.sum(dim=1)
+            proportion = float(timestep) / scheduler.num_train_timesteps
+            num_to_mask = torch.minimum(
+                (proportion * num_non_zero.to(torch.float32))
+                .to(torch.long)
+                .clamp_min(0),
+                num_non_zero,
+            )
+            grid_predictions = candidate_grid.clone()
+            reedited = torch.zeros(
+                candidate_grid.shape[0],
+                device=device,
+                dtype=torch.long,
+            )
+            for batch_idx in range(candidate_grid.shape[0]):
+                total_to_mask = int(num_to_mask[batch_idx])
+                if total_to_mask == 0:
+                    continue
+                eligible_positions = torch.where(eligible[batch_idx])[0]
+                selected = torch.argsort(
+                    running_confidence[batch_idx, eligible_positions],
+                    stable=True,
+                )[:total_to_mask]
+                positions_to_mask = eligible_positions[selected]
+                reedited[batch_idx] = (
+                    current_grid_tokens[batch_idx, positions_to_mask]
+                    != mask_token_id
+                ).sum()
+                grid_predictions[batch_idx, positions_to_mask] = mask_token_id
+
+            decoder_state["rcr_last_reedited"] = reedited
+            decoder_state["rcr_last_mask_count"] = num_to_mask
+            decoder_state["rcr_last_committed_count"] = (
+                grid_predictions != mask_token_id
+            ).sum(dim=1)
+        elif self.config.diffusion_inference_monotonic_rule != "none":
+            if current_grid_tokens is None:
+                raise ValueError("monotonic unmasking requires the current grid")
+            if current_grid_tokens.shape != grid_predictions.shape:
+                raise ValueError("monotonic unmasking grid must match predictions")
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError("monotonic unmasking logits must match predictions")
+
+            still_masked = current_grid_tokens == mask_token_id
+            total_positions = still_masked.shape[1]
+            if timestep == 0:
+                commit_count = still_masked.sum(dim=1)
+            else:
+                scheduled_total = round(
+                    (1.0 - float(timestep) / scheduler.num_train_timesteps)
+                    * total_positions
+                )
+                already_committed = (~still_masked).sum(dim=1)
+                commit_count = (scheduled_total - already_committed).clamp_min(0)
+                commit_count = torch.minimum(commit_count, still_masked.sum(dim=1))
+
+            from models.drm_rl import monotonic_fixed_cardinality_commit_mask
+
+            commit_mask, scores = monotonic_fixed_cardinality_commit_mask(
+                logits,
+                still_masked,
+                commit_count,
+                mask_token_id=mask_token_id,
+                score_rule=self.config.diffusion_inference_monotonic_rule,
+            )
+            clean_logits = logits.to(torch.float32).clone()
+            clean_logits[..., mask_token_id] = -torch.inf
+            clean_predictions = clean_logits.argmax(dim=-1)
+            grid_predictions = current_grid_tokens.clone()
+            grid_predictions[commit_mask] = clean_predictions[commit_mask].to(
+                grid_predictions.dtype
+            )
+            if decoder_state is not None:
+                decoder_state["monotonic_last_commit_mask"] = commit_mask
+                decoder_state["monotonic_last_scores"] = scores
+                decoder_state["monotonic_last_commit_count"] = commit_count
+        elif self.config.diffusion_inference_entropy_budget:
+            if current_grid_tokens is None:
+                raise ValueError(
+                    "entropy-budget decoding requires the current discrete grid"
+                )
+            if current_grid_tokens.shape != grid_predictions.shape:
+                raise ValueError(
+                    "current entropy-budget grid must match DRM predictions"
+                )
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError(
+                    "entropy-budget logits must match DRM predictions"
+                )
+
+            clean_logits = logits.to(torch.float32).clone()
+            clean_logits[..., mask_token_id] = -torch.inf
+            clean_predictions = clean_logits.argmax(dim=-1)
+            progress_remaining = float(timestep) / max(
+                scheduler.num_train_timesteps - 1,
+                1,
+            )
+            temperature = (
+                self.config.diffusion_inference_entropy_temperature_end
+                + progress_remaining
+                * (
+                    self.config.diffusion_inference_entropy_temperature_start
+                    - self.config.diffusion_inference_entropy_temperature_end
+                )
+            )
+            probabilities = torch.softmax(clean_logits / temperature, dim=-1)
+            entropies = -(
+                probabilities
+                * torch.log(probabilities.clamp_min(torch.finfo(torch.float32).tiny))
+            ).sum(dim=-1)
+            sampled_predictions = torch.multinomial(
+                probabilities.reshape(-1, probabilities.shape[-1]),
+                num_samples=1,
+            ).reshape(grid_predictions.shape)
+            if timestep == 0:
+                # Algorithm 1 returns the deterministic prediction at the
+                # maximum horizon rather than a final temperature sample.
+                grid_predictions = clean_predictions.to(current_grid_tokens.dtype)
+            else:
+                from models.drm_rl import entropy_budget_commit_mask
+
+                commit_mask = entropy_budget_commit_mask(
+                    entropies,
+                    torch.ones_like(current_grid_tokens, dtype=torch.bool),
+                    budget=self.config.diffusion_inference_entropy_budget_value,
+                )
+                # Unlike the monotonic tau policy, the paper sampler recomputes
+                # its accepted set and renoises every other position. MASK is
+                # DRM's learned representation of that uniform latent prior.
+                grid_predictions = torch.full_like(
+                    current_grid_tokens,
+                    mask_token_id,
+                )
+                grid_predictions[commit_mask] = sampled_predictions[
+                    commit_mask
+                ].to(grid_predictions.dtype)
+        elif self.config.diffusion_inference_bacd:
+            if current_grid_tokens is None:
+                raise ValueError("BACD requires the current discrete grid")
+            if decoder_state is None:
+                raise ValueError("BACD requires persistent decoder state")
+            if current_grid_tokens.shape != grid_predictions.shape:
+                raise ValueError("current BACD grid must match DRM predictions")
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError("BACD logits must match DRM predictions")
+
+            clean_logits = logits.to(torch.float32).clone()
+            clean_logits[..., mask_token_id] = -torch.inf
+            clean_probabilities = torch.softmax(clean_logits, dim=-1)
+            confidences, clean_predictions = clean_probabilities.max(dim=-1)
+            still_masked = current_grid_tokens == mask_token_id
+            batch_size = grid_predictions.shape[0]
+            confidence_sum = decoder_state.setdefault(
+                "bacd_confidence_sum",
+                torch.zeros(batch_size, device=device, dtype=torch.float32),
+            )
+            confidence_count = decoder_state.setdefault(
+                "bacd_confidence_count",
+                torch.zeros(batch_size, device=device, dtype=torch.long),
+            )
+            if confidence_sum.shape != (batch_size,) or confidence_count.shape != (
+                batch_size,
+            ):
+                raise ValueError("BACD decoder state batch shape changed")
+
+            if timestep == 0:
+                commit_mask = still_masked
+            else:
+                from models.drm_rl import bacd_commit_mask
+
+                commit_mask, thresholds = bacd_commit_mask(
+                    confidences,
+                    still_masked,
+                    confidence_sum,
+                    confidence_count,
+                    lower_threshold=(
+                        self.config.diffusion_inference_bacd_lower_threshold
+                    ),
+                    upper_threshold=(
+                        self.config.diffusion_inference_bacd_upper_threshold
+                    ),
+                )
+                decoder_state["bacd_last_threshold"] = thresholds
+                decoder_state["bacd_confidence_sum"] = confidence_sum + (
+                    confidences * commit_mask.to(confidences.dtype)
+                ).sum(dim=1)
+                decoder_state["bacd_confidence_count"] = confidence_count + (
+                    commit_mask.sum(dim=1)
+                )
+            grid_predictions = current_grid_tokens.clone()
+            grid_predictions[commit_mask] = clean_predictions[commit_mask].to(
+                grid_predictions.dtype
+            )
+        elif self.config.diffusion_inference_tau_budget:
+            if current_grid_tokens is None:
+                raise ValueError(
+                    "tau-budget decoding requires the current discrete grid"
+                )
+            if current_grid_tokens.shape != grid_predictions.shape:
+                raise ValueError(
+                    "current tau-budget grid must match DRM predictions"
+                )
+            logits = preds["logits"]
+            if logits.shape[:2] != grid_predictions.shape:
+                raise ValueError(
+                    "tau-budget logits must match DRM predictions"
+                )
+
+            # MASK is a latent state, not a valid committed output token.
+            clean_logits = logits.to(torch.float32).clone()
+            clean_logits[..., mask_token_id] = -torch.inf
+            clean_probabilities = torch.softmax(clean_logits, dim=-1)
+            confidences, clean_predictions = clean_probabilities.max(dim=-1)
+            still_masked = current_grid_tokens == mask_token_id
+
+            if timestep == 0:
+                # DRM evaluation has a fixed horizon, whereas SLIM-RL loops
+                # until all positions are committed.  The terminal boundary
+                # must therefore be clean and cannot retain latent MASKs.
+                commit_mask = still_masked
+            else:
+                from models.drm_rl import tau_budget_commit_mask
+
+                minimum_commit_count: int | torch.Tensor = 0
+                if self.config.diffusion_inference_tau_progress_floor:
+                    total_positions = still_masked.shape[1]
+                    scheduled_total = round(
+                        (1.0 - float(timestep) / scheduler.num_train_timesteps)
+                        * total_positions
+                    )
+                    already_committed = (~still_masked).sum(dim=1)
+                    minimum_commit_count = (
+                        scheduled_total - already_committed
+                    ).clamp_min(0)
+                    minimum_commit_count = torch.minimum(
+                        minimum_commit_count,
+                        still_masked.sum(dim=1),
+                    )
+                commit_mask = tau_budget_commit_mask(
+                    confidences,
+                    still_masked,
+                    threshold=self.config.diffusion_inference_tau_threshold,
+                    budget_multiplier=(
+                        self.config.diffusion_inference_tau_budget_multiplier
+                    ),
+                    minimum_commit_count=minimum_commit_count,
+                )
+            grid_predictions = current_grid_tokens.clone()
+            grid_predictions[commit_mask] = clean_predictions[commit_mask].to(
+                grid_predictions.dtype
+            )
+        elif self.config.diffusion_inference_iddm:
+            if current_grid_tokens is None:
+                raise ValueError("IDDM decoding requires the current discrete grid")
+            if decoder_state is None:
+                raise ValueError("IDDM decoding requires persistent decoder state")
+            if current_grid_tokens.shape != grid_predictions.shape:
+                raise ValueError("current IDDM grid must match DRM predictions")
+
+            # For absorbing-MASK diffusion, gamma is clean-state mass and
+            # (1-gamma) is the scheduler's mask ratio.  The first latent is the
+            # all-MASK prior, so its previous mask mass is one.  Subsequent
+            # calls must move monotonically toward the clean endpoint.
+            mask_ratio = float(
+                scheduler.get_mask_ratios(
+                    torch.tensor(float(timestep), device=device)
+                ).item()
+            )
+            previous_mask_ratio = float(
+                decoder_state.get("iddm_previous_mask_ratio", 1.0)
+            )
+            if mask_ratio > previous_mask_ratio + 1e-7:
+                raise ValueError("IDDM timesteps must have nonincreasing mask ratio")
+            conditional_stay = (
+                mask_ratio / previous_mask_ratio
+                if previous_mask_ratio > 0
+                else 0.0
+            )
+            forgetting = float(self.config.diffusion_inference_iddm_lambda)
+            stay_weight = (1.0 - forgetting) * conditional_stay
+            prior_weight = forgetting * mask_ratio
+            flip_weight = 1.0 - stay_weight - prior_weight
+            if min(stay_weight, prior_weight, flip_weight) < -1e-6:
+                raise RuntimeError("IDDM transition produced a negative weight")
+            stay_weight = max(0.0, min(1.0, stay_weight))
+            prior_weight = max(0.0, min(1.0 - stay_weight, prior_weight))
+
+            action_uniform = scheduler.get_noise(grid_predictions, device=device)
+            stay = action_uniform < stay_weight
+            resample_prior = (action_uniform >= stay_weight) & (
+                action_uniform < stay_weight + prior_weight
+            )
+            grid_predictions = torch.where(
+                stay,
+                current_grid_tokens,
+                grid_predictions,
+            )
+            grid_predictions = torch.where(
+                resample_prior,
+                torch.full_like(grid_predictions, mask_token_id),
+                grid_predictions,
+            )
+            decoder_state["iddm_previous_mask_ratio"] = mask_ratio
+            decoder_state["iddm_last_stay_weight"] = stay_weight
+            decoder_state["iddm_last_prior_weight"] = prior_weight
+            decoder_state["iddm_last_flip_weight"] = max(0.0, flip_weight)
+        elif scheduler.confidence_masking:
             logits = preds["logits"]
             non_zero = grid_predictions != 0
             num_non_zero = non_zero.sum(dim=1)
@@ -4355,8 +5758,16 @@ class RecursiveReasoningModel(nn.Module):
             mask = noise < float(timestep) / scheduler.num_train_timesteps
             grid_predictions = torch.where(mask, mask_token_id, grid_predictions)
 
-        full_y_embedding = self.core._embed_labels(grid_predictions, carry.task_prefix)
-        previous_y_embedding = full_y_embedding[:, self.core.puzzle_emb_len:, :]
+        if xflow_state is None:
+            full_y_embedding = self.core._embed_labels(
+                grid_predictions,
+                carry.task_prefix,
+            )
+            previous_y_embedding = full_y_embedding[
+                :, self.core.puzzle_emb_len :, :
+            ]
+        else:
+            previous_y_embedding = xflow_state
         if self_conditioning_weight > 0:
             logits = preds["logits"]
             if logits.shape[:2] != grid_predictions.shape:
@@ -4400,13 +5811,16 @@ class RecursiveReasoningModel(nn.Module):
                 grid_predictions == mask_token_id
             ).to(torch.float32).mean(dim=-1),
         )
-        return ACTLoopState(
+        updated_carry = ACTLoopState(
             recurrent_state=new_state,
             step_count=carry.step_count,
             is_halted=carry.is_halted,
             active_batch=carry.active_batch,
             task_prefix=carry.task_prefix,
         )
+        if return_grid_tokens:
+            return updated_carry, grid_predictions
+        return updated_carry
 
     def initial_carry(self, batch: Dict[str, torch.Tensor]):
         batch_size = batch["inputs"].shape[0]
@@ -4481,8 +5895,13 @@ class RecursiveReasoningModel(nn.Module):
                     "adversarial_assistant_attack_uniforms",
                     "adversarial_assistant_train_step",
                     "training_recurrent_weight_noise_step",
+                    "focal_loss_train_step",
+                    "coherent_recurrent_weight_noise_relative_std",
+                    "coherent_recurrent_weight_noise_seed",
+                    "coherent_recurrent_weight_noise_scope",
                     "elastic_recurrence_depth",
                     "elastic_recurrence_train_step",
+                    "learnability_random_scores",
                 }
                 else torch.where(
                     halted.view(
@@ -4525,6 +5944,67 @@ class RecursiveReasoningModel(nn.Module):
                     carry.task_prefix,
                 )
 
+        effective_task_prefix = new_task_prefix
+        taps_amplitude = None
+        if (
+            not self.training
+            and bool(
+                getattr(
+                    self.config,
+                    "diffusion_inference_time_annealed_perturbation",
+                    False,
+                )
+            )
+        ):
+            if new_task_prefix is None:
+                raise RuntimeError("TAPS requires an encoded task prefix")
+            from models.drm_rl import time_annealed_conditioning_perturbation
+
+            # The historical scheduler emits its first integer boundary at
+            # ``num_train_timesteps`` while the carried clock is divided by
+            # ``num_train_timesteps - 1``.  Preserve that legacy state for all
+            # existing policies, but present TAPS with its required normalized
+            # reverse-time coordinate.
+            taps_remaining_fraction = (
+                new_recurrent_state.outer_timestep.clamp(0.0, 1.0)
+            )
+            taps_active = (
+                taps_remaining_fraction
+                <= self.config.diffusion_inference_taps_start_remaining_fraction
+            ) & (
+                taps_remaining_fraction
+                > self.config.diffusion_inference_taps_end_remaining_fraction
+            )
+            if (
+                self.config.diffusion_inference_taps_maximum_scale > 0
+                and self.config.diffusion_inference_taps_mixing_coefficient > 0
+                and bool(taps_active.any())
+            ):
+                taps_noise = torch.randn_like(new_task_prefix)
+            else:
+                # The scale-zero arm is an exact causal/RNG control.
+                taps_noise = torch.zeros_like(new_task_prefix)
+            effective_task_prefix, taps_amplitude = (
+                time_annealed_conditioning_perturbation(
+                    new_task_prefix,
+                    taps_noise,
+                    taps_remaining_fraction,
+                    maximum_scale=(
+                        self.config.diffusion_inference_taps_maximum_scale
+                    ),
+                    mixing_coefficient=(
+                        self.config.diffusion_inference_taps_mixing_coefficient
+                    ),
+                    start_remaining_fraction=(
+                        self.config.diffusion_inference_taps_start_remaining_fraction
+                    ),
+                    end_remaining_fraction=(
+                        self.config.diffusion_inference_taps_end_remaining_fraction
+                    ),
+                    schedule=self.config.diffusion_inference_taps_schedule,
+                )
+            )
+
         (
             new_recurrent_state,
             logits,
@@ -4533,7 +6013,7 @@ class RecursiveReasoningModel(nn.Module):
         ) = self.core(
             self._maybe_add_scratchpad_noise(new_recurrent_state),
             new_active_batch,
-            task_prefix=new_task_prefix,
+            task_prefix=effective_task_prefix,
             state_noise_scheduler=self.state_noise_scheduler,
         )
 
@@ -4542,6 +6022,27 @@ class RecursiveReasoningModel(nn.Module):
             "q_halt_logits": q_halt_logits,
             "q_continue_logits": q_continue_logits
         }
+        if taps_amplitude is not None:
+            outputs["taps_conditioning_amplitude"] = taps_amplitude
+        prism_quality_head = getattr(self, "prism_quality_head", None)
+        if prism_quality_head is not None:
+            quality_hidden = new_recurrent_state.decode_latent[
+                :, self.core.puzzle_emb_len :
+            ]
+            outputs["prism_quality_logits"] = prism_quality_head(
+                quality_hidden
+            )
+        revocable_scheduler = getattr(self, "revocable_scheduler", None)
+        if (
+            revocable_scheduler is not None
+            and getattr(revocable_scheduler, "feature_mode", "summary")
+            == "latent_upm"
+        ):
+            outputs["revocable_scheduler_hidden_states"] = (
+                new_recurrent_state.decode_latent[
+                    :, self.core.puzzle_emb_len :
+                ].detach()
+            )
         if routing_outputs is not None:
             outputs.update(routing_outputs)
         if self.training and hasattr(self.core, "change_map_predictor"):

@@ -22,6 +22,7 @@ from pretrain import (
     create_model,
     evaluate,
     load_synced_config,
+    query_labels_available_for_data_paths,
     train_batch,
 )
 
@@ -183,6 +184,9 @@ def main() -> int:
     model.eval()
     evaluators = create_evaluators(config, eval_metadata)
     eval_started = time.monotonic()
+    query_labels_available = query_labels_available_for_data_paths(
+        [str(data_path)]
+    )
     metrics = evaluate(
         config=config,
         train_state=train_state,
@@ -192,6 +196,7 @@ def main() -> int:
         rank=0,
         world_size=1,
         cpu_group=None,
+        query_labels_available=query_labels_available,
     )
     evaluation_seconds = time.monotonic() - eval_started
 
@@ -208,6 +213,7 @@ def main() -> int:
         "total_seconds": adaptation_seconds + evaluation_seconds,
         "global_batch_size": config.global_batch_size,
         "eval_seed": config.eval_seed,
+        "query_labels_available": query_labels_available,
         "last_train_metrics": recent_metrics,
         "metrics": metrics,
         "cuda_peak_allocated_gib": torch.cuda.max_memory_allocated() / (1024**3),

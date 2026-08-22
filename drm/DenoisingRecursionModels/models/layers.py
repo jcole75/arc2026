@@ -1,4 +1,4 @@
-from typing import Tuple
+from typing import Callable, Tuple
 import einops
 import math
 import torch
@@ -263,6 +263,11 @@ class Attention(nn.Module):
         )
         self.grid_tokens = grid_tokens
         self.prefix_tokens = prefix_tokens
+        # Optional diagnostics-only access to post-RoPE Q/K tensors. Keeping
+        # this disabled preserves the fused SDPA path for ordinary runs.
+        self._attention_diagnostic_observer: Callable[
+            [torch.Tensor, torch.Tensor, int], None
+        ] | None = None
 
         self.qkv_proj = CastedLinear(self.hidden_size, (self.num_heads + 2 * self.num_key_value_heads) * self.head_dim, bias=False)
         self.o_proj = CastedLinear(self.output_size, self.hidden_size, bias=False)
@@ -380,6 +385,16 @@ class Attention(nn.Module):
             self._fixed_grid_rope_cos_cached = None
             self._fixed_grid_rope_sin_cached = None
             self.grid_rope_gate = None
+
+    def set_attention_diagnostic_observer(
+        self,
+        observer: Callable[[torch.Tensor, torch.Tensor, int], None] | None,
+    ) -> None:
+        """Observe detached post-RoPE Q/K without changing model outputs."""
+
+        if observer is not None and not callable(observer):
+            raise TypeError("attention diagnostic observer must be callable")
+        self._attention_diagnostic_observer = observer
 
     def _select_fixed_grid_cache(
         self,
@@ -597,6 +612,10 @@ class Attention(nn.Module):
 
         # flash attn
         query, key, value = map(lambda t: einops.rearrange(t, 'B S H D -> B H S D'), (query, key, value)) # needed for scaled_dot_product_attention but not flash_attn_func
+        if self._attention_diagnostic_observer is not None:
+            self._attention_diagnostic_observer(
+                query.detach(), key.detach(), int(self.prefix_tokens)
+            )
         attn_output = scaled_dot_product_attention(query=query, key=key, value=value, is_causal=self.causal)
         attn_output = einops.rearrange(attn_output, 'B H S D -> B S H D')
         # SDPA may return a non-contiguous B,S,H,D tensor on T4/L4-class
