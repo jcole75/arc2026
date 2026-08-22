@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import importlib.util
 from importlib import metadata
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -38,6 +39,9 @@ RUNTIME_ROOT = WORKING_ROOT / "drm-runtime"
 CODE_DATASET_SLUG = os.getenv("DRM_CODE_DATASET_SLUG", "arc2026-solution-code")
 MODEL_DATASET_SLUG = os.getenv("DRM_MODEL_DATASET_SLUG", "arc2026-drm-model")
 WHEELHOUSE_DATASET_SLUG = os.getenv("DRM_WHEELHOUSE_DATASET_SLUG", "arc2026-drm-wheelhouse")
+CHECKPOINT_STAGING_ROOT = Path(
+    os.getenv("DRM_CHECKPOINT_STAGING_ROOT", "/tmp/drm-checkpoint-local")
+)
 
 
 def dataset_candidates(slug: str) -> list[Path]:
@@ -56,6 +60,21 @@ def resolve_dataset(slug: str, *, required: bool) -> Path | None:
     return None
 
 
+def _find_drm_root(root: Path) -> Path | None:
+    """Return the directory that contains kaggle_drm_runner.py."""
+    if not root.exists():
+        return None
+    direct = root / "DenoisingRecursionModels"
+    if (direct / "kaggle_drm_runner.py").is_file():
+        return direct
+    if (root / "kaggle_drm_runner.py").is_file():
+        return root
+    for runner in sorted(root.rglob("kaggle_drm_runner.py")):
+        if runner.is_file():
+            return runner.parent
+    return None
+
+
 def copy_code_dataset() -> Path:
     dataset_root = resolve_dataset(CODE_DATASET_SLUG, required=True)
     assert dataset_root is not None
@@ -64,19 +83,33 @@ def copy_code_dataset() -> Path:
         shutil.rmtree(target)
     target.mkdir(parents=True)
 
+    drm_root = None
     drm_zip = dataset_root / "drm.zip"
-    drm_dir = dataset_root / "drm"
     if drm_zip.is_file():
         with zipfile.ZipFile(drm_zip) as archive:
             archive.extractall(target)
-    elif drm_dir.is_dir():
-        shutil.copytree(drm_dir, target, dirs_exist_ok=True)
-    else:
-        raise FileNotFoundError(f"Neither {drm_zip} nor {drm_dir} exists")
-
-    drm_root = target / "DenoisingRecursionModels"
-    if not drm_root.is_dir():
-        raise FileNotFoundError(f"DRM root not found under {target}")
+        drm_root = _find_drm_root(target)
+    if drm_root is None and (dataset_root / "drm").is_dir():
+        shutil.copytree(dataset_root / "drm", target, dirs_exist_ok=True)
+        drm_root = _find_drm_root(target)
+    if drm_root is None:
+        # Kaggle --dir-mode zip often extracts drm.zip so DenoisingRecursionModels
+        # sits at the dataset root with neither drm.zip nor drm/ remaining.
+        found = _find_drm_root(dataset_root)
+        if found is not None:
+            dest = target / "DenoisingRecursionModels"
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(found, dest)
+            drm_root = dest
+    if drm_root is None:
+        try:
+            entries = sorted(path.name for path in dataset_root.iterdir())
+        except OSError:
+            entries = []
+        raise FileNotFoundError(
+            f"DRM code not found under {dataset_root}; entries={entries[:40]}"
+        )
 
     if str(drm_root) not in sys.path:
         sys.path.insert(0, str(drm_root))
@@ -86,11 +119,12 @@ def copy_code_dataset() -> Path:
 # ------------------------------------------------------------------------------
 # 2. User Configuration Setup
 # ------------------------------------------------------------------------------
-# Width-2048 Combined-EMA configuration:
-# Observed-only edit prior, elastic train-time depth, attack-only AAR, and
-# recurrent weight noise 0.001 using Adam-atan2 for task-time adaptation.
+# Validated width-2048 step-1.525M recipe.  The width-1280 Combined-EMA arm
+# won at 1,000 short-adaptation steps but deteriorated by 4,000 steps; its
+# unvalidated width-2048/3,500-step transfer likewise collapsed locally.  Use
+# the measured width-2048 elastic+edit Adam-atan2 control instead.
 USER_CONFIG = {
-    "DRM_CONFIG_NAME": "cfg_full_ttt_airv_support_w2048_c4_elastic_edit_attack_weight001_adamatan2_kaggle_eval",
+    "DRM_CONFIG_NAME": "cfg_full_ttt_airv_support_w2048_c4_elastic_edit_arc2_eval",
     "DRM_HYDRA_OVERRIDES": "augment_train=true augment_dihedral=true augment_color=true augment_translate=true",
     "DRM_SUPPORT_AUX": "none",
     "DRM_TASK_GROUP_SIZE": "auto",  # all, 1, or N
@@ -101,20 +135,17 @@ USER_CONFIG = {
     "DRM_PUBLIC_MAX_TASKS": "0",
     "DRM_TTT_TASK_EPOCHS_PER_PARENT": "3500",
     "DRM_TTT_MAX_STEPS": "3500",
+    "DRM_TTT_SAMPLING_MODE": "materialized_epochs",
     "DRM_TTT_BATCH_SIZE": "12",
-    "DRM_TTT_AUGMENTATION_POOL_PER_PARENT": "600",
-    "DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM": "32",
+    "DRM_TTT_AUGMENTATION_POOL_PER_PARENT": "300",
+    "DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM": "64",
     "DRM_EVAL_BATCH_SIZE": "32",
     "DRM_TTT_SNAPSHOT_EVERY": "0",
     "DRM_SEED": "42",
-    "DRM_EVAL_SEED": "4242",
-    "DRM_TTT_EMA_RATE": "0.9994",
-    "DRM_LR_WARMUP_FRACTION": "0.08",
-    "DRM_ADVERSARIAL_WARMUP_FRACTION": "0.05",
-    "DRM_WEIGHT_NOISE_WARMUP_FRACTION": "0.02",
-    "DRM_WEIGHT_NOISE_ANNEAL_START_FRACTION": "0.60",
-    "DRM_WEIGHT_NOISE_ANNEAL_END_FRACTION": "0.80",
-    "DRM_VICREG_WARMUP_FRACTION": "0.10",
+    "DRM_EVAL_SEED": "20260803",
+    "DRM_TTT_EMA_RATE": "0.999",
+    # Reproduce the validated 500-step warmup over the 3,500-step horizon.
+    "DRM_LR_WARMUP_FRACTION": "0.14285714285714285",
     "DRM_DEADLINE_SECONDS": "43200",
     "DRM_DEADLINE_BUFFER_SECONDS": "600",
     "DRM_PROGRESS_INTERVAL_SECONDS": "120",
@@ -123,6 +154,7 @@ USER_CONFIG = {
     "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
     "DRM_OUTPUT_DIR": str(WORKING_ROOT / "drm-output"),
     "DRM_SUBMISSION_PATH": str(WORKING_ROOT / "submission.json"),
+    "DRM_SCORE_REPORT_PATH": str(WORKING_ROOT / "score_report.json"),
 }
 
 for key, value in USER_CONFIG.items():
@@ -133,31 +165,45 @@ for key, value in USER_CONFIG.items():
 # ------------------------------------------------------------------------------
 # 3. Offline Dependency Verification
 # ------------------------------------------------------------------------------
+def resolve_wheelhouse_dirs() -> list[Path]:
+    slugs = [WHEELHOUSE_DATASET_SLUG]
+    extra = os.getenv("DRM_WHEELHOUSE_EXTRA_SLUGS", "").strip()
+    if extra:
+        slugs.extend(part.strip() for part in extra.split(",") if part.strip())
+    found: list[Path] = []
+    for slug in slugs:
+        root = resolve_dataset(slug, required=False)
+        if root is None:
+            continue
+        nested = root / "wheelhouse"
+        found.append(nested if nested.is_dir() else root)
+    return found
+
+
 def ensure_dependencies() -> None:
+    """Install only missing DRM wheels, one requirement at a time.
+
+    Never upgrade an already-importable package. Never install or touch
+    wandb: the notebook is offline, and replacing the image wandb broke
+    protobuf imports on a previous ensemble run.
+    """
+    wheelhouses = resolve_wheelhouse_dirs()
+
+    def pip_install(*requirements: str) -> None:
+        if not wheelhouses:
+            raise RuntimeError(
+                f"Need {list(requirements)} but no DRM wheelhouse is mounted"
+            )
+        command = [sys.executable, "-m", "pip", "install", "--no-index"]
+        for wheelhouse in wheelhouses:
+            command.extend(["--find-links", str(wheelhouse)])
+        command.extend(requirements)
+        subprocess.check_call(command)
+
     try:
         from packaging.requirements import Requirement
     except ImportError:
-        wheelhouse_root = resolve_dataset(WHEELHOUSE_DATASET_SLUG, required=False)
-        if wheelhouse_root is None:
-            raise RuntimeError(
-                "The DRM dependency checker needs packaging>=24, but neither it nor "
-                f"wheelhouse dataset {WHEELHOUSE_DATASET_SLUG!r} is available"
-            ) from None
-        wheelhouse = wheelhouse_root / "wheelhouse"
-        if not wheelhouse.is_dir():
-            wheelhouse = wheelhouse_root
-        subprocess.check_call(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                "--no-index",
-                "--find-links",
-                str(wheelhouse),
-                "packaging>=24",
-            ]
-        )
+        pip_install("packaging>=24")
         from packaging.requirements import Requirement
 
     module_requirements = {
@@ -165,7 +211,6 @@ def ensure_dependencies() -> None:
         "coolname": "coolname>=2.2",
         "pydantic": "pydantic>=2.10,<3",
         "argdantic": "argdantic>=1.3",
-        "wandb": "wandb>=0.22",
         "omegaconf": "omegaconf>=2.3",
         "hydra": "hydra-core>=1.3",
         "numba": "numba>=0.61",
@@ -173,51 +218,46 @@ def ensure_dependencies() -> None:
         "yaml": "PyYAML>=6.0",
         "tqdm": "tqdm>=4.66",
     }
-    unsatisfied: list[str] = []
-    diagnostics: list[str] = []
+    unsatisfied: list[tuple[str, str, str]] = []
     for module, requirement_text in module_requirements.items():
-        requirement = Requirement(requirement_text)
-        if importlib.util.find_spec(module) is None:
-            unsatisfied.append(requirement_text)
-            diagnostics.append(f"{module}=missing")
+        if importlib.util.find_spec(module) is not None:
+            print(f"Keeping preinstalled {module}; not upgrading", flush=True)
             continue
-        try:
-            installed = metadata.version(requirement.name)
-        except metadata.PackageNotFoundError:
-            unsatisfied.append(requirement_text)
-            diagnostics.append(f"{requirement.name}=unknown")
-            continue
-        if installed not in requirement.specifier:
-            unsatisfied.append(requirement_text)
-            diagnostics.append(f"{requirement.name}={installed}")
+        unsatisfied.append((module, requirement_text, "missing"))
     if not unsatisfied:
         return
-    wheelhouse_root = resolve_dataset(WHEELHOUSE_DATASET_SLUG, required=False)
-    if wheelhouse_root is None:
+
+    failed: list[str] = []
+    for module, requirement_text, reason in unsatisfied:
+        print(f"Installing missing DRM dependency {requirement_text} ({reason})", flush=True)
+        try:
+            pip_install(requirement_text)
+        except subprocess.CalledProcessError:
+            if importlib.util.find_spec(module) is not None:
+                print(
+                    f"Keeping preinstalled {module}; wheelhouse has no compatible wheel",
+                    flush=True,
+                )
+                continue
+            failed.append(f"{requirement_text} ({reason})")
+    if failed:
         raise RuntimeError(
-            f"Unsatisfied DRM runtime requirements {diagnostics} and wheelhouse dataset "
-            f"{WHEELHOUSE_DATASET_SLUG!r} is not mounted"
+            "Unsatisfied DRM runtime requirements with no compatible wheel: "
+            + ", ".join(failed)
         )
-    wheelhouse = wheelhouse_root / "wheelhouse"
-    if not wheelhouse.is_dir():
-        wheelhouse = wheelhouse_root
-    subprocess.check_call(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--no-index",
-            "--find-links",
-            str(wheelhouse),
-            *unsatisfied,
-        ]
-    )
 
 
 # ------------------------------------------------------------------------------
 # 4. Checkpoint Resolution
 # ------------------------------------------------------------------------------
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def resolve_checkpoint() -> Path:
     explicit = os.getenv("DRM_CHECKPOINT_PATH", "").strip()
     if explicit:
@@ -228,19 +268,56 @@ def resolve_checkpoint() -> Path:
     model_root = resolve_dataset(MODEL_DATASET_SLUG, required=True)
     assert model_root is not None
     manifest_path = model_root / "checkpoint_manifest.json"
+    source_sha256: str | None = None
     if manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         checkpoint_name = manifest.get("checkpoint")
-        if not isinstance(checkpoint_name, str) or not checkpoint_name.startswith("step_"):
+        if (
+            not isinstance(checkpoint_name, str)
+            or not checkpoint_name.startswith("step_")
+            or Path(checkpoint_name).name != checkpoint_name
+        ):
             raise RuntimeError(f"Invalid checkpoint manifest: {manifest_path}")
         checkpoint = model_root / checkpoint_name
         if not checkpoint.is_file() or checkpoint.stat().st_size <= 1024 * 1024:
             raise FileNotFoundError(
                 f"Manifest checkpoint {checkpoint_name!r} is missing or truncated under {model_root}"
             )
+        declared_bytes = manifest.get("bytes")
+        if declared_bytes is not None and (
+            not isinstance(declared_bytes, int)
+            or isinstance(declared_bytes, bool)
+            or declared_bytes != checkpoint.stat().st_size
+        ):
+            raise RuntimeError(
+                f"Checkpoint size does not match {manifest_path}: "
+                f"declared={declared_bytes!r} actual={checkpoint.stat().st_size}"
+            )
+        declared_sha256 = manifest.get("sha256")
+        if declared_sha256 is not None:
+            if (
+                not isinstance(declared_sha256, str)
+                or len(declared_sha256) != 64
+                or any(character not in "0123456789abcdefABCDEF" for character in declared_sha256)
+            ):
+                raise RuntimeError(f"Invalid checkpoint sha256 in {manifest_path}")
+            source_sha256 = sha256_file(checkpoint)
+            if source_sha256 != declared_sha256.lower():
+                raise RuntimeError(
+                    f"Checkpoint sha256 does not match {manifest_path}: "
+                    f"declared={declared_sha256.lower()} actual={source_sha256}"
+                )
         declared_config = manifest.get("kaggle_config_name")
         requested_config = os.environ["DRM_CONFIG_NAME"]
-        if declared_config and declared_config != requested_config:
+        compatible_config_family = {
+            "cfg_full_ttt_airv_support_w2048_c4_elastic_edit_arc2_eval",
+            "cfg_full_ttt_airv_support_w2048_c4_elastic_edit_attack_weight001_adamatan2_kaggle_eval",
+        }
+        known_compatible = {
+            declared_config,
+            requested_config,
+        }.issubset(compatible_config_family)
+        if declared_config and declared_config != requested_config and not known_compatible:
             raise RuntimeError(
                 f"Checkpoint dataset declares config {declared_config!r}, but the kernel requested "
                 f"{requested_config!r}. Update DRM_CONFIG_NAME or upload the matching checkpoint."
@@ -259,14 +336,34 @@ def resolve_checkpoint() -> Path:
             )
         resolved_cp = candidates[0].resolve()
 
-    # Stage checkpoint to fast local /tmp storage to bypass read-only FUSE mount stream issues
+    # Stage checkpoint to fast local /tmp storage to bypass read-only FUSE mount
+    # stream issues. A size-only check can reuse stale weights when two model
+    # datasets contain same-named, equally sized checkpoints, so verify content.
     try:
-        tmp_dir = Path("/tmp/drm-checkpoint-local")
+        if source_sha256 is None:
+            source_sha256 = sha256_file(resolved_cp)
+        tmp_dir = CHECKPOINT_STAGING_ROOT
         tmp_dir.mkdir(parents=True, exist_ok=True)
         staged_cp = tmp_dir / resolved_cp.name
-        if not staged_cp.is_file() or staged_cp.stat().st_size != resolved_cp.stat().st_size:
+        staged_matches = (
+            staged_cp.is_file()
+            and staged_cp.stat().st_size == resolved_cp.stat().st_size
+            and sha256_file(staged_cp) == source_sha256
+        )
+        if not staged_matches:
             print(f"Staging DRM checkpoint to local disk: {resolved_cp.name} ({resolved_cp.stat().st_size / (1024 * 1024):.1f} MB)...", flush=True)
-            shutil.copy2(resolved_cp, staged_cp)
+            temporary_cp = tmp_dir / f".{resolved_cp.name}.{os.getpid()}.tmp"
+            try:
+                shutil.copy2(resolved_cp, temporary_cp)
+                staged_sha256 = sha256_file(temporary_cp)
+                if staged_sha256 != source_sha256:
+                    raise RuntimeError(
+                        "Local checkpoint copy failed sha256 validation: "
+                        f"expected={source_sha256} actual={staged_sha256}"
+                    )
+                os.replace(temporary_cp, staged_cp)
+            finally:
+                temporary_cp.unlink(missing_ok=True)
         return staged_cp.resolve()
     except Exception as exc:
         print(f"Local checkpoint staging fallback: {exc}", flush=True)
@@ -293,7 +390,9 @@ def main() -> int:
     print(" DRM Task Group Size:", os.environ["DRM_TASK_GROUP_SIZE"])
     print(" DRM Public Max Tasks:", os.environ["DRM_PUBLIC_MAX_TASKS"])
     print(
-        " DRM TTT Epochs / Augmentations:",
+        " DRM TTT Sampling / Epochs / Augmentations:",
+        os.environ["DRM_TTT_SAMPLING_MODE"],
+        "/",
         os.environ["DRM_TTT_TASK_EPOCHS_PER_PARENT"],
         "/",
         os.environ["DRM_TTT_AUGMENTATION_POOL_PER_PARENT"],
@@ -312,11 +411,27 @@ def main() -> int:
     if not submission.is_file():
         raise FileNotFoundError(f"DRM runner did not write submission to {submission}")
     print("Submission ready:", submission)
+    score_report_path = Path(os.environ["DRM_SCORE_REPORT_PATH"])
+    if score_report_path.is_file():
+        score_report = json.loads(score_report_path.read_text(encoding="utf-8"))
+        if score_report.get("status") == "scored":
+            print(
+                "Visible exact-match score:",
+                f"attempt1 queries {score_report['attempt_1_query_hits']}/{score_report['query_count']}",
+                f"top2 queries {score_report['top_2_query_hits']}/{score_report['query_count']}",
+                f"attempt1 tasks {score_report['attempt_1_task_hits']}/{score_report['task_count']}",
+                f"top2 tasks {score_report['top_2_task_hits']}/{score_report['task_count']}",
+            )
+        else:
+            print("Score report status:", score_report.get("status"))
+        print("Score report ready:", score_report_path)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # Raising SystemExit(0) marks a Kaggle notebook cell as failed even though
+    # the runner succeeded, so invoke the pipeline directly in notebook form.
+    main()
 '''
 
 

@@ -25,7 +25,7 @@ except Exception:
     from path_utils import clean_model_basename
 
 
-KNOWN_MODEL_SOURCES = {"qwen", "codet5", "t5gemma"}
+KNOWN_MODEL_SOURCES = {"qwen", "codet5", "t5gemma", "giotto"}
 
 
 @dataclass
@@ -97,7 +97,7 @@ def _coerce_float(value: Any) -> float | None:
 def _infer_source(metadata: dict[str, Any] | None) -> str:
     if not isinstance(metadata, dict):
         return "unknown"
-    
+
     # Try to get the model path from config using model_idx
     model_path = None
     try:
@@ -127,6 +127,8 @@ def _infer_source(metadata: dict[str, Any] | None) -> str:
         return "codet5"
     if "qwen" in text or "nvarc" in text:
         return "qwen"
+    if "giotto" in text or "longt5" in text or "long-t5" in text:
+        return "giotto"
     return "unknown"
 
 
@@ -254,9 +256,23 @@ def _source_candidates(candidates: list[ConsensusCandidate], source: str) -> lis
 
 
 def _ranked_source_votes(candidates: list[ConsensusCandidate], source: str) -> list[ConsensusCandidate]:
+    def source_rank(cand: ConsensusCandidate) -> int:
+        ranks: list[int] = []
+        for metadata in cand.metadata:
+            if _infer_source(metadata) != source:
+                continue
+            try:
+                rank = int(metadata.get("selection_rank", 0) or 0)
+            except (TypeError, ValueError):
+                rank = 0
+            if rank > 0:
+                ranks.append(rank)
+        return min(ranks) if ranks else 10**9
+
     return sorted(
         _source_candidates(candidates, source),
         key=lambda cand: (
+            source_rank(cand),
             -int(cand.source_votes.get(source, 0)),
             -_candidate_score(cand, source),
             cand.first_seen,
@@ -698,6 +714,87 @@ def synthesize_consensus_attempts(
             ),
             "slot1_source": primary_source if primary_ranked else "fallback",
             "slot2_source": "t5gemma" if slot2_candidate is not None else "fallback",
+        }
+
+    if policy in {
+        "qwen_giotto_slots",
+        "qwen-giotto-slots",
+        "source_balanced_qwen_giotto",
+        "source-balanced-qwen-giotto",
+        "qwen_giotto_agreement",
+        "qwen-giotto-agreement",
+    }:
+        qwen_ranked = _ranked_source_votes(candidates, "qwen")
+        giotto_ranked = _ranked_source_votes(candidates, "giotto")
+        slot1_grid = copy.deepcopy(qwen_ranked[0].grid if qwen_ranked else default_attempts[0])
+
+        # Qwen is materially stronger than Giotto on the saved hard100 runs, so
+        # do not spend attempt_2 on an unrelated Giotto grid by default.  Use
+        # Giotto as an independent reranker: promote its best distinct grid
+        # only when the same exact grid is also present in Qwen's pool.  If no
+        # source agreement exists, preserve Qwen's own second-ranked grid.
+        # Giotto remains a useful final fallback when Qwen produced one or zero
+        # valid distinct candidates.
+        agreement_qwen_top_k = max(2, int(settings.get("qwen_giotto_agreement_qwen_top_k", 8) or 8))
+        giotto_min_occurrence = max(
+            0,
+            int(settings.get("qwen_giotto_min_occurrence_count", 5) or 5),
+        )
+        qwen_agreement_candidates = {id(cand) for cand in qwen_ranked[:agreement_qwen_top_k]}
+
+        def giotto_occurrence(cand: ConsensusCandidate) -> int:
+            values: list[int] = []
+            for metadata in cand.metadata:
+                if _infer_source(metadata) != "giotto":
+                    continue
+                try:
+                    values.append(int(metadata.get("giotto_occurrence_count", 0) or 0))
+                except (TypeError, ValueError):
+                    continue
+            return max(values, default=0)
+
+        qwen_slot2 = next((cand for cand in qwen_ranked[1:] if cand.grid != slot1_grid), None)
+        agreed_slot2 = next(
+            (
+                cand
+                for cand in giotto_ranked
+                if cand.grid != slot1_grid
+                and id(cand) in qwen_agreement_candidates
+                and giotto_occurrence(cand) >= giotto_min_occurrence
+            ),
+            None,
+        )
+        giotto_fallback = next((cand for cand in giotto_ranked if cand.grid != slot1_grid), None)
+        if agreed_slot2 is not None:
+            slot2_candidate = agreed_slot2
+            slot2_source = "qwen_giotto_agreement"
+        elif qwen_slot2 is not None:
+            slot2_candidate = qwen_slot2
+            slot2_source = "qwen"
+        else:
+            slot2_candidate = giotto_fallback
+            slot2_source = "giotto_fallback" if giotto_fallback is not None else "fallback"
+        ranked_grids = _dedupe_grids(
+            [slot1_grid]
+            + ([copy.deepcopy(slot2_candidate.grid)] if slot2_candidate is not None else [])
+            + [copy.deepcopy(cand.grid) for cand in qwen_ranked[1:]]
+            + [copy.deepcopy(cand.grid) for cand in giotto_ranked]
+            + default_attempts
+        )
+        return ranked_grids, {
+            "enabled": True,
+            "policy": policy,
+            "candidate_count": len(candidates),
+            "qwen_candidate_count": len(qwen_ranked),
+            "giotto_candidate_count": len(giotto_ranked),
+            "source_counts": dict(
+                Counter(label for cand in candidates for label in (cand.source_labels or {"unknown"}))
+            ),
+            "slot1_source": "qwen" if qwen_ranked else "fallback",
+            "slot2_source": slot2_source,
+            "cross_source_agreement": agreed_slot2 is not None,
+            "qwen_giotto_agreement_qwen_top_k": agreement_qwen_top_k,
+            "qwen_giotto_min_occurrence_count": giotto_min_occurrence,
         }
 
     qwen_ranked = _ranked_source(candidates, "qwen")

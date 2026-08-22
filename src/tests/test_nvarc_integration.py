@@ -1315,7 +1315,7 @@ def test_nvarc_qwen_single_task_joint_grid_search_sets_up_curated_profiles(monke
     assert training_cfg["use_bf16"] is False
     assert training_cfg["lora"]["r"] == [64, 64, 64, 64, 64, 64, 64, 64]
     assert training_cfg["lora"]["alpha"] == [128.0, 128.0, 128.0, 128.0, 128.0, 128.0, 128.0, 128.0]
-    
+
     profiles = module._build_joint_profiles(
         learning_rates=[5e-6, 8e-6],
         train_augs=[8],
@@ -1766,6 +1766,8 @@ def test_causal_global_backend_falls_back_to_unsloth_on_pascal():
 def test_seq2seq_notebook_runner_combines_selected_tasks_into_single_scope(monkeypatch, tmp_path):
     import src.modules.nvarc_notebook_runner as runner
 
+    monkeypatch.setenv("NVARC_ALLOW_SEQ2SEQ_CPU", "1")
+
     class FakeTokenizer:
         pad_token_id = None
         eos_token_id = 1
@@ -1923,6 +1925,8 @@ def test_seq2seq_notebook_runner_combines_selected_tasks_into_single_scope(monke
 
 def test_seq2seq_notebook_runner_honors_target_total_caps(monkeypatch, tmp_path):
     import src.modules.nvarc_notebook_runner as runner
+
+    monkeypatch.setenv("NVARC_ALLOW_SEQ2SEQ_CPU", "1")
 
     class FakeTokenizer:
         pad_token_id = None
@@ -3301,6 +3305,8 @@ def test_decode_output_dir_uses_beam_only_selector_when_rerank_disabled(tmp_path
 
 def test_seq2seq_notebook_runner_keeps_timeout_for_group_size_one(monkeypatch, tmp_path):
     import src.modules.nvarc_notebook_runner as runner
+
+    monkeypatch.setenv("NVARC_ALLOW_SEQ2SEQ_CPU", "1")
 
     class FakeTokenizer:
         pad_token_id = None

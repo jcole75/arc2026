@@ -505,6 +505,24 @@ def test_giotto_model_config_respects_ttt_and_inference_knobs(monkeypatch):
     assert giotto_cfg["adaptive"]["max_seconds_per_task"] == 1200.0
 
 
+def test_giotto_submission_best_defaults_to_score_first(monkeypatch):
+    monkeypatch.delenv("GIOTTO_RERANK_POLICY", raising=False)
+
+    module = importlib.import_module("src.modules.config.model_configs.giotto_longt5_submission_best")
+    module = importlib.reload(module)
+
+    assert module.MODEL_CONFIG["inference"]["giotto"]["rerank_policy"] == "score_first"
+
+
+def test_giotto_submission_best_rerank_policy_env_override(monkeypatch):
+    monkeypatch.setenv("GIOTTO_RERANK_POLICY", "occurrence_first")
+
+    module = importlib.import_module("src.modules.config.model_configs.giotto_longt5_submission_best")
+    module = importlib.reload(module)
+
+    assert module.MODEL_CONFIG["inference"]["giotto"]["rerank_policy"] == "occurrence_first"
+
+
 def test_t5gemma_giotto_defaults_to_task_parallel_not_ddp(monkeypatch):
     monkeypatch.setenv("T5GEMMA2_1B_TRAIN_NUM_PROCESSES", "4")
     monkeypatch.delenv("T5GEMMA2_1B_GIOTTO_TRAIN_NUM_PROCESSES", raising=False)
@@ -1313,6 +1331,41 @@ def test_select_giotto_candidates_occurrence_policy_keeps_ranked_order():
     selected = select_giotto_candidates(ranked, settings)
 
     assert [item["grid"] for item in selected] == [[[1]], [[2]]]
+
+
+def test_select_giotto_candidates_score_first_keeps_unscored_last():
+    settings = GiottoSettings(enabled=True, return_top_k=2, rerank_policy="score_first")
+    ranked = [
+        {"grid": [[1]], "occurrence_count": 8, "score": float("-inf"), "beam_logprob": -0.01},
+        {"grid": [[2]], "occurrence_count": 2, "score": -40.0, "beam_logprob": -0.20},
+        {"grid": [[3]], "occurrence_count": 3, "score": -264.0, "beam_logprob": -0.10},
+    ]
+
+    selected = select_giotto_candidates(ranked, settings)
+
+    assert [item["grid"] for item in selected] == [[[2]], [[3]]]
+
+
+def test_build_giotto_ttt_items_keeps_single_demo_tasks():
+    task = {
+        "train": [{"input": [[1, 2]], "output": [[3, 4]]}],
+        "test": [{"input": [[9, 9]]}],
+    }
+    settings = GiottoSettings(
+        enabled=True,
+        ttt_use_all_d4=False,
+        ttt_color_permutations=1,
+        ttt_demo_reorders=1,
+    )
+
+    items = build_giotto_ttt_items(task, settings, task_key="single-demo")
+
+    assert items
+    assert items[0]["prompt_task"]["train"] == []
+    assert items[0]["target_grid"]
+    assert len(items[0]["target_grid"]) == 1
+    assert len(items[0]["target_grid"][0]) == 2
+    assert items[0]["prompt_task"]["test"][0]["input"]
 
 
 def test_select_giotto_candidates_beam_similarity_slot2_overrides_low_occurrence_beam():

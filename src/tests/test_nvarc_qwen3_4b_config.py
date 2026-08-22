@@ -47,3 +47,24 @@ def test_nvarc_qwen3_4b_splits_ttt_and_inference_support_caps(monkeypatch):
     assert training["nvarc_notebook_max_support_pairs"] == 3
     assert training["nvarc_notebook_max_ttt_support_pairs"] == 2
     assert inference["nvarc_notebook_max_inference_support_pairs"] == 1
+
+
+def test_nvarc_qwen3_4b_can_preserve_tasks_for_a_later_ensemble_model(monkeypatch):
+    monkeypatch.setenv("NVARC_CONFIDENCE_FILTER_ENABLED", "false")
+
+    module = importlib.import_module("src.modules.config.model_configs.nvarc_qwen3_4b")
+    module = importlib.reload(module)
+
+    assert module.MODEL_CONFIG["inference"]["confidence_filter_enabled"] is False
+
+
+def test_nvarc_qwen3_4b_exposes_qwen_giotto_agreement_guards(monkeypatch):
+    monkeypatch.setenv("NVARC_CONSENSUS_QWEN_GIOTTO_AGREEMENT_TOP_K", "6")
+    monkeypatch.setenv("NVARC_CONSENSUS_QWEN_GIOTTO_MIN_OCCURRENCE", "7")
+
+    module = importlib.import_module("src.modules.config.model_configs.nvarc_qwen3_4b")
+    module = importlib.reload(module)
+
+    consensus = module.MODEL_CONFIG["inference"]["consensus_synthesis"]
+    assert consensus["qwen_giotto_agreement_qwen_top_k"] == 6
+    assert consensus["qwen_giotto_min_occurrence_count"] == 7

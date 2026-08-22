@@ -143,6 +143,7 @@ _SCORING_USE_D4 = _env_bool("GIOTTO_SCORING_USE_D4", True)
 _SCORING_TRAVERSALS = _env_str_list("GIOTTO_SCORING_TRAVERSALS", ["row_by_row"])
 _SCORING_CANDIDATE_LIMIT = _env_int("GIOTTO_SCORING_CANDIDATE_LIMIT", 4)
 _CANDIDATE_POOL_TOP_K = _env_int("GIOTTO_CANDIDATE_POOL_TOP_K", 0)
+_RERANK_POLICY = _env_str("GIOTTO_RERANK_POLICY", "occurrence_first")
 _ADAPTIVE_ENABLED = _env_bool("GIOTTO_ADAPTIVE_ENABLED", False)
 _ADAPTIVE_LONG_RUN_HOURS = _env_float("GIOTTO_ADAPTIVE_LONG_RUN_HOURS_THRESHOLD", 11.0)
 _ADAPTIVE_FAST_SECONDS = _env_float("GIOTTO_ADAPTIVE_FAST_SECONDS_PER_TASK", 240.0)
@@ -253,6 +254,7 @@ MODEL_CONFIG: dict[str, Any] = {
             "group_all_tasks": _GROUP_ALL_TASKS,
             "return_top_k": _RETURN_TOP_K,
             "candidate_pool_top_k": _CANDIDATE_POOL_TOP_K,
+            "rerank_policy": _RERANK_POLICY,
             "oom_retries": _OOM_RETRIES,
             "filtering_fallback_enabled": _FILTERING_FALLBACK_ENABLED,
             "ttt_train_epochs": _TRAIN_EPOCHS,

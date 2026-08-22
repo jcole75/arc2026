@@ -61,6 +61,7 @@ try:
         resize_token_embeddings_for_tokenizer,
         suppress_hf_progress_bars,
     )
+    from .looped_seq2seq_decoder import apply_looped_seq2seq_decoder
 except Exception:  # pragma: no cover - script mode fallback
     from hf_compat import (  # type: ignore
         allow_unsafe_torch_load_for_trusted_local_path,
@@ -71,6 +72,7 @@ except Exception:  # pragma: no cover - script mode fallback
         resize_token_embeddings_for_tokenizer,
         suppress_hf_progress_bars,
     )
+    from looped_seq2seq_decoder import apply_looped_seq2seq_decoder  # type: ignore
 
 apply_t5gemma_config_patch("inference_worker")
 
@@ -1214,6 +1216,15 @@ class _ModelLoader:
             tokenizer.padding_side = "right" if diffusion_enabled else "left"
             return model
         model = self._load_seq2seq_model(load_path, model_kwargs)
+        looped_decoder = apply_looped_seq2seq_decoder(model, self.general_settings.get("looped_decoder"))
+        if looped_decoder:
+            logger.info(
+                "Applied recurrent seq2seq decoder: source_layers=%s repeats=%s effective_layers=%s "
+                "tokenizer_contract=original_seq2seq_input_and_output",
+                looped_decoder["source_layer_indices"],
+                looped_decoder["repeats"],
+                looped_decoder["effective_layer_count"],
+            )
         self._resize_token_embeddings_if_needed(model, tokenizer)
         return self._attach_lora_adapter_if_needed(model)
 

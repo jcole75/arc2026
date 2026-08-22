@@ -148,6 +148,7 @@ try:
     )
     from .refine_utils import compute_refine_flags, prepare_causal_prompt_with_target, set_default_output_label
     from .quantization_utils import build_bitsandbytes_kwargs
+    from .looped_seq2seq_decoder import apply_looped_seq2seq_decoder
     from .hf_compat import (
         allow_unsafe_torch_load_for_trusted_local_path,
         apply_seq2seq_decoder_label_prep_compat,
@@ -183,6 +184,9 @@ except Exception:
     set_default_output_label = _refine_utils.set_default_output_label
 
     build_bitsandbytes_kwargs = import_module(f"{package_name}.quantization_utils").build_bitsandbytes_kwargs
+    apply_looped_seq2seq_decoder = import_module(
+        f"{package_name}.looped_seq2seq_decoder"
+    ).apply_looped_seq2seq_decoder
     _losses = import_module(f"{package_name}.losses")
     GradientHarmonizer = _losses.GradientHarmonizer
     compute_seq2seq_loss = _losses.compute_seq2seq_loss
@@ -3497,6 +3501,16 @@ def _load_model_and_tokenizer(args, model_id: str):
         retied = _retie_embeddings(model)
         if retied:
             print("Repaired encoder/decoder token embeddings from shared.weight after model load.", flush=True)
+        looped_decoder = apply_looped_seq2seq_decoder(model, general_settings.get("looped_decoder"))
+        if looped_decoder:
+            print(
+                "Applied recurrent seq2seq decoder: "
+                f"source_layers={looped_decoder['source_layer_indices']} "
+                f"repeats={looped_decoder['repeats']} "
+                f"effective_layers={looped_decoder['effective_layer_count']} "
+                "tokenizer_contract=original_seq2seq_input_and_output",
+                flush=True,
+            )
     elif need_retie:
         _retie_embeddings(model)
 
@@ -3631,7 +3645,7 @@ def _load_model_and_tokenizer(args, model_id: str):
         else:
             raise
     label_tok = tok
-    
+
     # If tokenizer dropout is enabled and we're not doing causal LM, decide whether to use dropout for labels
     if args.tokenizer_dropout_enabled and args.tokenizer_dropout_rate > 0 and not args.is_causal_lm:
         if args.tokenizer_dropout_apply_to_labels:
@@ -6679,7 +6693,13 @@ def main():
                 print(f"[TTT grouped batching] Could not read group keys: {group_key_err}", flush=True)
                 ttt_group_keys = None
 
-        metadata_cols = ("task_key", "augmentation", "ttt_group_key")
+        metadata_cols = (
+            "task_key",
+            "augmentation",
+            "ttt_group_key",
+            "source_identifier",
+            "is_canonical",
+        )
         train_metadata_cols = [col for col in metadata_cols if col in token_train.column_names]
         if train_metadata_cols:
             token_train = token_train.remove_columns(train_metadata_cols)

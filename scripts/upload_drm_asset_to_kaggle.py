@@ -207,10 +207,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     checkpoint.add_argument("--dataset-id", default=DEFAULT_MODEL_DATASET)
     checkpoint.add_argument(
         "--config-name",
-        default=(
-            "cfg_full_ttt_airv_support_w2048_c4_elastic_edit_attack_weight001_"
-            "adamatan2_kaggle_eval"
-        ),
+        default="cfg_full_ttt_airv_support_w2048_c4_elastic_edit_arc2_eval",
         help="DRM evaluation config that is shape-compatible with this checkpoint.",
     )
     checkpoint.add_argument("--version-note", default="Update pretrained DRM checkpoint")

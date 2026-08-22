@@ -141,6 +141,9 @@ def get_solutions_path(data_path: str) -> str | None:
     Derive solutions file path from the data path by swapping 'challenges'→'solutions'.
     Return None if not found.
     """
+    rerun_flag = str(os.environ.get("KAGGLE_IS_COMPETITION_RERUN", "")).strip().lower()
+    if rerun_flag in {"1", "true", "yes", "on"}:
+        return None
     p = Path(data_path)
     candidate = p.parent / p.name.replace("challenges", "solutions")
     return str(candidate) if candidate.exists() else None

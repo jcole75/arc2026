@@ -54,6 +54,7 @@ _SCORING_USE_D4 = _env_bool("GIOTTO_SCORING_USE_D4", True)
 _SCORING_TRAVERSALS = _env_str_list("GIOTTO_SCORING_TRAVERSALS", ["row_by_row"])
 _SCORING_CANDIDATE_LIMIT = _env_int("GIOTTO_SCORING_CANDIDATE_LIMIT", 12)
 _CANDIDATE_POOL_TOP_K = _env_int("GIOTTO_CANDIDATE_POOL_TOP_K", _SCORING_CANDIDATE_LIMIT)
+_RERANK_POLICY = _env_str("GIOTTO_RERANK_POLICY", "score_first")
 
 # Submission variant based on the best observed ARC 1.5 hard10 full-FT
 # support1 recipe. The default submission profile spends the additional L4x4
@@ -119,6 +120,7 @@ giotto_cfg.update(
         "group_all_tasks": _GROUP_ALL_TASKS,
         "return_top_k": _RETURN_TOP_K,
         "candidate_pool_top_k": _CANDIDATE_POOL_TOP_K,
+        "rerank_policy": _RERANK_POLICY,
         "oom_retries": 2,
         "filtering_fallback_enabled": True,
         "ttt_train_epochs": _TRAIN_EPOCHS,

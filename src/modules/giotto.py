@@ -1328,7 +1328,7 @@ def build_giotto_ttt_items(
             border_only=settings.safe_uniform_crop_border_only,
         )
     train_examples = prompt_task.get("train", []) or []
-    if len(train_examples) < 2:
+    if not train_examples:
         return []
     transforms = list(_TRANSFORM_SPECS) if settings.ttt_use_all_d4 else [("identity", "identity")]
     if settings.ttt_match_generation_views:
@@ -1974,7 +1974,9 @@ def _candidate_float(candidate: dict[str, Any], key: str, default: float = 0.0) 
         value = float(candidate.get(key, default))
     except Exception:
         return default
-    return value if math.isfinite(value) else default
+    if math.isnan(value):
+        return default
+    return value
 
 
 def _candidate_cell_count(candidate: dict[str, Any]) -> int:
@@ -2705,7 +2707,7 @@ def select_giotto_candidates(ranked_candidates: list[dict[str, Any]], settings: 
         ordered = sorted(
             ranked_candidates,
             key=lambda item: (
-                _candidate_float(item, "score"),
+                _candidate_float(item, "score", float("-inf")),
                 _candidate_float(item, "occurrence_count"),
                 _candidate_float(item, "beam_logprob"),
             ),

@@ -6,6 +6,7 @@ import os
 import pytest
 
 from src.modules.config.paths import is_kaggle_competition_rerun, is_kaggle_test_mode_enabled
+from src.modules.scoring import get_solutions_path
 
 
 @pytest.mark.parametrize(
@@ -167,3 +168,13 @@ def test_maybe_enable_test_mode_defaults_to_public_eval_when_rerun_flag_missing(
 
     assert po.config.TEST_MODE is True
     assert po.config.DATA_PATH.endswith("arc-agi_evaluation_challenges.json")
+
+
+def test_solutions_path_is_fail_closed_during_competition_rerun(monkeypatch, tmp_path):
+    challenges = tmp_path / "arc-agi_test_challenges.json"
+    solutions = tmp_path / "arc-agi_test_solutions.json"
+    challenges.write_text("{}")
+    solutions.write_text("{}")
+    monkeypatch.setenv("KAGGLE_IS_COMPETITION_RERUN", "true")
+
+    assert get_solutions_path(str(challenges)) is None

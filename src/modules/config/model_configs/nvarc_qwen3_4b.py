@@ -352,6 +352,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "z_score_filtering_threshold": Z_SCORE_THRESHOLD,
         "min_votes_for_single_pred_filter": MIN_VOTES_SINGLE_PRED,
         "min_votes_for_ambiguous_filter": MIN_VOTES_AMBIGUOUS,
+        "confidence_filter_enabled": _env_bool("NVARC_CONFIDENCE_FILTER_ENABLED", True),
         "use_mixed_precision_inference": _env_bool("NVARC_USE_MIXED_PRECISION_INFERENCE", False),
         "preview_interval_batches": 5,
         "preview_max_samples": 1,
@@ -370,6 +371,14 @@ MODEL_CONFIG: dict[str, Any] = {
             "qwen_min_agreement": _env_float("NVARC_CONSENSUS_QWEN_MIN_AGREEMENT", 0.0),
             "codet5_min_agreement": _env_float("NVARC_CONSENSUS_CODET5_MIN_AGREEMENT", 0.90),
             "codet5_margin": _env_float("NVARC_CONSENSUS_CODET5_MARGIN", -0.05),
+            "qwen_giotto_agreement_qwen_top_k": _env_int(
+                "NVARC_CONSENSUS_QWEN_GIOTTO_AGREEMENT_TOP_K",
+                8,
+            ),
+            "qwen_giotto_min_occurrence_count": _env_int(
+                "NVARC_CONSENSUS_QWEN_GIOTTO_MIN_OCCURRENCE",
+                5,
+            ),
             "min_group_size": _env_int("NVARC_CONSENSUS_MIN_GROUP_SIZE", 2),
             "fusion_qwen_weight": _env_float("NVARC_CONSENSUS_FUSION_QWEN_WEIGHT", 1.0),
             "fusion_codet5_weight": _env_float("NVARC_CONSENSUS_FUSION_CODET5_WEIGHT", 1.0),

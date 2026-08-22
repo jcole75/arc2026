@@ -83,6 +83,96 @@ def test_crossmodel_t5gemma_policy_preserves_codet5_slot1():
     assert info["t5gemma_candidate_count"] == 2
 
 
+def test_qwen_giotto_policy_preserves_qwen_slot2_without_source_agreement():
+    preds = [
+        _pred([[9]], "qwen3_4b", 10.0),
+        _pred([[8]], "qwen3_4b", 9.0),
+        _pred([[1]], "giotto-longt5", -20.0),
+        _pred([[2]], "giotto-longt5", -10.0),
+    ]
+    preds[2]["candidate_metadata"]["selection_rank"] = 1
+    preds[3]["candidate_metadata"]["selection_rank"] = 2
+
+    attempts, info = synthesize_consensus_attempts(preds, {"policy": "qwen_giotto_slots"})
+
+    assert attempts[:2] == [[[9]], [[8]]]
+    assert info["slot1_source"] == "qwen"
+    assert info["slot2_source"] == "qwen"
+    assert info["cross_source_agreement"] is False
+    assert info["qwen_candidate_count"] == 2
+    assert info["giotto_candidate_count"] == 2
+
+
+def test_qwen_giotto_policy_promotes_cross_source_agreement():
+    preds = [
+        _pred([[9]], "qwen3_4b", 10.0),
+        _pred([[8]], "qwen3_4b", 9.0),
+        _pred([[7]], "qwen3_4b", 8.0),
+        _pred([[7]], "giotto-longt5", -20.0),
+        _pred([[1]], "giotto-longt5", -10.0),
+    ]
+    for rank, pred in enumerate(preds[:3], start=1):
+        pred["candidate_metadata"]["selection_rank"] = rank
+    preds[3]["candidate_metadata"]["selection_rank"] = 1
+    preds[3]["candidate_metadata"]["giotto_occurrence_count"] = 12
+    preds[4]["candidate_metadata"]["selection_rank"] = 2
+    preds[4]["candidate_metadata"]["giotto_occurrence_count"] = 8
+
+    attempts, info = synthesize_consensus_attempts(preds, {"policy": "qwen_giotto_agreement"})
+
+    assert attempts[:2] == [[[9]], [[7]]]
+    assert info["slot2_source"] == "qwen_giotto_agreement"
+    assert info["cross_source_agreement"] is True
+
+
+def test_qwen_giotto_policy_rejects_weak_or_deep_agreement():
+    preds = [
+        _pred([[9]], "qwen3_4b", 10.0),
+        _pred([[8]], "qwen3_4b", 9.0),
+        _pred([[7]], "qwen3_4b", 8.0),
+        _pred([[7]], "giotto-longt5", -20.0),
+    ]
+    for rank, pred in enumerate(preds[:3], start=1):
+        pred["candidate_metadata"]["selection_rank"] = rank
+    preds[3]["candidate_metadata"].update(selection_rank=1, giotto_occurrence_count=4)
+
+    attempts, info = synthesize_consensus_attempts(preds, {"policy": "qwen_giotto_agreement"})
+    assert attempts[:2] == [[[9]], [[8]]]
+    assert info["slot2_source"] == "qwen"
+
+    preds[3]["candidate_metadata"]["giotto_occurrence_count"] = 12
+    attempts, info = synthesize_consensus_attempts(
+        preds,
+        {"policy": "qwen_giotto_agreement", "qwen_giotto_agreement_qwen_top_k": 2},
+    )
+    assert attempts[:2] == [[[9]], [[8]]]
+    assert info["slot2_source"] == "qwen"
+
+
+def test_qwen_giotto_policy_falls_back_to_qwen_when_giotto_missing():
+    preds = [
+        _pred([[9]], "qwen3_4b", 10.0),
+        _pred([[8]], "qwen3_4b", 9.0),
+    ]
+
+    attempts, info = synthesize_consensus_attempts(preds, {"policy": "qwen_giotto_slots"})
+
+    assert attempts[:2] == [[[9]], [[8]]]
+    assert info["slot2_source"] == "qwen"
+
+
+def test_qwen_giotto_policy_uses_giotto_when_qwen_has_no_second_grid():
+    preds = [
+        _pred([[9]], "qwen3_4b", 10.0),
+        _pred([[1]], "giotto-longt5", -20.0),
+    ]
+
+    attempts, info = synthesize_consensus_attempts(preds, {"policy": "qwen_giotto_agreement"})
+
+    assert attempts[:2] == [[[9]], [[1]]]
+    assert info["slot2_source"] == "giotto_fallback"
+
+
 def test_sidecarrank_airv_uses_symbolic_vote_order():
     preds = [
         _pred([[9]], "codet5", 3.0, symbolic_rejected=True),

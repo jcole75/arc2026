@@ -556,6 +556,7 @@ def make_submission_with_consensus(
                     "candidates": info.get("candidate_count", 0),
                     "qwen_candidates": info.get("qwen_candidate_count", 0),
                     "codet5_candidates": info.get("codet5_candidate_count", 0),
+                    "giotto_candidates": info.get("giotto_candidate_count", 0),
                     "slot2_source": slot2_source,
                     "qwen_agreement": info.get("qwen_consensus_agreement"),
                     "codet5_agreement": info.get("codet5_consensus_agreement"),
@@ -726,6 +727,7 @@ def _print_consensus_summary(
                 f"{action['task_key']}: slot2={action['slot2_source']} "
                 f"preds={action['predictions']} candidates={action['candidates']} "
                 f"qwen={action['qwen_candidates']} codet5={action['codet5_candidates']} "
+                f"giotto={action['giotto_candidates']} "
                 f"q_agree={q_text} c_agree={c_text} "
                 f"changed_a1={action['changed_attempt_1']} changed_a2={action['changed_attempt_2']}"
             )

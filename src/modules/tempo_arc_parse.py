@@ -6,6 +6,7 @@ import ast
 from collections import Counter
 from collections.abc import Iterable
 from contextlib import suppress
+import json
 import re
 from typing import Any
 
@@ -22,6 +23,14 @@ Grid = list[list[int]]
 
 _SPECIAL_STOPS = ("<|im_end|>", "<|endoftext|>", "</s>", "<|end|>")
 _GRID_LINE_RE = re.compile(r"^[\s\[\],;|]*[0-9](?:[\s,\];|]*[0-9])*[\s\[\],;|]*$")
+_CODE_RESPONSE_MARKERS = (
+    "<tool_call",
+    "<function=",
+    "<parameter=code>",
+    "```python",
+    "```py",
+)
+_FINAL_MARKER_RE = re.compile(r"(?i)(?:final\s+answer|answer|output)\s*:\s*")
 
 
 def _copy_grid(grid: Any) -> Grid:
@@ -63,6 +72,76 @@ def _grid_from_literal(value: Any) -> Grid | None:
     if isinstance(value, list) and value and all(isinstance(row, tuple) for row in value):
         return _grid_from_literal([list(row) for row in value])
     return None
+
+
+def _attempts_from_json_value(value: Any) -> tuple[Grid | None, Grid | None]:
+    if isinstance(value, dict) and ("attempt_1" in value or "attempt_2" in value):
+        att1 = _grid_from_literal(value.get("attempt_1"))
+        att2 = _grid_from_literal(value.get("attempt_2"))
+        if att1 is not None:
+            return att1, att2 or att1
+        if att2 is not None:
+            return att2, att2
+    grid = _grid_from_literal(value)
+    if grid is not None:
+        return grid, grid
+    return None, None
+
+
+def _json_values(text: str) -> Iterable[Any]:
+    """Yield complete JSON values embedded in text, without interpreting code."""
+    decoder = json.JSONDecoder()
+    cursor = 0
+    while cursor < len(text):
+        starts = [pos for pos in (text.find("{", cursor), text.find("[", cursor)) if pos >= 0]
+        if not starts:
+            return
+        start = min(starts)
+        try:
+            value, consumed = decoder.raw_decode(text[start:])
+        except json.JSONDecodeError:
+            cursor = start + 1
+            continue
+        yield value
+        cursor = start + consumed
+
+
+def parse_explicit_grid_attempts(text: Any) -> tuple[Grid | None, Grid | None]:
+    """Parse only an explicit final JSON grid or top-2 JSON submission.
+
+    This intentionally rejects tool calls and Python source. The general ARC parser is
+    useful for legacy free-form model output, but is too permissive for scoring: digit
+    patterns in source code can otherwise be mistaken for a submitted board.
+    """
+    clean = _clean_generation_text(text)
+    if not clean:
+        return None, None
+
+    lower = clean.lower()
+    last_code_marker = max((lower.rfind(marker) for marker in _CODE_RESPONSE_MARKERS), default=-1)
+    final_markers = list(_FINAL_MARKER_RE.finditer(clean))
+    last_final_marker = final_markers[-1] if final_markers else None
+
+    if last_code_marker >= 0 and (
+        last_final_marker is None or last_final_marker.end() <= last_code_marker
+    ):
+        return None, None
+
+    sources: list[str] = []
+    if last_final_marker is not None:
+        sources.append(clean[last_final_marker.end() :])
+    for match in re.finditer(r"```json\s*(.*?)```", clean, flags=re.DOTALL | re.IGNORECASE):
+        sources.append(match.group(1))
+    if last_code_marker < 0:
+        sources.append(clean)
+
+    for source in sources:
+        candidates = list(_json_values(source))
+        for value in reversed(candidates):
+            att1, att2 = _attempts_from_json_value(value)
+            if att1 is not None:
+                return att1, att2
+    return None, None
 
 
 def _parse_digit_row(line: str) -> list[int] | None:

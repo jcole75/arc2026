@@ -6045,9 +6045,9 @@ def _build_giotto_work_units(
                 "group_all_tasks": True,
             }
         ] if active_task_keys else []
-    
+
     should_group = group_itemized_test_items or (task_group_size is not None and task_group_size > 1)
-    
+
     if not should_group:
         return [
             {"base_key": str(task_key), "task_keys": [str(task_key)], "group_all_tasks": False}
@@ -9221,6 +9221,10 @@ def _filter_active_tasks(
     active_task_keys: list[str],
     current_model_settings: dict,
 ) -> tuple[list[str], dict[str, Any]]:
+    inference_cfg = current_model_settings.get("inference", {}) if isinstance(current_model_settings, dict) else {}
+    if isinstance(inference_cfg, dict) and not _truthy(inference_cfg.get("confidence_filter_enabled", True)):
+        print("Confidence filtering disabled for this model; preserving the full task set for later ensemble models.")
+        return list(active_task_keys), {}
     print("🔍 Applying confidence-based filtering…")
     active_task_keys, filt = apply_confidence_filter(
         state.aggregated_predictions,
@@ -10769,11 +10773,11 @@ def _display_progress_summary(runtime: RuntimeContext, state: PipelineState) -> 
 
     print("\n" + "=" * 90 + "\n📊 PROGRESS SUMMARY TABLE\n" + "=" * 90)
     print(
-        
+
             f"{'Checkpoint':<25} {'Score':<8} {'Delta':<8} "
             f"{'Solved':<8} {'Delta':<6} {'Active':<7} "
             f"{'Time(s)':<8} {'Status':<9}"
-        
+
     )
     print("-" * 90)
     total_errors = 0

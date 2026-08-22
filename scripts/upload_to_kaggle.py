@@ -230,8 +230,40 @@ def check_dataset_exists(dataset_id: str) -> bool:
         if "404" in stderr or "not found" in stderr.lower():
             return False
         if "403" in stderr or "forbidden" in stderr.lower():
-            print(f"⚠️ Kaggle status returned 403 for '{dataset_id}'. Treating it as an existing private dataset.")
-            return True
+            # Kaggle's status endpoint can return 403 for both a private
+            # dataset and a slug that has never been created. Resolve the
+            # ambiguity with the authenticated owner listing before choosing
+            # between `datasets create` and `datasets version`.
+            owner, slug = dataset_id.split("/", 1)
+            listing = subprocess.run(
+                [
+                    "kaggle",
+                    "datasets",
+                    "list",
+                    "--mine",
+                    "--search",
+                    slug,
+                    "--format",
+                    "json",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            try:
+                records = json.loads(listing.stdout) if listing.stdout.lstrip().startswith("[") else []
+            except json.JSONDecodeError:
+                records = []
+            exists = any(
+                str(record.get("ref", "")).lower() == f"{owner}/{slug}".lower()
+                for record in records
+                if isinstance(record, dict)
+            )
+            print(
+                f"⚠️ Kaggle status returned 403 for '{dataset_id}'; "
+                f"authenticated owner listing says {'existing' if exists else 'not found'}."
+            )
+            return exists
         print(f"⚠️ Unable to confirm dataset '{dataset_id}': {stderr or stdout}")
         return False
 
